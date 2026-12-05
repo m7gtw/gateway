@@ -33,8 +33,8 @@ rules:
     statement: Every session, MFA and OIDC flow cookie is HttpOnly with SameSite Strict or Lax, and Secure unless the operator explicitly allows plain HTTP or a loopback development identity provider; the rule only sees that Secure is not the literal true.
   - id: go.lang.security.audit.sqli.pgx-sqli
     paths:
-      - internal/testdatabase/testdatabase.go: 10
-    statement: The PostgreSQL test helper (linked only by integration tests, never by the gateway binary) concatenates database and schema names into CREATE, ALTER and DROP DATABASE/SCHEMA, which take no bind parameters; every name is one it generated itself (gw_tpl_ or gw_t_ plus a Unix time and crypto/rand hex, gw_test_ plus crypto/rand hex), read back from pg_database by that prefix, or inherited from the parent test process through GATEWAY_TEST_DATABASE_TEMPLATE, which that process set to a name it generated.
+      - internal/testdatabase/testdatabase.go: 11
+    statement: The PostgreSQL test helper (linked only by integration tests, never by the gateway binary) concatenates database and schema names into CREATE, ALTER (connection and synchronous_commit settings) and DROP DATABASE/SCHEMA, which take no bind parameters; every name is one it generated itself (gw_tpl_ or gw_t_ plus a Unix time and crypto/rand hex, gw_test_ plus crypto/rand hex), read back from pg_database by that prefix, or inherited from the parent test process through GATEWAY_TEST_DATABASE_TEMPLATE, which that process set to a name it generated.
   - id: go.lang.security.audit.use-of-unsafe-block
     paths:
       - extensions/sdk/go/m7gtw/host_wasip1.go: 3
@@ -58,6 +58,7 @@ rules:
       - internal/gateway/message_batches.go: 1
       - internal/gateway/model_registry_history.go: 1
       - internal/gateway/otlp_ingest.go: 1
+      - ee/auditexplorer/auditexplorer.go: 1
       - ee/sso/saml.go: 1
       - internal/gateway/semantic_cache.go: 1
       - internal/gateway/semantic_fallback.go: 1
@@ -65,11 +66,13 @@ rules:
       - internal/gateway/skill_marketplace.go: 1
       - internal/gateway/speech_relay.go: 1
       - internal/gateway/stream_clocks.go: 1
+      - internal/gateway/subscription_passthrough.go: 1
       - internal/gateway/vector_store_files.go: 1
       - internal/gateway/vector_stores.go: 1
+      - web/delivery.go: 1
       - web/docs.go: 1
       - web/docs_site.go: 1
-    statement: None of these writes renders untrusted data as HTML. They send JSON, JSON Lines, CSV, YAML, RSS, SAML metadata, ZIP, ICO, OTLP protobuf or server-sent events of re-encoded JSON with their own Content-Type, relay a provider or recorded response with its headers (a speech clip, a held Interactions answer), send an A2A agent's answer under the gateway's own JSON or event-stream type, or serve static pages built from the repository (the API reference only interpolates an escaped base path) under a Content-Security-Policy and nosniff. Captured media is served as an attachment under a sandbox CSP, with its type kept only when it is a plain image or audio type (never SVG) and application/octet-stream otherwise. Every answer carries nosniff from the server's baseline headers.
+    statement: None of these writes renders untrusted data as HTML. They send JSON, JSON Lines, CSV, YAML, RSS, SAML metadata, ZIP, ICO, OTLP protobuf or server-sent events of re-encoded JSON with their own Content-Type, relay a provider or recorded response with its headers (a speech clip, a held Interactions answer, a subscription plan's refusal or 304 for its model catalog from the profile's pinned official host), send an A2A agent's answer under the gateway's own JSON or event-stream type, or serve static pages built from the repository (the API reference only interpolates an escaped base path; the console page is sent as its build-time gzip or Brotli copy under text/html) under a Content-Security-Policy and nosniff. Captured media is served as an attachment under a sandbox CSP, with its type kept only when it is a plain image or audio type (never SVG) and application/octet-stream otherwise. Every answer carries nosniff from the server's baseline headers.
   - id: go.lang.security.shared-url-struct-mutation
     paths:
       - internal/gateway/model_registry.go: 1
@@ -107,8 +110,9 @@ rules:
     paths:
       - web/src/EvalsPage.tsx: 1
       - web/src/SkillMarketplacePanel.tsx: 1
+      - web/scripts/check-bundle-budget.mjs: 2
       - web/src/m7/staticMark.ts: 8
-    statement: The documentation site renders these at build time from versioned files, passing every text value through esc() or JSON.stringify and interpolating only numbers and fixed tokens otherwise. staticMark.ts draws the m7 mark's SVG from computed geometry (numbers) and the brand color tokens of design-tokens/tokens.json or the console's own stylesheet, and a label escaped for its attribute (tests/staticMark.test.mjs); the console uses it only as an image/svg+xml favicon data URL, and export-brand-mark.mjs writes it into repository files at build time and screenshots it in a local browser. The marketplace and evaluation-review strings are JSX text that React escapes.
+    statement: The documentation site renders these at build time from versioned files, passing every text value through esc() or JSON.stringify and interpolating only numbers and fixed tokens otherwise. staticMark.ts draws the m7 mark's SVG from computed geometry (numbers) and the brand color tokens of design-tokens/tokens.json or the console's own stylesheet, and a label escaped for its attribute (tests/staticMark.test.mjs); the console uses it only as an image/svg+xml favicon data URL, and export-brand-mark.mjs writes it into repository files at build time and screenshots it in a local browser. The marketplace and evaluation-review strings are JSX text that React escapes. check-bundle-budget.mjs inlines the console's own built script and stylesheet into its built index.html in memory, as web/inline.go does, only to measure the page's size; the result is never served or written.
   - id: python.lang.security.audit.dangerous-os-exec-audit
     paths:
       - scripts/certify-npx.py: 1
@@ -123,6 +127,8 @@ rules:
       - scripts/check-compose.py: 2
       - scripts/check-security-inputs.py: 1
       - scripts/console_preview.py: 1
+      - scripts/flag-integrity-audit.py: 3
+      - scripts/gateway-postgres-tests.py: 2
       - scripts/go-test-shards.py: 1
       - scripts/prepare-offline-bundle.py: 1
       - scripts/security_replay.py: 2
@@ -131,13 +137,14 @@ rules:
       - scripts/verify-quota-live.py: 1
       - scripts/verify-sdk-compat.py: 1
       - scripts/verify_npx_package.py: 5
-    statement: Developer and gate tooling that runs binaries it built or tools pinned in the repository, always as an argument vector without a shell; the arguments come from the repository and the developer's own command line, never from a network peer. The validation kits run the same way the gateway build of the run, the Node.js and Python pinned by SHA-256 in inputs.lock.json, and their sibling scripts. The Compose check builds and runs its own Go checker with git's file list; the Quickstart runner runs the shell blocks of https://m7gtw.com/docs/start/quickstart/, a repository file, plus docker and git with argument vectors it builds itself. The Python SDK's agent evaluation runner runs a command check from the caller's own task definitions, as an argument vector without a shell, in the trial's workspace, with the variables whose names look like credentials removed from its environment; the argument vector never comes from the gateway or a model.
+    statement: Developer and gate tooling that runs binaries it built or tools pinned in the repository, always as an argument vector without a shell; the arguments come from the repository and the developer's own command line, never from a network peer. The validation kits run the same way the gateway build of the run, the Node.js and Python pinned by SHA-256 in inputs.lock.json, and their sibling scripts. The Compose check builds and runs its own Go checker with git's file list; the Quickstart runner runs the shell blocks of https://m7gtw.com/docs/start/quickstart/, a repository file, plus docker and git with argument vectors it builds itself. The Python SDK's agent evaluation runner runs a command check from the caller's own task definitions, as an argument vector without a shell, in the trial's workspace, with the variables whose names look like credentials removed from its environment; the argument vector never comes from the gateway or a model. The flag audit runs the gateway binary it built in its own work folder and docker with its fixed service names and ports; the PostgreSQL test runner runs the Go test binaries it compiled, with -test.run built from their own -test.list output, each name passed through re.escape.
   - id: python.lang.security.audit.dangerous-subprocess-use-tainted-env-args
     paths:
       - scripts/certify-npx.py: 1
     statement: The Windows validation probes build the child's environment themselves (a minimal PATH, generated test secrets) and read only SystemRoot from their own process to locate System32 binaries (PowerShell, the run's gateway.exe, the pinned node.exe); every program runs as an argument vector without a shell, and nothing reaches them from a network peer.
   - id: python.lang.security.audit.dynamic-urllib-use-detected
     paths:
+      - scripts/flag-integrity-audit.py: 2
       - scripts/install-ci-tools.py: 1
       - scripts/refresh-codex-catalog.py: 1
-    statement: Developer tooling that fetches fixed https origins (a pinned release URL from a lock, the public catalog source) or the loopback gateway it started itself; the scheme and host never come from outside input. The validation kits call the gateway, and Vault, through the operator's own kubectl port-forward on 127.0.0.1, or the gateway the Windows probe started on loopback.
+    statement: Developer tooling that fetches fixed https origins (a pinned release URL from a lock, the public catalog source) or the loopback gateway it started itself (the flag audit's http://127.0.0.1 on a port it reserved, with fixed paths); the scheme and host never come from outside input. The validation kits call the gateway, and Vault, through the operator's own kubectl port-forward on 127.0.0.1, or the gateway the Windows probe started on loopback.
