@@ -98,6 +98,10 @@ PLANTED = textwrap.dedent("""\
 # The errors a refused dial or lookup reports: the macOS sandbox's, or no
 # route out of the Linux namespace.
 REFUSED = ("operation not permitted", "network is unreachable", "no such host")
+# In the Linux namespace the system's stub resolver (127.0.0.53 on GitHub's
+# runners) is a loopback address of the host, absent inside: the lookup is
+# refused, which is the name not resolving.
+LOOKUP_REFUSED = REFUSED + ("connection refused",)
 
 
 class Echo(socketserver.StreamRequestHandler):
@@ -128,18 +132,20 @@ class DenyNetwork(unittest.TestCase):
         return subprocess.run([*command, "-v", "-run", pattern, "."],
                               cwd=self.module, env=environment, text=True, capture_output=True, timeout=300)
 
-    def assert_refused(self, name):
+    def assert_refused(self, name, reasons=REFUSED, also=None):
         result = self.go_test("^" + name + "$", "-count=1")
         output = result.stdout + result.stderr
         self.assertNotEqual(result.returncode, 0, output)
         self.assertIn("--- FAIL: " + name, output)
-        self.assertTrue(any(reason in output for reason in REFUSED), output)
+        if also:
+            self.assertIn(also, output)
+        self.assertTrue(any(reason in output for reason in reasons), output)
 
     def test_a_test_dialing_a_public_address_fails(self):
         self.assert_refused("TestPublicAddress")
 
     def test_a_test_resolving_a_public_name_fails(self):
-        self.assert_refused("TestPublicName")
+        self.assert_refused("TestPublicName", LOOKUP_REFUSED, also="lookup example.com")
 
     def test_loopback_and_an_owned_service_stay_reachable(self):
         server = socketserver.ThreadingTCPServer(("127.0.0.1", 0), Echo)
