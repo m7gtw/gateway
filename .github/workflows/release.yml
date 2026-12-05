@@ -111,9 +111,9 @@ jobs:
         run: |
           # The official build carries the vendor's public licence key, so
           # it enforces the editions; source builds keep the empty
-          # catalog. Only the public key is in the repository.
-          cp release/licensing/trust-keys.json internal/license/trust-keys.json
-          scripts/build-release-image.sh "$RUNNER_TEMP/image" "$SOURCE_URL"
+          # catalog. Only the public key is in the repository. The script
+          # checks the tree is clean before it places the key.
+          RELEASE_TRUST_KEYS=release/licensing/trust-keys.json scripts/build-release-image.sh "$RUNNER_TEMP/image" "$SOURCE_URL"
           python3 -I - "$RUNNER_TEMP/image/image.json" >> "$GITHUB_OUTPUT" <<'PY'
           import json, sys
           d = json.load(open(sys.argv[1]))

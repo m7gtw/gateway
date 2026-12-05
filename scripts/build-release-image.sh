@@ -4,6 +4,10 @@
 # the per-platform archives and then pushes the same blobs.
 # usage: scripts/build-release-image.sh OUT_DIR [SOURCE_URL]
 #
+# RELEASE_TRUST_KEYS names the vendor's public licence keys for an official
+# build: the tree must be clean first, then the file is placed for the build
+# and restored after, so the image still records an unmodified commit.
+#
 # No emulation: both Dockerfile build stages run on the builder's platform
 # and Go cross-compiles the binary; the final stage only copies files.
 # Needs a docker-container buildx builder (BUILDX_BUILDER), because the
@@ -27,6 +31,11 @@ if [ -n "$status" ]; then
   modified=true
 else
   modified=false
+fi
+if [ -n "${RELEASE_TRUST_KEYS:-}" ]; then
+  [ -f "$RELEASE_TRUST_KEYS" ] || { echo "RELEASE_TRUST_KEYS: $RELEASE_TRUST_KEYS not found" >&2; exit 1; }
+  cp "$RELEASE_TRUST_KEYS" internal/license/trust-keys.json
+  trap 'git checkout -- internal/license/trust-keys.json' EXIT
 fi
 SOURCE_DATE_EPOCH=$(git log -1 --format=%ct HEAD)
 export SOURCE_DATE_EPOCH
