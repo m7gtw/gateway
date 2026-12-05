@@ -1,0 +1,124 @@
+name: m7gtw
+services:
+  gateway:
+    # GATEWAY_IMAGE picks the image: unset, gateway:local, which `up --build`
+    # (or scripts/build-image.sh) builds; set, a published one such as
+    # ghcr.io/m7gtw/gateway:<version>, run with `up --no-build`, which
+    # pulls a missing image and never builds one (https://m7gtw.com/docs/start/quickstart/).
+    image: ${GATEWAY_IMAGE:-gateway:local}
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+      # The context has no .git; scripts/build-image.sh sets these, and empty means "unknown".
+      args:
+        GATEWAY_REVISION: ${GATEWAY_REVISION:-}
+        GATEWAY_MODIFIED: ${GATEWAY_MODIFIED:-}
+    env_file: ${GATEWAY_ENV_FILE:-.env.local}
+    environment:
+      GATEWAY_CONFIG: /etc/gateway/config.yaml
+      GATEWAY_HTTP_READ_TIMEOUT: ${GATEWAY_HTTP_READ_TIMEOUT:-}
+      GATEWAY_DRAIN_DELAY: ${GATEWAY_DRAIN_DELAY:-}
+      GATEWAY_SHUTDOWN_TIMEOUT: ${GATEWAY_SHUTDOWN_TIMEOUT:-}
+      # Used only when features.otlp_logs / otlp_traces / otlp_metrics are on
+      # (off by default). They point at the example Collector of the
+      # "collector" profile; set your own receiver instead (https://m7gtw.com/docs/features/observability/).
+      OTEL_EXPORTER_OTLP_LOGS_ENDPOINT: ${OTEL_EXPORTER_OTLP_LOGS_ENDPOINT:-http://collector:4318/v1/logs}
+      OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: ${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:-http://collector:4318/v1/traces}
+      OTEL_EXPORTER_OTLP_METRICS_ENDPOINT: ${OTEL_EXPORTER_OTLP_METRICS_ENDPOINT:-http://collector:4318/v1/metrics}
+      # The optional analytics store service's user (profile analytics-store);
+      # its password comes from the env file.
+      GATEWAY_ANALYTICS_STORE_USER: ${GATEWAY_ANALYTICS_STORE_USER:-gateway}
+    volumes:
+      - ${GATEWAY_CONFIG_FILE:-../../config/gateway.yaml}:/etc/gateway/config.yaml:ro
+    ports:
+      - "127.0.0.1:${GATEWAY_PORT:-8080}:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "/gateway", "healthcheck"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 60s
+    stop_grace_period: ${GATEWAY_STOP_GRACE_PERIOD:-180s}
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    restart: unless-stopped
+  db:
+    image: postgres:16.15-alpine@sha256:0cefaabd882e42bcb2a2f3dc56d3ce4770560ba62fd7f197f1a2e008fd5731ab
+    environment:
+      POSTGRES_DB: gateway
+      POSTGRES_USER: gateway
+      POSTGRES_PASSWORD: ${GATEWAY_DATABASE_PASSWORD:?GATEWAY_DATABASE_PASSWORD (earlier GATEWAY_POSTGRES_PASSWORD) is unset; run scripts/bootstrap-local-secrets.py --target docker, which copies the old key}
+    volumes:
+      - gateway_db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U gateway -d gateway"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    # The image's own postgres user (70), as the Helm chart runs it: the
+    # entrypoint then needs no root to chown, so no capability is kept. A
+    # volume an earlier root start initialized is already owned by 70.
+    user: "70:70"
+    read_only: true
+    tmpfs: [/tmp, /var/run/postgresql]
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    restart: unless-stopped
+  # Optional analytics store (engine clickhouse), off by default: started
+  # only with `docker compose --profile analytics-store up` (the profile was
+  # clickhouse before this change; the service and volume keep their names, so the
+  # copy never moves). The gateway uses it once its YAML analytics_store block
+  # names it (engine: clickhouse, addresses: ["clickhouse:9000"], username_env:
+  # GATEWAY_ANALYTICS_STORE_USER, password_env: GATEWAY_ANALYTICS_STORE_PASSWORD,
+  # tls.mode: disable) and a purpose flag is on; PostgreSQL stays the source of truth.
+  clickhouse:
+    profiles: [analytics-store]
+    image: clickhouse/clickhouse-server:25.12.11.4@sha256:8a790dd3468db22b1d4e7b18a176f378ff5ff6053b9c48dd4ea1fa71a24c5ba6
+    user: "101:101"
+    # An empty password would leave the account open: refuse to start.
+    entrypoint: ["/bin/bash", "-ec", 'test -n "$$CLICKHOUSE_PASSWORD" || { echo "GATEWAY_ANALYTICS_STORE_PASSWORD (earlier GATEWAY_CLICKHOUSE_PASSWORD) is empty: run scripts/bootstrap-local-secrets.py" >&2; exit 1; }; exec /entrypoint.sh "$$@"', "--"]
+    environment:
+      CLICKHOUSE_DB: gateway
+      CLICKHOUSE_USER: gateway
+      # Users come from users.d/gateway.xml, not from the image's setup.
+      CLICKHOUSE_SKIP_USER_SETUP: "1"
+      CLICKHOUSE_PASSWORD: ${GATEWAY_ANALYTICS_STORE_PASSWORD:-}
+    volumes:
+      - gateway_clickhouse:/var/lib/clickhouse
+      # Native and HTTP ports only, console logs, one user limited to the gateway database.
+      - ../helm/gateway/files/clickhouse/config.xml:/etc/clickhouse-server/config.d/gateway.xml:ro
+      - ../helm/gateway/files/clickhouse/users.xml:/etc/clickhouse-server/users.d/gateway.xml:ro
+    read_only: true
+    tmpfs: [/tmp, /var/log/clickhouse-server]
+    ulimits:
+      nofile: {soft: 262144, hard: 262144}
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8123/ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    restart: unless-stopped
+  # An example OpenTelemetry Collector, off by default: the gateway never needs
+  # one. `docker compose --profile collector up` starts it; the gateway sends to
+  # it only with the otlp_* flags on (https://m7gtw.com/docs/features/observability/).
+  collector:
+    profiles: [collector]
+    image: ghcr.io/open-telemetry/opentelemetry-collector-releases/opentelemetry-collector:0.162.0@sha256:310a800ad69ee430e7c541796852a242c9c7db97aaad4daa5ccf843c525fbdb2
+    command: ["--config=/etc/otelcol/config.yaml"]
+    volumes:
+      - ../base/collector/collector.yaml:/etc/otelcol/config.yaml:ro
+    # It writes nothing and needs no capability (the chart runs it the same way).
+    read_only: true
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    restart: unless-stopped
+volumes:
+  gateway_db: {}
+  gateway_clickhouse: {}

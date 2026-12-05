@@ -1,0 +1,101 @@
+{
+  "_lossy": "service_tier,thinking.budget_tokens,thinking_blocks",
+  "max_completion_tokens": 2048,
+  "messages": [
+    {
+      "content": [
+        {
+          "text": "You are a coding agent.",
+          "type": "text"
+        },
+        {
+          "cache_control": {
+            "type": "ephemeral"
+          },
+          "text": "Answer briefly.",
+          "type": "text"
+        }
+      ],
+      "role": "system"
+    },
+    {
+      "content": [
+        {
+          "text": "Fix the bug in main.go",
+          "type": "text"
+        }
+      ],
+      "role": "user"
+    },
+    {
+      "content": "Reading the file.",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "function": {
+            "arguments": "{\"path\":\"main.go\"}",
+            "name": "read_file"
+          },
+          "id": "toolu_01",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": "package main",
+      "role": "tool",
+      "tool_call_id": "toolu_01"
+    },
+    {
+      "content": [
+        {
+          "image_url": {
+            "url": "https://example.org/screen.png"
+          },
+          "type": "image_url"
+        },
+        {
+          "text": "Here is a screenshot too.",
+          "type": "text"
+        }
+      ],
+      "role": "user"
+    }
+  ],
+  "parallel_tool_calls": false,
+  "reasoning_effort": "medium",
+  "tool_choice": "auto",
+  "tools": [
+    {
+      "function": {
+        "description": "Read a file",
+        "name": "read_file",
+        "parameters": {
+          "properties": {
+            "path": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "path"
+          ],
+          "type": "object"
+        }
+      },
+      "type": "function"
+    },
+    {
+      "cache_control": {
+        "type": "ephemeral"
+      },
+      "function": {
+        "name": "run",
+        "parameters": {
+          "type": "object"
+        }
+      },
+      "type": "function"
+    }
+  ],
+  "user": "user-7"
+}

@@ -1,0 +1,6 @@
+[
+  {"role": "system", "content": "You are a careful reviewer.   \n\n\n\nAnswer briefly.   "},
+  {"role": "user", "content": "Please summarize the incident report below.   \n\n\n\nINCIDENT REPORT    \n\n\n\nSummary:   \nThe checkout service returned errors for 14 minutes.    \t\n\n\n\nTimeline:   \n- 09:02 alerts fired   \n- 09:05 on-call acknowledged    \n\n\n\n- 09:16 rollback completed   \n\n\n\n\n\nImpact:   \nAbout 3% of orders failed.   \n\n\n\n\n"},
+  {"role": "assistant", "content": "The checkout service failed for 14 minutes; a rollback at 09:16 fixed it.   \n\n\n\nAbout 3% of orders failed.   \n\n"},
+  {"role": "user", "content": "List the follow-up actions.   \n\n\n"}
+]

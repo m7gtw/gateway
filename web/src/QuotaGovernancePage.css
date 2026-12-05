@@ -1,0 +1,77 @@
+.quota-governance {
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+}
+.quota-governance table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.quota-governance th,
+.quota-governance td {
+  padding: 12px;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--color-line-strong);
+}
+.quota-governance code {
+  display: block;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  color: var(--color-text-soft);
+  margin-top: 5px;
+}
+.quota-governance .quota-editor {
+  margin: 16px 0;
+}
+.quota-governance input,
+.quota-governance select {
+  min-width: 0;
+  max-width: 100%;
+  background: var(--color-surface);
+  color: var(--color-text);
+  border: 1px solid var(--color-line-strong);
+  border-radius: 8px;
+  padding: 10px;
+}
+.quota-governance input:focus-visible,
+.quota-governance select:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+.quota-governance .quota-editor-grid label {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.quota-governance .identity-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.quota-governance .quota-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 16px;
+}
+@media (max-width: 640px) {
+  .quota-governance .quota-section-head {
+    align-items: flex-start;
+    gap: 12px;
+    flex-direction: column;
+  }
+  .quota-governance table {
+    min-width: 580px;
+  }
+  .quota-governance .quota-editor-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.quota-governance .quota-table-wrap {
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}

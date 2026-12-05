@@ -1,0 +1,14 @@
+[build-system]
+requires = ["setuptools==80.9.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "m7gtw-prompts"
+version = "0.1.0.dev0"
+description = "Dependency-free server-side client for published m7gtw prompts"
+authors = [{ name = "m7gtw", email = "contact@m7gtw.com" }]
+requires-python = ">=3.11"
+dependencies = []
+
+[tool.setuptools]
+packages = ["m7gtw_prompts"]

@@ -1,0 +1,1203 @@
+{
+  "last_updated": "2026-11-21T04:46:13Z",
+  "scope": "Static explicit YAML-tag schema reachable from Config; []/{} denote collection elements/map values, not configured data. Containers included. yaml:\"-\", unexported boot state, arbitrary dynamic map keys/content, ENV-only deployment inputs, fixed implementation constants and future adapters are not new scalar settings. Scope inventory, not runtime catalog or certification.",
+  "counts": {
+    "roots": 43,
+    "schema_nodes": 520,
+    "terminal_paths": 439,
+    "accepted_shared_definitions": 26,
+    "remaining_terminal_paths_to_disposition": 413
+  },
+  "root_coverage": [
+    {
+      "root": "access_groups",
+      "groups": [
+        "entity-schemas-presentation"
+      ],
+      "terminal_paths": 7
+    },
+    {
+      "root": "admin",
+      "groups": [
+        "bootstrap-trust-providers"
+      ],
+      "terminal_paths": 18
+    },
+    {
+      "root": "agents",
+      "groups": [
+        "entity-schemas-presentation"
+      ],
+      "terminal_paths": 9
+    },
+    {
+      "root": "alerting",
+      "groups": [
+        "observability-limits"
+      ],
+      "terminal_paths": 9
+    },
+    {
+      "root": "branding",
+      "groups": [
+        "entity-schemas-presentation"
+      ],
+      "terminal_paths": 4
+    },
+    {
+      "root": "cache_backend",
+      "groups": [
+        "cache"
+      ],
+      "terminal_paths": 16
+    },
+    {
+      "root": "cost_adjustments",
+      "groups": [
+        "routing-guardrails-finance"
+      ],
+      "terminal_paths": 3
+    },
+    {
+      "root": "docs_site",
+      "groups": [
+        "entity-schemas-presentation"
+      ],
+      "terminal_paths": 1
+    },
+    {
+      "root": "features",
+      "groups": [
+        "entity-schemas-presentation"
+      ],
+      "terminal_paths": 1
+    },
+    {
+      "root": "guardrail_policies",
+      "groups": [
+        "routing-guardrails-finance"
+      ],
+      "terminal_paths": 9
+    },
+    {
+      "root": "guardrails",
+      "groups": [
+        "routing-guardrails-finance"
+      ],
+      "terminal_paths": 26
+    },
+    {
+      "root": "jwt_auth",
+      "groups": [
+        "bootstrap-trust-providers"
+      ],
+      "terminal_paths": 11
+    },
+    {
+      "root": "keys",
+      "groups": [
+        "entity-schemas-presentation"
+      ],
+      "terminal_paths": 10
+    },
+    {
+      "root": "license",
+      "groups": [
+        "bootstrap-trust-providers"
+      ],
+      "terminal_paths": 2
+    },
+    {
+      "root": "lifecycle",
+      "groups": [
+        "server-lifecycle",
+        "registry-closure"
+      ],
+      "terminal_paths": 2
+    },
+    {
+      "root": "listen",
+      "groups": [
+        "bootstrap-trust-providers"
+      ],
+      "terminal_paths": 1
+    },
+    {
+      "root": "log_destinations",
+      "groups": [
+        "observability-limits"
+      ],
+      "terminal_paths": 19
+    },
+    {
+      "root": "logging",
+      "groups": [
+        "observability-limits"
+      ],
+      "terminal_paths": 1
+    },
+    {
+      "root": "mcp_execution",
+      "groups": [
+        "entity-schemas-presentation"
+      ],
+      "terminal_paths": 16
+    },
+    {
+      "root": "mcp_servers",
+      "groups": [
+        "entity-schemas-presentation"
+      ],
+      "terminal_paths": 6
+    },
+    {
+      "root": "metadata_retention",
+      "groups": [
+        "observability-limits"
+      ],
+      "terminal_paths": 4
+    },
+    {
+      "root": "models",
+      "groups": [
+        "stream-clocks-resilience",
+        "cache",
+        "routing-guardrails-finance"
+      ],
+      "terminal_paths": 56
+    },
+    {
+      "root": "network",
+      "groups": [
+        "network-connections",
+        "network-storage",
+        "admission-runtime",
+        "stream-clocks-resilience",
+        "bootstrap-trust-providers"
+      ],
+      "terminal_paths": 24
+    },
+    {
+      "root": "organizations",
+      "groups": [
+        "entity-schemas-presentation"
+      ],
+      "terminal_paths": 4
+    },
+    {
+      "root": "plan_entitlements",
+      "groups": [
+        "entity-schemas-presentation"
+      ],
+      "terminal_paths": 7
+    },
+    {
+      "root": "price_book",
+      "groups": [
+        "routing-guardrails-finance"
+      ],
+      "terminal_paths": 6
+    },
+    {
+      "root": "prompts",
+      "groups": [
+        "entity-schemas-presentation"
+      ],
+      "terminal_paths": 12
+    },
+    {
+      "root": "providers",
+      "groups": [
+        "bootstrap-trust-providers"
+      ],
+      "terminal_paths": 18
+    },
+    {
+      "root": "quotas",
+      "groups": [
+        "routing-guardrails-finance"
+      ],
+      "terminal_paths": 42
+    },
+    {
+      "root": "rate_policies",
+      "groups": [
+        "routing-guardrails-finance"
+      ],
+      "terminal_paths": 5
+    },
+    {
+      "root": "realtime",
+      "groups": [
+        "observability-limits"
+      ],
+      "terminal_paths": 4
+    },
+    {
+      "root": "resiliency",
+      "groups": [
+        "stream-clocks-resilience"
+      ],
+      "terminal_paths": 2
+    },
+    {
+      "root": "runtime",
+      "groups": [
+        "admission-runtime"
+      ],
+      "terminal_paths": 3
+    },
+    {
+      "root": "secret_manager",
+      "groups": [
+        "observability-limits"
+      ],
+      "terminal_paths": 22
+    },
+    {
+      "root": "server",
+      "groups": [
+        "server-lifecycle",
+        "bootstrap-trust-providers"
+      ],
+      "terminal_paths": 4
+    },
+    {
+      "root": "skills",
+      "groups": [
+        "entity-schemas-presentation"
+      ],
+      "terminal_paths": 12
+    },
+    {
+      "root": "storage",
+      "groups": [
+        "network-storage",
+        "storage",
+        "bootstrap-trust-providers"
+      ],
+      "terminal_paths": 17
+    },
+    {
+      "root": "team_policies",
+      "groups": [
+        "entity-schemas-presentation"
+      ],
+      "terminal_paths": 3
+    },
+    {
+      "root": "telemetry",
+      "groups": [
+        "observability-limits"
+      ],
+      "terminal_paths": 2
+    },
+    {
+      "root": "usage_tags",
+      "groups": [
+        "routing-guardrails-finance"
+      ],
+      "terminal_paths": 2
+    },
+    {
+      "root": "vector_stores",
+      "groups": [
+        "observability-limits"
+      ],
+      "terminal_paths": 12
+    },
+    {
+      "root": "version",
+      "groups": [
+        "bootstrap-trust-providers"
+      ],
+      "terminal_paths": 1
+    },
+    {
+      "root": "workloads",
+      "groups": [
+        "entity-schemas-presentation"
+      ],
+      "terminal_paths": 6
+    }
+  ],
+  "remaining_children": {
+    "admission-runtime": {
+      "title": "Admission and Go runtime policy",
+      "roots": [
+        "network (admission only)",
+        "runtime"
+      ],
+      "scope": "Existing fixed/default/sentinel policies only; preserve current derivation and observations. New sizing formulas and calibration are out of scope.",
+      "terminal_paths": 9,
+      "schema_nodes": 11,
+      "source_and_consumer_entry_points": [
+        "internal/config/network.go",
+        "internal/config/admission_limits.go",
+        "internal/config/runtime.go",
+        "internal/gateway/boot_trust.go",
+        "cmd/gateway/main.go"
+      ]
+    },
+    "stream-clocks-resilience": {
+      "title": "Stream clocks, retries and resilience",
+      "roots": [
+        "network (four stream clocks)",
+        "resiliency",
+        "models (request/stream/retry/latency/target admission)"
+      ],
+      "scope": "Consolidate existing clocks, inherited defaults, retry/latency/target admission and breaker definitions; preserve existing writers and per-operation snapshots. New mutation infrastructure is out of scope.",
+      "terminal_paths": 19,
+      "schema_nodes": 25,
+      "source_and_consumer_entry_points": [
+        "internal/config/stream_timeouts.go",
+        "internal/config/retries.go",
+        "internal/config/latency_routing.go",
+        "internal/config/resilience.go",
+        "internal/config/routing.go"
+      ]
+    },
+    "cache": {
+      "title": "Cache connection and model cache policies",
+      "roots": [
+        "cache_backend",
+        "models (exact/semantic cache)"
+      ],
+      "scope": "Existing memory/Redis/Memcached profiles and model cache policies, including private connection schema. No new cache adapter, infra provisioning or default remote dependency.",
+      "terminal_paths": 24,
+      "schema_nodes": 28,
+      "source_and_consumer_entry_points": [
+        "internal/config/cache_backend.go",
+        "internal/config/cache.go",
+        "internal/config/semantic_cache.go",
+        "internal/config/cache_settings.go",
+        "web/src/cacheBackend.ts"
+      ]
+    },
+    "observability-limits": {
+      "title": "Observability and application/integration limits",
+      "roots": [
+        "logging",
+        "telemetry",
+        "metadata_retention",
+        "realtime",
+        "vector_stores",
+        "secret_manager",
+        "log_destinations",
+        "alerting"
+      ],
+      "scope": "Consolidate existing policy defaults, bounds, enums, reference schema and private/safe projections, preserving destination trust and entity-specific validators.",
+      "terminal_paths": 73,
+      "schema_nodes": 84,
+      "source_and_consumer_entry_points": [
+        "internal/config/logging_settings.go",
+        "internal/config/telemetry.go",
+        "internal/config/retention.go",
+        "internal/config/domain_settings.go",
+        "internal/config/realtime.go",
+        "internal/config/vector_stores.go",
+        "internal/config/secret_manager.go",
+        "internal/config/log_destinations.go",
+        "internal/config/alerting.go"
+      ]
+    },
+    "bootstrap-trust-providers": {
+      "title": "Bootstrap trust, authentication and provider connections",
+      "roots": [
+        "version",
+        "listen",
+        "server (healthcheck URL)",
+        "storage (TLS/references)",
+        "admin",
+        "jwt_auth",
+        "providers",
+        "license"
+      ],
+      "scope": "Typed enums/conditional schemas/private references with safe presence/source metadata only; preserve existing auth/secret handling. No new IdP, database engine, licensing behavior or generic secret export.",
+      "terminal_paths": 62,
+      "schema_nodes": 74,
+      "source_and_consumer_entry_points": [
+        "internal/config/server.go",
+        "internal/config/storage.go",
+        "internal/config/network_tls.go",
+        "internal/config/oidc.go",
+        "internal/config/jwt_auth.go",
+        "internal/config/provider_auth.go",
+        "internal/config/license.go"
+      ]
+    },
+    "routing-guardrails-finance": {
+      "title": "Routing, guardrails and financial domain policies",
+      "roots": [
+        "models (remaining routing/schema)",
+        "guardrails",
+        "guardrail_policies",
+        "quotas",
+        "rate_policies",
+        "price_book",
+        "cost_adjustments",
+        "usage_tags"
+      ],
+      "scope": "Shared existing policy/schema constraints, decimal units, approval and cross-field rules; never assign fabricated defaults to identities, provider rates, required fields or payloads.",
+      "terminal_paths": 128,
+      "schema_nodes": 150,
+      "source_and_consumer_entry_points": [
+        "internal/config/config.go",
+        "internal/config/auto_route.go",
+        "internal/config/guardrails.go",
+        "internal/config/guardrail_policies.go",
+        "internal/config/quota.go",
+        "internal/config/quota_settings.go",
+        "internal/config/quota_pricing.go",
+        "internal/config/cost_adjustments.go",
+        "internal/config/usage_tags.go"
+      ]
+    },
+    "entity-schemas-presentation": {
+      "title": "Entity schemas, feature catalog and presentation configuration",
+      "roots": [
+        "features",
+        "plan_entitlements",
+        "keys",
+        "workloads",
+        "organizations",
+        "access_groups",
+        "team_policies",
+        "skills",
+        "prompts",
+        "mcp_servers",
+        "mcp_execution",
+        "agents",
+        "branding",
+        "docs_site"
+      ],
+      "scope": "Reuse or align existing typed entity/feature schemas, bounded fields and domain defaults with their API/console consumers. IDs, grants, content and references are domain schema, not global scalar parameters. No new product capability or arbitrary payload expansion.",
+      "terminal_paths": 98,
+      "schema_nodes": 121,
+      "source_and_consumer_entry_points": [
+        "internal/config/config.go",
+        "internal/config/entitlements.go",
+        "internal/config/skills.go",
+        "internal/config/prompts.go",
+        "internal/config/mcp_execution.go",
+        "internal/config/agents.go",
+        "internal/config/branding.go",
+        "internal/config/docs_site.go"
+      ]
+    },
+    "registry-closure": {
+      "title": "Registry integration and parent closure",
+      "roots": [],
+      "scope": "Reconcile every baseline path and source constraint with accepted children; compatibility/provenance/privacy/actual-consumer coverage, documentation and final combined acceptance. No new feature family.",
+      "terminal_paths": 0,
+      "schema_nodes": 1,
+      "source_and_consumer_entry_points": [
+        "internal/config/parameter_registry.go",
+        "cmd/parameters/main.go",
+        "internal/gateway/admin.go",
+        "web/src/parameterCatalog.ts",
+        "api/openapi.yaml"
+      ]
+    }
+  },
+  "source_sha256": [
+    {
+      "source": "internal/config/access_groups.go",
+      "sha256": "d6b083e956aea308ed10aa8ae45f71216d8bd1dcca3ff51965b0fd5b1776b23e"
+    },
+    {
+      "source": "internal/config/agents.go",
+      "sha256": "3cf52f34e836dde2e39bcce1428e9508d618529bf8550a86c041db3be5c0750d"
+    },
+    {
+      "source": "internal/config/alerting.go",
+      "sha256": "22489066df0254d8feed22924e0039222240e606606a9c1af176c5cd627131f2"
+    },
+    {
+      "source": "internal/config/auto_route.go",
+      "sha256": "12d2aa157a1a9335533d5b362584b1e0381905ee67feb83eda51f6112b690ecb"
+    },
+    {
+      "source": "internal/config/branding.go",
+      "sha256": "6eb6ca93bfd662ed1f59efa2128c93734ef1324e0f9b3459bd258689c7a2aa21"
+    },
+    {
+      "source": "internal/config/cache.go",
+      "sha256": "5b41e970e6c6484983cea9b65d7468f15dc3cccb5540bb3833798f47d01cb329"
+    },
+    {
+      "source": "internal/config/cache_backend.go",
+      "sha256": "a768c3200ae46fbac6b0c26b525603eca0ae68b951d9d41c4c8a12651eff25fb"
+    },
+    {
+      "source": "internal/config/config.go",
+      "sha256": "fa40eec6ef5b2fe0d928147901bb981aea1980896f208c9b7b4c866fc97f1dd8"
+    },
+    {
+      "source": "internal/config/cost_adjustments.go",
+      "sha256": "a81aa64ec275334142bf266d315f49c82d5395875ec8f8590700d480501caed0"
+    },
+    {
+      "source": "internal/config/docs_site.go",
+      "sha256": "854713b7bf7e2b40e60db3e0c843e4610ddfdd5b32aac385b072bba4e141b8e1"
+    },
+    {
+      "source": "internal/config/entitlements.go",
+      "sha256": "d99842e790c5e3cdcd706f0f351934bf285e0b1caa74cc01cbc44e8530c2062b"
+    },
+    {
+      "source": "internal/config/guardrail_policies.go",
+      "sha256": "8fd23de7eb42f860c543706dfdb095e0e92d2fb81436fc7890bf84cf3a278423"
+    },
+    {
+      "source": "internal/config/guardrails.go",
+      "sha256": "75630c1982720eba3ad2efe2d5f781d57000dcfcbcdd6dd03fe412b2d010fc1e"
+    },
+    {
+      "source": "internal/config/jwt_auth.go",
+      "sha256": "16530e7542ae9bd8c630e4ebc7848f599096fc5bcbeb4e0f707f1675d095cc66"
+    },
+    {
+      "source": "internal/config/latency_routing.go",
+      "sha256": "2714888237a4adb03e4a95c97514f84ebb005326d2d3f14c77cabd74e54167f8"
+    },
+    {
+      "source": "internal/config/license.go",
+      "sha256": "9fb97de7a9c7770ae7d954f57e3000238644158bf9338c5f2223145bd2288ad9"
+    },
+    {
+      "source": "internal/config/lifecycle.go",
+      "sha256": "e31228f32a91faca46ac67eadaa5756b68165ca5b5c6e56bb1ff0e8a8f571d26"
+    },
+    {
+      "source": "internal/config/log_destinations.go",
+      "sha256": "7ef47dedc181201bb4a95d2205e7b3578c36ecea9317e62e228b110060da391a"
+    },
+    {
+      "source": "internal/config/mcp_execution.go",
+      "sha256": "d9bd360fdfe6f8b22ebd83bda58683598d4ce0b6534a2720c40843bddc06d838"
+    },
+    {
+      "source": "internal/config/network.go",
+      "sha256": "ec0a744c86723dff2b47c7daeb5be4a0b0b0cc1eaa2455516688495e5829fb0c"
+    },
+    {
+      "source": "internal/config/oidc.go",
+      "sha256": "be966eb0c1bcfb89dd2e983669adeaca6c9aa1a4669d8639bd9c855c9188f7ec"
+    },
+    {
+      "source": "internal/config/oidc_groups.go",
+      "sha256": "de842db34270aeccb4c0f9753dbd85a6a399c6d73145e4d4b409b529d183c058"
+    },
+    {
+      "source": "internal/config/organizations.go",
+      "sha256": "7d28d40198934ba38269b072ecafd3d15e679fd028534fdf50bac3d4c93560eb"
+    },
+    {
+      "source": "internal/config/ownership.go",
+      "sha256": "8912400113bc792613f3bc523d233375742f480ce97dd18dc312382e47e705d1"
+    },
+    {
+      "source": "internal/config/prompts.go",
+      "sha256": "fce38ee870cb67eae6724c6c922310ee85bbf82846a2e89e4a0c71410e754fb7"
+    },
+    {
+      "source": "internal/config/provider_auth.go",
+      "sha256": "41437f8f36428c6b24a75bc7c0dfead0e4a8eabab8a1082971d2512dcc39674a"
+    },
+    {
+      "source": "internal/config/quota.go",
+      "sha256": "b7201ae9a3e9cf9f625ac57db1effa78a7e95b2b7a8f47764ba3ac4f259f446b"
+    },
+    {
+      "source": "internal/config/quota_pricing.go",
+      "sha256": "7225981b013bcd12028849cf118f52e9a9ddc5d580944c40d3157ac66f46501d"
+    },
+    {
+      "source": "internal/config/quota_settings.go",
+      "sha256": "40130f9ccff900733dd9db77cd750a77368b749f3c74517e63b587c168e5aa84"
+    },
+    {
+      "source": "internal/config/realtime.go",
+      "sha256": "8a0f8905cea89ce4ea9a3e9125aa455499e7f6ceab0eb9defd779143c7a2f346"
+    },
+    {
+      "source": "internal/config/resilience.go",
+      "sha256": "f18769b369cfc66ecab8731b139adb5057b998694a65c7da38b101d7b7384455"
+    },
+    {
+      "source": "internal/config/retention.go",
+      "sha256": "21b88d62d2f7721d007fe249c13c710407494604aaeda582af91fd3de711b179"
+    },
+    {
+      "source": "internal/config/retries.go",
+      "sha256": "17b39b8d6b4a0cb258ef37ff4239e7d643f7261562b9f3aa5f2d93e5c92e3a5d"
+    },
+    {
+      "source": "internal/config/routing.go",
+      "sha256": "1eafa41b6b88e1554066effe2f38e848f9b960aae2556fe606eff1d520ef92f7"
+    },
+    {
+      "source": "internal/config/runtime.go",
+      "sha256": "16a91c2a0f5a4cfa51ef66842b0f8c2ad904883a5fa002fb668d5ba9e4e29499"
+    },
+    {
+      "source": "internal/config/secret_manager.go",
+      "sha256": "9b89ea6d4cfe5f3ea0ddf652261c4f0dcd6488b2e0afdcf5e5e2e8b80a84b5d1"
+    },
+    {
+      "source": "internal/config/semantic_cache.go",
+      "sha256": "d9382b67f6a3641b3b1d6bfedce5b9af1ce7b0697e145e286924cfa7e50f4d34"
+    },
+    {
+      "source": "internal/config/server.go",
+      "sha256": "70949cad8e73679eccbff7e4dfb51323bddfb8c0101f3dae66eb17afea51f354"
+    },
+    {
+      "source": "internal/config/skills.go",
+      "sha256": "26fccd38ffbcf513bd0700b4665e04b06654dd94a0a8fb4e868cec92dd507127"
+    },
+    {
+      "source": "internal/config/storage.go",
+      "sha256": "289c61e4dceef1587c771ac6d40c831318b5c8f08c951078fec9f731f6ccba51"
+    },
+    {
+      "source": "internal/config/stream_timeouts.go",
+      "sha256": "e4bdf13bfefaf86555dfe325207446aa4c02efcc43516a9918fd9a795779eb25"
+    },
+    {
+      "source": "internal/config/telemetry.go",
+      "sha256": "0fbc050d93536c6a447941a9fd793dd1652b235d445fc2e9abfcf4fbb8b1a0ba"
+    },
+    {
+      "source": "internal/config/usage_tags.go",
+      "sha256": "d9d5da5e84d698481cd131236bbb8fe756d124a7ad1890c88fa7bc7c8a84bf90"
+    },
+    {
+      "source": "internal/config/vector_stores.go",
+      "sha256": "4534e60e781f714ea205f2186841f0ac923b60a0a90e77aaa49848d277349aea"
+    }
+  ],
+  "fields": [
+    {"path": "access_groups","go_type": "[]AccessGroup","owner_type": "Config","source": "internal/config/config.go","line": 53,"shape": "list","group": "entity-schemas-presentation","treatment": "structural_schema","terminal": false},
+    {"path": "access_groups[].description","go_type": "string","owner_type": "AccessGroup","source": "internal/config/access_groups.go","line": 21,"shape": "scalar","group": "entity-schemas-presentation","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "access_groups[].disabled","go_type": "bool","owner_type": "AccessGroup","source": "internal/config/access_groups.go","line": 30,"shape": "scalar","group": "entity-schemas-presentation","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "access_groups[].id","go_type": "string","owner_type": "AccessGroup","source": "internal/config/access_groups.go","line": 19,"shape": "scalar","group": "entity-schemas-presentation","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "access_groups[].mcp_servers","go_type": "[]string","owner_type": "AccessGroup","source": "internal/config/access_groups.go","line": 26,"shape": "list","group": "entity-schemas-presentation","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "access_groups[].mcp_tools","go_type": "[]string","owner_type": "AccessGroup","source": "internal/config/access_groups.go","line": 29,"shape": "list","group": "entity-schemas-presentation","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "access_groups[].models","go_type": "[]string","owner_type": "AccessGroup","source": "internal/config/access_groups.go","line": 22,"shape": "list","group": "entity-schemas-presentation","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "access_groups[].name","go_type": "string","owner_type": "AccessGroup","source": "internal/config/access_groups.go","line": 20,"shape": "scalar","group": "entity-schemas-presentation","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "admin","go_type": "Admin","owner_type": "Config","source": "internal/config/config.go","line": 45,"shape": "object","group": "bootstrap-trust-providers","treatment": "structural_schema","terminal": false},
+    {"path": "admin.allow_insecure_http","go_type": "bool","owner_type": "Admin","source": "internal/config/config.go","line": 80,"shape": "scalar","group": "bootstrap-trust-providers","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "admin.oidc","go_type": "*OIDC","owner_type": "Admin","source": "internal/config/config.go","line": 75,"shape": "object","group": "bootstrap-trust-providers","treatment": "structural_schema","terminal": false},
+    {"path": "admin.oidc.allow_loopback_http","go_type": "bool","owner_type": "OIDC","source": "internal/config/oidc.go","line": 22,"shape": "scalar","group": "bootstrap-trust-providers","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "admin.oidc.allowed_endpoint_origins","go_type": "[]string","owner_type": "OIDC","source": "internal/config/oidc.go","line": 21,"shape": "list","group": "bootstrap-trust-providers","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "admin.oidc.client_id","go_type": "string","owner_type": "OIDC","source": "internal/config/oidc.go","line": 18,"shape": "scalar","group": "bootstrap-trust-providers","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "admin.oidc.client_secret_env","go_type": "string","owner_type": "OIDC","source": "internal/config/oidc.go","line": 19,"shape": "scalar","group": "bootstrap-trust-providers","treatment": "private_reference_or_secret_schema","terminal": true},
+    {"path": "admin.oidc.group_policy","go_type": "*OIDCGroupPolicy","owner_type": "OIDC","source": "internal/config/oidc.go","line": 14,"shape": "object","group": "bootstrap-trust-providers","treatment": "structural_schema","terminal": false},
+    {"path": "admin.oidc.group_policy.claim","go_type": "string","owner_type": "OIDCGroupPolicy","source": "internal/config/oidc_groups.go","line": 12,"shape": "scalar","group": "bootstrap-trust-providers","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "admin.oidc.group_policy.match","go_type": "string","owner_type": "OIDCGroupPolicy","source": "internal/config/oidc_groups.go","line": 13,"shape": "scalar","group": "bootstrap-trust-providers","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "admin.oidc.group_policy.required_groups","go_type": "[]string","owner_type": "OIDCGroupPolicy","source": "internal/config/oidc_groups.go","line": 14,"shape": "list","group": "bootstrap-trust-providers","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "admin.oidc.issuer_url","go_type": "string","owner_type": "OIDC","source": "internal/config/oidc.go","line": 17,"shape": "scalar","group": "bootstrap-trust-providers","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "admin.oidc.label","go_type": "string","owner_type": "OIDC","source": "internal/config/oidc.go","line": 16,"shape": "scalar","group": "bootstrap-trust-providers","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "admin.oidc.post_logout_redirect_url","go_type": "string","owner_type": "OIDC","source": "internal/config/oidc.go","line": 26,"shape": "scalar","group": "bootstrap-trust-providers","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "admin.oidc.redirect_url","go_type": "string","owner_type": "OIDC","source": "internal/config/oidc.go","line": 20,"shape": "scalar","group": "bootstrap-trust-providers","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "admin.oidc.session_epoch","go_type": "string","owner_type": "OIDC","source": "internal/config/oidc.go","line": 15,"shape": "scalar","group": "bootstrap-trust-providers","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "admin.oidc.subject_users","go_type": "map[string]string","owner_type": "OIDC","source": "internal/config/oidc.go","line": 23,"shape": "map","group": "bootstrap-trust-providers","treatment": "connection_or_trust_schema","terminal": true},
+    {"path": "admin.scim_token_sha256_env","go_type": "string","owner_type": "Admin","source": "internal/config/config.go","line": 78,"shape": "scalar","group": "bootstrap-trust-providers","treatment": "private_reference_or_secret_schema","terminal": true},
+    {"path": "admin.session_key_env","go_type": "string","owner_type": "Admin","source": "internal/config/config.go","line": 79,"shape": "scalar","group": "bootstrap-trust-providers","treatment": "private_reference_or_secret_schema","terminal": true},
+    {"path": "admin.token_sha256_env","go_type": "string","owner_type": "Admin","source": "internal/config/config.go","line": 76,"shape": "scalar","group": "bootstrap-trust-providers","treatment": "private_reference_or_secret_schema","terminal": true},
+    {"path": "admin.viewer_token_sha256_env","go_type": "string","owner_type": "Admin","source": "internal/config/config.go","line": 77,"shape": "scalar","group": "bootstrap-trust-providers","treatment": "private_reference_or_secret_schema","terminal": true},
+    {"path": "agents","go_type": "[]Agent","owner_type": "Config","source": "internal/config/config.go","line": 64,"shape": "list","group": "entity-schemas-presentation","treatment": "structural_schema","terminal": false},
+    {"path": "agents[].auth_header","go_type": "string","owner_type": "Agent","source": "internal/config/agents.go","line": 20,"shape": "scalar","group": "entity-schemas-presentation","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "agents[].card_url","go_type": "string","owner_type": "Agent","source": "internal/config/agents.go","line": 18,"shape": "scalar","group": "entity-schemas-presentation","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "agents[].description","go_type": "string","owner_type": "Agent","source": "internal/config/agents.go","line": 14,"shape": "scalar","group": "entity-schemas-presentation","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "agents[].disabled","go_type": "bool","owner_type": "Agent","source": "internal/config/agents.go","line": 24,"shape": "scalar","group": "entity-schemas-presentation","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "agents[].id","go_type": "string","owner_type": "Agent","source": "internal/config/agents.go","line": 12,"shape": "scalar","group": "entity-schemas-presentation","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "agents[].name","go_type": "string","owner_type": "Agent","source": "internal/config/agents.go","line": 13,"shape": "scalar","group": "entity-schemas-presentation","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "agents[].secret_env","go_type": "string","owner_type": "Agent","source": "internal/config/agents.go","line": 21,"shape": "scalar","group": "entity-schemas-presentation","treatment": "private_reference_or_secret_schema","terminal": true},
+    {"path": "agents[].teams","go_type": "[]string","owner_type": "Agent","source": "internal/config/agents.go","line": 23,"shape": "list","group": "entity-schemas-presentation","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "agents[].url","go_type": "string","owner_type": "Agent","source": "internal/config/agents.go","line": 16,"shape": "scalar","group": "entity-schemas-presentation","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "alerting","go_type": "AlertingConfig","owner_type": "Config","source": "internal/config/config.go","line": 50,"shape": "object","group": "observability-limits","treatment": "structural_schema","terminal": false},
+    {"path": "alerting.allow_loopback_http","go_type": "bool","owner_type": "AlertingConfig","source": "internal/config/alerting.go","line": 21,"shape": "scalar","group": "observability-limits","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "alerting.allowed_private_cidrs","go_type": "[]string","owner_type": "AlertingConfig","source": "internal/config/alerting.go","line": 20,"shape": "list","group": "observability-limits","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "alerting.channels","go_type": "[]AlertChannel","owner_type": "AlertingConfig","source": "internal/config/alerting.go","line": 22,"shape": "list","group": "observability-limits","treatment": "structural_schema","terminal": false},
+    {"path": "alerting.channels[].disabled","go_type": "bool","owner_type": "AlertChannel","source": "internal/config/alerting.go","line": 32,"shape": "scalar","group": "observability-limits","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "alerting.channels[].events","go_type": "[]string","owner_type": "AlertChannel","source": "internal/config/alerting.go","line": 31,"shape": "list","group": "observability-limits","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "alerting.channels[].id","go_type": "string","owner_type": "AlertChannel","source": "internal/config/alerting.go","line": 26,"shape": "scalar","group": "observability-limits","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "alerting.channels[].kind","go_type": "string","owner_type": "AlertChannel","source": "internal/config/alerting.go","line": 28,"shape": "scalar","group": "observability-limits","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "alerting.channels[].name","go_type": "string","owner_type": "AlertChannel","source": "internal/config/alerting.go","line": 27,"shape": "scalar","group": "observability-limits","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "alerting.channels[].signing_secret_env","go_type": "string","owner_type": "AlertChannel","source": "internal/config/alerting.go","line": 30,"shape": "scalar","group": "observability-limits","treatment": "private_reference_or_secret_schema","terminal": true},
+    {"path": "alerting.channels[].url_env","go_type": "string","owner_type": "AlertChannel","source": "internal/config/alerting.go","line": 29,"shape": "scalar","group": "observability-limits","treatment": "private_reference_or_secret_schema","terminal": true},
+    {"path": "branding","go_type": "Branding","owner_type": "Config","source": "internal/config/config.go","line": 48,"shape": "object","group": "entity-schemas-presentation","treatment": "structural_schema","terminal": false},
+    {"path": "branding.accent_color","go_type": "string","owner_type": "Branding","source": "internal/config/branding.go","line": 21,"shape": "scalar","group": "entity-schemas-presentation","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "branding.logo_data_uri","go_type": "string","owner_type": "Branding","source": "internal/config/branding.go","line": 22,"shape": "scalar","group": "entity-schemas-presentation","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "branding.product_name","go_type": "string","owner_type": "Branding","source": "internal/config/branding.go","line": 20,"shape": "scalar","group": "entity-schemas-presentation","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "branding.support_url","go_type": "string","owner_type": "Branding","source": "internal/config/branding.go","line": 23,"shape": "scalar","group": "entity-schemas-presentation","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "cache_backend","go_type": "CacheBackendConfig","owner_type": "Config","source": "internal/config/config.go","line": 33,"shape": "object","group": "cache","treatment": "structural_schema","terminal": false},
+    {"path": "cache_backend.addresses","go_type": "[]string","owner_type": "CacheBackendConfig","source": "internal/config/cache_backend.go","line": 21,"shape": "list","group": "cache","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "cache_backend.allow_insecure","go_type": "bool","owner_type": "CacheBackendConfig","source": "internal/config/cache_backend.go","line": 27,"shape": "scalar","group": "cache","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "cache_backend.backend","go_type": "string","owner_type": "CacheBackendConfig","source": "internal/config/cache_backend.go","line": 17,"shape": "scalar","group": "cache","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "cache_backend.key_env","go_type": "string","owner_type": "CacheBackendConfig","source": "internal/config/cache_backend.go","line": 19,"shape": "scalar","group": "cache","treatment": "private_reference_or_secret_schema","terminal": true},
+    {"path": "cache_backend.max_bytes","go_type": "int","owner_type": "CacheBackendConfig","source": "internal/config/cache_backend.go","line": 24,"shape": "scalar","group": "cache","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "cache_backend.max_concurrency","go_type": "int","owner_type": "CacheBackendConfig","source": "internal/config/cache_backend.go","line": 26,"shape": "scalar","group": "cache","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "cache_backend.max_entries","go_type": "int","owner_type": "CacheBackendConfig","source": "internal/config/cache_backend.go","line": 23,"shape": "scalar","group": "cache","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "cache_backend.max_response_bytes","go_type": "int","owner_type": "CacheBackendConfig","source": "internal/config/cache_backend.go","line": 25,"shape": "scalar","group": "cache","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "cache_backend.namespace","go_type": "string","owner_type": "CacheBackendConfig","source": "internal/config/cache_backend.go","line": 18,"shape": "scalar","group": "cache","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "cache_backend.timeout","go_type": "string","owner_type": "CacheBackendConfig","source": "internal/config/cache_backend.go","line": 22,"shape": "scalar","group": "cache","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "cache_backend.tls","go_type": "CacheTLSConfig","owner_type": "CacheBackendConfig","source": "internal/config/cache_backend.go","line": 28,"shape": "object","group": "cache","treatment": "structural_schema","terminal": false},
+    {"path": "cache_backend.tls.ca_file","go_type": "string","owner_type": "CacheTLSConfig","source": "internal/config/cache_backend.go","line": 76,"shape": "scalar","group": "cache","treatment": "private_reference_or_secret_schema","terminal": true},
+    {"path": "cache_backend.tls.cert_file","go_type": "string","owner_type": "CacheTLSConfig","source": "internal/config/cache_backend.go","line": 78,"shape": "scalar","group": "cache","treatment": "private_reference_or_secret_schema","terminal": true},
+    {"path": "cache_backend.tls.enabled","go_type": "bool","owner_type": "CacheTLSConfig","source": "internal/config/cache_backend.go","line": 75,"shape": "scalar","group": "cache","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "cache_backend.tls.key_file","go_type": "string","owner_type": "CacheTLSConfig","source": "internal/config/cache_backend.go","line": 79,"shape": "scalar","group": "cache","treatment": "private_reference_or_secret_schema","terminal": true},
+    {"path": "cache_backend.tls.server_name","go_type": "string","owner_type": "CacheTLSConfig","source": "internal/config/cache_backend.go","line": 77,"shape": "scalar","group": "cache","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "cache_backend.url_env","go_type": "string","owner_type": "CacheBackendConfig","source": "internal/config/cache_backend.go","line": 20,"shape": "scalar","group": "cache","treatment": "private_reference_or_secret_schema","terminal": true},
+    {"path": "cost_adjustments","go_type": "CostAdjustments","owner_type": "Config","source": "internal/config/config.go","line": 70,"shape": "object","group": "routing-guardrails-finance","treatment": "structural_schema","terminal": false},
+    {"path": "cost_adjustments.discounts","go_type": "map[string]float64","owner_type": "CostAdjustments","source": "internal/config/cost_adjustments.go","line": 19,"shape": "map","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "cost_adjustments.margins","go_type": "map[string]CostMargin","owner_type": "CostAdjustments","source": "internal/config/cost_adjustments.go","line": 20,"shape": "map","group": "routing-guardrails-finance","treatment": "structural_schema","terminal": false},
+    {"path": "cost_adjustments.margins{}.fixed_usd","go_type": "float64","owner_type": "CostMargin","source": "internal/config/cost_adjustments.go","line": 25,"shape": "scalar","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "cost_adjustments.margins{}.percent","go_type": "float64","owner_type": "CostMargin","source": "internal/config/cost_adjustments.go","line": 24,"shape": "scalar","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "docs_site","go_type": "DocsSite","owner_type": "Config","source": "internal/config/config.go","line": 49,"shape": "object","group": "entity-schemas-presentation","treatment": "structural_schema","terminal": false},
+    {"path": "docs_site.dir","go_type": "string","owner_type": "DocsSite","source": "internal/config/docs_site.go","line": 13,"shape": "scalar","group": "entity-schemas-presentation","treatment": "private_reference_or_secret_schema","terminal": true},
+    {"path": "features","go_type": "map[string]bool","owner_type": "Config","source": "internal/config/config.go","line": 43,"shape": "map","group": "entity-schemas-presentation","treatment": "reuse_feature_catalog","terminal": true},
+    {"path": "guardrail_policies","go_type": "[]GuardrailPolicy","owner_type": "Config","source": "internal/config/config.go","line": 52,"shape": "list","group": "routing-guardrails-finance","treatment": "structural_schema","terminal": false},
+    {"path": "guardrail_policies[].description","go_type": "string","owner_type": "GuardrailPolicy","source": "internal/config/guardrail_policies.go","line": 18,"shape": "scalar","group": "routing-guardrails-finance","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "guardrail_policies[].guardrails","go_type": "[]string","owner_type": "GuardrailPolicy","source": "internal/config/guardrail_policies.go","line": 20,"shape": "list","group": "routing-guardrails-finance","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "guardrail_policies[].id","go_type": "string","owner_type": "GuardrailPolicy","source": "internal/config/guardrail_policies.go","line": 16,"shape": "scalar","group": "routing-guardrails-finance","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "guardrail_policies[].inherit","go_type": "string","owner_type": "GuardrailPolicy","source": "internal/config/guardrail_policies.go","line": 19,"shape": "scalar","group": "routing-guardrails-finance","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "guardrail_policies[].keys","go_type": "[]string","owner_type": "GuardrailPolicy","source": "internal/config/guardrail_policies.go","line": 23,"shape": "list","group": "routing-guardrails-finance","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "guardrail_policies[].models","go_type": "[]string","owner_type": "GuardrailPolicy","source": "internal/config/guardrail_policies.go","line": 24,"shape": "list","group": "routing-guardrails-finance","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "guardrail_policies[].name","go_type": "string","owner_type": "GuardrailPolicy","source": "internal/config/guardrail_policies.go","line": 17,"shape": "scalar","group": "routing-guardrails-finance","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "guardrail_policies[].remove","go_type": "[]string","owner_type": "GuardrailPolicy","source": "internal/config/guardrail_policies.go","line": 21,"shape": "list","group": "routing-guardrails-finance","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "guardrail_policies[].teams","go_type": "[]string","owner_type": "GuardrailPolicy","source": "internal/config/guardrail_policies.go","line": 22,"shape": "list","group": "routing-guardrails-finance","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "guardrails","go_type": "[]Guardrail","owner_type": "Config","source": "internal/config/config.go","line": 51,"shape": "list","group": "routing-guardrails-finance","treatment": "structural_schema","terminal": false},
+    {"path": "guardrails[].default_on","go_type": "*bool","owner_type": "Guardrail","source": "internal/config/guardrails.go","line": 31,"shape": "scalar","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "guardrails[].detectors","go_type": "[]string","owner_type": "Guardrail","source": "internal/config/guardrails.go","line": 20,"shape": "list","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "guardrails[].disabled","go_type": "bool","owner_type": "Guardrail","source": "internal/config/guardrails.go","line": 29,"shape": "scalar","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "guardrails[].id","go_type": "string","owner_type": "Guardrail","source": "internal/config/guardrails.go","line": 17,"shape": "scalar","group": "routing-guardrails-finance","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "guardrails[].mode","go_type": "string","owner_type": "Guardrail","source": "internal/config/guardrails.go","line": 19,"shape": "scalar","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "guardrails[].models","go_type": "[]string","owner_type": "Guardrail","source": "internal/config/guardrails.go","line": 22,"shape": "list","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "guardrails[].name","go_type": "string","owner_type": "Guardrail","source": "internal/config/guardrails.go","line": 18,"shape": "scalar","group": "routing-guardrails-finance","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "guardrails[].patterns","go_type": "[]GuardrailPattern","owner_type": "Guardrail","source": "internal/config/guardrails.go","line": 21,"shape": "list","group": "routing-guardrails-finance","treatment": "structural_schema","terminal": false},
+    {"path": "guardrails[].patterns[].name","go_type": "string","owner_type": "GuardrailPattern","source": "internal/config/guardrails.go","line": 282,"shape": "scalar","group": "routing-guardrails-finance","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "guardrails[].patterns[].regex","go_type": "string","owner_type": "GuardrailPattern","source": "internal/config/guardrails.go","line": 283,"shape": "scalar","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "guardrails[].provider","go_type": "*GuardrailProvider","owner_type": "Guardrail","source": "internal/config/guardrails.go","line": 28,"shape": "object","group": "routing-guardrails-finance","treatment": "structural_schema","terminal": false},
+    {"path": "guardrails[].provider.api_key_env","go_type": "string","owner_type": "GuardrailProvider","source": "internal/config/guardrails.go","line": 41,"shape": "scalar","group": "routing-guardrails-finance","treatment": "private_reference_or_secret_schema","terminal": true},
+    {"path": "guardrails[].provider.categories","go_type": "[]string","owner_type": "GuardrailProvider","source": "internal/config/guardrails.go","line": 44,"shape": "list","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "guardrails[].provider.connection","go_type": "string","owner_type": "GuardrailProvider","source": "internal/config/guardrails.go","line": 63,"shape": "scalar","group": "routing-guardrails-finance","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "guardrails[].provider.endpoint","go_type": "string","owner_type": "GuardrailProvider","source": "internal/config/guardrails.go","line": 38,"shape": "scalar","group": "routing-guardrails-finance","treatment": "connection_or_trust_schema","terminal": true},
+    {"path": "guardrails[].provider.entities","go_type": "[]string","owner_type": "GuardrailProvider","source": "internal/config/guardrails.go","line": 52,"shape": "list","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "guardrails[].provider.guardrail_id","go_type": "string","owner_type": "GuardrailProvider","source": "internal/config/guardrails.go","line": 64,"shape": "scalar","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "guardrails[].provider.guardrail_version","go_type": "string","owner_type": "GuardrailProvider","source": "internal/config/guardrails.go","line": 65,"shape": "scalar","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "guardrails[].provider.language","go_type": "string","owner_type": "GuardrailProvider","source": "internal/config/guardrails.go","line": 53,"shape": "scalar","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "guardrails[].provider.model","go_type": "string","owner_type": "GuardrailProvider","source": "internal/config/guardrails.go","line": 59,"shape": "scalar","group": "routing-guardrails-finance","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "guardrails[].provider.on_error","go_type": "string","owner_type": "GuardrailProvider","source": "internal/config/guardrails.go","line": 48,"shape": "scalar","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "guardrails[].provider.params","go_type": "map[string]string","owner_type": "GuardrailProvider","source": "internal/config/guardrails.go","line": 68,"shape": "map","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "guardrails[].provider.project_id","go_type": "string","owner_type": "GuardrailProvider","source": "internal/config/guardrails.go","line": 70,"shape": "scalar","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "guardrails[].provider.prompt_shields","go_type": "bool","owner_type": "GuardrailProvider","source": "internal/config/guardrails.go","line": 46,"shape": "scalar","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "guardrails[].provider.score_threshold","go_type": "float64","owner_type": "GuardrailProvider","source": "internal/config/guardrails.go","line": 54,"shape": "scalar","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "guardrails[].provider.severity_threshold","go_type": "int","owner_type": "GuardrailProvider","source": "internal/config/guardrails.go","line": 45,"shape": "scalar","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "guardrails[].provider.type","go_type": "string","owner_type": "GuardrailProvider","source": "internal/config/guardrails.go","line": 37,"shape": "scalar","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "guardrails[].stages","go_type": "[]string","owner_type": "Guardrail","source": "internal/config/guardrails.go","line": 25,"shape": "list","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "jwt_auth","go_type": "*JWTAuthConfig","owner_type": "Config","source": "internal/config/config.go","line": 57,"shape": "object","group": "bootstrap-trust-providers","treatment": "structural_schema","terminal": false},
+    {"path": "jwt_auth.algorithms","go_type": "[]string","owner_type": "JWTAuthConfig","source": "internal/config/jwt_auth.go","line": 20,"shape": "list","group": "bootstrap-trust-providers","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "jwt_auth.allow_loopback_http","go_type": "bool","owner_type": "JWTAuthConfig","source": "internal/config/jwt_auth.go","line": 23,"shape": "scalar","group": "bootstrap-trust-providers","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "jwt_auth.allowed_origins","go_type": "[]string","owner_type": "JWTAuthConfig","source": "internal/config/jwt_auth.go","line": 21,"shape": "list","group": "bootstrap-trust-providers","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "jwt_auth.allowed_private_cidrs","go_type": "[]string","owner_type": "JWTAuthConfig","source": "internal/config/jwt_auth.go","line": 22,"shape": "list","group": "bootstrap-trust-providers","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "jwt_auth.audience","go_type": "string","owner_type": "JWTAuthConfig","source": "internal/config/jwt_auth.go","line": 18,"shape": "scalar","group": "bootstrap-trust-providers","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "jwt_auth.bindings","go_type": "[]JWTSubjectBinding","owner_type": "JWTAuthConfig","source": "internal/config/jwt_auth.go","line": 26,"shape": "list","group": "bootstrap-trust-providers","treatment": "structural_schema","terminal": false},
+    {"path": "jwt_auth.bindings[].key_id","go_type": "string","owner_type": "JWTSubjectBinding","source": "internal/config/jwt_auth.go","line": 31,"shape": "scalar","group": "bootstrap-trust-providers","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "jwt_auth.bindings[].subject","go_type": "string","owner_type": "JWTSubjectBinding","source": "internal/config/jwt_auth.go","line": 30,"shape": "scalar","group": "bootstrap-trust-providers","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "jwt_auth.clock_skew_seconds","go_type": "int","owner_type": "JWTAuthConfig","source": "internal/config/jwt_auth.go","line": 25,"shape": "scalar","group": "bootstrap-trust-providers","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "jwt_auth.issuer_url","go_type": "string","owner_type": "JWTAuthConfig","source": "internal/config/jwt_auth.go","line": 17,"shape": "scalar","group": "bootstrap-trust-providers","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "jwt_auth.jwks_url","go_type": "string","owner_type": "JWTAuthConfig","source": "internal/config/jwt_auth.go","line": 19,"shape": "scalar","group": "bootstrap-trust-providers","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "jwt_auth.max_ttl_seconds","go_type": "int","owner_type": "JWTAuthConfig","source": "internal/config/jwt_auth.go","line": 24,"shape": "scalar","group": "bootstrap-trust-providers","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "keys","go_type": "[]Key","owner_type": "Config","source": "internal/config/config.go","line": 46,"shape": "list","group": "entity-schemas-presentation","treatment": "structural_schema","terminal": false},
+    {"path": "keys[].allowed_models","go_type": "[]string","owner_type": "Key","source": "internal/config/config.go","line": 90,"shape": "list","group": "entity-schemas-presentation","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "keys[].id","go_type": "string","owner_type": "Key","source": "internal/config/config.go","line": 84,"shape": "scalar","group": "entity-schemas-presentation","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "keys[].kind","go_type": "string","owner_type": "Key","source": "internal/config/config.go","line": 87,"shape": "scalar","group": "entity-schemas-presentation","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "keys[].owner","go_type": "*KeyOwner","owner_type": "Key","source": "internal/config/config.go","line": 92,"shape": "object","group": "entity-schemas-presentation","treatment": "structural_schema","terminal": false},
+    {"path": "keys[].owner.id","go_type": "string","owner_type": "KeyOwner","source": "internal/config/ownership.go","line": 26,"shape": "scalar","group": "entity-schemas-presentation","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "keys[].owner.kind","go_type": "string","owner_type": "KeyOwner","source": "internal/config/ownership.go","line": 25,"shape": "scalar","group": "entity-schemas-presentation","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "keys[].principal","go_type": "string","owner_type": "Key","source": "internal/config/config.go","line": 85,"shape": "scalar","group": "entity-schemas-presentation","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "keys[].scopes","go_type": "[]string","owner_type": "Key","source": "internal/config/config.go","line": 91,"shape": "list","group": "entity-schemas-presentation","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "keys[].sha256","go_type": "string","owner_type": "Key","source": "internal/config/config.go","line": 88,"shape": "scalar","group": "entity-schemas-presentation","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "keys[].sha256_env","go_type": "string","owner_type": "Key","source": "internal/config/config.go","line": 89,"shape": "scalar","group": "entity-schemas-presentation","treatment": "private_reference_or_secret_schema","terminal": true},
+    {"path": "keys[].team","go_type": "string","owner_type": "Key","source": "internal/config/config.go","line": 86,"shape": "scalar","group": "entity-schemas-presentation","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "license","go_type": "LicenseConfig","owner_type": "Config","source": "internal/config/config.go","line": 23,"shape": "object","group": "bootstrap-trust-providers","treatment": "structural_schema","terminal": false},
+    {"path": "license.key","go_type": "string","owner_type": "LicenseConfig","source": "internal/config/license.go","line": 12,"shape": "scalar","group": "bootstrap-trust-providers","treatment": "private_reference_or_secret_schema","terminal": true},
+    {"path": "license.key_env","go_type": "string","owner_type": "LicenseConfig","source": "internal/config/license.go","line": 13,"shape": "scalar","group": "bootstrap-trust-providers","treatment": "private_reference_or_secret_schema","terminal": true},
+    {"path": "lifecycle","go_type": "LifecycleConfig","owner_type": "Config","source": "internal/config/config.go","line": 31,"shape": "object","group": "registry-closure","treatment": "structural_schema","terminal": false},
+    {"path": "lifecycle.drain_delay","go_type": "LifecycleDuration","owner_type": "LifecycleConfig","source": "internal/config/lifecycle.go","line": 26,"shape": "scalar","group": "server-lifecycle","treatment": "shared_definition_accepted","terminal": true},
+    {"path": "lifecycle.shutdown_timeout","go_type": "LifecycleDuration","owner_type": "LifecycleConfig","source": "internal/config/lifecycle.go","line": 27,"shape": "scalar","group": "server-lifecycle","treatment": "shared_definition_accepted","terminal": true},
+    {"path": "listen","go_type": "string","owner_type": "Config","source": "internal/config/config.go","line": 42,"shape": "scalar","group": "bootstrap-trust-providers","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "log_destinations","go_type": "[]LogDestination","owner_type": "Config","source": "internal/config/config.go","line": 69,"shape": "list","group": "observability-limits","treatment": "structural_schema","terminal": false},
+    {"path": "log_destinations[].account_url","go_type": "string","owner_type": "LogDestination","source": "internal/config/log_destinations.go","line": 26,"shape": "scalar","group": "observability-limits","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "log_destinations[].allow_insecure_http","go_type": "bool","owner_type": "LogDestination","source": "internal/config/log_destinations.go","line": 38,"shape": "scalar","group": "observability-limits","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "log_destinations[].api_key_env","go_type": "string","owner_type": "LogDestination","source": "internal/config/log_destinations.go","line": 31,"shape": "scalar","group": "observability-limits","treatment": "private_reference_or_secret_schema","terminal": true},
+    {"path": "log_destinations[].auth_header_env","go_type": "string","owner_type": "LogDestination","source": "internal/config/log_destinations.go","line": 35,"shape": "scalar","group": "observability-limits","treatment": "private_reference_or_secret_schema","terminal": true},
+    {"path": "log_destinations[].bucket","go_type": "string","owner_type": "LogDestination","source": "internal/config/log_destinations.go","line": 21,"shape": "scalar","group": "observability-limits","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "log_destinations[].container","go_type": "string","owner_type": "LogDestination","source": "internal/config/log_destinations.go","line": 27,"shape": "scalar","group": "observability-limits","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "log_destinations[].credential","go_type": "string","owner_type": "LogDestination","source": "internal/config/log_destinations.go","line": 24,"shape": "scalar","group": "observability-limits","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "log_destinations[].endpoint","go_type": "string","owner_type": "LogDestination","source": "internal/config/log_destinations.go","line": 28,"shape": "scalar","group": "observability-limits","treatment": "connection_or_trust_schema","terminal": true},
+    {"path": "log_destinations[].flush_seconds","go_type": "int","owner_type": "LogDestination","source": "internal/config/log_destinations.go","line": 36,"shape": "scalar","group": "observability-limits","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "log_destinations[].id","go_type": "string","owner_type": "LogDestination","source": "internal/config/log_destinations.go","line": 19,"shape": "scalar","group": "observability-limits","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "log_destinations[].max_batch","go_type": "int","owner_type": "LogDestination","source": "internal/config/log_destinations.go","line": 37,"shape": "scalar","group": "observability-limits","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "log_destinations[].prefix","go_type": "string","owner_type": "LogDestination","source": "internal/config/log_destinations.go","line": 23,"shape": "scalar","group": "observability-limits","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "log_destinations[].profile","go_type": "string","owner_type": "LogDestination","source": "internal/config/log_destinations.go","line": 25,"shape": "scalar","group": "observability-limits","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "log_destinations[].public_key_env","go_type": "string","owner_type": "LogDestination","source": "internal/config/log_destinations.go","line": 29,"shape": "scalar","group": "observability-limits","treatment": "private_reference_or_secret_schema","terminal": true},
+    {"path": "log_destinations[].region","go_type": "string","owner_type": "LogDestination","source": "internal/config/log_destinations.go","line": 22,"shape": "scalar","group": "observability-limits","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "log_destinations[].secret_key_env","go_type": "string","owner_type": "LogDestination","source": "internal/config/log_destinations.go","line": 30,"shape": "scalar","group": "observability-limits","treatment": "private_reference_or_secret_schema","terminal": true},
+    {"path": "log_destinations[].service","go_type": "string","owner_type": "LogDestination","source": "internal/config/log_destinations.go","line": 33,"shape": "scalar","group": "observability-limits","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "log_destinations[].site","go_type": "string","owner_type": "LogDestination","source": "internal/config/log_destinations.go","line": 32,"shape": "scalar","group": "observability-limits","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "log_destinations[].type","go_type": "string","owner_type": "LogDestination","source": "internal/config/log_destinations.go","line": 20,"shape": "scalar","group": "observability-limits","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "logging","go_type": "Logging","owner_type": "Config","source": "internal/config/config.go","line": 28,"shape": "object","group": "observability-limits","treatment": "structural_schema","terminal": false},
+    {"path": "logging.level","go_type": "string","owner_type": "Logging","source": "internal/config/network.go","line": 48,"shape": "scalar","group": "observability-limits","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "mcp_execution","go_type": "MCPExecutionConfig","owner_type": "Config","source": "internal/config/config.go","line": 58,"shape": "object","group": "entity-schemas-presentation","treatment": "structural_schema","terminal": false},
+    {"path": "mcp_execution.allow_loopback_http","go_type": "bool","owner_type": "MCPExecutionConfig","source": "internal/config/mcp_execution.go","line": 16,"shape": "scalar","group": "entity-schemas-presentation","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "mcp_execution.allowed_origins","go_type": "[]string","owner_type": "MCPExecutionConfig","source": "internal/config/mcp_execution.go","line": 14,"shape": "list","group": "entity-schemas-presentation","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "mcp_execution.allowed_private_cidrs","go_type": "[]string","owner_type": "MCPExecutionConfig","source": "internal/config/mcp_execution.go","line": 15,"shape": "list","group": "entity-schemas-presentation","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "mcp_execution.oauth_redirect_url","go_type": "string","owner_type": "MCPExecutionConfig","source": "internal/config/mcp_execution.go","line": 20,"shape": "scalar","group": "entity-schemas-presentation","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "mcp_execution.protocol_version","go_type": "string","owner_type": "MCPExecutionConfig","source": "internal/config/mcp_execution.go","line": 13,"shape": "scalar","group": "entity-schemas-presentation","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "mcp_execution.servers","go_type": "[]MCPExecutionServer","owner_type": "MCPExecutionConfig","source": "internal/config/mcp_execution.go","line": 17,"shape": "list","group": "entity-schemas-presentation","treatment": "structural_schema","terminal": false},
+    {"path": "mcp_execution.servers[].auth","go_type": "string","owner_type": "MCPExecutionServer","source": "internal/config/mcp_execution.go","line": 28,"shape": "scalar","group": "entity-schemas-presentation","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "mcp_execution.servers[].credential_env","go_type": "string","owner_type": "MCPExecutionServer","source": "internal/config/mcp_execution.go","line": 25,"shape": "scalar","group": "entity-schemas-presentation","treatment": "private_reference_or_secret_schema","terminal": true},
+    {"path": "mcp_execution.servers[].endpoint_url","go_type": "string","owner_type": "MCPExecutionServer","source": "internal/config/mcp_execution.go","line": 24,"shape": "scalar","group": "entity-schemas-presentation","treatment": "connection_or_trust_schema","terminal": true},
+    {"path": "mcp_execution.servers[].id","go_type": "string","owner_type": "MCPExecutionServer","source": "internal/config/mcp_execution.go","line": 23,"shape": "scalar","group": "entity-schemas-presentation","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "mcp_execution.servers[].oauth","go_type": "*MCPOAuthClient","owner_type": "MCPExecutionServer","source": "internal/config/mcp_execution.go","line": 29,"shape": "object","group": "entity-schemas-presentation","treatment": "structural_schema","terminal": false},
+    {"path": "mcp_execution.servers[].oauth.client_id","go_type": "string","owner_type": "MCPOAuthClient","source": "internal/config/mcp_execution.go","line": 52,"shape": "scalar","group": "entity-schemas-presentation","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "mcp_execution.servers[].oauth.client_secret_env","go_type": "string","owner_type": "MCPOAuthClient","source": "internal/config/mcp_execution.go","line": 53,"shape": "scalar","group": "entity-schemas-presentation","treatment": "private_reference_or_secret_schema","terminal": true},
+    {"path": "mcp_execution.servers[].oauth.omit_resource","go_type": "bool","owner_type": "MCPOAuthClient","source": "internal/config/mcp_execution.go","line": 57,"shape": "scalar","group": "entity-schemas-presentation","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "mcp_execution.servers[].oauth.scopes","go_type": "[]string","owner_type": "MCPOAuthClient","source": "internal/config/mcp_execution.go","line": 54,"shape": "list","group": "entity-schemas-presentation","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "mcp_execution.servers[].tools","go_type": "[]MCPToolGrant","owner_type": "MCPExecutionServer","source": "internal/config/mcp_execution.go","line": 35,"shape": "list","group": "entity-schemas-presentation","treatment": "structural_schema","terminal": false},
+    {"path": "mcp_execution.servers[].tools[].allowed_key_ids","go_type": "[]string","owner_type": "MCPToolGrant","source": "internal/config/mcp_execution.go","line": 40,"shape": "list","group": "entity-schemas-presentation","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "mcp_execution.servers[].tools[].allowed_team_ids","go_type": "[]string","owner_type": "MCPToolGrant","source": "internal/config/mcp_execution.go","line": 39,"shape": "list","group": "entity-schemas-presentation","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "mcp_execution.servers[].tools[].name","go_type": "string","owner_type": "MCPToolGrant","source": "internal/config/mcp_execution.go","line": 38,"shape": "scalar","group": "entity-schemas-presentation","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "mcp_servers","go_type": "[]MCPServer","owner_type": "Config","source": "internal/config/config.go","line": 59,"shape": "list","group": "entity-schemas-presentation","treatment": "structural_schema","terminal": false},
+    {"path": "mcp_servers[].disabled","go_type": "bool","owner_type": "MCPServer","source": "internal/config/config.go","line": 453,"shape": "scalar","group": "entity-schemas-presentation","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "mcp_servers[].id","go_type": "string","owner_type": "MCPServer","source": "internal/config/config.go","line": 448,"shape": "scalar","group": "entity-schemas-presentation","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "mcp_servers[].name","go_type": "string","owner_type": "MCPServer","source": "internal/config/config.go","line": 449,"shape": "scalar","group": "entity-schemas-presentation","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "mcp_servers[].scopes","go_type": "[]string","owner_type": "MCPServer","source": "internal/config/config.go","line": 452,"shape": "list","group": "entity-schemas-presentation","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "mcp_servers[].transport","go_type": "string","owner_type": "MCPServer","source": "internal/config/config.go","line": 450,"shape": "scalar","group": "entity-schemas-presentation","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "mcp_servers[].url","go_type": "string","owner_type": "MCPServer","source": "internal/config/config.go","line": 451,"shape": "scalar","group": "entity-schemas-presentation","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "metadata_retention","go_type": "MetadataRetentionConfig","owner_type": "Config","source": "internal/config/config.go","line": 37,"shape": "object","group": "observability-limits","treatment": "structural_schema","terminal": false},
+    {"path": "metadata_retention.batch_size","go_type": "int","owner_type": "MetadataRetentionConfig","source": "internal/config/retention.go","line": 19,"shape": "scalar","group": "observability-limits","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "metadata_retention.interval","go_type": "string","owner_type": "MetadataRetentionConfig","source": "internal/config/retention.go","line": 20,"shape": "scalar","group": "observability-limits","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "metadata_retention.retain_days","go_type": "int","owner_type": "MetadataRetentionConfig","source": "internal/config/retention.go","line": 18,"shape": "scalar","group": "observability-limits","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "metadata_retention.revision","go_type": "int64","owner_type": "MetadataRetentionConfig","source": "internal/config/retention.go","line": 17,"shape": "scalar","group": "observability-limits","treatment": "control_metadata_schema","terminal": true},
+    {"path": "models","go_type": "[]Model","owner_type": "Config","source": "internal/config/config.go","line": 56,"shape": "list","group": "routing-guardrails-finance","treatment": "structural_schema","terminal": false},
+    {"path": "models[].auto_route","go_type": "*AutoRoute","owner_type": "Model","source": "internal/config/config.go","line": 178,"shape": "object","group": "routing-guardrails-finance","treatment": "structural_schema","terminal": false},
+    {"path": "models[].auto_route.boundaries","go_type": "*ComplexityBoundaries","owner_type": "AutoRoute","source": "internal/config/auto_route.go","line": 28,"shape": "object","group": "routing-guardrails-finance","treatment": "structural_schema","terminal": false},
+    {"path": "models[].auto_route.boundaries.complex_reasoning","go_type": "float64","owner_type": "ComplexityBoundaries","source": "internal/config/auto_route.go","line": 99,"shape": "scalar","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "models[].auto_route.boundaries.medium_complex","go_type": "float64","owner_type": "ComplexityBoundaries","source": "internal/config/auto_route.go","line": 98,"shape": "scalar","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "models[].auto_route.boundaries.simple_medium","go_type": "float64","owner_type": "ComplexityBoundaries","source": "internal/config/auto_route.go","line": 97,"shape": "scalar","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "models[].auto_route.classifier","go_type": "*ComplexityClassifier","owner_type": "AutoRoute","source": "internal/config/auto_route.go","line": 32,"shape": "object","group": "routing-guardrails-finance","treatment": "structural_schema","terminal": false},
+    {"path": "models[].auto_route.classifier.boundary_margin","go_type": "float64","owner_type": "ComplexityClassifier","source": "internal/config/auto_route.go","line": 50,"shape": "scalar","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "models[].auto_route.classifier.fallback","go_type": "string","owner_type": "ComplexityClassifier","source": "internal/config/auto_route.go","line": 53,"shape": "scalar","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "models[].auto_route.classifier.max_local_tier","go_type": "string","owner_type": "ComplexityClassifier","source": "internal/config/auto_route.go","line": 49,"shape": "scalar","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "models[].auto_route.classifier.mode","go_type": "string","owner_type": "ComplexityClassifier","source": "internal/config/auto_route.go","line": 45,"shape": "scalar","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "models[].auto_route.classifier.model","go_type": "string","owner_type": "ComplexityClassifier","source": "internal/config/auto_route.go","line": 46,"shape": "scalar","group": "routing-guardrails-finance","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "models[].auto_route.classifier.timeout_ms","go_type": "int","owner_type": "ComplexityClassifier","source": "internal/config/auto_route.go","line": 48,"shape": "scalar","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "models[].auto_route.default","go_type": "string","owner_type": "AutoRoute","source": "internal/config/auto_route.go","line": 21,"shape": "scalar","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "models[].auto_route.embedding_model","go_type": "string","owner_type": "AutoRoute","source": "internal/config/auto_route.go","line": 19,"shape": "scalar","group": "routing-guardrails-finance","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "models[].auto_route.keyword_rules","go_type": "[]ComplexityKeywordRule","owner_type": "AutoRoute","source": "internal/config/auto_route.go","line": 29,"shape": "list","group": "routing-guardrails-finance","treatment": "structural_schema","terminal": false},
+    {"path": "models[].auto_route.keyword_rules[].keywords","go_type": "[]string","owner_type": "ComplexityKeywordRule","source": "internal/config/auto_route.go","line": 105,"shape": "list","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "models[].auto_route.keyword_rules[].tier","go_type": "string","owner_type": "ComplexityKeywordRule","source": "internal/config/auto_route.go","line": 106,"shape": "scalar","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "models[].auto_route.max_input_chars","go_type": "int","owner_type": "AutoRoute","source": "internal/config/auto_route.go","line": 23,"shape": "scalar","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "models[].auto_route.routes","go_type": "[]AutoRouteRoute","owner_type": "AutoRoute","source": "internal/config/auto_route.go","line": 24,"shape": "list","group": "routing-guardrails-finance","treatment": "structural_schema","terminal": false},
+    {"path": "models[].auto_route.routes[].description","go_type": "string","owner_type": "AutoRouteRoute","source": "internal/config/auto_route.go","line": 123,"shape": "scalar","group": "routing-guardrails-finance","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "models[].auto_route.routes[].name","go_type": "string","owner_type": "AutoRouteRoute","source": "internal/config/auto_route.go","line": 121,"shape": "scalar","group": "routing-guardrails-finance","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "models[].auto_route.routes[].target","go_type": "string","owner_type": "AutoRouteRoute","source": "internal/config/auto_route.go","line": 122,"shape": "scalar","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "models[].auto_route.routes[].threshold","go_type": "float64","owner_type": "AutoRouteRoute","source": "internal/config/auto_route.go","line": 126,"shape": "scalar","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "models[].auto_route.routes[].utterances","go_type": "[]string","owner_type": "AutoRouteRoute","source": "internal/config/auto_route.go","line": 124,"shape": "list","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "models[].auto_route.stall_escalation","go_type": "*StallEscalation","owner_type": "AutoRoute","source": "internal/config/auto_route.go","line": 35,"shape": "object","group": "routing-guardrails-finance","treatment": "structural_schema","terminal": false},
+    {"path": "models[].auto_route.stall_escalation.repeat_threshold","go_type": "int","owner_type": "StallEscalation","source": "internal/config/auto_route.go","line": 76,"shape": "scalar","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "models[].auto_route.stall_escalation.window","go_type": "int","owner_type": "StallEscalation","source": "internal/config/auto_route.go","line": 75,"shape": "scalar","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "models[].auto_route.strategy","go_type": "string","owner_type": "AutoRoute","source": "internal/config/auto_route.go","line": 17,"shape": "scalar","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "models[].auto_route.tiers","go_type": "map[string]string","owner_type": "AutoRoute","source": "internal/config/auto_route.go","line": 27,"shape": "map","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "models[].cache","go_type": "*ExactCachePolicy","owner_type": "Model","source": "internal/config/config.go","line": 177,"shape": "object","group": "cache","treatment": "structural_schema","terminal": false},
+    {"path": "models[].cache.enabled","go_type": "bool","owner_type": "ExactCachePolicy","source": "internal/config/cache.go","line": 11,"shape": "scalar","group": "cache","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "models[].cache.ttl","go_type": "string","owner_type": "ExactCachePolicy","source": "internal/config/cache.go","line": 12,"shape": "scalar","group": "cache","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "models[].capabilities","go_type": "[]string","owner_type": "Model","source": "internal/config/config.go","line": 176,"shape": "list","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "models[].content_policy_fallback","go_type": "string","owner_type": "Model","source": "internal/config/config.go","line": 184,"shape": "scalar","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "models[].context_window_fallback","go_type": "string","owner_type": "Model","source": "internal/config/config.go","line": 183,"shape": "scalar","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "models[].disabled","go_type": "bool","owner_type": "Model","source": "internal/config/config.go","line": 187,"shape": "scalar","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "models[].id","go_type": "string","owner_type": "Model","source": "internal/config/config.go","line": 174,"shape": "scalar","group": "routing-guardrails-finance","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "models[].latency_routing","go_type": "*LatencyRoutingPolicy","owner_type": "Model","source": "internal/config/config.go","line": 172,"shape": "object","group": "stream-clocks-resilience","treatment": "structural_schema","terminal": false},
+    {"path": "models[].latency_routing.max_age","go_type": "string","owner_type": "LatencyRoutingPolicy","source": "internal/config/latency_routing.go","line": 11,"shape": "scalar","group": "stream-clocks-resilience","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "models[].latency_routing.probe_every","go_type": "int","owner_type": "LatencyRoutingPolicy","source": "internal/config/latency_routing.go","line": 12,"shape": "scalar","group": "stream-clocks-resilience","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "models[].request_timeout","go_type": "string","owner_type": "Model","source": "internal/config/config.go","line": 171,"shape": "scalar","group": "stream-clocks-resilience","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "models[].retry","go_type": "*RetryPolicy","owner_type": "Model","source": "internal/config/config.go","line": 173,"shape": "object","group": "stream-clocks-resilience","treatment": "structural_schema","terminal": false},
+    {"path": "models[].retry.initial_backoff","go_type": "string","owner_type": "RetryPolicy","source": "internal/config/retries.go","line": 12,"shape": "scalar","group": "stream-clocks-resilience","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "models[].retry.max_attempts","go_type": "int","owner_type": "RetryPolicy","source": "internal/config/retries.go","line": 11,"shape": "scalar","group": "stream-clocks-resilience","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "models[].retry.max_backoff","go_type": "string","owner_type": "RetryPolicy","source": "internal/config/retries.go","line": 13,"shape": "scalar","group": "stream-clocks-resilience","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "models[].routing_strategy","go_type": "string","owner_type": "Model","source": "internal/config/config.go","line": 186,"shape": "scalar","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "models[].semantic_cache","go_type": "*SemanticCachePolicy","owner_type": "Model","source": "internal/config/config.go","line": 180,"shape": "object","group": "cache","treatment": "structural_schema","terminal": false},
+    {"path": "models[].semantic_cache.embedding_model","go_type": "string","owner_type": "SemanticCachePolicy","source": "internal/config/semantic_cache.go","line": 15,"shape": "scalar","group": "cache","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "models[].semantic_cache.enabled","go_type": "bool","owner_type": "SemanticCachePolicy","source": "internal/config/semantic_cache.go","line": 13,"shape": "scalar","group": "cache","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "models[].semantic_cache.max_input_chars","go_type": "int","owner_type": "SemanticCachePolicy","source": "internal/config/semantic_cache.go","line": 20,"shape": "scalar","group": "cache","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "models[].semantic_cache.scope","go_type": "string","owner_type": "SemanticCachePolicy","source": "internal/config/semantic_cache.go","line": 19,"shape": "scalar","group": "cache","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "models[].semantic_cache.threshold","go_type": "float64","owner_type": "SemanticCachePolicy","source": "internal/config/semantic_cache.go","line": 16,"shape": "scalar","group": "cache","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "models[].semantic_cache.ttl","go_type": "string","owner_type": "SemanticCachePolicy","source": "internal/config/semantic_cache.go","line": 14,"shape": "scalar","group": "cache","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "models[].stream_timeouts","go_type": "*StreamTimeouts","owner_type": "Model","source": "internal/config/config.go","line": 170,"shape": "object","group": "stream-clocks-resilience","treatment": "structural_schema","terminal": false},
+    {"path": "models[].stream_timeouts.first_byte","go_type": "string","owner_type": "StreamTimeouts","source": "internal/config/stream_timeouts.go","line": 13,"shape": "scalar","group": "stream-clocks-resilience","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "models[].stream_timeouts.idle","go_type": "string","owner_type": "StreamTimeouts","source": "internal/config/stream_timeouts.go","line": 14,"shape": "scalar","group": "stream-clocks-resilience","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "models[].stream_timeouts.max_duration","go_type": "string","owner_type": "StreamTimeouts","source": "internal/config/stream_timeouts.go","line": 15,"shape": "scalar","group": "stream-clocks-resilience","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "models[].stream_timeouts.write_stall","go_type": "string","owner_type": "StreamTimeouts","source": "internal/config/stream_timeouts.go","line": 16,"shape": "scalar","group": "stream-clocks-resilience","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "models[].targets","go_type": "[]Target","owner_type": "Model","source": "internal/config/config.go","line": 175,"shape": "list","group": "routing-guardrails-finance","treatment": "structural_schema","terminal": false},
+    {"path": "models[].targets[].admission","go_type": "*TargetAdmission","owner_type": "Target","source": "internal/config/config.go","line": 138,"shape": "object","group": "stream-clocks-resilience","treatment": "structural_schema","terminal": false},
+    {"path": "models[].targets[].admission.max_concurrency","go_type": "int","owner_type": "TargetAdmission","source": "internal/config/routing.go","line": 12,"shape": "scalar","group": "stream-clocks-resilience","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "models[].targets[].admission.queue_capacity","go_type": "int","owner_type": "TargetAdmission","source": "internal/config/routing.go","line": 13,"shape": "scalar","group": "stream-clocks-resilience","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "models[].targets[].admission.queue_timeout","go_type": "string","owner_type": "TargetAdmission","source": "internal/config/routing.go","line": 14,"shape": "scalar","group": "stream-clocks-resilience","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "models[].targets[].api","go_type": "string","owner_type": "Target","source": "internal/config/config.go","line": 142,"shape": "scalar","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "models[].targets[].model","go_type": "string","owner_type": "Target","source": "internal/config/config.go","line": 132,"shape": "scalar","group": "routing-guardrails-finance","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "models[].targets[].paths","go_type": "map[string]string","owner_type": "Target","source": "internal/config/config.go","line": 133,"shape": "map","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "models[].targets[].provider","go_type": "string","owner_type": "Target","source": "internal/config/config.go","line": 131,"shape": "scalar","group": "routing-guardrails-finance","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "models[].targets[].tags","go_type": "map[string]string","owner_type": "Target","source": "internal/config/config.go","line": 137,"shape": "map","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "models[].targets[].weight","go_type": "*int","owner_type": "Target","source": "internal/config/config.go","line": 134,"shape": "scalar","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "network","go_type": "Network","owner_type": "Config","source": "internal/config/config.go","line": 27,"shape": "object","group": "admission-runtime","treatment": "structural_schema","terminal": false},
+    {"path": "network.admission_memory_percent","go_type": "int","owner_type": "Network","source": "internal/config/network.go","line": 38,"shape": "scalar","group": "admission-runtime","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "network.ca_file_env","go_type": "string","owner_type": "Network","source": "internal/config/network.go","line": 41,"shape": "scalar","group": "bootstrap-trust-providers","treatment": "private_reference_or_secret_schema","terminal": true},
+    {"path": "network.client_cert_file_env","go_type": "string","owner_type": "Network","source": "internal/config/network.go","line": 42,"shape": "scalar","group": "bootstrap-trust-providers","treatment": "private_reference_or_secret_schema","terminal": true},
+    {"path": "network.client_key_file_env","go_type": "string","owner_type": "Network","source": "internal/config/network.go","line": 43,"shape": "scalar","group": "bootstrap-trust-providers","treatment": "private_reference_or_secret_schema","terminal": true},
+    {"path": "network.client_write_stall_timeout","go_type": "string","owner_type": "Network","source": "internal/config/network.go","line": 18,"shape": "scalar","group": "stream-clocks-resilience","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "network.connect_timeout","go_type": "string","owner_type": "Network","source": "internal/config/network.go","line": 21,"shape": "scalar","group": "network-connections","treatment": "shared_definition_accepted","terminal": true},
+    {"path": "network.force_ipv4","go_type": "bool","owner_type": "Network","source": "internal/config/network.go","line": 27,"shape": "scalar","group": "network-connections","treatment": "shared_definition_accepted","terminal": true},
+    {"path": "network.idle_connection_timeout","go_type": "string","owner_type": "Network","source": "internal/config/network.go","line": 23,"shape": "scalar","group": "network-connections","treatment": "shared_definition_accepted","terminal": true},
+    {"path": "network.inflight_wait","go_type": "string","owner_type": "Network","source": "internal/config/network.go","line": 33,"shape": "scalar","group": "network-connections","treatment": "shared_definition_accepted","terminal": true},
+    {"path": "network.max_buffered_request_mib","go_type": "int","owner_type": "Network","source": "internal/config/network.go","line": 32,"shape": "scalar","group": "admission-runtime","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "network.max_connections_per_host","go_type": "int","owner_type": "Network","source": "internal/config/network.go","line": 26,"shape": "scalar","group": "network-storage","treatment": "shared_definition_accepted","terminal": true},
+    {"path": "network.max_idle_connections","go_type": "int","owner_type": "Network","source": "internal/config/network.go","line": 24,"shape": "scalar","group": "network-connections","treatment": "shared_definition_accepted","terminal": true},
+    {"path": "network.max_idle_connections_per_host","go_type": "int","owner_type": "Network","source": "internal/config/network.go","line": 25,"shape": "scalar","group": "network-connections","treatment": "shared_definition_accepted","terminal": true},
+    {"path": "network.max_inflight_requests","go_type": "int","owner_type": "Network","source": "internal/config/network.go","line": 31,"shape": "scalar","group": "admission-runtime","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "network.max_relay_buffer_mib","go_type": "int","owner_type": "Network","source": "internal/config/network.go","line": 37,"shape": "scalar","group": "admission-runtime","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "network.max_relay_streams","go_type": "int","owner_type": "Network","source": "internal/config/network.go","line": 36,"shape": "scalar","group": "admission-runtime","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "network.proxy_url_env","go_type": "string","owner_type": "Network","source": "internal/config/network.go","line": 40,"shape": "scalar","group": "bootstrap-trust-providers","treatment": "private_reference_or_secret_schema","terminal": true},
+    {"path": "network.request_timeout","go_type": "string","owner_type": "Network","source": "internal/config/network.go","line": 19,"shape": "scalar","group": "network-connections","treatment": "shared_definition_accepted","terminal": true},
+    {"path": "network.response_header_timeout","go_type": "string","owner_type": "Network","source": "internal/config/network.go","line": 20,"shape": "scalar","group": "network-connections","treatment": "shared_definition_accepted","terminal": true},
+    {"path": "network.stream_first_byte_timeout","go_type": "string","owner_type": "Network","source": "internal/config/network.go","line": 15,"shape": "scalar","group": "stream-clocks-resilience","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "network.stream_idle_timeout","go_type": "string","owner_type": "Network","source": "internal/config/network.go","line": 16,"shape": "scalar","group": "stream-clocks-resilience","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "network.stream_max_duration","go_type": "string","owner_type": "Network","source": "internal/config/network.go","line": 17,"shape": "scalar","group": "stream-clocks-resilience","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "network.stream_reservation_kib","go_type": "int","owner_type": "Network","source": "internal/config/network.go","line": 39,"shape": "scalar","group": "admission-runtime","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "network.tls_handshake_timeout","go_type": "string","owner_type": "Network","source": "internal/config/network.go","line": 22,"shape": "scalar","group": "network-connections","treatment": "shared_definition_accepted","terminal": true},
+    {"path": "organizations","go_type": "[]Organization","owner_type": "Config","source": "internal/config/config.go","line": 54,"shape": "list","group": "entity-schemas-presentation","treatment": "structural_schema","terminal": false},
+    {"path": "organizations[].allowed_models","go_type": "[]string","owner_type": "Organization","source": "internal/config/organizations.go","line": 18,"shape": "list","group": "entity-schemas-presentation","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "organizations[].id","go_type": "string","owner_type": "Organization","source": "internal/config/organizations.go","line": 16,"shape": "scalar","group": "entity-schemas-presentation","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "organizations[].name","go_type": "string","owner_type": "Organization","source": "internal/config/organizations.go","line": 17,"shape": "scalar","group": "entity-schemas-presentation","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "organizations[].teams","go_type": "[]string","owner_type": "Organization","source": "internal/config/organizations.go","line": 19,"shape": "list","group": "entity-schemas-presentation","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "plan_entitlements","go_type": "PlanEntitlementsConfig","owner_type": "Config","source": "internal/config/config.go","line": 40,"shape": "object","group": "entity-schemas-presentation","treatment": "structural_schema","terminal": false},
+    {"path": "plan_entitlements.plans","go_type": "[]EntitlementPlan","owner_type": "PlanEntitlementsConfig","source": "internal/config/entitlements.go","line": 33,"shape": "list","group": "entity-schemas-presentation","treatment": "structural_schema","terminal": false},
+    {"path": "plan_entitlements.plans[].disabled","go_type": "bool","owner_type": "EntitlementPlan","source": "internal/config/entitlements.go","line": 25,"shape": "scalar","group": "entity-schemas-presentation","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "plan_entitlements.plans[].id","go_type": "string","owner_type": "EntitlementPlan","source": "internal/config/entitlements.go","line": 22,"shape": "scalar","group": "entity-schemas-presentation","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "plan_entitlements.plans[].name","go_type": "string","owner_type": "EntitlementPlan","source": "internal/config/entitlements.go","line": 23,"shape": "scalar","group": "entity-schemas-presentation","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "plan_entitlements.plans[].rights","go_type": "[]string","owner_type": "EntitlementPlan","source": "internal/config/entitlements.go","line": 24,"shape": "list","group": "entity-schemas-presentation","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "plan_entitlements.team_bindings","go_type": "[]TeamPlanBinding","owner_type": "PlanEntitlementsConfig","source": "internal/config/entitlements.go","line": 34,"shape": "list","group": "entity-schemas-presentation","treatment": "structural_schema","terminal": false},
+    {"path": "plan_entitlements.team_bindings[].disabled","go_type": "bool","owner_type": "TeamPlanBinding","source": "internal/config/entitlements.go","line": 30,"shape": "scalar","group": "entity-schemas-presentation","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "plan_entitlements.team_bindings[].plan_id","go_type": "string","owner_type": "TeamPlanBinding","source": "internal/config/entitlements.go","line": 29,"shape": "scalar","group": "entity-schemas-presentation","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "plan_entitlements.team_bindings[].team_id","go_type": "string","owner_type": "TeamPlanBinding","source": "internal/config/entitlements.go","line": 28,"shape": "scalar","group": "entity-schemas-presentation","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "price_book","go_type": "[]ManualPrice","owner_type": "Config","source": "internal/config/config.go","line": 63,"shape": "list","group": "routing-guardrails-finance","treatment": "structural_schema","terminal": false},
+    {"path": "price_book[].effective_from","go_type": "string","owner_type": "ManualPrice","source": "internal/config/config.go","line": 218,"shape": "scalar","group": "routing-guardrails-finance","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "price_book[].input_per_million","go_type": "string","owner_type": "ManualPrice","source": "internal/config/config.go","line": 216,"shape": "scalar","group": "routing-guardrails-finance","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "price_book[].model_id","go_type": "string","owner_type": "ManualPrice","source": "internal/config/config.go","line": 215,"shape": "scalar","group": "routing-guardrails-finance","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "price_book[].output_per_million","go_type": "string","owner_type": "ManualPrice","source": "internal/config/config.go","line": 217,"shape": "scalar","group": "routing-guardrails-finance","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "price_book[].provider_id","go_type": "string","owner_type": "ManualPrice","source": "internal/config/config.go","line": 214,"shape": "scalar","group": "routing-guardrails-finance","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "price_book[].source_url","go_type": "string","owner_type": "ManualPrice","source": "internal/config/config.go","line": 219,"shape": "scalar","group": "routing-guardrails-finance","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "prompts","go_type": "[]PromptDefinition","owner_type": "Config","source": "internal/config/config.go","line": 39,"shape": "list","group": "entity-schemas-presentation","treatment": "structural_schema","terminal": false},
+    {"path": "prompts[].description","go_type": "string","owner_type": "PromptDefinition","source": "internal/config/prompts.go","line": 38,"shape": "scalar","group": "entity-schemas-presentation","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "prompts[].disabled","go_type": "bool","owner_type": "PromptDefinition","source": "internal/config/prompts.go","line": 39,"shape": "scalar","group": "entity-schemas-presentation","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "prompts[].id","go_type": "string","owner_type": "PromptDefinition","source": "internal/config/prompts.go","line": 35,"shape": "scalar","group": "entity-schemas-presentation","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "prompts[].messages","go_type": "[]PromptMessage","owner_type": "PromptDefinition","source": "internal/config/prompts.go","line": 41,"shape": "list","group": "entity-schemas-presentation","treatment": "structural_schema","terminal": false},
+    {"path": "prompts[].messages[].content","go_type": "string","owner_type": "PromptMessage","source": "internal/config/prompts.go","line": 26,"shape": "scalar","group": "entity-schemas-presentation","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "prompts[].messages[].role","go_type": "string","owner_type": "PromptMessage","source": "internal/config/prompts.go","line": 25,"shape": "scalar","group": "entity-schemas-presentation","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "prompts[].name","go_type": "string","owner_type": "PromptDefinition","source": "internal/config/prompts.go","line": 37,"shape": "scalar","group": "entity-schemas-presentation","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "prompts[].schema_profile","go_type": "string","owner_type": "PromptDefinition","source": "internal/config/prompts.go","line": 40,"shape": "scalar","group": "entity-schemas-presentation","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "prompts[].team","go_type": "string","owner_type": "PromptDefinition","source": "internal/config/prompts.go","line": 36,"shape": "scalar","group": "entity-schemas-presentation","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "prompts[].variables","go_type": "map[string]PromptVariable","owner_type": "PromptDefinition","source": "internal/config/prompts.go","line": 42,"shape": "map","group": "entity-schemas-presentation","treatment": "structural_schema","terminal": false},
+    {"path": "prompts[].variables{}.enum","go_type": "[]string","owner_type": "PromptVariable","source": "internal/config/prompts.go","line": 32,"shape": "list","group": "entity-schemas-presentation","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "prompts[].variables{}.max_length","go_type": "int","owner_type": "PromptVariable","source": "internal/config/prompts.go","line": 31,"shape": "scalar","group": "entity-schemas-presentation","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "prompts[].variables{}.min_length","go_type": "int","owner_type": "PromptVariable","source": "internal/config/prompts.go","line": 30,"shape": "scalar","group": "entity-schemas-presentation","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "prompts[].variables{}.required","go_type": "bool","owner_type": "PromptVariable","source": "internal/config/prompts.go","line": 29,"shape": "scalar","group": "entity-schemas-presentation","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "providers","go_type": "[]Provider","owner_type": "Config","source": "internal/config/config.go","line": 55,"shape": "list","group": "bootstrap-trust-providers","treatment": "structural_schema","terminal": false},
+    {"path": "providers[].allow_insecure_http","go_type": "bool","owner_type": "Provider","source": "internal/config/config.go","line": 126,"shape": "scalar","group": "bootstrap-trust-providers","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "providers[].api_key_env","go_type": "string","owner_type": "Provider","source": "internal/config/config.go","line": 107,"shape": "scalar","group": "bootstrap-trust-providers","treatment": "private_reference_or_secret_schema","terminal": true},
+    {"path": "providers[].api_version","go_type": "string","owner_type": "Provider","source": "internal/config/config.go","line": 106,"shape": "scalar","group": "bootstrap-trust-providers","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "providers[].auth","go_type": "*ProviderAuth","owner_type": "Provider","source": "internal/config/config.go","line": 109,"shape": "object","group": "bootstrap-trust-providers","treatment": "structural_schema","terminal": false},
+    {"path": "providers[].auth.compartment","go_type": "string","owner_type": "ProviderAuth","source": "internal/config/provider_auth.go","line": 39,"shape": "scalar","group": "bootstrap-trust-providers","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "providers[].auth.credential","go_type": "string","owner_type": "ProviderAuth","source": "internal/config/provider_auth.go","line": 28,"shape": "scalar","group": "bootstrap-trust-providers","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "providers[].auth.header","go_type": "string","owner_type": "ProviderAuth","source": "internal/config/provider_auth.go","line": 22,"shape": "scalar","group": "bootstrap-trust-providers","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "providers[].auth.profile","go_type": "string","owner_type": "ProviderAuth","source": "internal/config/provider_auth.go","line": 36,"shape": "scalar","group": "bootstrap-trust-providers","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "providers[].auth.region","go_type": "string","owner_type": "ProviderAuth","source": "internal/config/provider_auth.go","line": 32,"shape": "scalar","group": "bootstrap-trust-providers","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "providers[].auth.scope","go_type": "string","owner_type": "ProviderAuth","source": "internal/config/provider_auth.go","line": 30,"shape": "scalar","group": "bootstrap-trust-providers","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "providers[].auth.service","go_type": "string","owner_type": "ProviderAuth","source": "internal/config/provider_auth.go","line": 33,"shape": "scalar","group": "bootstrap-trust-providers","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "providers[].auth.type","go_type": "string","owner_type": "ProviderAuth","source": "internal/config/provider_auth.go","line": 20,"shape": "scalar","group": "bootstrap-trust-providers","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "providers[].base_url","go_type": "string","owner_type": "Provider","source": "internal/config/config.go","line": 105,"shape": "scalar","group": "bootstrap-trust-providers","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "providers[].custom_endpoint","go_type": "bool","owner_type": "Provider","source": "internal/config/config.go","line": 123,"shape": "scalar","group": "bootstrap-trust-providers","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "providers[].headers","go_type": "map[string]string","owner_type": "Provider","source": "internal/config/config.go","line": 115,"shape": "map","group": "bootstrap-trust-providers","treatment": "connection_or_trust_schema","terminal": true},
+    {"path": "providers[].http_version","go_type": "string","owner_type": "Provider","source": "internal/config/config.go","line": 117,"shape": "scalar","group": "bootstrap-trust-providers","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "providers[].id","go_type": "string","owner_type": "Provider","source": "internal/config/config.go","line": 103,"shape": "scalar","group": "bootstrap-trust-providers","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "providers[].preset","go_type": "string","owner_type": "Provider","source": "internal/config/config.go","line": 111,"shape": "scalar","group": "bootstrap-trust-providers","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "providers[].protocol","go_type": "string","owner_type": "Provider","source": "internal/config/config.go","line": 104,"shape": "scalar","group": "bootstrap-trust-providers","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "quotas","go_type": "QuotaConfig","owner_type": "Config","source": "internal/config/config.go","line": 34,"shape": "object","group": "routing-guardrails-finance","treatment": "structural_schema","terminal": false},
+    {"path": "quotas.policies","go_type": "[]QuotaPolicy","owner_type": "QuotaConfig","source": "internal/config/quota.go","line": 15,"shape": "list","group": "routing-guardrails-finance","treatment": "structural_schema","terminal": false},
+    {"path": "quotas.policies[].alert_thresholds","go_type": "[]int","owner_type": "QuotaPolicy","source": "internal/config/quota.go","line": 32,"shape": "list","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "quotas.policies[].budget_period","go_type": "string","owner_type": "QuotaPolicy","source": "internal/config/quota.go","line": 30,"shape": "scalar","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "quotas.policies[].budget_usd","go_type": "string","owner_type": "QuotaPolicy","source": "internal/config/quota.go","line": 29,"shape": "scalar","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "quotas.policies[].disabled","go_type": "bool","owner_type": "QuotaPolicy","source": "internal/config/quota.go","line": 33,"shape": "scalar","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "quotas.policies[].id","go_type": "string","owner_type": "QuotaPolicy","source": "internal/config/quota.go","line": 23,"shape": "scalar","group": "routing-guardrails-finance","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "quotas.policies[].soft_budget","go_type": "bool","owner_type": "QuotaPolicy","source": "internal/config/quota.go","line": 31,"shape": "scalar","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "quotas.policies[].subject","go_type": "string","owner_type": "QuotaPolicy","source": "internal/config/quota.go","line": 24,"shape": "scalar","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "quotas.policies[].subject_id","go_type": "string","owner_type": "QuotaPolicy","source": "internal/config/quota.go","line": 25,"shape": "scalar","group": "routing-guardrails-finance","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "quotas.policies[].tpd","go_type": "int64","owner_type": "QuotaPolicy","source": "internal/config/quota.go","line": 28,"shape": "scalar","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "quotas.policies[].tpm","go_type": "int64","owner_type": "QuotaPolicy","source": "internal/config/quota.go","line": 26,"shape": "scalar","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "quotas.rates","go_type": "[]QuotaRate","owner_type": "QuotaConfig","source": "internal/config/quota.go","line": 16,"shape": "list","group": "routing-guardrails-finance","treatment": "structural_schema","terminal": false},
+    {"path": "quotas.rates[].audio_input_usd_per_million","go_type": "string","owner_type": "QuotaRate","source": "internal/config/quota.go","line": 49,"shape": "scalar","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "quotas.rates[].audio_output_usd_per_million","go_type": "string","owner_type": "QuotaRate","source": "internal/config/quota.go","line": 50,"shape": "scalar","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "quotas.rates[].cache_read_usd_per_million","go_type": "string","owner_type": "QuotaRate","source": "internal/config/quota.go","line": 54,"shape": "scalar","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "quotas.rates[].cache_write_1h_usd_per_million","go_type": "string","owner_type": "QuotaRate","source": "internal/config/quota.go","line": 59,"shape": "scalar","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "quotas.rates[].cache_write_usd_per_million","go_type": "string","owner_type": "QuotaRate","source": "internal/config/quota.go","line": 55,"shape": "scalar","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "quotas.rates[].connection","go_type": "string","owner_type": "QuotaRate","source": "internal/config/quota.go","line": 43,"shape": "scalar","group": "routing-guardrails-finance","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "quotas.rates[].image_floor","go_type": "string","owner_type": "QuotaRate","source": "internal/config/quota.go","line": 77,"shape": "scalar","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "quotas.rates[].image_input_tokens","go_type": "int64","owner_type": "QuotaRate","source": "internal/config/quota.go","line": 67,"shape": "scalar","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "quotas.rates[].image_urls","go_type": "bool","owner_type": "QuotaRate","source": "internal/config/quota.go","line": 72,"shape": "scalar","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "quotas.rates[].input_usd_per_million","go_type": "string","owner_type": "QuotaRate","source": "internal/config/quota.go","line": 44,"shape": "scalar","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "quotas.rates[].long_context","go_type": "*QuotaLongContext","owner_type": "QuotaRate","source": "internal/config/quota.go","line": 62,"shape": "object","group": "routing-guardrails-finance","treatment": "structural_schema","terminal": false},
+    {"path": "quotas.rates[].long_context.cache_read_usd_per_million","go_type": "string","owner_type": "QuotaLongContext","source": "internal/config/quota_pricing.go","line": 16,"shape": "scalar","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "quotas.rates[].long_context.cache_write_1h_usd_per_million","go_type": "string","owner_type": "QuotaLongContext","source": "internal/config/quota_pricing.go","line": 18,"shape": "scalar","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "quotas.rates[].long_context.cache_write_usd_per_million","go_type": "string","owner_type": "QuotaLongContext","source": "internal/config/quota_pricing.go","line": 17,"shape": "scalar","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "quotas.rates[].long_context.input_usd_per_million","go_type": "string","owner_type": "QuotaLongContext","source": "internal/config/quota_pricing.go","line": 14,"shape": "scalar","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "quotas.rates[].long_context.output_usd_per_million","go_type": "string","owner_type": "QuotaLongContext","source": "internal/config/quota_pricing.go","line": 15,"shape": "scalar","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "quotas.rates[].long_context.threshold_tokens","go_type": "int64","owner_type": "QuotaLongContext","source": "internal/config/quota_pricing.go","line": 13,"shape": "scalar","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "quotas.rates[].max_images","go_type": "int64","owner_type": "QuotaRate","source": "internal/config/quota.go","line": 68,"shape": "scalar","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "quotas.rates[].model","go_type": "string","owner_type": "QuotaRate","source": "internal/config/quota.go","line": 42,"shape": "scalar","group": "routing-guardrails-finance","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "quotas.rates[].output_usd_per_million","go_type": "string","owner_type": "QuotaRate","source": "internal/config/quota.go","line": 45,"shape": "scalar","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "quotas.rates[].provider_id","go_type": "string","owner_type": "QuotaRate","source": "internal/config/quota.go","line": 41,"shape": "scalar","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "quotas.rates[].reasoning","go_type": "bool","owner_type": "QuotaRate","source": "internal/config/quota.go","line": 81,"shape": "scalar","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "quotas.rates[].response_models","go_type": "[]string","owner_type": "QuotaRate","source": "internal/config/quota.go","line": 37,"shape": "list","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "quotas.rates[].revision","go_type": "string","owner_type": "QuotaRate","source": "internal/config/quota.go","line": 82,"shape": "scalar","group": "routing-guardrails-finance","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "quotas.rates[].unit","go_type": "string","owner_type": "QuotaRate","source": "internal/config/quota.go","line": 38,"shape": "scalar","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "quotas.rates[].unit_usd","go_type": "string","owner_type": "QuotaRate","source": "internal/config/quota.go","line": 39,"shape": "scalar","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "quotas.rates[].variant","go_type": "string","owner_type": "QuotaRate","source": "internal/config/quota.go","line": 40,"shape": "scalar","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "quotas.settings","go_type": "*QuotaSettings","owner_type": "QuotaConfig","source": "internal/config/quota.go","line": 20,"shape": "object","group": "routing-guardrails-finance","treatment": "structural_schema","terminal": false},
+    {"path": "quotas.settings.max_content_parts","go_type": "int","owner_type": "QuotaSettings","source": "internal/config/quota_settings.go","line": 18,"shape": "scalar","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "quotas.settings.max_input_tokens","go_type": "int64","owner_type": "QuotaSettings","source": "internal/config/quota_settings.go","line": 12,"shape": "scalar","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "quotas.settings.max_items","go_type": "int","owner_type": "QuotaSettings","source": "internal/config/quota_settings.go","line": 14,"shape": "scalar","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "quotas.settings.max_tools","go_type": "int","owner_type": "QuotaSettings","source": "internal/config/quota_settings.go","line": 16,"shape": "scalar","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "quotas.settings.overrun_alert_dedupe_seconds","go_type": "int","owner_type": "QuotaSettings","source": "internal/config/quota_settings.go","line": 26,"shape": "scalar","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "quotas.settings.overrun_alert_tolerance_percent","go_type": "int","owner_type": "QuotaSettings","source": "internal/config/quota_settings.go","line": 22,"shape": "scalar","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "rate_policies","go_type": "[]RatePolicy","owner_type": "Config","source": "internal/config/config.go","line": 61,"shape": "list","group": "routing-guardrails-finance","treatment": "structural_schema","terminal": false},
+    {"path": "rate_policies[].disabled","go_type": "bool","owner_type": "RatePolicy","source": "internal/config/config.go","line": 198,"shape": "scalar","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "rate_policies[].id","go_type": "string","owner_type": "RatePolicy","source": "internal/config/config.go","line": 194,"shape": "scalar","group": "routing-guardrails-finance","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "rate_policies[].rpm","go_type": "int","owner_type": "RatePolicy","source": "internal/config/config.go","line": 197,"shape": "scalar","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "rate_policies[].subject","go_type": "string","owner_type": "RatePolicy","source": "internal/config/config.go","line": 195,"shape": "scalar","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "rate_policies[].subject_id","go_type": "string","owner_type": "RatePolicy","source": "internal/config/config.go","line": 196,"shape": "scalar","group": "routing-guardrails-finance","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "realtime","go_type": "RealtimeConfig","owner_type": "Config","source": "internal/config/config.go","line": 71,"shape": "object","group": "observability-limits","treatment": "structural_schema","terminal": false},
+    {"path": "realtime.default_max_output_tokens","go_type": "int64","owner_type": "RealtimeConfig","source": "internal/config/realtime.go","line": 24,"shape": "scalar","group": "observability-limits","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "realtime.key_session_limits","go_type": "map[string]int","owner_type": "RealtimeConfig","source": "internal/config/realtime.go","line": 20,"shape": "map","group": "observability-limits","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "realtime.max_session","go_type": "string","owner_type": "RealtimeConfig","source": "internal/config/realtime.go","line": 14,"shape": "scalar","group": "observability-limits","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "realtime.max_sessions_per_key","go_type": "int","owner_type": "RealtimeConfig","source": "internal/config/realtime.go","line": 18,"shape": "scalar","group": "observability-limits","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "resiliency","go_type": "ResiliencyConfig","owner_type": "Config","source": "internal/config/config.go","line": 67,"shape": "object","group": "stream-clocks-resilience","treatment": "structural_schema","terminal": false},
+    {"path": "resiliency.circuit_breaker","go_type": "CircuitBreakerConfig","owner_type": "ResiliencyConfig","source": "internal/config/resilience.go","line": 17,"shape": "object","group": "stream-clocks-resilience","treatment": "structural_schema","terminal": false},
+    {"path": "resiliency.circuit_breaker.failure_threshold","go_type": "*int","owner_type": "CircuitBreakerConfig","source": "internal/config/resilience.go","line": 71,"shape": "scalar","group": "stream-clocks-resilience","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "resiliency.circuit_breaker.open_duration","go_type": "string","owner_type": "CircuitBreakerConfig","source": "internal/config/resilience.go","line": 72,"shape": "scalar","group": "stream-clocks-resilience","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "runtime","go_type": "RuntimeConfig","owner_type": "Config","source": "internal/config/config.go","line": 32,"shape": "object","group": "admission-runtime","treatment": "structural_schema","terminal": false},
+    {"path": "runtime.gc_percent","go_type": "*int","owner_type": "RuntimeConfig","source": "internal/config/runtime.go","line": 18,"shape": "scalar","group": "admission-runtime","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "runtime.memory_limit_mib","go_type": "*int64","owner_type": "RuntimeConfig","source": "internal/config/runtime.go","line": 20,"shape": "scalar","group": "admission-runtime","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "runtime.memory_limit_share","go_type": "*float64","owner_type": "RuntimeConfig","source": "internal/config/runtime.go","line": 19,"shape": "scalar","group": "admission-runtime","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "secret_manager","go_type": "SecretManagerConfig","owner_type": "Config","source": "internal/config/config.go","line": 68,"shape": "object","group": "observability-limits","treatment": "structural_schema","terminal": false},
+    {"path": "secret_manager.account","go_type": "string","owner_type": "SecretManagerConfig","source": "internal/config/secret_manager.go","line": 52,"shape": "scalar","group": "observability-limits","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "secret_manager.address","go_type": "string","owner_type": "SecretManagerConfig","source": "internal/config/secret_manager.go","line": 36,"shape": "scalar","group": "observability-limits","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "secret_manager.allow_insecure_http","go_type": "bool","owner_type": "SecretManagerConfig","source": "internal/config/secret_manager.go","line": 39,"shape": "scalar","group": "observability-limits","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "secret_manager.api_key_env","go_type": "string","owner_type": "SecretManagerConfig","source": "internal/config/secret_manager.go","line": 54,"shape": "scalar","group": "observability-limits","treatment": "private_reference_or_secret_schema","terminal": true},
+    {"path": "secret_manager.approle_mount","go_type": "string","owner_type": "SecretManagerConfig","source": "internal/config/secret_manager.go","line": 48,"shape": "scalar","group": "observability-limits","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "secret_manager.auth","go_type": "string","owner_type": "SecretManagerConfig","source": "internal/config/secret_manager.go","line": 46,"shape": "scalar","group": "observability-limits","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "secret_manager.ca_file","go_type": "string","owner_type": "SecretManagerConfig","source": "internal/config/secret_manager.go","line": 38,"shape": "scalar","group": "observability-limits","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "secret_manager.credential","go_type": "string","owner_type": "SecretManagerConfig","source": "internal/config/secret_manager.go","line": 59,"shape": "scalar","group": "observability-limits","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "secret_manager.field","go_type": "string","owner_type": "SecretManagerConfig","source": "internal/config/secret_manager.go","line": 45,"shape": "scalar","group": "observability-limits","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "secret_manager.kind","go_type": "string","owner_type": "SecretManagerConfig","source": "internal/config/secret_manager.go","line": 35,"shape": "scalar","group": "observability-limits","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "secret_manager.login","go_type": "string","owner_type": "SecretManagerConfig","source": "internal/config/secret_manager.go","line": 53,"shape": "scalar","group": "observability-limits","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "secret_manager.mount","go_type": "string","owner_type": "SecretManagerConfig","source": "internal/config/secret_manager.go","line": 43,"shape": "scalar","group": "observability-limits","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "secret_manager.names","go_type": "[]string","owner_type": "SecretManagerConfig","source": "internal/config/secret_manager.go","line": 40,"shape": "list","group": "observability-limits","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "secret_manager.namespace","go_type": "string","owner_type": "SecretManagerConfig","source": "internal/config/secret_manager.go","line": 44,"shape": "scalar","group": "observability-limits","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "secret_manager.path_prefix","go_type": "string","owner_type": "SecretManagerConfig","source": "internal/config/secret_manager.go","line": 41,"shape": "scalar","group": "observability-limits","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "secret_manager.profile","go_type": "string","owner_type": "SecretManagerConfig","source": "internal/config/secret_manager.go","line": 57,"shape": "scalar","group": "observability-limits","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "secret_manager.project","go_type": "string","owner_type": "SecretManagerConfig","source": "internal/config/secret_manager.go","line": 58,"shape": "scalar","group": "observability-limits","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "secret_manager.refresh_seconds","go_type": "int","owner_type": "SecretManagerConfig","source": "internal/config/secret_manager.go","line": 37,"shape": "scalar","group": "observability-limits","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "secret_manager.region","go_type": "string","owner_type": "SecretManagerConfig","source": "internal/config/secret_manager.go","line": 56,"shape": "scalar","group": "observability-limits","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "secret_manager.role_id_env","go_type": "string","owner_type": "SecretManagerConfig","source": "internal/config/secret_manager.go","line": 49,"shape": "scalar","group": "observability-limits","treatment": "private_reference_or_secret_schema","terminal": true},
+    {"path": "secret_manager.secret_id_env","go_type": "string","owner_type": "SecretManagerConfig","source": "internal/config/secret_manager.go","line": 50,"shape": "scalar","group": "observability-limits","treatment": "private_reference_or_secret_schema","terminal": true},
+    {"path": "secret_manager.token_env","go_type": "string","owner_type": "SecretManagerConfig","source": "internal/config/secret_manager.go","line": 47,"shape": "scalar","group": "observability-limits","treatment": "private_reference_or_secret_schema","terminal": true},
+    {"path": "server","go_type": "ServerConfig","owner_type": "Config","source": "internal/config/config.go","line": 30,"shape": "object","group": "bootstrap-trust-providers","treatment": "structural_schema","terminal": false},
+    {"path": "server.healthcheck_url","go_type": "string","owner_type": "ServerConfig","source": "internal/config/server.go","line": 14,"shape": "scalar","group": "bootstrap-trust-providers","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "server.idle_timeout","go_type": "string","owner_type": "ServerConfig","source": "internal/config/server.go","line": 13,"shape": "scalar","group": "server-lifecycle","treatment": "shared_definition_accepted","terminal": true},
+    {"path": "server.read_header_timeout","go_type": "string","owner_type": "ServerConfig","source": "internal/config/server.go","line": 12,"shape": "scalar","group": "server-lifecycle","treatment": "shared_definition_accepted","terminal": true},
+    {"path": "server.read_timeout","go_type": "string","owner_type": "ServerConfig","source": "internal/config/server.go","line": 11,"shape": "scalar","group": "server-lifecycle","treatment": "shared_definition_accepted","terminal": true},
+    {"path": "skills","go_type": "[]SkillDefinition","owner_type": "Config","source": "internal/config/config.go","line": 38,"shape": "list","group": "entity-schemas-presentation","treatment": "structural_schema","terminal": false},
+    {"path": "skills[].allowed_teams","go_type": "[]string","owner_type": "SkillDefinition","source": "internal/config/skills.go","line": 42,"shape": "list","group": "entity-schemas-presentation","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "skills[].description","go_type": "string","owner_type": "SkillDefinition","source": "internal/config/skills.go","line": 39,"shape": "scalar","group": "entity-schemas-presentation","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "skills[].disabled","go_type": "bool","owner_type": "SkillDefinition","source": "internal/config/skills.go","line": 40,"shape": "scalar","group": "entity-schemas-presentation","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "skills[].files","go_type": "[]SkillFile","owner_type": "SkillDefinition","source": "internal/config/skills.go","line": 43,"shape": "list","group": "entity-schemas-presentation","treatment": "structural_schema","terminal": false},
+    {"path": "skills[].files[].content","go_type": "string","owner_type": "SkillFile","source": "internal/config/skills.go","line": 28,"shape": "scalar","group": "entity-schemas-presentation","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "skills[].files[].path","go_type": "string","owner_type": "SkillFile","source": "internal/config/skills.go","line": 27,"shape": "scalar","group": "entity-schemas-presentation","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "skills[].id","go_type": "string","owner_type": "SkillDefinition","source": "internal/config/skills.go","line": 36,"shape": "scalar","group": "entity-schemas-presentation","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "skills[].name","go_type": "string","owner_type": "SkillDefinition","source": "internal/config/skills.go","line": 38,"shape": "scalar","group": "entity-schemas-presentation","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "skills[].provenance","go_type": "*SkillProvenance","owner_type": "SkillDefinition","source": "internal/config/skills.go","line": 44,"shape": "object","group": "entity-schemas-presentation","treatment": "structural_schema","terminal": false},
+    {"path": "skills[].provenance.files_sha256","go_type": "string","owner_type": "SkillProvenance","source": "internal/config/skills.go","line": 33,"shape": "scalar","group": "entity-schemas-presentation","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "skills[].provenance.immutable_ref","go_type": "string","owner_type": "SkillProvenance","source": "internal/config/skills.go","line": 32,"shape": "scalar","group": "entity-schemas-presentation","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "skills[].provenance.source_url","go_type": "string","owner_type": "SkillProvenance","source": "internal/config/skills.go","line": 31,"shape": "scalar","group": "entity-schemas-presentation","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "skills[].published","go_type": "bool","owner_type": "SkillDefinition","source": "internal/config/skills.go","line": 41,"shape": "scalar","group": "entity-schemas-presentation","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "skills[].team","go_type": "string","owner_type": "SkillDefinition","source": "internal/config/skills.go","line": 37,"shape": "scalar","group": "entity-schemas-presentation","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "storage","go_type": "Storage","owner_type": "Config","source": "internal/config/config.go","line": 44,"shape": "object","group": "bootstrap-trust-providers","treatment": "structural_schema","terminal": false},
+    {"path": "storage.database_url_env","go_type": "string","owner_type": "Storage","source": "internal/config/storage.go","line": 11,"shape": "scalar","group": "bootstrap-trust-providers","treatment": "private_reference_or_secret_schema","terminal": true},
+    {"path": "storage.database","go_type": "DatabaseConfig","owner_type": "Storage","source": "internal/config/storage.go","line": 13,"shape": "object","group": "bootstrap-trust-providers","treatment": "structural_schema","terminal": false},
+    {"path": "storage.database.acquire_timeout","go_type": "string","owner_type": "DatabaseConfig","source": "internal/config/storage.go","line": 26,"shape": "scalar","group": "storage","treatment": "shared_definition_accepted","terminal": true},
+    {"path": "storage.database.connect_timeout","go_type": "string","owner_type": "DatabaseConfig","source": "internal/config/storage.go","line": 25,"shape": "scalar","group": "storage","treatment": "shared_definition_accepted","terminal": true},
+    {"path": "storage.database.health_check_period","go_type": "string","owner_type": "DatabaseConfig","source": "internal/config/storage.go","line": 24,"shape": "scalar","group": "storage","treatment": "shared_definition_accepted","terminal": true},
+    {"path": "storage.database.idle_in_transaction_timeout","go_type": "string","owner_type": "DatabaseConfig","source": "internal/config/storage.go","line": 34,"shape": "scalar","group": "storage","treatment": "shared_definition_accepted","terminal": true},
+    {"path": "storage.database.max_connection_idle_time","go_type": "string","owner_type": "DatabaseConfig","source": "internal/config/storage.go","line": 23,"shape": "scalar","group": "storage","treatment": "shared_definition_accepted","terminal": true},
+    {"path": "storage.database.max_connection_lifetime","go_type": "string","owner_type": "DatabaseConfig","source": "internal/config/storage.go","line": 22,"shape": "scalar","group": "storage","treatment": "shared_definition_accepted","terminal": true},
+    {"path": "storage.database.max_connections","go_type": "int32","owner_type": "DatabaseConfig","source": "internal/config/storage.go","line": 20,"shape": "scalar","group": "network-storage","treatment": "shared_definition_accepted","terminal": true},
+    {"path": "storage.database.migration_timeout","go_type": "string","owner_type": "DatabaseConfig","source": "internal/config/storage.go","line": 28,"shape": "scalar","group": "storage","treatment": "shared_definition_accepted","terminal": true},
+    {"path": "storage.database.min_connections","go_type": "*int32","owner_type": "DatabaseConfig","source": "internal/config/storage.go","line": 21,"shape": "scalar","group": "network-storage","treatment": "shared_definition_accepted","terminal": true},
+    {"path": "storage.database.startup_timeout","go_type": "string","owner_type": "DatabaseConfig","source": "internal/config/storage.go","line": 27,"shape": "scalar","group": "storage","treatment": "shared_definition_accepted","terminal": true},
+    {"path": "storage.database.statement_timeout","go_type": "string","owner_type": "DatabaseConfig","source": "internal/config/storage.go","line": 33,"shape": "scalar","group": "storage","treatment": "shared_definition_accepted","terminal": true},
+    {"path": "storage.database.tls","go_type": "DatabaseTLS","owner_type": "DatabaseConfig","source": "internal/config/storage.go","line": 35,"shape": "object","group": "bootstrap-trust-providers","treatment": "structural_schema","terminal": false},
+    {"path": "storage.database.tls.client_cert_file_env","go_type": "string","owner_type": "DatabaseTLS","source": "internal/config/storage.go","line": 42,"shape": "scalar","group": "bootstrap-trust-providers","treatment": "private_reference_or_secret_schema","terminal": true},
+    {"path": "storage.database.tls.client_key_file_env","go_type": "string","owner_type": "DatabaseTLS","source": "internal/config/storage.go","line": 43,"shape": "scalar","group": "bootstrap-trust-providers","treatment": "private_reference_or_secret_schema","terminal": true},
+    {"path": "storage.database.tls.mode","go_type": "string","owner_type": "DatabaseTLS","source": "internal/config/storage.go","line": 40,"shape": "scalar","group": "bootstrap-trust-providers","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "storage.database.tls.root_cert_file_env","go_type": "string","owner_type": "DatabaseTLS","source": "internal/config/storage.go","line": 41,"shape": "scalar","group": "bootstrap-trust-providers","treatment": "private_reference_or_secret_schema","terminal": true},
+    {"path": "storage.provider_encryption_key_env","go_type": "string","owner_type": "Storage","source": "internal/config/storage.go","line": 12,"shape": "scalar","group": "bootstrap-trust-providers","treatment": "private_reference_or_secret_schema","terminal": true},
+    {"path": "team_policies","go_type": "[]TeamPolicy","owner_type": "Config","source": "internal/config/config.go","line": 62,"shape": "list","group": "entity-schemas-presentation","treatment": "structural_schema","terminal": false},
+    {"path": "team_policies[].allowed_models","go_type": "[]string","owner_type": "TeamPolicy","source": "internal/config/config.go","line": 206,"shape": "list","group": "entity-schemas-presentation","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "team_policies[].scopes","go_type": "[]string","owner_type": "TeamPolicy","source": "internal/config/config.go","line": 207,"shape": "list","group": "entity-schemas-presentation","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "team_policies[].team","go_type": "string","owner_type": "TeamPolicy","source": "internal/config/config.go","line": 205,"shape": "scalar","group": "entity-schemas-presentation","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "telemetry","go_type": "Telemetry","owner_type": "Config","source": "internal/config/config.go","line": 29,"shape": "object","group": "observability-limits","treatment": "structural_schema","terminal": false},
+    {"path": "telemetry.otlp","go_type": "OTLPEndpoints","owner_type": "Telemetry","source": "internal/config/telemetry.go","line": 14,"shape": "object","group": "observability-limits","treatment": "structural_schema","terminal": false},
+    {"path": "telemetry.otlp.logs_endpoint","go_type": "string","owner_type": "OTLPEndpoints","source": "internal/config/telemetry.go","line": 18,"shape": "scalar","group": "observability-limits","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "telemetry.otlp.traces_endpoint","go_type": "string","owner_type": "OTLPEndpoints","source": "internal/config/telemetry.go","line": 19,"shape": "scalar","group": "observability-limits","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "usage_tags","go_type": "UsageTagPolicy","owner_type": "Config","source": "internal/config/config.go","line": 35,"shape": "object","group": "routing-guardrails-finance","treatment": "structural_schema","terminal": false},
+    {"path": "usage_tags.allowed_values","go_type": "map[string][]string","owner_type": "UsageTagPolicy","source": "internal/config/usage_tags.go","line": 20,"shape": "map","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "usage_tags.defaults_by_team","go_type": "map[string]map[string]string","owner_type": "UsageTagPolicy","source": "internal/config/usage_tags.go","line": 21,"shape": "map","group": "routing-guardrails-finance","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "vector_stores","go_type": "VectorStoresConfig","owner_type": "Config","source": "internal/config/config.go","line": 60,"shape": "object","group": "observability-limits","treatment": "structural_schema","terminal": false},
+    {"path": "vector_stores.chunk_chars","go_type": "int","owner_type": "VectorStoresConfig","source": "internal/config/vector_stores.go","line": 16,"shape": "scalar","group": "observability-limits","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "vector_stores.chunk_overlap","go_type": "int","owner_type": "VectorStoresConfig","source": "internal/config/vector_stores.go","line": 17,"shape": "scalar","group": "observability-limits","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "vector_stores.max_bytes","go_type": "int64","owner_type": "VectorStoresConfig","source": "internal/config/vector_stores.go","line": 14,"shape": "scalar","group": "observability-limits","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "vector_stores.max_chunks","go_type": "int","owner_type": "VectorStoresConfig","source": "internal/config/vector_stores.go","line": 15,"shape": "scalar","group": "observability-limits","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "vector_stores.max_documents","go_type": "int","owner_type": "VectorStoresConfig","source": "internal/config/vector_stores.go","line": 13,"shape": "scalar","group": "observability-limits","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "vector_stores.max_stores_per_team","go_type": "int","owner_type": "VectorStoresConfig","source": "internal/config/vector_stores.go","line": 12,"shape": "scalar","group": "observability-limits","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "vector_stores.ocr_model","go_type": "string","owner_type": "VectorStoresConfig","source": "internal/config/vector_stores.go","line": 20,"shape": "scalar","group": "observability-limits","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "vector_stores.stores","go_type": "[]DeclaredVectorStore","owner_type": "VectorStoresConfig","source": "internal/config/vector_stores.go","line": 21,"shape": "list","group": "observability-limits","treatment": "structural_schema","terminal": false},
+    {"path": "vector_stores.stores[].embedding_model","go_type": "string","owner_type": "DeclaredVectorStore","source": "internal/config/vector_stores.go","line": 30,"shape": "scalar","group": "observability-limits","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "vector_stores.stores[].id","go_type": "string","owner_type": "DeclaredVectorStore","source": "internal/config/vector_stores.go","line": 27,"shape": "scalar","group": "observability-limits","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "vector_stores.stores[].name","go_type": "string","owner_type": "DeclaredVectorStore","source": "internal/config/vector_stores.go","line": 28,"shape": "scalar","group": "observability-limits","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "vector_stores.stores[].shared_with","go_type": "[]string","owner_type": "DeclaredVectorStore","source": "internal/config/vector_stores.go","line": 31,"shape": "list","group": "observability-limits","treatment": "policy_definition_or_domain_constraint","terminal": true},
+    {"path": "vector_stores.stores[].team","go_type": "string","owner_type": "DeclaredVectorStore","source": "internal/config/vector_stores.go","line": 29,"shape": "scalar","group": "observability-limits","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "version","go_type": "int","owner_type": "Config","source": "internal/config/config.go","line": 41,"shape": "scalar","group": "bootstrap-trust-providers","treatment": "schema_version","terminal": true},
+    {"path": "workloads","go_type": "[]Workload","owner_type": "Config","source": "internal/config/config.go","line": 47,"shape": "list","group": "entity-schemas-presentation","treatment": "structural_schema","terminal": false},
+    {"path": "workloads[].description","go_type": "string","owner_type": "Workload","source": "internal/config/ownership.go","line": 17,"shape": "scalar","group": "entity-schemas-presentation","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "workloads[].disabled","go_type": "bool","owner_type": "Workload","source": "internal/config/ownership.go","line": 19,"shape": "scalar","group": "entity-schemas-presentation","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "workloads[].id","go_type": "string","owner_type": "Workload","source": "internal/config/ownership.go","line": 14,"shape": "scalar","group": "entity-schemas-presentation","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "workloads[].name","go_type": "string","owner_type": "Workload","source": "internal/config/ownership.go","line": 16,"shape": "scalar","group": "entity-schemas-presentation","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "workloads[].responsible","go_type": "string","owner_type": "Workload","source": "internal/config/ownership.go","line": 18,"shape": "scalar","group": "entity-schemas-presentation","treatment": "domain_schema_alignment","terminal": true},
+    {"path": "workloads[].team","go_type": "string","owner_type": "Workload","source": "internal/config/ownership.go","line": 15,"shape": "scalar","group": "entity-schemas-presentation","treatment": "domain_schema_alignment","terminal": true}
+  ]
+}

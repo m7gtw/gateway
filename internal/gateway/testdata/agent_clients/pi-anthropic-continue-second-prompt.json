@@ -1,0 +1,106 @@
+{
+ "client": "pi",
+ "version": "0.73.1",
+ "path": "/v1/messages",
+ "headers": {
+  "User-Agent": "Anthropic/JS 0.91.1",
+  "anthropic-version": "2023-06-01",
+  "anthropic-beta": "interleaved-thinking-2025-05-14",
+  "accept-language": "*",
+  "sec-fetch-mode": "cors"
+ },
+ "body": {
+  "model": "claude-capture",
+  "messages": [
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "text",
+      "text": "Fix the flaky login test"
+     }
+    ]
+   },
+   {
+    "role": "assistant",
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "toolu_capture_e8cb74be1ea0",
+      "name": "bash",
+      "input": {
+       "command": "echo hi"
+      }
+     }
+    ]
+   },
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "tool_result",
+      "tool_use_id": "toolu_capture_e8cb74be1ea0",
+      "content": "hi\n",
+      "is_error": false
+     }
+    ]
+   },
+   {
+    "role": "assistant",
+    "content": [
+     {
+      "type": "text",
+      "text": "Done. The login test no longer flakes."
+     }
+    ]
+   },
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "text",
+      "text": "Now run it ten times to confirm"
+     }
+    ]
+   },
+   {
+    "role": "assistant",
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "toolu_capture_a295c64e16dc",
+      "name": "bash",
+      "input": {
+       "command": "echo hi"
+      }
+     }
+    ]
+   },
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "tool_result",
+      "tool_use_id": "toolu_capture_a295c64e16dc",
+      "content": "hi\n",
+      "is_error": false,
+      "cache_control": {
+       "type": "ephemeral"
+      }
+     }
+    ]
+   }
+  ],
+  "max_tokens": 16384,
+  "stream": true,
+  "system": [
+   {
+    "type": "text",
+    "text": "You are an expert coding assistant operating inside pi, a coding agent harness. You help users by reading files, executing commands, editing code, and writing new files.\n\nAvailable tools:\n- read: Read…",
+    "cache_control": {
+     "type": "ephemeral"
+    }
+   }
+  ]
+ }
+}

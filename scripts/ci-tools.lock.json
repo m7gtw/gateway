@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "comment": "Tools and inputs that only the GitHub Actions workflows use. scripts/install-ci-tools.py installs the tools after checking each Go module checksum and each release file's SHA-256 against this lock; gitleaks is pinned once, in scripts/security-inputs.lock.json. Dependabot does not read this file: update it by hand, with the checksum computed from the upstream release.",
+  "tools": {
+    "actionlint": {
+      "kind": "go",
+      "version": "v1.7.12",
+      "module": "github.com/rhysd/actionlint",
+      "package": "github.com/rhysd/actionlint/cmd/actionlint",
+      "sum": "h1:vQ4GeJN86C0QH+gTUQcs8McmK62OLT3kmakPMtEWYnY="
+    },
+    "cosign": {
+      "kind": "release",
+      "version": "v3.1.4",
+      "url": "https://github.com/sigstore/cosign/releases/download/v3.1.4",
+      "comment": "Signs and attests a release image, only when the repository is public. darwin/arm64 is pinned for the local rehearsal (scripts/rehearse-release-signing.sh).",
+      "files": {
+        "linux/amd64": {"file": "cosign-linux-amd64", "sha256": "424e2c97d0b45fd7a6b608a87f090f35633f4c23ece5f092d48bba11aaf4bbfa"},
+        "darwin/arm64": {"file": "cosign-darwin-arm64", "sha256": "9f9b8cd557cf2e5b3df3373a00baa005a86b02391e3e06dd0ce37b3a1533d3a4"}
+      }
+    },
+    "crane": {
+      "kind": "go",
+      "version": "v0.22.1",
+      "module": "github.com/google/go-containerregistry",
+      "package": "github.com/google/go-containerregistry/cmd/crane",
+      "sum": "h1:RZuuSYhTvlDvtsK+NkutoCZ//C0X2ebLK8X8l3ULs84="
+    },
+    "helm": {
+      "kind": "release",
+      "version": "v4.2.4",
+      "url": "https://get.helm.sh",
+      "files": {
+        "linux/amd64": {"file": "helm-v4.2.4-linux-amd64.tar.gz", "member": "linux-amd64/helm", "sha256": "c306b46f719b0a4da32d0f78ee21bf90ce8d602f15b22ab753f0674d1670a7f3"}
+      }
+    },
+    "kubectl": {
+      "kind": "release",
+      "version": "v1.36.4",
+      "url": "https://dl.k8s.io/release/v1.36.4/bin/linux/amd64",
+      "files": {
+        "linux/amd64": {"file": "kubectl", "sha256": "8b8f088da2dab964f853b38464033b1be15ede2839eca751482357c45abdd05a"}
+      }
+    }
+  },
+  "images": {
+    "semgrep": "semgrep/semgrep:1.183.0@sha256:2e45517a85e13a9cca14a2a00df6bb48affd66b8ebfae1b0991cd57578362fb0",
+    "buildkit": "moby/buildkit:v0.34.2@sha256:c5f8862f52499773af85bc07695b2379ef08e8002352b0df2c4864c91d78dabe"
+  },
+  "semgrep_rules": {
+    "repository": "semgrep/semgrep-rules",
+    "commit": "16b9e6d45f10649f6a531ec4838ed9924372c3bc",
+    "languages": ["go", "javascript", "typescript", "python"]
+  }
+}

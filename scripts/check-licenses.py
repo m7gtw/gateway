@@ -1,0 +1,82 @@
+#!/usr/bin/env python3
+"""License policy over the source SBOM.
+
+What ships (Go modules in the binary and the console bundled into it) may
+only carry permissive licenses or MPL-2.0, whose obligations stay at file
+level. Build tools of the documentation site never ship (the image carries
+only the generated pages), so LGPL is also accepted there. Anything else, or
+a third-party component without a declared license, fails. A report of every
+component and its license is written next to the SBOM.
+"""
+import json
+import sys
+from pathlib import Path
+
+SHIPPED_OK = {
+    # MIT-0 (MIT No Attribution) is MIT without the notice requirement.
+    "MIT", "MIT-0", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "0BSD",
+    "MPL-2.0", "BlueOak-1.0.0", "CC0-1.0", "OFL-1.1", "Python-2.0",
+}
+BUILD_ONLY_OK = SHIPPED_OK | {"LGPL-3.0-or-later", "LGPL-3.0-only"}
+# This project's own modules and packages: the gateway, the console, the
+# site, the Go prompt client and the benchmark kit's stream probe.
+OWN = {"github.com/m7gtw/gateway", "m7gtw", "gateway-console", "m7gtw-docs"}
+# The later own Go modules by exact purl prefix, so a dependency of another
+# ecosystem with the same name is never skipped.
+OWN_PURLS = ("pkg:golang/github.com/m7gtw/gateway/clients/go", "pkg:golang/streamprobe")
+# Licenses checked by hand where syft reports none, by exact purl: a new
+# version is not covered and fails until it is checked again.
+VERIFIED = {
+    # BSD-3-Clause (its LICENSE file); a test-only dependency of gopkg.in/yaml.v3.
+    "pkg:golang/github.com/rogpeppe/go-internal@v1.16.0": ["BSD-3-Clause"],
+}
+
+
+def licenses(component):
+    found = []
+    for entry in component.get("licenses", []):
+        if "expression" in entry:
+            found += [part.strip("() ") for part in entry["expression"].replace(" OR ", " AND ").split(" AND ")]
+            continue
+        value = entry.get("license", {}).get("id") or entry.get("license", {}).get("name") or ""
+        # syft also lists the hash of a license file; the SPDX id beside it decides.
+        if value and not value.startswith("sha256:"):
+            found.append(value)
+    return found
+
+
+def origin(component):
+    for prop in component.get("properties", []):
+        if prop.get("name", "").startswith("syft:location:") and prop.get("name", "").endswith(":path"):
+            return prop.get("value", "")
+    return ""
+
+
+def main(path):
+    sbom = json.loads(Path(path).read_text())
+    rows, failures = [], []
+    for component in sbom.get("components", []):
+        name = component.get("name", "")
+        purl = component.get("purl", "")
+        if name in OWN or not purl or purl.split("?")[0].split("@")[0] in OWN_PURLS:
+            continue
+        where = origin(component)
+        build_only = where.startswith("/docs-site/")
+        allowed = BUILD_ONLY_OK if build_only else SHIPPED_OK
+        found = licenses(component) or VERIFIED.get(component["purl"], [])
+        scope = "build" if build_only else "shipped"
+        rows.append(f"{scope}\t{component['purl']}\t{' AND '.join(found) or '-'}")
+        if not found:
+            failures.append(f"{component['purl']}: no declared license")
+        for license_id in found:
+            if license_id not in allowed:
+                failures.append(f"{component['purl']}: {license_id} is not allowed for {scope} components")
+    Path(path).with_name("licenses.tsv").write_text("scope\tpurl\tlicense\n" + "\n".join(sorted(rows)) + "\n")
+    for failure in failures:
+        print(failure, file=sys.stderr)
+    print(f"licenses: {len(rows)} components checked, {len(failures)} violations")
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1] if len(sys.argv) > 1 else "test-results/security/sbom-source.cdx.json"))

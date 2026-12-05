@@ -1,0 +1,204 @@
+.durability-page {
+  display: grid;
+  gap: 24px;
+  min-width: 0;
+}
+.durability-page .page-heading {
+  margin: 0;
+}
+.durability-page > .insight-panel {
+  margin: 0;
+}
+.durability-filters,
+.durability-results,
+.durability-charges,
+.durability-notice {
+  padding: 24px;
+  min-width: 0;
+}
+.durability-filter-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+.durability-filter-grid label {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--color-text-soft);
+  font-weight: 600;
+}
+.durability-filter-grid input,
+.durability-filter-grid select {
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  box-sizing: border-box;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line-strong);
+  border-radius: 9px;
+  color: var(--color-text);
+  padding: 0 12px;
+  font: inherit;
+}
+.durability-filter-grid input::placeholder {
+  color: var(--color-text-faint);
+  opacity: 1;
+}
+.durability-filter-grid input:focus-visible,
+.durability-filter-grid select:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+.durability-filter-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 20px;
+}
+.durability-filter-actions p {
+  flex: 1 1 240px;
+  margin: 0;
+  font-size: 12px;
+  color: var(--color-text-soft);
+}
+.durability-counts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  margin: 20px 0;
+}
+.durability-counts div {
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--color-line);
+  border-radius: 12px;
+  background: var(--color-line-a0d);
+}
+.durability-counts dt {
+  font-size: 12px;
+  color: var(--color-text-soft);
+}
+.durability-counts dd {
+  margin: 12px 0 0;
+  font-size: 28px;
+  line-height: 1.2;
+  font-weight: 700;
+}
+.durability-results > header,
+.durability-charges > header,
+.durability-results > footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.durability-results h2,
+.durability-charges h2,
+.durability-notice h2 {
+  font-size: 16px;
+  margin: 0;
+}
+.durability-results > header span,
+.durability-charges > header span,
+.durability-results > footer span {
+  font-size: 12px;
+  color: var(--color-text-soft);
+}
+.durability-table-scroll {
+  overflow-x: auto;
+  margin: 20px 0;
+  max-width: 100%;
+}
+.durability-table-scroll table {
+  width: 100%;
+  min-width: 920px;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+.durability-table-scroll th {
+  text-align: left;
+  font-size: 11px;
+  color: var(--color-text-soft);
+  padding: 12px;
+  border-bottom: 1px solid var(--color-line);
+}
+.durability-table-scroll td {
+  vertical-align: top;
+  padding: 16px 12px;
+  border-bottom: 1px solid var(--color-line);
+}
+.durability-table-scroll td strong,
+.durability-table-scroll td code,
+.durability-table-scroll td small {
+  display: block;
+  /* Cells are one line by default (style.css); a long value wraps here. */
+  white-space: normal;
+  overflow-wrap: anywhere;
+  margin: 0 0 8px;
+}
+.durability-table-scroll td strong {
+  font-size: 12px;
+}
+.durability-table-scroll td code {
+  font-size: 11px;
+}
+.durability-table-scroll td small {
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--color-text-soft);
+}
+.durability-state {
+  display: inline-block;
+  font-size: 11px;
+  line-height: 1.5;
+  border-radius: 8px;
+  padding: 4px 8px;
+  margin-bottom: 8px;
+  background: var(--color-primary-a26);
+  color: var(--color-text-body);
+}
+.durability-state-completed {
+  background: var(--color-success-a1f);
+  color: var(--color-success-text);
+}
+.durability-state-indeterminate {
+  background: var(--color-warning-a1f);
+  color: var(--color-warning-text);
+}
+.durability-results > footer > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+@media (max-width: 1000px) {
+  .durability-filter-grid,
+  .durability-counts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 600px) {
+  .durability-filters,
+  .durability-results,
+  .durability-notice {
+    padding: 16px;
+  }
+  .durability-filter-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .durability-counts {
+    gap: 10px;
+  }
+  .durability-counts div {
+    padding: 12px;
+  }
+  .durability-counts dd {
+    font-size: 24px;
+  }
+  .durability-filter-actions > button {
+    flex: 1 1 100%;
+  }
+}

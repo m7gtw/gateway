@@ -1,0 +1,489 @@
+.prompts-page {
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+  color: var(--color-text);
+}
+.prompts-page .page-heading {
+  margin-bottom: 0;
+}
+.prompts-page .panel {
+  padding: 22px;
+  min-width: 0;
+}
+.prompts-page h2 {
+  font-size: 17px;
+  margin: 0 0 10px;
+}
+.prompts-page h3 {
+  font-size: 14px;
+  margin: 0 0 10px;
+}
+.prompts-page p {
+  color: var(--color-text-soft);
+  font-size: 13px;
+  line-height: 1.6;
+  margin: 0 0 16px;
+}
+.prompts-page header,
+.prompt-inventory footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.prompts-page header span,
+.prompt-inventory footer {
+  color: var(--color-text-soft);
+  font-size: 12px;
+}
+.prompt-inventory ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: 10px;
+  padding: 0;
+  margin: 0 0 18px;
+  list-style: none;
+}
+.prompts-page .prompt-select {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+  height: 100%;
+  padding: 16px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line-strong);
+  border-radius: 12px;
+  color: var(--color-text);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.prompts-page .prompt-select.is-selected {
+  border-color: var(--color-primary);
+  box-shadow: inset 0 0 0 1px var(--color-primary);
+}
+.prompt-select code,
+.prompt-select small,
+.prompt-select span {
+  font-size: 12px;
+  color: var(--color-text-soft);
+}
+.prompt-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+.prompt-side {
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+}
+.prompt-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.prompts-page label {
+  display: grid;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-text-soft);
+  margin-bottom: 14px;
+  min-width: 0;
+}
+.prompts-page input:not([type="checkbox"]),
+.prompts-page select,
+.prompts-page textarea {
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  border: 1px solid var(--color-line-strong);
+  border-radius: 9px;
+  padding: 11px 12px;
+  font: inherit;
+  box-sizing: border-box;
+}
+.prompts-page textarea {
+  resize: vertical;
+  font-family: ui-monospace, monospace;
+  line-height: 1.6;
+}
+.prompts-page input:disabled {
+  opacity: 0.8;
+}
+.prompts-page .prompt-check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.prompts-page input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--color-primary-strong);
+}
+.prompts-page fieldset {
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+  border: 0;
+}
+.prompt-lifecycle > div,
+.prompt-inventory footer > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.prompt-history ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 14px;
+  max-height: 360px;
+  overflow: auto;
+}
+.prompt-history li {
+  display: flex;
+  justify-content: space-between;
+  align-items: start;
+  flex-wrap: wrap;
+  gap: 12px;
+  border-bottom: 1px solid var(--color-line-strong);
+  padding-bottom: 14px;
+}
+.prompt-history li > div {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+}
+.prompt-history code,
+.prompt-history small {
+  font-size: 11px;
+  color: var(--color-text-soft);
+  overflow-wrap: anywhere;
+}
+.prompts-page pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 420px;
+  overflow: auto;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line-strong);
+  color: var(--color-text);
+  border-radius: 9px;
+  padding: 14px;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.prompt-inspected,
+.prompt-preview-result {
+  margin-top: 20px;
+}
+@media (max-width: 1100px) {
+  .prompt-workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 550px) {
+  .prompts-page .panel {
+    padding: 17px;
+  }
+  .prompt-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .prompt-inventory footer > div {
+    width: 100%;
+  }
+  .prompts-page .primary,
+  .prompts-page .identity-button {
+    min-height: 40px;
+  }
+}
+
+/* Read-only reader owns its layout; shared panels only supply surface styling. */
+.scoped-prompts .prompt-inventory {
+  display: grid;
+  gap: 12px;
+}
+.scoped-prompts .prompt-inventory > button {
+  text-align: left;
+  justify-content: flex-start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-height: 44px;
+}
+.scoped-prompts .prompt-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.scoped-prompts .prompt-inspected > div {
+  margin: 16px 0;
+}
+.scoped-prompts pre {
+  max-width: 100%;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* A prompt's comment thread; the items use the style of the
+   evals review thread. */
+.comment-thread {
+  display: grid;
+  gap: 8px;
+}
+.comment-thread h2 {
+  margin: 0;
+}
+.comment-thread textarea {
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+  background: var(--color-surface);
+  color: inherit;
+  border: 1px solid var(--color-line-strong);
+  border-radius: 6px;
+  padding: 8px;
+  font: inherit;
+}
+.comment-thread .evals-comments {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.comment-thread .evals-comments li {
+  border-bottom: 1px solid var(--color-line-strong);
+  padding-bottom: 6px;
+}
+.comment-thread .evals-comments p {
+  margin: 2px 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.comment-thread .evals-comments small,
+.comment-thread .evals-review-actions small {
+  color: var(--color-text-soft);
+  font-size: 12px;
+}
+.comment-thread .evals-review-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+}
+/* Traffic by revision (prompt_tracking). */
+.prompt-traffic {
+  display: grid;
+  gap: 14px;
+}
+.prompt-traffic header label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.prompt-traffic-links,
+.prompt-revision-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.prompt-revision-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  gap: 12px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.prompt-revision-card {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  padding: 14px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line-strong);
+  border-radius: 12px;
+}
+.prompt-revision-card.is-focused {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 1px var(--color-primary);
+}
+.prompt-revision-card dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr));
+  gap: 8px 14px;
+  margin: 0;
+}
+.prompt-revision-card dt {
+  color: var(--color-text-soft);
+  font-size: 11px;
+}
+.prompt-revision-card dd {
+  margin: 2px 0 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.prompt-evals,
+.prompt-compare-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.prompt-evals th,
+.prompt-evals td,
+.prompt-compare-table th,
+.prompt-compare-table td {
+  padding: 4px 6px;
+  text-align: left;
+  border-bottom: 1px solid var(--color-line-strong);
+  /* Cells are one line by default (style.css); a long value wraps here. */
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.prompt-compare {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.prompt-compare-pick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.prompt-compare-pick label {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+}
+.prompt-compare-table {
+  overflow-x: auto;
+}
+.prompt-diff {
+  max-height: 360px;
+  overflow: auto;
+  padding: 10px;
+  margin: 0;
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line-strong);
+  border-radius: 8px;
+}
+.prompt-diff .diff-added {
+  color: var(--color-success-text);
+}
+.prompt-diff .diff-removed {
+  color: var(--color-danger-text);
+}
+.prompt-experiments ul {
+  display: grid;
+  gap: 6px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.prompt-experiments li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  font-size: 13px;
+}
+/* Grid items keep their track's width: long evaluator names and IDs wrap
+   instead of widening the page (checked at 390 px). */
+.prompt-traffic > *,
+.prompt-revision-cards > *,
+.prompt-revision-card > * {
+  min-width: 0;
+}
+.prompt-evals {
+  table-layout: fixed;
+}
+.prompt-evals th:first-child {
+  width: 55%;
+}
+/* Improve, a suggestion shown as a diff before any save. */
+.prompt-improve {
+  display: grid;
+  gap: 10px;
+}
+.prompt-improve h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.prompt-improve p {
+  margin: 0;
+}
+.prompt-improve-choice,
+.prompt-improve-suggestion {
+  display: grid;
+  gap: 8px;
+}
+.prompt-improve > .identity-button,
+.prompt-improve-choice .identity-button {
+  justify-self: start;
+}
+.prompt-improve-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+/* Prompt labels and Deploy to. */
+.prompt-labels,
+.prompt-deploy {
+  display: grid;
+  gap: 8px;
+}
+.prompt-labels p {
+  margin: 0;
+}
+.prompt-label-list {
+  display: grid;
+  gap: 6px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.prompt-label-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.prompt-label-list small {
+  color: var(--color-text-soft);
+  font-size: 12px;
+}
+.prompt-label-pills {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-left: 6px;
+}
+.prompt-label-pill {
+  display: inline-block;
+  padding: 2px 8px;
+  border: 1px solid var(--color-primary);
+  border-radius: 999px;
+  color: var(--color-primary);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.prompt-deploy .primary {
+  justify-self: start;
+}

@@ -1,0 +1,44 @@
+{
+ "client": "gemini-cli",
+ "version": "0.71.1",
+ "path": "/v1beta/models/gemini-3.1-pro-preview-customtools:streamGenerateContent",
+ "headers": {
+  "User-Agent": "GeminiCLI-tui/0.71.1/gemini-3.1-pro-preview (linux; arm64; terminal)",
+  "x-goog-api-client": "google-genai-sdk/1.30.0 gl-node/v22.23.5",
+  "x-gemini-api-privileged-user-id": "5e1f0c3a-0000-4000-8000-0000000017e5",
+  "accept-language": "*",
+  "sec-fetch-mode": "cors"
+ },
+ "body": {
+  "contents": [
+   {
+    "parts": [
+     {
+      "text": "<session_context>\nThis is the Gemini CLI. We are setting up the context for our chat.\nToday's date is Wednesday, November 25, 2026 (formatted according to the user's locale).\nMy operating system is: linux\nThe project's temporary directory is: /home/node/.gemini/tmp/proj\n- **Workspace Directories:**\n  - /home/node/proj\n- **Directory Structure:**\n\nShowing up to 200 items (files + folders). Folders or files indicated with ... contain more items not shown, were ignored, or the display limit (200 items) was reached.\n\n/home/node/proj/\n├───test_login.py\n└───.git/...\n\n\n</session_context>"
+     },
+     {
+      "text": "Fix the flaky login test"
+     }
+    ],
+    "role": "user"
+   }
+  ],
+  "systemInstruction": {
+   "parts": [
+    {
+     "text": "You are Gemini CLI, an autonomous CLI agent specializing in software engineering tasks. You are currently operating in **YOLO** mode. Your primary goal is to help users safely and effectively.\n\n# Core…"
+    }
+   ],
+   "role": "user"
+  },
+  "generationConfig": {
+   "temperature": 1,
+   "topP": 0.95,
+   "topK": 64,
+   "thinkingConfig": {
+    "includeThoughts": true,
+    "thinkingLevel": "HIGH"
+   }
+  }
+ }
+}

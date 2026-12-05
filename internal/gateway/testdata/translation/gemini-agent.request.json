@@ -1,0 +1,28 @@
+{
+  "system_instruction": {"parts": [{"text": "You are a travel agent."}]},
+  "safetySettings": [{"category": "HARM_CATEGORY_HARASSMENT", "threshold": "BLOCK_NONE"}],
+  "generationConfig": {
+    "temperature": 0.4,
+    "topP": 0.9,
+    "maxOutputTokens": 512,
+    "stopSequences": ["END"],
+    "seed": 7,
+    "responseMimeType": "application/json",
+    "responseSchema": {"type": "OBJECT", "properties": {"city": {"type": "STRING"}}},
+    "thinkingConfig": {"includeThoughts": true, "thinkingBudget": 2048}
+  },
+  "tools": [{"functionDeclarations": [
+    {"name": "weather", "description": "Weather", "parameters": {"type": "OBJECT", "properties": {"city": {"type": "STRING"}}, "required": ["city"]}},
+    {"name": "flights", "parametersJsonSchema": {"type": "object", "properties": {"to": {"type": "string"}}}}
+  ]}],
+  "toolConfig": {"functionCallingConfig": {"mode": "ANY", "allowedFunctionNames": ["weather"]}},
+  "contents": [
+    {"role": "user", "parts": [{"text": "Where is it sunny?"}, {"inline_data": {"mime_type": "image/jpeg", "data": "/9j/4AAQ"}}]},
+    {"role": "model", "parts": [
+      {"text": "Thinking about it.", "thought": true},
+      {"text": "Let me check."},
+      {"functionCall": {"name": "weather", "args": {"city": "Recife"}}, "thoughtSignature": "c2ln"}
+    ]},
+    {"role": "user", "parts": [{"functionResponse": {"name": "weather", "response": {"sky": "sunny"}}}]}
+  ]
+}

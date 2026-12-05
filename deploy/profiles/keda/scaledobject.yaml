@@ -1,0 +1,17 @@
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: m7gtw
+spec:
+  scaleTargetRef: {apiVersion: apps/v1, kind: Deployment, name: m7gtw}
+  minReplicaCount: 2
+  maxReplicaCount: 10
+  pollingInterval: 15
+  cooldownPeriod: 300
+  triggers:
+    - type: prometheus
+      metadata:
+        # Replace with the Prometheus that scrapes the gateway /metrics.
+        serverAddress: http://prometheus.monitoring:9090
+        query: sum(gateway_http_inflight)
+        threshold: "20"

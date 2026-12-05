@@ -1,0 +1,239 @@
+{{- include "gateway.refuseRetiredValues" . -}}
+{{- $minReplicas := int .Values.replicaCount -}}
+{{- if .Values.autoscaling.enabled -}}
+{{- $minReplicas = int .Values.autoscaling.minReplicas -}}
+{{- if lt (int .Values.autoscaling.maxReplicas) $minReplicas -}}{{- fail "autoscaling.maxReplicas must be >= minReplicas" -}}{{- end -}}
+{{- $cpuTarget := ne .Values.autoscaling.targetCPUUtilizationPercentage nil -}}
+{{- $memoryTarget := ne .Values.autoscaling.targetMemoryUtilizationPercentage nil -}}
+{{- if not (or $cpuTarget $memoryTarget) -}}{{- fail "autoscaling needs targetCPUUtilizationPercentage, targetMemoryUtilizationPercentage or both" -}}{{- end -}}
+{{- /* Utilization is a share of the request: without one the HPA reports the metric as missing and never scales. */ -}}
+{{- if and $cpuTarget (or (not .Values.resources.requests) (not .Values.resources.requests.cpu)) -}}{{- fail "autoscaling requires resources.requests.cpu" -}}{{- end -}}
+{{- if and $memoryTarget (or (not .Values.resources.requests) (not .Values.resources.requests.memory)) -}}{{- fail "autoscaling.targetMemoryUtilizationPercentage requires resources.requests.memory" -}}{{- end -}}
+{{- end -}}
+{{- /* KEDA owns the replica count when on, so its floor is the minimum a PDB sees. */ -}}
+{{- if and .Values.keda.enabled (lt (int .Values.keda.minReplicas) $minReplicas) -}}{{- $minReplicas = int .Values.keda.minReplicas -}}{{- end -}}
+{{- if .Values.podDisruptionBudget.enabled -}}
+{{- $pdb := .Values.podDisruptionBudget -}}
+{{- if and (ne $pdb.minAvailable nil) (ne $pdb.maxUnavailable nil) -}}{{- fail "podDisruptionBudget.minAvailable and podDisruptionBudget.maxUnavailable are mutually exclusive: set podDisruptionBudget.maxUnavailable=null to use minAvailable" -}}{{- end -}}
+{{- if and (eq $pdb.minAvailable nil) (eq $pdb.maxUnavailable nil) -}}{{- fail "podDisruptionBudget needs maxUnavailable or minAvailable" -}}{{- end -}}
+{{- if lt $minReplicas 2 -}}{{- fail "PDB requires at least two replicas" -}}{{- end -}}
+{{- if and (ne $pdb.maxUnavailable nil) (ge (int $pdb.maxUnavailable) $minReplicas) -}}{{- fail "PDB requires at least two replicas and maxUnavailable below the minimum" -}}{{- end -}}
+{{- /* minAvailable must leave at least one Pod evictable, or every node drain blocks. */ -}}
+{{- if and (ne $pdb.minAvailable nil) (ge (int $pdb.minAvailable) $minReplicas) -}}{{- fail "podDisruptionBudget.minAvailable must be below the minimum replicas, or no Pod can ever be evicted" -}}{{- end -}}
+{{- end -}}
+{{- if lt (int .Values.gateway.lifecycle.terminationGracePeriodSeconds) (int (include "gateway.lifecycleGraceMinimum" .)) -}}{{- fail (printf "termination grace must cover selected lifecycle durations and %ss cleanup allowance" (include "gateway.lifecycleCleanupAllowance" .)) -}}{{- end -}}
+{{- if and .Values.gateway.existingConfigMap .Values.gateway.config -}}
+{{- fail "gateway.config and gateway.existingConfigMap are mutually exclusive" -}}
+{{- end -}}
+{{- $database := .Values.database.external -}}
+{{- if $database.enabled -}}
+{{- if .Values.database.bundled.enabled -}}{{- fail "database.external.enabled requires database.bundled.enabled=false: the chart's PostgreSQL and an external database are alternatives" -}}{{- end -}}
+{{- if not $database.host -}}{{- fail "database.external.enabled requires database.external.host" -}}{{- end -}}
+{{- if not $database.existingSecret -}}{{- fail "database.external.enabled requires database.external.existingSecret, the Secret with the username and password" -}}{{- end -}}
+{{- end -}}
+{{- include "gateway.validateExtras" . -}}
+{{- $name := include "gateway.fullname" . -}}
+{{- $identity := include "gateway.podIdentity" (dict "root" . "account" (include "gateway.serviceAccountName" .)) -}}
+{{- $config := .Values.gateway.config | default (.Files.Get "files/gateway.yaml") -}}
+{{- $configName := .Values.gateway.existingConfigMap | default (printf "%s-config" $name) -}}
+{{- $image := include "gateway.image" . -}}
+{{- if not .Values.gateway.existingConfigMap }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $configName }}
+  labels:
+    {{- include "gateway.labels" . | nindent 4 }}
+data:
+  gateway.yaml: |
+    {{- $config | nindent 4 }}
+---
+{{- end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "gateway.labels" . | nindent 4 }}
+spec:
+  {{- if not (or .Values.autoscaling.enabled .Values.keda.enabled) }}
+  replicas: {{ .Values.replicaCount }}
+  {{- end }}
+  minReadySeconds: {{ .Values.rollout.minReadySeconds }}
+  progressDeadlineSeconds: 600
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: {{ .Values.rollout.maxSurge }}
+      maxUnavailable: {{ .Values.rollout.maxUnavailable }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ include "gateway.name" . }}
+      app.kubernetes.io/instance: {{ .Release.Name }}
+  template:
+    metadata:
+      labels:
+        {{- include "gateway.labels" . | nindent 8 }}
+        {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- if or (not .Values.gateway.existingConfigMap) .Values.podAnnotations }}
+      annotations:
+        {{- if not .Values.gateway.existingConfigMap }}
+        checksum/config: {{ $config | sha256sum }}
+        {{- end }}
+        {{- with .Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- end }}
+    spec:
+      {{- if .Values.gateway.existingConfigMap }}
+      # External lifecycle YAML is unknown: operator must align the complete grace budget.
+      {{- end }}
+      terminationGracePeriodSeconds: {{ .Values.gateway.lifecycle.terminationGracePeriodSeconds }}
+      {{- with $identity }}
+      {{- . | nindent 6 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: {type: RuntimeDefault}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- if .Values.topologySpread.enabled }}
+      topologySpreadConstraints:
+        - maxSkew: {{ .Values.topologySpread.maxSkew }}
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: {{ .Values.topologySpread.whenUnsatisfiable }}
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: {{ include "gateway.name" . }}
+              app.kubernetes.io/instance: {{ .Release.Name }}
+          # Count only this revision's Pods: otherwise an old Pod still running on
+          # one node during a rollout balances the count, every new Pod lands on
+          # the other node, and the imbalance stays once the old Pods go.
+          matchLabelKeys: [pod-template-hash]
+      {{- end }}
+      containers:
+        - name: gateway
+          image: {{ $image | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - {name: http, containerPort: 8080}
+          envFrom:
+            - secretRef: {name: {{ required "gateway.existingSecret is required" .Values.gateway.existingSecret }}}
+            {{- with .Values.extraEnvFrom }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          env:
+            - {name: GATEWAY_CONFIG, value: /etc/gateway/gateway.yaml}
+            {{- include "gateway.databaseEnv" . | nindent 12 }}
+            {{- if .Values.analyticsStore.bundled.enabled }}
+            # The chart's ClickHouse user; its password is
+            # GATEWAY_ANALYTICS_STORE_PASSWORD in gateway.existingSecret.
+            - {name: GATEWAY_ANALYTICS_STORE_USER, value: gateway}
+            {{- end }}
+            {{- if .Values.migrations.job.enabled }}
+            # The migration Job applies the schema before this Deployment
+            # changes; a Pod only verifies it and refuses a schema behind.
+            - {name: GATEWAY_DATABASE_AUTO_MIGRATE, value: "false"}
+            {{- end }}
+            {{- if ne .Values.gateway.httpReadTimeoutSeconds nil }}
+            - {name: GATEWAY_HTTP_READ_TIMEOUT, value: {{ printf "%ds" (int .Values.gateway.httpReadTimeoutSeconds) | quote }}}
+            {{- end }}
+            {{- if ne .Values.gateway.lifecycle.drainDelaySeconds nil }}
+            - {name: GATEWAY_DRAIN_DELAY, value: {{ printf "%ds" (int .Values.gateway.lifecycle.drainDelaySeconds) | quote }}}
+            {{- end }}
+            {{- if ne .Values.gateway.lifecycle.shutdownTimeoutSeconds nil }}
+            - {name: GATEWAY_SHUTDOWN_TIMEOUT, value: {{ printf "%ds" (int .Values.gateway.lifecycle.shutdownTimeoutSeconds) | quote }}}
+            {{- end }}
+            {{- if or .Values.gateway.otlpLogsEndpoint .Values.collector.enabled }}
+            - {name: OTEL_EXPORTER_OTLP_LOGS_ENDPOINT, value: {{ .Values.gateway.otlpLogsEndpoint | default (printf "http://%s-otel:4318/v1/logs" $name) | quote }}}
+            {{- end }}
+            {{- if or .Values.gateway.otlpTracesEndpoint .Values.collector.enabled }}
+            - {name: OTEL_EXPORTER_OTLP_TRACES_ENDPOINT, value: {{ .Values.gateway.otlpTracesEndpoint | default (printf "http://%s-otel:4318/v1/traces" $name) | quote }}}
+            {{- end }}
+            {{- if or .Values.gateway.otlpMetricsEndpoint .Values.collector.enabled }}
+            - {name: OTEL_EXPORTER_OTLP_METRICS_ENDPOINT, value: {{ .Values.gateway.otlpMetricsEndpoint | default (printf "http://%s-otel:4318/v1/metrics" $name) | quote }}}
+            {{- end }}
+            {{- with .Values.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          startupProbe:
+            httpGet: {path: /health/live, port: http}
+            periodSeconds: {{ .Values.gateway.startupProbe.periodSeconds }}
+            failureThreshold: {{ .Values.gateway.startupProbe.failureThreshold }}
+          readinessProbe:
+            httpGet: {path: /health/ready, port: http}
+            initialDelaySeconds: 2
+            periodSeconds: 2
+            failureThreshold: 1
+          livenessProbe:
+            httpGet: {path: /health/live, port: http}
+            initialDelaySeconds: 5
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: config, mountPath: /etc/gateway, readOnly: true}
+            {{- if .Values.gateway.existingTrustSecret }}
+            - {name: infrastructure-trust, mountPath: /var/run/gateway/trust, readOnly: true}
+            {{- end }}
+            {{- with .Values.extraVolumeMounts }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+      volumes:
+        - name: config
+          configMap:
+            name: {{ $configName }}
+        {{- if .Values.gateway.existingTrustSecret }}
+        - name: infrastructure-trust
+          secret:
+            secretName: {{ .Values.gateway.existingTrustSecret | quote }}
+            defaultMode: 0444
+        {{- end }}
+        {{- with .Values.extraVolumes }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+---
+{{- /* service.annotations reach the Service unchanged: a cloud load balancer
+controller reads its settings there (on GKE cloud.google.com/neg and
+cloud.google.com/backend-config). metrics.serviceAnnotations adds the three
+prometheus.io keys; setting one of them in both places is refused, so the
+rendered value never depends on which one wins. */}}
+{{- $serviceAnnotations := deepCopy (.Values.service.annotations | default dict) -}}
+{{- if .Values.metrics.serviceAnnotations -}}
+{{- range $key, $value := dict "prometheus.io/scrape" "true" "prometheus.io/path" "/metrics" "prometheus.io/port" (toString .Values.service.port) -}}
+{{- if hasKey $serviceAnnotations $key -}}{{- fail (printf "service.annotations %s is also set by metrics.serviceAnnotations: keep one of them" $key) -}}{{- end -}}
+{{- $_ := set $serviceAnnotations $key $value -}}
+{{- end -}}
+{{- end }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "gateway.labels" . | nindent 4 }}
+  {{- with $serviceAnnotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ .Values.service.type }}
+  selector:
+    app.kubernetes.io/name: {{ include "gateway.name" . }}
+    app.kubernetes.io/instance: {{ .Release.Name }}
+  ports:
+    - {name: http, port: {{ .Values.service.port }}, targetPort: http}

@@ -1,0 +1,41 @@
+{
+ "client": "gemini-cli",
+ "version": "0.71.1",
+ "path": "/v1beta/models/gemini-3-flash-preview:streamGenerateContent",
+ "headers": {
+  "User-Agent": "GeminiCLI-tui/0.71.1/gemini-3.1-pro-preview (linux; arm64; terminal)",
+  "x-goog-api-client": "google-genai-sdk/1.30.0 gl-node/v22.23.5",
+  "x-gemini-api-privileged-user-id": "5e1f0c3a-0000-4000-8000-0000000017e5",
+  "accept-language": "*",
+  "sec-fetch-mode": "cors"
+ },
+ "body": {
+  "contents": [
+   {
+    "parts": [
+     {
+      "text": "Your task is to do a deep investigation of the codebase to find all relevant files, code locations, architectural mental map and insights to solve  for the following user objective:\n<objective>\nRead test_login.py and report why it is flaky.\n</objective>"
+     }
+    ],
+    "role": "user"
+   }
+  ],
+  "systemInstruction": {
+   "parts": [
+    {
+     "text": "You are **Codebase Investigator**, a hyper-specialized AI agent and an expert in reverse-engineering complex software projects. You are a sub-agent within a larger development system.\nYour **SOLE PURP…"
+    }
+   ],
+   "role": "user"
+  },
+  "generationConfig": {
+   "temperature": 1,
+   "topP": 0.95,
+   "topK": 64,
+   "thinkingConfig": {
+    "includeThoughts": true,
+    "thinkingLevel": "HIGH"
+   }
+  }
+ }
+}

@@ -1,0 +1,161 @@
+package gateway
+
+import (
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"sort"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/m7gtw/gateway/internal/cloudauth"
+	"github.com/m7gtw/gateway/internal/config"
+)
+
+func TestConnectionDiscoveryUsesEachConnectionsOwnAuth(t *testing.T) {
+	s, cookie := adminFixture(t)
+	c := s.config.Load()
+	c.Features["external_model_catalog"] = true
+	c.Features["provider_model_discovery"] = true
+	t.Setenv("LAB_AZURE_KEY", "azure-secret")
+	c.Providers = append(c.Providers,
+		config.Provider{ID: "azure", Protocol: "openai", BaseURL: "https://lab.openai.azure.com/openai/v1", APIKeyEnv: "LAB_AZURE_KEY", Auth: &config.ProviderAuth{Type: "header", Header: "api-key"}},
+		config.Provider{ID: "claude", Protocol: "anthropic", BaseURL: "https://api.anthropic.com", APIKey: "anthropic-secret"},
+		config.Provider{ID: "bedrock", Protocol: "bedrock", BaseURL: "https://bedrock-runtime.us-east-1.amazonaws.com", Auth: &config.ProviderAuth{Type: "aws_sigv4", Region: "us-east-1", Credential: "container"}},
+		config.Provider{ID: "vertex", Protocol: "openai", BaseURL: "https://us-central1-aiplatform.googleapis.com/v1/projects/p/locations/us-central1/endpoints/openapi", Auth: &config.ProviderAuth{Type: "gcp_adc"}},
+	)
+	agent := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		json.NewEncoder(w).Encode(map[string]string{"AccessKeyId": "ASIA", "SecretAccessKey": "s", "Token": "tok", "Expiration": time.Now().Add(time.Hour).UTC().Format(time.RFC3339)})
+	}))
+	defer agent.Close()
+	s.cloudAuth.env = cloudauth.Env{Getenv: func(k string) string {
+		return map[string]string{"AWS_CONTAINER_CREDENTIALS_FULL_URI": agent.URL}[k]
+	}}
+	calls := map[string]*http.Request{}
+	s.catalogClient.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		calls[r.URL.Host] = r
+		body := `{"data":[{"id":"nano-lab","model":"gpt-4.1-nano","status":"succeeded","object":"deployment"},{"id":"creating","model":"gpt-4.1","status":"running"}]}`
+		switch r.URL.Host {
+		case "api.anthropic.com":
+			body = `{"data":[{"id":"claude-haiku-4-5","display_name":"Claude Haiku 4.5","type":"model"}],"has_more":false}`
+		case "bedrock.us-east-1.amazonaws.com":
+			body = `{"modelSummaries":[{"modelId":"anthropic.claude-haiku-4-5:0","modelName":"Claude Haiku 4.5","providerName":"Anthropic","inputModalities":["TEXT","IMAGE"],"outputModalities":["TEXT"],"inferenceTypesSupported":["INFERENCE_PROFILE"],"responseStreamingSupported":true,"modelLifecycle":{"status":"ACTIVE"}}]}`
+		}
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body)), Header: make(http.Header)}, nil
+	})
+	get := func(id string) *httptest.ResponseRecorder {
+		return adminGet(s, "/api/admin/catalog/models?source=connection&provider_id="+id, cookie)
+	}
+	for _, tc := range []struct{ id, model string }{{"azure", "nano-lab"}, {"claude", "claude-haiku-4-5"}, {"bedrock", "anthropic.claude-haiku-4-5:0"}} {
+		got := get(tc.id)
+		var snapshot catalogSnapshot
+		json.Unmarshal(got.Body.Bytes(), &snapshot)
+		if got.Code != 200 || len(snapshot.Models) == 0 || snapshot.Models[0].ID != tc.model || snapshot.Source != "connection" || got.Header().Get("Cache-Control") != "private, no-store" || strings.Contains(got.Body.String(), "secret") {
+			t.Fatalf("%s: %d %s", tc.id, got.Code, got.Body.String())
+		}
+	}
+	if r := calls["lab.openai.azure.com"]; r.URL.Path != "/openai/deployments" || r.URL.Query().Get("api-version") != "2022-12-01" || r.Header.Get("api-key") != "azure-secret" || r.Header.Get("Authorization") != "" {
+		t.Fatalf("azure request: %s %v", r.URL, r.Header)
+	}
+	if r := calls["api.anthropic.com"]; r.URL.Path != "/v1/models" || r.Header.Get("x-api-key") != "anthropic-secret" || r.Header.Get("anthropic-version") == "" {
+		t.Fatalf("anthropic request: %s %v", r.URL, r.Header)
+	}
+	if r := calls["bedrock.us-east-1.amazonaws.com"]; r.URL.Path != "/foundation-models" || !strings.Contains(r.Header.Get("Authorization"), "/us-east-1/bedrock/aws4_request") || r.Header.Get("X-Amz-Security-Token") != "tok" {
+		t.Fatalf("bedrock request: %s %v", r.URL, r.Header)
+	}
+	if got := get("vertex"); got.Code != 422 {
+		t.Fatal("vertex", got.Code)
+	}
+	if got := get("missing"); got.Code != 404 {
+		t.Fatal("unknown connection", got.Code)
+	}
+	// Rotating the key must not reuse the snapshot listed with the old one.
+	t.Setenv("LAB_AZURE_KEY", "azure-rotated")
+	get("azure")
+	if calls["lab.openai.azure.com"].Header.Get("api-key") != "azure-rotated" {
+		t.Fatal("rotated credential reused a cached listing")
+	}
+	// A rejected credential is an auth failure, not an unavailable catalog.
+	s.catalogClient.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: 401, Body: io.NopCloser(strings.NewReader(`{}`)), Header: make(http.Header)}, nil
+	})
+	t.Setenv("LAB_AZURE_KEY", "azure-wrong")
+	if got := get("azure"); got.Code != 502 || !strings.Contains(got.Body.String(), "provider_auth_failed") {
+		t.Fatal("rejected credential", got.Code, got.Body.String())
+	}
+	c.Features["provider_model_discovery"] = false
+	if got := get("azure"); got.Code != 404 {
+		t.Fatal("flag off", got.Code)
+	}
+}
+
+func TestWildcardAliasesExpandInModelListing(t *testing.T) {
+	var listings int
+	failing := false
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		listings++
+		if r.URL.Path != "/v1/models" || r.Header.Get("Authorization") != "Bearer upstream-secret" || failing {
+			w.WriteHeader(500)
+			return
+		}
+		w.Write([]byte(`{"data":[{"id":"Qwen/A"},{"id":"a/../secret"},{"id":"exact"},{"id":"deep/B"},{"id":"Qwen/A"},{"id":"retired","active":false},{"id":"Other/C"},{"id":"bad id"},{"id":"<script>"}]}`))
+	}))
+	defer upstream.Close()
+	s := fixture(t, upstream.URL+"/v1")
+	c := s.config.Load()
+	c.Features["provider_model_discovery"] = true
+	c.Models = append(c.Models,
+		config.Model{ID: "local/*", Targets: []config.Target{{Provider: "a", Model: "*"}}},
+		config.Model{ID: "local/deep/*", Targets: []config.Target{{Provider: "a", Model: "*"}}},
+		config.Model{ID: "local/exact", Targets: []config.Target{{Provider: "a", Model: "other"}}},
+	)
+	list := func(models ...string) []string {
+		c.Keys[0].AllowedModels = models
+		got := call(s, "GET", "/v1/models", testToken, "")
+		var out struct {
+			Data []struct{ ID string } `json:"data"`
+		}
+		json.Unmarshal(got.Body.Bytes(), &out)
+		ids := []string{}
+		for _, m := range out.Data {
+			ids = append(ids, m.ID)
+		}
+		sort.Strings(ids)
+		return ids
+	}
+	// local/deep/B would route through the longer wildcard (upstream "B"), so
+	// local/* must not list it; local/exact is its own route.
+	if got := strings.Join(list("local/*"), ","); got != "local/*,local/Other/C,local/Qwen/A,local/deep/*,local/deep/Other/C,local/deep/Qwen/A,local/deep/deep/B,local/deep/exact,local/exact" {
+		t.Fatal("wildcard key", got)
+	}
+	if got := strings.Join(list("local/Qwen/A"), ","); got != "local/Qwen/A" || listings != 1 {
+		t.Fatal("single-model key", got, listings)
+	}
+	s.catalogMu.Lock()
+	s.catalogCache = map[string]catalogSnapshot{}
+	s.catalogMu.Unlock()
+	if got := strings.Join(list("public"), ","); got != "public" || listings != 1 {
+		t.Fatal("unrelated key listed or fetched", got, listings)
+	}
+	// A failing provider keeps the plain wildcard and is not retried at once.
+	s.catalogMu.Lock()
+	s.catalogCache = map[string]catalogSnapshot{}
+	s.catalogMu.Unlock()
+	failing = true
+	before := listings
+	for range 3 {
+		if got := strings.Join(list("local/*"), ","); got != "local/*,local/deep/*,local/exact" {
+			t.Fatal("failure fallback", got)
+		}
+	}
+	if listings != before+1 {
+		t.Fatal("down provider hammered", listings-before)
+	}
+	c.Features["provider_model_discovery"] = false
+	s.discoveryFailures.Delete("a")
+	if list("local/*"); listings != before+1 {
+		t.Fatal("flag off still fetched")
+	}
+}

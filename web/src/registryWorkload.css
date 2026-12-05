@@ -1,0 +1,259 @@
+.registry-workload-page .workload-heading {
+  padding: 40px 0 24px;
+}
+.registry-workload-page .workload-heading h1 {
+  font-size: clamp(28px, 4vw, 44px);
+  margin: 10px 0;
+}
+.registry-workload-page .workload-heading p {
+  max-width: 760px;
+  color: var(--color-text-soft);
+  line-height: 1.65;
+}
+.registry-workload-page .workload-form,
+.registry-workload-page .workload-results,
+.registry-workload-page .workload-error {
+  border: 1px solid var(--color-line-strong);
+  border-radius: 18px;
+  background: linear-gradient(
+    135deg,
+    var(--color-surface-raised-acc),
+    var(--color-surface-ae6)
+  );
+  padding: 24px;
+  margin-bottom: 22px;
+  min-width: 0;
+}
+.registry-workload-page .workload-form-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+}
+.registry-workload-page label {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 650;
+  min-width: 0;
+}
+.registry-workload-page input,
+.registry-workload-page select {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line-strong);
+  color: var(--color-text-high);
+  border-radius: 9px;
+  min-height: 42px;
+  padding: 10px;
+  font: inherit;
+}
+.registry-workload-page .workload-hint,
+.registry-workload-page .workload-disclosure {
+  font-size: 12px;
+  color: var(--color-text-soft);
+  line-height: 1.7;
+}
+.registry-workload-page .workload-actions,
+.registry-workload-page .workload-pagination {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-top: 18px;
+}
+.registry-workload-page .workload-pagination {
+  justify-content: space-between;
+  font-size: 12px;
+}
+.registry-workload-page .workload-result-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: start;
+  gap: 20px;
+}
+.registry-workload-page h2 {
+  font-size: 17px;
+  margin: 0 0 8px;
+}
+.registry-workload-page .workload-result-heading p,
+.registry-workload-page .workload-result-heading > span {
+  font-size: 12px;
+  color: var(--color-text-soft);
+}
+.registry-workload-page .workload-scroll {
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  border: 1px solid var(--color-line-strong);
+  border-radius: 12px;
+  margin-top: 18px;
+}
+.registry-workload-page .workload-table {
+  width: 100%;
+  min-width: 1100px;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+.registry-workload-page .workload-table th,
+.registry-workload-page .workload-table td {
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  vertical-align: top;
+  padding: 18px 14px;
+  border-bottom: 1px solid var(--color-line-strong);
+}
+.registry-workload-page .workload-table th {
+  font-size: 11px;
+  background: var(--color-surface-raised);
+}
+.registry-workload-page .workload-table th:first-child {
+  width: 24%;
+}
+.registry-workload-page .workload-table th:last-child {
+  width: 22%;
+}
+.registry-workload-page .workload-table td {
+  font-size: 12px;
+}
+.registry-workload-page .workload-table small,
+.registry-workload-page .workload-table code {
+  display: block;
+  line-height: 1.6;
+  margin-top: 8px;
+  font-size: 11px;
+  color: var(--color-text-soft);
+}
+.registry-workload-page .workload-table strong {
+  font-size: 14px;
+}
+.registry-workload-page code {
+  overflow-wrap: anywhere;
+  white-space: normal;
+  word-break: break-word;
+}
+.registry-workload-page .workload-status {
+  display: inline-block;
+  font-size: 10px;
+  border: 1px solid var(--color-line-strong);
+  border-radius: 7px;
+  margin-top: 10px;
+  padding: 5px 8px;
+}
+.registry-workload-page .workload-coverage {
+  margin: 20px 0;
+  color: var(--color-text-soft);
+  font-size: 12px;
+  line-height: 1.7;
+}
+.registry-workload-page .workload-coverage dl {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.registry-workload-page .workload-coverage dd {
+  margin: 0;
+  font-weight: 700;
+}
+.registry-workload-page .workload-selection {
+  border-top: 1px solid var(--color-line-strong);
+  padding-top: 20px;
+  margin-top: 20px;
+}
+.registry-workload-page .workload-search {
+  display: flex;
+  gap: 12px;
+  align-items: end;
+  margin: 18px 0;
+}
+.registry-workload-page .workload-search label {
+  flex: 1;
+}
+.registry-workload-page .workload-selected {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.registry-workload-page .workload-selected > div {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  border: 1px solid var(--color-line-strong);
+  border-radius: 10px;
+  padding: 6px 10px;
+  font-size: 12px;
+  max-width: 100%;
+  min-width: 0;
+}
+.registry-workload-page .workload-selected span {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.registry-workload-page .workload-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.registry-workload-page .workload-options > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+  align-items: center;
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid var(--color-line-strong);
+  border-radius: 10px;
+}
+.registry-workload-page .workload-options span {
+  min-width: 0;
+}
+.registry-workload-page .workload-options strong,
+.registry-workload-page .workload-options small,
+.registry-workload-page .workload-options code {
+  display: block;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+.registry-workload-page .workload-options small,
+.registry-workload-page .workload-options code {
+  font-size: 10px;
+  color: var(--color-text-soft);
+  margin-top: 6px;
+}
+.registry-workload-page .workload-error {
+  border-color: var(--color-danger);
+}
+.registry-workload-page summary {
+  cursor: pointer;
+  line-height: 1.6;
+}
+@media (max-width: 700px) {
+  .registry-workload-page .workload-form-grid {
+    grid-template-columns: 1fr;
+  }
+  .registry-workload-page .workload-form,
+  .registry-workload-page .workload-results {
+    padding: 16px;
+    border-radius: 12px;
+  }
+  .registry-workload-page .workload-options {
+    grid-template-columns: 1fr;
+  }
+  .registry-workload-page .workload-search,
+  .registry-workload-page .workload-result-heading {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .registry-workload-page .workload-coverage dl {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .registry-workload-page .workload-actions button {
+    max-width: 100%;
+  }
+  .registry-workload-page .workload-heading {
+    padding-top: 25px;
+  }
+}

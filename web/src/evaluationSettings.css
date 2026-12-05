@@ -1,0 +1,59 @@
+/* The effective evaluation block, shown under its YAML names (one view for
+   the evaluators, the Quality tab and the monitors). */
+.evaluation-settings {
+  color: var(--color-text-soft);
+  font-size: 12px;
+  min-width: 0;
+}
+.evaluation-settings.panel {
+  padding: 12px 16px;
+}
+.evaluation-settings summary {
+  cursor: pointer;
+}
+.evaluation-settings.panel summary {
+  color: var(--color-text);
+  font-size: 13px;
+  font-weight: 700;
+}
+.evaluation-settings.panel summary small {
+  font-weight: 400;
+}
+.evaluation-settings small {
+  color: var(--color-text-faint);
+  font-size: 11px;
+}
+.evaluation-settings dl {
+  display: grid;
+  gap: 4px;
+  margin: 8px 0;
+}
+.evaluation-settings.is-evaluators dl {
+  grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
+  gap: 10px 18px;
+}
+.evaluation-settings dl > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  min-width: 0;
+}
+.evaluation-settings dt,
+.evaluation-settings dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.evaluation-settings dd {
+  color: var(--color-text-high);
+}
+.evaluation-settings dd .setting-help {
+  display: block;
+  margin-top: 3px;
+  line-height: 1.5;
+}
+.evaluation-settings ul {
+  margin: 0 0 8px;
+  padding-left: 18px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}

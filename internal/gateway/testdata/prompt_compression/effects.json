@@ -1,0 +1,54 @@
+[
+  {
+    "fixture": "agent_loop.json",
+    "messages": 10,
+    "messages_after": 7,
+    "changed_messages": 3,
+    "dropped_repeats": 3,
+    "bytes": 770,
+    "bytes_after": 568,
+    "pre_tokens": 65,
+    "pre_tokens_after": 46,
+    "pre_token_saved_percent": 29.2,
+    "meaning_preserved": true
+  },
+  {
+    "fixture": "code_review.json",
+    "messages": 2,
+    "messages_after": 2,
+    "changed_messages": 0,
+    "dropped_repeats": 0,
+    "bytes": 340,
+    "bytes_after": 340,
+    "pre_tokens": 59,
+    "pre_tokens_after": 59,
+    "pre_token_saved_percent": 0,
+    "meaning_preserved": true
+  },
+  {
+    "fixture": "pasted_document.json",
+    "messages": 4,
+    "messages_after": 4,
+    "changed_messages": 3,
+    "dropped_repeats": 0,
+    "bytes": 671,
+    "bytes_after": 626,
+    "pre_tokens": 106,
+    "pre_tokens_after": 106,
+    "pre_token_saved_percent": 0,
+    "meaning_preserved": true
+  },
+  {
+    "fixture": "protected.json",
+    "messages": 7,
+    "messages_after": 7,
+    "changed_messages": 0,
+    "dropped_repeats": 0,
+    "bytes": 502,
+    "bytes_after": 502,
+    "pre_tokens": 80,
+    "pre_tokens_after": 80,
+    "pre_token_saved_percent": 0,
+    "meaning_preserved": true
+  }
+]

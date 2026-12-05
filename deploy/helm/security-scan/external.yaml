@@ -1,0 +1,42 @@
+# Helm values the security gate renders the chart with, the second
+# half of the opt-in templates (see bundled.yaml): an external database with
+# its credentials from a Secret, the pre-install migration Job and a KEDA
+# ScaledObject, none of which the chart allows beside the bundled
+# PostgreSQL or the HPA, and the Kyverno image policy. Values are
+# synthetic, no secret.
+image:
+  repository: registry.example.test/gateway
+  digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+replicaCount: 2
+database:
+  bundled:
+    enabled: false
+  external:
+    enabled: true
+    host: db.example.test
+    existingSecret: gateway-database
+    sslmode: verify-full
+migrations:
+  job:
+    enabled: true
+    ttlSecondsAfterFinished: 600
+keda:
+  enabled: true
+  prometheus:
+    serverAddress: http://prometheus.monitoring.svc:9090
+podDisruptionBudget:
+  enabled: true
+serviceAccount:
+  create: true
+  automountServiceAccountToken: false
+collector:
+  enabled: false
+gateway:
+  otlpLogsEndpoint: https://otlp.example.test/v1/logs
+  otlpTracesEndpoint: https://otlp.example.test/v1/traces
+networkPolicy:
+  enabled: true
+  egress:
+    enabled: true
+imageVerification:
+  policy: kyverno

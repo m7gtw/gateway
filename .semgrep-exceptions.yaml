@@ -1,0 +1,143 @@
+# Accepted findings of the Semgrep CE security scan (scripts/semgrep-scan.py).
+# One entry per rule: the exact files where its findings were read and
+# accepted, each with the number of findings read there, and the statement of
+# why. A finding of another rule, of this rule in another file, or one more in
+# a listed file still fails; an entry that accepts more than exist fails too.
+# Fix the code when the finding is real; add a file here only after reading
+# every finding of the rule in it. Paths are relative to the repository root.
+rules:
+  - id: go.lang.security.audit.crypto.math-random-used
+    paths:
+      - internal/gateway/credential_echo.go: 1
+      - internal/gateway/durable_queues.go: 1
+      - internal/gateway/retries.go: 1
+      - ee/topics/cluster.go: 1
+      - ee/topics/project.go: 1
+    statement: math/rand/v2 spreads retry and queue backoff jitter and seeds a rolling hash whose every match is confirmed byte for byte; none is a secret, token or key (each use already carries its gosec G404 note). The topic model (ee/topics) seeds PCG generators on purpose for its random projection, sampling, k-means++ seeding and 2D layout, so an unchanged cohort clusters and draws the same after every fit; nothing it draws is a secret or reaches an identifier.
+  - id: go.lang.security.audit.crypto.use-of-sha1
+    paths:
+      - internal/gateway/model_registry_benchmarks.go: 1
+    statement: SHA-1 recomputes a Git blob ID to compare a downloaded file with the object ID its source repository publishes; Git defines blob IDs as SHA-1, and no signature or secret depends on it.
+  - id: go.lang.security.audit.dangerous-exec-command
+    paths:
+      - internal/cloudauth/tokens.go: 1
+      - internal/localinference/supervisor.go: 4
+    statement: The AWS credential_process contract runs the command the operator declared in the AWS configuration, with an argument vector and no shell; requests and API callers cannot choose it. The local inference supervisor runs only the executables whose absolute paths the gateway YAML admits at boot (local_inference.runtimes), with an argument vector it builds from validated typed fields and no shell; the admin API cannot set a path, a model directory or a container image.
+  - id: go.lang.security.audit.net.cookie-missing-secure
+    paths:
+      - internal/gateway/admin.go: 2
+      - internal/gateway/native_mfa.go: 3
+      - internal/gateway/native_mfa_routes.go: 1
+      - ee/sso/oidc.go: 2
+      - ee/sso/oidc_named.go: 2
+    statement: Every session, MFA and OIDC flow cookie is HttpOnly with SameSite Strict or Lax, and Secure unless the operator explicitly allows plain HTTP or a loopback development identity provider; the rule only sees that Secure is not the literal true.
+  - id: go.lang.security.audit.sqli.pgx-sqli
+    paths:
+      - internal/testdatabase/testdatabase.go: 10
+    statement: The PostgreSQL test helper (linked only by integration tests, never by the gateway binary) concatenates database and schema names into CREATE, ALTER and DROP DATABASE/SCHEMA, which take no bind parameters; every name is one it generated itself (gw_tpl_ or gw_t_ plus a Unix time and crypto/rand hex, gw_test_ plus crypto/rand hex), read back from pg_database by that prefix, or inherited from the parent test process through GATEWAY_TEST_DATABASE_TEMPLATE, which that process set to a name it generated.
+  - id: go.lang.security.audit.use-of-unsafe-block
+    paths:
+      - extensions/sdk/go/m7gtw/host_wasip1.go: 3
+      - extensions/sdk/go/m7gtw/http_wasip1.go: 1
+      - internal/securefile/open_windows.go: 1
+    statement: The WebAssembly guest SDK passes a byte slice's address and length to host imports, which is the wasip1 calling convention, and the Windows file check reads the SID that follows an ACE header as the Win32 layout defines; both take addresses of live, correctly sized Go values.
+  - id: go.lang.security.audit.xss.no-direct-write-to-responsewriter
+    paths:
+      - cmd/console-preview/main.go: 2
+      - internal/gateway/a2a.go: 1
+      - internal/gateway/admin_export.go: 1
+      - internal/gateway/analytics_export.go: 1
+      - internal/gateway/batches.go: 1
+      - internal/gateway/cache.go: 1
+      - internal/gateway/content_capture_admin.go: 1
+      - internal/gateway/context_window.go: 1
+      - internal/gateway/customer_allowance.go: 1
+      - internal/gateway/fine_tuning.go: 1
+      - internal/gateway/gemini_interactions.go: 2
+      - internal/gateway/guardrail_output.go: 4
+      - internal/gateway/message_batches.go: 1
+      - internal/gateway/model_registry_history.go: 1
+      - internal/gateway/otlp_ingest.go: 1
+      - ee/sso/saml.go: 1
+      - internal/gateway/semantic_cache.go: 1
+      - internal/gateway/semantic_fallback.go: 1
+      - internal/gateway/server.go: 2
+      - internal/gateway/skill_marketplace.go: 1
+      - internal/gateway/speech_relay.go: 1
+      - internal/gateway/stream_clocks.go: 1
+      - internal/gateway/vector_store_files.go: 1
+      - internal/gateway/vector_stores.go: 1
+      - web/docs.go: 1
+      - web/docs_site.go: 1
+    statement: None of these writes renders untrusted data as HTML. They send JSON, JSON Lines, CSV, YAML, RSS, SAML metadata, ZIP, ICO, OTLP protobuf or server-sent events of re-encoded JSON with their own Content-Type, relay a provider or recorded response with its headers (a speech clip, a held Interactions answer), send an A2A agent's answer under the gateway's own JSON or event-stream type, or serve static pages built from the repository (the API reference only interpolates an escaped base path) under a Content-Security-Policy and nosniff. Captured media is served as an attachment under a sandbox CSP, with its type kept only when it is a plain image or audio type (never SVG) and application/octet-stream otherwise. Every answer carries nosniff from the server's baseline headers.
+  - id: go.lang.security.shared-url-struct-mutation
+    paths:
+      - internal/gateway/model_registry.go: 1
+      - internal/gateway/model_registry_filters.go: 1
+      - internal/gateway/model_registry_providers.go: 1
+      - internal/gateway/realtime.go: 1
+    statement: Nothing shared is mutated. The registry handlers copy the request URL by value (u := *r.URL) and assign the copy to a cloned request, and the realtime handler sets Host on a request it has just built with http.NewRequestWithContext.
+  - id: javascript.browser.security.raw-html-join
+    paths:
+      - web/src/TracesPage.tsx: 1
+    statement: The join builds the CSV text of a traces export that the console hands to the browser as a text/csv download (a Blob with a download link), never as HTML; every cell goes through csvCell, which quotes delimiters and line breaks and neutralizes a leading formula character.
+  - id: javascript.lang.security.audit.detect-non-literal-regexp
+    paths:
+      - web/src/QuotaTemporary.ts: 1
+      - web/src/modelPassthrough.ts: 1
+      - web/src/modelSystemPrompt.ts: 1
+      - web/src/nativeMFA.ts: 1
+      - web/src/providerCredentials.ts: 2
+      - web/src/providerNetwork.ts: 1
+      - web/src/targetWhen.ts: 1
+    statement: The console builds these expressions from integers (digit and byte counts) or from the validation patterns of the gateway's own parameter catalog, the server-side source of truth for the same fields; no pattern comes from what a user types.
+  - id: javascript.lang.security.audit.detect-redos
+    paths:
+      - web/src/ModelAdaptiveFields.tsx: 1
+      - web/src/alertRules.ts: 1
+      - web/src/destinationPolicyState.ts: 1
+      - web/src/monitors.ts: 1
+      - web/src/topicsModel.ts: 1
+    statement: None of these expressions backtracks catastrophically, because every repetition must end in a unit suffix or a dot before the next one starts (the duration forms of alert rules, monitors and topic settings included); measured in Node with 100,000-character adversarial inputs, each test took under 1 ms. They only check what the console user types into their own form before it is sent.
+  - id: javascript.lang.security.audit.prototype-pollution.prototype-pollution-loop
+    paths:
+      - web/src/judgeVariables.ts: 2
+    statement: The loop only reads a JSON path in a parsed document to preview a judge variable and never assigns through it; each step requires an own property (Object.hasOwn), so __proto__ and constructor resolve to nothing (web/tests/judgeVariables.test.mjs).
+  - id: javascript.lang.security.html-in-template-string
+    paths:
+      - web/src/EvalsPage.tsx: 1
+      - web/src/SkillMarketplacePanel.tsx: 1
+      - web/src/m7/staticMark.ts: 8
+    statement: The documentation site renders these at build time from versioned files, passing every text value through esc() or JSON.stringify and interpolating only numbers and fixed tokens otherwise. staticMark.ts draws the m7 mark's SVG from computed geometry (numbers) and the brand color tokens of design-tokens/tokens.json or the console's own stylesheet, and a label escaped for its attribute (tests/staticMark.test.mjs); the console uses it only as an image/svg+xml favicon data URL, and export-brand-mark.mjs writes it into repository files at build time and screenshots it in a local browser. The marketplace and evaluation-review strings are JSX text that React escapes.
+  - id: python.lang.security.audit.dangerous-os-exec-audit
+    paths:
+      - scripts/certify-npx.py: 1
+      - scripts/verify_npx_package.py: 1
+    statement: The NPX launcher checks fork onto a pseudo-terminal and os.execve the launcher under test there, so a Ctrl+C written to the terminal reaches its process group as in a real terminal; the program is the installed package's bin shim, or node with the repository's launcher, as an argument vector without a shell, with an environment the check builds itself; nothing reaches it from a network peer.
+  - id: python.lang.security.audit.dangerous-subprocess-use-audit
+    paths:
+      - clients/python/m7gtw_prompts/agent_eval.py: 1
+      - scripts/certify-npx.py: 2
+      - scripts/certify-prompt-sdk.py: 1
+      - scripts/certify-runtime.py: 6
+      - scripts/check-compose.py: 2
+      - scripts/check-security-inputs.py: 1
+      - scripts/console_preview.py: 1
+      - scripts/go-test-shards.py: 1
+      - scripts/prepare-offline-bundle.py: 1
+      - scripts/security_replay.py: 2
+      - scripts/semgrep-scan.py: 1
+      - scripts/verify-managed-postgres-gateway.py: 1
+      - scripts/verify-quota-live.py: 1
+      - scripts/verify-sdk-compat.py: 1
+      - scripts/verify_npx_package.py: 5
+    statement: Developer and gate tooling that runs binaries it built or tools pinned in the repository, always as an argument vector without a shell; the arguments come from the repository and the developer's own command line, never from a network peer. The validation kits run the same way the gateway build of the run, the Node.js and Python pinned by SHA-256 in inputs.lock.json, and their sibling scripts. The Compose check builds and runs its own Go checker with git's file list; the Quickstart runner runs the shell blocks of https://m7gtw.com/docs/start/quickstart/, a repository file, plus docker and git with argument vectors it builds itself. The Python SDK's agent evaluation runner runs a command check from the caller's own task definitions, as an argument vector without a shell, in the trial's workspace, with the variables whose names look like credentials removed from its environment; the argument vector never comes from the gateway or a model.
+  - id: python.lang.security.audit.dangerous-subprocess-use-tainted-env-args
+    paths:
+      - scripts/certify-npx.py: 1
+    statement: The Windows validation probes build the child's environment themselves (a minimal PATH, generated test secrets) and read only SystemRoot from their own process to locate System32 binaries (PowerShell, the run's gateway.exe, the pinned node.exe); every program runs as an argument vector without a shell, and nothing reaches them from a network peer.
+  - id: python.lang.security.audit.dynamic-urllib-use-detected
+    paths:
+      - scripts/install-ci-tools.py: 1
+      - scripts/refresh-codex-catalog.py: 1
+    statement: Developer tooling that fetches fixed https origins (a pinned release URL from a lock, the public catalog source) or the loopback gateway it started itself; the scheme and host never come from outside input. The validation kits call the gateway, and Vault, through the operator's own kubectl port-forward on 127.0.0.1, or the gateway the Windows probe started on loopback.

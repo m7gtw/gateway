@@ -1,0 +1,10 @@
+# Accepted configuration findings of scripts/security-scan.sh.
+# Each entry names the file and the reason; a new finding still fails. The
+# validation and benchmark Terraform is not scanned at all: it never ships
+# (security_replay.CONFIG_TOOLING_EXCLUDED).
+misconfigurations:
+  - id: KSV-0125
+    statement: The trusted registry list is each operator's; their admission policy enforces it. The manifests pin image versions.
+  - id: KSV-01010
+    paths: ["deploy/helm/gateway/templates/gateway.yaml", "deploy/helm/gateway/templates/migrations.yaml"]
+    statement: False positive. The ConfigMap holds the gateway YAML, whose field names (key, algorithm, invitation_email) match the rule's keywords; the chart writes no credential into it, only references to Secrets and environment variables. The migration Job's hook copy (migrations.job.enabled, found by the opt-in profile scan) is the same YAML.

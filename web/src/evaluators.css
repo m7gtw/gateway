@@ -1,0 +1,1242 @@
+/* Evaluators: the evaluator list, the evaluator page and the
+   editor. Colours are design tokens only. */
+
+.evaluators,
+.evaluator-page,
+.evaluator-editor {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.evaluators > *,
+.evaluator-page > *,
+.evaluator-editor > * {
+  min-width: 0;
+}
+
+/* Links and fields outside the shared form grid. */
+:is(.evaluators, .evaluator-page, .evaluator-editor, .evaluator-dialog)
+  .link-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  font-size: 12px;
+  color: var(--color-primary);
+  cursor: pointer;
+  text-decoration: none;
+}
+:is(.evaluators, .evaluator-page, .evaluator-editor, .evaluator-dialog)
+  .link-button:hover {
+  text-decoration: underline;
+}
+:is(.evaluators, .evaluator-page, .evaluator-editor, .evaluator-dialog)
+  .link-button:disabled {
+  color: var(--color-text-faint);
+  cursor: default;
+  text-decoration: none;
+}
+:is(
+    .evaluator-toolbar,
+    .evaluator-dialog-fields,
+    .evaluator-test,
+    .evaluator-manual
+  )
+  label {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  color: var(--color-text-soft);
+  font-size: 11px;
+  font-weight: 700;
+}
+:is(
+    .evaluator-toolbar,
+    .evaluator-dialog-fields,
+    .evaluator-test,
+    .evaluator-manual
+  )
+  :is(input, select, textarea) {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--color-line-strong);
+  border-radius: 8px;
+  background: var(--color-surface);
+  color: var(--color-text-high);
+  padding: 8px 10px;
+  font-size: 12px;
+}
+:is(.evaluator-page, .evaluator-editor, .evaluator-dialog)
+  :is(input, select, textarea, button):focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 1px;
+}
+.evaluator-head .identity-button.danger {
+  color: var(--color-danger-text);
+}
+
+/* Chips: type, scope, status. */
+.evaluator-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 5px 0 0;
+}
+.evaluator-chip {
+  display: inline-block;
+  padding: 1px 7px;
+  border: 1px solid var(--color-line-strong);
+  border-radius: 999px;
+  color: var(--color-text-body);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 16px;
+  white-space: nowrap;
+}
+.evaluator-chip.is-type-llm_judge,
+.evaluator-chip.is-type-decision {
+  border-color: var(--color-primary-a66);
+  color: var(--color-primary);
+}
+.evaluator-chip.is-scope {
+  background: var(--color-info-low);
+  border-color: transparent;
+  color: var(--color-info-text);
+}
+.evaluator-chip.is-status-active {
+  background: var(--color-success-low);
+  border-color: transparent;
+  color: var(--color-success-text);
+}
+.evaluator-chip.is-status-paused {
+  background: var(--color-warning-low);
+  border-color: transparent;
+  color: var(--color-warning-text);
+}
+.evaluator-chip.is-status-disabled {
+  background: var(--color-danger-low);
+  border-color: transparent;
+  color: var(--color-danger-text);
+}
+.evaluator-chip.is-status-draft,
+.evaluator-chip.is-source {
+  color: var(--color-text-soft);
+}
+.evaluator-chip.is-managed {
+  border-style: dashed;
+}
+
+/* The list. */
+.evaluators-list .identity-row.is-clickable {
+  cursor: pointer;
+}
+.evaluators-list .identity-row.is-clickable:hover {
+  background: var(--color-surface-raised-a66);
+}
+.evaluator-open {
+  display: block;
+  max-width: 100%;
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--color-text);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.evaluator-open:hover,
+.evaluator-open:focus-visible {
+  color: var(--color-primary);
+  text-decoration: underline;
+}
+.evaluator-filter {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 11px;
+  color: var(--color-text-high);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.evaluator-figure {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.evaluator-sparkline {
+  flex: none;
+}
+.evaluator-sparkline polyline {
+  fill: none;
+  stroke: var(--color-chart-eval-trend-bar);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.evaluator-route {
+  overflow-wrap: anywhere;
+}
+.evaluator-templates {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.evaluator-templates li {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+  justify-items: start;
+}
+.evaluator-templates small {
+  color: var(--color-text-faint);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+/* The page and the editor: header, notes, panels. */
+.evaluator-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.evaluator-head > div:first-child {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+.evaluator-head h2 {
+  margin: 0;
+  font-size: 20px;
+  overflow-wrap: anywhere;
+}
+.evaluator-head p {
+  margin: 6px 0 0;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.evaluator-head .identity-actions {
+  margin: 0;
+  flex-wrap: wrap;
+}
+.evaluator-note,
+.evaluator-warning {
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--color-line-strong);
+  border-left: 3px solid var(--color-info);
+  border-radius: 8px;
+  background: var(--color-surface-raised);
+  color: var(--color-text-body);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.evaluator-warning {
+  border-left-color: var(--color-warning);
+}
+.evaluator-tab {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.evaluator-tab > * {
+  min-width: 0;
+}
+.evaluator-panel {
+  padding: 14px 16px;
+  min-width: 0;
+}
+.evaluator-panel h3,
+.evaluator-test h3 {
+  margin: 0 0 6px;
+  font-size: 14px;
+}
+.evaluator-panel h4,
+.evaluator-test h4 {
+  margin: 14px 0 6px;
+  font-size: 12px;
+}
+.evaluator-panel p {
+  margin: 4px 0;
+  font-size: 12px;
+}
+.evaluator-panel-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.evaluator-panel-head h3 {
+  margin: 0;
+}
+.evaluator-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 11px;
+  color: var(--color-text-soft);
+}
+.evaluator-legend i {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 4px;
+  border-radius: 2px;
+}
+.evaluator-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 10px;
+}
+.evaluator-stats > div {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--color-line-strong);
+  border-radius: 10px;
+  background: var(--color-surface);
+}
+.evaluator-stats span,
+.evaluator-stats small {
+  color: var(--color-text-soft);
+  font-size: 11px;
+}
+.evaluator-stats strong {
+  color: var(--color-text);
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.evaluator-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  gap: 14px;
+}
+.evaluator-toolbar {
+  font-size: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+}
+.evaluator-toolbar label {
+  flex: 0 1 180px;
+}
+.evaluator-segments {
+  display: inline-flex;
+  border: 1px solid var(--color-line-strong);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.evaluator-segments button {
+  border: 0;
+  background: var(--color-surface);
+  color: var(--color-text-body);
+  padding: 7px 12px;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.evaluator-segments button + button {
+  border-left: 1px solid var(--color-line-strong);
+}
+.evaluator-segments button[aria-pressed="true"] {
+  background: var(--color-primary-a1f);
+  color: var(--color-text);
+  font-weight: 700;
+}
+
+/* Bars: top categories. */
+.evaluator-bars,
+.evaluator-facts,
+.evaluator-results,
+.evaluator-versions,
+.evaluator-events,
+.evaluator-jobs,
+.evaluator-test-rows {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+}
+.evaluator-bars li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto;
+  gap: 10px;
+  align-items: center;
+}
+.evaluator-bar-label {
+  overflow-wrap: anywhere;
+}
+.evaluator-bar-track {
+  height: 8px;
+  border-radius: 4px;
+  background: var(--color-surface-strong);
+  overflow: hidden;
+}
+.evaluator-bar-track > span {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--color-chart-eval-scores-bar);
+}
+.evaluator-facts li {
+  display: grid;
+  grid-template-columns: minmax(64px, auto) minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: baseline;
+}
+.evaluator-facts li > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Result rows, test rows, versions, events, jobs: cards that wrap. */
+.evaluator-results li,
+.evaluator-test-rows li,
+.evaluator-versions li,
+.evaluator-events li,
+.evaluator-jobs li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  min-width: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--color-line);
+  border-left: 3px solid var(--color-line-strong);
+  border-radius: 8px;
+  background: var(--color-surface);
+}
+.evaluator-results li > *,
+.evaluator-test-rows li > *,
+.evaluator-versions li > *,
+.evaluator-events li > *,
+.evaluator-jobs li > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.evaluator-results li.is-pass,
+.evaluator-test-rows li.is-pass,
+.evaluator-verdict.is-pass {
+  border-left-color: var(--color-success);
+}
+.evaluator-results li.is-fail,
+.evaluator-results li.is-error,
+.evaluator-test-rows li.is-fail,
+.evaluator-test-rows li.is-error,
+.evaluator-verdict.is-fail,
+.evaluator-verdict.is-error {
+  border-left-color: var(--color-danger);
+}
+.evaluator-results li.is-skipped,
+.evaluator-test-rows li.is-skipped,
+.evaluator-verdict.is-skipped {
+  border-left-color: var(--color-warning);
+}
+.evaluator-result-main,
+.evaluator-result-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  flex: 1 1 100%;
+}
+.evaluator-results p,
+.evaluator-test-rows p,
+.evaluator-test-result p {
+  flex: 1 1 100%;
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.evaluator-preview-text b {
+  color: var(--color-text-soft);
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+.evaluator-version-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--color-text);
+}
+.evaluator-version-pick input {
+  accent-color: var(--color-primary-strong);
+}
+.evaluator-version-meta {
+  flex: 1 1 220px;
+  color: var(--color-text-soft);
+}
+.evaluator-version-actions {
+  display: inline-flex;
+  gap: 12px;
+}
+.evaluator-events li > strong {
+  flex: 0 0 auto;
+  text-transform: capitalize;
+}
+.evaluator-events li > span {
+  flex: 1 1 220px;
+  color: var(--color-text-body);
+}
+.evaluator-jobs li > span:nth-child(2) {
+  flex: 1 1 200px;
+}
+.evaluator-job-target {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  align-items: baseline;
+}
+
+/* The readable spec and the diff of two specs. */
+.evaluator-spec {
+  margin: 8px 0 0;
+  padding: 12px 14px;
+  border: 1px solid var(--color-line-strong);
+  border-radius: 8px;
+  background: var(--color-bg-deep);
+  color: var(--color-text-high);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 12px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.evaluator-diff {
+  border: 1px solid var(--color-line-strong);
+  border-radius: 8px;
+  background: var(--color-bg-deep);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 12px;
+  line-height: 1.55;
+  overflow: hidden;
+}
+.evaluator-diff-head,
+.evaluator-diff-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+.evaluator-diff-head {
+  border-bottom: 1px solid var(--color-line-strong);
+  background: var(--color-surface-raised);
+  color: var(--color-text-soft);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+}
+.evaluator-diff-head span {
+  padding: 5px 10px;
+}
+.evaluator-diff-cell {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+  padding: 1px 10px;
+  color: var(--color-text-body);
+}
+.evaluator-diff-cell.is-left {
+  border-right: 1px solid var(--color-line);
+}
+.evaluator-diff-cell code {
+  min-width: 0;
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.evaluator-diff-mark {
+  flex: none;
+  width: 10px;
+  color: var(--color-text-faint);
+  user-select: none;
+}
+.evaluator-diff-cell.is-delete {
+  background: var(--color-danger-a18);
+  color: var(--color-danger-text);
+}
+.evaluator-diff-cell.is-insert {
+  background: var(--color-success-a18);
+  color: var(--color-success-text);
+}
+.evaluator-diff-cell.is-delete .evaluator-diff-mark,
+.evaluator-diff-cell.is-insert .evaluator-diff-mark {
+  color: inherit;
+}
+.evaluator-diff-cell.is-empty {
+  background: var(--color-surface-raised-a40);
+}
+.evaluator-compare-stats {
+  overflow-x: auto;
+}
+.evaluator-compare-stats table {
+  width: 100%;
+  min-width: 0;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.evaluator-compare-stats :is(th, td) {
+  padding: 6px 10px;
+  border-top: 1px solid var(--color-line);
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+  /* Cells are one line by default (style.css); a long value wraps here. */
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.evaluator-compare-stats thead th {
+  border-top: 0;
+  color: var(--color-text-soft);
+  font-size: 11px;
+}
+.evaluator-compare-stats tbody th {
+  color: var(--color-text-soft);
+  font-weight: 600;
+}
+
+/* Dialogs. */
+.evaluator-backdrop {
+  justify-content: center;
+  align-items: flex-start;
+  overflow: auto;
+}
+.evaluator-dialog {
+  width: min(480px, calc(100vw - 32px));
+  margin: 12vh auto 24px;
+  padding: 18px 20px;
+  border: 1px solid var(--color-line-strong);
+  border-radius: 12px;
+  background: var(--color-surface);
+  color: var(--color-text-body);
+  font-size: 12px;
+  line-height: 1.55;
+}
+.evaluator-dialog:focus {
+  outline: none;
+}
+.evaluator-dialog h3 {
+  margin: 0 0 8px;
+  color: var(--color-text);
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.evaluator-dialog p {
+  margin: 6px 0;
+}
+.evaluator-dialog-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 12px 0;
+}
+.evaluator-dialog-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 14px;
+}
+.evaluator-dry {
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--color-surface-raised);
+}
+.evaluator-publish-facts,
+.evaluator-preview dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px 16px;
+  margin: 8px 0;
+}
+.evaluator-publish-facts dt,
+.evaluator-preview dt {
+  color: var(--color-text-soft);
+  font-size: 11px;
+}
+.evaluator-publish-facts dd,
+.evaluator-preview dd {
+  margin: 2px 0 0;
+  color: var(--color-text);
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.evaluator-preview dd small {
+  display: block;
+  color: var(--color-text-faint);
+  font-size: 11px;
+  font-weight: 400;
+}
+
+/* The editor: form and test pane. */
+.evaluator-editor-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+@media (min-width: 1100px) {
+  .evaluator-editor-columns {
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  }
+  .evaluator-test {
+    position: sticky;
+    top: 12px;
+  }
+}
+.evaluator-editor-columns > * {
+  min-width: 0;
+}
+.evaluator-editor .identity-form {
+  display: grid;
+  gap: 14px;
+}
+.evaluator-editor .identity-form > * {
+  min-width: 0;
+  margin: 0;
+}
+.evaluator-editor .identity-grid small {
+  color: var(--color-text-faint);
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+/* The mapping preview needs a sample this editor does not have: the test
+   pane resolves the variables of a real target instead. */
+.evaluator-editor .evals-variable small.muted {
+  display: none;
+}
+.evaluator-choices,
+.evaluator-filter-field {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 12px 12px;
+  border: 1px solid var(--color-line-strong);
+  border-radius: 10px;
+  min-width: 0;
+}
+.evaluator-choices legend,
+.evaluator-filter-field legend {
+  padding: 0 6px;
+  color: var(--color-text-soft);
+  font-size: 11px;
+  font-weight: 700;
+}
+.evaluator-choices {
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+}
+.evaluator-choices label {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  cursor: pointer;
+}
+.evaluator-choices input {
+  margin-top: 2px;
+  accent-color: var(--color-primary-strong);
+}
+.evaluator-choices strong {
+  display: block;
+  color: var(--color-text);
+  font-size: 12px;
+}
+.evaluator-choices small {
+  display: block;
+  color: var(--color-text-faint);
+  font-size: 11px;
+  line-height: 1.5;
+}
+.evaluator-choices > small {
+  grid-column: 1 / -1;
+}
+.evaluator-filter-field > * {
+  min-width: 0;
+}
+.evaluator-preview {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--color-surface);
+  justify-items: start;
+}
+.evaluator-preview > * {
+  min-width: 0;
+  max-width: 100%;
+}
+.evaluator-preview[aria-busy="true"] dl {
+  opacity: 0.6;
+}
+.evaluator-preview dl,
+.evaluator-preview .evaluator-warning {
+  width: 100%;
+  margin: 0;
+}
+.evaluator-preview p {
+  margin: 0;
+  font-size: 12px;
+}
+.evaluator-paths summary {
+  cursor: pointer;
+  color: var(--color-text-soft);
+  font-size: 12px;
+  font-weight: 700;
+}
+.evaluator-paths p {
+  margin: 6px 0;
+  font-size: 11px;
+}
+.evaluator-paths ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 6px 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.evaluator-paths li {
+  display: grid;
+  gap: 2px;
+  justify-items: start;
+  min-width: 0;
+  color: var(--color-text-faint);
+  font-size: 11px;
+}
+.evaluator-paths .trace-chip {
+  max-width: 100%;
+  background: var(--color-surface);
+  color: var(--color-text-high);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.evaluator-test {
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px;
+  min-width: 0;
+}
+.evaluator-test > * {
+  min-width: 0;
+}
+.evaluator-test p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.evaluator-test-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+}
+.evaluator-test-controls label {
+  flex: 1 1 140px;
+}
+.evaluator-manual,
+.evaluator-test-result {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.evaluator-manual > *,
+.evaluator-test-result > * {
+  min-width: 0;
+}
+.evaluator-manual section {
+  display: grid;
+  gap: 8px;
+}
+.evaluator-manual h4 {
+  margin: 0;
+}
+.evaluator-variable code {
+  color: var(--color-text-high);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+.evaluator-variable textarea {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  resize: vertical;
+}
+.evaluator-verdict {
+  padding: 10px 12px;
+  border: 1px solid var(--color-line);
+  border-left: 3px solid var(--color-line-strong);
+  border-radius: 8px;
+  background: var(--color-surface);
+}
+.evaluator-verdict summary {
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--color-text-soft);
+}
+
+/* Pending runs in the trace detail. */
+.evaluation-pending {
+  margin: 12px 0 0;
+}
+.evaluation-pending h4 {
+  margin: 0 0 6px;
+  font-size: 13px;
+}
+.evaluation-pending ul {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+}
+.evaluation-pending li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  align-items: baseline;
+  padding: 6px 10px;
+  border: 1px solid var(--color-line);
+  border-left: 3px solid var(--color-info);
+  border-radius: 8px;
+}
+.evaluation-pending li > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.evaluation-pending-state {
+  color: var(--color-info-text);
+  font-weight: 600;
+}
+
+/* Narrow: the diff stacks (a changed line above its replacement), and an
+   unchanged line is shown once. */
+@media (max-width: 900px) {
+  .evaluator-diff-head {
+    display: none;
+  }
+  .evaluator-diff-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .evaluator-diff-cell.is-left {
+    border-right: 0;
+  }
+  .evaluator-diff-cell.is-empty,
+  .evaluator-diff-cell.is-equal.is-right {
+    display: none;
+  }
+}
+@media (max-width: 600px) {
+  .evaluator-dialog-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .evaluator-bars li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .evaluator-bar-track {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  .evaluator-head .identity-actions {
+    width: 100%;
+  }
+}
+
+/* The filter is a field of the form: the bar's chips repeat the last
+   applied query, which here would lag behind what is typed. */
+.evaluator-filter-field .traces-terms {
+  display: none;
+}
+
+/* A warning under one field: the route without a price, a variable that
+   resolved to nothing. */
+.evaluator-field-warning,
+.evaluator-editor .identity-grid small.evaluator-field-warning {
+  color: var(--color-warning-text);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.evaluator-filter-field > small {
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+/* The evaluator page's Monitors tab (evaluation monitors). */
+.evaluator-monitors-tab {
+  display: grid;
+  gap: 18px;
+  padding: 14px 16px;
+  min-width: 0;
+}
+.evaluator-monitors-section {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.evaluator-monitors-section h3 {
+  margin: 0;
+  font-size: 13px;
+  color: var(--color-text);
+}
+.evaluator-monitor-list code {
+  overflow-wrap: anywhere;
+}
+.evaluator-monitor-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.evaluator-monitor-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.evaluator-monitor-list small,
+.evaluator-monitor-templates small {
+  color: var(--color-text-faint);
+  font-size: 11px;
+}
+.evaluator-monitor-templates {
+  display: grid;
+  gap: 8px;
+}
+.evaluator-monitor-templates h4 {
+  margin: 0;
+  font-size: 12px;
+  color: var(--color-text-soft);
+}
+.evaluator-monitor-templates .identity-link {
+  display: grid;
+  justify-items: start;
+  gap: 2px;
+  text-align: left;
+}
+
+/* Evaluators, part two: the template library, the code editor,
+   the decision model's builder and the runs. */
+.evaluator-dialog:has(.evaluator-gallery) {
+  width: min(1040px, calc(100vw - 32px));
+  max-width: none;
+}
+.evaluator-scratch {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+.evaluator-scratch li {
+  display: grid;
+  gap: 4px;
+}
+.evaluator-scratch small {
+  color: var(--color-text-soft);
+}
+.evaluator-gallery {
+  display: grid;
+  grid-template-columns: minmax(160px, 200px) minmax(0, 1fr);
+  gap: 16px;
+  min-width: 0;
+}
+.evaluator-gallery-rail {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.evaluator-gallery-rail .trace-chip {
+  justify-content: space-between;
+  text-align: left;
+}
+.evaluator-gallery-rail .trace-chip.is-active {
+  border-color: var(--color-primary);
+  color: var(--color-text-high);
+}
+.evaluator-gallery-main {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  align-content: start;
+}
+.evaluator-gallery-main input[type="search"] {
+  width: 100%;
+}
+.evaluator-gallery-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 60vh;
+  overflow: auto;
+}
+.evaluator-gallery-card {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+  height: 100%;
+  padding: 10px;
+  border: 1px solid var(--color-line);
+  border-radius: 8px;
+  background: var(--color-surface);
+  color: var(--color-text-body);
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+.evaluator-gallery-card:hover,
+.evaluator-gallery-card:focus-visible {
+  border-color: var(--color-primary);
+}
+.evaluator-gallery-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.evaluator-gallery-card small {
+  color: var(--color-text-soft);
+  overflow-wrap: anywhere;
+}
+.evaluator-example {
+  justify-self: start;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+}
+.evaluator-recommended {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+.evaluator-code {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.evaluator-code-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.evaluator-code-body {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  border: 1px solid var(--color-line-strong);
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--color-surface);
+}
+.evaluator-code-gutter {
+  margin: 0;
+  padding: 8px 6px;
+  text-align: right;
+  color: var(--color-text-faint);
+  background: var(--color-surface-raised);
+  font: 12px/1.5 var(--font-mono, ui-monospace, monospace);
+  user-select: none;
+}
+.evaluator-code-body textarea {
+  margin: 0;
+  padding: 8px;
+  border: 0;
+  border-radius: 0;
+  resize: vertical;
+  min-width: 0;
+  font: 12px/1.5 var(--font-mono, ui-monospace, monospace);
+  white-space: pre;
+  overflow: auto;
+}
+.evaluator-field {
+  margin-right: 4px;
+}
+.evaluator-decision {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.evaluator-runs {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.evaluator-runs > li {
+  display: grid;
+  gap: 6px;
+  padding: 10px;
+  border: 1px solid var(--color-line);
+  border-radius: 8px;
+  min-width: 0;
+}
+.evaluator-run-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: baseline;
+}
+.evaluator-progress {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--color-line);
+  overflow: hidden;
+}
+.evaluator-progress > span {
+  display: block;
+  height: 100%;
+  background: var(--color-primary);
+}
+.evaluator-bars li.is-pass .evaluator-bar-track > span {
+  background: var(--color-success);
+}
+.evaluator-bars li.is-fail .evaluator-bar-track > span {
+  background: var(--color-danger);
+}
+@media (max-width: 767px) {
+  .evaluator-gallery {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .evaluator-gallery-rail {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+  .evaluator-gallery-cards {
+    grid-template-columns: minmax(0, 1fr);
+    max-height: none;
+  }
+}

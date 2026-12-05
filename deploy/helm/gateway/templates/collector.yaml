@@ -1,0 +1,57 @@
+{{- if .Values.collector.enabled }}
+{{- $config := .Values.collector.config | default (.Files.Get "files/collector.yaml") -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "gateway.fullname" . }}-otel
+data:
+  collector.yaml: |
+    {{- $config | nindent 4 }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "gateway.fullname" . }}-otel
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app.kubernetes.io/instance: {{ .Release.Name }}, app.kubernetes.io/component: otel}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/instance: {{ .Release.Name }}, app.kubernetes.io/component: otel}
+      annotations:
+        checksum/config: {{ $config | sha256sum }}
+    spec:
+      {{- with (include "gateway.imagePullSecrets" .) }}
+      {{- . | nindent 6 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: collector
+          image: {{ .Values.collector.image | quote }}
+          args: ["--config=/etc/otel/collector.yaml"]
+          ports:
+            - {name: otlp-http, containerPort: 4318}
+          resources:
+            {{- toYaml .Values.collector.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: config, mountPath: /etc/otel, readOnly: true}
+      volumes:
+        - name: config
+          configMap: {name: {{ include "gateway.fullname" . }}-otel}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "gateway.fullname" . }}-otel
+spec:
+  selector: {app.kubernetes.io/instance: {{ .Release.Name }}, app.kubernetes.io/component: otel}
+  ports:
+    - {name: otlp-http, port: 4318, targetPort: otlp-http}
+{{- end }}

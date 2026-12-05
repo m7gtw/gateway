@@ -1,0 +1,29 @@
+# Accepted findings of the Compose misconfiguration check
+# (scripts/check-compose.py, cmd/composecheck). Trivy has no Compose
+# checks, so the rules are this project's own (internal/composecheck lists
+# them with their reasons). One entry per rule: the exact places where its
+# findings were read and accepted, as path#service, each with the number of
+# findings read there, and the statement of why. A finding of another rule,
+# in another service or file, or one more in a listed place still fails; an
+# entry that accepts more than exist fails too. Fix the file when the finding
+# is real. Paths are relative to the repository root; offline-bundle/ names the Compose
+# file the offline bundle writes at packaging time (scripts/offline_bundle.py).
+#
+# excluded: Compose files of disposable tooling that never ships, each under
+# deploy/validation/ or docs/benchmarks/ and with its reason; an exclusion of
+# a file that no longer exists fails.
+excluded:
+  - path: deploy/validation/test-services/compose.yaml
+    statement: The disposable PostgreSQL, Redis and Memcached of the owned test runner (scripts/with-test-services.py), started for one gate run on loopback ports and removed with their volumes after it; it never ships.
+rules:
+  - id: container-engine-socket
+    paths:
+      - deploy/docker/compose.external.yaml#gateway: 2
+    statement: The external profile mounts, read-only and with create_host_path false, the operator's reviewed gateway YAML (GATEWAY_CONFIG_FILE) and certificate directory (GATEWAY_TRUST_DIRECTORY); Compose refuses to start while either is unset. The check cannot see the paths the operator chooses, so a directory that holds a container engine socket cannot be ruled out; https://m7gtw.com/docs/operate/deployment-modes/ asks for exactly that file and that directory.
+  - id: image-not-pinned
+    paths:
+      - deploy/docker/compose.yaml#gateway: 1
+      - deploy/docker/compose.external.yaml#gateway: 1
+      - offline-bundle/deploy/compose.json#gateway: 1
+      - offline-bundle/deploy/compose.json#db: 1
+    statement: The gateway image is this project's own build. By default it is the tag `up --build` (or scripts/build-image.sh) builds from the reviewed Dockerfile, whose base images check-pinned-deps.py holds to digests; a published one is the operator's choice through GATEWAY_IMAGE. The offline bundle names both of its images, the gateway and the PostgreSQL, by the local tags the preparer was given (prepare-offline-bundle.py refuses a digest reference), with pull_policy never. Their approval is the config digest in the bundle manifest, which preparation binds to the separately approved image ID (and, for PostgreSQL, to a local image whose registry digests include the digest deploy/docker/compose.yaml pins) and which verify-offline-bundle.py proves against each archive before loading it. A digest reference would not resolve offline - a loaded archive keeps no registry digest under the classic image store, and a `docker image save --platform` export holds the platform manifest, not the multi-platform index that digest names.

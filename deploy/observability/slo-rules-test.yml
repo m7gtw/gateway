@@ -1,0 +1,75 @@
+# Unit tests for slo-rules.yml: promtool test rules slo-rules-test.yml
+rule_files:
+  - slo-rules.yml
+evaluation_interval: 1m
+tests:
+  # 12.5% of inference requests fail across two replicas: the fast burn
+  # fires. Admin, catalog and MCP routes do not count either way, and a 429
+  # counts as a request, not an error.
+  - interval: 1m
+    input_series:
+      - series: 'gateway_http_requests_total{method="POST",route="POST /v1/chat/completions",status="200",instance="a"}'
+        values: '0+40x120'
+      - series: 'gateway_http_requests_total{method="POST",route="POST /v1/chat/completions",status="502",instance="a"}'
+        values: '0+10x120'
+      - series: 'gateway_http_requests_total{method="POST",route="POST /v1beta/models/",status="200",instance="b"}'
+        values: '0+40x120'
+      - series: 'gateway_http_requests_total{method="POST",route="POST /v1beta/models/",status="503",instance="b"}'
+        values: '0+10x120'
+      - series: 'gateway_http_requests_total{method="GET",route="GET /api/v1/admin/config",status="500",instance="a"}'
+        values: '0+100x120'
+      - series: 'gateway_http_requests_total{method="GET",route="GET /v1/models",status="200",instance="a"}'
+        values: '0+1000x120'
+      - series: 'gateway_http_requests_total{method="POST",route="POST /v1/mcp",status="502",instance="a"}'
+        values: '0+100x120'
+      - series: 'gateway_http_requests_total{method="POST",route="POST /v1/chat/completions",status="429",instance="a"}'
+        values: '0+60x120'
+    promql_expr_test:
+      - expr: gateway:inference_error_ratio:rate5m
+        eval_time: 30m
+        exp_samples:
+          - labels: 'gateway:inference_error_ratio:rate5m'
+            value: 0.125
+    alert_rule_test:
+      # Pending, not firing, during the 2m `for`.
+      - eval_time: 2m
+        alertname: GatewayInferenceErrorBudgetFastBurn
+        exp_alerts: []
+      - eval_time: 70m
+        alertname: GatewayInferenceErrorBudgetFastBurn
+        exp_alerts:
+          - exp_labels: {severity: critical, slo: inference_availability}
+            exp_annotations:
+              summary: "Inference error budget is burning fast"
+              description: "12.5% of inference requests failed with a 5xx over the last 5 minutes; the 99.5% objective allows 0.5%."
+  # 4% errors is under the fast threshold (7.2%) and over the slow one (3%):
+  # only the slow burn fires, after 6h of data and its 15m `for`.
+  - interval: 5m
+    input_series:
+      - series: 'gateway_http_requests_total{method="POST",route="POST /v1/embeddings",status="200",instance="a"}'
+        values: '0+480x100'
+      - series: 'gateway_http_requests_total{method="POST",route="POST /v1/embeddings",status="500",instance="a"}'
+        values: '0+20x100'
+    alert_rule_test:
+      - eval_time: 7h
+        alertname: GatewayInferenceErrorBudgetFastBurn
+        exp_alerts: []
+      - eval_time: 7h
+        alertname: GatewayInferenceErrorBudgetSlowBurn
+        exp_alerts:
+          - exp_labels: {severity: warning, slo: inference_availability}
+            exp_annotations:
+              summary: "Inference error budget is burning"
+              description: "4% of inference requests failed with a 5xx over the last 30 minutes; the 99.5% objective allows 0.5%."
+  # No errors and no traffic: nothing fires.
+  - interval: 1m
+    input_series:
+      - series: 'gateway_http_requests_total{method="POST",route="POST /v1/chat/completions",status="200",instance="a"}'
+        values: '0+50x120'
+    alert_rule_test:
+      - eval_time: 90m
+        alertname: GatewayInferenceErrorBudgetFastBurn
+        exp_alerts: []
+      - eval_time: 90m
+        alertname: GatewayInferenceErrorBudgetSlowBurn
+        exp_alerts: []

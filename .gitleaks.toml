@@ -1,0 +1,102 @@
+# Secret scanning for the gate (scripts/security-scan.sh). The
+# default rules stay on; each allowlist below is a value or file checked by
+# hand to be synthetic or public, never a whole test directory.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Synthetic values used by tests: a dummy Google key, PagerDuty routing key, Slack signing secret and SMTP key"
+regexTarget = "match"
+regexes = [
+  '''AIzaSyDUMMYdummy1234567890''',
+  '''R0123456789abcdef0123456789abcde''',
+  '''0123456789abcdef0123''',
+  '''whsec_0123456789abcdef''',
+]
+
+[[allowlists]]
+description = "The sample WebSocket key of RFC 6455 used by the realtime tests"
+regexTarget = "line"
+regexes = ['''Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==''']
+
+# Each value below was checked by hand; none is a live secret.
+
+[[allowlists]]
+description = "Synthetic credentials of the credential-echo redaction tests, the realtime console test and the ask-AI redaction test"
+regexTarget = "match"
+regexes = [
+  '''a0FQ\+SUt/K9xLmNoPqRsTuVwXyZ01234567890abc=''',
+  '''ek_gw1\.c3ludGhldGlj\.c2lnbmF0dXJl''',
+  '''fedcba9876543210''',
+  '''fedcba9876543210fedcba9876543210''',
+  '''is\-SyntheticTenantKey0123456789''',
+  '''sk\-proj\-SyntheticEchoKey0123456789XyZwVuTsRqPoNmLk7Qa9''',
+  '''zz\-SyntheticTenantKey0123456789''',
+]
+
+[[allowlists]]
+description = "Environment variable names and identifiers that the generic rule reads as keys"
+regexTarget = "match"
+regexes = [
+  '''ROTATION_PREVIOUS''',
+  '''CREDENTIALS_STALE_ENCRYPTION''',
+  '''CREDENTIALS_UNRESOLVED_SECOND''',
+  '''POOL_CAPTURE_SECONDARY''',
+  '''samlKeyRSAOAEP11''',
+]
+
+[[allowlists]]
+description = "Public digests: the stream-translation golden hashes"
+regexTarget = "match"
+regexes = [
+  '''1f5d3e23b90f8b74''',
+  '''9b0f718446a31de9''',
+]
+
+[[allowlists]]
+description = "Prose and field names in the engineering guide and the console tests that the generic rule reads as keys"
+regexTarget = "match"
+regexes = [
+  '''argument/exit/signal''',
+  '''p95_latency_ms''',
+]
+
+[[allowlists]]
+description = "SHA-256 digests the security inputs lock pins for policy files: public hashes, and every policy change adds one"
+condition = "AND"
+paths = ['''(^|/)scripts/security-inputs\.lock\.json$''']
+regexTarget = "line"
+regexes = ['''^[+]?\s*"[^"\s]*[./][^"\s]+": "[0-9a-f]{64}",?\s*$''']
+
+# Checked by hand: none is a credential.
+
+[[allowlists]]
+description = "Recorded agent requests: the client's session UUID in prompt_cache_key and in Gemini CLI's x-gemini-api-privileged-user-id header"
+condition = "AND"
+paths = ['''(^|/)internal/gateway/testdata/agent_clients/[^/]+\.json$''']
+regexTarget = "line"
+regexes = [
+  '''"prompt_cache_key"\s*:\s*"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"''',
+  '''"x-gemini-api-privileged-user-id"\s*:\s*"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"''',
+]
+
+[[allowlists]]
+description = "Names of environment variables that would hold a key, not a key"
+regexTarget = "line"
+regexes = ['''APIKeyEnv:\s*"[A-Z0-9_]+_API_KEY"''']
+
+[[allowlists]]
+description = "Synthetic session and run identifiers in the session explorer tests"
+condition = "AND"
+paths = ['''(^|/)internal/gateway/session_explorer_postgres_test\.go$''']
+regexTarget = "line"
+regexes = ['''send\(\w+Token, "explorer-[a-z0-9-]+", "[a-z0-9-]+",''']
+
+[[allowlists]]
+description = "Synthetic values of the subscription passthrough tests: a team name and a published Anthropic beta flag, neither a credential"
+regexTarget = "match"
+regexes = [
+  '''subscription-acme-budget''',
+  '''interleaved-thinking-2025-05-14''',
+]
+

@@ -1,0 +1,322 @@
+/* Sessions and end users: the lists reuse the trace explorer's
+   table, which becomes cards below 900 px; the pages are a header of
+   counters, sections and a transcript of one turn per trace. */
+.sessions-note {
+  font-size: 12px;
+  color: var(--color-text-soft);
+  margin: 4px 0 8px;
+  overflow-wrap: anywhere;
+}
+.sessions-empty {
+  font-size: 13px;
+  color: var(--color-text-soft);
+  padding: 12px 2px;
+}
+.sessions-content-toggle {
+  font-size: 12px;
+  color: var(--color-text-soft);
+  white-space: nowrap;
+}
+.sessions-td-id {
+  max-width: 260px;
+}
+/* A long declared name wraps inside its column, like the content beside it,
+   instead of running into the next one (a table cell is one line by default:
+   .traces-tr > span). */
+.traces-tr > .sessions-td-id {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.sessions-td-id .traces-sub {
+  display: block;
+}
+.sessions-td-content {
+  max-width: 320px;
+  white-space: normal !important;
+  overflow-wrap: anywhere;
+}
+.sessions-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--color-text-soft);
+}
+.session-badge {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 1px 7px;
+  border-radius: 10px;
+  border: 1px solid var(--color-line-strong);
+  white-space: nowrap;
+}
+.session-badge.is-fail {
+  color: var(--color-danger);
+  border-color: var(--color-danger);
+}
+.session-badge.is-pass {
+  color: var(--color-success, var(--color-text));
+}
+.session-detail-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-bottom: 10px;
+  min-width: 0;
+}
+.session-title {
+  font-size: 16px;
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.session-nav {
+  display: inline-flex;
+  gap: 4px;
+  margin-left: auto;
+}
+.session-counters {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+  margin: 0 0 12px;
+}
+.session-counters > div {
+  border: 1px solid var(--color-line);
+  border-radius: 8px;
+  padding: 6px 10px;
+  min-width: 0;
+}
+.session-counters dt {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--color-text-faint);
+}
+.session-counters dd {
+  margin: 2px 0 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.session-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.session-section {
+  margin: 14px 0;
+  min-width: 0;
+}
+.session-section h3 {
+  font-size: 13px;
+  margin: 0 0 6px;
+}
+.session-results,
+.session-children,
+.session-tab-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+  font-size: 12px;
+}
+.session-tab-list {
+  margin-top: 8px;
+}
+.session-results li,
+.session-children li,
+.session-tab-list li {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.session-reasoning {
+  margin: 4px 0;
+  font-size: 12px;
+  white-space: pre-wrap;
+  color: var(--color-text-soft);
+}
+.session-turns {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+.session-turn {
+  border-top: 1px solid var(--color-line);
+  padding-top: 8px;
+  min-width: 0;
+}
+.session-turn-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  margin-bottom: 6px;
+  min-width: 0;
+}
+.session-turn-head .traces-sub {
+  overflow-wrap: anywhere;
+}
+.session-turn-n {
+  font-weight: 600;
+  font-size: 12px;
+}
+.session-chat .session-user {
+  margin-left: 15%;
+}
+.session-chat .span-chat-assistant {
+  margin-right: 15%;
+}
+.session-open-all {
+  margin-left: auto;
+  align-self: center;
+  white-space: nowrap;
+}
+@media (max-width: 899px) {
+  .session-chat .session-user,
+  .session-chat .span-chat-assistant {
+    margin-left: 0;
+    margin-right: 0;
+  }
+  .sessions-td-id,
+  .sessions-td-content {
+    max-width: none;
+    flex: 0 0 100%;
+  }
+}
+
+/* The agents page: a stacked bar per step, rankings side by
+   side on wide screens, the agent panel under the list. */
+.agents-chart {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 120px;
+  border-bottom: 1px solid var(--color-line);
+  min-width: 0;
+  overflow: hidden;
+}
+.agents-bar {
+  flex: 1 1 0;
+  min-width: 2px;
+  height: 100%;
+  display: flex;
+  flex-direction: column-reverse;
+}
+.agents-bar > span {
+  display: block;
+  width: 100%;
+}
+.agents-legend {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  margin: 6px 0 0;
+  padding: 0;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.agents-swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  margin-right: 5px;
+  vertical-align: middle;
+}
+.agents-rankings {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 0 24px;
+}
+.agents-panel {
+  border: 1px solid var(--color-line);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-top: 12px;
+  min-width: 0;
+}
+.agents-version {
+  border-top: 1px solid var(--color-line);
+  padding-top: 6px;
+}
+.agents-diff-wide {
+  grid-column: 1 / -1;
+}
+.agents-instructions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.agents-instructions pre {
+  margin: 0;
+  font-size: 11px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 240px;
+  overflow: auto;
+  background: var(--color-surface-strong);
+  border-radius: 6px;
+  padding: 6px 8px;
+}
+@media (max-width: 899px) {
+  .agents-instructions {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Thumbs and a comment on a session turn. */
+.turn-feedback {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.turn-feedback-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  min-height: 28px;
+  padding: 0 6px;
+  border: 1px solid var(--color-line-strong);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-text-soft);
+  cursor: pointer;
+}
+.turn-feedback-button[aria-pressed="true"] {
+  color: var(--color-primary);
+  border-color: var(--color-primary);
+}
+.turn-feedback-button:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+.turn-feedback-comment {
+  display: inline-flex;
+  gap: 4px;
+  min-width: 0;
+  flex: 1 1 200px;
+}
+.turn-feedback-comment input {
+  min-width: 0;
+  flex: 1 1 auto;
+  background: var(--input-bg);
+  color: var(--color-text);
+  border: 1px solid var(--color-line-strong);
+  border-radius: 6px;
+  padding: 4px 8px;
+  font: inherit;
+  font-size: 12px;
+}

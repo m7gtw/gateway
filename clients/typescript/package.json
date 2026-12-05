@@ -1,0 +1,29 @@
+{
+  "name": "m7gtw-prompts",
+  "version": "0.1.0-dev.0",
+  "description": "Dependency-free server-side client for published m7gtw prompts",
+  "homepage": "https://m7gtw.com",
+  "author": "m7gtw <contact@m7gtw.com> (https://m7gtw.com)",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "node --test test/*.test.mjs"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3"
+  }
+}

@@ -1,0 +1,20 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+# The namespace is applied on its own (deploy/base/namespace.yaml), not here:
+# `kubectl delete -k .` then removes the workloads but never the namespace,
+# the operator's Secret or the PostgreSQL volume, as a Helm uninstall does.
+namespace: m7gtw
+resources:
+  - deploy/base/gateway.yaml
+  # PostgreSQL is mandatory; this applies one by default. To use your
+  # own database, delete it in your environment's overlay (deployment modes).
+  - deploy/datastore
+configMapGenerator:
+  - name: gateway-config
+    files:
+      - gateway.yaml=config/gateway.yaml
+# An example OpenTelemetry Collector, off by default: the gateway never needs
+# one, and sends telemetry only with the otlp_* flags on (https://m7gtw.com/docs/features/observability/).
+# To apply it with the gateway, uncomment:
+# components:
+#   - deploy/base/collector

@@ -1,0 +1,249 @@
+.registry-benchmarks-page .benchmark-heading {
+  padding: 36px 0 24px;
+}
+.registry-benchmarks-page .benchmark-heading h1 {
+  font-size: clamp(28px, 4vw, 44px);
+  margin: 10px 0;
+}
+.registry-benchmarks-page .benchmark-heading p {
+  max-width: 840px;
+  color: var(--color-text-soft);
+  line-height: 1.7;
+}
+.registry-benchmarks-page .benchmark-panel,
+.registry-benchmarks-page .benchmark-results,
+.registry-benchmarks-page .benchmark-source {
+  border: 1px solid var(--color-line-strong);
+  border-radius: 16px;
+  background: linear-gradient(
+    135deg,
+    var(--color-surface-raised-acc),
+    var(--color-surface-af2)
+  );
+  padding: 22px;
+  margin-bottom: 22px;
+  min-width: 0;
+}
+.registry-benchmarks-page .benchmark-tabs {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 0 0 20px;
+}
+.registry-benchmarks-page .benchmark-tabs button[aria-pressed="true"] {
+  background: var(--color-fill-on);
+  color: var(--color-text);
+  border-color: var(--color-line-field);
+}
+.registry-benchmarks-page .benchmark-form-grid {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr;
+  gap: 16px;
+}
+.registry-benchmarks-page label {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 650;
+  min-width: 0;
+}
+.registry-benchmarks-page input,
+.registry-benchmarks-page select {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line-strong);
+  color: var(--color-text-high);
+  border-radius: 9px;
+  min-height: 42px;
+  padding: 10px;
+  font: inherit;
+}
+.registry-benchmarks-page .benchmark-actions,
+.registry-benchmarks-page .benchmark-pagination {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 18px;
+}
+.registry-benchmarks-page .benchmark-pagination {
+  justify-content: space-between;
+  font-size: 12px;
+}
+.registry-benchmarks-page .benchmark-notice {
+  padding: 14px 16px;
+  border: 1px solid var(--color-tertiary-a66);
+  border-radius: 10px;
+  background: var(--color-tertiary-a4d);
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--color-text-body);
+}
+.registry-benchmarks-page .benchmark-summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: start;
+  gap: 20px;
+}
+.registry-benchmarks-page h2 {
+  font-size: 18px;
+  margin: 0 0 8px;
+}
+.registry-benchmarks-page .benchmark-summary p,
+.registry-benchmarks-page .benchmark-caption {
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--color-text-soft);
+}
+.registry-benchmarks-page .benchmark-scroll {
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  border: 1px solid var(--color-line-strong);
+  border-radius: 12px;
+  margin-top: 18px;
+}
+.registry-benchmarks-page .benchmark-table {
+  width: 100%;
+  min-width: 1180px;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+.registry-benchmarks-page .benchmark-table th,
+.registry-benchmarks-page .benchmark-table td {
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  vertical-align: top;
+  padding: 17px 14px;
+  border-bottom: 1px solid var(--color-line-strong);
+}
+.registry-benchmarks-page .benchmark-table th {
+  font-size: 10px;
+  background: var(--color-surface-raised);
+}
+.registry-benchmarks-page .benchmark-table th:first-child {
+  width: 23%;
+}
+.registry-benchmarks-page .benchmark-table td {
+  font-size: 12px;
+  line-height: 1.6;
+}
+.registry-benchmarks-page .benchmark-table code,
+.registry-benchmarks-page .benchmark-table small {
+  display: block;
+  line-height: 1.6;
+  margin-top: 7px;
+  font-size: 10px;
+  color: var(--color-text-soft);
+}
+.registry-benchmarks-page .benchmark-table strong {
+  font-size: 14px;
+}
+.registry-benchmarks-page code {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.registry-benchmarks-page .benchmark-cohort {
+  font-size: 12px;
+  line-height: 1.7;
+  margin-top: 18px;
+}
+.registry-benchmarks-page .benchmark-cohort dl,
+.registry-benchmarks-page .benchmark-source dl {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+.registry-benchmarks-page dt {
+  font-size: 10px;
+  color: var(--color-text-faint);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.registry-benchmarks-page dd {
+  font-size: 12px;
+  margin: 5px 0 0;
+  overflow-wrap: anywhere;
+}
+.registry-benchmarks-page .benchmark-unknown {
+  color: var(--color-text-soft);
+}
+.registry-benchmarks-page .benchmark-source {
+  font-size: 12px;
+  line-height: 1.7;
+}
+.registry-benchmarks-page .benchmark-source a {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  margin: 8px 16px 8px 0;
+}
+.registry-benchmarks-page .benchmark-source pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 11px;
+  max-height: 260px;
+  overflow: auto;
+}
+.registry-benchmarks-page summary {
+  cursor: pointer;
+  line-height: 1.7;
+}
+.registry-benchmarks-page .benchmark-filter-model {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  padding: 12px 0;
+}
+.registry-benchmarks-page .benchmark-filter-model code {
+  min-width: 0;
+}
+.registry-benchmarks-page .benchmark-error {
+  border: 1px solid var(--color-danger);
+  border-radius: 12px;
+  padding: 20px;
+  font-size: 13px;
+  line-height: 1.7;
+}
+.registry-benchmarks-page .benchmark-table a {
+  overflow-wrap: anywhere;
+}
+.registry-benchmarks-page .benchmark-header-links {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+@media (max-width: 700px) {
+  .registry-benchmarks-page .benchmark-form-grid {
+    grid-template-columns: 1fr;
+  }
+  .registry-benchmarks-page .benchmark-panel,
+  .registry-benchmarks-page .benchmark-results,
+  .registry-benchmarks-page .benchmark-source {
+    padding: 16px;
+    border-radius: 12px;
+  }
+  .registry-benchmarks-page .benchmark-summary {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+  .registry-benchmarks-page .benchmark-cohort dl,
+  .registry-benchmarks-page .benchmark-source dl {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .registry-benchmarks-page .benchmark-heading {
+    padding-top: 24px;
+  }
+}
+
+.registry-benchmarks-page .benchmark-pagination {
+  margin-bottom: 22px;
+}

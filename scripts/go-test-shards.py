@@ -1,0 +1,166 @@
+#!/usr/bin/env python3
+"""Run every Go package, splitting the large gateway suite into bounded groups."""
+
+import argparse
+import json
+import os
+from pathlib import Path
+import re
+import shlex
+import subprocess
+import sys
+
+ROOT = Path(__file__).resolve().parent.parent
+GATEWAY = "github.com/m7gtw/gateway/internal/gateway"
+GROUP_SIZE = 64
+RUNNABLE = "^(Test|Example|Fuzz)"
+# Opt-in coverage profiles: the CI push workflow sets it; the gate
+# itself never does, so a local run is unchanged.
+COVERAGE_ENV = "GATEWAY_GO_COVERAGE_DIR"
+PACKAGE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._~/-]*")
+
+
+class InventoryError(Exception):
+    pass
+
+
+def checked_output(command):
+    result = subprocess.run(command, cwd=ROOT, text=True, capture_output=True)
+    if result.returncode:
+        raise InventoryError("Go inventory command failed")
+    return result.stdout
+
+
+def plan(flags):
+    packages = checked_output(["go", "list", *[f for f in flags if f == "-race"], "./..."]).splitlines()
+    if (not packages or len(set(packages)) != len(packages)
+            or any(not PACKAGE.fullmatch(p) or any(part in {"", ".", ".."} for part in p.split("/"))
+                   for p in packages) or GATEWAY not in packages):
+        raise InventoryError("invalid, duplicate or incomplete Go package inventory")
+    lines = checked_output(["go", "test", *flags, "-list", RUNNABLE, GATEWAY]).splitlines()
+    footer = re.compile(r"ok\s+" + re.escape(GATEWAY) + r"\s+(?:[0-9]+(?:\.[0-9]+)?s|\(cached\))")
+    if not lines or not footer.fullmatch(lines[-1]):
+        raise InventoryError("Go test inventory has no successful package summary")
+    names = lines[:-1]
+    if (not names or len(set(names)) != len(names)
+            or any(not name.isidentifier() or not name.startswith(("Test", "Example", "Fuzz")) for name in names)):
+        raise InventoryError("empty, duplicate or invalid runnable test inventory")
+    names.sort()
+    return {
+        "gateway_package": GATEWAY,
+        "other_packages": sorted(p for p in packages if p != GATEWAY),
+        "groups": [names[i:i + GROUP_SIZE] for i in range(0, len(names), GROUP_SIZE)],
+    }
+
+
+def timeout_minutes(value):
+    if not re.fullmatch(r"[1-9][0-9]{0,2}m", value):
+        raise argparse.ArgumentTypeError("timeout must be whole minutes from 1m to 999m, such as 60m")
+    return value
+
+
+def coverage_directory(value):
+    """The optional profile directory (CI): absolute, and empty so no
+    stale profile from an earlier run is merged into this one."""
+    if not value:
+        return None
+    path = Path(value)
+    if not path.is_absolute() or path.is_symlink():
+        raise InventoryError(COVERAGE_ENV + " must be an absolute directory path")
+    path.mkdir(parents=True, exist_ok=True)
+    if any(path.iterdir()):
+        raise InventoryError(COVERAGE_ENV + " must be empty")
+    return path
+
+
+def shard_spec(value):
+    """K/N: the K-th of N parallel CI jobs, 1 <= K <= N <= 64."""
+    match = re.fullmatch(r"([1-9][0-9]?)/([1-9][0-9]?)", value)
+    if not match or int(match.group(1)) > int(match.group(2)) or int(match.group(2)) > 64:
+        raise argparse.ArgumentTypeError("shard must be K/N with 1 <= K <= N <= 64, such as 2/4")
+    return int(match.group(1)), int(match.group(2))
+
+
+def select_shard(inventory, shard):
+    """The part of the plan one CI job runs. Shard 1 runs every
+    package but the gateway; shards 2..N take the gateway groups round
+    robin. The shards together are exactly the plan, each unit once
+    (scripts/test_go_test_shards.py proves it), and a shard with nothing to
+    run is an error, never a silent pass."""
+    index, count = shard
+    groups = inventory["groups"]
+    numbers = list(range(1, len(groups) + 1))
+    whole = {**inventory, "group_numbers": numbers, "group_total": len(groups)}
+    if count == 1:
+        return whole
+    if index == 1:
+        part = {**whole, "groups": [], "group_numbers": []}
+    else:
+        chosen = [n for n in numbers if (n - 1) % (count - 1) == index - 2]
+        part = {**whole, "other_packages": [], "groups": [groups[n - 1] for n in chosen], "group_numbers": chosen}
+    if not part["other_packages"] and not part["groups"]:
+        raise InventoryError(f"shard {index}/{count} has nothing to run")
+    return part
+
+
+def run_groups(inventory, flags, coverage=None):
+    # Each invocation writes its own profile; scripts/go-coverage.py merges
+    # the gateway groups back into one package (a group's profile only
+    # covers that group's tests).
+    def profile(name):
+        return [f"-coverprofile={coverage / name}.out"] if coverage else []
+    if inventory["other_packages"]:
+        result = subprocess.run(["go", "test", *flags, *profile("packages"), *inventory["other_packages"]], cwd=ROOT)
+        if result.returncode:
+            return result.returncode
+    groups = inventory["groups"]
+    # A shard keeps the groups' numbers in the whole plan, so its log lines
+    # and coverage profiles name the same group as an unsharded run.
+    numbers = inventory.get("group_numbers", list(range(1, len(groups) + 1)))
+    total = inventory.get("group_total", len(groups))
+    for index, names in zip(numbers, groups):
+        print(f"Go gateway group {index}/{total}: {len(names)} runnable functions", flush=True)
+        pattern = "^(" + "|".join(re.escape(name) for name in names) + ")$"
+        result = subprocess.run(["go", "test", *flags, *profile(f"gateway-{index:03}"), "-run", pattern, GATEWAY], cwd=ROOT)
+        if result.returncode:
+            return result.returncode
+    return 0
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("--race", action="store_true")
+    parser.add_argument("--count", choices=("1",))
+    # go test stops a test binary after 10 minutes unless told otherwise; the
+    # gate names its own bound per invocation (on a 2-vCPU runner the
+    # store package's PostgreSQL tests outlive the default).
+    parser.add_argument("--timeout", type=timeout_minutes,
+                        help="per go test invocation, in whole minutes, for example 60m")
+    parser.add_argument("--shard", type=shard_spec, metavar="K/N",
+                        help="run only the K-th of N parts of the plan (CI)")
+    parser.add_argument("--list", action="store_true", help="print the complete plan without executing tests")
+    args = parser.parse_args(argv)
+    try:
+        # Inherited test selectors could turn a complete group into a no-op.
+        # Build flags remain available; the gate owns test selection/count.
+        for flag in shlex.split(os.environ.get("GOFLAGS", "")):
+            name = flag.lstrip("-").split("=", 1)[0].removeprefix("test.")
+            if name in {"run", "skip", "list", "fuzz", "bench", "count", "timeout", "shuffle", "short", "args"}:
+                raise InventoryError("GOFLAGS must not override gate test selection or execution")
+        flags = (["-race"] if args.race else []) + (["-count=1"] if args.count else [])
+        inventory = plan(flags)
+        if args.shard:
+            inventory = select_shard(inventory, args.shard)
+        if args.list:
+            print(json.dumps(inventory, ensure_ascii=False, sort_keys=True))
+            return 0
+        run_flags = flags + ([f"-timeout={args.timeout}"] if args.timeout else [])
+        status = run_groups(inventory, run_flags, coverage_directory(os.environ.get(COVERAGE_ENV, "")))
+        return 128 - status if status < 0 else status
+    except (InventoryError, OSError, ValueError) as error:
+        print(f"Go test grouping failed: {error}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

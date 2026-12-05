@@ -1,0 +1,372 @@
+replicaCount: 1
+
+image:
+  # The tag scripts/build-image.sh and Compose produce. No image is published:
+  # build it, then load it into the cluster or push it to your registry and
+  # set repository plus digest (operations guide, "The image").
+  repository: gateway
+  tag: local
+  # When set, digest takes precedence over tag.
+  digest: ""
+  pullPolicy: IfNotPresent
+
+# Checking that a published image is the one the release workflow
+# signed. NOTES.txt prints the cosign commands for the deployed image. policy:
+# none (default) or kyverno, which renders a Kyverno ClusterPolicy (Kyverno
+# 1.13 or later; the install fails without its CRDs) that admits the gateway
+# image in this release's namespace only when its build provenance was signed
+# by releaseWorkflow at a final vX.Y.Z tag (image.repository is ghcr.io or a
+# mirror made with cosign copy); failureAction Audit only reports. Kyverno
+# enforces it only once registered, after the pre-install migration Job: put
+# the policy in place before the install it guards. The
+# cluster must reach the registry and Sigstore (Rekor and TUF); air-gapped
+# installs verify before import (https://m7gtw.com/docs/operate/operations/, "Verifying a release
+# image"). Releases are signed from the first public release on.
+imageVerification:
+  policy: none
+  releaseWorkflow: https://github.com/m7gtw/gateway/.github/workflows/release.yml
+  failureAction: Enforce
+
+gateway:
+  # Optional legacy ENV override; null lets server.read_timeout/default apply.
+  httpReadTimeoutSeconds: null
+  # Use an existing ConfigMap, or set config to override the bundled D0 YAML.
+  existingConfigMap: ""
+  config: ""
+  existingSecret: gateway-secrets
+  # Optional operator-owned CA/client certificate files; no secret content in values.
+  existingTrustSecret: ""
+  # Empty uses this chart's Collector when enabled. Set an external OTLP URL otherwise.
+  otlpLogsEndpoint: ""
+  otlpTracesEndpoint: ""
+  # Used only when the gateway YAML turns features.otlp_metrics on.
+  otlpMetricsEndpoint: ""
+  lifecycle:
+    # Optional legacy ENV overrides; null leaves behavior YAML/defaults in charge.
+    drainDelaySeconds: null
+    shutdownTimeoutSeconds: null
+    # The chart refuses less than drain + shutdown + a 40s cleanup allowance:
+    # 180s with the defaults in a Pod (10s drain, 130s shutdown).
+    terminationGracePeriodSeconds: 180
+  startupProbe:
+    periodSeconds: 2
+    failureThreshold: 30
+
+service:
+  type: ClusterIP
+  port: 8080
+  # Annotations of the gateway Service, passed through unchanged: a cloud load
+  # balancer controller reads its settings there, for example on GKE
+  #   cloud.google.com/neg: '{"ingress": true}'
+  #   cloud.google.com/backend-config: '{"default": "<BackendConfig name>"}'
+  # The prometheus.io keys belong to metrics.serviceAnnotations; setting one
+  # here too is refused.
+  annotations: {}
+
+# Optional networking.k8s.io/v1 Ingress in front of the gateway Service. The
+# chart installs no ingress controller: className picks one the cluster
+# already runs (empty: the cluster's default IngressClass). Behind HTTPS, also
+# set admin.allow_insecure_http: false in the gateway YAML (gateway.config or
+# your ConfigMap): the bundled YAML keeps it true for local port-forward only,
+# and with false the console session cookie is sent with Secure. Streaming
+# responses (SSE) need the controller's buffering off and a read timeout that
+# covers the longest stream; set those through annotations, which are
+# controller-specific and passed through unchanged.
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  # Each host needs at least one path. host: "" matches any host.
+  # - host: gateway.example.test
+  #   paths:
+  #     - {path: /, pathType: Prefix}
+  hosts: []
+  # Certificates come from Secrets you (or a certificate controller) manage.
+  # - secretName: gateway-tls
+  #   hosts: [gateway.example.test]
+  tls: []
+
+resources:
+  requests: {cpu: 100m, memory: 96Mi}
+  limits: {cpu: "1", memory: 384Mi}
+
+# The main database is mandatory. The block names its function and
+# engine names what serves it, so another engine would change a value,
+# not these keys. A values file from 0.0.1-rc.2 with a postgresql: block is
+# refused: move its keys under database.bundled.
+#
+# bundled: the chart runs one PostgreSQL by default; the gateway reaches it
+# through GATEWAY_DATABASE_URL in gateway.existingSecret, which must also hold
+# GATEWAY_DATABASE_PASSWORD (the bundled server's password). Set
+# enabled: false to use your own database (managed or self-hosted) through
+# that same URL, or through external below. The StatefulSet, Service, labels
+# and PVC keep the names they always had (Service gateway-postgres), so the
+# data never moves.
+#
+# external: your own PostgreSQL, addressed by these fields and logged in with
+# the username and password of an existing Secret (for example one a database
+# operator or a secrets manager writes), instead of a whole URL in
+# gateway.existingSecret. The chart renders GATEWAY_DATABASE_URL (the name in
+# storage.database_url_env) without credentials, as
+# postgres://host:port/name?sslmode=..., and passes the username and password
+# as PGUSER and PGPASSWORD from secretKeyRef: the PostgreSQL driver reads them
+# raw, so any character works without URL escaping, and the password never
+# appears in the rendered manifest. Requires bundled.enabled: false; this
+# GATEWAY_DATABASE_URL takes precedence over one left in gateway.existingSecret.
+# With gateway.existingConfigMap the chart cannot read your database_url_env
+# and always renders GATEWAY_DATABASE_URL: keep that name there. Other PG*
+# variables in gateway.existingSecret (PGOPTIONS, PGSSLROOTCERT, ...) are
+# still read by the driver.
+database:
+  engine: postgres # the database engine; postgres is the only one today
+  bundled:
+    enabled: true
+    image: postgres:16.15-alpine@sha256:0cefaabd882e42bcb2a2f3dc56d3ce4770560ba62fd7f197f1a2e008fd5731ab
+    pullPolicy: IfNotPresent
+    # Host of GATEWAY_DATABASE_URL; scripts/bootstrap-local-secrets.py uses this name.
+    serviceName: gateway-postgres
+    storage: 2Gi
+    storageClassName: ""
+    resources:
+      requests: {cpu: 100m, memory: 128Mi}
+      limits: {cpu: "1", memory: 512Mi}
+    # Pod scheduling for the database, for example to keep it on the nodes
+    # that hold its volume (empty: the scheduler decides).
+    nodeSelector: {}
+    tolerations: []
+    affinity: {}
+  external:
+    enabled: false
+    host: ""
+    port: 5432
+    name: gateway
+    # libpq sslmode. With a CA in gateway.existingTrustSecret, prefer
+    # storage.database.tls.mode: verify_full in the gateway YAML.
+    sslmode: require
+    existingSecret: ""
+    usernameKey: username
+    passwordKey: password
+
+# Optional analytics store, off by default. The block names its
+# function and engine names what serves it; engine must match
+# analytics_store.engine in gateway.config when that sets one. A values file
+# from 0.0.1-rc.2 with a clickhouse: block is refused: move its keys under
+# analyticsStore.bundled.
+#
+# bundled: one ClickHouse StatefulSet beside the gateway, the way
+# database.bundled is. PostgreSQL stays the source of truth. Turning this on
+# runs the server only; the gateway uses it once its YAML analytics_store
+# block names it (engine: clickhouse, addresses: ["gateway-clickhouse:9000"],
+# username_env: GATEWAY_ANALYTICS_STORE_USER, password_env:
+# GATEWAY_ANALYTICS_STORE_PASSWORD, tls.mode: disable) and a purpose flag
+# (analytics_store_usage, analytics_store_request_logs) is on. The chart sets
+# GATEWAY_ANALYTICS_STORE_USER; gateway.existingSecret must then hold
+# GATEWAY_ANALYTICS_STORE_PASSWORD. The StatefulSet, Service, labels and PVC
+# keep the names they always had (Service gateway-clickhouse), so the copy
+# never moves. For a managed or external ClickHouse leave bundled off and
+# name it in the analytics_store block.
+analyticsStore:
+  engine: clickhouse # the analytics store engine; clickhouse is the only one today
+  bundled:
+    enabled: false
+    image: clickhouse/clickhouse-server:25.12.11.4@sha256:8a790dd3468db22b1d4e7b18a176f378ff5ff6053b9c48dd4ea1fa71a24c5ba6
+    pullPolicy: IfNotPresent
+    serviceName: gateway-clickhouse
+    storage: 20Gi
+    storageClassName: ""
+    resources:
+      requests: {cpu: 250m, memory: 1Gi}
+      limits: {cpu: "2", memory: 4Gi}
+    nodeSelector: {}
+    tolerations: []
+    affinity: {}
+
+# Optional schema step before the gateway changes. By default every
+# gateway Pod applies pending migrations at boot, under an advisory lock. With
+# job.enabled, a Job runs `gateway migrate` as a pre-install and pre-upgrade
+# hook, with the gateway's image, Secret, ConfigMap and database settings, and
+# the Deployment runs with GATEWAY_DATABASE_AUTO_MIGRATE=false: a Pod never
+# migrates, and one whose schema is behind refuses to start naming the command.
+# A failed Job fails the install or upgrade before any Pod changes. Requires
+# database.bundled.enabled: false: the chart's own PostgreSQL is created with the
+# release, after the hook, so the Job would have no database to reach. Helm
+# waits for the hook within --timeout (5m by default): keep
+# activeDeadlineSeconds below it.
+migrations:
+  job:
+    enabled: false
+    # Retries after a failed attempt; each resumes after the last committed step.
+    backoffLimit: 1
+    # The whole Job, every attempt included. Each attempt also stops at
+    # storage.database.startup_timeout + migration_timeout of the gateway YAML.
+    activeDeadlineSeconds: 240
+    # null keeps the finished Job (and its logs) until the next hook run
+    # replaces it; a number lets Kubernetes delete it that many seconds after.
+    ttlSecondsAfterFinished: null
+    # Empty: the gateway's resources.
+    resources: {}
+
+# An example OpenTelemetry Collector, off by default: the
+# gateway never needs one. true runs it in the release and points the OTLP
+# endpoints at it; the gateway sends only with the otlp_* flags on in
+# gateway.config (https://m7gtw.com/docs/features/observability/#send-telemetry-to-your-collector).
+collector:
+  enabled: false
+  image: ghcr.io/open-telemetry/opentelemetry-collector-releases/opentelemetry-collector:0.162.0@sha256:310a800ad69ee430e7c541796852a242c9c7db97aaad4daa5ccf843c525fbdb2
+  config: ""
+  resources:
+    requests: {cpu: 50m, memory: 64Mi}
+    limits: {cpu: 500m, memory: 256Mi}
+
+# Optional process replication and resource-based scaling. No cluster driver dependency.
+autoscaling:
+  enabled: false
+  minReplicas: 2
+  maxReplicas: 6
+  # Average utilization of the Pods' requests. Either may be null, not both;
+  # with both, the HPA follows whichever asks for more replicas. Each needs the
+  # matching resources.requests entry. The gateway's memory follows in-flight
+  # streams and caches, so a memory target is a backstop, not a load signal.
+  targetCPUUtilizationPercentage: 70
+  targetMemoryUtilizationPercentage: null
+  scaleDownStabilizationSeconds: 300
+
+# Optional KEDA ScaledObject on gateway load (requires KEDA in the cluster and
+# metrics_endpoint scraped by the given Prometheus). Mutually exclusive with
+# autoscaling.enabled: both would own the same HPA. minReplicas 0 is allowed
+# but makes the first request after idle wait for a cold start.
+keda:
+  enabled: false
+  minReplicas: 2
+  maxReplicas: 10
+  pollingInterval: 15
+  cooldownPeriod: 300
+  prometheus:
+    serverAddress: ""
+    query: sum(gateway_http_inflight{app_kubernetes_io_name="gateway"})
+    threshold: "20"
+
+# Exactly one of maxUnavailable and minAvailable (the PodDisruptionBudget API
+# accepts only one). To use minAvailable, set maxUnavailable: null. Keep at
+# least one Pod evictable: minAvailable at or above the minimum replicas
+# (replicaCount, autoscaling.minReplicas or keda.minReplicas) is refused, and
+# maxUnavailable: 0 blocks every node drain.
+podDisruptionBudget:
+  enabled: false
+  maxUnavailable: 1
+  minAvailable: null
+
+rollout:
+  maxSurge: 1
+  maxUnavailable: 0
+  minReadySeconds: 5
+
+# Standard Pod scheduling for the gateway Pods (empty: the scheduler decides).
+nodeSelector: {}
+tolerations: []
+affinity: {}
+
+topologySpread:
+  enabled: false
+  maxSkew: 1
+  whenUnsatisfiable: ScheduleAnyway
+
+metrics:
+  serviceAnnotations: false
+
+# Pod identity. By default the Pods run as the namespace's default
+# ServiceAccount, as before. create: true renders one called name (empty: the
+# release's full name) with these annotations, which is how a cloud maps a Pod
+# to a cloud identity without a stored key:
+#   AWS IRSA:      eks.amazonaws.com/role-arn: arn:aws:iam::<account>:role/<role>
+#   GKE Workload Identity, impersonating a Google service account:
+#                  iam.gke.io/gcp-service-account: <name>@<project>.iam.gserviceaccount.com
+#   Azure Workload Identity: azure.workload.identity/client-id: <client id>,
+#                  plus the Pod label azure.workload.identity/use: "true" in podLabels
+# create: false with a name uses an existing ServiceAccount. The gateway never
+# calls the Kubernetes API: automountServiceAccountToken: false keeps the API
+# token out of the Pods (the cloud webhooks above project their own token, so
+# they keep working); null leaves the Kubernetes default (mounted).
+serviceAccount:
+  create: false
+  name: ""
+  annotations: {}
+  automountServiceAccountToken: null
+
+# Registry credentials for every Pod the chart runs (gateway, migration Job,
+# PostgreSQL, Collector): existing kubernetes.io/dockerconfigjson Secrets in
+# the release namespace, for example [{name: registry-login}].
+imagePullSecrets: []
+
+# Extra metadata for the gateway Pods and the migration Job Pod, which runs the
+# same binary with the same configuration. Labels never enter a selector, so
+# adding or changing one never orphans Pods or the Service; the chart's own
+# label keys and pod-template-hash cannot be overridden.
+podAnnotations: {}
+podLabels: {}
+
+# Extra container settings for the gateway and the migration Job: standard
+# Kubernetes EnvVar, EnvFromSource, Volume and VolumeMount objects, appended
+# after the chart's own. A variable the chart already sets on the container
+# (GATEWAY_CONFIG, the database variables, the lifecycle and OTLP overrides it
+# renders), the volume names config and infrastructure-trust and the mount
+# paths /etc/gateway and /var/run/gateway/trust are refused: each has its own
+# value. The root filesystem stays read-only; mount an emptyDir for any path a
+# tool must write.
+extraEnv: []
+extraEnvFrom: []
+extraVolumes: []
+extraVolumeMounts: []
+
+# Optional Prometheus Operator ServiceMonitor for the gateway's /metrics. It
+# needs the monitoring.coreos.com/v1 CRDs in the cluster (the install fails
+# without them) and metrics_endpoint on in the gateway YAML, as in the
+# bundled one. labels must match your Prometheus's serviceMonitorSelector.
+serviceMonitor:
+  enabled: false
+  interval: 30s
+  scrapeTimeout: 10s
+  # How Prometheus scrapes /metrics: http (default; the gateway serves
+  # plain HTTP) or https, when a sidecar proxy or service mesh in the Pod
+  # serves the http port over TLS. tlsConfig is the Prometheus
+  # Operator TLSConfig of the endpoint (ca, cert, keySecret, serverName,
+  # insecureSkipVerify, ...), rendered only when set; it needs scheme https.
+  scheme: http
+  tlsConfig: {}
+  # With features.metrics_auth on in the gateway YAML, /metrics answers
+  # only a bearer gateway key holding the metrics:read scope. Name the Secret
+  # (in the release namespace) and its key that hold that key's value, and
+  # the ServiceMonitor sends it as the scrape's Bearer authorization; the
+  # value never enters the rendered manifest. Empty: no authorization.
+  authorization:
+    secretName: ""
+    key: token
+  labels: {}
+  relabelings: []
+  metricRelabelings: []
+  # Also render the gateway alert rules (files/alert-rules.yml) as a
+  # PrometheusRule carrying the same labels; they must match your
+  # Prometheus's ruleSelector. Thresholds are defaults: see
+  # https://m7gtw.com/docs/features/observability/#alert-rules.
+  alertRules: false
+  # Also render the SLO recording rules and multi-window burn-rate
+  # alerts (files/slo-rules.yml, objective 99.5% of inference requests
+  # without a 5xx) as a second PrometheusRule with the same labels. See
+  # https://m7gtw.com/docs/features/observability/#slo-rules.
+  sloRules: false
+
+# Optional NetworkPolicy (it needs a CNI that enforces it). With enabled, only
+# the gateway's HTTP port accepts connections, from the ingressFrom peers
+# (NetworkPolicyPeer objects; empty: any source). Prometheus scrapes that same
+# port: include it. The chart's PostgreSQL then accepts only the gateway Pods.
+# Egress stays open unless egress.enabled: the gateway calls providers and
+# identity, secret and export services whose addresses the chart cannot know.
+# With it, the chart allows DNS (port 53), its own PostgreSQL and Collector, and
+# egress.extraRules (NetworkPolicyEgressRule objects): add every provider,
+# external database, identity and OTLP endpoint there.
+networkPolicy:
+  enabled: false
+  ingressFrom: []
+  egress:
+    enabled: false
+    extraRules: []

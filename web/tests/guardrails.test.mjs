@@ -1,0 +1,131 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  checkTimeoutError,
+  guardrailPayload,
+  parsePatterns,
+} from "../src/guardrails.ts";
+
+test("pattern lines parse into name/regex pairs and report bad lines", () => {
+  assert.deepEqual(parsePatterns("ticket=TCK-\\d{6}\n\nlot=L-[0-9]+=x"), {
+    patterns: [
+      { name: "ticket", regex: "TCK-\\d{6}" },
+      { name: "lot", regex: "L-[0-9]+=x" },
+    ],
+    error: "",
+  });
+  assert.match(parsePatterns("Bad Name=x").error, /Line 1/);
+  assert.match(parsePatterns("ok=").error, /Line 1/);
+  assert.match(
+    parsePatterns(Array.from({ length: 9 }, (_, i) => `p${i}=x`).join("\n"))
+      .error,
+    /At most 8/,
+  );
+});
+
+test("payload omits empty optional lists and trims the name", () => {
+  assert.deepEqual(
+    guardrailPayload({
+      id: "pii",
+      name: " PII ",
+      mode: "mask",
+      detectors: ["email"],
+      patterns: [],
+      models: [],
+      disabled: false,
+    }),
+    {
+      id: "pii",
+      name: "PII",
+      mode: "mask",
+      detectors: ["email"],
+      disabled: false,
+    },
+  );
+});
+
+test("stages are sent only when not the input-only default", () => {
+  const base = {
+    id: "g",
+    name: "G",
+    mode: "mask",
+    detectors: ["email"],
+    disabled: false,
+  };
+  assert.equal(
+    guardrailPayload({ ...base, stages: ["input"] }).stages,
+    undefined,
+  );
+  assert.deepEqual(
+    guardrailPayload({ ...base, stages: ["input", "output"] }).stages,
+    ["input", "output"],
+  );
+});
+
+test("required guardrail modes and optional failure enums retain the explicit contract", () => {
+  const base = {
+    id: "g",
+    name: "G",
+    mode: "block",
+    detectors: ["email"],
+    disabled: false,
+  };
+  for (const mode of ["mask", "block"])
+    assert.equal(guardrailPayload({ ...base, mode }).mode, mode);
+  for (const mode of ["", "warn", "MASK"])
+    assert.throws(() => guardrailPayload({ ...base, mode }));
+  for (const on_error of [undefined, "block", "allow"])
+    assert.equal(
+      guardrailPayload({
+        ...base,
+        provider: { type: "presidio", endpoint: "http://synthetic", on_error },
+      }).provider.on_error,
+      on_error,
+    );
+  assert.throws(() =>
+    guardrailPayload({
+      ...base,
+      provider: {
+        type: "presidio",
+        endpoint: "http://synthetic",
+        on_error: "ignore",
+      },
+    }),
+  );
+});
+
+test("provider guardrails keep the output stage and a trimmed refusal", () => {
+  const provider = { type: "moderation", endpoint: "", model: "mod" };
+  const base = { id: "g", name: "G", detectors: [], disabled: false };
+  const out = guardrailPayload({
+    ...base,
+    mode: "mask",
+    detectors: ["email"],
+    stages: ["input", "output"],
+    provider,
+    refusal: "  Withheld.  ",
+  });
+  assert.equal(out.mode, "block");
+  assert.deepEqual(out.detectors, []);
+  assert.deepEqual(out.stages, ["input", "output"]);
+  assert.equal(out.refusal, "Withheld.");
+  const local = { ...base, detectors: ["email"], stages: ["output"] };
+  assert.equal(
+    guardrailPayload({ ...local, mode: "block", refusal: "No." }).refusal,
+    "No.",
+  );
+  // A refusal never travels without the output stage, with mask, or blank.
+  for (const g of [
+    { ...base, mode: "block", stages: ["input"], provider, refusal: "No." },
+    { ...local, mode: "mask", refusal: "No." },
+    { ...local, mode: "block", refusal: "   " },
+  ])
+    assert.equal(guardrailPayload(g).refusal, undefined);
+});
+
+test("check timeouts take 100ms to 30s in ms or s", () => {
+  for (const ok of ["", undefined, "100ms", "0.1s", "2.5s", "30s", "30000ms"])
+    assert.equal(checkTimeoutError(ok), "", String(ok));
+  for (const bad of ["99ms", "30.5s", "5", "1m", "1s500ms", "-1s", "soon"])
+    assert.match(checkTimeoutError(bad), /100ms to 30s/, bad);
+});

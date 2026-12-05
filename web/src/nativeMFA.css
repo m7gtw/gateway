@@ -1,0 +1,483 @@
+/* Native console MFA: sign-in step, Account security, the
+   administrator reset and the policy editor. Tokens only; no inline styles
+   (style-src-attr 'none'). */
+.mfa-card h1:focus,
+.mfa-flow h3:focus {
+  outline: none;
+}
+.mfa-card .login-copy {
+  margin: 22px 0 18px;
+}
+.mfa-card .login-copy .login-hint {
+  margin-top: 8px;
+}
+.mfa-proof,
+.mfa-step,
+.mfa-enroll,
+.mfa-recovery {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.mfa-step > p,
+.mfa-enroll > p {
+  margin: 0;
+  color: var(--color-text-soft);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.mfa-step label {
+  margin-bottom: 0;
+}
+.mfa-step .primary.full,
+.mfa-recovery .primary.full,
+.mfa-cancel.full {
+  margin-top: 4px;
+}
+.mfa-step .input-wrap svg,
+.mfa-enroll .input-wrap svg {
+  flex: none;
+}
+.mfa-cancel.full {
+  width: 100%;
+  min-height: 40px;
+  border: 1px solid var(--color-line-strong);
+  border-radius: 9px;
+  font-size: 12px;
+  margin-top: 14px;
+}
+.login-card p.mfa-hint {
+  margin-top: 0;
+}
+.mfa-methods {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+.mfa-method {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 6px 11px;
+  border: 1px solid var(--color-line-strong);
+  border-radius: 999px;
+  background: var(--color-surface-raised);
+  color: var(--color-text-body);
+  font-size: 11px;
+  font-weight: 700;
+}
+.mfa-method[aria-pressed="true"] {
+  border-color: var(--color-primary);
+  background: var(--color-accent-low);
+  color: var(--color-text-high);
+}
+.mfa-method:focus-visible,
+.mfa-choice:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+.mfa-choices {
+  display: grid;
+  gap: 10px;
+}
+.mfa-choice {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 14px;
+  text-align: left;
+  border: 1px solid var(--color-line-strong);
+  border-radius: 11px;
+  background: var(--color-surface-raised);
+  color: var(--color-text-high);
+}
+.mfa-choice:hover {
+  border-color: var(--color-primary);
+}
+.mfa-choice strong,
+.mfa-choice small {
+  display: block;
+}
+.mfa-choice strong {
+  font-size: 13px;
+}
+.mfa-choice small {
+  margin-top: 3px;
+  color: var(--color-text-soft);
+  font-size: 11px;
+  line-height: 1.4;
+}
+.mfa-live:empty {
+  display: none;
+}
+.mfa-error {
+  margin: 0;
+  padding: 9px 11px;
+  border: 1px solid var(--color-danger-a66);
+  border-radius: 8px;
+  background: var(--color-danger-low);
+  color: var(--color-danger-text);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.mfa-lockout,
+.mfa-warning {
+  margin: 0;
+  padding: 9px 11px;
+  border: 1px solid var(--color-warning-a66);
+  border-radius: 8px;
+  background: var(--color-warning-low);
+  color: var(--color-warning-text);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.mfa-ok {
+  margin: 0;
+  color: var(--color-success-text);
+  font-size: 12px;
+}
+.mfa-status {
+  margin: 0;
+  min-height: 1em;
+  color: var(--color-text-soft);
+  font-size: 11px;
+}
+.mfa-qr {
+  display: flex;
+  justify-content: center;
+}
+.mfa-qr img {
+  width: min(200px, 100%);
+  height: auto;
+  aspect-ratio: 1;
+  border-radius: 10px;
+  background: var(--color-text);
+  padding: 8px;
+  image-rendering: pixelated;
+}
+.mfa-facts {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 6px 12px;
+  margin: 0;
+  font-size: 12px;
+}
+.mfa-facts dt {
+  color: var(--color-text-faint);
+}
+.mfa-facts dd {
+  margin: 0;
+  color: var(--color-text-body);
+  overflow-wrap: anywhere;
+}
+.mfa-secret {
+  font-size: 13px;
+  letter-spacing: 0.06em;
+  color: var(--color-text-high);
+  word-spacing: 0.2em;
+  overflow-wrap: anywhere;
+}
+.mfa-codes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px;
+  margin: 0;
+  padding: 12px 12px 12px 34px;
+  border: 1px solid var(--color-line-strong);
+  border-radius: 9px;
+  background: var(--color-surface);
+}
+.mfa-codes li {
+  color: var(--color-text-faint);
+  font-size: 11px;
+}
+.mfa-codes code {
+  color: var(--color-text-high);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+.mfa-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.mfa-check {
+  display: flex !important;
+  align-items: center;
+  gap: 8px;
+  margin: 0 !important;
+  font-size: 12px;
+  color: var(--color-text-body);
+}
+.mfa-check input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--color-primary);
+}
+.identity-button.mfa-danger {
+  border-color: var(--color-danger-a66);
+  color: var(--color-danger-text);
+}
+.identity-button.mfa-danger:hover {
+  border-color: var(--color-danger);
+}
+/* Account security page */
+.account-security .mfa-panel {
+  padding: 18px 20px;
+  margin-bottom: 16px;
+}
+.mfa-panel .panel-head,
+.user-mfa-panel .panel-head {
+  padding: 0;
+}
+.mfa-panel .panel-head h3 {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+.mfa-panel .muted,
+.mfa-panel > p {
+  color: var(--color-text-soft);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.mfa-panel > p {
+  margin: 10px 0 0;
+}
+.mfa-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.mfa-pill {
+  display: inline-flex;
+  align-items: center;
+  min-height: 26px;
+  padding: 3px 10px;
+  border: 1px solid var(--color-line-strong);
+  border-radius: 999px;
+  color: var(--color-text-body);
+  font-size: 11px;
+  font-weight: 700;
+}
+.mfa-pill.on {
+  border-color: var(--color-success);
+  color: var(--color-success-text);
+}
+.mfa-pill.off,
+.mfa-pill.warn {
+  border-color: var(--color-warning-a66);
+  color: var(--color-warning-text);
+}
+.mfa-sections {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+.mfa-sections .mfa-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 0;
+}
+.mfa-sections .panel-head {
+  margin-bottom: 0;
+}
+.mfa-factor {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 0;
+  border-top: 1px solid var(--color-line);
+  min-width: 0;
+}
+.mfa-factor strong,
+.mfa-factor small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.mfa-factor strong {
+  font-size: 12px;
+  color: var(--color-text-high);
+}
+.mfa-factor small {
+  margin-top: 3px;
+  font-size: 11px;
+  color: var(--color-text-faint);
+}
+.mfa-flow {
+  max-width: 560px;
+}
+.mfa-flow .input-wrap input {
+  font-size: 13px;
+}
+.mfa-flow .primary.full {
+  min-height: 42px;
+  border-radius: 9px;
+}
+.mfa-flow .mfa-step label,
+.mfa-flow .mfa-check {
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--color-text-body);
+}
+/* Administrator: per-user status and reset */
+.user-mfa-panel {
+  padding: 20px;
+  margin-bottom: 20px;
+}
+.user-mfa-panel dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+  margin: 12px 0;
+}
+.user-mfa-panel dt {
+  color: var(--color-text-faint);
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.user-mfa-panel dd {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--color-text-high);
+}
+.user-mfa-panel p {
+  color: var(--color-text-soft);
+  font-size: 12px;
+}
+.user-mfa-panel .secret-once {
+  margin: 14px 0 0;
+}
+/* Policy editor */
+.local-mfa-settings {
+  margin-bottom: 20px;
+  padding: 0 22px 20px;
+}
+.local-mfa-settings .panel-head {
+  align-items: flex-start;
+  gap: 14px;
+  padding: 20px 0 0;
+}
+.local-mfa-settings h2 {
+  margin: 0 0 6px;
+}
+.local-mfa-settings p {
+  color: var(--color-text-soft);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.local-mfa-settings fieldset {
+  min-width: 0;
+  border: 0;
+  margin: 16px 0;
+  padding: 0;
+}
+.local-mfa-settings legend {
+  padding: 0;
+  margin-bottom: 4px;
+  color: var(--color-text-high);
+  font-size: 12px;
+  font-weight: 750;
+}
+.local-mfa-settings label {
+  display: grid;
+  gap: 7px;
+  align-content: start;
+  color: var(--color-text-soft);
+  font-size: 11px;
+  font-weight: 700;
+  margin: 10px 0;
+}
+.local-mfa-settings label.local-mfa-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.local-mfa-settings input:not([type="checkbox"]),
+.local-mfa-settings select {
+  width: 100%;
+  min-width: 0;
+  min-height: 38px;
+  box-sizing: border-box;
+  background: var(--input-bg);
+  color: var(--color-text);
+  border: 1px solid var(--color-line-strong);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font: inherit;
+}
+.local-mfa-settings input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--color-primary);
+}
+.local-mfa-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0 14px;
+}
+.local-mfa-roles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+}
+.local-mfa-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px;
+  margin: 14px 0;
+}
+.local-mfa-facts article {
+  border: 1px solid var(--color-line-strong);
+  border-radius: 10px;
+  padding: 10px 12px;
+  min-width: 0;
+}
+.local-mfa-facts strong,
+.local-mfa-facts span {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.local-mfa-facts strong {
+  font-size: 11px;
+  color: var(--color-text-faint);
+}
+.local-mfa-facts span {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--color-text-high);
+}
+.local-mfa-settings code,
+.local-mfa-settings pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 1100px) {
+  .mfa-sections {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 800px) {
+  .local-mfa-grid {
+    grid-template-columns: 1fr;
+  }
+  .local-mfa-settings .panel-head {
+    flex-direction: column;
+  }
+}
+@media (max-width: 420px) {
+  .mfa-factor {
+    flex-wrap: wrap;
+  }
+}

@@ -1,0 +1,155 @@
+// Synthetic native console MFA payloads, shaped like the Go
+// handlers' answers. No value here is a real secret.
+export const pngDataURI =
+  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+export const syntheticSecret = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP";
+export const recoveryCodes = () =>
+  Array.from(
+    { length: 10 },
+    (_, i) => `mfar_${String(i).padStart(2, "0")}${"A".repeat(41)}`,
+  );
+export const enrollmentTicket = "mfae_" + "T".repeat(43);
+export const pendingView = (stage = "verify", patch = {}) => ({
+  authenticated: false,
+  stage,
+  purpose: "login",
+  methods: stage === "verify" ? ["totp", "webauthn", "recovery"] : [],
+  enroll_methods: stage === "verify" ? [] : ["totp", "webauthn"],
+  expires_at: "2099-01-01T00:05:00Z",
+  challenge_csrf_token: "synthetic-challenge-" + stage,
+  principal_kind: "user",
+  ...patch,
+});
+export const totpBegin = () => ({
+  factor_id: "mfaf_synthetic_totp",
+  secret: syntheticSecret,
+  otpauth_uri: `otpauth://totp/AI%20Gateway:alice?secret=${syntheticSecret}&issuer=AI%20Gateway&algorithm=SHA1&digits=6&period=30`,
+  qr_data_uri: pngDataURI,
+  issuer: "m7gtw",
+  account: "alice",
+  algorithm: "SHA1",
+  digits: 6,
+  period_seconds: 30,
+  expires_at: "2099-01-01T00:10:00Z",
+});
+export const mfaStatus = (patch = {}) => ({
+  enabled: true,
+  methods: { totp: true, webauthn: true, recovery: true },
+  principal_kind: "user",
+  required: true,
+  enrolled: true,
+  session_method: "totp",
+  totp: {
+    id: "mfaf_totp_1",
+    kind: "totp",
+    name: "Authenticator app",
+    created_at: "2026-11-01T12:00:00Z",
+    confirmed_at: "2026-11-01T12:01:00Z",
+    last_used_at: "2026-11-13T09:00:00Z",
+    algorithm: "SHA1",
+    digits: 6,
+    period_seconds: 30,
+  },
+  passkeys: [
+    {
+      id: "mfaf_passkey_1",
+      kind: "webauthn",
+      name: "Work laptop",
+      created_at: "2026-11-02T12:00:00Z",
+      confirmed_at: "2026-11-02T12:00:00Z",
+    },
+  ],
+  recovery_remaining: 8,
+  limits: { max_passkeys: 10, recovery_code_count: 10 },
+  verify_methods: ["totp", "webauthn", "recovery"],
+  enroll_methods: ["totp", "webauthn"],
+  ...patch,
+});
+export const userMFAStatus = (patch = {}) => ({
+  user_id: "usr_reader_0123456789abcdef",
+  version: 1,
+  required: true,
+  enrolled: true,
+  totp: true,
+  passkeys: 1,
+  recovery_remaining: 9,
+  reset_pending: false,
+  ticket_expires_at: null,
+  ...patch,
+});
+export const localMFAPolicy = (patch = {}) => ({
+  required_roles: [],
+  protect_bootstrap: false,
+  protect_shared_viewer: false,
+  challenge_ttl: "5m0s",
+  fresh_proof_ttl: "5m0s",
+  enrollment_ticket_ttl: "1h0m0s",
+  max_attempts: 5,
+  attempt_window: "5m0s",
+  lockout_duration: "5m0s",
+  max_pending_per_principal: 3,
+  max_pending_total: 10000,
+  max_passkeys: 10,
+  recovery_code_count: 10,
+  totp: {
+    issuer: "m7gtw",
+    algorithm: "SHA1",
+    digits: 6,
+    period_seconds: 30,
+    skew_steps: 1,
+  },
+  ...patch,
+});
+export const localMFALimits = () => ({
+  required_roles: [
+    "admin",
+    "viewer",
+    "operator",
+    "user",
+    "team_viewer",
+    "team_admin",
+  ],
+  challenge_ttl: ["30s", "15m"],
+  fresh_proof_ttl: ["30s", "15m"],
+  enrollment_ticket_ttl: ["5m", "72h"],
+  max_attempts: [1, 10],
+  attempt_window: ["30s", "1h"],
+  lockout_duration: ["30s", "1h"],
+  max_pending_per_principal: [1, 10],
+  max_pending_total: [100, 100000],
+  max_passkeys: [1, 20],
+  recovery_code_count: [5, 20],
+  totp_algorithm: ["SHA1", "SHA256", "SHA512"],
+  totp_digits: [6, 8],
+  totp_period_seconds: [15, 120],
+  totp_skew_steps: [0, 2],
+  totp_issuer_bytes: 80,
+});
+export const localMFACatalog = () => ({
+  version: 7,
+  base_fingerprint: "a".repeat(64),
+  stored_base_fingerprint: "",
+  base_mismatch: false,
+  source: "yaml",
+  declared: localMFAPolicy({ required_roles: ["admin"] }),
+  override: null,
+  effective: localMFAPolicy({ required_roles: ["admin"] }),
+  defaults: localMFAPolicy(),
+  limits: localMFALimits(),
+  features: {
+    local_mfa: true,
+    local_totp: true,
+    local_webauthn: true,
+    local_mfa_recovery: true,
+  },
+  webauthn: {
+    rp_id: "localhost",
+    origins: ["http://localhost:4173"],
+    display_name: "m7gtw",
+    configured: true,
+    source: "yaml",
+    restart_required: true,
+  },
+  encryption_key_available: true,
+  restart_required: false,
+});

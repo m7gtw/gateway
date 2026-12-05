@@ -1,0 +1,153 @@
+{{- /*
+`gateway migrate` as a pre-install/pre-upgrade hook, so the schema
+changes once, deliberately, before any gateway Pod changes, and the Deployment
+runs with GATEWAY_DATABASE_AUTO_MIGRATE=false. Hooks run before the release's
+own objects are applied, so the Job cannot mount the release ConfigMap (absent
+on install, still the previous revision's on upgrade): it gets its own copy of
+this revision's YAML, created as a hook just before it and deleted once the
+hooks succeed.
+*/ -}}
+{{- $job := .Values.migrations.job -}}
+{{- if $job.enabled -}}
+{{- if .Values.database.bundled.enabled -}}
+{{- fail "migrations.job.enabled requires database.bundled.enabled=false: the chart's PostgreSQL is created with the release, after the pre-install hook, so the migration Job would have no database; use database.external or a URL in gateway.existingSecret" -}}
+{{- end -}}
+{{- $name := include "gateway.fullname" . -}}
+{{- $config := .Values.gateway.config | default (.Files.Get "files/gateway.yaml") -}}
+{{- $configName := .Values.gateway.existingConfigMap | default (printf "%s-migrate-config" $name) -}}
+{{- $image := include "gateway.image" . -}}
+{{- /* A hook runs before the release's own objects exist, so the Job
+cannot use the ServiceAccount the chart creates for the Deployment. It gets its
+own hook copy, with the same annotations (cloud identity) and token setting; an
+existing account named in serviceAccount.name is used as is. The copy is
+separate on purpose: recreating the Deployment's account on every upgrade would
+invalidate the tokens bound to the running Pods. */ -}}
+{{- $account := include "gateway.serviceAccountName" . -}}
+{{- if .Values.serviceAccount.create -}}
+{{- $account = printf "%s-migrate" $account -}}
+{{- end -}}
+{{- if .Values.serviceAccount.create }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $account }}
+  labels:
+    {{- include "gateway.migrationsLabels" . | nindent 4 }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-10"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+    {{- with .Values.serviceAccount.annotations }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+---
+{{- end }}
+{{- if not .Values.gateway.existingConfigMap }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $configName }}
+  labels:
+    {{- include "gateway.migrationsLabels" . | nindent 4 }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-10"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+data:
+  gateway.yaml: |
+    {{- $config | nindent 4 }}
+---
+{{- end }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ printf "%s-migrate" $name }}
+  labels:
+    {{- include "gateway.migrationsLabels" . | nindent 4 }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "0"
+    # The finished Job stays for its logs until the next hook run replaces it
+    # (or ttlSecondsAfterFinished removes it). helm uninstall leaves it.
+    helm.sh/hook-delete-policy: before-hook-creation
+spec:
+  backoffLimit: {{ $job.backoffLimit }}
+  activeDeadlineSeconds: {{ $job.activeDeadlineSeconds }}
+  {{- if ne $job.ttlSecondsAfterFinished nil }}
+  ttlSecondsAfterFinished: {{ $job.ttlSecondsAfterFinished }}
+  {{- end }}
+  template:
+    metadata:
+      labels:
+        {{- include "gateway.migrationsLabels" . | nindent 8 }}
+        {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- with .Values.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      restartPolicy: Never
+      {{- with (include "gateway.podIdentity" (dict "root" . "account" $account)) }}
+      {{- . | nindent 6 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: {type: RuntimeDefault}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: migrate
+          image: {{ $image | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: [migrate]
+          envFrom:
+            - secretRef: {name: {{ required "gateway.existingSecret is required" .Values.gateway.existingSecret }}}
+            {{- with .Values.extraEnvFrom }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          env:
+            - {name: GATEWAY_CONFIG, value: /etc/gateway/gateway.yaml}
+            {{- include "gateway.databaseEnv" . | nindent 12 }}
+            {{- with .Values.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          resources:
+            {{- toYaml ($job.resources | default .Values.resources) | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: config, mountPath: /etc/gateway, readOnly: true}
+            {{- if .Values.gateway.existingTrustSecret }}
+            - {name: infrastructure-trust, mountPath: /var/run/gateway/trust, readOnly: true}
+            {{- end }}
+            {{- with .Values.extraVolumeMounts }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+      volumes:
+        - name: config
+          configMap:
+            name: {{ $configName }}
+        {{- if .Values.gateway.existingTrustSecret }}
+        - name: infrastructure-trust
+          secret:
+            secretName: {{ .Values.gateway.existingTrustSecret | quote }}
+            defaultMode: 0444
+        {{- end }}
+        {{- with .Values.extraVolumes }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+{{- end }}

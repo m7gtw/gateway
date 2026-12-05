@@ -1,0 +1,131 @@
+.boot-policy-control {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+  padding: 1rem;
+}
+
+.boot-policy-control__values {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 1rem;
+  margin: 0;
+}
+
+.boot-policy-control__values dt {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.boot-policy-control__values dd {
+  margin: 0.35rem 0 0;
+  overflow-wrap: anywhere;
+}
+
+.boot-policy-control form {
+  display: grid;
+  gap: 1rem;
+}
+
+.boot-policy-control label {
+  display: grid;
+  gap: 0.5rem;
+  max-width: 22rem;
+}
+
+.boot-policy-control input,
+.boot-policy-control select,
+.boot-policy-control textarea {
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  box-sizing: border-box;
+  border: 1px solid var(--color-line-strong);
+  border-radius: 9px;
+  padding: 10px 12px;
+  font: inherit;
+  color: var(--color-text);
+  background: var(--color-surface);
+}
+
+.boot-policy-control__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+}
+
+.boot-policy-control__fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: 1rem;
+}
+.boot-policy-control fieldset {
+  min-width: 0;
+  display: grid;
+  gap: 1rem;
+  border: 1px solid var(--color-line-strong);
+  border-radius: 9px;
+  padding: 1rem;
+}
+.boot-policy-control__key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: end;
+}
+.boot-policy-control__key label {
+  flex: 1 1 13rem;
+  min-width: 0;
+}
+.boot-policy-control details {
+  overflow-wrap: anywhere;
+}
+.boot-policy-control small {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.boot-policy-control__fields {
+  align-items: start;
+}
+.boot-policy-control label {
+  align-content: start;
+}
+
+.boot-policy-control input,
+.boot-policy-control select {
+  height: 2.75rem;
+  min-height: 44px;
+}
+
+.boot-policy-control__identity,
+.boot-policy-control__values {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 1rem;
+  margin: 0;
+}
+.boot-policy-control__identity dt,
+.boot-policy-control__values dt {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.boot-policy-control__identity dd,
+.boot-policy-control__values dd {
+  margin: 0.35rem 0 0;
+  overflow-wrap: anywhere;
+}
+.boot-policy-control__values section {
+  min-width: 0;
+  padding: 1rem;
+  border: 1px solid var(--color-line-strong);
+  border-radius: 9px;
+}
+.boot-policy-control__values h3 {
+  font-size: 0.9rem;
+  margin: 0 0 0.5rem;
+}
+.boot-policy-control__values dl {
+  display: grid;
+  gap: 1rem;
+}

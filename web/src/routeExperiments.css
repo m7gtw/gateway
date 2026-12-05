@@ -1,0 +1,72 @@
+/* Route experiments and insights: wrapping rows of trace links
+   and status chips, and the side-by-side readout. */
+.insight-traces,
+.insight-status-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+.insight-status-filter {
+  margin: 0 0 12px;
+}
+.insight-status-filter .chip {
+  border: 1px solid var(--color-line-strong);
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  padding: 4px 10px;
+  cursor: pointer;
+}
+.insight-status-filter .chip.selected {
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+}
+.route-readout {
+  margin: 12px 0 16px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 12px;
+  min-width: 0;
+}
+.route-readout dt,
+.route-readout dd {
+  font-size: 0.9rem;
+}
+.route-readout dl {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 12px;
+  margin: 0;
+}
+.route-readout dd {
+  margin: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.route-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px;
+  min-width: 0;
+}
+.route-form label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.route-form select,
+.route-form input:not([type="checkbox"]) {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+/* A judge guardrail's evaluator names can be long: the select keeps to the
+   form's width. */
+.judge-evaluator-select {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}

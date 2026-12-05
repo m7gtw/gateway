@@ -1,0 +1,46 @@
+{
+ "client": "pi",
+ "version": "0.73.1",
+ "path": "/v1/responses",
+ "headers": {
+  "User-Agent": "OpenAI/JS 6.26.0",
+  "session_id": "01a210cc-51c7-7078-bbfe-8589754377f5",
+  "x-client-request-id": "01a210cc-51c7-7078-bbfe-8589754377f5",
+  "accept-language": "*",
+  "sec-fetch-mode": "cors"
+ },
+ "body": {
+  "model": "gpt-capture",
+  "input": [
+   {
+    "role": "system",
+    "content": "You are an expert coding assistant operating inside pi, a coding agent harness. You help users by reading files, executing commands, editing code, and writing new files.\n\nAvailable tools:\n- read: Read file contents\n- bash: Execute bash commands (ls, grep, find, etc.)\n- edit: Make precise file edits …[truncated 2049 chars]"
+   },
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "input_text",
+      "text": "Fix the flaky login test"
+     }
+    ]
+   },
+   {
+    "type": "function_call",
+    "id": "fc_capture_593c2d604f91",
+    "call_id": "call_capture_3808a1d19586",
+    "name": "bash",
+    "arguments": "{\"command\":\"echo hi\"}"
+   },
+   {
+    "type": "function_call_output",
+    "call_id": "call_capture_3808a1d19586",
+    "output": "hi\n"
+   }
+  ],
+  "stream": true,
+  "prompt_cache_key": "01a210cc-51c7-7078-bbfe-8589754377f5",
+  "store": false,
+  "max_output_tokens": 16384
+ }
+}

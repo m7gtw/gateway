@@ -1,0 +1,36 @@
+.env.local
+*.env.local
+*.test
+coverage.out
+.DS_Store
+web/node_modules/
+# Module weights written by the console build (web/vite.config.ts), never embedded
+web/bundle-report.json
+web/test-results/
+web/playwright-report/
+web/.playwright-browsers/
+.playwright-mcp/
+dist/
+/test-results/
+.quality-gate.lock
+__pycache__/
+
+# Copied from node_modules/swagger-ui-dist by web/scripts/copy-swagger.mjs
+web/public/swagger-*/
+
+# The documentation site's dependencies (its npm manifests are audited here).
+docs-site/node_modules/
+# Private notes kept beside a checkout are never versioned.
+docs/internal/
+
+# TypeScript incremental build cache: every console build rewrites it, so
+# tracking it dirties the tree and stamps binaries vcs.modified.
+*.tsbuildinfo
+
+# A `go build ./cmd/gateway` at the root writes this binary;
+# scripts/check-tracked-artifacts.py also refuses any tracked executable.
+/gateway
+
+
+# A symlinked node_modules (a worktree sharing the clone's) is a file, which node_modules/ does not match.
+node_modules

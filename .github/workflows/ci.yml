@@ -1,0 +1,232 @@
+# m7gtw: checks on every push to main (and to a release/<major>.<minor> line)
+# and every pull request.
+#
+# The public gate (scripts/quality-gate.sh public) builds the gateway and the
+# console and runs the Go tests (the PostgreSQL ones against a database the
+# gate starts and removes), the console tests, the client tests and every
+# static check whose inputs live in this repository. Every check fails closed:
+# a missing tool, list or secret is an error, never a pass.
+#
+# The only credential the gate reads is the automatic GITHUB_TOKEN, read-only.
+# Two checks also read a private list from a repository secret (personal data
+# and other products' names: the lists are never versioned so they do not
+# spell what they look for). A pull request from a fork and a Dependabot pull
+# request get no Actions secrets, so that job is skipped there by its
+# condition; every change reaches main through an export, whose push runs it.
+name: CI
+
+on:
+  push:
+    branches: [main, "release/*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  NO_COLOR: "1"
+  PYTHONDONTWRITEBYTECODE: "1"
+
+jobs:
+  gate:
+    name: Public quality gate and Go coverage
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: node
+        name: Node version of the image build
+        # One source: the Dockerfile's pinned node image (Dependabot moves it).
+        run: |
+          version=$(sed -n 's/^FROM .*node:\([0-9][0-9.]*\)-alpine@sha256:.*/\1/p' Dockerfile)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "no pinned node image in the Dockerfile" >&2; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ steps.node.outputs.version }}
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14.7"
+      - name: Pinned helm and kubectl
+        run: |
+          python3 scripts/install-ci-tools.py --dir "$RUNNER_TEMP/bin" helm kubectl
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: Locked Python environment (OpenAPI semantics)
+        run: |
+          python3 -m venv "$RUNNER_TEMP/openapi"
+          "$RUNNER_TEMP/openapi/bin/python" -m pip install --require-hashes --only-binary=:all: -r scripts/openapi-validation-requirements.lock
+          echo "OPENAPI_PYTHON=$RUNNER_TEMP/openapi/bin/python" >> "$GITHUB_ENV"
+      - name: Dependencies (explicit setup; the gate never downloads)
+        run: |
+          npm --prefix web ci --no-audit --no-fund
+          go mod download
+      - id: security-tools
+        name: Pinned security tools (cache)
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/m7gtw-tooling/bin
+          key: security-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/security-inputs.lock.json', 'scripts/install-security-tools.sh', 'go.mod') }}
+      - name: Pinned security tools
+        if: steps.security-tools.outputs.cache-hit != 'true'
+        run: scripts/install-security-tools.sh
+      - name: Pinned security tools (save)
+        if: steps.security-tools.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/m7gtw-tooling/bin
+          key: ${{ steps.security-tools.outputs.cache-primary-key }}
+      - name: Test service images (pinned by digest)
+        # The gate's PostgreSQL tests use an owned fixture that never pulls:
+        # pull exactly the digests the test Compose file pins.
+        run: |
+          compose=deploy/validation/test-services/compose.yaml
+          images=$(sed -nE 's/^[[:space:]]*image:[[:space:]]*\$\{[A-Z_]+:-([^}]+@sha256:[0-9a-f]{64})\}[[:space:]]*$/\1/p' "$compose" | sort -u)
+          declared=$(grep -cE '^[[:space:]]*image:' "$compose")
+          found=$(printf '%s\n' "$images" | grep -c .)
+          if [ "$found" -ne "$declared" ]; then
+            echo "::error::expected $declared pinned images in $compose, found $found"
+            exit 1
+          fi
+          printf '%s\n' "$images" | while read -r image; do docker pull --quiet "$image"; done
+      - name: Allow unprivileged user namespaces
+        # The security replay tests prove network denial with
+        # `unshare --net --map-root-user`; Ubuntu 24.04's AppArmor default
+        # refuses it. The runner VM is discarded after the job.
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: scripts/quality-gate.sh public
+        env:
+          GATEWAY_GO_COVERAGE_DIR: ${{ runner.temp }}/go-coverage/profiles
+        run: scripts/quality-gate.sh public
+      - name: Coverage report
+        if: ${{ !cancelled() }}
+        env:
+          COVERAGE: ${{ runner.temp }}/go-coverage
+        run: |
+          if ! ls "$COVERAGE"/profiles/*.out >/dev/null 2>&1; then
+            echo "No coverage profile: the gate stopped before the Go tests." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          python3 scripts/go-coverage.py "$COVERAGE/profiles" --merged "$COVERAGE/coverage.out" \
+            --markdown "$COVERAGE/summary.md" --json "$COVERAGE/summary.json"
+          cat "$COVERAGE/summary.md" >> "$GITHUB_STEP_SUMMARY"
+
+  hygiene:
+    name: Secret scan, public tree rules, tracked build outputs, workflow lint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The secret scan reads the complete history.
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14.7"
+      - name: Pinned gitleaks and actionlint
+        run: python3 scripts/install-ci-tools.py --dir "$RUNNER_TEMP/bin" gitleaks actionlint
+      - name: Secret scan (history, index and working tree)
+        run: python3 scripts/security_secrets.py --tool "$RUNNER_TEMP/bin/gitleaks"
+      - name: Public tree rules (records, Portuguese quotes, links, contributor guide)
+        run: python3 scripts/check-public-tree.py
+      - name: No tracked build output
+        run: python3 scripts/check-tracked-artifacts.py
+      - name: actionlint
+        run: '"$RUNNER_TEMP/bin/actionlint" -no-color -shellcheck= -pyflakes= .github/workflows/*.yml'
+
+  private-lists:
+    name: Personal data and other products' names (private lists)
+    # Actions secrets reach neither a pull request from a fork nor one
+    # Dependabot opens; the push of the export that carries the change runs it.
+    if: >-
+      ${{ github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository
+      && github.event.pull_request.user.login != 'dependabot[bot]') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14.7"
+      - name: Personal data in the tree and in the pushed commits
+        env:
+          PRIVATE_DATA_VALUES: ${{ secrets.PRIVATE_DATA_VALUES }}
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        # Without the secret the check exits 2 under CI: a configuration error.
+        run: |
+          set -euo pipefail
+          range="$HEAD"
+          if [ "$EVENT" = pull_request ]; then
+            range="$BASE..$HEAD"
+          elif [ -n "$BEFORE" ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            range="$BEFORE..$HEAD"
+          fi
+          python3 scripts/check-private-data.py --require-list --commits "$range"
+      - name: Other products' names
+        env:
+          NEUTRAL_NAMES_LIST: ${{ secrets.NEUTRAL_NAMES_LIST }}
+        run: |
+          python3 scripts/check-neutral-names.py --require-list
+          python3 scripts/test_check_neutral_names.py
+
+  semgrep:
+    name: Semgrep CE security rules
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Rules at the pinned commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: semgrep/semgrep-rules
+          # scripts/ci-tools.lock.json pins the same commit; the scan refuses
+          # a checkout at any other.
+          ref: 16b9e6d45f10649f6a531ec4838ed9924372c3bc
+          path: semgrep-rules
+          persist-credentials: false
+      - name: Scan
+        run: |
+          mv semgrep-rules "$RUNNER_TEMP/semgrep-rules"
+          python3 scripts/semgrep-scan.py --rules "$RUNNER_TEMP/semgrep-rules" --output "$RUNNER_TEMP/semgrep"
+      - name: Summary
+        if: ${{ !cancelled() }}
+        run: |
+          if [ -f "$RUNNER_TEMP/semgrep/summary.md" ]; then
+            cat "$RUNNER_TEMP/semgrep/summary.md" >> "$GITHUB_STEP_SUMMARY"
+          fi

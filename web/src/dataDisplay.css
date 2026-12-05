@@ -1,0 +1,425 @@
+/* Shared data display: identifiers, wide tables, lists, tab
+   strips and the time-series chart. Colors are tokens only. */
+
+/* Identifier: one line, shortened in the middle by the component, with a
+   copy button. A long ID never wraps inside itself. */
+.identifier {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  min-width: 0;
+  vertical-align: middle;
+}
+.identifier-text {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-family: var(--font-mono);
+  font-size: inherit;
+  color: var(--color-text-soft);
+}
+.identifier-link {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--color-primary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.identifier-copy {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  border: 0;
+  border-radius: 5px;
+  padding: 0;
+  background: transparent;
+  color: var(--color-text-faint);
+  cursor: pointer;
+}
+.identifier-copy:hover {
+  color: var(--color-text);
+  background: var(--color-surface-strong);
+}
+
+/* ScrollTable: fades on the clipped edge, a hint under the box, and an
+   optional sticky first column. */
+.scroll-table {
+  position: relative;
+  max-width: 100%;
+  min-width: 0;
+}
+.scroll-table::before,
+.scroll-table::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 28px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.15s;
+  z-index: 2;
+}
+.scroll-table::before {
+  left: 0;
+  background: linear-gradient(to right, var(--color-surface), transparent);
+}
+.scroll-table::after {
+  right: 0;
+  background: linear-gradient(to left, var(--color-surface), transparent);
+}
+.scroll-table.has-overflow::after,
+.scroll-table.has-overflow::before {
+  bottom: 26px;
+}
+.scroll-table.fade-start::before,
+.scroll-table.fade-end::after {
+  opacity: 1;
+}
+.scroll-table-hint {
+  margin: 6px 0 0;
+  padding: 0 4px;
+  font-size: 11px;
+  line-height: 20px;
+  color: var(--color-text-soft);
+  text-align: right;
+}
+.scroll-table-sticky th:first-child,
+.scroll-table-sticky td:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--color-surface);
+  box-shadow: inset -1px 0 0 var(--color-line-strong);
+}
+
+/* Cards below a width: each row becomes a card and each cell prints its
+   column (data-label) before the value. */
+@media (max-width: 767px) {
+  .stack-table-md table {
+    min-width: 0;
+  }
+  /* The header stays for assistive technology but takes no room: every
+     header cell is a 1 px clipped box, so nothing lays out past the card. */
+  .stack-table-md thead,
+  .stack-table-md thead th {
+    position: absolute;
+    width: 1px;
+    min-width: 0;
+    max-width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  .stack-table-md tbody,
+  .stack-table-md tr {
+    display: block;
+  }
+  .stack-table-md tr {
+    border-top: 1px solid var(--color-line-strong);
+    padding: 8px 0;
+  }
+  .stack-table-md td {
+    display: grid;
+    grid-template-columns: minmax(84px, 34%) minmax(0, 1fr);
+    gap: 10px;
+    align-items: baseline;
+    border: 0;
+    padding: 4px 14px;
+    min-width: 0;
+    max-width: none;
+    white-space: normal;
+    text-align: left;
+    position: static;
+    box-shadow: none;
+  }
+  .stack-table-md td::before {
+    /* The alternative text is empty: the label is for the eye; assistive
+       technology reads the cell's column header (explicit roles). */
+    content: attr(data-label) / "";
+    color: var(--color-text-faint);
+    font-size: 10px;
+    font-weight: 700;
+  }
+  .stack-table-md td:not([data-label])::before {
+    content: none;
+  }
+  .stack-table-md td:not([data-label]) {
+    display: block;
+  }
+}
+@media (max-width: 599px) {
+  .stack-table-sm table {
+    min-width: 0;
+  }
+  /* The header stays for assistive technology but takes no room: every
+     header cell is a 1 px clipped box, so nothing lays out past the card. */
+  .stack-table-sm thead,
+  .stack-table-sm thead th {
+    position: absolute;
+    width: 1px;
+    min-width: 0;
+    max-width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  .stack-table-sm tbody,
+  .stack-table-sm tr {
+    display: block;
+  }
+  .stack-table-sm tr {
+    border-top: 1px solid var(--color-line-strong);
+    padding: 8px 0;
+  }
+  .stack-table-sm td {
+    display: grid;
+    grid-template-columns: minmax(84px, 34%) minmax(0, 1fr);
+    gap: 10px;
+    align-items: baseline;
+    border: 0;
+    padding: 4px 14px;
+    min-width: 0;
+    max-width: none;
+    white-space: normal;
+    text-align: left;
+    position: static;
+    box-shadow: none;
+  }
+  .stack-table-sm td::before {
+    /* The alternative text is empty: the label is for the eye; assistive
+       technology reads the cell's column header (explicit roles). */
+    content: attr(data-label) / "";
+    color: var(--color-text-faint);
+    font-size: 10px;
+    font-weight: 700;
+  }
+}
+
+/* DataList: numbers align right with tabular numerals. */
+.data-list .data-num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 900px) {
+  .data-list .data-num {
+    text-align: left;
+  }
+}
+
+/* TabStrip: one row that scrolls sideways, with fades and a More menu. */
+.tab-strip {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 14px;
+  min-width: 0;
+}
+.tab-strip .tab-strip-scroll {
+  position: relative;
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 6px;
+  margin: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.tab-strip .tab-strip-scroll::-webkit-scrollbar {
+  display: none;
+}
+.tab-strip .tab-strip-scroll > button {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+.tab-strip::before,
+.tab-strip::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 24px;
+  pointer-events: none;
+  opacity: 0;
+  z-index: 1;
+}
+.tab-strip::before {
+  left: 0;
+  background: linear-gradient(to right, var(--color-bg), transparent);
+}
+.tab-strip::after {
+  right: 78px;
+  background: linear-gradient(to left, var(--color-bg), transparent);
+}
+.tab-strip.fade-start::before,
+.tab-strip.fade-end::after {
+  opacity: 1;
+}
+.tab-strip-more {
+  position: relative;
+  flex: 0 0 auto;
+}
+.tab-strip-more > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid var(--color-line-strong);
+  background: transparent;
+  color: inherit;
+  border-radius: 999px;
+  padding: 6px 10px;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.tab-strip-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 6;
+  display: grid;
+  min-width: 170px;
+  padding: 4px;
+  border: 1px solid var(--color-line-strong);
+  border-radius: 8px;
+  background: var(--color-surface-raised);
+  box-shadow: 0 6px 18px var(--color-shadow-a4d);
+}
+.tab-strip-menu button {
+  border: 0;
+  border-radius: 6px;
+  padding: 8px 10px;
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+.tab-strip-menu button:hover,
+.tab-strip-menu button.active {
+  background: var(--color-accent-low);
+}
+
+/* TimeSeriesChart. */
+.ts-chart {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  min-height: 170px;
+}
+.ts-chart-svg {
+  display: block;
+  overflow: visible;
+}
+.ts-axis text,
+.ts-point text {
+  fill: var(--color-text-soft);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.ts-point text {
+  fill: var(--color-text);
+  font-weight: 600;
+}
+.ts-grid {
+  stroke: var(--color-line);
+  stroke-dasharray: 2 4;
+}
+.ts-baseline {
+  stroke: var(--color-line-strong);
+}
+.ts-marker line {
+  stroke: var(--color-text-faint);
+  stroke-dasharray: 3 3;
+}
+.ts-marker text {
+  fill: var(--color-text-soft);
+  font-size: 10px;
+}
+.ts-hit {
+  fill: transparent;
+  outline: none;
+}
+.ts-hit:focus-visible {
+  stroke: var(--color-primary);
+  stroke-width: 2;
+}
+.ts-chart-tip {
+  position: absolute;
+  transform: translate(-50%, calc(-100% - 8px));
+  background: var(--color-surface-raised);
+  border: 1px solid var(--color-line-strong);
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 2;
+}
+
+/* ChatMessages: captured chat input as turns. */
+.chat-messages {
+  display: grid;
+  gap: 6px;
+  margin: 4px 0;
+}
+.chat-messages-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.chat-turns {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.chat-turn {
+  max-width: min(100%, 640px);
+  border: 1px solid var(--color-line-strong);
+  border-radius: 10px;
+  padding: 6px 10px;
+  background: var(--color-surface);
+}
+.chat-turn-user {
+  justify-self: end;
+  background: var(--color-accent-low);
+}
+.chat-turn small {
+  display: block;
+  /* Soft, not faint: the user's turn sits on a tinted fill. */
+  color: var(--color-text-soft);
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.chat-turn p {
+  margin: 2px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.chat-messages-raw {
+  margin: 0;
+  padding: 8px;
+  border-radius: 6px;
+  background: var(--color-surface);
+  font-size: 11px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

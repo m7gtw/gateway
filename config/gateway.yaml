@@ -1,0 +1,1157 @@
+version: 1
+model_registry:
+  fetch_timeout: 30s
+  cache_ttl: 15m
+  sources:
+    cost_map: true
+    modelsdev: false
+model_rankings:
+  fetch_timeout: 30s
+  cache_ttl: 15m
+listen: ":8080"
+# Inbound HTTP budgets; changes apply after restart. Read timeout ENV override is optional.
+server:
+  trusted_proxies: [] # only actual ingress/LB CIDRs; /0 is refused; source_ip_controls must be enabled
+  forwarded_for_max_hops: 32 # raw 0 selects default; 1..128
+  forwarded_for_max_bytes: 4096 # raw 0 selects default; 64..16384
+  read_timeout: 30s # 5s-5m; complete headers/body read
+  read_header_timeout: 5s # 1s-1m
+  idle_timeout: 60s # 1s-30m; keep-alive only
+  listen_backlog: 4096 # 200-65535; Windows accept queue (SOMAXCONN_HINT); other systems use the kernel limit
+  healthcheck_url: "" # derives readiness from listen; the standalone probe accepts an optional override
+  response_headers: # opt-in details on inference answers; each tells clients something about the operator (https://m7gtw.com/docs/features/response-headers/)
+    provider_rate_limits: false # relay the provider's x-ratelimit-* budget (shared by every key on the connection)
+    attempts: false # X-Gateway-Attempts: provider sends, retries and fallbacks included
+    served_target: false # X-Gateway-Served-Model: the target model that answered
+    cost: false # X-Gateway-Cost-USD when the valued cost is known (header, or trailer after a stream)
+    stream_cost: false # also gateway_cost_usd on a stream's final usage event, for browser clients; requires cost
+    body_cost: false # also gateway_cost_usd in the JSON body of a buffered answer, with X-Gateway-Body-Cost; requires cost
+  cors: # browser apps on other origins calling /v1/* (never the console or admin API); off while allowed_origins is empty (https://m7gtw.com/docs/operate/cors/)
+    allowed_origins: [] # exact origins such as https://app.example.com, or ["*"] without allow_credentials
+    allowed_headers: [] # empty: Authorization, Content-Type, the gateway's client headers and the official SDKs' browser headers; Prefix-* allowed
+    max_age: 10m # preflight cache, 0s-24h
+    allow_credentials: false
+lifecycle:
+  # drain_delay: 0s-30s; omitted = 2s, or 10s in a Kubernetes Pod. Readiness is
+  # withdrawn and requests are still served until it ends; then the listener closes.
+  shutdown_timeout: 130s # 1s-5m; admitted work after the drain delay
+runtime:
+  gc_percent: 200 # -1 disables ordinary collection; 0 is actual Go GC0
+  memory_limit_share: 0.9 # finite (0,1]; used only for automatic cgroup derivation
+  memory_limit_mib: 0 # 0 automatic, -1 no soft cap, positive fixed MiB; not a hard RSS limit
+# Documentation site, published apart from the gateway. url is its
+# public address, where the console links; dir is an optional build of the site
+# served here at /docs/ (offline installs). Swagger at /docs/swagger/ ships with the console.
+docs_site:
+  url: "https://m7gtw.com/docs/"
+  dir: ""
+network:
+  stream_first_byte_timeout: "" # default 60s; 100ms-30m, active with stream_timeouts
+  stream_idle_timeout: "" # default 120s; explicit 0s disables idle, up to 30m
+  stream_max_duration: "" # default 30m; 1s-24h across the operation
+  client_write_stall_timeout: "" # default 60s; 100ms-30m per write/flush
+  request_timeout: 120s
+  response_header_timeout: 30s
+  connect_timeout: 10s
+  tls_handshake_timeout: 10s
+  idle_connection_timeout: 90s
+  max_idle_connections: 1024
+  max_idle_connections_per_host: 256 # below the concurrent streams of an HTTP/1.1 provider, every extra call opens a new connection
+  max_connections_per_host: 512 # keep >= max_inflight_requests: above it, requests wait silently in the connection pool
+  max_inflight_requests: 512 # inference requests admitted at once per instance
+  max_buffered_request_mib: 0 # automatic with stream_admission; legacy 256 MiB when disabled
+  max_relay_streams: 0 # automatic detached relay count, bounded by memory and connection headroom
+  max_relay_buffer_mib: 0 # automatic relay buffer budget; explicit 16-65536 MiB
+  admission_memory_percent: 0 # default 50 percent of detected cgroup memory; explicit 1-100
+  stream_reservation_kib: 0 # default 80 KiB per detached relay; explicit 80-65536
+  inflight_wait: 2s # wait for room before 503 overloaded; 0s fails fast
+  max_request_body_mib: 0 # 0 keeps 1 MiB for chat and 8 MiB for the other inference routes; explicit 1-64 MiB for all of them (https://m7gtw.com/docs/operate/http-input-limits/)
+  client_keepalive_interval: "" # off; 1s-5m sends the SSE comment ": keepalive" to a streaming client after that much silence (https://m7gtw.com/docs/features/stream-timeouts/)
+  force_ipv4: false
+logging:
+  level: info
+  request_events: off # stdout: one JSON audit line per finished inference request (event gateway.request), never content; restart required. See https://m7gtw.com/docs/features/request-events/.
+  write_mode: async # or sync: async encodes and writes log lines on one worker behind a bounded queue (order kept, callers wait when full, flushed at shutdown); restart required. See https://m7gtw.com/docs/features/observability/.
+telemetry:
+  otlp:
+    logs_endpoint: http://127.0.0.1:4318/v1/logs
+    traces_endpoint: http://127.0.0.1:4318/v1/traces
+    protocol: http/protobuf # or http/json; OTEL_EXPORTER_OTLP_PROTOCOL overrides
+    # Used only with features.otlp_metrics (https://m7gtw.com/docs/features/observability/#otlp-metrics).
+    metrics_endpoint: http://127.0.0.1:4318/v1/metrics # OTEL_EXPORTER_OTLP_METRICS_ENDPOINT overrides
+    # metrics_interval: 60s # default; 1s-1h; OTEL_METRIC_EXPORT_INTERVAL (ms) overrides
+    # metrics_timeout: 10s # default, or the interval when shorter; 100ms-1m; OTEL_METRIC_EXPORT_TIMEOUT (ms) overrides
+    # The resource every exported signal names (https://m7gtw.com/docs/features/observability/); OTEL_RESOURCE_ATTRIBUTES overrides.
+    # service_version: "" # default: the binary's version
+    # deployment_environment: production # default: none (deployment.environment.name is left out)
+    # console_url: https://gateway.example.com/ui # default: none; each exported span then links to its trace view (gateway.console.url)
+cache_backend:
+  backend: memory
+license:
+  key: "" # vendor-signed token; do not commit an activation key
+  key_env: "" # optional existing secret selector; never a trust key
+features:
+  enterprise_trial: false
+  enterprise_license: false
+  license_management: false
+  emergency_stop: true
+  model_test: true
+  provider_presets: true
+  wildcard_aliases: true
+  model_aliases: false # models[].alias_of: another client name for a canonical model, inheriting its targets, policies and access; see https://m7gtw.com/docs/features/model-aliases/.
+  model_follows: false # models[].follows: a moving alias that serves the newest declared version of a model family on one provider; requires model_aliases; see https://m7gtw.com/docs/features/model-aliases/.
+  codex_model_catalog: false # GET /v1/models?client_version=... answers the Codex CLI catalog shape (model picker); see https://m7gtw.com/docs/features/providers/#codex-model-picker.
+  docs_site: true
+  boot_settings_view: true # Safe configuration/provenance metadata; visibility only, requires ui
+  identity_inventory: false # SQL pagination for identities; opt in after validation
+  identity_details: false # Identity detail views; requires identity_inventory
+  identity_ownership: false # Team workloads and attribution owners of keys; never grants access
+  membership_roles: false # Boot; per-team admin/member role narrows team administrators
+  user_invitations: false # Single-use expiring invitation links; the invitee receives the credential
+  organization_model_aliases: false # Organization-owned model aliases, resolved only for keys of its teams before the gateway-wide ones; requires organizations and model_aliases; see https://m7gtw.com/docs/features/model-aliases/
+  organization_admins: false # Multi-tenant mode: the org_admin console role administers one organization (teams, team-scoped users, invitations, JIT decisions, keys, audit view); ceilings and gateway-wide settings stay global; see https://m7gtw.com/docs/features/organization-admins/
+  idp_team_sync: false # Map exact IdP groups (OIDC claim, SAML attribute or SCIM groups) to existing teams as idp:<group> memberships; never a role or a new team; see https://m7gtw.com/docs/features/idp-team-sync/
+  invitation_email: false # Send invitations by e-mail over SMTP; with console SSO an invitation only pre-provisions the user; requires user_invitations and PostgreSQL; see https://m7gtw.com/docs/features/invitation-email/
+  user_bulk_management: false # Preview/apply bulk user import as invitations
+  access_groups: false # Expand group:<id> model sets in key allowlists and team policies
+  organizations: false # Boot; organizations above teams (org_default by migration) with a model ceiling checked on every request; requires team_management and storage
+  organization_management: false # Create/rename/restrict organizations and move teams from the API/console (global admins); requires organizations and ui
+  access_group_management: false # Edit access groups from the API and console
+  end_user_tracking: false # Record X-Gateway-End-User or the OpenAI user field; requires usage_analytics
+  request_timing: false # Record time to first byte per request; requires usage_analytics
+  request_log_live_tail: false # Auto-refresh the first page of request logs while open; requires request_logs
+  client_source_metadata: false # Persist the verified client address apart from usage/financial records, with its own retention (client_source_metadata block); requires request_logs and source_ip_controls
+  request_journey: false # Request detail journey (stages, related trace requests, recording gaps, permalink); requires request_logs
+  journey_attempt_lines: false # Journey lists each provider send of a retried or fallen-back request; requires request_journey and attempt_charge_lines
+  agent_sessions: false # Agent session graph (X-Gateway-Agent-Id, X-Gateway-Turn-Id, X-Gateway-Parent-Session-Id; timeline of observed and asserted links); requires session_tracking
+  agent_recognition: false # Tenant read: coding-agent runs recognized from the requests alone, with nothing set up on the client: the client's name, its run (the client's own ID or a derived one), turns, the tool steps its next request reports, subagent branches and compactions; the Agent runs screen and GET /api/v1/admin/agent-runs; requires agent_sessions and span_store; see https://m7gtw.com/docs/features/agent-recognition/ and the agent_recognition block
+  agent_transcript_ingest: false # Operator control: POST /v1/traces accepts a coding agent's own transcript as OTLP/HTTP JSON spans (invoke_agent, chat, execute_tool) from a key with traces:write and files them under the run named by gen_ai.conversation.id; message content is discarded; requires agent_recognition
+  otlp_ingest: false # Operator control: POST /v1/traces accepts an application's OpenTelemetry spans (OTLP/HTTP protobuf or JSON, gzip) from a key of a team with traces:write; GenAI 1.37+ and OpenInference spans become app spans joined to the gateway's spans of the same trace, connectors kept, issues recorded, content only under the team's app_spans capture purpose; bounded by the otlp_ingest block; requires span_store
+  public_trace_api: false # Tenant read and action: keys read their team's traces and spans (traces:read, GET /v1/traces, /v1/traces/{id}), results (evaluations:read, GET /v1/evaluations) and evaluators (evaluators:read), keep evaluators as code (evaluators:write, PUT /v1/evaluators/{name}, POST .../publish), and review queues and comments (reviews:read, reviews:write, /v1/review-queues, /v1/comments); requires span_store
+  span_store: false # Operator opt-in: the gateway stores its own spans (request, routing, provider attempts with timing and ledger cost, cache, guardrails, tools, helper calls) in PostgreSQL, written off the request path; requires usage_analytics; see https://m7gtw.com/docs/features/traces/ and the spans block
+  span_structural_items: false # Operator control: the request span and the exported OTLP server span record the shape of the conversation without any text (message count and roles, declared tools and tool calls by name, attachment counts, token split), bounded; for teams that capture no content; shown with content_structure:read; see https://m7gtw.com/docs/features/content-capture/
+  trace_explorer: false # Tenant read: the Traces screen. A list of traces and of spans over one query bar (field:value terms, time range, facets, cursor pages) with lenses overview, evaluations and feedback, on either span engine; a trace opens as a tree, a time-ruled waterfall and an agent graph with span tabs Span, Evaluations, Feedback, Logs and Annotations; captured content by permission, images and audio inline for readers with content_media:read; requires span_store
+  request_replay: false # Tenant action: an operator with requests:replay and content_sent:read of the team resends the captured sent view of a request (Chat Completions, Messages, Responses) as a new request under their own identity and limits, origin=replay, linked both ways to the request it replays; it spends; requires content_capture, span_store and evaluation_tracing
+  trace_query: false # Tenant read: one query language for the Traces screen, the request log (q), evaluator rule filters and alert rules (AND, OR, NOT, groups, lists, ranges, child. and parent. terms, the gateway's own facts, evaluation results), facet counts of any field, text search over captured content for readers with content_sent:read (bounded by the trace_query block, audited), and saved views per person, team or organization (saved_views:read, saved_views:save, saved_views:share); requires request_logs. Off: the Traces query bar keeps terms joined by AND (https://m7gtw.com/docs/features/query-language/)
+  custom_dashboards: false # Tenant read: custom dashboards, pages of widgets (a time series as lines or bars, a single figure, a Markdown note) over the usage query and the query language of the trace explorer, private, of a team or of an organization, every widget answered with the reader's own authorization, every save a version (the dashboards block; dashboards:read, dashboards:save, dashboards:share); requires usage_analytics (https://m7gtw.com/docs/features/dashboards/)
+  review_multi_annotator: false # Tenant action: review queues take traces and spans and show each item as the trace view does, with the judges' results; several people review one item, each under their own lock, and the item then carries every reviewer's values, the final value of each field and whether they differed; item assignment, required fields, skip, drafts, export and calibration of each judge against the reviewers; permissions reviews:annotate, reviews:assign, review_queues:manage and reviews:calibrate; requires evals (https://m7gtw.com/docs/features/human-review/)
+  review_automations: false # Tenant action: a rule in the query language fills a review queue or a dataset from live traffic, forward only, with a sample rate, a cap in all and a cap per day (the review.automations block); requires evals, trace_query and span_store (https://m7gtw.com/docs/features/human-review/)
+  topics: false # Tenant read: traces, sessions and agent runs clustered into named topics per facet (Intent, Sentiment, Outcome, Issues; Signals with no model) on your own models and keys; live maps and snapshots, treemap, scatter and table with spend, latency, error rate and pass rate per topic; the topic term in the trace explorer and evaluator rules; the admin MCP server and gateway topics commands; permissions topics:read and topics:manage; requires evals and span_store; model facets also need content_capture and content_capture_evaluation; see https://m7gtw.com/docs/features/topics/ and the topics block
+  topics_findings: false # Operator control: topic, cost and reliability findings raised as alerts (topic spikes, growing Issues topics, negative sentiment, falling pass rate, prompt prefixes billed uncached, large tool results, verbose answers, recurring tool errors, retry loops, wasted spend); the detectors need no map; requires alert_rules and span_store; thresholds under topics.findings
+  topics_custom_facets: false # Operator control: teams write their own Topics facets (a prompt and an optional closed list of labels), versioned; requires topics
+  analytics_store_spans: false # Copy the stored spans to the analytics store (analytics_store block, spans_retention_days); requires span_store; single-trace reads stay on PostgreSQL
+  request_log_columns: false # Optional request-log column selection; requires request_logs
+  end_user_budgets: false # Budget/TPM quota policies per declared end user of a team; requires end_user_tracking and budget_limits or tpm_limits
+  end_user_rate_limits: false # Requests per minute for each declared end user of a team; requires rate_limits and end_user_tracking
+  hierarchical_quotas: false # Per-child quota templates: one ceiling for every key, user or team of a parent; requires budget_limits or tpm_limits
+  ai_tool_budgets: false # Budgets per AI coding tool: a quota policy with a clients list counts and refuses only the requests of the listed recognized clients (claude-code, codex...), each on its own counter, and the usage query groups by client; requires agent_recognition and budget_limits or tpm_limits; see https://m7gtw.com/docs/features/budgets-and-tpm/
+  attribution_requirements: false # Enforce keys[].require and team require blocks (X-Gateway-End-User, usage tags) before any provider call; https://m7gtw.com/docs/features/budgets-and-tpm/
+  analytics_rollups: false # Daily usage rollups rebuilt every 5 minutes, readable by API; requires usage_analytics and storage
+  analytics_saved_views: false # Per-user saved analytics views and dashboards, optional read-only team sharing; requires usage_analytics and storage; see https://m7gtw.com/docs/features/analytics-saved-views/
+  external_usage_connectors: false # Claude Code / OpenAI organization usage reports with an administrative key from the environment; reporting only; requires usage_analytics and PostgreSQL; see https://m7gtw.com/docs/features/external-usage/
+  optimization_insights: false # Exact-rate optimization effects, immutable baselines and advisory recommendations; requires usage_analytics and PostgreSQL; see https://m7gtw.com/docs/features/optimization-insights/
+  billing_connectors: false # Provider cost-report connectors (Anthropic, OpenAI) with an administrative key from the environment; requires quota_finance; see https://m7gtw.com/docs/features/billing-connectors/
+  attribution_groups: false # Governed attribution groups from server-owned identity, versioned rules and group budgets; requires usage_analytics and PostgreSQL; see https://m7gtw.com/docs/features/attribution-groups/
+  customer_portal: false # Budgets and usage for an operator's own end customers (organizations, teams, members) asserted only by trusted keys; requires budget_limits, usage_analytics and PostgreSQL; see https://m7gtw.com/docs/features/customer-portal/
+  customer_portal_credentials: false # Scoped server-side credentials for an operator backend, one team and customer management only, revocable and audited; requires customer_portal; see https://m7gtw.com/docs/features/customer-portal/
+  customer_budget_windows: false # Up to four budgets with distinct periods (a day and a month, for example) on a customer organization, team, member or profile, reserved and settled together; requires customer_portal; see https://m7gtw.com/docs/features/customer-portal/
+  customer_self_service: false # Read-only view links for an operator's customers (one organization or member), minted by the backend; requires customer_portal; see https://m7gtw.com/docs/features/customer-portal/
+  analytics_rollup_reads: false # Analytics over >7 days reads complete settled days from rollups (P95 then unavailable); requires analytics_rollups
+  analytics_store_usage: false # Usage analytics reads the analytics store copy (analytics_store block); PostgreSQL answers while it is off, behind or unreachable; see https://m7gtw.com/docs/features/analytics-store/
+  analytics_store_request_logs: false # Request log pages and their export read the analytics store copy; same PostgreSQL fallback
+  request_attempts: false # Record upstream attempts (retries and fallbacks) per request; requires request_logs
+  session_tracking: false # Record X-Gateway-Session-Id to group requests of one conversation or agent run; requires request_logs
+  recycle_bin: false # Read-only tombstones of deleted keys, teams and workloads; requires identity_management and ui
+  guardrails: false # Mask or block PII, secrets and RE2 patterns in Chat/Messages/Responses request text
+  guardrail_policies: false # Grouped guardrail policies
+  request_guardrails: false # Keys add selectable guardrails to one request (X-Gateway-Add-Guardrails); requires guardrails
+  guardrail_compliance: false # Guardrail compliance views; requires guardrails and playground
+  guardrail_management: false # Create, simulate and edit guardrails from the API/console; requires guardrails, ui and storage
+  guardrail_streaming: false # Output guardrails inspect streamed answers in bounded windows (guardrail_streaming block); requires guardrails and stream_usage
+  image_input_translation: false # Native image references pass through per target (https URL to Anthropic; gs:// and s3:// only under image_inputs.reference_prefixes); a URL a target cannot take is refused with 400
+  image_url_download: false # Download https image URLs for targets that need bytes, SSRF-hardened (image_inputs.download); requires image_input_translation
+  guardrail_stream_responses_mask: false # Mask (not end) native Responses streams event by event; requires guardrail_streaming
+  playground_images: false # One image per playground session sent as OpenAI image content; requires playground
+  playground_media: false # Media in the playground; requires playground and applicable routes
+  playground_decisions: false # Playground Decisions tab for decision-capability aliases; requires playground and the decision route flags
+  playground_parameters: false # Playground top-p, stop, seed, reasoning effort and response format; requires playground
+  playground_message_cost: false # Playground cost per message from the gateway valuation; requires playground
+  secret_files: false # Read empty credential env vars from <NAME>_FILE (Kubernetes/Docker secrets, Vault Agent, CSI); boot-only
+  secret_manager: false # Boot-only external secret-store integration
+  oidc_rp_logout: false # Also end the identity provider session on sign-out; requires oidc_login
+  scim: false # SCIM 2.0 provisioning of console users (role user, no teams; never grants access); requires console_users, granular_rbac, storage and admin.scim_token_sha256_env
+  scim_groups: false # SCIM groups; a group maps to a team only after an admin binds it in the console; requires scim and team_management
+  console_branding: false # Apply product name, accent, PNG logo and support link to the console; requires ui
+  branding_management: false # Edit console branding from the API/console; requires console_branding and storage
+  alert_digests: false
+  alert_signing_rotation: false # Webhook signing secret rotation with an overlap of two v1 signatures; requires alert_channels; see https://m7gtw.com/docs/features/alerting/
+  provider_credential_pools: false # weight only proven stateless text Chat; explicit primary for every other path
+  provider_credential_cooldowns: false # future weighted-selection exclusion; requires provider_credential_pools; no new retries
+  source_ip_controls: false # boot trust and key/admin CIDR enforcement; rollout required
+  client_ip_logging: false # opt-in stdout/OTLP only; requires source_ip_controls; no ledger/SQL-history IP
+  provider_key_rotation: false # current-key versioned writes and optional previous-key reads; boot/rollout only
+  session_key_rotation: false # current-only signing plus bounded previous-key verification; boot/rollout only
+  content_key_rotation: false # content-capture key rotation: online resumable rewrap (gateway content-rewrap), per-key counts, boot refusal while a record needs an unconfigured key; boot/rollout only
+  managed_key_cache: false
+  alert_channels: false # Deliver durable budget alerts to webhook/Slack/Teams through the PostgreSQL outbox; requires storage
+  alert_channel_management: false # Create, test and retry alert channels from the API/console; requires alert_channels and ui
+  operational_alerts: false # Record operational alert events (open circuit, provider errors or latency, database down, usage write, secret manager and OTLP failures) on state transitions; requires alert_channels
+  alert_rules: false # Operator control: alert rules over the request log and stored spans, matched as traffic arrives or by scheduled scans (cron), the Alerts screen, a 24-hour backtest and built-in rules (daily spikes, deprecated models); delivery needs alert_channels; see https://m7gtw.com/docs/features/alert-rules/
+  distributed_exact_cache: false # Runtime; requires an effective Redis/Memcached backend from YAML or the console.
+  exact_chat_cache: false # Chat cache keys begin with organization and team, cover the normalized request; client TTL capped by the alias; hits valued at zero; requires semantic_cache
+  chat_cache_cross_tenant: false # Honors semantic_cache.share (organization or all); requires exact_chat_cache
+  distributed_semantic_cache: false # Runtime; keeps the chat answer cache in the Redis backend instead of PostgreSQL; requires semantic_cache.
+  cache_backend_management: false # Switch the cache backend from the API/console with a live connection check.
+  quota_streaming: false
+  quota_native_protocols: false
+  quota_embeddings: false
+  quota_media: false
+  quota_image_tokens: false # GPT Image budgets and token limits per token category; requires quota_media.
+  quota_video: false # Explicit Runway asynchronous lifecycle; see https://m7gtw.com/docs/features/quota-video/.
+  quota_finance: false
+  quota_manual_release: false # Operator control: audited manual release of an unknown reservation with quota_reservations:release and a written reason; nothing automatic; requires quota_finance; see https://m7gtw.com/docs/features/quota-finance/
+  budget_limits: false # Shared USD reservations; opt-in boot flag, requires durable usage.
+  single_charge_settlement: false # Settle the quota reservation in the durable receipt's finalization transaction (one charge); requires budget_limits or tpm_limits and PostgreSQL; see https://m7gtw.com/docs/features/durable-usage/
+  calendar_budget_periods: false # Optional UTC calendar week/quarter/year; requires budget_limits
+  lifetime_budget_limits: false # Optional nonresetting USD budget; requires budget_limits
+  temporary_budget_increases: false # Optional additive USD ceiling until expiry; requires budget_limits
+  budget_fallbacks: false # Operator control: serve a cheaper alias once a budget policy's spend passes quotas.policies[].budget_fallbacks[].at_percent; requires budget_limits; see https://m7gtw.com/docs/features/budgets-and-tpm/
+  global_budget_limits: false # Installation-wide protected USD ceiling; requires budget_limits
+  provider_budget_limits: false # Exact configured provider connection USD ceiling; requires budget_limits
+  tpd_limits: false # Tokens per UTC day (policy tpd) on the TPM reservation; boot-only; requires tpm_limits
+  tpm_limits: false # Shared token reservations; opt-in boot flag, requires durable usage.
+  quota_management: false # Versioned management of quota policies and approved rates.
+  usage_tags: true # Empty finite policy rejects arbitrary metadata.
+  usage_tag_defaults: false # Opt-in finite tags from the authenticated team's configured defaults.
+  gemini_retries: false # Retry policies also repeat native Gemini generateContent before the first byte; requires inference_retries
+  control_snapshot_metrics: false # gateway_control_version, refresh age and refresh failures per replica at /metrics
+  mcp_user_static_credentials: false # Users store their own static MCP credential for servers declared auth: per_user_static or allow_user_credential; requires mcp_user_oauth; see https://m7gtw.com/docs/features/mcp-user-credentials/
+  mcp_execution_chain: false # Seal closed MCP execution records into a hash chain verified with the audit chain; requires mcp_execution_audit and audit_tamper_evidence; see https://m7gtw.com/docs/features/mcp-execution-audit/
+  mcp_boot_discovery_history: false # Health checks of YAML MCP servers record tool snapshots with a diff, read-only in the console; requires mcp_health_checks; see https://m7gtw.com/docs/features/mcp-discovery-history/
+  mcp_scheduled_health: false # Background MCP health and discovery checks per server opt-in (bounds in mcp_execution.scheduled_health), one replica at a time through PostgreSQL; drift raises the review, never an approval; requires mcp_health_checks; see https://m7gtw.com/docs/features/mcp-scheduled-health/
+  mcp_protocol_2026_07_28: false # MCP revision 2026-07-28 (stateless) on the ingress beside 2025-11-25 and toward upstreams per mcp_execution.protocol_version (2025-11-25, 2026-07-28, auto); requires mcp_execution; see https://m7gtw.com/docs/features/mcp-protocol-2026-07-28/
+  mcp_composition_snapshot: false # Composed tools of console-managed MCP servers carry their reviewed snapshot ID in _meta; requires mcp_composition and mcp_connect
+  quota_background_responses: false # Budgets/TPM admit Responses background mode; the reservation is settled when the response ends (GET, cancel or worker), on any replica; requires responses_lifecycle; see https://m7gtw.com/docs/features/budgets-and-tpm/
+  responses_cache_options: false # Budgets/TPM admit Responses prompt_cache_options, access_programs and background_options; see https://m7gtw.com/docs/features/quota-protocols/
+  streaming_file_uploads: false # POST /v1/files streams the file into 1 MiB database chunks; memory stays bounded whatever the file size; requires batches; see https://m7gtw.com/docs/features/batches/
+  quota_subject_lists: false # A budget/TPM/TPD policy over an explicit subject list (subject: subjects); each listed subject has its own counter; see https://m7gtw.com/docs/features/quota-governance/
+  membership_budgets: false # The membership quota subject: one user within one team (<user>/<team>) on its own counter; see https://m7gtw.com/docs/features/quota-governance/
+  stage_denominators: false # Count inference requests per stage (received to reconciled) in memory, flushed every 15 s; coverage per stage in analytics; requires usage_analytics; see https://m7gtw.com/docs/features/analytics-experience/
+  video_job_owner: false # A video job keeps its creating key's owner for its polls; requires identity_ownership and quota_video
+  usage_tag_provenance: false # Record which layer (team, model, key, header) set each usage tag; requires usage_tags
+  usage_tag_scoped_defaults: false # Defaults per model alias and per key (usage_tags.defaults_by_model, defaults_by_key) on top of the team's; requires usage_tag_defaults
+  usage_tag_management: true
+  metadata_retention: false # Preserve history until explicit opt-in and reviewed policy.
+  evaluation_result_retention: false # Operator control: with metadata_retention, evaluation results and dataset runs older than metadata_retention.retain_days are purged in bounded batches; human annotations, annotated or retained traces and datasets are kept; requires metadata_retention and evals
+  audit_retention: false # Contractual audit-log retention (audit_retention block); active legal holds always block its purge
+  legal_holds: false # Place/release legal holds that suspend retention purges and end-user deletion while active
+  audit_tamper_evidence: false # Hash-chain every committed audit row; verify on demand; purges keep it verifiable
+  end_user_deletion: false # Erase one declared end user's stored data per team (dry run, durable jobs); financial records kept
+  prompt_json_schema: false
+  prompt_registry: true # Content access is explicit; scoped reads require a separate opt-in.
+  prompt_scoped_read: false # Opt-in owning-team reads; no render or writes.
+  prompt_scoped_write: false # Explicit team-delegated drafts/destructive actions; no implicit publication
+  prompt_scoped_publish: false # Additional publication switch and plan ceiling; requires scoped write
+  prompt_delegation_management: false # Admin-only policy staging, CAS, base adoption and revert
+  prompt_entitlements: false # Optional plan ceiling on scoped reads; does not grant access.
+  prompt_management: true
+  prompt_render: true # Renders published text only; does not call a provider.
+  prompt_api: false # Service-key reads of the owning team's published prompt revision.
+  prompt_api_render: false # Service-key rendering; requires prompt_api, no provider call.
+  prompt_tracking: false # Tenant action: requests record the prompt revision they were built from (render token, declared headers or the required system prompt); traffic per revision on the prompt page, query fields and {{prompt.*}} in evaluators; requires prompt_registry.
+  prompt_improve: false # Tenant action: an AI suggestion for a prompt revision through the team's chosen chat alias, accepted into a new draft, never published by itself; requires prompt_registry and prompt_management
+  prompt_labels: false # Tenant action: labels such as production and staging pointing at one revision each, Deploy to (audited, prompt_label_deployed event), render and read by label, prompt.label on traffic; requires prompt_registry and prompt_management
+  prompt_events: false # Operator: prompt_created, prompt_version_published and prompt_deleted on alert channels and alert rules (signal prompts), for every path that changes the registry; requires prompt_registry.
+  durable_usage: true # Receipt admission fails closed before upstream; see https://m7gtw.com/docs/features/durable-usage/.
+  plan_entitlements: false # Opt-in additional ceiling, never a grant.
+  feature_plan_entitlements: false # Expanded tenant action ceilings; requires plan_entitlements.
+  organization_plan_entitlements: false # Optional intersection above the team plan.
+  entitlement_management: false # Requires plan_entitlements and UI.
+  inference_retries: true # Still requires an explicit eligible per-alias retry policy.
+  request_parameter_policy: false # Per-target request_defaults/request_overrides/max_output_tokens/drop_parameters and models[].unsupported_parameters; see https://m7gtw.com/docs/features/request-parameter-policy/.
+  usage_valuation: true
+  budget_charge_reports: false # Budget charge beside the estimate in reports, with a per-window consistency check; requires usage_valuation and budget_limits; see https://m7gtw.com/docs/features/usage-valuation/
+  attempt_charge_lines: false # One charge line per provider send of a retried or fallen-back request; requires usage_valuation; see https://m7gtw.com/docs/features/usage-valuation/
+  image_token_pricing: false # GPT Image aliases priced per token by category from the cost map; requires price_source_cost_map
+  cost_adjustments: false # Optional valuation adjustments; requires usage_valuation
+  cost_optimization: false # Cost-optimization views
+  analytics_export: true
+  key_rotation: true
+  custom_roles: false # Restrictive named-user ceilings; never grants builtin or team authority
+  custom_roles_management: false # Admin-only staged definitions/bindings/adoption over API and console
+  key_policies: false # Prospective owner/tag and optional finite-lifetime constraints; Never stays valid
+  key_metadata_tags: false # Static administrative tags, separate from request/routing tags
+  scheduled_key_rotation: false # One-shot prepared and explicitly confirmed credential activation
+  key_expiry_warnings: false # Durable secret-free notices for explicitly expiring managed credentials
+  stream_usage: true
+  stream_settle_on_disconnect: false # Operator control: after the client of a measured stream disconnects, read the provider answer to its end so the reservation settles; the provider bills the whole answer; requires stream_usage; see https://m7gtw.com/docs/features/stream-usage/
+  stream_settle_overrides: false # Operator control: per key and per model alias on/off/inherit override of stream_settle_on_disconnect; key over alias over the global flag; requires stream_usage; see https://m7gtw.com/docs/features/stream-usage/
+  latency_routing: false # Requires explicit eligible per-alias policy.
+  prompt_compression: false # Opt-in structural Chat prompt compaction per alias (prompt_compression policy); never summarizes.
+  adaptive_routing: false # Passive provider/key health target order; requires an explicit per-alias adaptive_routing policy; no probing.
+  adaptive_routing_native: false # Adaptive order also on native Messages, Responses and generateContent; requires adaptive_routing.
+  canary_routing: false # Canary split per alias (models[].canary); off routes a policy's alias to its stable targets only.
+  canary_shadow: false # Shadow copies of stateless requests to canary.shadow.target; answers discarded, charged to the caller.
+  canary_auto_rollback: false # Canary percent to 0 on error rate or latency thresholds; promotion stays human.
+  routing_versions: false # Versioned model routing configuration with one-click rollback; requires PostgreSQL.
+  admission_fairness: false # Fair admission across teams or organizations in a saturated destination queue; requires a per-target admission fairness policy.
+  context_overflow: false # Per-alias context_overflow policy: escalate, truncate oldest turns or summarize them with a named alias; refused otherwise; requires context_window_check
+  routing_affinity: false # Sticky session/key routing; requires an explicit per-alias affinity policy.
+  tool_aware_routing: false # Auto-routing strategy trajectory: tool results move an agent session across tiers; requires auto_routing.
+  shared_routing_state: false # Latency, occupancy, destination ceilings and affinity pins shared across replicas through PostgreSQL; falls back to local state.
+  weighted_routing: true
+  destination_limits: true
+  price_book_management: true
+  playground: true
+  playground_streaming: false # Explicit bounded OpenAI Chat text streaming in the console.
+  playground_tools: false # Playground function tools, MCP tools and code mode in Chat; requires playground
+  playground_stream_content: false # Playground tool calls and audio in streams, spoken answers and the structured-output view; requires playground
+  playground_dialects: false # Playground Responses and Messages dialects next to Chat Completions; requires playground and their route flags
+  playground_prompts: false # Playground prompt registry revisions, variables and versioned Get code; requires playground
+  playground_prompt_variants: false # Operator: prompt revisions side by side in a Prompt variants tab, an experiment from a variant, a request span reopened with its revision and variables; requires playground_prompts
+  playground_request_options: false # Playground per-request guardrails, usage tags and vector-store context; requires playground
+  playground_compare_turns: false # Playground multi-turn Compare; requires playground
+  playground_save_session: false # Playground save a session as a prompt revision or an eval dataset item; requires playground
+  playground_realtime: false # Playground Realtime tab for realtime aliases; requires playground, realtime and realtime_client_secrets
+  playground_decision_media: false # Playground Decisions images for OpenAI Decisions, Gemini audio/video/PDF, several files and System One box questions; requires playground_decisions
+  playground_cost_details: false # Playground per-send charge lines next to each cost; requires playground
+  granular_rbac: true
+  oidc_group_policy: false # Optional boot-time sign-in restriction, no role grants.
+  saml_login: false # Configure admin.saml with a pinned IdP certificate and NameID bindings first; see https://m7gtw.com/docs/features/saml/.
+  saml_management: false # Edit the SAML trust from the API/console; global administrators only.
+  saml_encrypted_assertions: false # Accept EncryptedAssertion (AES-GCM/CBC, RSA-OAEP) with the admin.saml_service_provider key; requires saml_login; see https://m7gtw.com/docs/features/saml/.
+  message_batches: false # Anthropic-style /v1/messages/batches on the gateway batch engine, per request through /v1/messages; requires batches and anthropic_messages; see https://m7gtw.com/docs/features/batches/.
+  provider_batches: false # Batch files of aliases with batch: provider go to the provider's own batch API (OpenAI, Anthropic, Gemini API, Vertex AI, Bedrock) at its batch price; lines staged through guardrails and budgets before upload, results valued at the batch tier; requires batches; see https://m7gtw.com/docs/features/batches/
+  vertex_priority_paygo: false # Operator control: a Gemini on Vertex AI connection with providers[].priority_paygo (global, us or eu) asks Google for Priority PayGo with its request headers; see https://m7gtw.com/docs/features/providers/#vertex_priority_paygo-flag
+  saml_single_logout: false # SP-initiated Single Logout: signed LogoutRequest to idp_slo_url, local session ends first; requires saml_login; see https://m7gtw.com/docs/features/saml/.
+  federated_jit: false # Create a pending local user (user role, no teams) on the first OIDC/SAML login of an allowlisted identity; configure admin.jit; see https://m7gtw.com/docs/features/jit-provisioning/.
+  oidc_login: false # Configure admin.oidc and an external client secret before enabling.
+  oidc_providers: false # Named OIDC login; boot trust and explicit existing-user links, see https://m7gtw.com/docs/features/oidc-providers/.
+  oidc_provider_management: false # Global-admin staging of named access policies; trust changes require restart.
+  google_oidc_login: true # Standby named Google admission; no login without oidc_providers and an enabled linked profile.
+  microsoft_oidc_login: true # Standby named single-tenant Entra admission; legacy admin.oidc is separate.
+  federated_mfa: false # Configured MFA requirements deny login while this runtime switch is off.
+  local_mfa: false # Native console MFA; an enrolled or required identity never falls back to one factor.
+  local_totp: false # Authenticator-app TOTP; needs local_mfa and the provider encryption key.
+  local_webauthn: false # Passkeys for a known identity; needs local_mfa and admin.local_mfa.webauthn trust.
+  local_mfa_recovery: false # One-time recovery codes; never an inference or API key.
+  automatic_price_catalog: true
+  price_source_cost_map: false # public community cost map as a source; with models.dev also on, sources must agree or the rate is a conflict
+  price_source_modelsdev: false # models.dev as a source; with neither on, prices come only from provider catalogs and the manual price book
+  price_source_maritaca: false # Maritaca AI's published BRL prices, converted at fx.price_rates.BRL, with cached-input, night-hour, Flex and Batch prices; see https://m7gtw.com/docs/features/maritaca/#price_source_maritaca-flag
+  gitops_source_of_truth: false # Boot; with gitops.source_of_truth file, objects declared here are read-only in the console and API and win on reload; see https://m7gtw.com/docs/reference/gitops/
+  fx_display: false # Display currency with daily ECB reference rates; ledger and enforcement stay in USD; requires PostgreSQL; see https://m7gtw.com/docs/features/display-currency/
+  reversible_disable: false # Disable/enable keys, teams and users as the reversible action; delete keeps a tombstone; see https://m7gtw.com/docs/features/disable-and-trash/
+  trash_restore: false # Restore deleted keys and teams and disabled users within trash.retention_days; a restored key gets a new secret; requires recycle_bin and reversible_disable
+  catalog_review: false # Catalog prices and wildcard models apply only after an admin approves a reviewed draft into the append-only archive; requires automatic_price_catalog and PostgreSQL; see https://m7gtw.com/docs/features/catalog-review/
+  decision_translation: true
+  circuit_breaker: true
+  active_health_checks: false # Explicit per-target read-only endpoint checks.
+  health_based_routing: false # Requires active checks; review unknown/stale policy first.
+  shared_circuit_breaker: false # Shared PostgreSQL circuit admission; defaults remain local.
+  resilience_management: true
+  exact_cache: true # Per-alias policy and client opt-in are also required.
+  semantic_cache: false # per-alias chat answer cache, exact or by meaning; shared through PostgreSQL, or Redis with distributed_semantic_cache
+  jwt_inference: false # Requires separate issuer/audience/JWKS trust and subject bindings.
+  oidc_backchannel_logout: false # Requires OIDC trust and a nonempty session_epoch.
+  oidc_epoch_guard: false # Startup refuses an earlier or removed admin.oidc.session_epoch; requires oidc_login and PostgreSQL; boot
+  chat_completions: true
+  stream_timeouts: false # Runtime-safe; separate stream clocks apply to new requests
+  request_timeout_header: true # X-Gateway-Timeout-Ms may only lower deadlines
+  attempt_timeouts: false # models[].attempt_timeout: each provider attempt's wait for an answer to start, then the next target; see https://m7gtw.com/docs/operate/network-configuration/#attempt-timeout
+  boot_settings_management: false # Safe HTTP settings saved for next restart; requires ui and storage
+  log_destination_management: false
+  realtime_management: false # Versioned policy for new Realtime sessions; requires realtime, ui, storage
+  logging_management: false # Versioned runtime minimum severity; requires ui and storage
+  stream_timeout_management: false # Global versioned editor; requires stream_timeouts, ui and storage
+  stream_admission: false # Boot-only opt-in to separate bounded generation and detached relay room
+  preserve_chat_body: false # Opt in to eligible original Chat JSON bytes; extra validation trades CPU for fewer encoding allocations
+  embeddings: true
+  image_generation: true
+  audio_speech: true
+  speech_buffer: false # Speech buffer mode: models[].speech.delivery buffer delivers only whole clips, with their length, and answers 502 for a clip the provider cut (https://m7gtw.com/docs/features/speech/#whole-clips-only)
+  speech_voices: false # Voice discovery: GET /v1/audio/voices lists the voices of the speech aliases a key may use, per provider and model (https://m7gtw.com/docs/features/speech/#voice-discovery)
+  speech_polly: false # Amazon Polly text to speech through /v1/audio/speech (polly protocol, SigV4; https://m7gtw.com/docs/features/speech/#amazon-polly)
+  speech_azure: false # Azure AI Speech text to speech through /v1/audio/speech (azure_speech protocol; https://m7gtw.com/docs/features/speech/#azure-ai-speech)
+  speech_gemini: false # Gemini text to speech through /v1/audio/speech (audio_speech aliases on the gemini protocol; https://m7gtw.com/docs/features/speech/#gemini)
+  audio_transcriptions: true
+  video_generation: true
+  rerank: true
+  openai_decisions: true
+  moderations: true
+  feature_management: true
+  admin_viewer: true
+  console_users: true
+  team_scoped_console: true
+  team_admin_console: true
+  team_policy_enforcement: true
+  team_policy_management: true
+  rate_limits: true
+  model_rate_limits: false # Canonical exact model alias request ceilings; shared PostgreSQL
+  key_model_rate_limits: false # Additional key x canonical model ceilings; independent of global model policies
+  long_window_rate_limits: false # Enables 1h/1d windows for the new model profiles; requires rate_limits
+  rate_policy_management: true
+  concurrency_limits: false # Per-process caps on in-flight inference requests per key and team (rate_policies[].max_concurrent); https://m7gtw.com/docs/features/access-control/
+  mcp_registry: true
+  mcp_catalog: false # External MCP catalog discovery
+  skill_registry: false # Skill inventory; requires ui and storage
+  skill_management: false # Skill editing; requires skill_registry
+  skill_entitlements: false # Skill plan ceilings; requires skill_registry and plan_entitlements
+  skill_submissions: false # Member submissions with a built-in content scan and admin review; a failed scan blocks publication; requires skill_registry and skill_management; see https://m7gtw.com/docs/features/skill-submissions/
+  skill_marketplace: false # Authenticated installable skills feed for a coding-agent client; requires skill_registry and skill_marketplace.public_base_url; see https://m7gtw.com/docs/features/skill-marketplace/
+  skill_signing: false # Verified publisher signatures to publish and deliver skills; requires skill_registry and skill_signing.trusted_keys; see https://m7gtw.com/docs/features/skill-registry/#signing
+  native_skills: false # Provider-native skills in Messages container.skills, native Anthropic targets only; requires anthropic_messages; see https://m7gtw.com/docs/features/native-skills/
+  mcp_execution: false # Requires explicit boot trust and per-tool grants.
+  mcp_ingress: false # MCP 2025-11-25 over Streamable HTTP at /v1/mcp/servers/{id}/mcp with key-owned sessions, tools only; bounds in mcp_execution.ingress; requires mcp_execution; see https://m7gtw.com/docs/features/mcp-ingress/
+  mcp_progress_relay: false # Relay upstream notifications/progress on tools/call to a caller that sent _meta.progressToken; requires mcp_ingress; see https://m7gtw.com/docs/features/mcp-ingress/
+  mcp_composition: false # One MCP endpoint /v1/mcp over mcp_execution.composition.servers, tools named server__tool under each server's grants; requires mcp_ingress; see https://m7gtw.com/docs/features/mcp-composition/
+  mcp_execution_audit: false # Durable MCP execution trail without arguments/results; bounds in mcp_execution.audit; requires mcp_execution and PostgreSQL; see https://m7gtw.com/docs/features/mcp-execution-audit/
+  asset_discovery: false # GET /v1/assets: private discovery of the aliases, MCP servers, OpenAPI sources, tools and skills a key may use; grants nothing; see https://m7gtw.com/docs/features/asset-discovery/
+  mcp_tool_search: false # POST /v1/mcp/tools/search over the tools the key may run; bounds in mcp_execution.tool_search; requires mcp_execution; see https://m7gtw.com/docs/features/mcp-tool-search/
+  mcp_user_oauth: false # Per-user OAuth 2.1 to MCP servers declared auth: per_user_oauth (PKCE, RFC 9728/8414, resource); never falls back to team credentials
+  mcp_credential_reuse: false # Reuse a user's consented OAuth grant across MCP servers declaring oauth.reuse_from with the same client, audience and issuer; requires mcp_user_oauth; see https://m7gtw.com/docs/features/mcp-credential-reuse/
+  mcp_token_exchange: false # RFC 8693 delegated workload identity for MCP servers declared auth: token_exchange; requires mcp_execution; see https://m7gtw.com/docs/features/mcp-token-exchange/
+  mcp_client_credentials: false # OAuth client credentials grant for MCP servers declared auth: client_credentials; requires mcp_execution; see https://m7gtw.com/docs/features/mcp-execution/
+  mcp_aws_sigv4: false # AWS SigV4-signed requests to MCP servers declared auth: aws_sigv4; requires mcp_execution; see https://m7gtw.com/docs/features/mcp-execution/
+  extensions: false # Sandboxed WebAssembly extension runtime (signed plugins, wazero, WASI preview 1 without files/env/sockets); bounds in extensions; see https://m7gtw.com/docs/features/extensions/
+  extension_guardrails: false # Guardrail provider type extension runs an approved plugin; requires extensions and guardrails
+  extension_submissions: false # Team administrators submit plugin versions for global review; requires extensions
+  extension_javascript: false # QuickJS on the same sandbox, pinned by digest: MCP code mode and signed JavaScript guardrail plugins (with extension_guardrails); requires extensions
+  mcp_code_mode: false # Bounded discover/schema/execute of authorized MCP tools from a sandboxed JavaScript program; requires extension_javascript and mcp_execution; see https://m7gtw.com/docs/features/mcp-code-mode/
+  mcp_openapi_tools: false # Import OpenAPI documents as draft API tools, callable only after per-tool review; bounds in mcp_execution.openapi; requires mcp_connect; see https://m7gtw.com/docs/features/mcp-openapi-tools/
+  mcp_discovery_history: false # Snapshot provenance, diffs and grant revisions for console-managed MCP servers; re-approval names the reviewed base snapshot; requires mcp_connect; see https://m7gtw.com/docs/features/mcp-discovery-history/
+  mcp_submissions: false # Team administrators propose MCP servers for their team; global review and approval only for that team; requires mcp_connect; see https://m7gtw.com/docs/features/mcp-delegation/
+  mcp_session_management: false # List and terminate MCP ingress sessions (team roles for their teams), audited; requires mcp_ingress; see https://m7gtw.com/docs/features/mcp-delegation/
+  mcp_connect: false # Console add/import of remote MCP servers: draft → test snapshot → per-tool, per-team approval pinned to schema hash; drift quarantines
+  vector_stores: false # Team vector stores: text ingestion and similarity search through /v1/embeddings with the caller key; deny-by-default per team, explicit sharing; needs embeddings and storage
+  evals: false # Evals: score configs, scores (POST /v1/scores), versioned datasets, LLM-as-judge evaluators and experiment runs through the gateway; needs storage, ui and chat_completions
+  evals_public_api: false # Public datasets/experiments API for SDKs and CI: /v1/datasets, /v1/dataset-runs, /v1/dataset-run-items with key scopes evals:read and evals:write, team of the key only; requires evals
+  evaluation_results: false # Tenant action: scores become evaluation results on spans, traces and sessions (assessment, typed values, status, evaluator version, edit history, encrypted judge reasoning); the /evaluations API and POST /v1/scores span/trace/session targets and feedback; requires evals and storage.provider_encryption_key_env; see https://m7gtw.com/docs/features/evaluation-results/
+  evaluation_tracing: false # Tenant action: judge calls as linked, labelled traffic. Request log rows get an origin (app, evaluation, experiment, playground, helper, shadow), each judge run is its own trace linked both ways to what it judged, results carry judge trace, request and cost, evaluators report health and 7-day cost, and Cost splits spend by origin; requires evaluation_results (and span_store to store the judge spans); see https://m7gtw.com/docs/features/evaluation-tracing/
+  evaluation_metrics: false # Operator control: every evaluation result is also a metric on /metrics and the OTLP metrics push (gateway_evaluations_total, gateway_evaluation_score, gateway_evaluation_runs_total, gateway_evaluation_judge_cost_usd_total, gateway_evaluation_pending) with bounded labels (evaluation.metrics); the analytics query gains evaluation metrics and dimensions and the Usage screen a Quality tab; requires evaluation_results (https://m7gtw.com/docs/features/evaluation-metrics/)
+  evaluation_monitors: false # Tenant resource: monitors over an evaluator's pass rate, result count, judge spend, a count of spans matching a query, or an evaluator's health, with alert and warning thresholds, a backtest, mute and renotification; events evaluation_monitor_alert and evaluation_monitor_recovered through the alert channels (delivery needs alert_channels), alerts on the Alerts screen with alert_rules; monitors:read, monitors:manage, monitors:global; requires evaluation_results (https://m7gtw.com/docs/features/evaluation-monitors/)
+  evaluators: false # Tenant action: evaluators own their live configuration (scope span | trace | session, a query-language filter, sampling, status); the live rules of earlier releases are converted into evaluators once; trace and session evaluators wait the evaluation block's idle windows; every save is a version with a readable spec, compare and restore; the editor tests on real traffic (origin=playground) and shows weekly volume and cost before Publish; a daily cost ceiling per evaluator; requires evaluation_tracing, trace_query, span_store and eval_capture
+  code_evaluators: false # Tenant action: JavaScript code evaluators (function evaluate(data) in the QuickJS sandbox with no host operation, under evaluation.code), the template library (judges, decision models, code and rules by category, with fixtures) and on-demand runs (Evaluate selection, a query over past traffic, a run on one trace; jobs of kind on_demand with progress and cancel); requires evaluators
+  cost_request_insights: false # Operator control: the cost of one request (median, p95, p99, largest, mean) and the most expensive requests in the Cost view and GET /valuation; the *_cost_usd metrics of the analytics query; requires usage_valuation (https://m7gtw.com/docs/features/usage-valuation/)
+  cost_price_source_label: false # Operator control: price_source (catalog, price_book, price_book_override) on gateway_cost_usd_total; requires usage_valuation (https://m7gtw.com/docs/features/observability/)
+  inference_request_metrics: false # Operator control: gateway_inference_requests_total and gateway_inference_request_duration_seconds by provider, model, streaming and outcome (ok, error, canceled) (https://m7gtw.com/docs/features/observability/)
+  pricing_coverage: false # Operator control: gateway_pricing_coverage_total{provider,model,status} counts every answered model call as complete, partial, inconsistent or unavailable, and /analytics/query groups by pricing_status; never changes a cost; requires usage_valuation
+  tool_call_analytics: false # Tenant read: Usage -> Tools and GET /traces/tools, per tool the calls, errors, success and error rate and average latency, with calls over time, from the stored tool spans; requires trace_explorer
+  session_explorer: false # Tenant read: Traces -> Sessions, the sessions of a time range with traces, cost, tokens, end user, agents and failed evaluations over the sessions query scope, and a session page with child sessions, its results and a transcript (content for readers of the sent view); POST /v1/sessions/{id}/close makes session evaluator runs due now; requires trace_explorer and session_tracking
+  end_user_pages: false # Tenant read: Traces -> Users, the end users a client declared with sessions, traces, cost, tokens and failed evaluations over the users query scope, and an end user page; summed on read, so erasure removes them; requires trace_explorer and end_user_tracking
+  agent_insights: false # Tenant read: Observability -> Agents, agent usage over time, recent agents (last seen, versions, p95, tokens, cost, spans, error rate), the most expensive and slowest, versions (X-Gateway-Agent-Version or a fingerprint of instructions, tools and model) and a comparison of two; requires trace_explorer
+  quality_kpi_cards: false # Operator control: requests, average duration, cost and error rate beside the previous period in the Quality view, and compare=previous on /analytics/query; requires evaluation_metrics
+  query_tool_fields: false # Operator control: the request span counts the tools a request offered and the tool calls its answer made, for the query fields tools.available and tools.called (streamed answers with stream_usage); requires trace_query and span_store
+  query_review_queue: false # Operator control: the query field review.queue:<queue ID> (review.queue:* for any) keeps the traces that are items of a review queue the reader may read; requires trace_query and evals
+  alias_evaluator_usage: false # Operator control: a model alias lists the evaluators that use it as their judge route (GET /models/{id}/evaluators) and its delete warns; requires evaluators
+  route_experiments: false # Tenant resource: score the two sides of a canary alias by an evaluator's pass rate, with tokens, cost and lift per side, and an optional guarded rollback through canary.auto_rollback; requires canary_routing, evaluators and span_store (https://m7gtw.com/docs/features/route-experiments/)
+  judge_guardrails: false # Tenant model policy: guardrails[].provider.type judge runs an evaluator on the request or the answer in block or monitor mode, bounded by timeout, max_tokens and max_input_chars, on_error block or allow; requires guardrails and evaluators (https://m7gtw.com/docs/features/judge-guardrails/)
+  failure_insights: false # Tenant read: Usage -> Insights, wasted spend from charge lines, failed requests and failed evaluations, and failure groups of provider sends and tool calls with triage status; requires usage_valuation and span_store (https://m7gtw.com/docs/features/failure-insights/)
+  experiment_traces: false # Tenant resource: each experiment item is one trace with its judges nested, run items keep their trace and dataset item version; dataset versions with who, how, note, diff and restore, a run on an older version; item source and the span it came from, Add to dataset from a span; re-run evaluators on a past run with a cost estimate; the experiment_finished alert event; experiments listed on the alias they use; requires evaluation_tracing (https://m7gtw.com/docs/features/evals/#experiments-as-traces)
+  regression_suites: false # Tenant resource: suites of assertions (evaluators or sentences judged by an alias) over a dataset with trials per item, a pass threshold and a minimum pass rate; a CI verdict through POST /v1/eval-suites/{id}/runs and GET /v1/eval-suites/runs/{run}; requires experiment_traces (https://m7gtw.com/docs/features/evals/#regression-suites)
+  remote_experiments: false # Tenant resource: experiment runs whose items the team's own endpoint executes, signed, through the outbound URL guard, bounded by evaluation.remote_experiments; outputs answered or posted back with the run's token; requires experiment_traces (https://m7gtw.com/docs/features/experiment-traces/#remote-experiments)
+  experiment_summaries: false # Tenant resource: a comparison summary generated through the chat alias each team chose (no default), cost estimated first, recorded as an experiment_summary helper call; requires experiment_traces (https://m7gtw.com/docs/features/experiment-traces/#comparison-summaries)
+  agent_evaluations: false # Tenant resource: tasks x targets x trials run by the client-side runner (Python client, CLI), predicate, judge and command checks on the client, each trial one trace, outcomes recorded through POST /v1/agent-evals/{id}/results and a scorecard per target; no agent code runs in the gateway; requires experiment_traces and evals_public_api (https://m7gtw.com/docs/features/agent-evaluations/)
+  agent_simulation: false # Tenant resource: experiments whose items are scenarios; a simulated user (a chat alias) talks to the agent under test until the goal, a give-up, off topic or the turn limit; each conversation one traced session judged by the run's evaluators; requires experiment_traces and session_tracking (https://m7gtw.com/docs/features/agent-simulation/)
+  trace_latency_monitors: false # Tenant resource: monitors of type trace_latency on the average duration of matching traces in milliseconds over a window, with backtest; requires evaluation_monitors and span_store
+  alert_webhook_headers: false # Operator control: a webhook channel's own headers, secrets by environment variable name (alerting.channels[].headers, alerting.webhook_header_envs); requires alert_channels (https://m7gtw.com/docs/features/alerting/)
+  rate_limit_observe_mode: false # Operator control: rate_policies[].mode observe counts and reports requests past the limit without refusing them; requires rate_limits (https://m7gtw.com/docs/features/rate-limits/)
+  content_capture: false # Operator opt-in: stores request/response bodies, encrypted, for teams with a content_capture policy; reads need an explicit grant and are audited; requires console_users and storage.content_encryption_key_env. See https://m7gtw.com/docs/features/content-capture/.
+  content_capture_evaluation: false # Operator control: one content-capture policy. A policy gains request_view (received | sent | both), purposes (audit, evaluation) and operations; with the evaluation purpose, live evaluators judge chat, Messages, Responses and generateContent requests (streams included) from the sent view, after input guardrail masking; the old evaluation capture policies are folded in. Requires content_capture; the evaluation purpose also needs eval_capture
+  content_capture_media: false # Operator control: captured images and audio become encrypted attachments beside the record (the body keeps a reference and the record a hash), bounded per record and per team by the policy's media block, expiring with the record, read with content_media:read; requires content_capture; see https://m7gtw.com/docs/features/content-capture/
+  content_capture_reasoning: false # Operator control: the model's reasoning, streamed or buffered, is kept as its own part of a captured record, within max_bytes, shown only with content_reasoning:read; a judge reads it only when its evaluator sets include_reasoning; requires content_capture
+  stored_content_redaction: false # Enterprise operator control: personal data in what content captures store is replaced with typed markers numbered per record; the provider still receives the request as sent; per team in content_capture.policies[].redaction; requires content_capture
+  eval_capture: false # Live evaluation: per-team opt-in capture of sampled chat requests (masked, encrypted, bounded retention), live evaluators and annotation; requires evals and storage.provider_encryption_key_env
+  batches: false # OpenAI-compatible /v1/files and /v1/batches run by the gateway itself (any provider, quotas and ledger per line); requires storage
+  fine_tuning: false # OpenAI-compatible /v1/fine_tuning/jobs: jobs run at the first target of an alias with capability fine_tuning (OpenAI protocol), training files are team files from /v1/files, every read is team-isolated; requires batches and storage
+  mcp_team_credentials: false # Per-team encrypted MCP credentials (BYOK) for trusted servers; requires mcp_execution, storage and encryption key
+  mcp_health_checks: false # Explicit reachability/tool discovery checks for trusted servers; requires mcp_execution
+  mcp_management: true
+  # Telemetry export is off by default: the gateway sends to
+  # your collector (an OpenTelemetry Collector, Vector, any OTLP receiver) and
+  # never needs one to run. Turn a signal on here and point telemetry.otlp at
+  # the receiver; Prometheus scrapes /metrics (metrics_endpoint, below).
+  # https://m7gtw.com/docs/features/observability/#send-telemetry-to-your-collector
+  otlp_logs: false # Send the JSON log records to telemetry.otlp.logs_endpoint
+  otlp_traces: false # Send the request spans to telemetry.otlp.traces_endpoint
+  otlp_metrics: false # Push the /metrics series to telemetry.otlp.metrics_endpoint
+  ui: true
+  console_compression: true # Send the console page Brotli/gzip-encoded, compressed once per process; see https://m7gtw.com/docs/features/console/#console_compression-flag
+  console_revalidation: true # Console page revalidated by ETag (304 on a repeat visit) instead of no-store; see https://m7gtw.com/docs/features/console/#console_revalidation-flag
+  ask_ai: false # Console questions over authorized read endpoints
+  ask_ai_actions: false # m7 ai proposes key/team/budget/membership changes; each runs only after the user confirms it
+  log_destinations: false # External structured-log destinations
+  durable_queues: false # Generic durable PostgreSQL queues and dead letters; bounds in durable_queues; log-destination batches that exhaust in-memory retries are queued instead of dropped; also alert deliveries the outbox gave up on and one FX fetch per slot; see https://m7gtw.com/docs/features/durable-queues/
+  usage_analytics: true
+  analytics_comparison: true
+  analytics_status_breakdown: true
+  request_logs: true
+  request_log_status_code: true
+  request_log_export: true
+  audit_explorer: true
+  audit_export: true
+  model_registry_general_benchmarks: false
+  model_registry_lifecycle: false
+  model_registry_history: false
+  model_registry_rss: false
+  model_registry_coding_benchmarks: false
+  model_registry_value_benchmarks: false
+  model_registry_cost_comparison: false
+  model_registry_compare: false
+  model_registry_providers: false
+  model_registry_filters: false
+  model_registry: false
+  model_registry_management: false
+  model_rankings: false
+  model_rankings_management: false
+  advisory_cost_calculator: false
+  public_model_hub: false
+  public_hub_mcp_servers: false
+  public_hub_agents: false
+  public_hub_skills: false
+  admin_model_editor: true
+  anthropic_messages: true
+  gemini_generate_content: true
+  openai_responses: true
+  systemone_decisions: true
+  gemini_decisions: false # Gemini Decisions API at /v1beta/decisions; route:gemini_decisions and an alias with the gemini_decisions capability.
+  gemini_file_inputs: false # File parts on the translated routes to Gemini targets: a chat file part or a Responses input_file, with its page range, sheet, layers and resolution; references only under file_inputs.reference_prefixes (https://m7gtw.com/docs/features/file-inputs/)
+  gemini_file_defaults: false # Apply models[].file_defaults, the default slice and resolution of an alias, to the file parts that name none
+  gemini_interactions: false # Gemini Interactions API at /v1beta/interactions and /v1/interactions; route:interactions and an alias with the interactions capability alone
+  gemini_interactions_agents: false # Agent interactions and remote environments on the Interactions API: they run tools and code at the provider, outside the gateway's controls (https://m7gtw.com/docs/security/threat-model/); requires gemini_interactions
+  provider_management: true
+  provider_catalog: true
+  external_model_catalog: true
+  manual_price_catalog: true
+  authenticated_provider_catalog: true
+  provider_model_discovery: true
+  auto_routing: true
+  routing_strategies: true
+  tag_routing: true
+  conditional_routing: false # Typed eligibility by authenticated key/team and admitted tags
+  system_prompt: false
+  provider_network: false # Provider-local CA, mTLS and explicit proxy policy
+  proxy_pools: false # Named outbound proxy pools a provider network profile can require; never falls back to direct egress; requires provider_network
+  provider_passthrough: false # Explicit authorized native action aliases
+  provider_passthrough_usage: false # Optional reported usage; never financial qualification
+  semantic_fallbacks: true
+  context_window_check: true # Acts only on targets with max_input_tokens: skip, without a provider call, a target whose window the input clearly exceeds; see https://m7gtw.com/docs/features/context-window-check/.
+  responses_lifecycle: true # GET/DELETE/cancel of stored Responses via signed IDs; background mode
+  containers: false # OpenAI /v1/containers and container files: owner per team in PostgreSQL, list filtered by owner, Responses may only use the caller's containers; containers bill per session at the provider; requires openai_responses and storage
+  conversations: true # /v1/conversations and conversation on multi-target aliases via signed, team-owned IDs
+  realtime_client_secrets: false # short-lived gateway tokens for browser realtime sessions; requires realtime
+  model_info: true
+  a2a_agents: true
+  realtime: true
+  ocr: true
+  catalog_onboarding: true
+  api_access_catalog: true
+  identity_management: true
+  key_deletion: true
+  team_management: true
+  team_deletion: true
+  endpoint_catalog: true
+  metrics_endpoint: true # GET /metrics in the Prometheus text format (renamed from prometheus_metrics)
+  request_ceilings: false # Operator control: cap output tokens and reasoning effort, and pick a default model, per organization, team, key and end user (https://m7gtw.com/docs/features/request-ceilings/)
+  metrics_auth: false # Operator control: /metrics answers only a bearer key with the metrics:read scope (https://m7gtw.com/docs/features/observability/#metrics-authentication)
+  provider_metrics_scrape: false # Scrape the own Prometheus metrics of self-hosted providers that declare metrics_path and re-export them through /metrics and OTLP (https://m7gtw.com/docs/features/observability/#model-server-metrics)
+  provider_request_labels: false # Operator control: on Vertex AI targets, send the caller's organization, team and key ID as request labels on generateContent calls, so the cloud bill can be broken down by them; names and hashing under provider_request_labels (https://m7gtw.com/docs/features/provider-request-labels/)
+  provider_static_labels: false # Operator control: send each Vertex AI connection's providers[].request_labels (app: m7gtw) on its generateContent calls (https://m7gtw.com/docs/features/provider-request-labels/#static-labels-per-connection)
+  subscription_passthrough: false # Subscription passthrough: a person signed in to their own provider plan in the provider's official coding client (Claude Code with a Claude plan, Codex with a ChatGPT plan) uses it through the gateway; the gateway key travels in X-Gateway-Key and the client's own request, credential included, is relayed to the provider's official host once, with nothing of the credential stored, logged, captured, cached or replayed; served by a connection with auth type client_subscription, measured in tokens and valued as covered by the subscription, outside dollar budgets; one subscription is one person's, sharing it is not supported
+  local_inference: false # Register self-hosted model server replicas as pools, health-check them, route by replica load and, with local_inference.supervise, start and stop them; CPU only unless the GPU flags below are on (https://m7gtw.com/docs/features/local-inference/)
+  local_inference_gpu: false # Let a pool use a GPU at all (gpu.mode metal or nvidia); off blocks GPU pools while CPU pools keep serving; needs local_inference
+  local_inference_metal: false # Pools with gpu.mode metal: llama.cpp with Metal and MLX on Apple Silicon; needs local_inference_gpu
+  local_inference_nvidia: false # Pools with gpu.mode nvidia: vLLM or llama.cpp bound to NVIDIA GPUs; needs local_inference_gpu
+  local_inference_mig: false # Bind one replica to each NVIDIA MIG slice by its UUID; needs local_inference_nvidia
+storage:
+  database_url_env: GATEWAY_DATABASE_URL
+  provider_encryption_key_env: GATEWAY_PROVIDER_ENCRYPTION_KEY
+  provider_encryption_previous_key_env: "" # optional distinct old key during explicit rotation
+  reencrypt: # offline maintenance command only, no automatic rewrite at serving boot
+    page_size: 256 # 1..1000 primary-key/length rows, not ciphertext payloads
+    timeout: 2m # 1s..30m, whole milliseconds
+    max_ciphertext_mib: 128 # 1..1024; reject oversized ciphertext before fetching it
+  content_encryption_key_env: GATEWAY_CONTENT_ENCRYPTION_KEY # 32 bytes hex; wraps captured content (content_capture)
+  content_encryption_previous_key_env: "" # set during a rotation so records written with the old key stay readable
+  database: # the main database; keys only one engine supports are refused for another engine
+    engine: postgres # the database engine; postgres is the only one today
+    max_connections: 10
+    min_connections: 1
+    connect_timeout: 5s # with several hosts in the URL (failover) keep it below acquire_timeout and admission_timeout, e.g. 1s; boot warns otherwise
+    acquire_timeout: 2s
+    admission_timeout: 2s # 250ms..30s; bounds each database step of a request's admission (fail-closed 503); raise it for a far-away database
+    startup_timeout: 60s # retries a refused or starting database; a wrong password fails at once
+    migration_timeout: 1m
+    migration_lock_timeout: 2s # 10ms..1m; each schema step waits at most this for a table lock, then rolls back and tries again
+    migration_lock_attempts: 5 # 1..100 tries per schema step; writes never queue behind an unbounded lock wait
+    auto_migrate: true # false: this process only verifies the schema and refuses one behind; run gateway migrate first (env GATEWAY_DATABASE_AUTO_MIGRATE overrides)
+    tls:
+      mode: dsn # Existing DSN policy; use verify_full for direct managed endpoints.
+admin:
+  local_mfa:
+    required_roles: [] # Named-user base roles; a custom role binding uses its base role.
+    protect_bootstrap: false # Require MFA for the shared admin token (also blocks its Bearer path).
+    protect_shared_viewer: false # Same for the shared viewer token.
+    challenge_ttl: 5m # Pending sign-in and passkey ceremony lifetime (30s..15m).
+    fresh_proof_ttl: 5m # One-use credit for removing a factor or replacing recovery codes (30s..15m).
+    enrollment_ticket_ttl: 1h # Administrator reset ticket lifetime (5m..72h).
+    max_attempts: 5 # Failed verifications per identity across methods and replicas (1..10).
+    attempt_window: 5m
+    lockout_duration: 5m
+    max_pending_per_principal: 3
+    max_pending_total: 10000
+    max_passkeys: 10
+    recovery_code_count: 10
+    totp: # Captured per factor at enrollment; edits apply to new authenticators.
+      issuer: m7gtw
+      algorithm: SHA1
+      digits: 6
+      period_seconds: 30
+      skew_steps: 1
+    webauthn: # Boot trust, never inferred from the request Host; changing it needs a restart.
+      rp_id: ""
+      origins: []
+      display_name: m7gtw
+  oidc_providers: [] # Up to eight boot-admitted issuer/client profiles; no automatic subject/role mapping.
+  allowed_source_cidrs: [] # unrestricted by default; includes UI/admin API/SSO callbacks/SCIM when source controls are enabled
+  saml: null # SP-initiated SAML trust (entity IDs, ACS/SSO URLs, pinned certificates, subject_users, optional idp_slo_url/slo_url and require_encrypted_assertions); see https://m7gtw.com/docs/features/saml/.
+  saml_service_provider: null # SP key pairs as secret references (key_env, certificate_env, previous_key_env, previous_certificate_env) for encrypted assertions and Single Logout; see https://m7gtw.com/docs/features/saml/.
+  jit: null # federated_jit allowlist (allowed_email_domains, allowed_groups) and claim/attribute names; see https://m7gtw.com/docs/features/jit-provisioning/.
+  idp_team_sync: null # source (login|scim), oidc_groups_claim, saml_groups_attribute and mappings [{group, team}]; see https://m7gtw.com/docs/features/idp-team-sync/.
+  invitation_email: null # SMTP delivery (host, port, tls starttls|implicit|plaintext, username, password_env, from, console_url, default_expiry_hours) and boot trust (allow_plaintext_loopback, allowed_private_cidrs, require_verified_email default true); see https://m7gtw.com/docs/features/invitation-email/.
+  token_sha256_env: GATEWAY_UI_ADMIN_SHA256
+  viewer_token_sha256_env: GATEWAY_UI_VIEWER_SHA256
+  scim_token_sha256_env: GATEWAY_SCIM_SHA256 # only read when scim is on
+  session_key_env: GATEWAY_UI_SESSION_KEY
+  session_previous_key_env: "" # optional old signing key; requires absolute cutoff below
+  session_previous_key_valid_until: "" # RFC3339 instant; never a restart-relative grace
+  allow_insecure_http: true # Local port-forward only; set false behind HTTPS ingress.
+  token_login: true # false: the shared admin/viewer token no longer opens the console (named users and SSO only; needs console_users); see https://m7gtw.com/docs/features/console/.
+  token_bearer: false # true: the shared admin/viewer token (32+ characters) also authenticates /api/v1/admin/* as Authorization: Bearer, for automation; see https://m7gtw.com/docs/features/console/.
+  login_lockout: {max_failures: 10, window: 10m, lockout: 15m} # max_failures wrong console tokens from one client address within window lock it out of token sign-in for lockout, the right token included (SSO unaffected); max_failures: 0 turns it off; restart required. See https://m7gtw.com/docs/features/console/.
+keys:
+  - id: local-app
+    principal: example-app
+    team: platform
+    kind: service_account
+    sha256_env: GATEWAY_CLIENT_KEY_SHA256
+    allowed_models: [chat-default]
+    scopes: ["mcp:read", "route:*"]
+    allowed_source_cidrs: [] # empty unrestricted; literal CIDRs such as 203.0.113.7/32
+    # require: {end_user: true, tags: [project]} # with attribution_requirements: every inference request declares these; adds to the team's requirement
+providers:
+  - id: openai
+    protocol: openai
+    base_url: https://api.openai.com/v1
+    api_key_env: OPENAI_API_KEY
+    # forward_client_headers: [OpenAI-Beta] # client headers copied to this provider as sent; nothing else is forwarded (https://m7gtw.com/docs/features/providers/)
+models:
+  - id: chat-default
+    # attempt_timeout: 20s # needs features.attempt_timeouts: how long each provider attempt may take to start answering before the next target is tried; 100ms-30m, below request_timeout (https://m7gtw.com/docs/operate/network-configuration/#attempt-timeout)
+    # unsupported_parameters: refuse # or drop: remove what a translated target cannot honor (request_parameter_policy)
+    # max_request_body_mib: 16 # this alias's request body limit on every inference route, 1-64 MiB; omitted inherits network.max_request_body_mib (https://m7gtw.com/docs/operate/http-input-limits/)
+    # stream_usage: client # or inject: ask a chat stream for the usage its client left out, meter it, keep it out of the client's stream (needs features.stream_usage; https://m7gtw.com/docs/features/stream-usage/)
+    # file_defaults: {resolution: low, start_page: 1, end_page: 20} # Gemini targets, needs features.gemini_file_defaults: the slice and resolution of a file part that names none. Also document_layers: [page_image, page_text], sheet_index, visible_cells: "A1:G40", spreadsheet_layers: [data, formulas, visual] (https://m7gtw.com/docs/features/file-inputs/)
+    # speech: {delivery: stream} # audio_speech aliases only. delivery buffer (needs features.speech_buffer) delivers only whole clips, up to buffer_max_mib (default 32, 1-256); voices: [..] declares the voices voice discovery lists for this alias (https://m7gtw.com/docs/features/speech/)
+    targets:
+      - provider: openai
+        model: gpt-4o-mini
+        # response_models: [gpt-4o-mini-2024-07-18] # the names this target may answer with besides model (a dated snapshot), so a tpm/tpd limit without a budget settles; 1-8 literal IDs (https://m7gtw.com/docs/features/quota-protocols/#response-model-different-from-the-request)
+        # With request_parameter_policy on (https://m7gtw.com/docs/features/request-parameter-policy/):
+        # request_defaults: {temperature: 0.2}  # only when the client did not send it
+        # request_overrides: {store: false}     # always, replacing the client's value
+        # max_output_tokens: 4096               # ceiling on max_tokens/max_completion_tokens
+        # drop_parameters: [logit_bias]         # removed before this target is called
+        # drop_parameters: ["tools[*].function.strict", metadata.user_id] # a path removes a member below a top-level field
+        # request_defaults: {reasoning_summary: auto} # ask for a reasoning summary (Responses reasoning.summary, Claude thinking.display)
+        # drop_presets: [sampling]              # temperature, top_p and top_k, which the Claude models from Opus 4.7 on refuse
+        # On an anthropic or Bedrock Claude target, whatever the flags (https://m7gtw.com/docs/features/protocol-translation/#claude-thinking-mode):
+        # thinking_mode: adaptive               # reasoning_effort becomes adaptive thinking with an effort; default budget (a token budget)
+        # On an anthropic or Bedrock Claude target (https://m7gtw.com/docs/features/prompt-caching/):
+        # prompt_cache: {mode: auto, ttl: 5m}   # cache points when the client marks none
+        # With context_window_check on (https://m7gtw.com/docs/features/context-window-check/):
+        # max_input_tokens: 128000              # skip this target, without a call, when the input clearly exceeds it
+        # max_input_tokens_margin_percent: 10   # how far the input estimate must exceed it first (default 10)
+  # With model_aliases on (https://m7gtw.com/docs/features/model-aliases/), another client name for
+  # chat-default with the same targets and policies. A key allowed
+  # chat-default may call it too; a key allowed only this name cannot call
+  # chat-default.
+  # - id: chat-default-legacy
+  #   alias_of: chat-default
+  # With model_follows on as well, a moving alias: the newest declared,
+  # enabled model whose every target is on provider openai with a
+  # gpt-4o-mini-<version> upstream model. Every change is logged and
+  # recorded as the model_follow_changed alert event.
+  # - id: chat-latest
+  #   follows: {family: gpt-4o-mini, provider: openai}
+team_policies:
+  - team: platform
+    allowed_models: [chat-default]
+    scopes: ["route:models", "route:chat", "route:responses", "mcp:read"]
+team_requirements: [] # {team, require: {end_user, tags}}: binds every key of the team; a key's require only adds to it (attribution_requirements)
+organizations: [] # id/name/allowed_models/teams/jit_email_domains (with organization_admins); declared ones are read-only in the console and their teams are reassigned at boot
+mcp_servers: []
+rate_policies: [] # Legacy RPM/concurrency or flagged model/key_model requests_per_window with 1m/1h/1d; see https://m7gtw.com/docs/features/rate-limits/
+quotas:
+  policies: [] # Key/team TPM and USD day/month budgets; see https://m7gtw.com/docs/features/budgets-and-tpm/.
+  rates: [] # Explicitly approved connection/model rates, separate from advisory catalogs.
+  settings: # Bounds on protected requests and the overrun alert; replaceable from the API/console. 0 takes the default.
+    max_input_tokens: 2000000 # input estimate of one reservation, images included (1-100000000)
+    max_output_tokens: 1000000 # output limit one reservation may hold; a request reserves the limit it asks for (1-10000000); a rate's max_output_tokens declares a model's own maximum
+    max_items: 1024 # messages, contents or input items per request (1-100000)
+    max_tools: 128 # function tools or Gemini function declarations per request (1-4096)
+    max_content_parts: 128 # parts or blocks per message (1-4096)
+    overrun_alert_tolerance_percent: 0 # alert only above this share of the reservation (0-1000); the ledger records every overrun
+    overrun_alert_dedupe_seconds: 0 # 0: one alert per reservation; a window folds a model's overruns per team/key/end user into one counted alert until delivered (0-86400)
+trash:
+  retention_days: 30 # 1..365; how long a tombstone can be restored (trash_restore); tombstones stay for audit afterwards
+fx:
+  default_display_currency: USD # gateway default; users and organizations may choose another (fx_display)
+  refresh_interval: 6h # 1h..24h; background fetch of the ECB daily reference rates, never on the request path
+  stale_after: 96h # 24h..336h; an older rate date shows USD with a notice instead of converting
+gitops:
+  source_of_truth: db # db (default): console overrides win; file: this YAML wins for every object it declares (needs gitops_source_of_truth)
+  prune: false # file only: lets the explicit apply action delete database-only rows after a dry run; never automatic
+price_book: [] # Operator-reviewed USD/M text-token rates, or one media unit price (unit, unit_price); see https://m7gtw.com/docs/features/pricing/.
+guardrail_streaming:
+  # guardrail_streaming flag: how output guardrails hold a streamed answer. 0 / empty takes the default.
+  # A guardrail with stream: refuse keeps refusing stream requests instead. See https://m7gtw.com/docs/features/guardrails/.
+  window_bytes: 0 # new generated text checked at once, 64-65536 (default 1024)
+  # holdback_bytes: 256 # checked text kept back and re-checked with the next window, 0-4096, below window_bytes
+  boundary: "" # sentence (default: release at a sentence end, or at twice the window) or bytes
+  max_held_bytes: 0 # raw stream bytes held at once, 65536-16777216 (default 1048576); one larger event ends the stream
+image_inputs:
+  # image_url_download flag: server-side download of https image URLs for targets that need bytes. 0 / empty takes the default.
+  download:
+    max_bytes: 0 # one image, 1024-20971520 (default 5242880)
+    timeout: "" # one download with its redirects, 1s-60s (default 10s)
+    # max_redirects: 3 # 0-5; every hop is checked again
+    max_images: 0 # image URLs downloaded per request, 1-32 (default 8)
+  reference_prefixes: [] # gs://bucket/ or s3://bucket/ prefixes callers may name (read with the gateway's credentials); empty: none
+file_inputs:
+  # gemini_file_inputs flag: file parts on Gemini targets. Read on every request.
+  reference_prefixes: [] # gs://bucket/ prefixes (read with the gateway's credentials) and https://generativelanguage.googleapis.com/v1beta/files/ (Files API; refused when organizations share the provider project) callers may name; empty: files are sent inline
+  page_tokens: 0 # input tokens a budget reserves per page of an inline PDF with a closed page range at medium resolution, 64-8192 (default 560); low reserves half, high twice
+
+local_inference: # Self-hosted model servers (needs features.local_inference; https://m7gtw.com/docs/features/local-inference/)
+  supervise: false # true lets this gateway process start model servers; false: pools are mode register only. Read at start.
+  runtimes: # Absolute path of each executable the gateway may start; empty: not admitted on this host. Read at start, never set through the API.
+    llama_cpp: "" # llama-server
+    mlx: "" # mlx_lm.server
+    ollama: "" # ollama
+    container: "" # docker, for the vllm backend
+    nvidia_smi: "" # nvidia-smi, to discover GPUs and MIG slices when a pool lists no gpu.devices
+  model_dirs: [] # Directories weights may be read from; a pool's weights path must be inside one. The gateway never downloads weights.
+  container_images: [] # Images a vllm pool may run, written exactly as the pool names them (pin a digest)
+  pools: [] # {id, backend, mode, model, alias, weights, replicas, slots, port_base, gpu, endpoints, health, restart}; see https://m7gtw.com/docs/features/local-inference/
+resiliency:
+  circuit_breaker:
+    failure_threshold: 3
+    open_duration: 30s
+
+plan_entitlements:
+  plans: []
+  team_bindings: []
+  organization_bindings: [] # Active organization IDs; absence adds no ceiling.
+
+metadata_retention:
+  revision: 0
+  retain_days: 0 # Preserve; active policy requires 7..3650 days and explicit confirmation.
+  batch_size: 250
+  interval: 10m
+audit_retention:
+  # audit_retention flag: how long the administrative audit tables keep rows. The console may only tighten
+  # the minimum/maximum contract below, never loosen it. Any active legal hold suspends the purge.
+  revision: 0
+  retain_days: 0 # Preserve; otherwise minimum_days..maximum_days (or 3650) and explicit confirmation.
+  minimum_days: 365 # Contractual floor, 30-3650: shorter settings are refused.
+  maximum_days: 0 # Contractual ceiling, 0 = none; when set, retain_days must be set and <= this value.
+  batch_size: 500 # 1-5000 rows per audit table per batch
+  interval: 1h # 1m-24h between batches
+extensions:
+  # extensions flag: ceilings of the sandboxed WebAssembly runtime; a plugin manifest may ask for less, never more.
+  # 0 takes the default. Restart to apply.
+  trusted_keys: [] # {id, public_key (base64 Ed25519)}; boot trust only; removing a key stops every version it signed from loading
+  max_module_bytes: 16777216 # 1024-67108864 per uploaded module
+  max_memory_pages: 1024 # 1-16384 linear memory pages of 64 KiB per call
+  max_timeout_ms: 1000 # 1-30000 per call; interrupted at the deadline
+  max_input_bytes: 1048576 # 1024-16777216
+  max_output_bytes: 1048576 # 1024-16777216; past it the call ends with output_limit
+  max_concurrency: 32 # 1-4096 calls per replica; past it a call is refused (counted), never queued
+  team_max_concurrency: 4 # 1-4096 calls per team per replica, at most max_concurrency
+  audit_retention_days: 30 # 1-3650; execution records older than this are pruned in the background
+  http:
+    # http_call host function: the destination must be in the signed manifest and the team's binding.
+    max_calls: 4 # 1-64 per call
+    timeout_ms: 2000 # 100-30000 per request; no redirects
+    max_response_bytes: 262144 # 1024-16777216
+    allow_loopback_http: false
+    allowed_private_cidrs: [] # canonical private prefixes a plugin may reach
+  code_mode:
+    # mcp_code_mode flag: bounds of one sandboxed JavaScript program.
+    max_program_bytes: 16384 # 256-262144
+    max_steps: 25 # 1-200 search/schema/call operations per run
+    timeout_ms: 15000 # 100-120000 for the whole run
+    step_timeout_ms: 10000 # 100-60000 per tool call
+    max_result_bytes: 65536 # 1024-4194304 of the program's JSON result
+    max_step_bytes: 262144 # 1024-4194304 of one tool answer handed to the program
+    memory_pages: 1024 # 16-16384 linear memory pages
+    heap_bytes: 33554432 # QuickJS heap, at most memory_pages*65536
+    search_limit: 10 # 1-50 tools per search
+    team_concurrency: 2 # 1-256 runs per team per replica
+analytics_store:
+  # Optional analytics store; PostgreSQL stays the source of truth. Empty addresses = off.
+  # The flags analytics_store_usage and analytics_store_request_logs choose what reads it. Restart to apply.
+  engine: clickhouse # the analytics store engine; clickhouse is the only one today, required once addresses is set
+  addresses: [] # one host:port of the native protocol (9000 plain, 9440 TLS)
+  database: gateway # must exist; the gateway creates its table in it
+  username_env: "" # environment variable (or <NAME>_FILE) with the user
+  password_env: "" # environment variable (or <NAME>_FILE) with the password
+  tls:
+    mode: verify_full # verify_full (system roots or root_cert_file_env) or disable
+    root_cert_file_env: ""
+    server_name: ""
+  dial_timeout: 5s # 100ms-1m
+  query_timeout: 30s # 100ms-5m per copy statement; reads keep the request deadline
+  max_open_connections: 8 # 1-128 per replica
+  copy:
+    batch_size: 5000 # 100-100000 events per pass
+    interval: 2s # 200ms-5m between passes once caught up
+    gap_grace: 10m # 1m-24h age past which an open gap is reported as stuck (gaps never close by age)
+    max_lag: 5m # 10s-24h; reads answer from PostgreSQL when the copy is further behind
+  # spans_retention_days: 90 # 1-3650 (default 90); how long the span copy (analytics_store_spans) keeps spans, as a table TTL; refused with spans.engine analytics_store, whose tables follow spans.retention_days
+durable_queues:
+  # durable_queues flag: bounds of the generic PostgreSQL queues; 0 takes the default. Restart to apply.
+  poll_interval_ms: 1000 # 100-60000 between looks for due jobs
+  log_delivery:
+    # Log-destination batches that exhausted their in-memory retries; delivered again, then dead-lettered.
+    max_depth: 1000 # 1-1000000 waiting plus dead-lettered jobs; past it an enqueue is refused (queue_full)
+    max_attempts: 8 # 1-100 deliveries, crashed ones included, before the dead letter
+    max_payload_bytes: 1048576 # 1024-16777216
+    visibility_timeout_seconds: 60 # 5-3600 lease; an unrenewed job is delivered again after it
+    heartbeat_seconds: 15 # 1-1800, at most half the visibility timeout
+    job_timeout_seconds: 30 # 1-3600 per attempt
+    backoff_base_seconds: 5 # 1-3600; base*2^(attempt-1) with jitter
+    backoff_max_seconds: 900 # base-86400
+    concurrency: 2 # 1-64 jobs per replica
+    completed_retention_hours: 24 # 1-8760; done jobs keep metadata and idempotency key only
+    dead_letter_retention_hours: 168 # 1-8760; dead letters, payload included
+  alert_delivery:
+    # Alert deliveries the outbox gave up on (8 attempts) for a failure that may heal; retried, then dead-lettered.
+    max_depth: 1000
+    max_attempts: 8
+    max_payload_bytes: 1048576
+    visibility_timeout_seconds: 60
+    heartbeat_seconds: 15
+    job_timeout_seconds: 30
+    backoff_base_seconds: 5
+    backoff_max_seconds: 900
+    concurrency: 2
+    completed_retention_hours: 24
+    dead_letter_retention_hours: 168
+  fx_refresh:
+    # One reference-rate fetch per fx.refresh_interval slot for the whole deployment instead of one per replica.
+    max_depth: 1000
+    max_attempts: 8
+    max_payload_bytes: 1048576
+    visibility_timeout_seconds: 60
+    heartbeat_seconds: 15
+    job_timeout_seconds: 30
+    backoff_base_seconds: 5
+    backoff_max_seconds: 900
+    concurrency: 2
+    completed_retention_hours: 24
+    dead_letter_retention_hours: 168
+charge_accounting:
+  # single_charge_settlement flag: how the durable usage recovery worker resumes receipts whose linked
+  # quota reservation stayed open; 0 takes the default. Restart to apply.
+  recovery_batch: 100 # 1-500 receipts per recovery pass (every 30 seconds)
+  recovery_grace_seconds: 300 # 60-86400 a final receipt waits, unchanged, before its open reservation is resumed
+  # budget_charge_reports flag: largest USD difference between a budget charge and its estimate that the
+  # consistency check still counts as agreeing.
+  consistency_tolerance_usd: "0.000001" # 0-1, at most six decimal places
+  # quota_background_responses flag: how often the worker polls the provider for a background response whose
+  # reservation is still open, and how long it is tracked before it is held as unknown for reconciliation.
+  background_poll_seconds: 30 # 5-3600
+  background_max_age_seconds: 86400 # 600-604800
+# Provider-native batches (provider_batches): boot only.
+provider_batches:
+  poll_seconds: 60 # How often an open provider batch is asked about (5-3600)
+  max_wait_hours: 48 # How long after upload a provider batch may run before its open holds are kept for reconciliation (25-200)
+  on_failure: none # none, or gateway: a provider job that fails as a whole runs line by line
+client_source_metadata:
+  # client_source_metadata flag: the verified client address of each inference request, kept in its own
+  # table (never in usage, receipts, ledger or metrics) and deleted after retention_days. Restart to apply.
+  retention_days: 7 # 1-30
+  read: global # global: global admin/viewer only; team: also team roles with logs:read for their teams
+spans:
+  # Span store (span_store flag, https://m7gtw.com/docs/features/traces/). The first ten settings are the runtime policy: an
+  # API or console override (Logs page, Span store panel) replaces them as a whole, from the next request.
+  sample_rate: 1.0 # 0-1 head sampling by trace (keyed hash of the trace id; every span of a trace kept or dropped together)
+  keep_always: [error, fallback, guardrail_flagged, evaluated] # stored even when sampled out; [] keeps only the sample
+  retention_days: 14 # 1-3650 daily partitions kept; never longer than an active metadata_retention
+  max_spans_per_request: 64 # 1-1024; extra steps are counted on the request span (dropped_spans)
+  max_spans_per_trace: 2000 # 1-100000; spans past it are dropped and counted (dropped_trace_limit)
+  max_attribute_bytes: 2048 # 256-16384 per span's attributes; longest values are dropped first
+  caller_trace: join # join: continue the caller's W3C trace id; link: mint a gateway trace id and keep the caller's apart
+  log_link_template: "" # https URL with {trace_id}, {span_id}, {request_id}, {caller_trace_id}: "Open in logs" in the trace drawer
+  apm_link_template: "" # same placeholders: "Open in APM"
+  retained_max_traces: 10000 # 0-1000000 annotated traces copied past retention into gateway_spans_retained
+  # The writer's engine and capacity, read at startup (restart to apply).
+  # engine: database # database | analytics_store; unset (the default) derives it: analytics_store when the analytics_store block is configured, else database
+  queue_size: 8192 # 64-1048576 requests waiting; when full, a request's spans are dropped and counted, never awaited
+  batch_size: 500 # 1-10000 spans per write (database: COPY plus one summary upsert per trace; analytics_store: one insert per table)
+  flush_interval: 1s # 100ms-1m between writes when the batch is not full
+  max_connections: 2 # 1-16 database connections of the writer's own pool (analytics_store engine: only the rare ledger read-back)
+trace_query:
+  # Query language and saved views (trace_query flag, https://m7gtw.com/docs/features/query-language/). Read at startup (restart to apply);
+  # GET /api/v1/admin/query/settings and the query bar's help show the effective values.
+  text_search_max_records: 500 # 0-5000 captured records one text search reads, newest first; 0 turns text search off
+  text_search_max_record_bytes: 65536 # 1024-1048576 bytes of text read of each side (sent view, answer) of one record
+  saved_views_per_owner: 50 # 1-500 saved views one person keeps
+  saved_views_total: 10000 # 1-100000 saved views in all; at least saved_views_per_owner
+dashboards:
+  # Custom dashboards (custom_dashboards flag, https://m7gtw.com/docs/features/dashboards/). Read at startup (restart to apply);
+  # GET /api/v1/admin/dashboards/settings and Dashboards > Limits in effect show the effective values.
+  per_owner: 50 # 1-500 dashboards one person keeps
+  total: 5000 # 1-100000 dashboards in all; at least per_owner
+  widgets_per_dashboard: 24 # 1-60 widgets on one dashboard
+  versions_kept: 50 # 1-500 saved versions kept of each dashboard; the oldest go first
+  library_per_owner: 100 # 1-1000 widgets of the library one person keeps
+  library_total: 10000 # 1-100000 widgets of the library in all; at least library_per_owner
+review:
+  # Human review (review_multi_annotator and review_automations flags, https://m7gtw.com/docs/features/human-review/). Read at startup
+  # (restart to apply); GET /api/v1/admin/evals/review/settings shows the effective values.
+  annotators_per_item: 1 # 1-10 people who review each item of a new queue that does not say
+  lock_timeout_seconds: 600 # 60-86400 seconds a reviewer keeps an opened item in a new queue that does not say
+  automations:
+    interval_seconds: 30 # 5-3600 seconds between two sweeps of one automation
+    lookback_seconds: 1800 # 60-86400 seconds an automation looks behind its last sweep, so a trace judged later is still found
+    sample_rate: 1 # above 0 to 1: the share of matches a new automation adds when it does not say
+    max_items: 1000 # 1-100000 items a new automation adds in all before it pauses, when it does not say
+    daily_cap: 0 # 0-100000 items a new automation adds per UTC day when it does not say; 0 is no daily cap
+    per_team: 20 # 1-200 automations one team keeps
+    max_matches_per_sweep: 200 # 1-5000 matches one sweep of one automation reads
+evaluation:
+  # Evaluators (evaluators flag, https://m7gtw.com/docs/features/evaluators/), evaluation metrics and monitors (https://m7gtw.com/docs/features/evaluation-metrics/,
+  # https://m7gtw.com/docs/features/evaluation-monitors/). Read at startup (restart to apply); GET /api/v1/admin/evaluation/settings and Evaluations > Settings show the effective values.
+  trace_idle: 3m # 5s-24h a trace stays without a new span before a trace evaluator judges it; an evaluator may override it (trace_idle_seconds)
+  session_idle: 30m # 5s-24h the same wait for a session evaluator; an evaluator may override it (session_idle_seconds)
+  span_delay: 5s # 0-5m wait before a span evaluator judges a span, so the request's captured content is stored first
+  worker_concurrency: 4 # 1-64 judge runs one replica makes at a time
+  test_max_targets: 10 # 1-50 targets of one automatic test in the evaluator editor
+  max_variable_bytes: 65536 # 1024-1048576 bytes of one variable of a judge prompt (a trace's spans, a session's transcript); longer skips the run with content_truncated
+  job_retention_days: 30 # 1-365 days finished evaluation jobs (the execution log) are kept
+  max_run_targets: 1000 # 1-1000 targets of one on-demand run (Evaluate selection, a query, a run on one trace; features.code_evaluators)
+  code: # features.code_evaluators: the limits of one run of a JavaScript code evaluator (https://m7gtw.com/docs/features/evaluators/#code-evaluators)
+    timeout_ms: 500 # 50-10000 deadline of one run; past it the result is an error code_timeout
+    memory_pages: 256 # 64-4096 WebAssembly memory ceiling of one run, in 64 KiB pages (256 = 16 MiB)
+    heap_bytes: 8388608 # 1048576-134217728 JavaScript heap ceiling (plus 1 MiB for the engine, within memory_pages); past it code_memory_limit
+    max_program_bytes: 16384 # 1024-262144 bytes of an evaluator's source; a longer one is refused when saved
+    max_input_bytes: 262144 # 4096-4194304 bytes of the JSON a run reads (the target and its captured content); larger skips with content_truncated
+    max_result_bytes: 16384 # 1024-262144 bytes of what evaluate() returns, as JSON; larger is an error code_output_limit
+    team_concurrency: 2 # 1-64 code runs of one team a replica makes at a time; a further run waits for a slot (up to 4 x timeout_ms + 1s), then ends code_busy and a live job is retried
+  remote_experiments: # features.remote_experiments: the bounds of remote experiments (https://m7gtw.com/docs/features/experiment-traces/#remote-experiments)
+    timeout_ms: 30000 # 1000-600000 default deadline of one call to a team endpoint (an endpoint may set its own up to max_timeout_ms)
+    max_timeout_ms: 120000 # 1000-600000 the longest deadline an endpoint may set
+    max_retries: 2 # 0-10 the most retries an endpoint may set for a call answered 408, 429 or 5xx, or not answered
+    max_concurrency: 8 # 1-64 the most calls one run makes to its endpoint at a time
+    max_batch_items: 20 # 1-100 the most items one call may carry
+    callback_wait: 10m # 1m-24h how long a callback run waits for its posted-back outputs before the missing items fail
+    allowed_private_cidrs: [] # private prefixes an endpoint may resolve to; every other private address is refused
+    allow_loopback_http: false # lets an endpoint on localhost use plain http (local tests only)
+  # evaluators: # evaluators declared here (managed_by yaml, read-only in the console), applied at startup: a changed definition is a new published version; one removed from the list is disabled. Fields as in https://m7gtw.com/docs/features/evaluators/#evaluators-declared-in-the-configuration
+  #   - id: ev_trace_errors # 1-64 letters, digits, _ or -; unique
+  #     team_id: team-a
+  #     name: trace_error_spans
+  #     code: "function evaluate(data) { return { value: data.spans.filter((s) => s.status === 'error').length } }" # code (needs features.code_evaluators) or judge_model + prompt
+  #     output: {data_type: numeric, min: 0, max: 10000, pass: {op: eq, value: 0}}
+  #     scope: trace # span (default) | trace | session
+  #     filter: "origin:app" # query language; a judge evaluator needs one
+  #     sample_rate: 1 # (0-1]
+  #     status: active # active (default) | paused | disabled
+  metrics: # features.evaluation_metrics: the label bounds of the evaluation series
+    max_evaluations: 200 # 1-2000 evaluation names a replica gives their own label value; any further name is counted as evaluation="other"
+    max_value_labels: 32 # 0-64 labels a boolean or categorical evaluation may have and still carry the value label; 0 never adds it
+    team_label: false # true adds the team label to the evaluation series (small deployments)
+    max_teams: 50 # 1-500 team label values with team_label; any further team is counted as team="other"
+  monitors: # features.evaluation_monitors: the scheduler and the monitors declared here
+    tick: 30s # 5s-5m between two looks for due monitors on each replica
+    max_per_team: 50 # 1-200 monitors one team keeps, declared here and stored together
+    backtest_days: 7 # 1-7 days a backtest replays
+    # console_url: https://gateway.example.com # public address of the console, for the link an alert carries to the matching traces; without it the link is the console path alone
+    items: [] # monitors declared here are read-only in the console; fields as in https://m7gtw.com/docs/features/evaluation-monitors/
+prompt_tracking:
+  # Prompt revision on traffic (features.prompt_tracking, https://m7gtw.com/docs/features/prompt-registry/). Read at startup.
+  render_token_ttl: 1h # 1m-24h a render token stays valid on an inference request
+  declared_headers: true # read X-Gateway-Prompt-Id and X-Gateway-Prompt-Revision, recorded as declared
+topics:
+  # Topics (topics flag, https://m7gtw.com/docs/features/topics/). Read at startup; PUT /api/v1/admin/topics/settings replaces the whole block at run time (no restart) and DELETE reverts to this file.
+  summary_model: "" # chat alias that writes the facet summaries; required for every facet but Signals
+  embedding_model: "" # embeddings alias; locked with embedding_dimensions once summaries exist (POST /api/v1/admin/topics/reset deletes them)
+  embedding_dimensions: 0 # 0: the model's own size; else 64-2048, sent as the dimensions parameter
+  naming_model: "" # chat alias that names topics; empty: summary_model
+  readiness_idle: 5m # 1m-1h since a unit's last span before it is summarised
+  refit:
+    schedule: "0 4 * * *" # five-field cron, UTC: when live maps are fitted again (only if new summaries arrived)
+    window_days: 30 # 1-30 days a fit reads
+    min_summaries: 100 # 10-100000 applicable summaries of a standard fit; fewer (from 10) fit in small-sample mode
+  budget_usd_per_day: 1.00 # 0-100000 US dollars of helper spend per organization and UTC day; reached: its maps pause and one alert is raised; 0 stops every model call
+  max_input_chars: 200000 # 1000-2000000 characters of a transcript; a longer one is recorded input_too_large, never truncated
+  max_maps_per_team: 5 # 1-50 maps (live and snapshot) per team or organization
+  max_topics_per_facet: 50 # 2-200 topics a fit may publish per facet
+  min_topic_members: 15 # 3-1000 units of the smallest topic (3 in small-sample mode); also the floor below which no model-written name is shown
+  retention_days: 30 # 1-365 days summaries, embeddings and assignments are kept; never longer than the content record they were read from
+  fit_max_summaries: 20000 # 100-100000 summaries one fit reads; above it the newest are taken and the run says so
+  setup_backfill: 500 # 0-5000 recent units a new live map summarises at once
+  snapshot_max_new_summaries: 1000 # 0-5000 units a snapshot may summarise beyond the stored summaries
+  refresh_cooldown: 15m # 1m-24h between two manual refreshes of a map
+  label_split_min: 200 # units of one label (Sentiment, Outcome, a custom facet with labels) from which it is clustered inside; 0: never
+  metric_topic_labels: 0 # 0-50: the topic as a metric label for the largest N topics of each facet; 0 (default) emits none
+  worker:
+    interval: 15s # 1s-10m between worker ticks
+    batch_size: 20 # 1-500 units a map summarises per tick
+    concurrency: 4 # 1-32 summary calls in flight
+  findings: # topics_findings flag
+    interval: 15m # 1m-24h between detector passes
+    window: 24h # 1h-168h looked at, compared with the same length before it
+    min_units: 20 # units a topic needs before a finding about it
+    spike_ratio: 2.0 # 1.1-100: share, spend, p95 or error rate at least this many times the previous window
+    negative_share: 0.3 # 0-1: share of Negative sentiment above which a finding is raised
+    pass_rate_drop: 0.2 # 0-1: absolute fall of a topic's evaluation pass rate
+    cache_prefix_tokens: 1024 # 64-1000000 input tokens of a repeated prompt billed uncached
+    large_tool_result_tokens: 4000 # 64-1000000 input tokens one tool result adds to the next call
+    verbose_ratio: 4.0 # 1.5-100: output tokens against the median of the same model and operation
+    tool_error_min: 5 # failed calls of one tool
+    retry_loop_min: 3 # 2-1000 consecutive repeated calls of one tool in a trace
+    min_impact_usd: 0.01 # smallest spend a cost finding is raised for
+    severity: warning # info | warning | critical
+    channels: [] # alert channel IDs that receive the findings
+provider_request_labels: # Features.provider_request_labels; read on every request, no restart
+  organization: organization # label key for the caller's organization ID: a lowercase letter, then up to 62 lowercase letters, digits, _ or -
+  team: team # label key for the caller's team ID
+  key_id: key_id # label key for the caller's key ID; the three keys must differ
+  values: policy # policy | hashed. policy: IDs as they are, hashed for teams whose content capture policy sets identifiers: hashed. hashed: always a keyed digest
+# agent_recognition: # features.agent_recognition; every field optional, read on every request, no restart (https://m7gtw.com/docs/features/agent-recognition/)
+#   builtin_clients: true # true | false; false leaves only the rules under clients
+#   unknown_client: none # none | user_agent_product. none: a request no rule matches is not recognized. user_agent_product: it is named by the product token of its User-Agent, as a name only (no run is derived for it)
+#   derive_run: true # true | false; false recognizes only the runs a client identifies itself (or X-Gateway-Session-Id declares)
+#   task_capture: "off" # "off" | preview | full. off: a keyed hash of the typed task only. preview: its first 200 characters. full: its first 2000. Text needs features.content_capture, a content encryption key and an active content capture policy of the team that keeps requests
+#   link_window_minutes: 30 # 1-1440; how far back a subagent's parent or a continued run is looked for when the client names none
+#   max_tool_steps: 32 # 1-256 tool steps recorded from one request; the rest are counted (tool_steps_dropped)
+#   retention_days: 30 # 1-3650 days a run stays listed after its last request; its spans follow spans.retention_days
+#   transcript_ingest: # bounds of one POST /v1/traces upload (features.agent_transcript_ingest)
+#     max_request_bytes: 4194304 # 1024-33554432 (default 4 MiB); also bounds what a gzip body expands to
+#     max_spans: 1000 # 1-10000 spans in one upload
+#   clients: # at most 32 rules of your own, tried before the shipped ones; the first rule that matches names the client. Lists hold at most 16 entries of 1-256 characters; text is matched exactly, never as a pattern
+#     - name: acme-agent # required; 1-64 lowercase letters, digits, dots, underscores or dashes: the agent name recorded
+#       user_agent_prefixes: ["acme-agent/"] # identity (one of the three is required): the User-Agent starts with one of these
+#       identity_headers: [x-acme-agent] # identity: the request carries one of these headers
+#       system_prompt_contains: ["You are Acme Agent"] # identity: the system prompt (first 64 KiB) contains one of these
+#       run_headers: [x-acme-session-id] # headers that carry the client's own run ID (1-128 printable characters); the first present wins. A credential header (Authorization, Cookie, X-Api-Key, ...) is refused in every header field
+#       run_body_fields: ["metadata.session_id"] # body fields tried after run_headers, as dotted paths; ">" reads a string field as a JSON document ("metadata.user_id>session_id")
+#       agent_headers: [x-acme-agent-id] # the ID of the agent inside the run; a value other than the run ID makes the request a subagent run "<run>.<agent>"
+#       parent_agent_headers: [x-acme-parent-agent-id] # the agent that spawned that subagent
+#       agent_type_headers: [x-acme-agent-type] # the subagent's declared type (kept up to 64 characters)
+#       parent_run_headers: [x-acme-parent-session-id] # the run that spawned this one, for a client that gives every agent its own run ID
+#       class_header: x-acme-request-kind # a header whose value classes the request through class_values
+#       class_values: {main: main, worker: subagent, summarize: compaction, title: auxiliary} # header value: main | subagent | compaction | auxiliary; at most 16
+#       subagent_system_contains: ["You are a sub-agent"] # system prompt text that marks a subagent's request when no header does
+#       auxiliary_system_prefixes: ["You are a title generator."] # system prompt prefixes of a helper call that is not a step of the run
+#       context_prefixes: ["<environment>"] # a user text block that starts with one of these is context the client added, not what the user typed
+#       task_wrappers: [objective] # tag names the client wraps a task in (<objective>...</objective>); the tags are dropped
+#       spawn_tools: [spawn_agent] # the tools the client starts a subagent with
+#       spawn_prompt_fields: [prompt] # the input fields of a spawn tool that carry the subagent's task
+#       compaction_request_prefixes: ["Summarize the conversation so far."] # the last user text of a request that asks the model for a summary starts with one
+#       continuation_prefixes: ["Summary of the earlier conversation:"] # after compacting, the conversation restarts with a user text that starts with one
+#       source: "Acme Agent 2.3 request reference, section Headers" # optional, at most 512 characters; where the rule's facts come from, shown with the rule
+# otlp_ingest: # features.otlp_ingest; the base of a runtime policy (console or PUT /api/v1/admin/otlp-ingest/settings replaces it as a whole), read on every upload, no restart (https://m7gtw.com/docs/features/otlp-ingest/)
+#   max_request_bytes: 4194304 # 1024-33554432 (default 4 MiB); also bounds what a gzip body expands to
+#   max_spans_per_request: 1000 # 1-10000 spans in one upload; more answers 413 and stores nothing
+#   max_traces_per_request: 64 # 1-1000 traces one upload touches
+#   max_concurrent_uploads: 8 # 1-256 uploads one replica stores at once; past it 503 ingest_busy with Retry-After
+#   keep: genai_and_ancestors # genai | genai_and_ancestors. genai_and_ancestors also keeps the non-GenAI spans that connect GenAI spans (and gateway spans) as connectors without attributes
+content_capture:
+  # Per-team capture policies; nothing is captured without one, even with the flag on.
+  # Each entry: team, capture (request | response | both), sample_rate (0-1], retention_days (1-3650, default 30),
+  # max_bytes per side (1024-1048576, default 65536), optional keys and models. Console overrides replace an entry.
+  # With features.content_capture_evaluation: request_view (received | sent | both; default follows the purposes),
+  # purposes ([audit] default, evaluation, app_spans) and operations (chat, messages, responses, generate_content; default all).
+  # app_spans stores the message content of the team's OTLP-ingested application spans (features.otlp_ingest); it captures no inference request.
+  # The evaluation purpose needs capture both and request_view sent or both. Its own limits, each optional and never
+  # wider than the policy: evaluation: {sample_rate (0-1] of the captured requests, retention_days, models, operations}.
+  # With features.content_capture_media: media: {max_items (1-16, default 4), max_item_bytes (1024-10485760,
+  # default 2097152), max_team_bytes (1048576-107374182400, default 1073741824), disabled (default false)}: the bounds of
+  # the team's captured images and audio. Stored and not applied while the flag is off.
+  # identifiers (plain | hashed, default plain): hashed sends the team's organization, team and key IDs to
+  # providers as keyed digests wherever the gateway sends them (provider_request_labels); it applies whenever the
+  # team has a policy, also a disabled one.
+  policies: []
+prompts: [] # Administrator-managed, explicitly published text templates; see https://m7gtw.com/docs/features/prompt-registry/.
+prompt_delegations: [] # Explicit team actions only; omission grants no scoped writer
+
+# Client metadata has no effect on identity, routes, plans or budgets.
+usage_tags:
+  allowed_values: {}
+  # defaults_by_team: {team-id: {app: checkout}} # usage_tag_defaults
+  # defaults_by_model: {chat-default: {harness: chat}} # usage_tag_scoped_defaults; up to 128 aliases
+  # defaults_by_key: {key-id: {repository: payments}} # usage_tag_scoped_defaults; up to 256 keys; precedence team < model < key < X-Gateway-Tags
+
+# Governed attribution groups: no group, rule or unmatched default is preset.
+usage_connectors: [] # External usage reports (reporting only); no credential is preset.
+billing_connectors: [] # Provider cost-report connectors; no credential is preset.
+attribution_groups:
+  groups: []
+  rules: []
+  teams: []
+# Customer portal: no key is trusted to assert customer identity.
+customer_portal:
+  trusted_keys: []
+  require_override_approval: false # true: team administrators and customer credentials request member overrides; another person approves
+  override_request_ttl_hours: 168 # how long a pending override request may be decided (1-8784)
+  auto_register_members: false # true: a trusted key naming an unknown member of a registered organization registers it from the default profile
+  view_token_max_minutes: 1440 # longest lifetime of a self-service customer view link (1-10080)
+  auto_register_organizations: false # true: a trusted key naming an unknown organization registers it, in the key's own team, with the default member profile below
+  max_auto_organizations: 100 # most auto-registered organizations one operator team may hold (1-10000); past it the organization stays unknown
+  auto_organization_profile: # the default member profile of an auto-registered organization
+    id: default # the profile's ID in that organization
+    budget_usd: "" # required with auto_register_organizations: a positive decimal, up to six places
+    budget_period: month # day or month; week, quarter, year need calendar_budget_periods; lifetime needs lifetime_budget_limits
+    organization_budget_usd: "" # required with auto_register_organizations: the organization's own ceiling over all its members
+    organization_budget_period: month # as budget_period
+
+# Optional local authentication cache; no token or cache service is persisted.
+# Declarative named-user permission ceilings; no users or credentials are provisioned.
+custom_roles:
+  roles: []
+  bindings: []
+
+security:
+  key_policy:
+    max_expiring_lifetime: 0s # No maximum; a finite maximum never requires expiration
+    require_owner: false
+    required_tags: []
+  key_lifecycle:
+    interval: 30s
+    state_timeout: 5s
+    batch_size: 100
+    warning_before: [168h, 24h, 0s] # 0s means expired; Never credentials produce no warning
+  managed_key_cache:
+    ttl: 0s
+    stale_on_database_error: 0s
+    max_entries: 4096
+    max_bytes_mib: 8
+  # provider_errors: # fragments of JSON key names whose string value in a provider error
+  #   credential_field_names: [password, passwd, passphrase, secret, apikey, accesskey, privatekey, accountkey, sharedkey, subscriptionkey, licensekey, signingkey, encryptionkey, masterkey, connectionstring, authorization, credential, accesstoken, refreshtoken, sessiontoken, bearertoken, idtoken, sastoken, authtoken, apitoken, securitytoken, clienttoken, cookie]
+  #   # compared in lowercase letters and digits (connectionString = connection_string); 6-64 each, at most 64;
+  #   # omitted = this default; [] turns the name layer off; numbers, objects and lists are never touched
+# alerting:
+#   signing_overlap: 24h # 5m-720h; how long a rotated console webhook secret keeps signing next to the new one (alert_signing_rotation)
+#   channels:
+#     - id: ops-webhook
+#       name: Operations webhook
+#       kind: webhook
+#       url_env: ALERT_WEBHOOK_URL
+#       signing_secret_env: ALERT_WEBHOOK_SECRET
+#       previous_signing_secret_env: ALERT_WEBHOOK_SECRET_OLD # optional; set only during a rotation, remove to end it
+#       events: [quota_budget_threshold]

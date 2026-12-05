@@ -1,0 +1,191 @@
+/* Saved analytics views and dashboards. Colors come from the
+   validated design tokens; no hex values are introduced here. */
+.saved-views {
+  padding: 22px;
+  min-width: 0;
+}
+.saved-views-toolbar {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.saved-views-toolbar .analysis-inline-label {
+  flex: 1 1 260px;
+}
+.saved-view-editor input,
+.saved-view-editor select {
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 10px 12px;
+  background: var(--color-surface);
+  color: var(--text);
+  font: inherit;
+  min-height: 38px;
+}
+.saved-view-active {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  margin-top: 18px;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--color-surface);
+  flex-wrap: wrap;
+}
+.saved-view-active > div:first-of-type {
+  flex: 1 1 240px;
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+.saved-view-active small,
+.saved-view-active p {
+  color: var(--muted);
+  font-size: 12px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.saved-view-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.saved-view-actions .identity-button.danger {
+  color: var(--color-danger-text);
+}
+.saved-views-notice {
+  margin: 14px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.saved-views-error {
+  margin-top: 14px;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.saved-view-editor {
+  margin-top: 18px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  min-width: 0;
+}
+.saved-view-editor h3 {
+  margin: 0;
+  font-size: 15px;
+}
+.saved-view-fields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+.saved-view-widgets {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 14px;
+  margin: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  min-width: 0;
+}
+.saved-view-widgets legend {
+  font-size: 12px;
+  color: var(--muted);
+  padding: 0 6px;
+}
+.saved-view-widget {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr)) 84px 40px;
+  gap: 10px;
+  align-items: end;
+}
+.saved-view-widget > .identity-button {
+  min-height: 38px;
+  padding: 0;
+}
+.saved-view-widgets > .identity-button {
+  justify-self: start;
+}
+.saved-view-dashboard {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+  min-width: 0;
+}
+.saved-view-widget-card {
+  padding: 24px;
+  min-width: 0;
+}
+.saved-view-bars {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.saved-view-bar-label {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12px;
+  min-width: 0;
+}
+.saved-view-bar-label button {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.saved-view-bar-track {
+  display: block;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--color-line);
+  margin-top: 4px;
+  overflow: hidden;
+}
+.saved-view-bar-track i {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--color-chart-usage-1);
+}
+@media (max-width: 1100px) {
+  .saved-view-widget {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .saved-view-widget-spacer {
+    display: none;
+  }
+}
+@media (max-width: 850px) {
+  .saved-view-dashboard,
+  .saved-view-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 560px) {
+  .saved-views,
+  .saved-view-widget-card {
+    padding: 18px;
+  }
+  .saved-view-widget {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .saved-views-toolbar > button {
+    flex: 1;
+  }
+}
+/* The shared inline label keeps a 180px floor for toolbars; editor fields
+   live in fixed grid tracks and must be able to shrink. */
+.saved-view-editor .analysis-inline-label {
+  min-width: 0;
+}

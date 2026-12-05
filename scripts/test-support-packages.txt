@@ -1,0 +1,13 @@
+# Test-support packages: ordinary Go packages that hold fixtures for
+# the tests of several packages, so they cannot be _test.go files. Only test
+# files import them, no binary links them, and the dead code check
+# (scripts/dead-code.sh and the release replay) therefore skips the functions
+# they declare instead of reporting every one as unreachable.
+#
+# One package directory per line, relative to the repository root.
+# TestOnlyTestsImportTestSupportPackages (internal/testdatabase) fails when a
+# listed package is missing, when a file that is not a test imports one, or
+# when no test imports one any more.
+internal/testdatabase
+internal/gatewaytest
+internal/testservices

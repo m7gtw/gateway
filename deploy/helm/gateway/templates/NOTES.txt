@@ -1,0 +1,97 @@
+{{- /*
+After an install or upgrade, how to check the deployed image. A
+published release image (ghcr.io) gets the exact cosign commands, with the
+identity pinned to the release workflow at this version's tag and the version
+annotation, so an older signed image under a moved tag fails them.
+*/ -}}
+{{- $image := include "gateway.image" . -}}
+{{- $version := include "gateway.imageVersion" . -}}
+{{- $verification := .Values.imageVerification -}}
+{{- $identity := printf "%s@refs/tags/v%s" $verification.releaseWorkflow $version -}}
+{{- $issuer := "https://token.actions.githubusercontent.com" -}}
+{{ include "gateway.fullname" . }} is deployed in namespace {{ .Release.Namespace }} with the image
+  {{ $image }}
+{{- if hasPrefix "ghcr.io/" .Values.image.repository }}
+{{- if not .Values.image.digest }}
+
+WARNING: the image is deployed by tag, and a tag can move. Set image.digest to
+the index digest that RELEASED.md records for {{ $version }}.
+{{- else if or (not .Values.image.tag) (eq .Values.image.tag "local") }}
+
+The version {{ $version }} below is the chart's appVersion: when the digest is
+another version's, set image.tag to that version too.
+{{- end }}
+
+Verify that the release workflow signed it (cosign 3.x; releases are signed
+from the first public release on):
+
+  cosign verify \
+    --certificate-identity '{{ $identity }}' \
+    --certificate-oidc-issuer {{ $issuer }} \
+    -a org.opencontainers.image.version={{ $version }} \
+    {{ $image }}
+
+Each platform manifest's CycloneDX SBOM (take the digest from RELEASED.md):
+
+  cosign verify-attestation --type cyclonedx \
+    --certificate-identity '{{ $identity }}' \
+    --certificate-oidc-issuer {{ $issuer }} \
+    {{ .Values.image.repository }}@<linux/amd64 or linux/arm64 manifest digest>
+
+The build provenance, with the GitHub CLI:
+
+  gh attestation verify oci://{{ $image }} \
+    --repo {{ include "gateway.releaseRepository" . }} \
+    --cert-identity '{{ $identity }}' --deny-self-hosted-runners
+{{- else }}
+
+This image is not a published release image, so it carries no release
+signature: it is the one you built or pushed yourself. Deploy it by digest
+(image.digest).
+{{- end }}
+{{- if eq $verification.policy "kyverno" }}
+
+The Kyverno ClusterPolicy {{ include "gateway.verifyPolicyName" . }} ({{ $verification.failureAction }})
+admits {{ .Values.image.repository }} in this namespace only with that
+signed build provenance. It guards Pods created after Kyverno registered it:
+the migration Job of a first install with it runs before it exists.
+{{- end }}
+{{- /*
+An Ingress that routes /metrics (a "/" prefix or a /metrics path) puts
+the series of every team on the public edge. Warn unless the gateway YAML the
+chart renders turns features.metrics_auth on; an external ConfigMap is never
+read, so the warning then says it cannot tell.
+*/ -}}
+{{- if .Values.ingress.enabled }}
+{{- $exposed := false -}}
+{{- range .Values.ingress.hosts }}
+{{- range .paths }}
+{{- $path := toString .path -}}
+{{- $type := .pathType | default "Prefix" -}}
+{{- if or (eq $path "/metrics") (and (ne $type "Exact") (or (eq $path "/") (eq $path "") (hasPrefix $path "/metrics"))) -}}
+{{- $exposed = true -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- if $exposed }}
+{{- $authenticated := false -}}
+{{- $external := ne .Values.gateway.existingConfigMap "" -}}
+{{- if not $external -}}
+{{- $behavior := fromYaml (.Values.gateway.config | default (.Files.Get "files/gateway.yaml")) -}}
+{{- if and (kindIs "map" $behavior.features) $behavior.features.metrics_auth (or (not (hasKey $behavior.features "metrics_endpoint")) $behavior.features.metrics_endpoint) -}}
+{{- $authenticated = true -}}
+{{- end -}}
+{{- end -}}
+{{- if not $authenticated }}
+
+WARNING: the Ingress routes /metrics to the gateway, and
+{{- if $external }} the chart cannot tell whether
+features.metrics_auth is on in gateway.existingConfigMap.
+{{- else }} features.metrics_auth is off,
+so anyone who reaches the Ingress reads the metrics of every team.
+{{- end }}
+Turn features.metrics_auth on and scrape with a metrics:read key
+(serviceMonitor.authorization), or keep /metrics out of the Ingress paths.
+{{- end }}
+{{- end }}
+{{- end }}

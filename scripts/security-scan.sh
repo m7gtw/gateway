@@ -1,0 +1,159 @@
+#!/bin/sh
+# Security scanners and SBOM of the release gate. Any finding fails:
+#   govulncheck  Go vulnerabilities the code actually reaches
+#   gosec        static analysis, medium severity and up; a false positive is
+#                annotated in place with #nosec and the reason
+#   golangci     the same gosec rules (golangci-lint's gosec 2.29.0) loaded
+#                per package, so the large packages are analysed whole
+#   deadcode     functions no binary (cmd/, scripts/) reaches; a helper only
+#                tests call lives in a _test.go file
+#   staticcheck  U1000 without tests: unused constants, variables, types and
+#                fields, which deadcode does not see (both through
+#                scripts/dead-code.sh, which every gate mode also runs)
+#   npm audit    the console and the documentation site
+#   gitleaks     secrets in this project's git history and uncommitted changes
+#   govulncheck and gosec again for the shipped windows/amd64, darwin/arm64
+#                and darwin/amd64 binaries
+#   trivy        HIGH/CRITICAL vulnerabilities in every lockfile and
+#                misconfiguration in the Dockerfile, Kubernetes and Helm, the
+#                chart also rendered with every opt-in template (the
+#                validation and benchmark tooling never ships: skipped)
+#   compose      the project's own Compose rules (scripts/check-compose.py;
+#                Trivy has no Compose checks), minus .compose-exceptions.yaml
+#   syft         CycloneDX SBOM of the source, in test-results/security/,
+#                and the license policy over it (scripts/check-licenses.py)
+# Tools come from scripts/install-security-tools.sh. Every scanner, rule set
+# and policy is pinned in scripts/security-inputs.lock.json and checked
+# below before any scan.
+#
+# Ship verdicts:
+#   --publication <id> [--image-archive <tar> --image-sha256 <hex>]
+#       a new publication: capture current public advisory data into the
+#       immutable bundle test-results/security-inputs/<id> (network), then
+#       replay every scanner against exactly that bundle with the network
+#       denied (scripts/replay-security-inputs.py). The release gate runs this.
+#   --replay <bundle dir> [--image-archive ... --image-sha256 ...]
+#       historical replay of an existing bundle; it reproduces that verdict
+#       and never authorizes a new publication.
+# Without arguments (or "image <ref>") the scanners fetch live data: a
+# developer intelligence check, never a ship verdict.
+set -eu
+cd "$(dirname "$0")/.."
+tools="${SECURITY_TOOLS:-$HOME/.cache/m7gtw-tooling/bin}"
+for tool in govulncheck gosec golangci deadcode staticcheck gitleaks trivy syft; do
+  if [ ! -x "$tools/$tool" ]; then
+    echo "missing $tool in $tools; run scripts/install-security-tools.sh" >&2
+    exit 2
+  fi
+done
+# A stale, replaced or unpinned tool or rule set cannot produce a verdict.
+python3 scripts/check-security-inputs.py --tools "$tools"
+# Only the image options pass through: the bundle, root, tools and network of
+# a ship verdict are fixed here.
+image_args() {
+  if [ "$#" -ne 0 ] && { [ "$#" -ne 4 ] || [ "$1" != --image-archive ] || [ "$3" != --image-sha256 ]; }; then
+    echo "only --image-archive <tar> --image-sha256 <hex> may follow" >&2
+    exit 2
+  fi
+}
+case "${1:-}" in
+  --publication)
+    [ -n "${2:-}" ] || { echo "usage: security-scan.sh --publication <id> [--image-archive <tar> --image-sha256 <hex>]" >&2; exit 2; }
+    publication=$2
+    shift 2
+    image_args "$@"
+    python3 scripts/refresh-security-inputs.py --publication "$publication" --tools "$tools"
+    exec python3 scripts/replay-security-inputs.py --bundle "test-results/security-inputs/$publication" --tools "$tools" "$@"
+    ;;
+  --replay)
+    [ -n "${2:-}" ] || { echo "usage: security-scan.sh --replay <bundle dir> [--image-archive <tar> --image-sha256 <hex>]" >&2; exit 2; }
+    bundle=$2
+    shift 2
+    image_args "$@"
+    exec python3 scripts/replay-security-inputs.py --bundle "$bundle" --tools "$tools" "$@"
+    ;;
+esac
+echo "live intelligence scan: scanners fetch current data; not a ship verdict (use --publication)" >&2
+# Ambient settings must not change the verdict: Trivy and npm read TRIVY_*
+# and npm_config_* variables, and the go command reads GOFLAGS and the go env
+# file. Implicit config files in the tree are pinned by the check above.
+for name in $(env | sed -n -E 's/^(TRIVY_[A-Za-z0-9_]*|[Nn][Pp][Mm]_[Cc][Oo][Nn][Ff][Ii][Gg]_[A-Za-z0-9_]*)=.*/\1/p'); do
+  unset "$name"
+done
+unset GOFLAGS
+export GOENV=off
+out=test-results/security
+mkdir -p "$out"
+"$tools/govulncheck" ./...
+"$tools/gosec" -quiet -severity medium -confidence medium ./...
+# The shipped Windows and macOS binaries: govulncheck over the whole
+# module, gosec and its per-package rules over the packages with
+# platform-specific files and cmd/gateway (security_replay.platform_packages).
+python3 -I -c 'import sys; sys.path.insert(0, "scripts"); import security_replay; print(security_replay.GOLANGCI_CONFIG, end="")' >"$out/golangci.yaml"
+for target in windows/amd64 darwin/arm64 darwin/amd64; do
+  packages=$(python3 -I -c 'import os, sys; sys.path.insert(0, "scripts"); import security_replay as r
+print(" ".join(r.platform_packages(r.Runner(r.ROOT, dict(os.environ), r.Cancellation(), "allow"), *sys.argv[1].split("/"))))' "$target")
+  # shellcheck disable=SC2086 # package directories that go list described
+  GOOS=${target%/*} GOARCH=${target#*/} "$tools/govulncheck" ./...
+  # shellcheck disable=SC2086
+  GOOS=${target%/*} GOARCH=${target#*/} "$tools/gosec" -quiet -severity medium -confidence medium $packages
+  # shellcheck disable=SC2086
+  GOOS=${target%/*} GOARCH=${target#*/} "$tools/golangci" run -c "$out/golangci.yaml" $packages
+done
+# The same rules over every package: gosec type-checks from file lists that
+# go/packages splits, so the large packages are only partly analysed by it.
+# golangci-lint loads by package; its config is the replay's.
+python3 -I -c 'import sys; sys.path.insert(0, "scripts"); import security_replay; print(security_replay.GOLANGCI_CONFIG, end="")' >"$out/golangci.yaml"
+"$tools/golangci" run -c "$out/golangci.yaml" ./...
+# Dead code fails the gate: the same check every gate mode runs, with
+# its accepted findings (scripts/dead-code-allow.txt) and the test-support
+# packages it skips (scripts/test-support-packages.txt).
+SECURITY_TOOLS="$tools" scripts/dead-code.sh
+npm --prefix web audit --audit-level=low
+npm --prefix docs-site audit --audit-level=low
+python3 scripts/security_secrets.py --tool "$tools/gitleaks"
+"$tools/trivy" fs --quiet --scanners vuln --severity HIGH,CRITICAL --exit-code 1 \
+  --skip-dirs web/node_modules --skip-dirs docs-site/node_modules --skip-dirs docs-site/dist --skip-dirs docs-site/dist-hosted --skip-dirs site/landing/node_modules --skip-dirs site/landing/dist --skip-dirs site/dist --skip-dirs site/build .
+# Misconfiguration in the deploy files Trivy has checks for (Dockerfile,
+# Kubernetes manifests, the Helm chart; none exist for Compose); accepted
+# findings are listed with their reason in
+# .trivyignore.yaml. The skipped directories are the replay's
+# (security_replay.live_config_skips): the dependencies and outputs, and
+# test-results/, where a previous run rendered the chart below, so a rerun
+# does not scan that copy under the wrong paths; and the validation and
+# benchmark tooling, which never ships (CONFIG_TOOLING_EXCLUDED, with
+# reasons).
+config_skips=$(python3 -I -c 'import sys; sys.path.insert(0, "scripts"); import security_replay; print(" ".join(security_replay.live_config_skips()))')
+# shellcheck disable=SC2086 # exact directory names, validated by the replay
+"$tools/trivy" config --quiet --severity MEDIUM,HIGH,CRITICAL --exit-code 1 --ignorefile .trivyignore.yaml \
+  $config_skips .
+# The chart again with every opt-in template: helm renders it, hooks
+# included (Trivy's own Helm renderer drops them), and Trivy scans the output
+# under the chart's own paths, so .trivyignore.yaml applies unchanged. The
+# profiles are the replay's, and together they must render every template.
+profiles=$(python3 -I -c 'import sys; sys.path.insert(0, "scripts"); import security_replay; print(" ".join(security_replay.HELM_PROFILES))')
+rendered_dirs=
+for profile in $profiles; do
+  rendered="$out/helm-$(basename "$profile" .yaml)"
+  rm -rf "$rendered"
+  mkdir -p "$rendered/deploy/helm"
+  helm template gateway deploy/helm/gateway --namespace m7gtw \
+    --values "$profile" --output-dir "$rendered/deploy/helm" >/dev/null
+  "$tools/trivy" config --quiet --severity MEDIUM,HIGH,CRITICAL --exit-code 1 --ignorefile .trivyignore.yaml "$rendered"
+  rendered_dirs="$rendered_dirs $rendered"
+done
+# shellcheck disable=SC2086 # the directories written just above
+python3 -I -c 'import sys; sys.path.insert(0, "scripts"); import security_replay
+never = security_replay.unrendered_templates(".", sys.argv[1:])
+sys.exit("no opt-in Helm profile renders: " + ", ".join(never) if never else 0)' $rendered_dirs
+# Compose has no Trivy checks: the project's own rules.
+python3 scripts/check-compose.py
+"$tools/syft" scan dir:. --quiet \
+  --exclude ./web/node_modules --exclude ./docs-site/node_modules --exclude ./docs-site/dist --exclude ./docs-site/dist-hosted --exclude ./site/landing/node_modules --exclude ./site/landing/dist --exclude ./site/dist --exclude ./site/build --exclude ./test-results \
+  -o "cyclonedx-json=$out/sbom-source.cdx.json"
+python3 scripts/check-licenses.py "$out/sbom-source.cdx.json"
+if [ "${1:-}" = image ]; then
+  "$tools/trivy" image --quiet --scanners vuln --severity HIGH,CRITICAL --exit-code 1 "$2"
+  "$tools/syft" scan "$2" --quiet -o "cyclonedx-json=$out/sbom-image.cdx.json"
+fi
+echo "security scan passed; SBOM in $out"

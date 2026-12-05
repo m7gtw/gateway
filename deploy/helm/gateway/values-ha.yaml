@@ -1,0 +1,13 @@
+replicaCount: 2
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 6
+podDisruptionBudget:
+  enabled: true
+  maxUnavailable: 1
+topologySpread:
+  enabled: true
+  whenUnsatisfiable: DoNotSchedule
+metrics:
+  serviceAnnotations: true

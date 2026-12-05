@@ -1,0 +1,23 @@
+.key-rotation-status {
+  min-width: 0;
+  margin: 1rem 0;
+  padding: 1rem;
+  border: 1px solid var(--color-line);
+  border-radius: 12px;
+}
+.key-rotation-status dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: 1rem;
+}
+.key-rotation-status dt {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.key-rotation-status dd {
+  margin: 0.35rem 0 0;
+  overflow-wrap: anywhere;
+}
+.key-rotation-status p {
+  overflow-wrap: anywhere;
+}

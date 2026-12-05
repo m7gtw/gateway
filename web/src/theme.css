@@ -1,0 +1,1354 @@
+/* m7gtw design system: liquid glass over a quiet field of light, in
+   two themes. The values come from the design tokens
+   (design-tokens/tokens.json, rendered into tokens.css, which main.tsx loads
+   just before this file); this layer maps them onto the console's shared
+   classes and carries no color of its own (the design-token check
+   it). It comes last. The chart palettes and the semantic red (!panic,
+   destructive actions) are tokens too and are not restyled here.
+
+   Order of a glass surface, bottom to top: the background field, the fill,
+   blur with saturation, the edge, the inner light, the rim light, the drop. */
+
+:root {
+  --text: var(--color-text);
+  --muted: var(--color-text-soft);
+  --border: var(--color-line-strong);
+  --input-bg: var(--color-surface);
+  font-family: var(--font-body);
+  color: var(--color-text);
+  background: var(--color-bg);
+  -webkit-font-smoothing: antialiased;
+}
+body,
+.app-shell,
+.login-shell,
+.boot {
+  background: var(--color-bg);
+}
+
+/* ---------------------------------------------------------------- field */
+
+/* The background: static in the console. Each shape's geometry is the
+   approved canvas's (background version B: dimmer and softer, set in the
+   opacity and blur tokens). */
+.app-shell,
+.login-shell,
+.boot {
+  position: relative;
+  isolation: isolate;
+}
+.m7-field {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+.m7-field > i {
+  position: absolute;
+  border-radius: 50%;
+}
+.m7-blob {
+  width: 720px;
+  height: 720px;
+  opacity: var(--opacity-blob);
+  background: radial-gradient(
+    closest-side,
+    var(--color-field-cyan),
+    transparent
+  );
+}
+.m7-blob.blue {
+  background: radial-gradient(
+    closest-side,
+    var(--color-field-blue),
+    transparent
+  );
+}
+.m7-ribbon > b {
+  --ribbon: var(--color-brand-strong);
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: var(--size-ribbon-width) solid transparent;
+  border-top-color: var(--ribbon);
+  border-left-color: color-mix(in srgb, var(--ribbon) 45%, transparent);
+  filter: blur(var(--blur-ribbon));
+  opacity: var(--opacity-ribbon);
+}
+.m7-ribbon.blue > b {
+  --ribbon: var(--color-brand-blue);
+}
+.m7-ribbon > b.sheen {
+  --ribbon: var(--color-ribbon-sheen);
+  border-width: var(--size-ribbon-sheen-width);
+  border-left-color: color-mix(in srgb, var(--ribbon) 35%, transparent);
+  filter: blur(var(--blur-ribbon-sheen));
+  opacity: var(--opacity-ribbon-sheen);
+}
+.m7-field > i.m7-ray {
+  --ray: var(--color-ray-1);
+  left: -80px;
+  border-radius: 0;
+  transform-origin: 0 50%;
+  opacity: var(--opacity-ray);
+  background: linear-gradient(90deg, var(--ray), transparent 86%);
+  -webkit-mask: linear-gradient(
+    180deg,
+    transparent,
+    var(--color-shadow) 50%,
+    transparent
+  );
+  mask: linear-gradient(
+    180deg,
+    transparent,
+    var(--color-shadow) 50%,
+    transparent
+  );
+  filter: blur(var(--blur-ray));
+}
+.m7-field > i.m7-ray.blue {
+  --ray: var(--color-ray-2);
+}
+.m7-field > i.m7-ray.mint {
+  --ray: var(--color-ray-3);
+}
+/* Behind the shell. */
+.m7-field-shell > :nth-child(1) {
+  left: -10%;
+  top: -160px;
+}
+.m7-field-shell > :nth-child(2) {
+  left: 70%;
+  top: -380px;
+}
+.m7-field-shell > :nth-child(3) {
+  width: 1500px;
+  height: 560px;
+  left: 34%;
+  top: 300px;
+  rotate: -18deg;
+}
+.m7-field-shell > :nth-child(4) {
+  width: 1400px;
+  height: 540px;
+  left: -18%;
+  top: 980px;
+  rotate: 24deg;
+}
+/* Behind the login, the MFA step and the boot screen. */
+.m7-field-entry > :nth-child(1) {
+  left: -14%;
+  top: -80px;
+}
+.m7-field-entry > :nth-child(2) {
+  width: 740px;
+  height: 740px;
+  left: 62%;
+  top: 380px;
+}
+.m7-field-entry > :nth-child(3) {
+  width: 1500px;
+  height: 560px;
+  left: 30%;
+  top: -120px;
+  rotate: -18deg;
+}
+.m7-field-entry > :nth-child(4) {
+  width: 1400px;
+  height: 540px;
+  left: -30%;
+  top: 430px;
+  rotate: 24deg;
+}
+.m7-field-entry > :nth-child(5) {
+  width: 1700px;
+  height: 170px;
+  top: -150px;
+  rotate: 22deg;
+}
+.m7-field-entry > :nth-child(6) {
+  width: 1500px;
+  height: 110px;
+  top: -120px;
+  rotate: 33deg;
+}
+.m7-field-entry > :nth-child(7) {
+  width: 1600px;
+  height: 200px;
+  top: -170px;
+  rotate: 44deg;
+}
+.m7-field-entry > :nth-child(8) {
+  width: 1300px;
+  height: 90px;
+  top: -110px;
+  rotate: 55deg;
+}
+.m7-field-entry > :nth-child(9) {
+  width: 1400px;
+  height: 140px;
+  top: -150px;
+  rotate: 66deg;
+}
+@media (max-width: 760px) {
+  .m7-field > i {
+    scale: 0.5;
+  }
+}
+
+/* ---------------------------------------------------------------- type */
+
+h1,
+h2,
+h3,
+.page-heading h1,
+.metric-value,
+.brand strong {
+  font-family: var(--font-display);
+}
+code,
+pre,
+kbd,
+samp {
+  font-family: var(--font-mono);
+}
+.page-heading h1,
+.login-card h1 {
+  font-size: 36px;
+  font-weight: var(--font-weight-regular);
+  letter-spacing: var(--letter-spacing-display);
+  line-height: var(--line-height-display);
+  text-wrap: balance;
+  color: var(--color-text);
+}
+.page-heading p {
+  max-width: 680px;
+  font-size: 15px;
+  line-height: var(--line-height-ui);
+  color: var(--color-text-soft);
+}
+.panel-head h3,
+.panel-title h3,
+.drawer h2,
+.editor h2 {
+  font-size: 19px;
+  font-weight: var(--font-weight-medium);
+  letter-spacing: var(--letter-spacing-heading);
+  line-height: 1.3;
+  color: var(--color-text);
+}
+.eyebrow,
+.eyebrow.violet {
+  font-size: 12px;
+  font-weight: var(--font-weight-medium);
+  letter-spacing: var(--letter-spacing-eyebrow);
+  text-transform: uppercase;
+  color: var(--color-eyebrow);
+}
+/* On the open background an eyebrow and a lead take the dark halo (clear in
+   the light theme), so a ribbon passing behind never takes their contrast. */
+.page-heading .eyebrow,
+.page-heading p {
+  width: fit-content;
+  border-radius: var(--radius-halo);
+  background: var(--color-text-halo);
+  box-shadow: var(--shadow-text-halo);
+}
+.subtle,
+.identity-list-head span,
+.feature-rollout,
+.empty p,
+.feature-actions small,
+.breadcrumbs .separator {
+  color: var(--color-text-faint);
+}
+.muted {
+  color: var(--color-text-soft);
+}
+::placeholder {
+  color: var(--color-text-faint);
+  opacity: 1;
+}
+
+/* ---------------------------------------------------------------- rail */
+
+/* The rail is dark glass in both themes, so everything inside it reads the
+   console- tokens instead of the theme's. */
+.sidebar {
+  /* Dark in both themes, its scrollbar included. */
+  color-scheme: dark;
+  background: var(--color-console-bg);
+  border-color: transparent;
+  box-shadow: var(--shadow-frame);
+  backdrop-filter: blur(var(--blur-panel)) saturate(var(--saturate-panel-solid));
+  -webkit-backdrop-filter: blur(var(--blur-panel))
+    saturate(var(--saturate-panel-solid));
+  color: var(--color-console-text);
+}
+.brand-icon {
+  box-shadow: none;
+}
+.sidebar .brand strong {
+  font-size: 15px;
+  font-weight: var(--font-weight-medium);
+  letter-spacing: var(--letter-spacing-heading);
+  color: var(--color-console-text);
+}
+.sidebar .brand small {
+  font-size: 12px;
+  font-weight: var(--font-weight-regular);
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--color-console-text-soft);
+}
+.nav-section {
+  font-size: 11px;
+  font-weight: var(--font-weight-medium);
+  letter-spacing: var(--letter-spacing-overline);
+  text-transform: uppercase;
+  color: var(--color-console-text-faint);
+}
+.nav-item {
+  min-height: var(--size-tap-target);
+  border-radius: var(--radius-item);
+  font-size: 13px;
+  font-weight: var(--font-weight-regular);
+  color: var(--color-console-text-soft);
+}
+/* Text-only rail: the icons and the active dot stay in the markup, unseen. */
+.nav-item > svg,
+.nav-active-dot {
+  display: none;
+}
+.nav-item:hover {
+  background: var(--color-console-fill-on);
+  color: var(--color-console-text);
+}
+.nav-item.active {
+  background: var(--color-console-fill-on);
+  box-shadow: none;
+  color: var(--color-console-text);
+  font-weight: var(--font-weight-medium);
+}
+.sidebar .workspace-picker {
+  border-color: transparent;
+  border-radius: var(--radius-field);
+  background: var(--color-console-line);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: inset 0 0 0 0.5px var(--color-console-line-strong);
+  color: var(--color-console-text);
+}
+.sidebar .workspace-picker:hover,
+.sidebar .workspace-picker[aria-expanded="true"] {
+  border-color: transparent;
+  background: var(--color-console-fill-on);
+}
+.sidebar .workspace-picker strong {
+  font-size: 13px;
+  font-weight: var(--font-weight-medium);
+}
+.sidebar .workspace-picker small {
+  font-size: 12px;
+  color: var(--color-console-text-soft);
+}
+.sidebar .workspace-picker > svg {
+  color: var(--color-console-text-soft);
+}
+.workspace-avatar {
+  display: none;
+}
+.workspace-menu {
+  border-color: transparent;
+  border-radius: var(--radius-field);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-menu);
+}
+/* The menu opens inside the dark rail but is a surface of the theme: its
+   text and its focus ring read the theme's roles, not the rail's. */
+.sidebar .workspace-menu {
+  color: var(--color-text);
+}
+.sidebar .workspace-menu :focus-visible {
+  outline-color: var(--color-primary);
+}
+.workspace-menu [role="menuitem"] {
+  border-radius: var(--radius-halo);
+}
+.workspace-menu [role="menuitem"]:hover,
+.workspace-menu [role="menuitem"]:focus-visible {
+  background: var(--color-fill-on);
+}
+.sidebar-bottom {
+  border-top: 1px solid var(--color-console-line);
+}
+.sidebar .system-card {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  padding: 10px 10px 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+.sidebar .system-card strong {
+  font-size: 12px;
+  font-weight: var(--font-weight-medium);
+  color: var(--color-console-text);
+}
+.sidebar .system-card small {
+  font-size: 12px;
+  color: var(--color-console-text-soft);
+}
+.sidebar .logout {
+  min-height: var(--size-tap-target);
+  font-size: 13px;
+  color: var(--color-console-text-soft);
+}
+.sidebar .logout:hover {
+  color: var(--color-console-text);
+}
+.sidebar :focus-visible {
+  outline-color: var(--color-console-primary);
+}
+
+/* ------------------------------------------------- status: word and mark */
+
+/* A status is a word or a code in its colour, with a mark whose shape
+   differs: dot (ok), triangle (the gateway refusing or limiting), square (a
+   failure), ring (neutral). The colour never carries the meaning alone. */
+.system-pulse,
+.live-indicator span {
+  box-shadow: none;
+  background: var(--color-status-ok);
+}
+.sidebar .system-pulse {
+  background: var(--color-console-status-ok);
+}
+.live-indicator {
+  font-size: 11px;
+  font-weight: var(--font-weight-medium);
+  letter-spacing: var(--letter-spacing-overline);
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--color-status-ok);
+}
+.system-card[data-state="checking"] .system-pulse,
+.system-card[data-state="draining"] .system-pulse,
+.system-card[data-state="stale"] .system-pulse,
+.live-indicator[data-state="checking"] span,
+.live-indicator[data-state="draining"] span,
+.live-indicator[data-state="stale"] span {
+  border-radius: 0;
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+  box-shadow: none;
+  background: var(--color-status-warning);
+}
+.sidebar .system-card[data-state="checking"] .system-pulse,
+.sidebar .system-card[data-state="draining"] .system-pulse,
+.sidebar .system-card[data-state="stale"] .system-pulse {
+  background: var(--color-console-status-warning);
+}
+.live-indicator[data-state="checking"],
+.live-indicator[data-state="draining"],
+.live-indicator[data-state="stale"] {
+  color: var(--color-status-warning);
+}
+.system-card[data-state="unavailable"] .system-pulse,
+.system-card[data-state="stopped"] .system-pulse,
+.live-indicator[data-state="unavailable"] span,
+.live-indicator[data-state="stopped"] span {
+  border-radius: 1px;
+  box-shadow: none;
+  background: var(--color-status-error);
+}
+.sidebar .system-card[data-state="unavailable"] .system-pulse,
+.sidebar .system-card[data-state="stopped"] .system-pulse {
+  background: var(--color-console-status-error);
+}
+.live-indicator[data-state="unavailable"],
+.live-indicator[data-state="stopped"] {
+  color: var(--color-status-error);
+}
+.status.ok {
+  color: var(--color-status-ok);
+}
+.status.ok > span {
+  background: var(--color-status-ok);
+}
+.status.bad {
+  color: var(--color-status-error);
+}
+.status.bad > span {
+  border-radius: 1px;
+  background: var(--color-status-error);
+}
+/* No chips: a state is coloured text with its mark. */
+.status-on,
+.status-off,
+.active-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  font-size: 12px;
+  font-weight: var(--font-weight-medium);
+}
+.status-on::before,
+.status-off::before {
+  content: "";
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.status-on {
+  color: var(--color-status-ok);
+}
+.status-off {
+  color: var(--color-status-warning);
+}
+.status-off::before {
+  border-radius: 0;
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+.count-pill,
+.model-tag,
+.model-capabilities span {
+  border: 0;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--color-text-soft);
+}
+
+/* ---------------------------------------------------------- liquid glass */
+
+/* Clear liquid glass: the top bar and the tab rows. The fill and its blur
+   sit on ::before, the edge is a masked gradient ring on ::after, the inner
+   light and the drop are the shadow. */
+.topbar {
+  position: sticky;
+  isolation: isolate;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: none;
+  box-shadow: var(--shadow-glass);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+/* A tab row scrolls sideways, so its fill and blur sit on the row itself
+   (a layer inside it would scroll away with the tabs) and its edge is the
+   inner light alone. */
+.page-tabs,
+.analysis-tabs {
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--color-glass-tint-clear);
+  box-shadow: var(--shadow-glass);
+  backdrop-filter: blur(var(--blur-glass-clear)) saturate(var(--saturate-glass));
+  -webkit-backdrop-filter: blur(var(--blur-glass-clear))
+    saturate(var(--saturate-glass));
+}
+.topbar::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  border-radius: inherit;
+  pointer-events: none;
+  background: var(--color-glass-tint-clear);
+  backdrop-filter: blur(var(--blur-glass-clear)) saturate(var(--saturate-glass));
+  -webkit-backdrop-filter: blur(var(--blur-glass-clear))
+    saturate(var(--saturate-glass));
+}
+.topbar::after,
+.ask-ai-panel::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  padding: var(--size-edge-width);
+  pointer-events: none;
+  background: linear-gradient(
+    140deg,
+    var(--color-specular-strong),
+    var(--color-edge-cyan) 26%,
+    var(--color-specular-soft) 56%,
+    var(--color-edge-blue)
+  );
+  -webkit-mask:
+    linear-gradient(var(--color-shadow) 0 0) content-box,
+    linear-gradient(var(--color-shadow) 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(var(--color-shadow) 0 0) content-box exclude,
+    linear-gradient(var(--color-shadow) 0 0);
+}
+.breadcrumbs {
+  font-size: 14px;
+  color: var(--color-text-soft);
+}
+.breadcrumbs strong {
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text);
+}
+.mobile-menu {
+  color: var(--color-text-soft);
+}
+.avatar {
+  border: 0;
+  background: var(--color-fill-on);
+  box-shadow: var(--shadow-hairline);
+  color: var(--color-text);
+  font-size: 13px;
+  font-weight: var(--font-weight-semibold);
+}
+.panic-button {
+  border-color: var(--color-danger);
+  border-radius: var(--radius-pill);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: var(--font-weight-medium);
+}
+.panic-release {
+  border-radius: var(--radius-pill);
+}
+
+/* Page tabs and the analysis views: one glass pill, one line, scrolling
+   sideways when it does not fit. */
+.page-tabs,
+.analysis-tabs {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 2px;
+  width: fit-content;
+  max-width: 100%;
+  padding: 5px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  scroll-padding-inline: 16px;
+}
+.page-tabs button,
+.analysis-tabs button {
+  flex: none;
+  min-height: var(--size-tap-target);
+  min-width: var(--size-tap-target);
+  margin: 0;
+  padding: 0 18px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  box-shadow: none;
+  color: var(--color-text-soft);
+  font-size: 14px;
+  font-weight: var(--font-weight-medium);
+  white-space: nowrap;
+}
+.page-tabs button:hover,
+.analysis-tabs button:hover {
+  color: var(--color-text);
+}
+.page-tabs button.active,
+.analysis-tabs button.selected {
+  border: 0;
+  background: var(--color-fill-on);
+  box-shadow: var(--shadow-hairline);
+  color: var(--color-text);
+}
+/* Containers that clip were cutting the focus ring. */
+.page-tabs button:focus-visible,
+.analysis-tabs button:focus-visible,
+.nav-item:focus-visible {
+  outline-offset: -2px;
+}
+
+/* ---------------------------------------------------------------- panels */
+
+/* Every panel is the solid tint: tables and forms need a steady ground. */
+.panel,
+.metric-grid,
+.catalog-card,
+.integration-card,
+.about-panel,
+.filter-bar,
+.list-toolbar,
+.journey,
+.login-card {
+  border-color: transparent;
+  border-radius: var(--radius-frame);
+  background: var(--color-glass);
+  box-shadow: var(--shadow-panel-solid);
+  backdrop-filter: blur(var(--blur-panel)) saturate(var(--saturate-panel-solid));
+  -webkit-backdrop-filter: blur(var(--blur-panel))
+    saturate(var(--saturate-panel-solid));
+}
+/* Glass is never nested in glass: a panel inside a panel is a quiet fill. */
+.panel .panel,
+.panel .catalog-card,
+.panel .integration-card,
+.panel .about-panel,
+.panel .filter-bar,
+.panel .list-toolbar,
+.panel .metric-grid,
+.drawer .panel,
+.editor .panel {
+  border-radius: var(--radius-field);
+  background: var(--color-field);
+  box-shadow: var(--shadow-hairline);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.integration-card:not(:disabled):hover,
+.integration-card:not(:disabled):focus-visible {
+  border-color: transparent;
+  background: var(--color-fill-on);
+}
+/* Rim light: only a screen's first top-level panel (the filters), the login
+   card and the rail. The light enters at the top-left corner and dies before
+   the right edge. */
+.filter-panel,
+.login-card,
+.sidebar {
+  --rim-1: var(--color-rim-1);
+  --rim-2: var(--color-rim-2);
+}
+.sidebar {
+  --rim-1: var(--color-brand-light);
+  --rim-2: var(--color-edge-blue);
+}
+.filter-panel,
+.login-card {
+  position: relative;
+}
+.filter-panel::before,
+.login-card::before,
+.sidebar::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: var(--size-rim-width);
+  pointer-events: none;
+  background: radial-gradient(
+    85% 170% at 9% 0%,
+    var(--color-rim-white) 0,
+    var(--rim-1) 13%,
+    var(--rim-2) 32%,
+    transparent 60%
+  );
+  -webkit-mask:
+    linear-gradient(var(--color-shadow) 0 0) content-box,
+    linear-gradient(var(--color-shadow) 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(var(--color-shadow) 0 0) content-box exclude,
+    linear-gradient(var(--color-shadow) 0 0);
+}
+
+/* Stats: one panel, the value first, a rule between neighbours, no icons. */
+.metric-grid {
+  gap: 0;
+  padding: 6px 28px 28px;
+  border-radius: var(--radius-glass);
+}
+.metric-card,
+.metric-card:hover {
+  /* A one-column grid, so the value can come first without the card
+     becoming a flex row. */
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  padding: 28px 24px 0;
+  border: 0;
+  border-left: 1px solid var(--color-line);
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+/* Four to a row: the first of each row has no rule, and a second row
+   keeps its distance from the first. */
+.metric-card:nth-child(4n + 1) {
+  padding-left: 0;
+  border-left: 0;
+}
+.metric-icon {
+  display: none;
+}
+.metric-value {
+  order: -1;
+  /* A figure longer than its card breaks instead of running out of it. */
+  min-width: 0;
+  overflow-wrap: anywhere;
+  margin: 0;
+  font-size: 36px;
+  font-weight: var(--font-weight-regular);
+  letter-spacing: var(--letter-spacing-display);
+  line-height: var(--line-height-display);
+  color: var(--color-text);
+}
+.metric-top {
+  margin-top: 8px;
+  font-size: 14px;
+  font-weight: var(--font-weight-regular);
+  color: var(--color-text-soft);
+}
+.metric-detail {
+  margin-top: 2px;
+  font-size: 12.5px;
+  color: var(--color-text-faint);
+}
+@media (max-width: 1150px) {
+  .metric-grid {
+    column-gap: 24px;
+    padding: 6px 20px 20px;
+  }
+  .metric-card,
+  .metric-card:hover,
+  .metric-card:nth-child(4n + 1) {
+    padding: 18px 0;
+    border-left: 0;
+    border-top: 1px solid var(--color-line);
+  }
+  .metric-card:nth-child(-n + 2) {
+    border-top: 0;
+  }
+  .metric-value {
+    font-size: 32px;
+  }
+}
+
+/* Drawers and editors: liquid glass on the solid tint, floating clear of
+   the window edge; the scrim behind is the glass drop. */
+.modal-backdrop {
+  background: var(--color-glass-drop);
+}
+.drawer,
+.editor {
+  border: 0;
+  border-radius: var(--radius-glass);
+  background: var(--color-glass);
+  box-shadow: var(--shadow-glass);
+  backdrop-filter: blur(var(--blur-panel)) saturate(var(--saturate-glass));
+  -webkit-backdrop-filter: blur(var(--blur-panel))
+    saturate(var(--saturate-glass));
+}
+.close-button {
+  border-radius: 50%;
+  background: transparent;
+  color: var(--color-text-soft);
+}
+.close-button:hover {
+  background: var(--color-fill-on);
+  color: var(--color-text);
+}
+
+/* ---------------------------------------------------------------- buttons */
+
+/* One primary action per view: the cyan gradient with a lit lip, the label
+   in on-primary (never white). */
+.primary,
+.identity-button.primary {
+  min-height: var(--size-tap-target);
+  padding: 0 22px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(
+    180deg,
+    var(--color-primary-fill-from),
+    var(--color-primary-fill-to)
+  );
+  box-shadow: var(--shadow-button-primary);
+  color: var(--color-on-primary);
+  font-size: 14px;
+  font-weight: var(--font-weight-semibold);
+}
+.primary:hover,
+.identity-button.primary:hover {
+  background: linear-gradient(
+    180deg,
+    var(--color-primary-fill-from),
+    var(--color-primary-fill-to)
+  );
+  color: var(--color-on-primary);
+  filter: brightness(1.05);
+}
+/* The secondary action: clear glass. Its body is the clear tint and its
+   edge the specular inner light; it sits on panels, so it does not blur. */
+.secondary,
+.identity-button {
+  min-height: var(--size-tap-target);
+  padding: 0 20px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--color-glass-tint-clear);
+  box-shadow:
+    var(--shadow-glass),
+    inset 0 0 0 1px var(--color-line-strong);
+  color: var(--color-text);
+  font-size: 14px;
+  font-weight: var(--font-weight-medium);
+}
+.secondary:hover,
+.identity-button:hover {
+  background: var(--color-fill-on);
+}
+.icon-button {
+  border-color: transparent;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--color-text-soft);
+}
+.icon-button:hover {
+  border-color: transparent;
+  background: var(--color-fill-on);
+  color: var(--color-text);
+}
+.text-button,
+.identity-link {
+  color: var(--color-primary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+/* Destructive actions keep the semantic red. */
+.identity-link.danger {
+  color: var(--color-danger);
+}
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+summary:focus-visible,
+a:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+/* Theme switch: the half-disc icon button and its three choices. */
+.theme-switch {
+  position: relative;
+  flex: none;
+}
+.theme-switch-button {
+  display: grid;
+  place-items: center;
+  width: var(--size-tap-target);
+  height: var(--size-tap-target);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--color-text-soft);
+}
+.theme-switch-button:hover,
+.theme-switch-button[aria-expanded="true"] {
+  background: var(--color-fill-on);
+  color: var(--color-text);
+}
+.theme-switch-menu {
+  position: absolute;
+  z-index: 30;
+  right: 0;
+  top: calc(100% + 6px);
+  display: flex;
+  flex-direction: column;
+  min-width: 168px;
+  padding: 6px;
+  border-radius: var(--radius-field);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-menu);
+}
+.theme-switch-menu button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--size-tap-target);
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--radius-halo);
+  background: transparent;
+  color: var(--color-text);
+  font-size: 14px;
+  text-align: left;
+}
+.theme-switch-menu button:hover {
+  background: var(--color-fill-on);
+}
+.theme-switch-menu button:focus-visible {
+  outline-offset: -2px;
+}
+.theme-switch-mark {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px var(--color-line-field);
+}
+.theme-switch-menu [aria-checked="true"] .theme-switch-mark {
+  background: var(--color-primary);
+  box-shadow: none;
+}
+.login-theme {
+  position: absolute;
+  z-index: 2;
+  top: 16px;
+  right: 16px;
+}
+
+/* ---------------------------------------------------------------- fields */
+
+/* A field is the console's opaque surface under line-field, the one border
+   that meets 3:1 on every ground a field sits on, always below a visible
+   label. Each page gives its fields the surface fill and their size; this
+   rule gives every one of them the border and the radius (the doubled :root
+   lifts it over the pages' own). */
+:root:root
+  input:not(
+    [type="checkbox"],
+    [type="radio"],
+    [type="range"],
+    [type="color"],
+    [type="file"]
+  ),
+:root:root select,
+:root:root textarea {
+  border-color: var(--color-line-field);
+  border-radius: var(--radius-field);
+}
+/* The field every page starts from: the fill, the text, the border
+   and the size, at no specificity, so a page's own rule always wins. Before
+   it, a field no page rule reached kept the browser's own gray fill, on
+   which the placeholder fell under 4.5:1 in the dark theme. */
+:where(
+  input:not(
+    [type="checkbox"],
+    [type="radio"],
+    [type="range"],
+    [type="color"],
+    [type="file"],
+    [type="hidden"]
+  ),
+  select,
+  textarea
+) {
+  box-sizing: border-box;
+  /* A select is as wide as its longest option: it stays inside its cell. */
+  max-width: 100%;
+  min-height: 40px;
+  padding: 8px 14px;
+  border: 1px solid var(--color-line-field);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 14px;
+}
+/* An invalid field keeps the semantic red over the field border. */
+:root:root input[aria-invalid="true"],
+:root:root select[aria-invalid="true"],
+:root:root textarea[aria-invalid="true"] {
+  border-color: var(--color-danger);
+}
+/* Inputs that live inside their own bordered box stay bare. */
+:root:root .searchbox input,
+:root:root .input-wrap input,
+:root:root .registry-toolbar input,
+:root:root .evaluator-code-body textarea {
+  border-color: transparent;
+  border-radius: 0;
+}
+.searchbox,
+.input-wrap {
+  border-color: var(--color-line-field);
+  border-radius: var(--radius-field);
+  background: var(--color-surface);
+}
+select option,
+select optgroup {
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+input,
+select,
+textarea {
+  accent-color: var(--color-brand-strong);
+}
+/* The filter forms, the list toolbars, the editors and the login are the
+   design system's field at its tap-target height. */
+.analysis-filter-grid input,
+.analysis-filter-grid select,
+.log-filter-grid input,
+.log-filter-grid select,
+.durability-filter-grid input,
+.durability-filter-grid select,
+.list-toolbar input,
+.list-toolbar select,
+.integration-search input,
+.filter-bar input,
+.filter-bar select,
+.editor input,
+.editor select {
+  height: auto;
+  min-height: var(--size-tap-target);
+  padding: 8px 16px;
+  font-size: 14px;
+}
+.analysis-filter-grid label,
+.log-filter-grid label,
+.durability-filter-grid label,
+.editor-label,
+.editor label,
+.login-card label {
+  font-size: 13px;
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-soft);
+}
+.input-wrap input {
+  height: var(--size-control);
+  font-size: 15px;
+}
+
+/* ---------------------------------------------------------------- tables */
+
+/* Uppercase heads, hairline rows, no header fill, no zebra. */
+th {
+  border-bottom: 1px solid var(--color-line);
+  background: transparent;
+  color: var(--color-text-faint);
+  font-size: 11px;
+  font-weight: var(--font-weight-medium);
+  letter-spacing: var(--letter-spacing-overline);
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+:root[data-theme="light"] th {
+  color: var(--color-text-soft);
+}
+td {
+  border-top-color: var(--color-line);
+  color: var(--color-text-soft);
+  font-size: 12px;
+}
+tbody tr:hover {
+  background: var(--color-fill-hover);
+}
+.identity-list-head {
+  border-bottom: 1px solid var(--color-line);
+  background: transparent;
+  color: var(--color-text-faint);
+  font-size: 11px;
+  font-weight: var(--font-weight-medium);
+  letter-spacing: var(--letter-spacing-overline);
+}
+:root[data-theme="light"] .identity-list-head {
+  color: var(--color-text-soft);
+}
+.strong-cell {
+  color: var(--color-text);
+}
+code {
+  color: var(--color-text-soft);
+}
+
+/* ---------------------------------------------------------- filter panel */
+
+.filter-toggle {
+  min-height: var(--size-control);
+  padding: 8px 20px;
+  color: var(--color-text);
+  font-size: 14px;
+}
+.filter-toggle:hover {
+  background: var(--color-fill-on);
+}
+.filter-toggle > svg:first-child {
+  display: none;
+}
+.filter-toggle strong {
+  font-family: var(--font-display);
+  font-size: 19px;
+  font-weight: var(--font-weight-medium);
+  letter-spacing: var(--letter-spacing-heading);
+}
+.filter-summary {
+  color: var(--color-text-soft);
+  font-size: 14px;
+}
+.filter-count {
+  padding: 0;
+  background: none;
+  color: var(--color-text-faint);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: var(--font-weight-regular);
+}
+.filter-panel.open .filter-toggle {
+  border-bottom-color: transparent;
+  border-radius: var(--radius-frame) var(--radius-frame) 0 0;
+}
+.filter-body {
+  padding: 8px 24px 24px;
+}
+
+/* The six most used request-log filters stay in view; the rest fold behind
+   "More filters". */
+.log-filter-more {
+  margin-top: 18px;
+  padding-top: 18px;
+  border-top: 1px solid var(--color-line);
+}
+.log-filter-more[hidden] {
+  display: none;
+}
+.log-filter-more-toggle {
+  margin-right: auto;
+}
+
+/* One "Manage" menu per row; the destructive action stays beside it. */
+.row-menu {
+  position: relative;
+  display: inline-block;
+}
+.row-menu-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.row-menu-items {
+  /* A layer on the page, placed under its button by RowMenu. A menu taller
+     than the window scrolls inside itself. */
+  position: fixed;
+  max-height: calc(100vh - 16px);
+  max-height: calc(100dvh - 16px);
+  overflow-y: auto;
+  z-index: 70;
+  top: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  min-width: 220px;
+  padding: 6px;
+  border-radius: var(--radius-field);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-menu);
+}
+.row-menu-items button {
+  display: flex;
+  align-items: center;
+  min-height: var(--size-tap-target);
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--radius-halo);
+  background: none;
+  color: var(--color-text);
+  font-size: 14px;
+  text-align: left;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.row-menu-items button:hover:not(:disabled) {
+  background: var(--color-fill-on);
+}
+.row-menu-items button:focus-visible {
+  outline-offset: -2px;
+}
+/* The row's actions stay on one line: Manage, then the destructive ones. */
+.identity-row > span:last-child {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+}
+
+/* ---------------------------------------------------------------- login */
+
+.login-card {
+  border-radius: var(--radius-panel);
+}
+.login-card .primary.full,
+.login-card .federated-login {
+  min-height: var(--size-control);
+  border-radius: var(--radius-pill);
+}
+.login-card p,
+.login-copy {
+  color: var(--color-text-soft);
+}
+.login-brand-name strong {
+  font-family: var(--font-display);
+  font-size: 19px;
+  font-weight: var(--font-weight-medium);
+  letter-spacing: -0.02em;
+  color: var(--color-text);
+}
+.login-brand-name span {
+  font-size: 12px;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--color-text-soft);
+}
+.login-foot {
+  border-top-color: var(--color-line);
+  color: var(--color-text-faint);
+}
+:root[data-theme="light"] .login-foot,
+:root[data-theme="light"] .login-caption {
+  color: var(--color-text);
+}
+.login-caption {
+  color: var(--color-text-soft);
+}
+.brand-icon.bot svg,
+.boot svg {
+  filter: none;
+}
+
+/* ------------------------------------------------- reduced transparency */
+
+/* Glass loses its backdrop filter and its edge, and fills with bg-deep (the
+   tokens swap the fills; this drops the filters and the rings). */
+@media (prefers-reduced-transparency: reduce) {
+  .sidebar,
+  .topbar::before,
+  .page-tabs,
+  .analysis-tabs,
+  .workspace-picker,
+  .system-card,
+  .filter-bar,
+  .list-toolbar,
+  .journey,
+  .drawer,
+  .editor,
+  .panel,
+  .metric-grid,
+  .catalog-card,
+  .integration-card,
+  .about-panel,
+  .ask-ai-panel,
+  .login-card {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  /* The edge goes too: the gradient ring, the rim light and the specular
+     outline of the glass buttons. */
+  .topbar::after,
+  .ask-ai-panel::after,
+  .filter-panel::before,
+  .login-card::before,
+  .sidebar::before {
+    display: none;
+  }
+  .topbar,
+  .page-tabs,
+  .analysis-tabs,
+  .secondary,
+  .identity-button:not(.primary) {
+    box-shadow: inset 0 0 0 1px var(--color-line-strong);
+  }
+}

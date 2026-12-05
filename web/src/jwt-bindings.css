@@ -1,0 +1,163 @@
+.jwt-bindings-panel {
+  margin: 24px 0;
+  padding: 22px;
+}
+.jwt-bindings-panel > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.jwt-bindings-panel > p,
+.jwt-binding-form p {
+  font-size: 12px;
+  line-height: 1.65;
+  color: var(--color-text-soft);
+  overflow-wrap: anywhere;
+}
+.jwt-bindings-panel .table-scroll {
+  width: 100%;
+  overflow-x: auto;
+  margin-top: 20px;
+}
+.jwt-bindings-panel td {
+  max-width: 280px;
+  overflow-wrap: anywhere;
+}
+.jwt-binding-trust {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+  gap: 16px;
+  margin-top: 18px;
+  padding: 18px;
+  border: 1px solid var(--color-line-strong);
+  border-radius: 10px;
+}
+.jwt-binding-trust > div {
+  min-width: 0;
+}
+.jwt-binding-trust span {
+  display: block;
+  font-size: 11px;
+  color: var(--color-text-soft);
+  margin-bottom: 8px;
+}
+.jwt-binding-trust code {
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+.jwt-binding-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+  gap: 16px;
+  border-top: 1px solid var(--color-line-strong);
+  padding-top: 20px;
+  margin-top: 20px;
+}
+.jwt-binding-form h4,
+.jwt-binding-form p,
+.jwt-binding-actions {
+  grid-column: 1/-1;
+  margin: 0;
+}
+.jwt-binding-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  color: var(--color-text-body);
+  font-size: 12px;
+}
+.jwt-binding-form label input:not([type="checkbox"]),
+.jwt-binding-form select {
+  width: 100%;
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--color-line-strong);
+  border-radius: 8px;
+  background: var(--color-surface);
+  color: var(--color-text-high);
+  font: inherit;
+}
+.jwt-binding-form .jwt-binding-checkbox {
+  flex-direction: row;
+  align-items: center;
+  grid-column: 1/-1;
+}
+.jwt-binding-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+@media (max-width: 600px) {
+  .jwt-bindings-panel .table-scroll {
+    overflow-x: visible;
+  }
+  .jwt-bindings-panel table {
+    min-width: 0;
+    width: 100%;
+  }
+  .jwt-bindings-panel thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .jwt-bindings-panel tbody {
+    display: block;
+  }
+  .jwt-bindings-panel tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+    padding: 16px;
+    border: 1px solid var(--color-line-strong);
+    border-radius: 10px;
+    margin-bottom: 12px;
+  }
+  .jwt-bindings-panel tbody td {
+    display: block;
+    max-width: none;
+    padding: 0;
+    border: 0;
+    text-align: left;
+  }
+  .jwt-bindings-panel tbody td::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--color-text-soft);
+    font-size: 10px;
+    margin-bottom: 6px;
+  }
+}
+.jwt-binding-actions .primary-button {
+  min-height: 38px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 14px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(
+    180deg,
+    var(--color-primary-fill-from),
+    var(--color-primary-fill-to)
+  );
+  box-shadow: var(--shadow-button-primary);
+  color: var(--color-on-primary);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.jwt-binding-actions .primary-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.jwt-binding-checkbox input {
+  accent-color: var(--color-primary-strong);
+}

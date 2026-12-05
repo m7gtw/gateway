@@ -1,0 +1,74 @@
+# Reviewed exceptions of scripts/check-public-tree.py: "<glob> <rule>".
+# "*" in a glob matches across directories. The reason sits above each group.
+
+# The ignore file names the private notes folder so a checkout never
+# versions notes kept there; it references nothing a reader needs.
+.gitignore internal-records
+
+# The rules that refuse task IDs, design-record numbers, process words,
+# machine names and local time stamps name the shapes they look for.
+scripts/check-public-tree.py task-id
+scripts/check-public-tree.py adr-ref
+scripts/check-public-tree.py process-word
+scripts/test_check_public_tree.py task-id
+scripts/test_check_public_tree.py adr-ref
+scripts/test_check_public_tree.py process-word
+scripts/test_check_public_tree.py machine-name
+scripts/test_check_public_tree.py local-time
+
+# "Lane" is product vocabulary here: the swim lanes of the trace view and the
+# rollup lanes of the analytics store.
+web/src/TraceDetail.tsx process-word
+web/src/traceModel.ts process-word
+web/src/AgentSessionGraph.tsx process-word
+web/src/traces.css process-word
+web/src/agentSessionGraph.css process-word
+web/tests/traceModel.test.mjs process-word
+web/tests/browser/traces.spec.mjs process-word
+internal/store/rollups.go process-word
+internal/store/rollup_organization_test.go process-word
+scripts/public-tree-allowed.txt process-word
+
+# Maritaca AI prices its night hours in Brasília time (UTC-3), so the
+# provider's window is a fixed zone three hours behind UTC.
+internal/config/maritaca.go local-time
+internal/gateway/maritaca_test.go local-time
+
+# npm writes the lock files; their integrity hashes are base64, where a
+# letter T followed by three digits is chance.
+*package-lock.json task-id
+*package-lock.json process-word
+
+# Human review of traces and evaluations and the review of imported catalogs
+# are product features: their files are named for them.
+internal/gateway/catalog_review_test.go process-name
+internal/gateway/catalog_review.go process-name
+internal/config/catalog_review.go process-name
+internal/store/catalog_review.go process-name
+internal/config/catalog_review_clock_test.go process-name
+web/tests/browser/catalog-review.spec.mjs process-name
+# A prompt-compression fixture of a code review conversation.
+internal/gateway/testdata/prompt_compression/code_review.json process-name
+
+# Paths these name are not files of this tree by design, each for its reason:
+# ignore patterns for build outputs and the development repository's folders;
+# the checks' own lists of the paths they refuse or skip; the offline bundle's
+# internal layout (paths inside the bundle it writes); the generated edition
+# defaults and console build the packaging reads; the documentation site's
+# package scripts (its npm manifests are exported for the dependency audit
+# only); a copy of the contract the scanner treats as generated; commands run
+# from the console's folder; the maintainers' flag-reference step.
+.gitignore missing-path
+scripts/check-neutral-names.py missing-path
+scripts/check-public-tree.py missing-path
+scripts/offline_bundle.py missing-path
+scripts/prepare-offline-bundle.py missing-path
+docs/offline-bundle.md missing-path
+cmd/edition/main.go missing-path
+deploy/npx/package.json missing-path
+scripts/package-npx.sh missing-path
+docs-site/package.json missing-path
+scripts/security_capture.py missing-path
+scripts/console_preview.py missing-path
+web/scripts/console-load-vitals.mjs missing-path
+scripts/new-ee-module.py missing-path

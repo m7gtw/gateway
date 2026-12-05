@@ -1,0 +1,42 @@
+#!/bin/sh
+# Build the release image for linux/amd64 and linux/arm64 into an OCI archive
+# and split it per platform. Nothing is pushed: the tag workflow scans
+# the per-platform archives and then pushes the same blobs.
+# usage: scripts/build-release-image.sh OUT_DIR [SOURCE_URL]
+#
+# No emulation: both Dockerfile build stages run on the builder's platform
+# and Go cross-compiles the binary; the final stage only copies files.
+# Needs a docker-container buildx builder (BUILDX_BUILDER), because the
+# default docker driver cannot export a multi-platform OCI archive.
+# SOURCE_DATE_EPOCH (the commit time) fixes the image timestamps, so a rebuild
+# of the same commit with the same builder gives the same digests.
+set -eu
+cd "$(dirname "$0")/.."
+if [ "$#" -lt 1 ] || [ "$#" -gt 2 ]; then echo 'usage: scripts/build-release-image.sh OUT_DIR [SOURCE_URL]' >&2; exit 2; fi
+out=$1
+source_url="${2:-}"
+: "${BUILDX_BUILDER:?set BUILDX_BUILDER to a docker-container buildx builder}"
+revision=$(git rev-parse HEAD)
+status=$(git status --porcelain --untracked-files=all)
+if [ -n "$status" ]; then
+  # Only a local rehearsal may build a modified tree; the image says so.
+  if [ "${RELEASE_IMAGE_ALLOW_MODIFIED:-}" != 1 ]; then
+    echo 'the working tree has changes; a release image is built from a clean commit' >&2
+    exit 1
+  fi
+  modified=true
+else
+  modified=false
+fi
+SOURCE_DATE_EPOCH=$(git log -1 --format=%ct HEAD)
+export SOURCE_DATE_EPOCH
+mkdir -p "$out"
+set -- --builder "$BUILDX_BUILDER" --platform linux/amd64,linux/arm64 \
+  --provenance=false --sbom=false \
+  --build-arg "GATEWAY_REVISION=$revision" --build-arg "GATEWAY_MODIFIED=$modified" \
+  --output "type=oci,dest=$out/image.oci.tar,rewrite-timestamp=true"
+# The source label links a new GHCR package to its repository before the
+# first push, so the package takes the repository's access list.
+if [ -n "$source_url" ]; then set -- "$@" --label "org.opencontainers.image.source=$source_url"; fi
+docker buildx build "$@" .
+python3 scripts/release-image.py split "$out/image.oci.tar" "$out"

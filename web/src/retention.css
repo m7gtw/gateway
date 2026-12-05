@@ -1,0 +1,142 @@
+.retention-page {
+  min-width: 0;
+}
+.retention-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--color-primary-a14);
+  color: var(--muted);
+  margin-bottom: 24px;
+}
+.retention-notice svg {
+  flex: none;
+  color: var(--color-primary);
+  margin-top: 2px;
+}
+.retention-notice p {
+  margin: 0;
+  line-height: 1.7;
+}
+.retention-panel,
+.retention-editor {
+  padding: 22px;
+  margin-top: 24px;
+  min-width: 0;
+}
+.retention-section-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 20px;
+}
+.retention-section-head h2,
+.retention-editor h2 {
+  font-size: 18px;
+  margin: 0 0 10px;
+}
+.retention-panel p,
+.retention-editor p {
+  color: var(--muted);
+  line-height: 1.7;
+}
+.retention-section-head p {
+  margin: 0;
+}
+.retention-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.retention-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 22px;
+  margin: 24px 0;
+}
+.retention-metrics dt {
+  font-size: 11px;
+  color: var(--muted);
+  margin-bottom: 8px;
+}
+.retention-metrics dd {
+  font-size: 14px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.retention-editor-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+  margin: 20px 0;
+}
+.retention-editor-grid label {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  color: var(--muted);
+}
+.retention-editor input:not([type="checkbox"]) {
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--input-bg);
+  color: var(--text);
+  font: inherit;
+}
+.retention-editor input:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+.retention-editor input[type="checkbox"] {
+  accent-color: var(--color-primary-strong);
+  flex: none;
+}
+.retention-editor small {
+  font-size: 11px;
+  line-height: 1.6;
+}
+.retention-confirm {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  line-height: 1.65;
+  margin: 18px 0;
+  padding: 14px;
+  border: 1px solid var(--color-warning);
+  border-radius: 10px;
+}
+.retention-confirm input {
+  margin-top: 4px;
+}
+.retention-preview {
+  padding-top: 20px;
+}
+.retention-error {
+  border: 1px solid var(--color-danger);
+  border-radius: 10px;
+  padding: 14px;
+  color: var(--color-danger-text);
+}
+@media (max-width: 640px) {
+  .retention-section-head {
+    flex-direction: column;
+  }
+  .retention-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .retention-editor-grid {
+    grid-template-columns: 1fr;
+  }
+  .retention-panel,
+  .retention-editor {
+    padding: 16px;
+  }
+}

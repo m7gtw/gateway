@@ -1,0 +1,12 @@
+{
+  "name": "m7gtw-assemblyscript-guardrail",
+  "private": true,
+  "description": "AssemblyScript example guardrail for the m7gtw extension runtime (ABI m7gtw-ext-v1)",
+  "license": "MIT",
+  "scripts": {
+    "build": "asc assembly/index.ts -o assemblyscript-guardrail.wasm --runtime stub --use abort= -O3"
+  },
+  "devDependencies": {
+    "assemblyscript": "0.28.20"
+  }
+}

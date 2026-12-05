@@ -1,0 +1,13 @@
+apiVersion: v2
+name: gateway
+description: Declarative m7gtw deployment for any Kubernetes distribution
+type: application
+home: https://m7gtw.com
+maintainers:
+  - name: m7gtw
+    email: contact@m7gtw.com
+    url: https://m7gtw.com
+version: 0.0.1-rc.2
+appVersion: 0.0.1-rc.2
+# matchLabelKeys in the topology spread is on by default from Kubernetes 1.27.
+kubeVersion: ">=1.27.0-0"

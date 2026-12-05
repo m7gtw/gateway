@@ -1,0 +1,58 @@
+{
+ "client": "opencode",
+ "version": "1.19.6",
+ "path": "/v1/messages",
+ "headers": {
+  "User-Agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.46 runtime/bun/1.4.4",
+  "anthropic-beta": "thinking-binding-controls-2026-08-01,interleaved-thinking-2025-05-14,fine-grained-tool-streaming-2025-05-14",
+  "anthropic-version": "2023-06-01",
+  "x-opencode-session-id": "ses_def35a11fffep65bPwavVjPQjQ",
+  "x-session-affinity": "ses_def35a11fffep65bPwavVjPQjQ",
+  "x-session-id": "ses_def35a11fffep65bPwavVjPQjQ"
+ },
+ "body": {
+  "model": "claude-haiku-5-5",
+  "max_tokens": 32000,
+  "thinking": {
+   "type": "adaptive",
+   "display": "summarized",
+   "block_binding": {
+    "prefix_mismatch_behavior": "drop_block"
+   }
+  },
+  "output_config": {
+   "effort": "low"
+  },
+  "system": [
+   {
+    "type": "text",
+    "text": "You are a title generator. You output ONLY a thread title. Nothing else.\n\n<task>\nGenerate a brief title that would help the user find this conversation later.\n\nFollow all rules in <rules>\nUse the <exa…",
+    "cache_control": {
+     "type": "ephemeral"
+    }
+   }
+  ],
+  "messages": [
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "text",
+      "text": "Generate a title for this conversation:\n",
+      "cache_control": {
+       "type": "ephemeral"
+      }
+     },
+     {
+      "type": "text",
+      "text": "\"Fix the flaky login test\"",
+      "cache_control": {
+       "type": "ephemeral"
+      }
+     }
+    ]
+   }
+  ],
+  "stream": true
+ }
+}

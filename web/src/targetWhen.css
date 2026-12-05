@@ -1,0 +1,61 @@
+.target-when-fields {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  margin: 18px 0;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.target-when-fields legend {
+  font-weight: 700;
+}
+.target-when-fields > label,
+.target-when-tag label {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.target-when-fields textarea,
+.target-when-fields input:not([type="checkbox"]) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--color-bg);
+  color: var(--text);
+  padding: 10px;
+  font: inherit;
+}
+.target-when-fields textarea {
+  resize: vertical;
+}
+.target-when-fields p,
+.target-when-fields small {
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+  margin: 0;
+}
+.target-when-fields .checkbox-label {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.target-when-tag {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.target-when-fields button {
+  justify-self: start;
+}
+
+.editor .target-when-fields .checkbox-label input[type="checkbox"] {
+  width: 16px;
+  min-width: 16px;
+  min-height: 16px;
+  flex: 0 0 16px;
+  margin: 2px 0 0;
+  padding: 0;
+}

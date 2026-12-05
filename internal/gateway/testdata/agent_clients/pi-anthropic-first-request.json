@@ -1,0 +1,40 @@
+{
+ "client": "pi",
+ "version": "0.73.1",
+ "path": "/v1/messages",
+ "headers": {
+  "User-Agent": "Anthropic/JS 0.91.1",
+  "anthropic-version": "2023-06-01",
+  "anthropic-beta": "interleaved-thinking-2025-05-14",
+  "accept-language": "*",
+  "sec-fetch-mode": "cors"
+ },
+ "body": {
+  "model": "claude-capture",
+  "messages": [
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "text",
+      "text": "Fix the flaky login test",
+      "cache_control": {
+       "type": "ephemeral"
+      }
+     }
+    ]
+   }
+  ],
+  "max_tokens": 16384,
+  "stream": true,
+  "system": [
+   {
+    "type": "text",
+    "text": "You are an expert coding assistant operating inside pi, a coding agent harness. You help users by reading files, executing commands, editing code, and writing new files.\n\nAvailable tools:\n- read: Read…",
+    "cache_control": {
+     "type": "ephemeral"
+    }
+   }
+  ]
+ }
+}

@@ -1,0 +1,141 @@
+{{- /*
+The bundled analytics store (analyticsStore.bundled, engine clickhouse),
+off by default. PostgreSQL stays the source of truth; the gateway copies its
+usage events here when the analytics_store block of the gateway YAML names
+this Service (engine: clickhouse, addresses:
+["<serviceName>:9000"], username_env: GATEWAY_ANALYTICS_STORE_USER, password_env:
+GATEWAY_ANALYTICS_STORE_PASSWORD, tls.mode: disable) and a purpose flag is on. The
+password is GATEWAY_ANALYTICS_STORE_PASSWORD in gateway.existingSecret, which the
+gateway already reads whole; the chart sets GATEWAY_ANALYTICS_STORE_USER. The
+server never runs inside the gateway image. Use your own ClickHouse (managed
+or self-hosted) by leaving this off and naming it in the analytics_store block.
+*/ -}}
+{{- if .Values.analyticsStore.bundled.enabled }}
+{{- $secret := required "gateway.existingSecret is required" .Values.gateway.existingSecret }}
+{{- $files := dict "config.xml" (.Files.Get "files/clickhouse/config.xml") "users.xml" (.Files.Get "files/clickhouse/users.xml") }}
+# Only the native and HTTP ports, console logs at warning, and one user
+# limited to the gateway database; the image's passwordless default user is
+# removed (files/clickhouse/, shared with Compose).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ printf "%s-config" .Values.analyticsStore.bundled.serviceName }}
+  labels:
+    {{- include "gateway.clickhouseLabels" . | nindent 4 }}
+data:
+  {{- toYaml $files | nindent 2 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Values.analyticsStore.bundled.serviceName }}
+  labels:
+    {{- include "gateway.clickhouseLabels" . | nindent 4 }}
+spec:
+  selector:
+    app.kubernetes.io/name: {{ include "gateway.clickhouseName" . }}
+    app.kubernetes.io/instance: {{ .Release.Name }}
+  ports:
+    - {name: native, port: 9000, targetPort: native}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ .Values.analyticsStore.bundled.serviceName }}
+  labels:
+    {{- include "gateway.clickhouseLabels" . | nindent 4 }}
+spec:
+  serviceName: {{ .Values.analyticsStore.bundled.serviceName }}
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ include "gateway.clickhouseName" . }}
+      app.kubernetes.io/instance: {{ .Release.Name }}
+  template:
+    metadata:
+      labels:
+        {{- include "gateway.clickhouseLabels" . | nindent 8 }}
+      annotations:
+        checksum/config: {{ toYaml $files | sha256sum }}
+    spec:
+      {{- with (include "gateway.imagePullSecrets" .) }}
+      {{- . | nindent 6 }}
+      {{- end }}
+      # The image's clickhouse user (101).
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101
+        runAsGroup: 101
+        fsGroup: 101
+        seccompProfile: {type: RuntimeDefault}
+      {{- with .Values.analyticsStore.bundled.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.analyticsStore.bundled.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.analyticsStore.bundled.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: clickhouse
+          image: {{ .Values.analyticsStore.bundled.image | quote }}
+          imagePullPolicy: {{ .Values.analyticsStore.bundled.pullPolicy }}
+          # An empty password would leave the account open: refuse to start.
+          command: ["/bin/bash", "-ec", 'test -n "$CLICKHOUSE_PASSWORD" || { echo "GATEWAY_ANALYTICS_STORE_PASSWORD is empty: run scripts/bootstrap-local-secrets.py" >&2; exit 1; }; exec /entrypoint.sh "$@"', "--"]
+          ports:
+            - {name: native, containerPort: 9000}
+          env:
+            - {name: CLICKHOUSE_DB, value: gateway}
+            - {name: CLICKHOUSE_USER, value: gateway}
+            # Users come from users.d/gateway.xml, not from the image's setup.
+            - {name: CLICKHOUSE_SKIP_USER_SETUP, value: "1"}
+            - name: CLICKHOUSE_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: {{ $secret }}, key: GATEWAY_ANALYTICS_STORE_PASSWORD}
+          resources:
+            {{- toYaml .Values.analyticsStore.bundled.resources | nindent 12 }}
+          readinessProbe:
+            exec:
+              command: ["wget", "-qO-", "http://127.0.0.1:8123/ping"]
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          livenessProbe:
+            exec:
+              command: ["wget", "-qO-", "http://127.0.0.1:8123/ping"]
+            initialDelaySeconds: 30
+            periodSeconds: 10
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: data, mountPath: /var/lib/clickhouse}
+            - {name: tmp, mountPath: /tmp}
+            - {name: logs, mountPath: /var/log/clickhouse-server}
+            - {name: config, mountPath: /etc/clickhouse-server/config.d/gateway.xml, subPath: config.xml, readOnly: true}
+            - {name: config, mountPath: /etc/clickhouse-server/users.d/gateway.xml, subPath: users.xml, readOnly: true}
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        - name: logs
+          emptyDir: {sizeLimit: 64Mi}
+        - name: config
+          configMap: {name: {{ printf "%s-config" .Values.analyticsStore.bundled.serviceName }}}
+  volumeClaimTemplates:
+    - apiVersion: v1
+      kind: PersistentVolumeClaim
+      metadata: {name: data}
+      spec:
+        accessModes: [ReadWriteOnce]
+        volumeMode: Filesystem
+        {{- if .Values.analyticsStore.bundled.storageClassName }}
+        storageClassName: {{ .Values.analyticsStore.bundled.storageClassName | quote }}
+        {{- end }}
+        resources:
+          requests: {storage: {{ .Values.analyticsStore.bundled.storage | quote }}}
+---
+{{- end }}

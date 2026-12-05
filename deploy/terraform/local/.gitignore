@@ -1,0 +1,11 @@
+# Written by terraform init and apply in this folder. The state holds the
+# generated tokens and the database password: never commit it.
+.terraform/
+*.tfstate
+*.tfstate.*
+.terraform.tfstate.lock.info
+*.tfvars
+*.tfvars.json
+crash.log
+# The background port-forward's PID files, token and log (port-forward.sh).
+.port-forward/

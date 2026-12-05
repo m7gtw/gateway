@@ -1,0 +1,99 @@
+.destination-policy-control {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+  padding: 1rem;
+}
+
+.destination-policy-control__values {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 1rem;
+  margin: 0;
+}
+
+.destination-policy-control__values dt {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.destination-policy-control__values dd {
+  margin: 0.35rem 0 0;
+  overflow-wrap: anywhere;
+}
+
+.destination-policy-control form {
+  display: grid;
+  gap: 1rem;
+}
+
+.destination-policy-control label {
+  display: grid;
+  gap: 0.5rem;
+  max-width: 22rem;
+}
+
+.destination-policy-control input,
+.destination-policy-control select,
+.destination-policy-control textarea {
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  box-sizing: border-box;
+  border: 1px solid var(--color-line-strong);
+  border-radius: 9px;
+  padding: 10px 12px;
+  font: inherit;
+  color: var(--color-text);
+  background: var(--color-surface);
+}
+
+.destination-policy-control__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+}
+
+.destination-policy-control__fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: 1rem;
+}
+.destination-policy-control fieldset {
+  min-width: 0;
+  display: grid;
+  gap: 1rem;
+  border: 1px solid var(--color-line-strong);
+  border-radius: 9px;
+  padding: 1rem;
+}
+.destination-policy-control__key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: end;
+}
+.destination-policy-control__key label {
+  flex: 1 1 13rem;
+  min-width: 0;
+}
+.destination-policy-control details {
+  overflow-wrap: anywhere;
+}
+.destination-policy-control small {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.destination-policy-control__fields {
+  align-items: start;
+}
+.destination-policy-control label {
+  align-content: start;
+}
+
+.destination-policy-control input,
+.destination-policy-control select {
+  height: 2.75rem;
+  min-height: 44px;
+}

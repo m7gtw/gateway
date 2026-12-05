@@ -1,0 +1,87 @@
+.request-log-columns {
+  margin: 0 22px 18px;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.request-log-columns summary {
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 650;
+  padding: 3px 0;
+}
+.request-log-columns p {
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.6;
+}
+.request-log-column-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 12px;
+  margin: 16px 0;
+}
+.request-log-column-options label {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 12px;
+}
+.request-log-column-options input {
+  accent-color: var(--color-primary-strong);
+  width: 16px;
+  height: 16px;
+}
+.request-log-table table {
+  min-width: 0;
+}
+/* Cells stay on one line and IDs are shortened in the middle by the
+   Identifier component, so the default columns fit a 1124 px box at
+   1440 px; a column that still does not fit scrolls with a visible hint
+. */
+.request-log-table th,
+.request-log-table td {
+  white-space: nowrap;
+  padding-left: 8px;
+  padding-right: 8px;
+}
+/* Denser than the design system's table so the ten default columns still
+   fit beside the rail at 1440 px: 11px cells and tighter, smaller heads. */
+.request-log-table th {
+  font-size: 10px;
+  letter-spacing: 0.08em;
+}
+.request-log-table td {
+  font-size: 11px;
+}
+.request-log-table td {
+  max-width: 320px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.request-log-table td code {
+  white-space: nowrap;
+}
+@media (max-width: 540px) {
+  .request-log-columns {
+    margin: 0 16px 16px;
+  }
+  .request-log-column-options {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 767px) {
+  .request-log-table td {
+    max-width: none;
+    overflow: visible;
+    /* A row is a card here: a long team, model or key wraps inside it. */
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .request-log-table td.log-column-open {
+    display: flex;
+    justify-content: flex-end;
+    padding-top: 0;
+  }
+}

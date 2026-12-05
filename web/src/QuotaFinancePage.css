@@ -1,0 +1,167 @@
+.quota-finance-page {
+  min-width: 0;
+}
+.quota-finance-intro {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 20px;
+  margin-bottom: 24px;
+}
+.quota-finance-intro > div {
+  flex: 1 1 400px;
+  max-width: 900px;
+}
+.quota-finance-page p {
+  line-height: 1.7;
+  color: var(--muted);
+}
+.quota-finance-page h2 {
+  font-size: 18px;
+  margin: 0 0 12px;
+}
+.quota-finance-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 22px;
+}
+.quota-finance-metrics article {
+  display: grid;
+  gap: 12px;
+  padding: 20px;
+  min-width: 0;
+}
+.quota-finance-metrics strong {
+  font-size: 24px;
+  overflow-wrap: anywhere;
+}
+.quota-finance-metrics span,
+.quota-finance-metrics small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.quota-finance-section {
+  margin-top: 24px;
+  padding: 24px;
+  min-width: 0;
+}
+.quota-finance-section .table-scroll {
+  max-width: 100%;
+  overflow: auto;
+}
+.quota-finance-section table {
+  min-width: 780px;
+  width: 100%;
+}
+.quota-finance-section td {
+  vertical-align: top;
+}
+.quota-finance-section td code,
+.quota-finance-section td small {
+  display: block;
+  margin-top: 6px;
+  max-width: 260px;
+  /* Cells are one line by default (style.css); a long value wraps here. */
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.quota-finance-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  align-items: flex-end;
+}
+.quota-finance-filter label {
+  flex: 1 1 240px;
+}
+.quota-finance-page label:not(.quota-finance-check) {
+  display: grid;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.quota-finance-page input:not([type="checkbox"]),
+.quota-finance-page textarea {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 11px 12px;
+  background: var(--input-bg);
+  color: var(--text);
+  font: inherit;
+}
+.quota-finance-page input:focus-visible,
+.quota-finance-page textarea:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+.quota-finance-page textarea,
+.quota-finance-page pre {
+  font-family: monospace;
+  font-size: 12px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  resize: vertical;
+}
+.quota-finance-page pre {
+  max-height: 400px;
+  overflow: auto;
+}
+.quota-finance-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin: 20px 0;
+}
+.quota-finance-check {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  line-height: 1.6;
+  margin: 20px 0;
+}
+.quota-finance-check input {
+  flex: none;
+  margin-top: 4px;
+  accent-color: var(--color-primary-strong);
+}
+.quota-finance-message,
+.quota-finance-preview {
+  border: 1px solid var(--border);
+  background: var(--color-primary-a14);
+  border-radius: 12px;
+  padding: 18px;
+  margin: 18px 0;
+  overflow-wrap: anywhere;
+}
+.quota-finance-page details {
+  margin-top: 18px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.quota-finance-page summary {
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 900px) {
+  .quota-finance-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 640px) {
+  .quota-finance-metrics,
+  .quota-finance-grid {
+    grid-template-columns: 1fr;
+  }
+  .quota-finance-section {
+    padding: 16px;
+  }
+  .quota-finance-intro > div {
+    flex-basis: 100%;
+  }
+}

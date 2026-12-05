@@ -1,0 +1,12 @@
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+# Optional KEDA autoscaling on gateway load. Requires KEDA in the cluster and
+# metrics_endpoint scraped by the Prometheus below. Do not combine with the
+# ha profile: both would own an HPA for the same Deployment.
+resources:
+  - scaledobject.yaml
+patches:
+  - target: {kind: Deployment, name: m7gtw}
+    patch: |-
+      - op: remove
+        path: /spec/replicas

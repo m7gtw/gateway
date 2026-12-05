@@ -1,0 +1,81 @@
+# Helm values the security gate renders the chart with: every
+# optional template turned on, so the configuration scanner (Trivy, the
+# pinned one) reads what an operator can deploy and not only the defaults.
+# Two files, because the chart refuses some combinations: this one keeps the
+# bundled PostgreSQL and turns on everything that goes with it; external.yaml
+# takes an external database, the migration Job and KEDA instead. Together
+# they render every template; security_replay.check_trivy_helm_profiles
+# fails when one is never reported. Values are synthetic: names, hosts and
+# addresses under example.test, no secret.
+image:
+  repository: registry.example.test/gateway
+  digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+replicaCount: 2
+gateway:
+  existingTrustSecret: gateway-trust
+service:
+  annotations:
+    cloud.google.com/neg: '{"ingress": true}'
+ingress:
+  enabled: true
+  className: nginx
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-buffering: "off"
+  hosts:
+    - host: gateway.example.test
+      paths:
+        - {path: /, pathType: Prefix}
+  tls:
+    - secretName: gateway-tls
+      hosts: [gateway.example.test]
+analyticsStore:
+  bundled:
+    enabled: true
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 4
+  targetMemoryUtilizationPercentage: 80
+podDisruptionBudget:
+  enabled: true
+topologySpread:
+  enabled: true
+metrics:
+  serviceAnnotations: true
+serviceAccount:
+  create: true
+  annotations:
+    iam.gke.io/gcp-service-account: gateway@example-project.iam.gserviceaccount.com
+  automountServiceAccountToken: false
+imagePullSecrets:
+  - name: registry-login
+podAnnotations:
+  example.test/owner: platform
+podLabels:
+  example.test/tier: gateway
+extraEnv:
+  - {name: EXAMPLE_EXTRA, value: "1"}
+extraVolumes:
+  - {name: scratch, emptyDir: {sizeLimit: 64Mi}}
+extraVolumeMounts:
+  - {name: scratch, mountPath: /var/cache/example}
+serviceMonitor:
+  enabled: true
+  alertRules: true
+  sloRules: true
+networkPolicy:
+  enabled: true
+  ingressFrom:
+    - namespaceSelector:
+        matchLabels: {kubernetes.io/metadata.name: ingress}
+  egress:
+    enabled: true
+    extraRules:
+      - to:
+          - ipBlock: {cidr: 192.0.2.0/24}
+        ports:
+          - {port: 443, protocol: TCP}
+# The example Collector is off by default since 2026-11-28; on here so its
+# template is scanned.
+collector:
+  enabled: true

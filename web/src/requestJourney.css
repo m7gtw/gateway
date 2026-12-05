@@ -1,0 +1,144 @@
+.request-journey {
+  margin-top: 18px;
+}
+.journey-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.journey-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.journey-actions small {
+  font-size: 10px;
+  color: var(--color-text-faint);
+}
+.journey-stages {
+  list-style: none;
+  margin: 18px 0;
+}
+.journey-stage + .journey-stage {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--color-line);
+}
+.journey-state {
+  font-weight: 600;
+}
+.journey-state-ok {
+  color: var(--color-success-text);
+}
+.journey-state-bad {
+  color: var(--color-danger-text);
+}
+.journey-state-muted {
+  color: var(--color-text-soft);
+}
+/* Labels take their own width and wrap only between words; values get
+   the rest ("End user (client-declared)" broke at its hyphen).
+   In a narrow drawer each label sits above its value. */
+.journey-facts {
+  display: grid;
+  /* One label width for every stage, so values line up down the drawer. */
+  grid-template-columns: 11.5em minmax(0, 1fr);
+  gap: 4px 14px;
+  margin: 10px 0 0 34px;
+  font-size: 11px;
+}
+.journey-facts dt {
+  overflow-wrap: normal;
+  word-break: keep-all;
+  hyphens: none;
+}
+@media (max-width: 480px) {
+  .journey-facts {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .journey-facts dd {
+    margin-bottom: 6px;
+  }
+}
+/* Send lines sit in the stage's text column, like its facts, instead of
+   breaking out across the divider. */
+.journey-list.journey-sends {
+  margin: 10px 0 0 34px;
+}
+.journey-facts > div {
+  display: contents;
+}
+.journey-facts dt {
+  color: var(--color-text-faint);
+}
+.journey-facts dd {
+  margin: 0;
+  color: var(--color-text-body);
+  overflow-wrap: anywhere;
+  font-family: var(--font-mono, monospace);
+}
+.journey-gap {
+  margin: 8px 0 0 34px;
+  font-size: 10px;
+  line-height: 1.5;
+  color: var(--color-text-soft);
+  border-left: 2px solid var(--color-warning);
+  padding-left: 8px;
+}
+.journey-section h3 {
+  font-size: 13px;
+  margin: 18px 0 6px;
+}
+.journey-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  font-size: 11px;
+  color: var(--color-text-body);
+  overflow-wrap: anywhere;
+}
+.journey-list li {
+  padding: 6px 0;
+  border-top: 1px solid var(--color-line);
+}
+.journey-list .link-button {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--color-primary);
+  text-decoration: underline;
+  font: inherit;
+  cursor: pointer;
+}
+.journey-error {
+  margin: 18px 0;
+  padding: 13px;
+  border-radius: 8px;
+  font-size: 11px;
+  color: var(--color-danger-text);
+  background: var(--color-danger-low);
+}
+
+/* A judge's own request says what it judged (evaluation_tracing). */
+.journey-judge-of {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  margin: 8px 0;
+  font-size: 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.journey-judge-of .link-button {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--color-primary);
+  text-decoration: underline;
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+}

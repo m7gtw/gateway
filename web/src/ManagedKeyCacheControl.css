@@ -1,0 +1,58 @@
+.managed-key-cache-control {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+  padding: 1rem;
+}
+.managed-key-cache-control dl,
+.managed-key-cache-control__fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 1rem;
+  margin: 0;
+}
+.managed-key-cache-control dt,
+.managed-key-cache-control small {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.managed-key-cache-control dd {
+  margin: 0.35rem 0 0;
+  overflow-wrap: anywhere;
+}
+.managed-key-cache-control form,
+.managed-key-cache-control label {
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.managed-key-cache-control form {
+  gap: 1rem;
+}
+.managed-key-cache-control__fields > div {
+  display: grid;
+  align-content: start;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.managed-key-cache-control input {
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  box-sizing: border-box;
+  border: 1px solid var(--color-line-strong);
+  border-radius: 9px;
+  padding: 10px 12px;
+  font: inherit;
+  color: var(--color-text);
+  background: var(--color-surface);
+}
+.managed-key-cache-control__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+}
+.managed-key-cache-control p,
+.managed-key-cache-control li {
+  overflow-wrap: anywhere;
+}

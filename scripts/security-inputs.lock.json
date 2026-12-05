@@ -1,0 +1,99 @@
+{
+  "schema": 1,
+  "comment": "Every input of the security gate. scripts/check-security-inputs.py fails when a scanner, rule set, policy or advisory source is not pinned here, or drifts from it. Advisory databases are refreshed and pinned per publication by scripts/refresh-security-inputs.py (manifest SHA-256), never here.",
+  "tools": {
+    "govulncheck": {
+      "kind": "go",
+      "version": "v1.9.0",
+      "module": "golang.org/x/vuln",
+      "package": "golang.org/x/vuln/cmd/govulncheck",
+      "sum": "h1:12VaqnI9kJfqwRoPptxoqsUhQtdfrSbdksT7X/KY/sc="
+    },
+    "gosec": {
+      "kind": "go",
+      "version": "v2.30.0",
+      "module": "github.com/securego/gosec/v2",
+      "package": "github.com/securego/gosec/v2/cmd/gosec",
+      "sum": "h1:67aF6LHa7SAL6QEc4es857GrXTT50gUqmrl0XPhtDx0="
+    },
+    "golangci": {
+      "kind": "go",
+      "version": "v2.15.0",
+      "module": "github.com/golangci/golangci-lint/v2",
+      "package": "github.com/golangci/golangci-lint/v2/cmd/golangci-lint",
+      "sum": "h1:w94zf8HAYI7hm3164kwKsvZRuqXvY+YxeFoTbu1OLg8="
+    },
+    "deadcode": {
+      "kind": "go",
+      "version": "v0.52.0",
+      "module": "golang.org/x/tools",
+      "package": "golang.org/x/tools/cmd/deadcode",
+      "sum": "h1:ryxg4U63oaUYk7uOLTF37n43f4qgtGvqV4Ioit1BaEs="
+    },
+    "staticcheck": {
+      "kind": "go",
+      "version": "v0.8.2",
+      "module": "honnef.co/go/tools",
+      "package": "honnef.co/go/tools/cmd/staticcheck",
+      "sum": "h1:+jPbCzuYxYrcoOvCecYUFDj+XJQRmzIhJmlbpps21Zk="
+    },
+    "gitleaks": {
+      "kind": "go",
+      "version": "v8.28.0",
+      "module": "github.com/zricethezav/gitleaks/v8",
+      "package": "github.com/zricethezav/gitleaks/v8",
+      "sum": "h1:XXeibrt4XbdrYm3FnzXR3uUPs9HbgGduroICjBl6PMw="
+    },
+    "trivy": {
+      "kind": "release",
+      "version": "0.76.1",
+      "url": "https://github.com/aquasecurity/trivy/releases/download/v0.76.1",
+      "archives": {
+        "darwin/arm64": {"file": "trivy_0.76.1_macOS-ARM64.tar.gz", "sha256": "11a9b6cd2752011b54f01ea4bd0dbfa9f0c41dc6538d5a3f9d23955f471bf4e5"},
+        "darwin/amd64": {"file": "trivy_0.76.1_macOS-64bit.tar.gz", "sha256": "7aa762eacd582052d053b62dcf972a1ab058abe39a57ccae234ed8894945b6b7"},
+        "linux/amd64": {"file": "trivy_0.76.1_Linux-64bit.tar.gz", "sha256": "c7cbe3137fb8a48a17574bede3dd6beb16742d1e9772929940fc90082c39d9c0"},
+        "linux/arm64": {"file": "trivy_0.76.1_Linux-ARM64.tar.gz", "sha256": "e174dff2a6dba5e3ae41f8d0537a6324405bd08132497340304c6b20e0f16a1f"}
+      }
+    },
+    "syft": {
+      "kind": "release",
+      "version": "1.55.0",
+      "url": "https://github.com/anchore/syft/releases/download/v1.55.0",
+      "archives": {
+        "darwin/arm64": {"file": "syft_1.55.0_darwin_arm64.tar.gz", "sha256": "1217c258bd5eb91ef3189cf22a82e02f9cac07e4ce934350f428e93aff674625"},
+        "darwin/amd64": {"file": "syft_1.55.0_darwin_amd64.tar.gz", "sha256": "e2e5831cbabaec9a36fe65c34755c1113982c842a685edce3ce0b54a0ded8003"},
+        "linux/amd64": {"file": "syft_1.55.0_linux_amd64.tar.gz", "sha256": "bb65249542db5fedeeb4d3f9b018b75e7264dbfbbb10486f044581a92f90490d"},
+        "linux/arm64": {"file": "syft_1.55.0_linux_arm64.tar.gz", "sha256": "929bd163db2d7cd2255d3bcb8967208079813d7b46b0c952f7b794d8e2c7d304"}
+      }
+    }
+  },
+  "policies": {
+    ".gitleaks.toml": "bb1ce3b81fd34b14662114c22e27d700265f6a3b3f3b2524f0a3e801304e5356",
+    ".trivyignore.yaml": "4fe75d96959b96ba881c38d2b0c1a80d7a69aafc2701a55724c512192e8136ee",
+    "scripts/check-licenses.py": "d2ae7676eb3a42df0f456c2000263cde1d633d0775e870c207a91871a00a82dc",
+    "scripts/security-scan.sh": "21666a7d38b9553f38a178ea0980e11a477841a51d5543defd48b3ddc37407ed",
+    "scripts/security_replay.py": "5a52b56cf4d7d7eabb4e3572afe4e883ffb7cc5da4f597a3d496c7ece157606c",
+    "scripts/replay-security-inputs.py": "a19cb2d9a71986eb9043f042052765de22770211b155b394984eb025496b49b6",
+    "scripts/dead-code.sh": "fc59ac7bb3a0235ebb2b90c5b48358f431a6d545c4bc326facfeaeb85072d3da",
+    "scripts/dead-code-allow.txt": "42be06628add4990a7c6cd5f230ee02bebdd14f90bedbcbeb812b4b72a08f7e5",
+    "scripts/test-support-packages.txt": "8ef58c605f1a864644fbff0e7457b9364c1fbebaa9a3a26cc74ce8b21a9d6ff2",
+    "scripts/security_secrets.py": "89e336f36cf25e75d9433a09a4e048e33f1739ded1be63b2de8f567d42a997b3",
+    "web/.npmrc": "be85cc462e740587626bbcbb1c3ed1c40b26e62ec072e8cbd2768f23915c28e6",
+    "docs-site/.npmrc": "be85cc462e740587626bbcbb1c3ed1c40b26e62ec072e8cbd2768f23915c28e6",
+    ".compose-exceptions.yaml": "b8f9b9d483789a5a0a18caffb96f78ce481b3b8bb8215c5bcd0134030427183e",
+    "scripts/check-compose.py": "d6c8e3288cd892a33a25e1764e32f39af1e2d3868d57a460507208ba9ab4e853",
+    "internal/composecheck/check.go": "771002bcdba035efb54f03244daf5eae6f2d10dac9eb415566e272b93fed1730",
+    "internal/composecheck/exceptions.go": "92e16d69dd6573e966ccdef80c059c5dc0f7ef3f28533c78c738ef7e6775d24e",
+    "deploy/helm/security-scan/bundled.yaml": "5e8c19f6b21651b2c92632b5208cd81a551ca5b0a94c22471b12cdbc09311389",
+    "deploy/helm/security-scan/external.yaml": "70e55418a4fa4f544393a07a54d598ec79e860680fe9afdbb05063ab91e53539",
+    "scripts/offline_bundle.py": "726a3c8ec797da95cfaf98bf83e444d958e82b82faf474752b258acadeb4c700",
+    "cmd/composecheck/main.go": "830c37075f9a40924e7529488fac256095ed685635b0148640b468959b0d94a7",
+    "internal/lazyregexp/lazyregexp.go": "5add76888a4825d8c178df87623d9433a0557c5876041817f9f464cd5bd6e29f"
+  },
+  "advisories": {
+    "go_vulndb": {"source": "https://vuln.go.dev/vulndb.zip", "pin": "publication_manifest"},
+    "trivy_db": {"source": "mirror.gcr.io/aquasec/trivy-db:2", "pin": "publication_manifest"},
+    "trivy_checks": {"source": "mirror.gcr.io/aquasec/trivy-checks:2", "pin": "publication_manifest"},
+    "npm_registry": {"source": "https://registry.npmjs.org/", "pin": "publication_manifest"}
+  }
+}

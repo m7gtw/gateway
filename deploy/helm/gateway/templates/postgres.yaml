@@ -1,0 +1,121 @@
+{{- /*
+The main database is mandatory. By default the chart runs one
+PostgreSQL (database.bundled) beside the gateway, like deploy/datastore for
+Kustomize and the db service in Compose; the gateway reaches it through
+GATEWAY_DATABASE_URL in gateway.existingSecret, and the server takes its
+password from GATEWAY_DATABASE_PASSWORD there (scripts/bootstrap-local-secrets.py
+writes both keys). Set database.bundled.enabled=false to use your own database:
+the URL in the Secret then points at it, and nothing here is rendered. The
+object names, labels and selectors predate rename of the values and
+stay as they are: a StatefulSet selector and its PVC names are immutable, and
+changing them would orphan the data.
+*/ -}}
+{{- if .Values.database.bundled.enabled }}
+{{- $secret := required "gateway.existingSecret is required" .Values.gateway.existingSecret }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Values.database.bundled.serviceName }}
+  labels:
+    {{- include "gateway.postgresLabels" . | nindent 4 }}
+spec:
+  selector:
+    app.kubernetes.io/name: {{ include "gateway.postgresName" . }}
+    app.kubernetes.io/instance: {{ .Release.Name }}
+  ports:
+    - {name: postgres, port: 5432, targetPort: postgres}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ .Values.database.bundled.serviceName }}
+  labels:
+    {{- include "gateway.postgresLabels" . | nindent 4 }}
+spec:
+  serviceName: {{ .Values.database.bundled.serviceName }}
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ include "gateway.postgresName" . }}
+      app.kubernetes.io/instance: {{ .Release.Name }}
+  template:
+    metadata:
+      labels:
+        {{- include "gateway.postgresLabels" . | nindent 8 }}
+    spec:
+      {{- with (include "gateway.imagePullSecrets" .) }}
+      {{- . | nindent 6 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 70
+        runAsGroup: 70
+        fsGroup: 70
+        seccompProfile: {type: RuntimeDefault}
+      {{- with .Values.database.bundled.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.database.bundled.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.database.bundled.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: postgres
+          image: {{ .Values.database.bundled.image | quote }}
+          imagePullPolicy: {{ .Values.database.bundled.pullPolicy }}
+          ports:
+            - {name: postgres, containerPort: 5432}
+          env:
+            - {name: POSTGRES_DB, value: gateway}
+            - {name: POSTGRES_USER, value: gateway}
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: {{ $secret }}, key: GATEWAY_DATABASE_PASSWORD}
+            - {name: PGDATA, value: /var/lib/postgresql/data/pgdata}
+          resources:
+            {{- toYaml .Values.database.bundled.resources | nindent 12 }}
+          readinessProbe:
+            exec:
+              command: ["sh", "-c", "pg_isready -U gateway -d gateway"]
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          livenessProbe:
+            exec:
+              command: ["sh", "-c", "pg_isready -U gateway -d gateway"]
+            initialDelaySeconds: 15
+            periodSeconds: 10
+          # Root stays read-only; PostgreSQL writes only its data, socket and temp directories.
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: data, mountPath: /var/lib/postgresql/data}
+            - {name: run, mountPath: /var/run/postgresql}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: run
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}
+  # apiVersion, kind and volumeMode are what the API server fills in; stating
+  # them keeps GitOps tools (Argo CD) from reporting a permanent diff.
+  volumeClaimTemplates:
+    - apiVersion: v1
+      kind: PersistentVolumeClaim
+      metadata: {name: data}
+      spec:
+        accessModes: [ReadWriteOnce]
+        volumeMode: Filesystem
+        {{- if .Values.database.bundled.storageClassName }}
+        storageClassName: {{ .Values.database.bundled.storageClassName | quote }}
+        {{- end }}
+        resources:
+          requests: {storage: {{ .Values.database.bundled.storage | quote }}}
+---
+{{- end }}

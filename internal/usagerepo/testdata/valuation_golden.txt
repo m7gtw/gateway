@@ -1,0 +1,50 @@
+adjusted/discount, margin and fee | state=known | reason=text_token_estimate | amount=0.0119725 | input=0.003 | output=0.0075 | base=0.0105
+image tokens/negative counter | state=unknown | reason=invalid_counters | amount=- | input=- | output=-
+image tokens/no usage | state=unknown | reason=usage_unreported | amount=- | input=- | output=-
+image tokens/output not split | state=unknown | reason=image_output_split_unreported | amount=- | input=- | output=-
+image tokens/rate without an image price | state=unknown | reason=unsupported_rate | amount=- | input=- | output=-
+image tokens/split output | state=known | reason=image_token_estimate | amount=0.171 | input=0.0105 | output=0.1605
+image tokens/text output unpriced | state=unknown | reason=text_output_unpriced | amount=- | input=- | output=-
+lines/earlier amount unreadable | state=unknown | reason=invalid_amount | amount=- | input=0.003 | output=0.0075 | line1=known//x | line2=known/text_token_estimate/0.0105
+lines/earlier answer unmeasured | state=partial | reason=attempt_unknown | amount=- | input=- | output=- | line1=unknown/answer_not_measured/- | line2=known/text_token_estimate/0.0105
+lines/earlier known amount | state=known | reason=text_token_estimate | amount=0.0125 | input=0.003 | output=0.0075 | line1=known//0.002 | line2=known/text_token_estimate/0.0105
+lines/earlier refusal is a known zero | state=known | reason=text_token_estimate | amount=0.0105 | input=0.003 | output=0.0075 | line1=known/provider_error_not_billed/0 | line2=known/text_token_estimate/0.0105
+lines/earlier send unanswered | state=partial | reason=attempt_unknown | amount=- | input=- | output=- | line1=unknown/attempt_outcome_unknown/- | line2=known/text_token_estimate/0.0105
+lines/earlier server error | state=partial | reason=attempt_unknown | amount=- | input=- | output=- | line1=unknown/provider_error_unproven/- | line2=known/text_token_estimate/0.0105
+lines/final unknown | state=unknown | reason=usage_unreported | amount=- | input=- | output=- | line1=known//0 | line2=unknown/usage_unreported/-
+long context/at the threshold | state=known | reason=text_token_estimate | amount=0.615 | input=0.6 | output=0.015
+long context/priced, above the threshold | state=known | reason=text_token_estimate | amount=1.8225 | input=1.8 | output=0.0225
+long context/unpriced tier above the threshold | state=unknown | reason=service_tier_long_context_unpriced | amount=- | input=- | output=-
+media tokens/audio input priced | state=known | reason=media_token_estimate | amount=0.0145 | input=0.013 | output=0.0015
+media tokens/video input unpriced | state=unknown | reason=media_token_unpriced | amount=- | input=- | output=-
+media/error answer | state=unknown | reason=non_success_response | amount=- | input=- | output=-
+media/per_audio_second x60 | state=known | reason=media_unit_estimate | amount=0.006 | input=0.006 | output=-
+media/per_character x1000 | state=known | reason=media_unit_estimate | amount=0.015 | input=0.015 | output=-
+media/per_image without a count | state=unknown | reason=usage_unreported | amount=- | input=- | output=-
+media/per_image x-1 | state=unknown | reason=invalid_counters | amount=- | input=- | output=-
+media/per_image x1 | state=unknown | reason=unsupported_rate | amount=- | input=- | output=-
+media/per_image x3 | state=known | reason=media_unit_estimate | amount=0.12 | input=- | output=0.12
+media/per_video_second x8 | state=known | reason=media_unit_estimate | amount=4 | input=- | output=4
+native/BRL | state=known | reason=text_token_estimate | amount=0.0105 | input=0.003 | output=0.0075 | native=BRL 0.05775
+parts/advisor priced | state=known | reason=text_token_estimate | amount=0.0495 | input=0.033 | output=0.0165 | part=advisor/known/text_token_estimate/0.045
+parts/advisor rate of another unit | state=unknown | reason=tool_model_unsupported_rate | amount=- | input=0.003 | output=0.0015 | part=advisor/unknown/unsupported_rate/-
+parts/advisor without a rate | state=unknown | reason=tool_model_rate_unavailable | amount=- | input=0.003 | output=0.0015 | part=advisor/unknown/tool_model_rate_unavailable/-
+parts/main valuation not resolved | state=unknown | reason=tool_model_usage_unresolved | amount=- | input=- | output=- | part=advisor/known/text_token_estimate/0.045
+text/cache read without a price | state=unknown | reason=cache_price_unavailable | amount=- | input=- | output=-
+text/categories | state=known | reason=text_token_estimate | amount=0.0387 | input=0.0237 | output=0.015
+text/category above its total | state=unknown | reason=invalid_counters | amount=- | input=- | output=-
+text/counters | state=known | reason=text_token_estimate | amount=0.0105 | input=0.003 | output=0.0075
+text/error answer | state=unknown | reason=non_success_response | amount=- | input=- | output=-
+text/input only | state=partial | reason=partial_counters | amount=- | input=0.003 | output=-
+text/negative counter | state=unknown | reason=invalid_counters | amount=- | input=- | output=-
+text/no counters | state=unknown | reason=usage_unreported | amount=- | input=- | output=-
+text/no rate | state=unknown | reason=rate_unavailable | amount=- | input=- | output=-
+text/one token at a sub-cent price | state=known | reason=text_token_estimate | amount=0.000000000000000000000001 | input=0.000000000000000000000001 | output=0
+text/profile not priced | state=unknown | reason=non_text_or_stateful_profile | amount=- | input=- | output=-
+text/rate in another currency | state=unknown | reason=unsupported_rate | amount=- | input=- | output=-
+text/rate without an output price | state=unknown | reason=unsupported_rate | amount=- | input=- | output=-
+text/zero tokens | state=known | reason=text_token_estimate | amount=0 | input=0 | output=0
+tier/priced priority | state=known | reason=text_token_estimate | amount=0.009 | input=0.006 | output=0.003
+tier/provisioned at the standard price | state=known | reason=provisioned_estimated | amount=0.0045 | input=0.003 | output=0.0015
+tier/unpriced priority | state=unknown | reason=service_tier_unpriced | amount=- | input=- | output=-
+tier/unpriced tier without a measurement | state=unknown | reason=service_tier_unpriced | amount=- | input=- | output=-

@@ -1,0 +1,63 @@
+.cost-adjustments .table-scroll {
+  margin: 0 22px;
+  width: auto;
+  max-width: calc(100% - 44px);
+  overflow-x: visible;
+}
+.cost-adjustments .cost-adjustments-table {
+  display: block;
+  width: 100%;
+  min-width: 0;
+}
+.cost-adjustments-table thead {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.cost-adjustments-table tbody {
+  display: grid;
+  gap: 12px;
+}
+.cost-adjustments-table tbody tr {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--color-line);
+  border-radius: 10px;
+  background: var(--color-surface);
+}
+.cost-adjustments-table td {
+  padding: 0;
+  border: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.cost-adjustments-table td:first-child {
+  grid-column: 1 / -1;
+}
+.cost-adjustments-table td::before {
+  content: attr(data-label);
+  display: block;
+  margin-bottom: 6px;
+  font-size: 11px;
+  color: var(--color-text-soft);
+}
+.cost-adjustments-table input,
+.cost-adjustments-table select {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--color-line);
+  border-radius: 8px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  padding: 9px;
+  font: inherit;
+}
+.cost-adjustments-actions {
+  flex-wrap: wrap;
+  padding: 12px 22px;
+}

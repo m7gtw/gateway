@@ -1,0 +1,12 @@
+{
+  "name": "m7gtw",
+  "version": "0.0.1-rc.2",
+  "private": true,
+  "description": "Local binary wrapper for m7gtw; release packaging is not published yet",
+  "homepage": "https://m7gtw.com",
+  "author": "m7gtw <contact@m7gtw.com> (https://m7gtw.com)",
+  "type": "module",
+  "bin": {"m7gtw": "bin/gateway.mjs"},
+  "files": ["bin", "binaries", "config/gateway.yaml", "config/edition-defaults.json"],
+  "engines": {"node": ">=20"}
+}

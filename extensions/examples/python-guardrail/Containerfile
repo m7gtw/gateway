@@ -1,0 +1,14 @@
+# Python guardrail example: an out-of-process service for the
+# gateway's generic guardrail API. Standard library only; the base image is
+# pinned by digest (python 3.14.10, Alpine). Build, run and timeout guidance:
+# https://m7gtw.com/docs/features/extensions/, section "Out-of-process plugins (Python and ML)".
+FROM python:3.14.10-alpine@sha256:5862d971d1f0ae26b258cefa4e893556b1d3aba81bd2ff30888704ad378bab67
+
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 GUARD_PORT=8080
+WORKDIR /app
+COPY guardrail.py /app/guardrail.py
+USER 10001:10001
+EXPOSE 8080
+HEALTHCHECK --interval=10s --timeout=2s --start-period=2s --retries=3 \
+  CMD ["python", "-I", "-c", "import sys, urllib.request; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=2).status == 200 else 1)"]
+ENTRYPOINT ["python", "-I", "/app/guardrail.py"]

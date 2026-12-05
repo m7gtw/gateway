@@ -1,0 +1,118 @@
+{{- /*
+Optional NetworkPolicies, off by default. The gateway Pods accept
+connections only on their http port (traffic and /metrics), from
+networkPolicy.ingressFrom (any source when empty). Egress stays open unless
+networkPolicy.egress.enabled: providers, identity, secret and export services
+have addresses the chart cannot know, and a policy that guessed would break
+inference silently. The chart's PostgreSQL accepts only the gateway Pods. The
+selectors are the same name+instance pairs as the Deployment's, so the
+migration Job, PostgreSQL and Collector Pods are never selected by the gateway
+policy.
+*/ -}}
+{{- $np := .Values.networkPolicy -}}
+{{- if $np.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "gateway.fullname" . }}
+  labels:
+    {{- include "gateway.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: {{ include "gateway.name" . }}
+      app.kubernetes.io/instance: {{ .Release.Name }}
+  policyTypes:
+    - Ingress
+    {{- if $np.egress.enabled }}
+    - Egress
+    {{- end }}
+  ingress:
+    - ports:
+        - {port: http, protocol: TCP}
+      {{- with $np.ingressFrom }}
+      from:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+  {{- if $np.egress.enabled }}
+  egress:
+    # DNS wherever the cluster resolves names: a Pod, a node-local cache or the node.
+    - ports:
+        - {port: 53, protocol: UDP}
+        - {port: 53, protocol: TCP}
+    {{- if .Values.database.bundled.enabled }}
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: {{ include "gateway.postgresName" . }}
+              app.kubernetes.io/instance: {{ .Release.Name }}
+      ports:
+        - {port: 5432, protocol: TCP}
+    {{- end }}
+    {{- if .Values.analyticsStore.bundled.enabled }}
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: {{ include "gateway.clickhouseName" . }}
+              app.kubernetes.io/instance: {{ .Release.Name }}
+      ports:
+        - {port: 9000, protocol: TCP}
+    {{- end }}
+    {{- if .Values.collector.enabled }}
+    - to:
+        - podSelector:
+            matchLabels: {app.kubernetes.io/instance: {{ .Release.Name }}, app.kubernetes.io/component: otel}
+      ports:
+        - {port: 4318, protocol: TCP}
+    {{- end }}
+    {{- with $np.egress.extraRules }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+  {{- end }}
+{{- if .Values.database.bundled.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ printf "%s-postgresql" (include "gateway.fullname" .) }}
+  labels:
+    {{- include "gateway.postgresLabels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: {{ include "gateway.postgresName" . }}
+      app.kubernetes.io/instance: {{ .Release.Name }}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: {{ include "gateway.name" . }}
+              app.kubernetes.io/instance: {{ .Release.Name }}
+      ports:
+        - {port: 5432, protocol: TCP}
+{{- end }}
+{{- if .Values.analyticsStore.bundled.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ printf "%s-clickhouse" (include "gateway.fullname" .) }}
+  labels:
+    {{- include "gateway.clickhouseLabels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: {{ include "gateway.clickhouseName" . }}
+      app.kubernetes.io/instance: {{ .Release.Name }}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: {{ include "gateway.name" . }}
+              app.kubernetes.io/instance: {{ .Release.Name }}
+      ports:
+        - {port: 9000, protocol: TCP}
+{{- end }}
+{{- end }}

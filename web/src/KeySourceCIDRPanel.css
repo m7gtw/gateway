@@ -1,0 +1,60 @@
+.key-source-panel {
+  min-width: 0;
+  padding: 1rem;
+  margin: 1rem 0;
+  display: grid;
+  gap: 1rem;
+}
+.key-source-panel p {
+  overflow-wrap: anywhere;
+}
+.key-source-field {
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.key-source-field textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 100px;
+  resize: vertical;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line-strong);
+  color: var(--color-text);
+  padding: 0.75rem;
+  border-radius: 9px;
+  font: inherit;
+}
+.key-source-field small {
+  color: var(--muted);
+}
+.key-source-panel__actions {
+  display: flex;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+}
+
+.key-source-panel > .section-heading {
+  display: flex;
+  gap: 1rem;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+.key-source-panel > .section-heading > div {
+  min-width: 0;
+  flex: 1 1 20rem;
+}
+.key-source-panel h2 {
+  overflow-wrap: anywhere;
+}
+.key-source-panel h2,
+.key-source-panel p {
+  margin: 0;
+}
+.key-source-panel > .section-heading p {
+  margin-top: 0.5rem;
+}
+.key-source-panel > button {
+  justify-self: start;
+}

@@ -1,0 +1,202 @@
+#!/usr/bin/env python3
+"""Run the gateway's PostgreSQL test packages, in parallel parts.
+
+The fast gate's Go round runs without a database, so every PostgreSQL test of
+the gateway package skips there, and only the full gate ran them. Between two
+full runs they rotted unseen: an assertion left behind by a rename, a read
+racing an asynchronous writer and two windows that depended on the database's
+clock agreeing with the gateway's. The fast gate now runs this step
+inside its own owned fixture (scripts/with-test-services.py supplies
+GATEWAY_TEST_DATABASE_URL).
+
+The package's test binary is built once and its whole inventory is split
+round robin into parallel parts, one process each. Every test clones its own
+database from its process's migrated template (internal/testdatabase), so the
+parts share the server and nothing else, and a part fails on its own. There is
+no retry and no skipped part: a failure fails the step.
+
+The Enterprise modules whose tests drive a whole gateway on PostgreSQL
+(MODULE_PACKAGES, those tests were tests of the gateway package before)
+run here too, each as one more part with its own test binary; without this
+step they would skip in the fast gate, as the gateway's own did.
+
+The money-path invariants of the store package (MONEY_TESTS: the quota
+ledger conserved under random operations and its drift check, settlement
+from a measurement proof, idempotent settlement and usage writes, reports
+that count every valuation state) run as one more part, by name. A name
+missing from the package fails the step, so a renamed or deleted invariant
+test never stops running unnoticed.
+
+The analytics store's tests need a ClickHouse server too. The fixture
+once ran none and nothing set GATEWAY_TEST_CLICKHOUSE_*, so every one of
+them skipped here, in the full and release gates and in CI. The fixture now
+runs one, the step refuses to start without its variables, and the
+analytics-store package (STORE_PACKAGES) runs here as one more part, after
+the parallel ones.
+"""
+
+import argparse
+import os
+from pathlib import Path
+import re
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+
+ROOT = Path(__file__).resolve().parent.parent
+PACKAGE = "./internal/gateway"
+MODULE_PACKAGES = ["./ee/sso", "./ee/evals", "./ee/topicsapi"]
+MONEY_PACKAGE = "./internal/store"
+MONEY_TESTS = (
+    "TestQuotaLedgerConservedUnderRandomOperationsPostgres",
+    "TestQuotaLedgerDriftIsDetectedPostgres",
+    "TestModelPartsSurviveTheMeasurementProofPostgres",
+    "TestMoneyReportsCountEveryValuationStatePostgres",
+    "TestQuotaHierarchyConcurrentChildrenPostgres",
+    "TestQuotaSettleTwicePostgres",
+    "TestQuotaBackfillOffPeriodPostgres",
+    "TestCustomerCeilingsConcurrentPostgres",
+    "TestUsageRecordRetryIsIdempotentPostgres",
+    "TestUsageWriteWideProducerAndNonfinitePostgres",
+    "TestTokenCoverageNeverAboveAllCallsPostgres",
+    "TestUsagePromptTokensSameOnEveryRoutePostgres",
+)
+# Packages whose own tests need the fixture's PostgreSQL and ClickHouse
+# (internal/testservices): every package that imports it runs in this step.
+# They run after the parallel parts, not beside them: the analytics copy's
+# first pass waits for every transaction older than its enable anywhere on
+# the PostgreSQL server, so beside four busy gateway parts its tests wait on
+# transactions they do not own; alone they take about a minute.
+STORE_PACKAGES = ["./internal/clickhousestore"]
+RUNNABLE = "^(Test|Example|Fuzz)"
+DATABASE_ENV = "GATEWAY_TEST_DATABASE_URL"
+# Without any of these the analytics-store tests would skip and the step
+# would pass having proved nothing about them.
+REQUIRED_ENV = (DATABASE_ENV, "GATEWAY_TEST_CLICKHOUSE_ADDRESS",
+                "GATEWAY_TEST_CLICKHOUSE_USER", "GATEWAY_TEST_CLICKHOUSE_PASSWORD")
+RESULT_LINE = re.compile(r"^(--- FAIL|FAIL|panic:|\s+\S+_test\.go:\d+:)")
+
+
+class StepError(Exception):
+    pass
+
+
+def bounded_jobs(value):
+    try:
+        jobs = int(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError("expected a whole number") from None
+    if not 1 <= jobs <= 16:
+        raise argparse.ArgumentTypeError("jobs must be between 1 and 16")
+    return jobs
+
+
+def timeout_minutes(value):
+    if not re.fullmatch(r"[1-9][0-9]{0,2}m", value):
+        raise argparse.ArgumentTypeError("timeout must be whole minutes, such as 20m")
+    return value
+
+
+def inventory(binary, package):
+    result = subprocess.run([str(binary), "-test.list", RUNNABLE], cwd=ROOT / package,
+                            text=True, capture_output=True)
+    if result.returncode:
+        raise StepError("the test inventory failed")
+    names = result.stdout.splitlines()
+    if not names or len(set(names)) != len(names) or any(not n.isidentifier() for n in names):
+        raise StepError("empty, duplicate or invalid test inventory")
+    return sorted(names)
+
+
+def split(names, jobs):
+    """Round robin into at most jobs parts, none empty: every name once."""
+    jobs = min(jobs, len(names))
+    return [names[i::jobs] for i in range(jobs)]
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--jobs", type=bounded_jobs, default=min(4, os.cpu_count() or 1),
+                        help="parallel parts (default: 4, or fewer CPUs)")
+    parser.add_argument("--timeout", type=timeout_minutes, default="20m", help="per part")
+    args = parser.parse_args(argv)
+    missing = [name for name in REQUIRED_ENV if not os.environ.get(name)]
+    if missing:
+        # Without the database every PostgreSQL test would skip, and without
+        # ClickHouse every analytics-store test: the step would pass having
+        # proved nothing about them.
+        print(f"gateway PostgreSQL tests: {', '.join(missing)} is not set; run through scripts/with-test-services.py",
+              file=sys.stderr)
+        return 2
+    children = []
+
+    def stop(signum, _frame):
+        for child in children:
+            if child.poll() is None:
+                child.terminate()
+        raise SystemExit(128 + signum)
+
+    for signum in (signal.SIGINT, signal.SIGTERM):
+        signal.signal(signum, stop)
+    with tempfile.TemporaryDirectory(prefix="gateway-postgres-") as scratch:
+        scratch = Path(scratch)
+        # One part is (package, test binary, names): the gateway package in
+        # args.jobs parts, then each module package whole, then the store's
+        # money-path tests; the store packages' parts start once the others
+        # have ended.
+        parts = []
+        try:
+            for index, package in enumerate([PACKAGE, *MODULE_PACKAGES, MONEY_PACKAGE, *STORE_PACKAGES]):
+                binary = scratch / f"package-{index}.test"
+                if subprocess.run(["go", "test", "-c", "-o", str(binary), package], cwd=ROOT).returncode:
+                    raise StepError(f"the test binary of {package} did not build")
+                names = inventory(binary, package)
+                if package == MONEY_PACKAGE:
+                    missing = sorted(set(MONEY_TESTS) - set(names))
+                    if missing:
+                        raise StepError("money-path tests missing from " + package + ": " + ", ".join(missing))
+                    names = sorted(MONEY_TESTS)
+                for part in split(names, args.jobs) if package == PACKAGE else [names]:
+                    parts.append((package, binary, part))
+        except (StepError, OSError) as error:
+            print(f"gateway PostgreSQL tests: {error}", file=sys.stderr)
+            return 1
+        total = sum(len(part) for _, _, part in parts)
+        later = sum(1 for package, _, _ in parts if package in STORE_PACKAGES)
+        print(f"gateway PostgreSQL tests: {total} runnable functions in {len(parts) - later} parallel parts, then {later}", flush=True)
+        started = time.monotonic()
+        failed = []
+        for wave in (False, True):
+            wave_parts = [(i, part) for i, part in enumerate(parts, 1) if (part[0] in STORE_PACKAGES) == wave]
+            running = []
+            for index, (package, binary, part) in wave_parts:
+                log = (scratch / f"part-{index}.log").open("w")
+                pattern = "^(" + "|".join(re.escape(n) for n in part) + ")$"
+                child = subprocess.Popen(
+                    [str(binary), "-test.count=1", f"-test.timeout={args.timeout}", "-test.run", pattern],
+                    cwd=ROOT / package, stdout=log, stderr=subprocess.STDOUT)
+                children.append(child)
+                running.append((index, child, log))
+            for index, child, log in running:
+                status = child.wait()
+                log.close()
+                elapsed = time.monotonic() - started
+                print(f"gateway PostgreSQL tests: part {index}/{len(parts)} {'ok' if status == 0 else 'FAILED'} ({parts[index - 1][0]}, {len(parts[index - 1][2])} functions, {elapsed:.0f}s)", flush=True)
+                if status:
+                    failed.append(index)
+        for index in failed:
+            lines = (scratch / f"part-{index}.log").read_text(errors="replace").splitlines()
+            print(f"--- part {index}: failures", flush=True)
+            for line in lines:
+                if RESULT_LINE.match(line):
+                    print(line)
+            print(f"--- part {index}: last 60 lines", flush=True)
+            print("\n".join(lines[-60:]), flush=True)
+        return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,52 @@
+{
+ "client": "grok-cli",
+ "version": "1.0.92",
+ "path": "/v1/messages",
+ "headers": {
+  "x-grok-client-mode": "headless",
+  "x-grok-client-version": "1.0.92",
+  "x-grok-client-identifier": "grok-shell",
+  "x-grok-conv-group-id": "4ef40567-5719-54ee-8a33-b423b2eec18a",
+  "user-agent": "grok-shell/1.0.92 (linux; aarch64)",
+  "x-grok-conv-id": "turn-summary-1ef8039d-6792-4395-90ed-61db4dbd11f6",
+  "x-grok-req-id": "xai-turn-summary-ee85aed4-46d9-4a3c-b5e3-2085ff35c3a5",
+  "x-grok-model-override": "claude-haiku-5-5",
+  "x-grok-session-id": "01a21d3f-82b3-7cf0-a2fd-9eab07ad9cc4",
+  "x-grok-agent-id": "5e1f0c3a-0000-5000-8000-00000000a9e7"
+ },
+ "body": {
+  "model": "capture-model",
+  "messages": [
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "text",
+      "text": "<user_message>\n<user_query>\nCreate a file named answer.txt containing the single word ok. Then reply with the single word done.\n</user_query>\n</user_message>\n\n<agent_reply>\ndone\n</agent_reply>",
+      "cache_control": {
+       "type": "ephemeral"
+      }
+     }
+    ]
+   }
+  ],
+  "max_tokens": 8192,
+  "system": [
+   {
+    "type": "text",
+    "text": "Write an ultra-short dashboard line that captures the AGENT'S REPLY to the user's message. Focus on what the agent concluded, answered, recommended, or delivered, not a meta description of the turn (a…",
+    "cache_control": {
+     "type": "ephemeral"
+    }
+   }
+  ],
+  "stream": true,
+  "thinking": {
+   "type": "adaptive",
+   "display": "summarized"
+  },
+  "output_config": {
+   "effort": "low"
+  }
+ }
+}

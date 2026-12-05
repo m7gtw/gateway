@@ -1,0 +1,140 @@
+/* The Quality tab of Usage. Colours are design tokens. */
+.quality-panel {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.quality-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.quality-table th,
+.quality-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--color-line);
+  text-align: left;
+  vertical-align: baseline;
+}
+.quality-table th {
+  color: var(--color-text-faint);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.quality-table td {
+  color: var(--color-text-body);
+  overflow-wrap: anywhere;
+}
+.quality-table td small {
+  color: var(--color-text-faint);
+  font-size: 11px;
+}
+.quality-table tr.selected td {
+  background: var(--color-surface-raised);
+}
+.quality-note {
+  margin: 10px 0 0;
+  color: var(--color-text-soft);
+  font-size: 12px;
+}
+.quality-detail {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 18px;
+  min-width: 0;
+}
+.quality-detail > * {
+  min-width: 0;
+}
+.quality-chart {
+  grid-column: 1 / -1;
+}
+.quality-detail h3 {
+  margin: 0 0 8px;
+  color: var(--color-text-high);
+  font-size: 13px;
+}
+.quality-bars {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+}
+.quality-bars li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto;
+  gap: 8px;
+  align-items: center;
+  color: var(--color-text-body);
+}
+.quality-bars li span {
+  overflow-wrap: anywhere;
+}
+.quality-bars i {
+  display: block;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--color-chart-eval-scores-bar);
+}
+.quality-bars b {
+  color: var(--color-text-high);
+  font-weight: 600;
+}
+.quality-panel .analysis-empty-note a {
+  color: var(--color-primary);
+}
+@media (max-width: 640px) {
+  .quality-detail {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* A breakdown's four columns always fit its box: the name wraps. */
+.quality-breakdown .quality-table {
+  table-layout: fixed;
+}
+.quality-breakdown .quality-table th {
+  white-space: normal;
+}
+.quality-breakdown .quality-table th:first-child {
+  width: 40%;
+}
+/* The legend of the tool calls chart, and the previous period of
+   the KPI cards. */
+.quality-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 11px;
+  color: var(--color-text-soft);
+}
+.quality-legend i {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 4px;
+  border-radius: 2px;
+}
+.quality-kpis .metric-detail .kpi-change {
+  color: var(--color-text-high);
+  font-weight: 600;
+}
+
+/* An exact cost (US$0.00991745) is longer than a count or a rate: it
+   overflowed its card at 390 px. "at least" sits on its own line, small,
+   and the cost figure is a size smaller. */
+.metric-card[data-kpi] .metric-qualifier {
+  display: block;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--color-text-soft);
+}
+.metric-card[data-kpi="cost_usd"] .metric-value {
+  font-size: 18px;
+  overflow-wrap: anywhere;
+}

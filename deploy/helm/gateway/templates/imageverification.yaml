@@ -1,0 +1,57 @@
+{{- /*
+Optional Kyverno admission policy for the gateway image, off by default
+(imageVerification.policy: none). With kyverno it is always rendered, so a
+cluster without the kyverno.io/v1 CRDs fails the install instead of running
+unverified images without saying so. It verifies the GitHub build provenance
+the release workflow attaches to the index (a Sigstore bundle, keyless, the
+same identity as the image signature) and rewrites the tag to the verified
+digest. Only Pods of this release's namespace are matched. Kyverno enforces a
+policy only once it is registered, and the migration Job is a pre-install
+hook: put the policy in place before the install it guards (https://m7gtw.com/docs/operate/operations/,
+"Verifying a release image").
+*/ -}}
+{{- $verification := .Values.imageVerification -}}
+{{- if eq $verification.policy "kyverno" }}
+{{- /* A registry mirror is fine (cosign copy keeps the signatures and
+attestations); a bare local name has none. */ -}}
+{{- if not (contains "/" .Values.image.repository) -}}
+{{- fail "imageVerification.policy kyverno verifies a published release image: set image.repository to ghcr.io/<owner>/gateway or its mirror" -}}
+{{- end }}
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: {{ include "gateway.verifyPolicyName" . }}
+  labels:
+    {{- include "gateway.labels" . | nindent 4 }}
+spec:
+  background: false
+  webhookTimeoutSeconds: 30
+  rules:
+    - name: release-provenance
+      match:
+        any:
+          - resources:
+              kinds: [Pod]
+              namespaces: [{{ .Release.Namespace | quote }}]
+      verifyImages:
+        - imageReferences:
+            - {{ printf "%s:*" .Values.image.repository | quote }}
+            - {{ printf "%s@*" .Values.image.repository | quote }}
+          type: SigstoreBundle
+          failureAction: {{ $verification.failureAction }}
+          required: true
+          verifyDigest: true
+          mutateDigest: true
+          attestations:
+            - type: https://slsa.dev/provenance/v1
+              attestors:
+                - entries:
+                    - keyless:
+                        issuer: https://token.actions.githubusercontent.com
+                        # Exactly this repository's release workflow at a
+                        # final version tag: never a branch, a release
+                        # candidate, another repository or a fork.
+                        subjectRegExp: {{ printf "^%s@refs/tags/v[0-9]+\\.[0-9]+\\.[0-9]+$" (regexQuoteMeta $verification.releaseWorkflow) | squote }}
+                        rekor:
+                          url: https://rekor.sigstore.dev
+{{- end }}

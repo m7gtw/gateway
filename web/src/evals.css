@@ -1,0 +1,1533 @@
+.evals-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+.evals-tabs button {
+  border: 1px solid var(--color-line-strong);
+  background: transparent;
+  color: inherit;
+  border-radius: 999px;
+  padding: 6px 12px;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.evals-tabs button.active {
+  background: var(--color-accent-low);
+  border-color: var(--color-primary);
+}
+.evals-tabs button span {
+  opacity: 0.7;
+  margin-left: 4px;
+}
+.evals-items {
+  display: grid;
+  gap: 10px;
+}
+.evals-item {
+  border: 1px solid var(--color-line-strong);
+  border-radius: 8px;
+  padding: 10px 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.evals-item.failed {
+  border-color: var(--color-danger-a66);
+}
+.evals-item p {
+  margin: 4px 0;
+}
+.evals-scores {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.evals-scores span {
+  border-radius: 999px;
+  padding: 2px 8px;
+  background: var(--color-surface-raised);
+  font-size: 12px;
+}
+.evals-compare {
+  display: grid;
+  gap: 4px;
+  margin: 8px 0 12px;
+}
+.evals-verdict {
+  margin: 8px 0 0;
+  overflow-wrap: anywhere;
+}
+.evals-filter {
+  display: grid;
+  gap: 7px;
+  max-width: 360px;
+  margin-bottom: 12px;
+  color: var(--color-text-soft);
+  font-size: 11px;
+  font-weight: 700;
+}
+.evals-filter input {
+  min-width: 0;
+  border: 1px solid var(--color-line-strong);
+  border-radius: 8px;
+  background: var(--color-surface);
+  color: var(--color-text-high);
+  padding: 10px 12px;
+  font-size: 12px;
+}
+/* A button in a form grid keeps its own height instead of stretching to
+   the row (the Compare button of Agreement was 63px tall). */
+.evals-grid-button {
+  align-self: end;
+  justify-self: start;
+}
+/* The capture row has a checkbox and an action besides the five columns
+   .identity-row lays out, which shifted every cell. */
+@media (min-width: 761px) {
+  .identity-row.capture-row {
+    grid-template-columns:
+      24px minmax(0, 2fr) minmax(0, 0.8fr) minmax(0, 1fr)
+      minmax(0, 1.2fr) auto;
+  }
+}
+.evals-subhead {
+  margin: 18px 0 8px;
+  font-size: 15px;
+}
+/* Run comparison and score analytics. Wide tables scroll inside
+   their own box so the page never scrolls sideways on a phone. */
+.evals-run-name {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  min-width: 0;
+}
+.evals-run-name input {
+  margin-top: 3px;
+  accent-color: var(--color-primary-strong);
+}
+.evals-run-name > span {
+  display: grid;
+  min-width: 0;
+}
+.evals-cmp-scroll {
+  max-width: 100%;
+  margin: 8px 0 12px;
+}
+/* The global table rules (1050 px minimum, nowrap cells, the last cell
+   right-aligned and faint) made the comparison outputs read inconsistently:
+   the baseline output left, the compared output and its latency right at
+   the far edge. Text reads left; numbers right in tabular
+   numerals. */
+.evals-cmp-table {
+  border-collapse: collapse;
+  width: 100%;
+  min-width: 0;
+  font-size: 13px;
+}
+.evals-cmp-table th,
+.evals-cmp-table td,
+.evals-cmp-table td:last-child {
+  border-bottom: 1px solid var(--color-line-strong);
+  padding: 8px 10px;
+  text-align: left;
+  vertical-align: top;
+  min-width: 140px;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  color: var(--color-text-body);
+  font-size: 13px;
+}
+.evals-cmp-table th.num,
+.evals-cmp-table td.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.evals-cmp-table.items td {
+  min-width: 220px;
+}
+/* On a phone the item column stays narrow so the answers start on screen. */
+@media (max-width: 600px) {
+  .evals-cmp-table.items td:first-child {
+    min-width: 120px;
+    max-width: 150px;
+  }
+}
+.evals-cmp-table th {
+  color: var(--color-text-soft);
+  font-weight: 600;
+  letter-spacing: normal;
+}
+@media (max-width: 767px) {
+  .evals-cmp-table td,
+  .evals-cmp-table td:last-child,
+  .evals-cmp-table td.num,
+  .evals-cmp-table.items td:first-child {
+    min-width: 0;
+    max-width: none;
+    text-align: left;
+  }
+}
+.evals-cmp-table td small {
+  display: block;
+  color: var(--color-text-soft);
+}
+.evals-cmp-table td p {
+  margin: 4px 0;
+}
+.evals-cmp-table tr.baseline td {
+  background: var(--color-primary-a14);
+}
+.evals-cmp-table tr.regressed td:first-child {
+  box-shadow: inset 3px 0 0 var(--color-danger);
+}
+.evals-cmp-table td.failed p {
+  color: var(--color-danger-text);
+}
+.evals-scores span.up {
+  background: var(--color-success-a33);
+}
+.evals-scores span.down {
+  background: var(--color-danger-a33);
+}
+.evals-cmp-table td small.evals-warn {
+  color: var(--color-warning-text);
+}
+.evals-template small {
+  color: var(--color-text-soft);
+}
+.evals-analytics {
+  display: grid;
+  gap: 14px;
+  margin: 12px 0 18px;
+}
+/* Grid items may shrink below their content: the trend chart sizes itself
+   to its box. */
+.evals-analytics > * {
+  min-width: 0;
+}
+.evals-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.evals-stats span {
+  display: grid;
+  gap: 2px;
+  border: 1px solid var(--color-line-strong);
+  border-radius: 8px;
+  padding: 8px 12px;
+  min-width: 110px;
+  font-weight: 600;
+}
+.evals-stats small {
+  color: var(--color-text-soft);
+  font-weight: 400;
+}
+.evals-bars h4,
+.evals-trend h4 {
+  margin: 0 0 8px;
+  font-size: 14px;
+}
+.evals-trend h4 small {
+  margin-left: 8px;
+  color: var(--color-text-soft);
+  font-weight: 400;
+}
+.evals-bar {
+  display: grid;
+  grid-template-columns: minmax(70px, 140px) 1fr 48px;
+  gap: 8px;
+  align-items: center;
+  font-size: 13px;
+  margin: 3px 0;
+}
+.evals-bar i {
+  display: block;
+  height: 12px;
+  border-radius: 6px;
+  background: var(--color-surface);
+}
+.evals-bar b {
+  display: block;
+  height: 100%;
+  border-radius: 6px;
+  background: var(--color-chart-eval-scores-bar);
+}
+/* Batch items: CSV import and captures into a dataset. */
+.dataset-import {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 12px 0;
+}
+.dataset-import input[type="file"] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+.dataset-import .identity-button {
+  position: relative;
+  cursor: pointer;
+}
+.dataset-import .identity-button:focus-within {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+.dataset-import small {
+  color: var(--color-text-soft);
+  font-size: 11px;
+}
+.capture-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--color-line);
+  font-size: 12px;
+}
+.capture-actions select {
+  min-width: 200px;
+  width: auto;
+  flex: 0 1 360px;
+}
+.capture-actions label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.capture-actions select {
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--color-line-field);
+  border-radius: 8px;
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+
+/* Judge variable mapping. */
+.evals-variables {
+  display: grid;
+  gap: 10px;
+  margin: 12px 0;
+  padding: 12px 14px;
+  border: 1px solid var(--color-line);
+  border-radius: 12px;
+}
+.evals-variables legend {
+  padding: 0 6px;
+  font-size: 12px;
+  font-weight: 650;
+}
+.evals-variable {
+  display: grid;
+  grid-template-columns: auto auto minmax(120px, 160px) minmax(0, 1fr);
+  gap: 6px 10px;
+  align-items: center;
+  font-size: 12px;
+}
+.evals-variable small {
+  grid-column: 1 / -1;
+  overflow-wrap: anywhere;
+}
+.evals-variable select,
+.evals-variable input {
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--color-line-field);
+  border-radius: 8px;
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+@media (max-width: 640px) {
+  .evals-variable {
+    grid-template-columns: auto 1fr;
+  }
+}
+
+/* Captured turns of a session under review. */
+.evals-turns {
+  display: grid;
+  gap: 8px;
+  margin: 6px 0 0;
+  padding-left: 20px;
+}
+.evals-turns li p {
+  margin: 2px 0;
+  overflow-wrap: anywhere;
+}
+
+/* Comparison charts. The color follows the run, in the order it
+   was picked; the five colors come from EvalsCompareCharts.tsx, validated for
+   color blindness and contrast on the console background. Thin bars, a 4px
+   rounded tip and a 2px gap between neighboring bars. */
+.evals-chart-toggle {
+  flex-direction: row !important;
+  align-items: center;
+  gap: 8px;
+  align-self: end;
+}
+/* .identity-grid input is 100% wide: the checkbox sat centered above its
+   label. */
+.identity-grid .evals-chart-toggle input {
+  width: auto;
+}
+.evals-charts {
+  margin: 12px 0;
+}
+.evals-chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  font-size: 13px;
+  margin-bottom: 10px;
+}
+.evals-chart-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.evals-chart-legend i {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+}
+.evals-chart-grid {
+  display: grid;
+  gap: 12px;
+}
+.evals-chart-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 12px;
+  /* A card is as tall as its own content: stretched to its neighbour it
+     left ~100 px of blank space under "Data". */
+  align-items: start;
+}
+.evals-chart {
+  position: relative;
+  container-type: inline-size;
+  margin: 0;
+  border: 1px solid var(--color-line-strong);
+  border-radius: 8px;
+  padding: 10px 12px;
+  min-width: 0;
+}
+.evals-chart figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  align-items: baseline;
+  margin-bottom: 8px;
+  font-size: 14px;
+}
+.evals-chart figcaption small,
+.evals-chart-row small,
+.evals-chart-axis {
+  color: var(--color-text-soft);
+  font-size: 12px;
+}
+.evals-chart-row {
+  display: grid;
+  grid-template-columns: minmax(60px, 200px) 1fr 64px;
+  gap: 8px;
+  align-items: center;
+  font-size: 13px;
+  margin: 4px 0;
+}
+.evals-chart-row > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.evals-chart-row i {
+  display: block;
+  height: 12px;
+  min-width: 24px;
+}
+/* In a narrow card the run name goes on its own line above a full-width
+   bar: beside a 200 px name column the bar collapsed to a ~4 px sliver on
+   a phone. */
+@container (max-width: 419px) {
+  .evals-chart-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 2px;
+  }
+  .evals-chart-row > span {
+    grid-column: 1 / -1;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+.evals-hist-rows {
+  display: grid;
+  gap: 8px;
+}
+.evals-hist-bin {
+  display: grid;
+  gap: 2px;
+}
+.evals-hist-bin > small {
+  color: var(--color-text-soft);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.evals-chart-row.evals-hist-bar {
+  grid-template-columns: minmax(0, 1fr) 40px;
+  margin: 0;
+}
+.evals-chart-hit {
+  display: flex;
+  height: 100%;
+  cursor: default;
+  outline-offset: 2px;
+}
+.evals-chart-row .evals-chart-hit b {
+  height: 100%;
+  border-radius: 0 4px 4px 0;
+}
+.evals-chart-columns {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+  height: 120px;
+  border-bottom: 1px solid var(--color-line-strong);
+}
+.evals-chart-group {
+  flex: 1 1 0;
+  display: flex;
+  gap: 2px;
+  min-width: 0;
+}
+.evals-chart-group .evals-chart-hit {
+  flex: 1 1 0;
+  align-items: flex-end;
+  min-width: 2px;
+}
+.evals-chart-group .evals-chart-hit b {
+  width: 100%;
+  border-radius: 4px 4px 0 0;
+}
+.evals-chart-axis {
+  display: flex;
+  gap: 6px;
+  margin-top: 4px;
+}
+.evals-chart-axis span {
+  flex: 1 1 0;
+  min-width: 0;
+  text-align: center;
+  /* A label may spread over its unlabelled neighbours (the chart thins
+     them by width), but is never cut. */
+  overflow: visible;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.evals-chart-tip {
+  position: absolute;
+  transform: translate(-50%, calc(-100% - 6px));
+  background: var(--color-surface-raised);
+  border: 1px solid var(--color-line-strong);
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 2;
+}
+.evals-chart details {
+  margin-top: 8px;
+  font-size: 12px;
+  overflow-x: auto;
+}
+.evals-chart-data {
+  border-collapse: collapse;
+  margin-top: 4px;
+  width: auto;
+  min-width: 0;
+}
+.evals-chart-data th,
+.evals-chart-data td {
+  padding: 2px 8px 2px 0;
+  text-align: left;
+  background: none;
+  border: 0;
+  font-size: 12px;
+  letter-spacing: normal;
+  color: inherit;
+}
+.evals-chart-data th {
+  font-weight: 600;
+}
+
+/* Live rule filter. */
+.evals-rule-filter {
+  border: 1px solid var(--color-line-strong);
+  border-radius: 8px;
+  padding: 8px 12px 12px;
+  margin: 12px 0 0;
+  min-width: 0;
+}
+.evals-rule-filter legend {
+  padding: 0 6px;
+  font-size: 13px;
+  color: var(--color-text-soft);
+}
+
+/* Corrected output and comments in review. */
+.evals-review-notes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 12px;
+  margin: 12px 0;
+}
+.evals-review-notes section {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  border: 1px solid var(--color-line-strong);
+  border-radius: 8px;
+  padding: 10px 12px;
+  min-width: 0;
+}
+.evals-review-notes textarea {
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+  background: var(--color-surface);
+  color: inherit;
+  border: 1px solid var(--color-line-strong);
+  border-radius: 6px;
+  padding: 8px;
+  font: inherit;
+}
+.evals-review-head,
+.evals-review-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+.evals-review-head small,
+.evals-review-actions small,
+.evals-comments small {
+  color: var(--color-text-soft);
+  font-size: 12px;
+}
+.evals-review-actions {
+  justify-content: space-between;
+}
+.evals-review-head .identity-check-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  font-size: 13px;
+}
+.evals-diff {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.evals-diff ins {
+  text-decoration: none;
+  background: var(--color-success-low);
+  color: var(--color-text);
+  border-radius: 3px;
+}
+.evals-diff del {
+  background: var(--color-danger-low);
+  color: var(--color-text);
+  border-radius: 3px;
+}
+.evals-comments {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.evals-comments li {
+  border-bottom: 1px solid var(--color-line-strong);
+  padding-bottom: 6px;
+}
+.evals-comments p {
+  margin: 2px 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+/* Mentions. */
+.mention-composer {
+  position: relative;
+}
+.mention-composer textarea {
+  width: 100%;
+}
+.mention-options {
+  position: absolute;
+  z-index: 5;
+  left: 0;
+  top: 100%;
+  min-width: 220px;
+  margin: 2px 0 0;
+  padding: 4px;
+  list-style: none;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line-strong);
+  border-radius: 6px;
+  box-shadow: 0 6px 18px var(--color-shadow-a4d);
+}
+.mention-options li {
+  padding: 5px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.mention-options li.active {
+  background: var(--color-accent-low);
+}
+.mention {
+  color: var(--color-primary);
+  font-weight: 600;
+}
+.mentions-inbox .evals-comments li.unread {
+  border-left: 3px solid var(--color-primary);
+  padding-left: 8px;
+}
+/* Markdown in comments. */
+.comment-body p,
+.comment-body ul,
+.comment-body ol {
+  margin: 2px 0;
+}
+.comment-body ul,
+.comment-body ol {
+  padding-left: 20px;
+}
+.comment-body code {
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 0.92em;
+  background: var(--color-line);
+  border-radius: 3px;
+  padding: 0 3px;
+}
+.comment-body pre {
+  margin: 4px 0;
+  padding: 6px 8px;
+  overflow-x: auto;
+  background: var(--color-line);
+  border-radius: 4px;
+}
+.comment-body pre code {
+  background: none;
+  padding: 0;
+}
+.comment-body a {
+  color: var(--color-primary);
+  text-decoration: underline;
+}
+/* List items inside a comment are not thread entries: no separator. */
+.evals-comments .comment-body ul > li,
+.evals-comments .comment-body ol > li {
+  border: 0;
+  padding: 0;
+}
+/* Score config editing. */
+/* An archived config is soft, not dimmed: an opacity took its "archived"
+   note under 4.5:1 in both themes. */
+.identity-row.archived strong {
+  color: var(--color-text-soft);
+}
+.config-description-edit {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.config-description-edit input {
+  min-width: 0;
+  flex: 1;
+}
+.config-actions {
+  display: flex;
+  gap: 10px;
+}
+/* Agreement heatmap (10x10). */
+.agreement-heatmap {
+  margin: 12px 0 0;
+  overflow-x: auto;
+}
+.agreement-heatmap figcaption {
+  color: var(--color-text-soft);
+  font-size: 12px;
+  margin-bottom: 6px;
+}
+.agreement-heatmap table {
+  width: auto;
+  min-width: 0;
+  border-collapse: separate;
+  border-spacing: 2px;
+  font-size: 12px;
+}
+.agreement-heatmap th {
+  color: var(--color-text-soft);
+  background: none;
+  font-weight: 500;
+  white-space: nowrap;
+  padding: 2px 6px;
+  text-align: right;
+  letter-spacing: 0;
+  font-size: 11px;
+}
+.agreement-heatmap td {
+  width: 40px;
+  min-width: 40px;
+  height: 28px;
+  padding: 0;
+  border-top: 0;
+  font-size: 12px;
+  color: var(--color-text);
+  text-align: center;
+  border-radius: 3px;
+  background: var(--color-line-a14);
+  font-variant-numeric: tabular-nums;
+}
+/* The fill stops at 55% so the default text reads in both themes. */
+.agreement-heatmap td.strong {
+  font-weight: 700;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
+.agreement-heatmap td:last-child {
+  color: var(--color-text);
+  text-align: center;
+}
+.agreement-heatmap tbody tr {
+  cursor: default;
+}
+.agreement-heatmap tbody tr:hover {
+  background: none;
+}
+/* The experiment as a whole: description, metadata, run scores. */
+.run-overview {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 10px;
+  /* Body text of the panel: "No score on the run itself yet." printed at
+     the browser's 16-18 px next to 12 px everywhere else. */
+  font-size: var(--font-size-2xs);
+}
+.run-overview p {
+  margin: 0;
+}
+.run-metadata {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 0;
+  font-size: 12px;
+}
+.run-metadata div {
+  display: flex;
+  gap: 4px;
+}
+.run-metadata dt {
+  color: var(--color-text-soft);
+}
+.run-metadata dd {
+  margin: 0;
+}
+.run-scores {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+}
+.run-score-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.run-score-form input {
+  min-width: 0;
+  flex: 1 1 140px;
+}
+/* Judge roles: system prompt and few-shot examples. */
+.judge-roles {
+  display: grid;
+  gap: 8px;
+  margin: 8px 0;
+}
+.judge-roles textarea {
+  width: 100%;
+}
+.judge-example {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 8px;
+  align-items: end;
+}
+@media (max-width: 640px) {
+  .judge-example {
+    grid-template-columns: 1fr;
+  }
+}
+/* A rule's judge executions. */
+.rule-jobs {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 6px 10px;
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+  background: var(--color-line-a0d);
+  border-radius: 6px;
+}
+.rule-jobs li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  align-items: baseline;
+}
+.job-status {
+  min-width: 56px;
+  font-weight: 600;
+}
+.job-done {
+  color: var(--color-success-text);
+}
+.job-failed,
+.job-error {
+  color: var(--color-danger-text);
+}
+
+/* A summary row followed by a form (the capture policy and the rule form on
+   the Live tab) touched it. */
+.identity-list + .identity-form {
+  margin-top: 20px;
+}
+
+/* Run detail, review and item text: these controls and blocks had no
+   console typography, so inputs were browser-white and the text was 16px
+   next to 11-12px everywhere else. */
+.evals-item,
+.evals-review-notes {
+  font-size: 12px;
+}
+.evals-review-notes h3,
+.evals-review-notes h4 {
+  margin: 0;
+  font-size: 14px;
+}
+.run-score-form input,
+.identity-actions select {
+  border: 1px solid var(--color-line-strong);
+  border-radius: 8px;
+  background: var(--color-surface);
+  color: var(--color-text-high);
+  padding: 9px 12px;
+  font-size: 12px;
+}
+.identity-actions label {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  color: var(--color-text-soft);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+/* Evaluator form: the judge roles fieldset, the sample test and the
+   multimodal switch were unstyled (16px legends, a bright default border,
+   a full-width Run test button). */
+.judge-roles {
+  border: 1px solid var(--color-line-strong);
+  border-radius: 8px;
+  padding: 10px 12px;
+  min-width: 0;
+  font-size: 12px;
+}
+.judge-roles legend,
+.identity-form .mcp-review-tool legend {
+  padding: 0 4px;
+  color: var(--color-text-soft);
+  font-size: 12px;
+  font-weight: 700;
+}
+.identity-form > label.identity-check-inline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+.identity-form .mcp-review-tool > .identity-button {
+  justify-self: start;
+}
+/* A pinned cell stays opaque so the scrolled columns never show through
+   it, keeping the baseline tint. */
+@media (min-width: 768px) {
+  .scroll-table-sticky .evals-cmp-table tr.baseline td:first-child {
+    background:
+      linear-gradient(var(--color-primary-a14), var(--color-primary-a14)),
+      var(--color-surface);
+  }
+}
+
+/* Run cost and the item's request. */
+.run-cost {
+  margin: 0 0 10px;
+  font-size: var(--font-size-2xs);
+}
+.run-cost small {
+  color: var(--color-text-soft);
+}
+.evals-item-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  min-width: 0;
+}
+
+/* Captures on a phone: compact rows, the checkbox beside its
+   ID, team and model on one line, expiry and action on the next. */
+@media (max-width: 760px) {
+  .identity-row.capture-row {
+    grid-template-columns: 24px minmax(0, 1fr) minmax(0, 1fr);
+    gap: 4px 10px;
+    padding: 10px 14px;
+  }
+  .identity-row.capture-row > :first-child {
+    grid-row: span 3;
+    align-self: start;
+  }
+  .identity-row.capture-row > .identifier {
+    grid-column: 2 / -1;
+  }
+}
+.capture-pages {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  padding: var(--space-3) 18px;
+  border-top: 1px solid var(--color-line);
+  font-size: 12px;
+  color: var(--color-text-soft);
+}
+
+/* One field style for the evaluation forms: text areas used
+   the browser's monospace (placeholders read differently from every other
+   field), the judge's system prompt label was body text beside bold field
+   labels, and the multimodal switch was glued to the prompt with its box
+   outdented. */
+.identity-grid textarea,
+.judge-roles textarea,
+.evals-review-notes textarea {
+  font-family: inherit;
+}
+.judge-roles label {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  color: var(--color-text-soft);
+  font-size: 11px;
+  font-weight: 700;
+}
+.judge-roles textarea {
+  border: 1px solid var(--color-line-strong);
+  border-radius: 8px;
+  background: var(--color-surface);
+  color: var(--color-text-high);
+  padding: 10px 12px;
+  font-size: 12px;
+  font-weight: 400;
+}
+.identity-form > label.identity-check-inline {
+  margin: var(--space-3) 0;
+  color: var(--color-text-soft);
+  font-weight: 700;
+}
+.identity-form > label.identity-check-inline input {
+  margin: 0;
+  flex: 0 0 auto;
+}
+/* Dataset item form: full-width fields, the button at its content width,
+   a gap before the items. */
+.identity-grid.evals-item-form {
+  grid-template-columns: minmax(0, 1fr);
+  margin-bottom: var(--space-4);
+}
+.identity-grid.evals-item-form .evals-grid-button {
+  align-self: start;
+}
+/* A queue's description is body text, not a heading. */
+.evals-queue-description {
+  margin: 0 0 var(--space-2);
+  font-size: var(--font-size-2xs);
+  color: var(--color-text-body);
+}
+.evals-target {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 6px;
+  min-width: 0;
+}
+.evals-target > small {
+  margin: 0;
+}
+
+/* Empty states: what the object is and a link to the guide, in
+   body text (the old placeholder was an 11 px line under an icon). Inside
+   a panel (compact) they take the panel's own text size. */
+.evals-empty {
+  margin: 8px 0 18px;
+  padding: 18px 20px;
+  border: 1px dashed var(--color-line-strong);
+  border-radius: 12px;
+  color: var(--color-text-body);
+  font-size: var(--font-size-xs);
+  line-height: 1.6;
+  max-width: 760px;
+}
+.evals-empty p {
+  margin: 0;
+}
+.evals-empty .evals-empty-title {
+  margin-bottom: 4px;
+  color: var(--color-text-high);
+  font-weight: 700;
+}
+.evals-empty a {
+  color: var(--color-primary);
+  text-underline-offset: 2px;
+}
+.evals-empty.compact {
+  margin: 4px 0;
+  padding: 10px 12px;
+  font-size: inherit;
+}
+
+/* Chips on candidate runs: the newest run of its dataset and the
+   comparison's baseline. */
+.evals-chip {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 750;
+  line-height: 16px;
+  vertical-align: 1px;
+  white-space: nowrap;
+}
+.evals-chip.latest {
+  background: var(--color-success-low);
+  color: var(--color-success-text);
+}
+.evals-chip.baseline {
+  background: var(--color-info-low);
+  color: var(--color-info-text);
+}
+.identity-row strong .evals-chip {
+  display: inline-block;
+}
+
+/* The run list's score cell: one score per line; a categorical score lists
+   every label with its count, separated, wrapping between labels only. */
+.evals-score-aggs > span {
+  display: block;
+}
+.evals-label-dist b {
+  font-weight: 700;
+  color: var(--color-text-high);
+}
+
+/* The compared runs with their chips. */
+.evals-cmp-runs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+}
+.evals-cmp-runs li {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.evals-cmp-runs .identity-link {
+  margin-left: 4px;
+  font-size: 11px;
+}
+
+/* The score filter of the comparison. */
+.evals-score-filter {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 10px 12px;
+  align-items: end;
+  margin: 4px 0 14px;
+  padding: 12px;
+  border: 1px solid var(--color-line);
+  border-radius: 10px;
+  min-width: 0;
+}
+.evals-score-filter legend {
+  padding: 0 4px;
+  color: var(--color-text-soft);
+  font-size: 11px;
+  font-weight: 700;
+}
+.evals-score-filter label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  color: var(--color-text-soft);
+  font-size: 11px;
+  font-weight: 700;
+}
+.evals-score-filter select,
+.evals-score-filter input {
+  min-width: 0;
+  width: 100%;
+  height: 36px;
+  border: 1px solid var(--color-line-strong);
+  border-radius: 8px;
+  padding: 0 10px;
+  background: var(--color-surface);
+  color: var(--color-text-high);
+  font-size: 12px;
+}
+.evals-score-filter-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* The run's average against the baseline, next to the average. */
+.evals-avg-delta {
+  font-weight: 650;
+  white-space: nowrap;
+}
+.evals-avg-delta.up {
+  color: var(--color-success-text);
+}
+.evals-avg-delta.down {
+  color: var(--color-danger-text);
+}
+/* Each run's usage, cost and request on an item. */
+.evals-cmp-table td small.evals-cmp-usage {
+  margin-top: 4px;
+  font-variant-numeric: tabular-nums;
+}
+.evals-cmp-request {
+  display: block;
+  margin-top: 4px;
+  max-width: 100%;
+  min-width: 0;
+}
+/* One wrapper per compared cell: on a phone the cell is a two-column card
+   row (label, value), and loose children fell into the label column. */
+.evals-cmp-cell {
+  min-width: 0;
+}
+.evals-cmp-table td .evals-avg-delta {
+  display: block;
+}
+
+/* A rule's query: one full-width field under the filter grid. */
+.evals-rule-query {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.evals-rule-query input {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  min-width: 0;
+}
+.evals-rule-query small {
+  color: var(--color-text-soft);
+}
+
+/* The team an organization administrator narrows the recorded results to
+   (a team that left the organization is among the choices). The label is
+   the form label of the page, and the selector is as wide as its choice,
+   never wider than the page. */
+.evals-recorded-team {
+  min-width: 0;
+  color: var(--color-text-soft);
+  font-size: 11px;
+  font-weight: 700;
+}
+.evals-recorded-team select {
+  width: auto;
+  max-width: 100%;
+}
+
+/* Dataset versions and diff, item history, run evaluation,
+   suites and the span-to-dataset mapping. Lists wrap at 390 px; long
+   JSON breaks anywhere instead of widening the page. */
+.dataset-actions,
+.run-trace-actions {
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.run-trace-actions small {
+  color: var(--color-text-soft);
+  overflow-wrap: anywhere;
+}
+.dataset-versions {
+  list-style: none;
+  margin: 8px 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.dataset-versions > li {
+  border: 1px solid var(--color-line-strong);
+  border-radius: 8px;
+  padding: 8px 10px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.dataset-versions p {
+  margin: 4px 0;
+}
+.dataset-version-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 10px;
+}
+.dataset-version-head small,
+.dataset-version-meta {
+  color: var(--color-text-soft);
+}
+.dataset-change {
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+}
+.dataset-version-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-top: 4px;
+}
+.dataset-note-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
+.dataset-note-form input {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.dataset-diff {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+}
+.dataset-diff h4 {
+  margin: 0;
+}
+.dataset-diff-item {
+  border: 1px solid var(--color-line-strong);
+  border-radius: 8px;
+  padding: 8px 10px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.dataset-diff-field {
+  display: grid;
+  gap: 2px;
+  margin-top: 4px;
+}
+.dataset-diff-field small {
+  color: var(--color-text-soft);
+}
+.dataset-diff-field del {
+  color: var(--color-danger-text);
+}
+.dataset-diff-field ins {
+  color: var(--color-success-text);
+  text-decoration: none;
+}
+.dataset-item-search {
+  display: grid;
+  gap: 4px;
+  margin: 8px 0;
+  max-width: 480px;
+}
+.dataset-item-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  font-size: var(--font-size-xs);
+  color: var(--color-text-soft);
+}
+.evals-filter-chip,
+.experiment-review,
+.run-evaluation-estimate {
+  margin: 8px 0;
+  overflow-wrap: anywhere;
+}
+.suite-assertion {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 6px;
+}
+.suite-assertion input,
+.suite-assertion select {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+.suite-run {
+  border: 1px solid var(--color-line-strong);
+  border-radius: 8px;
+  padding: 8px 10px;
+  margin-top: 8px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.suite-run.failed,
+.suite-run.error {
+  border-color: var(--color-danger-a66);
+}
+.suite-failed {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}
+.span-dataset-mapping {
+  display: grid;
+  gap: 8px;
+  border: 1px solid var(--color-line-strong);
+  border-radius: 8px;
+  padding: 8px 10px;
+  min-width: 0;
+}
+.span-dataset-preview {
+  margin: 0;
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.span-dataset-preview dt {
+  font-weight: 650;
+}
+.span-dataset-preview dd {
+  margin: 0 0 4px;
+}
+.experiments-trend {
+  border: 1px solid var(--color-line-strong);
+  border-radius: 8px;
+  padding: 8px 10px;
+  margin: 8px 0;
+  min-width: 0;
+}
+.experiments-trend-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: end;
+}
+.experiments-trend-head small {
+  color: var(--color-text-soft);
+}
+.experiments-trend svg {
+  display: block;
+  width: 100%;
+  height: 160px;
+}
+.experiments-trend-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+  font-size: var(--font-size-xs);
+}
+.experiments-trend-swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  margin-right: 4px;
+}
+.experiment-precheck,
+.evals-cmp-config {
+  margin: 8px 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.experiment-precheck ul {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}
+.dataset-export {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* Trials, sessions, two traces side by side, summaries. */
+.run-trials,
+.run-sessions,
+.compare-summary {
+  margin: 8px 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.run-trials h4,
+.run-sessions h4 {
+  margin: 0 0 4px;
+}
+.run-trials-total {
+  display: inline-block;
+  margin-right: 12px;
+}
+.trace-side-scroll {
+  overflow-x: auto;
+  max-width: 100%;
+}
+.trace-side-scroll table {
+  min-width: 480px;
+}
+.compare-summary blockquote {
+  margin: 4px 0;
+  padding: 8px 12px;
+  border-left: 3px solid var(--color-line-strong);
+}
+
+/* A secret shown once (signing secret, run token) is one long word: it
+   wraps anywhere instead of widening the page on a phone. */
+.secret-once {
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}

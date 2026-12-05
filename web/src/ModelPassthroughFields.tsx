@@ -1,0 +1,158 @@
+import type { PassthroughPolicy } from "./api";
+import type { PassthroughDefinition } from "./parameterCatalog";
+import {
+  newPassthroughPolicy,
+  passthroughPolicyError,
+} from "./modelPassthrough";
+import "./modelPassthrough.css";
+export function ModelPassthroughFields({
+  value,
+  definition,
+  write,
+  usageWrite,
+  busy,
+  enabled,
+  usageEnabled,
+  protocol,
+  onChange,
+}: {
+  value: PassthroughPolicy | undefined;
+  definition: PassthroughDefinition | null;
+  write: boolean;
+  usageWrite: boolean;
+  busy: boolean;
+  enabled: boolean;
+  usageEnabled: boolean;
+  protocol?: string;
+  onChange: (p: PassthroughPolicy | undefined) => void;
+}) {
+  const issue = passthroughPolicyError(value, definition, protocol);
+  return (
+    <fieldset className="model-passthrough-fields">
+      <legend>Native provider passthrough</legend>
+      <label className="checkbox-label">
+        <input
+          type="checkbox"
+          checked={!!value}
+          disabled={busy || !write || !definition}
+          onChange={(e) =>
+            onChange(
+              e.target.checked && definition
+                ? newPassthroughPolicy(definition)
+                : undefined,
+            )
+          }
+        />
+        Use a native endpoint alias with the exclusive passthrough capability
+      </label>
+      <p>
+        The alias grants the complete configured endpoint and opaque request
+        body action. Model or resource names inside the body are not authorized
+        separately and are never rewritten. There is no cache, retry, fallback
+        or translation.
+      </p>
+      {!write && value && (
+        <p role="status">This passthrough policy is read only.</p>
+      )}
+      {value && definition && (
+        <>
+          <div className="model-passthrough-grid">
+            <label>
+              HTTP method
+              <select
+                value={value.method}
+                disabled={busy || !write}
+                onChange={(e) => onChange({ ...value, method: e.target.value })}
+              >
+                {definition.method.values.map((v) => (
+                  <option key={v}>{v}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Upstream path
+              <input
+                value={value.upstream_path}
+                required
+                maxLength={definition.upstream_path.maximum_bytes}
+                disabled={busy || !write}
+                placeholder="/native/endpoint"
+                onChange={(e) =>
+                  onChange({ ...value, upstream_path: e.target.value })
+                }
+              />
+            </label>
+          </div>
+          <label className="checkbox-label">
+            <input
+              type="checkbox"
+              checked={
+                value.include_subpath ?? definition.include_subpath.default
+              }
+              disabled={busy || !write}
+              onChange={(e) =>
+                onChange({ ...value, include_subpath: e.target.checked })
+              }
+            />
+            Allow a bounded client path suffix below this endpoint
+          </label>
+          <label>
+            Usage decoder
+            <select
+              value={value.usage_profile ?? definition.usage_profile.default}
+              disabled={busy || !write || !usageWrite}
+              onChange={(e) =>
+                onChange({ ...value, usage_profile: e.target.value })
+              }
+            >
+              {definition.usage_profile.values.map((v) => (
+                <option key={v}>{v}</option>
+              ))}
+            </select>
+          </label>
+          <p>
+            Usage reporting uses an explicit native decoder. Missing or
+            unsupported usage remains unknown; reporting does not qualify
+            financial admission. SSE measurement additionally requires
+            stream_usage.
+          </p>
+          <label>
+            Allowed query parameter names
+            <textarea
+              rows={3}
+              value={value.allowed_query_params?.join("\n") ?? ""}
+              disabled={busy || !write}
+              onChange={(e) =>
+                onChange({
+                  ...value,
+                  allowed_query_params:
+                    e.target.value === ""
+                      ? [...definition.allowed_query_params.default]
+                      : e.target.value.split("\n"),
+                })
+              }
+            />
+          </label>
+          <p>
+            One exact name per line. Unlisted, duplicate, credential and
+            identity-control query parameters are refused.
+          </p>
+          {!enabled && (
+            <p role="status">
+              Passthrough is disabled; this saved action cannot run.
+            </p>
+          )}
+          {!usageEnabled &&
+            (value.usage_profile ?? definition.usage_profile.default) !==
+              "none" && (
+              <p role="status">
+                The usage flag is disabled; this decoder profile will refuse
+                calls before sending.
+              </p>
+            )}
+          {issue && <p role="alert">{issue}</p>}
+        </>
+      )}
+    </fieldset>
+  );
+}

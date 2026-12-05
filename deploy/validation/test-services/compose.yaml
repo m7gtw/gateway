@@ -1,0 +1,102 @@
+services:
+  postgres:
+    image: ${GATEWAY_TEST_POSTGRES_IMAGE:-postgres:16.15-alpine@sha256:0cefaabd882e42bcb2a2f3dc56d3ce4770560ba62fd7f197f1a2e008fd5731ab}
+    pull_policy: never
+    environment:
+      POSTGRES_USER: gateway_test
+      POSTGRES_DB: gateway_test
+      POSTGRES_PASSWORD: ${GATEWAY_TEST_POSTGRES_PASSWORD:?owned test runner required}
+    ports:
+      - target: 5432
+        published: "0"
+        host_ip: 127.0.0.1
+        protocol: tcp
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    mem_limit: ${GATEWAY_TEST_POSTGRES_MEMORY:-512m}
+    labels:
+      io.m7gtw.test-run: ${GATEWAY_TEST_RUN_ID:?owned test runner required}
+    healthcheck:
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, gateway_test, -d, gateway_test]
+      interval: 1s
+      timeout: 2s
+      retries: 60
+    stop_grace_period: 5s
+  redis:
+    image: ${GATEWAY_TEST_REDIS_IMAGE:-redis:7.4.11-alpine@sha256:57e4255cc971b1c8d6f8a6ca283ac01bc3ecdd914273ef6bfaede87aaecd6541}
+    pull_policy: never
+    command: [redis-server, --save, "", --appendonly, "no"]
+    volumes:
+      - redis-data:/data
+    ports:
+      - target: 6379
+        published: "0"
+        host_ip: 127.0.0.1
+        protocol: tcp
+    mem_limit: ${GATEWAY_TEST_REDIS_MEMORY:-128m}
+    labels:
+      io.m7gtw.test-run: ${GATEWAY_TEST_RUN_ID:?owned test runner required}
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 1s
+      timeout: 2s
+      retries: 60
+    stop_grace_period: 5s
+  memcached:
+    image: ${GATEWAY_TEST_MEMCACHED_IMAGE:-memcached:1.6.45-alpine@sha256:6d687bc26426d092694743054fc674fc54d3c161fefa1ad20b54192f8580a8c1}
+    pull_policy: never
+    command: [memcached, -m, "${GATEWAY_TEST_MEMCACHED_CACHE_MB:-32}", -U, "0"]
+    ports:
+      - target: 11211
+        published: "0"
+        host_ip: 127.0.0.1
+        protocol: tcp
+    mem_limit: ${GATEWAY_TEST_MEMCACHED_MEMORY:-128m}
+    labels:
+      io.m7gtw.test-run: ${GATEWAY_TEST_RUN_ID:?owned test runner required}
+    stop_grace_period: 5s
+  # The analytics store's integration tests: every test that names
+  # ClickHouse skipped in every gate until this service existed. The native
+  # port (9000) is the one the tests use; the health check runs a query
+  # through it as the run's own user, so "healthy" means "accepts the tests".
+  clickhouse:
+    image: ${GATEWAY_TEST_CLICKHOUSE_IMAGE:-clickhouse/clickhouse-server:25.12.11.4@sha256:8a790dd3468db22b1d4e7b18a176f378ff5ff6053b9c48dd4ea1fa71a24c5ba6}
+    pull_policy: never
+    environment:
+      CLICKHOUSE_USER: gateway_test
+      CLICKHOUSE_PASSWORD: ${GATEWAY_TEST_CLICKHOUSE_PASSWORD:?owned test runner required}
+      # Each test creates and drops a database of its own.
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "1"
+    ports:
+      - target: 9000
+        published: "0"
+        host_ip: 127.0.0.1
+        protocol: tcp
+    volumes:
+      - clickhouse-data:/var/lib/clickhouse
+    mem_limit: ${GATEWAY_TEST_CLICKHOUSE_MEMORY:-2g}
+    ulimits:
+      nofile: {soft: 262144, hard: 262144}
+    labels:
+      io.m7gtw.test-run: ${GATEWAY_TEST_RUN_ID:?owned test runner required}
+    healthcheck:
+      test: [CMD-SHELL, 'clickhouse-client --user "$$CLICKHOUSE_USER" --password "$$CLICKHOUSE_PASSWORD" --query "SELECT 1"']
+      interval: 1s
+      timeout: 3s
+      retries: 60
+    stop_grace_period: 5s
+
+volumes:
+  postgres-data:
+    labels:
+      io.m7gtw.test-run: ${GATEWAY_TEST_RUN_ID:?owned test runner required}
+  redis-data:
+    labels:
+      io.m7gtw.test-run: ${GATEWAY_TEST_RUN_ID:?owned test runner required}
+  clickhouse-data:
+    labels:
+      io.m7gtw.test-run: ${GATEWAY_TEST_RUN_ID:?owned test runner required}
+networks:
+  default:
+    labels:
+      io.m7gtw.test-run: ${GATEWAY_TEST_RUN_ID:?owned test runner required}

@@ -1,0 +1,103 @@
+.key-expiry-fields,
+.key-policy-fields {
+  border: 1px solid var(--color-line-field);
+  border-radius: 10px;
+  min-width: 0;
+  padding: 14px;
+  display: grid;
+  gap: 10px;
+  margin: 0;
+}
+.key-expiry-fields legend,
+.key-policy-fields legend {
+  font-weight: 700;
+  color: var(--color-text);
+  padding: 0 5px;
+}
+.key-expiry-fields label,
+.key-policy-fields label {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+  color: var(--color-text-soft);
+  font-size: 11px;
+  font-weight: 700;
+  min-width: 0;
+}
+.key-expiry-fields input,
+.key-expiry-fields select,
+.key-policy-fields input,
+.key-policy-fields select,
+.key-policy-fields textarea {
+  background: var(--color-surface);
+  color: var(--color-text);
+  border: 1px solid var(--color-line-field);
+  border-radius: 8px;
+  padding: 8px 10px;
+  min-height: 36px;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  font: inherit;
+}
+.key-expiry-fields small,
+.key-policy-fields small {
+  font-weight: 400;
+  line-height: 1.5;
+}
+.key-expiry-fields p,
+.key-policy-fields p {
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.5;
+  margin: 0;
+  color: var(--color-text-soft);
+}
+.key-policy-fields .checkbox-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.key-policy-fields .checkbox-label input[type="checkbox"] {
+  width: 16px;
+  min-width: 16px;
+  min-height: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  margin: 0;
+  padding: 0;
+}
+.key-policy-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.key-policy-actions {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+@media (max-width: 640px) {
+  .key-policy-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.key-schedule-handoff .checkbox-label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 12px;
+  color: var(--color-text-soft);
+}
+.key-schedule-handoff .checkbox-label input[type="checkbox"] {
+  width: 16px;
+  min-width: 16px;
+  height: 16px;
+  min-height: 16px;
+  flex: 0 0 16px;
+  padding: 0;
+  margin: 0;
+}

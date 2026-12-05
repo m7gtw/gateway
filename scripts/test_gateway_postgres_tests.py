@@ -1,0 +1,130 @@
+#!/usr/bin/env python3
+"""The fast gate's gateway PostgreSQL step: offline, with a stub go."""
+
+import importlib.util
+import os
+from pathlib import Path
+import stat
+import subprocess
+import sys
+import tempfile
+import textwrap
+import unittest
+
+SCRIPT = Path(__file__).resolve().parent / "gateway-postgres-tests.py"
+spec = importlib.util.spec_from_file_location("gateway_postgres_tests", SCRIPT)
+step = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(step)
+
+# A stub `go` whose `test -c -o PATH` writes a fake test binary: it lists
+# three tests and the names in STUB_EXTRA (one per line), and fails a part
+# whose -test.run pattern names TestBad.
+STUB_GO = textwrap.dedent("""\
+    #!/bin/sh
+    out=$4
+    cat > "$out" <<'BIN'
+    #!/bin/sh
+    if [ "$1" = -test.list ]; then printf 'TestA\\nTestB\\n%s\\n' "${STUB_THIRD:-TestC}"; [ -n "$STUB_EXTRA" ] && printf '%s\\n' "$STUB_EXTRA"; exit 0; fi
+    case "$*" in *TestBad*) echo '--- FAIL: TestBad (0.00s)'; echo '    x_test.go:1: broken'; exit 1;; esac
+    echo PASS
+    BIN
+    chmod +x "$out"
+    """)
+
+
+# What the owned fixture supplies (scripts/test_services.py).
+SERVICES = {"GATEWAY_TEST_DATABASE_URL": "postgres://stub", "GATEWAY_TEST_CLICKHOUSE_ADDRESS": "127.0.0.1:9000",
+            "GATEWAY_TEST_CLICKHOUSE_USER": "stub", "GATEWAY_TEST_CLICKHOUSE_PASSWORD": "stub"}
+
+
+class GatewayPostgresStepTest(unittest.TestCase):
+    def run_step(self, env, *args):
+        with tempfile.TemporaryDirectory() as bin_dir:
+            go = Path(bin_dir) / "go"
+            go.write_text(STUB_GO)
+            go.chmod(go.stat().st_mode | stat.S_IXUSR)
+            full = {"PATH": bin_dir + os.pathsep + os.environ["PATH"], "STUB_EXTRA": "\n".join(step.MONEY_TESTS), **env}
+            return subprocess.run([sys.executable, str(SCRIPT), *args], env=full, text=True, capture_output=True)
+
+    def test_parts_cover_every_test_once_and_none_is_empty(self):
+        names = [f"Test{i}" for i in range(10)]
+        for jobs in (1, 3, 4, 16):
+            parts = step.split(names, jobs)
+            self.assertEqual(sorted(n for p in parts for n in p), names)
+            self.assertTrue(all(parts))
+            self.assertEqual(len(parts), min(jobs, len(names)))
+
+    def test_refuses_to_run_without_the_database(self):
+        result = self.run_step({})
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("GATEWAY_TEST_DATABASE_URL", result.stderr)
+
+    def test_refuses_to_run_without_clickhouse(self):
+        # Without these every analytics-store test would skip.
+        for name in step.REQUIRED_ENV:
+            with self.subTest(missing=name):
+                env = {k: v for k, v in SERVICES.items() if k != name}
+                result = self.run_step(env)
+                self.assertEqual(result.returncode, 2)
+                self.assertIn(name + " is not set", result.stderr)
+                self.assertNotIn("parallel parts", result.stdout)
+
+    def test_passes_when_every_part_passes(self):
+        result = self.run_step(SERVICES, "--jobs", "2")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        # The gateway package's tests in two parts, each module package (the
+        # stub lists the same names for it) as one more part, the store's
+        # money-path tests, only those, as one more, and then each store
+        # package whole once those have ended.
+        modules, money, stores = len(step.MODULE_PACKAGES), len(step.MONEY_TESTS), len(step.STORE_PACKAGES)
+        listed = 3 + money
+        self.assertIn(f"{listed + listed * modules + money + listed * stores} runnable functions in {2 + modules + 1} parallel parts, then {stores}", result.stdout)
+        self.assertIn(f"({step.MONEY_PACKAGE}, {money} functions,", result.stdout)
+        # Every part reports once, and the store packages' parts last.
+        reported = [line for line in result.stdout.splitlines() if " part " in line]
+        self.assertEqual(len(reported), 2 + modules + 1 + stores)
+        self.assertTrue(all(any(p in line for p in step.STORE_PACKAGES) for line in reported[-stores:]))
+
+    def test_a_missing_money_test_fails_the_step(self):
+        # A renamed or deleted invariant test must not stop running unseen.
+        kept = "\n".join(step.MONEY_TESTS[1:])
+        result = self.run_step({**SERVICES, "STUB_EXTRA": kept})
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("money-path tests missing from ./internal/store: " + step.MONEY_TESTS[0], result.stderr)
+
+    def test_every_money_test_exists(self):
+        sources = "".join(path.read_text() for path in (step.ROOT / "internal" / "store").glob("*_test.go"))
+        for name in step.MONEY_TESTS:
+            self.assertIn(f"func {name}(t *testing.T)", sources)
+
+    def test_every_module_with_gateway_tests_is_listed(self):
+        # A module whose tests drive a whole gateway on PostgreSQL keeps them
+        # in *_gateway_test.go files; without its entry they would skip in
+        # the fast gate.
+        with_tests = sorted({"./" + path.parent.relative_to(step.ROOT).as_posix() for path in (step.ROOT / "ee").glob("*/*_gateway_test.go")})
+        self.assertEqual(sorted(step.MODULE_PACKAGES), with_tests)
+
+    def test_every_package_using_the_fixture_clickhouse_is_listed(self):
+        # A package whose tests take the fixture's ClickHouse through
+        # internal/testservices runs in this step, or its analytics-store
+        # tests would skip in the fast gate.
+        users = set()
+        for path in step.ROOT.glob("**/*_test.go"):
+            if "node_modules" in path.parts:
+                continue
+            if '"github.com/m7gtw/gateway/internal/testservices"' in path.read_text(errors="replace"):
+                users.add("./" + path.parent.relative_to(step.ROOT).as_posix())
+        users.discard("./internal/testservices")
+        self.assertTrue(users)
+        self.assertEqual(sorted(users), sorted({step.PACKAGE, *step.MODULE_PACKAGES, *step.STORE_PACKAGES} & users))
+        self.assertEqual(sorted(step.STORE_PACKAGES), sorted(users - {step.PACKAGE, *step.MODULE_PACKAGES}))
+
+    def test_one_failing_part_fails_the_step_and_shows_why(self):
+        result = self.run_step({**SERVICES, "STUB_THIRD": "TestBad"}, "--jobs", "3")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("FAILED", result.stdout)
+        self.assertIn("x_test.go:1: broken", result.stdout)
+
+
+if __name__ == "__main__":
+    unittest.main()

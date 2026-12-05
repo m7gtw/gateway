@@ -1,0 +1,6 @@
+data: {"candidates":[{"index":0,"content":{"parts":[{"functionCall":{"name":"lookup","args":{"city":"São Paulo"}}}]}}],"usageMetadata":{"promptTokenCount":8,"candidatesTokenCount":3}}
+
+data: {"candidates":[{"index":0,"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":8,"candidatesTokenCount":6,"thoughtsTokenCount":4,"totalTokenCount":18}}
+
+data: {"candidates":[{"index":0,"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":8,"candidatesTokenCount":6,"thoughtsTokenCount":4,"totalTokenCount":18}}
+

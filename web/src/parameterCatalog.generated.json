@@ -1,0 +1,2498 @@
+{
+  "version": 27,
+  "parameters": [
+    {
+      "key": "server.read_timeout",
+      "group": "server",
+      "kind": "duration",
+      "default": "30s",
+      "minimum": "5s",
+      "maximum": "5m",
+      "sources": [
+        "default",
+        "yaml",
+        "environment"
+      ],
+      "restart_required": true
+    },
+    {
+      "key": "server.read_header_timeout",
+      "group": "server",
+      "kind": "duration",
+      "default": "5s",
+      "minimum": "1s",
+      "maximum": "1m",
+      "sources": [
+        "default",
+        "yaml"
+      ],
+      "restart_required": true
+    },
+    {
+      "key": "server.idle_timeout",
+      "group": "server",
+      "kind": "duration",
+      "default": "1m",
+      "minimum": "1s",
+      "maximum": "30m",
+      "sources": [
+        "default",
+        "yaml"
+      ],
+      "restart_required": true
+    },
+    {
+      "key": "lifecycle.drain_delay",
+      "group": "lifecycle",
+      "kind": "duration",
+      "default": "2s",
+      "minimum": "0s",
+      "maximum": "30s",
+      "sources": [
+        "default",
+        "yaml",
+        "environment"
+      ],
+      "restart_required": true
+    },
+    {
+      "key": "lifecycle.shutdown_timeout",
+      "group": "lifecycle",
+      "kind": "duration",
+      "default": "2m10s",
+      "minimum": "1s",
+      "maximum": "5m",
+      "sources": [
+        "default",
+        "yaml",
+        "environment"
+      ],
+      "restart_required": true
+    },
+    {
+      "key": "network.request_timeout",
+      "group": "network",
+      "kind": "duration",
+      "default": "2m",
+      "minimum": "100ms",
+      "maximum": "30m",
+      "sources": [
+        "default",
+        "yaml"
+      ],
+      "restart_required": true
+    },
+    {
+      "key": "network.response_header_timeout",
+      "group": "network",
+      "kind": "duration",
+      "default": "30s",
+      "minimum": "10ms",
+      "maximum": "5m",
+      "sources": [
+        "default",
+        "yaml"
+      ],
+      "restart_required": true
+    },
+    {
+      "key": "network.connect_timeout",
+      "group": "network",
+      "kind": "duration",
+      "default": "10s",
+      "minimum": "10ms",
+      "maximum": "1m",
+      "sources": [
+        "default",
+        "yaml"
+      ],
+      "restart_required": true
+    },
+    {
+      "key": "network.tls_handshake_timeout",
+      "group": "network",
+      "kind": "duration",
+      "default": "10s",
+      "minimum": "10ms",
+      "maximum": "1m",
+      "sources": [
+        "default",
+        "yaml"
+      ],
+      "restart_required": true
+    },
+    {
+      "key": "network.idle_connection_timeout",
+      "group": "network",
+      "kind": "duration",
+      "default": "1m30s",
+      "minimum": "1s",
+      "maximum": "30m",
+      "sources": [
+        "default",
+        "yaml"
+      ],
+      "restart_required": true
+    },
+    {
+      "key": "network.max_idle_connections",
+      "group": "network",
+      "kind": "integer",
+      "default": "1024",
+      "minimum": "1",
+      "maximum": "10000",
+      "sources": [
+        "default",
+        "yaml"
+      ],
+      "restart_required": true,
+      "zero_is_default": true
+    },
+    {
+      "key": "network.max_idle_connections_per_host",
+      "group": "network",
+      "kind": "integer",
+      "default": "256",
+      "minimum": "1",
+      "maximum": "10000",
+      "sources": [
+        "default",
+        "yaml"
+      ],
+      "restart_required": true,
+      "zero_is_default": true
+    },
+    {
+      "key": "network.force_ipv4",
+      "group": "network",
+      "kind": "boolean",
+      "default": false,
+      "minimum": null,
+      "maximum": null,
+      "sources": [
+        "default",
+        "yaml"
+      ],
+      "restart_required": true
+    },
+    {
+      "key": "network.inflight_wait",
+      "group": "network",
+      "kind": "duration",
+      "default": "2s",
+      "minimum": "0s",
+      "maximum": "30s",
+      "sources": [
+        "default",
+        "yaml"
+      ],
+      "restart_required": true
+    },
+    {
+      "key": "network.max_connections_per_host",
+      "group": "network",
+      "kind": "integer",
+      "default": "0",
+      "minimum": "0",
+      "maximum": "10000",
+      "sources": [
+        "default",
+        "yaml"
+      ],
+      "restart_required": true,
+      "zero_is_default": false
+    },
+    {
+      "key": "storage.database.max_connections",
+      "group": "database",
+      "kind": "integer",
+      "default": "10",
+      "minimum": "1",
+      "maximum": "1000",
+      "sources": [
+        "default",
+        "yaml"
+      ],
+      "restart_required": true,
+      "zero_is_default": true
+    },
+    {
+      "key": "storage.database.min_connections",
+      "group": "database",
+      "kind": "integer",
+      "default": "1",
+      "minimum": "0",
+      "maximum": "1000",
+      "sources": [
+        "default",
+        "yaml"
+      ],
+      "restart_required": true,
+      "zero_is_default": false
+    },
+    {
+      "key": "storage.database.max_connection_lifetime",
+      "group": "database",
+      "kind": "duration",
+      "default": "30m",
+      "minimum": "1ms",
+      "maximum": "24h0m",
+      "sources": [
+        "default",
+        "yaml"
+      ],
+      "restart_required": true
+    },
+    {
+      "key": "storage.database.max_connection_idle_time",
+      "group": "database",
+      "kind": "duration",
+      "default": "5m",
+      "minimum": "1ms",
+      "maximum": "24h0m",
+      "sources": [
+        "default",
+        "yaml"
+      ],
+      "restart_required": true
+    },
+    {
+      "key": "storage.database.health_check_period",
+      "group": "database",
+      "kind": "duration",
+      "default": "1m",
+      "minimum": "1ms",
+      "maximum": "24h0m",
+      "sources": [
+        "default",
+        "yaml"
+      ],
+      "restart_required": true
+    },
+    {
+      "key": "storage.database.connect_timeout",
+      "group": "database",
+      "kind": "duration",
+      "default": "5s",
+      "minimum": "1ms",
+      "maximum": "24h0m",
+      "sources": [
+        "default",
+        "yaml"
+      ],
+      "restart_required": true
+    },
+    {
+      "key": "storage.database.acquire_timeout",
+      "group": "database",
+      "kind": "duration",
+      "default": "2s",
+      "minimum": "1ms",
+      "maximum": "24h0m",
+      "sources": [
+        "default",
+        "yaml"
+      ],
+      "restart_required": true
+    },
+    {
+      "key": "storage.database.startup_timeout",
+      "group": "database",
+      "kind": "duration",
+      "default": "10s",
+      "minimum": "1ms",
+      "maximum": "24h0m",
+      "sources": [
+        "default",
+        "yaml"
+      ],
+      "restart_required": true
+    },
+    {
+      "key": "storage.database.migration_timeout",
+      "group": "database",
+      "kind": "duration",
+      "default": "1m",
+      "minimum": "1ms",
+      "maximum": "24h0m",
+      "sources": [
+        "default",
+        "yaml"
+      ],
+      "restart_required": true
+    },
+    {
+      "key": "storage.database.statement_timeout",
+      "group": "database",
+      "kind": "duration",
+      "default": "60s",
+      "minimum": "1ms",
+      "maximum": "24h0m",
+      "sources": [
+        "default",
+        "yaml"
+      ],
+      "restart_required": true,
+      "zero_is_unlimited": true
+    },
+    {
+      "key": "storage.database.idle_in_transaction_timeout",
+      "group": "database",
+      "kind": "duration",
+      "default": "60s",
+      "minimum": "1ms",
+      "maximum": "24h0m",
+      "sources": [
+        "default",
+        "yaml"
+      ],
+      "restart_required": true,
+      "zero_is_unlimited": true
+    },
+    {
+      "key": "network.max_inflight_requests",
+      "group": "network",
+      "kind": "admission_integer",
+      "default": "0",
+      "minimum_positive": "1",
+      "maximum": "100000",
+      "fallback": "512",
+      "zero_behavior": "default",
+      "sources": [
+        "default",
+        "yaml"
+      ],
+      "restart_required": true
+    },
+    {
+      "key": "network.max_buffered_request_mib",
+      "group": "network",
+      "kind": "admission_integer",
+      "default": "0",
+      "minimum_positive": "8",
+      "maximum": "65536",
+      "fallback": "256",
+      "zero_behavior": "automatic_when_stream_admission",
+      "sources": [
+        "default",
+        "yaml"
+      ],
+      "restart_required": true
+    },
+    {
+      "key": "network.max_relay_streams",
+      "group": "network",
+      "kind": "admission_integer",
+      "default": "0",
+      "minimum_positive": "1",
+      "maximum": "100000",
+      "fallback": "2048",
+      "zero_behavior": "automatic",
+      "sources": [
+        "default",
+        "yaml"
+      ],
+      "restart_required": true
+    },
+    {
+      "key": "network.max_relay_buffer_mib",
+      "group": "network",
+      "kind": "admission_integer",
+      "default": "0",
+      "minimum_positive": "16",
+      "maximum": "65536",
+      "fallback": "256",
+      "zero_behavior": "automatic",
+      "sources": [
+        "default",
+        "yaml"
+      ],
+      "restart_required": true
+    },
+    {
+      "key": "network.admission_memory_percent",
+      "group": "network",
+      "kind": "admission_integer",
+      "default": "0",
+      "minimum_positive": "1",
+      "maximum": "100",
+      "fallback": "50",
+      "zero_behavior": "default",
+      "sources": [
+        "default",
+        "yaml"
+      ],
+      "restart_required": true
+    },
+    {
+      "key": "network.stream_reservation_kib",
+      "group": "network",
+      "kind": "admission_integer",
+      "default": "0",
+      "minimum_positive": "80",
+      "maximum": "65536",
+      "fallback": "80",
+      "zero_behavior": "default",
+      "sources": [
+        "default",
+        "yaml"
+      ],
+      "restart_required": true
+    },
+    {
+      "key": "runtime.gc_percent",
+      "group": "runtime",
+      "kind": "runtime_integer",
+      "default": "200",
+      "minimum": "-1",
+      "maximum": "2147483647",
+      "sentinels": [
+        {
+          "value": "-1",
+          "behavior": "off"
+        }
+      ],
+      "sources": [
+        "default",
+        "yaml"
+      ],
+      "restart_required": true
+    },
+    {
+      "key": "runtime.memory_limit_share",
+      "group": "runtime",
+      "kind": "fraction",
+      "default": "0.9",
+      "minimum": "0",
+      "minimum_exclusive": true,
+      "maximum": "1",
+      "sources": [
+        "default",
+        "yaml"
+      ],
+      "restart_required": true
+    },
+    {
+      "key": "runtime.memory_limit_mib",
+      "group": "runtime",
+      "kind": "runtime_integer",
+      "default": "0",
+      "minimum": "-1",
+      "maximum": "8796093022207",
+      "sentinels": [
+        {
+          "value": "-1",
+          "behavior": "off"
+        },
+        {
+          "value": "0",
+          "behavior": "automatic"
+        }
+      ],
+      "sources": [
+        "default",
+        "yaml"
+      ],
+      "restart_required": true
+    },
+    {
+      "key": "network.stream_first_byte_timeout",
+      "group": "stream_clocks",
+      "kind": "managed_duration",
+      "default": "1m",
+      "minimum": "100ms",
+      "maximum": "30m",
+      "presence": "default",
+      "inherit_from": null,
+      "creation_preset": null,
+      "maximum_text_length": 16,
+      "minimum_from": null,
+      "sources": [
+        "default",
+        "yaml",
+        "console"
+      ],
+      "restart_required": false,
+      "yaml_requires_restart": true
+    },
+    {
+      "key": "network.stream_idle_timeout",
+      "group": "stream_clocks",
+      "kind": "managed_duration",
+      "default": "2m",
+      "minimum": "0s",
+      "maximum": "30m",
+      "presence": "default",
+      "inherit_from": null,
+      "creation_preset": null,
+      "maximum_text_length": 16,
+      "minimum_from": null,
+      "sources": [
+        "default",
+        "yaml",
+        "console"
+      ],
+      "restart_required": false,
+      "yaml_requires_restart": true
+    },
+    {
+      "key": "network.stream_max_duration",
+      "group": "stream_clocks",
+      "kind": "managed_duration",
+      "default": "30m",
+      "minimum": "1s",
+      "maximum": "24h0m",
+      "presence": "default",
+      "inherit_from": null,
+      "creation_preset": null,
+      "maximum_text_length": 16,
+      "minimum_from": null,
+      "sources": [
+        "default",
+        "yaml",
+        "console"
+      ],
+      "restart_required": false,
+      "yaml_requires_restart": true
+    },
+    {
+      "key": "network.client_write_stall_timeout",
+      "group": "stream_clocks",
+      "kind": "managed_duration",
+      "default": "1m",
+      "minimum": "100ms",
+      "maximum": "30m",
+      "presence": "default",
+      "inherit_from": null,
+      "creation_preset": null,
+      "maximum_text_length": 16,
+      "minimum_from": null,
+      "sources": [
+        "default",
+        "yaml",
+        "console"
+      ],
+      "restart_required": false,
+      "yaml_requires_restart": true
+    },
+    {
+      "key": "models[].request_timeout",
+      "group": "routing",
+      "kind": "managed_duration",
+      "default": null,
+      "minimum": "100ms",
+      "maximum": "30m",
+      "presence": "inherit",
+      "inherit_from": "network.request_timeout",
+      "creation_preset": null,
+      "maximum_text_length": null,
+      "minimum_from": null,
+      "sources": [
+        "inherited",
+        "yaml",
+        "console"
+      ],
+      "restart_required": false,
+      "yaml_requires_restart": true
+    },
+    {
+      "key": "models[].stream_timeouts.first_byte",
+      "group": "stream_clocks",
+      "kind": "managed_duration",
+      "default": null,
+      "minimum": "100ms",
+      "maximum": "30m",
+      "presence": "inherit",
+      "inherit_from": "network.stream_first_byte_timeout",
+      "creation_preset": null,
+      "maximum_text_length": 16,
+      "minimum_from": null,
+      "sources": [
+        "inherited",
+        "yaml",
+        "console"
+      ],
+      "restart_required": false,
+      "yaml_requires_restart": true
+    },
+    {
+      "key": "models[].stream_timeouts.idle",
+      "group": "stream_clocks",
+      "kind": "managed_duration",
+      "default": null,
+      "minimum": "0s",
+      "maximum": "30m",
+      "presence": "inherit",
+      "inherit_from": "network.stream_idle_timeout",
+      "creation_preset": null,
+      "maximum_text_length": 16,
+      "minimum_from": null,
+      "sources": [
+        "inherited",
+        "yaml",
+        "console"
+      ],
+      "restart_required": false,
+      "yaml_requires_restart": true
+    },
+    {
+      "key": "models[].stream_timeouts.max_duration",
+      "group": "stream_clocks",
+      "kind": "managed_duration",
+      "default": null,
+      "minimum": "1s",
+      "maximum": "24h0m",
+      "presence": "inherit",
+      "inherit_from": "network.stream_max_duration",
+      "creation_preset": null,
+      "maximum_text_length": 16,
+      "minimum_from": null,
+      "sources": [
+        "inherited",
+        "yaml",
+        "console"
+      ],
+      "restart_required": false,
+      "yaml_requires_restart": true
+    },
+    {
+      "key": "models[].stream_timeouts.write_stall",
+      "group": "stream_clocks",
+      "kind": "managed_duration",
+      "default": null,
+      "minimum": "100ms",
+      "maximum": "30m",
+      "presence": "inherit",
+      "inherit_from": "network.client_write_stall_timeout",
+      "creation_preset": null,
+      "maximum_text_length": 16,
+      "minimum_from": null,
+      "sources": [
+        "inherited",
+        "yaml",
+        "console"
+      ],
+      "restart_required": false,
+      "yaml_requires_restart": true
+    },
+    {
+      "key": "models[].retry.max_attempts",
+      "group": "routing",
+      "kind": "managed_integer",
+      "default": null,
+      "minimum": "2",
+      "maximum": "3",
+      "presence": "required",
+      "creation_preset": "2",
+      "sources": [
+        "yaml",
+        "console"
+      ],
+      "restart_required": false,
+      "yaml_requires_restart": true
+    },
+    {
+      "key": "models[].retry.initial_backoff",
+      "group": "routing",
+      "kind": "managed_duration",
+      "default": null,
+      "minimum": "10ms",
+      "maximum": "1s",
+      "presence": "required",
+      "inherit_from": null,
+      "creation_preset": "100ms",
+      "maximum_text_length": null,
+      "minimum_from": null,
+      "sources": [
+        "yaml",
+        "console"
+      ],
+      "restart_required": false,
+      "yaml_requires_restart": true
+    },
+    {
+      "key": "models[].retry.max_backoff",
+      "group": "routing",
+      "kind": "managed_duration",
+      "default": null,
+      "minimum": "10ms",
+      "maximum": "10s",
+      "presence": "required",
+      "inherit_from": null,
+      "creation_preset": "2s",
+      "maximum_text_length": null,
+      "minimum_from": "models[].retry.initial_backoff",
+      "sources": [
+        "yaml",
+        "console"
+      ],
+      "restart_required": false,
+      "yaml_requires_restart": true
+    },
+    {
+      "key": "models[].latency_routing.max_age",
+      "group": "routing",
+      "kind": "managed_duration",
+      "default": null,
+      "minimum": "1s",
+      "maximum": "15m",
+      "presence": "required",
+      "inherit_from": null,
+      "creation_preset": "1m",
+      "maximum_text_length": null,
+      "minimum_from": null,
+      "sources": [
+        "yaml",
+        "console"
+      ],
+      "restart_required": false,
+      "yaml_requires_restart": true
+    },
+    {
+      "key": "models[].latency_routing.probe_every",
+      "group": "routing",
+      "kind": "managed_integer",
+      "default": null,
+      "minimum": "2",
+      "maximum": "1000",
+      "presence": "required",
+      "creation_preset": "10",
+      "sources": [
+        "yaml",
+        "console"
+      ],
+      "restart_required": false,
+      "yaml_requires_restart": true
+    },
+    {
+      "key": "models[].targets[].admission.max_concurrency",
+      "group": "routing",
+      "kind": "managed_integer",
+      "default": null,
+      "minimum": "1",
+      "maximum": "1024",
+      "presence": "required",
+      "creation_preset": "1",
+      "sources": [
+        "yaml",
+        "console"
+      ],
+      "restart_required": false,
+      "yaml_requires_restart": true
+    },
+    {
+      "key": "models[].targets[].admission.queue_capacity",
+      "group": "routing",
+      "kind": "managed_integer",
+      "default": "0",
+      "minimum": "0",
+      "maximum": "1024",
+      "presence": "default",
+      "creation_preset": "0",
+      "sources": [
+        "default",
+        "yaml",
+        "console"
+      ],
+      "restart_required": false,
+      "yaml_requires_restart": true
+    },
+    {
+      "key": "models[].targets[].admission.queue_timeout",
+      "group": "routing",
+      "kind": "managed_duration",
+      "default": "1s",
+      "minimum": "1ms",
+      "maximum": "30s",
+      "presence": "default",
+      "inherit_from": null,
+      "creation_preset": "1s",
+      "maximum_text_length": null,
+      "minimum_from": null,
+      "sources": [
+        "default",
+        "yaml",
+        "console"
+      ],
+      "restart_required": false,
+      "yaml_requires_restart": true
+    },
+    {
+      "key": "resiliency.circuit_breaker.failure_threshold",
+      "group": "resilience",
+      "kind": "managed_integer",
+      "default": "3",
+      "minimum": "1",
+      "maximum": "100",
+      "presence": "default",
+      "creation_preset": null,
+      "sources": [
+        "default",
+        "yaml",
+        "console"
+      ],
+      "restart_required": false,
+      "yaml_requires_restart": true
+    },
+    {
+      "key": "resiliency.circuit_breaker.open_duration",
+      "group": "resilience",
+      "kind": "managed_duration",
+      "default": "30s",
+      "minimum": "1s",
+      "maximum": "10m",
+      "presence": "default",
+      "inherit_from": null,
+      "creation_preset": null,
+      "maximum_text_length": null,
+      "minimum_from": null,
+      "sources": [
+        "default",
+        "yaml",
+        "console"
+      ],
+      "restart_required": false,
+      "yaml_requires_restart": true
+    },
+    {
+      "key": "cache_backend.timeout",
+      "group": "cache",
+      "kind": "managed_duration",
+      "default": "250ms",
+      "minimum": "10ms",
+      "maximum": "2s",
+      "presence": "default",
+      "inherit_from": null,
+      "creation_preset": null,
+      "maximum_text_length": null,
+      "minimum_from": null,
+      "sources": [
+        "default",
+        "yaml",
+        "console"
+      ],
+      "restart_required": false,
+      "yaml_requires_restart": true
+    },
+    {
+      "key": "cache_backend.max_entries",
+      "group": "cache",
+      "kind": "defaulted_integer",
+      "default": "256",
+      "minimum": "1",
+      "maximum": "256",
+      "zero_is_default": true,
+      "sources": [
+        "default",
+        "yaml",
+        "console"
+      ],
+      "restart_required": false,
+      "yaml_requires_restart": true
+    },
+    {
+      "key": "cache_backend.max_bytes",
+      "group": "cache",
+      "kind": "defaulted_integer",
+      "default": "33554432",
+      "minimum": "2048",
+      "maximum": "33554432",
+      "zero_is_default": true,
+      "sources": [
+        "default",
+        "yaml",
+        "console"
+      ],
+      "restart_required": false,
+      "yaml_requires_restart": true
+    },
+    {
+      "key": "cache_backend.max_response_bytes",
+      "group": "cache",
+      "kind": "defaulted_integer",
+      "default": "65536",
+      "minimum": "256",
+      "maximum": "65536",
+      "zero_is_default": true,
+      "sources": [
+        "default",
+        "yaml",
+        "console"
+      ],
+      "restart_required": false,
+      "yaml_requires_restart": true
+    },
+    {
+      "key": "cache_backend.max_concurrency",
+      "group": "cache",
+      "kind": "defaulted_integer",
+      "default": "16",
+      "minimum": "1",
+      "maximum": "64",
+      "zero_is_default": true,
+      "sources": [
+        "default",
+        "yaml",
+        "console"
+      ],
+      "restart_required": false,
+      "yaml_requires_restart": true
+    },
+    {
+      "key": "cache_backend.backend",
+      "group": "cache",
+      "kind": "managed_enum",
+      "default": "memory",
+      "values": [
+        "memory",
+        "redis",
+        "memcached"
+      ],
+      "sources": [
+        "default",
+        "yaml",
+        "console"
+      ],
+      "restart_required": false,
+      "yaml_requires_restart": true
+    },
+    {
+      "key": "models[].cache.ttl",
+      "group": "cache",
+      "kind": "managed_duration",
+      "default": null,
+      "minimum": "1s",
+      "maximum": "5m",
+      "presence": "required",
+      "inherit_from": null,
+      "creation_preset": "30s",
+      "maximum_text_length": null,
+      "minimum_from": null,
+      "sources": [
+        "yaml",
+        "console"
+      ],
+      "restart_required": false,
+      "yaml_requires_restart": true
+    },
+    {
+      "key": "models[].semantic_cache.ttl",
+      "group": "cache",
+      "kind": "managed_duration",
+      "default": null,
+      "minimum": "1s",
+      "maximum": "24h0m",
+      "presence": "required",
+      "inherit_from": null,
+      "creation_preset": "1h",
+      "maximum_text_length": null,
+      "minimum_from": null,
+      "sources": [
+        "yaml",
+        "console"
+      ],
+      "restart_required": false,
+      "yaml_requires_restart": true
+    },
+    {
+      "key": "models[].semantic_cache.max_input_chars",
+      "group": "cache",
+      "kind": "defaulted_integer",
+      "default": "2000",
+      "minimum": "1",
+      "maximum": "8000",
+      "zero_is_default": true,
+      "sources": [
+        "default",
+        "yaml",
+        "console"
+      ],
+      "restart_required": false,
+      "yaml_requires_restart": true
+    },
+    {
+      "key": "models[].semantic_cache.threshold",
+      "group": "cache",
+      "kind": "conditional_fraction",
+      "default": null,
+      "minimum": "0.5",
+      "maximum": "1",
+      "required_when": "models[].semantic_cache.embedding_model",
+      "inactive_value": "0",
+      "creation_preset": "0.95",
+      "sources": [
+        "yaml",
+        "console"
+      ],
+      "restart_required": false,
+      "yaml_requires_restart": true
+    },
+    {
+      "key": "models[].semantic_cache.scope",
+      "group": "cache",
+      "kind": "managed_enum",
+      "default": "key",
+      "values": [
+        "key",
+        "team"
+      ],
+      "sources": [
+        "default",
+        "yaml",
+        "console"
+      ],
+      "restart_required": false,
+      "yaml_requires_restart": true
+    },
+    {
+      "key": "logging.level",
+      "group": "logging",
+      "kind": "managed_enum",
+      "default": "info",
+      "values": [
+        "info",
+        "warn",
+        "error"
+      ],
+      "sources": [
+        "default",
+        "yaml"
+      ],
+      "restart_required": true,
+      "yaml_requires_restart": true
+    },
+    {
+      "key": "metadata_retention.retain_days",
+      "group": "metadata_retention",
+      "kind": "preserving_integer",
+      "default": "0",
+      "minimum": "7",
+      "maximum": "3650",
+      "zero_is_preserve": true,
+      "sources": [
+        "default",
+        "yaml",
+        "console"
+      ],
+      "restart_required": false,
+      "yaml_requires_restart": true
+    },
+    {
+      "key": "metadata_retention.batch_size",
+      "group": "metadata_retention",
+      "kind": "defaulted_integer",
+      "default": "250",
+      "minimum": "1",
+      "maximum": "1000",
+      "zero_is_default": true,
+      "sources": [
+        "default",
+        "yaml",
+        "console"
+      ],
+      "restart_required": false,
+      "yaml_requires_restart": true
+    },
+    {
+      "key": "metadata_retention.interval",
+      "group": "metadata_retention",
+      "kind": "managed_duration",
+      "default": "10m",
+      "minimum": "1m",
+      "maximum": "24h0m",
+      "presence": "default",
+      "inherit_from": null,
+      "creation_preset": null,
+      "maximum_text_length": null,
+      "minimum_from": null,
+      "sources": [
+        "default",
+        "yaml",
+        "console"
+      ],
+      "restart_required": false,
+      "yaml_requires_restart": true
+    },
+    {
+      "key": "realtime.max_session",
+      "group": "realtime",
+      "kind": "managed_duration",
+      "default": "30m",
+      "minimum": "1m",
+      "maximum": "24h0m",
+      "presence": "default",
+      "inherit_from": null,
+      "creation_preset": null,
+      "maximum_text_length": null,
+      "minimum_from": null,
+      "sources": [
+        "default",
+        "yaml"
+      ],
+      "restart_required": true,
+      "yaml_requires_restart": true
+    },
+    {
+      "key": "realtime.max_sessions_per_key",
+      "group": "realtime",
+      "kind": "defaulted_integer",
+      "default": "100",
+      "minimum": "1",
+      "maximum": "100000",
+      "zero_is_default": true,
+      "sources": [
+        "default",
+        "yaml"
+      ],
+      "restart_required": true,
+      "yaml_requires_restart": true
+    },
+    {
+      "key": "realtime.default_max_output_tokens",
+      "group": "realtime",
+      "kind": "defaulted_integer",
+      "default": "4096",
+      "minimum": "1",
+      "maximum": "100000",
+      "zero_is_default": true,
+      "sources": [
+        "default",
+        "yaml"
+      ],
+      "restart_required": true,
+      "yaml_requires_restart": true
+    },
+    {
+      "key": "realtime.key_session_limits",
+      "group": "realtime",
+      "kind": "bounded_map",
+      "default": null,
+      "maximum_entries": 1024,
+      "maximum_key_bytes": 256,
+      "minimum_value": "1",
+      "maximum_value": "100000",
+      "sources": [
+        "default",
+        "yaml"
+      ],
+      "restart_required": true,
+      "yaml_requires_restart": true
+    },
+    {
+      "key": "vector_stores.max_stores_per_team",
+      "group": "vector_stores",
+      "kind": "vector_integer",
+      "default": "20",
+      "minimum": "1",
+      "maximum": "1000",
+      "zero_is_default": true,
+      "validation_feature": "vector_stores",
+      "maximum_from": null,
+      "maximum_divisor": null,
+      "maximum_exclusive": null,
+      "sources": [
+        "default",
+        "yaml"
+      ],
+      "restart_required": true,
+      "yaml_requires_restart": true
+    },
+    {
+      "key": "vector_stores.max_documents",
+      "group": "vector_stores",
+      "kind": "vector_integer",
+      "default": "1000",
+      "minimum": "1",
+      "maximum": "100000",
+      "zero_is_default": true,
+      "validation_feature": "vector_stores",
+      "maximum_from": null,
+      "maximum_divisor": null,
+      "maximum_exclusive": null,
+      "sources": [
+        "default",
+        "yaml"
+      ],
+      "restart_required": true,
+      "yaml_requires_restart": true
+    },
+    {
+      "key": "vector_stores.max_bytes",
+      "group": "vector_stores",
+      "kind": "vector_integer",
+      "default": "52428800",
+      "minimum": "1",
+      "maximum": "1073741824",
+      "zero_is_default": true,
+      "validation_feature": "vector_stores",
+      "maximum_from": null,
+      "maximum_divisor": null,
+      "maximum_exclusive": null,
+      "sources": [
+        "default",
+        "yaml"
+      ],
+      "restart_required": true,
+      "yaml_requires_restart": true
+    },
+    {
+      "key": "vector_stores.max_chunks",
+      "group": "vector_stores",
+      "kind": "vector_integer",
+      "default": "5000",
+      "minimum": "1",
+      "maximum": "50000",
+      "zero_is_default": true,
+      "validation_feature": "vector_stores",
+      "maximum_from": null,
+      "maximum_divisor": null,
+      "maximum_exclusive": null,
+      "sources": [
+        "default",
+        "yaml"
+      ],
+      "restart_required": true,
+      "yaml_requires_restart": true
+    },
+    {
+      "key": "vector_stores.chunk_chars",
+      "group": "vector_stores",
+      "kind": "vector_integer",
+      "default": "1000",
+      "minimum": "200",
+      "maximum": "8000",
+      "zero_is_default": true,
+      "validation_feature": "vector_stores",
+      "maximum_from": null,
+      "maximum_divisor": null,
+      "maximum_exclusive": null,
+      "sources": [
+        "default",
+        "yaml"
+      ],
+      "restart_required": true,
+      "yaml_requires_restart": true
+    },
+    {
+      "key": "vector_stores.chunk_overlap",
+      "group": "vector_stores",
+      "kind": "vector_integer",
+      "default": "150",
+      "minimum": "1",
+      "maximum": "3999",
+      "zero_is_default": true,
+      "validation_feature": "vector_stores",
+      "maximum_from": "vector_stores.chunk_chars",
+      "maximum_divisor": 2,
+      "maximum_exclusive": true,
+      "sources": [
+        "default",
+        "yaml"
+      ],
+      "restart_required": true,
+      "yaml_requires_restart": true
+    },
+    {
+      "key": "secret_manager.refresh_seconds",
+      "group": "secret_manager",
+      "kind": "defaulted_integer",
+      "default": "300",
+      "minimum": "10",
+      "maximum": "86400",
+      "zero_is_default": true,
+      "sources": [
+        "default",
+        "yaml"
+      ],
+      "restart_required": true,
+      "yaml_requires_restart": true,
+      "validation_feature": "secret_manager"
+    },
+    {
+      "key": "log_destinations[].flush_seconds",
+      "group": "log_destinations",
+      "kind": "defaulted_integer",
+      "default": "10",
+      "minimum": "1",
+      "maximum": "300",
+      "zero_is_default": true,
+      "sources": [
+        "default",
+        "yaml"
+      ],
+      "restart_required": true,
+      "yaml_requires_restart": true
+    },
+    {
+      "key": "log_destinations[].max_batch",
+      "group": "log_destinations",
+      "kind": "defaulted_integer",
+      "default": "500",
+      "minimum": "1",
+      "maximum": "5000",
+      "zero_is_default": true,
+      "sources": [
+        "default",
+        "yaml"
+      ],
+      "restart_required": true,
+      "yaml_requires_restart": true
+    },
+    {
+      "key": "storage.database.tls.mode",
+      "group": "database",
+      "kind": "schema_enum",
+      "default": "dsn",
+      "values": [
+        "dsn",
+        "verify_full",
+        "disable"
+      ],
+      "presence": "default",
+      "sources": [
+        "default",
+        "yaml"
+      ],
+      "restart_required": true,
+      "yaml_requires_restart": true
+    },
+    {
+      "key": "providers[].protocol",
+      "group": "provider",
+      "kind": "schema_enum",
+      "default": null,
+      "values": [
+        "openai",
+        "anthropic",
+        "gemini",
+        "systemone",
+        "cloudflare_ai",
+        "runway",
+        "bedrock",
+        "cohere",
+        "elevenlabs",
+        "deepgram",
+        "stability",
+        "replicate",
+        "fal",
+        "bfl",
+        "sagemaker",
+        "oci",
+        "polly",
+        "azure_speech",
+        "watsonx",
+        "sap_ai_core",
+        "triton"
+      ],
+      "presence": "required",
+      "sources": [
+        "yaml",
+        "console"
+      ],
+      "restart_required": false,
+      "yaml_requires_restart": true
+    },
+    {
+      "key": "providers[].auth.type",
+      "group": "provider",
+      "kind": "provider_auth",
+      "default": "bearer",
+      "values": [
+        "bearer",
+        "header",
+        "none",
+        "azure_entra",
+        "gcp_adc",
+        "aws_sigv4",
+        "oci_api_key",
+        "ibm_iam",
+        "oauth_client_credentials",
+        "client_subscription"
+      ],
+      "presence": "default",
+      "sources": [
+        "default",
+        "yaml",
+        "console"
+      ],
+      "restart_required": false,
+      "yaml_requires_restart": true,
+      "contexts": [
+        {
+          "type": "bearer",
+          "protocols": [
+            "openai",
+            "anthropic",
+            "gemini",
+            "systemone",
+            "cloudflare_ai",
+            "runway",
+            "bedrock",
+            "cohere",
+            "elevenlabs",
+            "deepgram",
+            "stability",
+            "replicate",
+            "fal",
+            "bfl",
+            "azure_speech",
+            "triton"
+          ],
+          "options": [],
+          "credentials": [],
+          "scopes": [],
+          "default_service": null,
+          "service_overrides": {},
+          "static_secret": true
+        },
+        {
+          "type": "header",
+          "protocols": [
+            "openai",
+            "anthropic",
+            "gemini",
+            "systemone",
+            "cloudflare_ai",
+            "runway",
+            "cohere",
+            "elevenlabs",
+            "deepgram",
+            "stability",
+            "replicate",
+            "fal",
+            "bfl",
+            "azure_speech",
+            "triton"
+          ],
+          "options": [
+            "header"
+          ],
+          "credentials": [],
+          "scopes": [],
+          "default_service": null,
+          "service_overrides": {},
+          "static_secret": true
+        },
+        {
+          "type": "none",
+          "protocols": [
+            "openai",
+            "anthropic",
+            "gemini",
+            "systemone",
+            "cloudflare_ai",
+            "runway",
+            "cohere",
+            "elevenlabs",
+            "deepgram",
+            "stability",
+            "replicate",
+            "fal",
+            "bfl",
+            "triton"
+          ],
+          "options": [],
+          "credentials": [],
+          "scopes": [],
+          "default_service": null,
+          "service_overrides": {},
+          "static_secret": false
+        },
+        {
+          "type": "azure_entra",
+          "protocols": [
+            "openai",
+            "anthropic",
+            "gemini"
+          ],
+          "options": [
+            "credential",
+            "scope"
+          ],
+          "credentials": [
+            "",
+            "auto",
+            "cli",
+            "client_secret",
+            "workload_identity",
+            "managed_identity"
+          ],
+          "scopes": [
+            "",
+            "https://cognitiveservices.azure.com/.default",
+            "https://ai.azure.com/.default"
+          ],
+          "default_service": null,
+          "service_overrides": {},
+          "static_secret": false
+        },
+        {
+          "type": "gcp_adc",
+          "protocols": [
+            "openai",
+            "anthropic",
+            "gemini"
+          ],
+          "options": [
+            "credential",
+            "scope"
+          ],
+          "credentials": [
+            "",
+            "auto"
+          ],
+          "scopes": [
+            "",
+            "https://www.googleapis.com/auth/cloud-platform"
+          ],
+          "default_service": null,
+          "service_overrides": {},
+          "static_secret": false
+        },
+        {
+          "type": "aws_sigv4",
+          "protocols": [
+            "openai",
+            "anthropic",
+            "gemini",
+            "bedrock",
+            "sagemaker",
+            "polly"
+          ],
+          "options": [
+            "region",
+            "service",
+            "credential",
+            "profile"
+          ],
+          "credentials": [
+            "",
+            "auto",
+            "env",
+            "web_identity",
+            "container",
+            "instance",
+            "process",
+            "cli"
+          ],
+          "scopes": [],
+          "default_service": "bedrock",
+          "service_overrides": {
+            "polly": "polly",
+            "sagemaker": "sagemaker"
+          },
+          "static_secret": false
+        },
+        {
+          "type": "oci_api_key",
+          "protocols": [
+            "oci"
+          ],
+          "options": [
+            "profile",
+            "region",
+            "compartment"
+          ],
+          "credentials": [],
+          "scopes": [],
+          "default_service": null,
+          "service_overrides": {},
+          "static_secret": false
+        },
+        {
+          "type": "ibm_iam",
+          "protocols": [
+            "watsonx"
+          ],
+          "options": [
+            "project"
+          ],
+          "credentials": [],
+          "scopes": [],
+          "default_service": null,
+          "service_overrides": {},
+          "static_secret": true
+        },
+        {
+          "type": "oauth_client_credentials",
+          "protocols": [
+            "sap_ai_core"
+          ],
+          "options": [
+            "token_url",
+            "client_id"
+          ],
+          "credentials": [],
+          "scopes": [],
+          "default_service": null,
+          "service_overrides": {},
+          "static_secret": true
+        },
+        {
+          "type": "client_subscription",
+          "protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "options": [],
+          "credentials": [],
+          "scopes": [],
+          "default_service": null,
+          "service_overrides": {},
+          "static_secret": false
+        }
+      ]
+    },
+    {
+      "key": "providers[].http_version",
+      "group": "provider",
+      "kind": "schema_enum",
+      "default": "auto",
+      "values": [
+        "auto",
+        "http1",
+        "http2"
+      ],
+      "presence": "default",
+      "sources": [
+        "default",
+        "yaml",
+        "console"
+      ],
+      "restart_required": false,
+      "yaml_requires_restart": true
+    },
+    {
+      "key": "quotas.settings.max_input_tokens",
+      "group": "quota",
+      "kind": "defaulted_integer",
+      "default": "2000000",
+      "minimum": "1",
+      "maximum": "100000000",
+      "zero_is_default": true,
+      "sources": [
+        "default",
+        "yaml",
+        "console"
+      ],
+      "restart_required": false,
+      "yaml_requires_restart": true
+    },
+    {
+      "key": "quotas.settings.max_items",
+      "group": "quota",
+      "kind": "defaulted_integer",
+      "default": "1024",
+      "minimum": "1",
+      "maximum": "100000",
+      "zero_is_default": true,
+      "sources": [
+        "default",
+        "yaml",
+        "console"
+      ],
+      "restart_required": false,
+      "yaml_requires_restart": true
+    },
+    {
+      "key": "quotas.settings.max_tools",
+      "group": "quota",
+      "kind": "defaulted_integer",
+      "default": "128",
+      "minimum": "1",
+      "maximum": "4096",
+      "zero_is_default": true,
+      "sources": [
+        "default",
+        "yaml",
+        "console"
+      ],
+      "restart_required": false,
+      "yaml_requires_restart": true
+    },
+    {
+      "key": "quotas.settings.max_content_parts",
+      "group": "quota",
+      "kind": "defaulted_integer",
+      "default": "128",
+      "minimum": "1",
+      "maximum": "4096",
+      "zero_is_default": true,
+      "sources": [
+        "default",
+        "yaml",
+        "console"
+      ],
+      "restart_required": false,
+      "yaml_requires_restart": true
+    },
+    {
+      "key": "quotas.settings.overrun_alert_tolerance_percent",
+      "group": "quota",
+      "kind": "managed_integer",
+      "default": "0",
+      "minimum": "0",
+      "maximum": "1000",
+      "presence": "default",
+      "creation_preset": null,
+      "sources": [
+        "default",
+        "yaml",
+        "console"
+      ],
+      "restart_required": false,
+      "yaml_requires_restart": true
+    },
+    {
+      "key": "quotas.settings.overrun_alert_dedupe_seconds",
+      "group": "quota",
+      "kind": "managed_integer",
+      "default": "0",
+      "minimum": "0",
+      "maximum": "86400",
+      "presence": "default",
+      "creation_preset": null,
+      "sources": [
+        "default",
+        "yaml",
+        "console"
+      ],
+      "restart_required": false,
+      "yaml_requires_restart": true
+    },
+    {
+      "key": "models[].routing_strategy",
+      "group": "routing",
+      "kind": "schema_enum",
+      "default": "ordered",
+      "values": [
+        "ordered",
+        "cost",
+        "least_busy"
+      ],
+      "presence": "default",
+      "sources": [
+        "default",
+        "yaml",
+        "console"
+      ],
+      "restart_required": false,
+      "yaml_requires_restart": true
+    },
+    {
+      "key": "models[].auto_route.strategy",
+      "group": "routing",
+      "kind": "schema_enum",
+      "default": "semantic",
+      "values": [
+        "semantic",
+        "complexity"
+      ],
+      "presence": "default",
+      "sources": [
+        "default",
+        "yaml",
+        "console"
+      ],
+      "restart_required": false,
+      "yaml_requires_restart": true
+    },
+    {
+      "key": "guardrails[].mode",
+      "group": "guardrails",
+      "kind": "schema_enum",
+      "default": null,
+      "values": [
+        "mask",
+        "block"
+      ],
+      "presence": "required",
+      "sources": [
+        "yaml",
+        "console"
+      ],
+      "restart_required": false,
+      "yaml_requires_restart": true
+    },
+    {
+      "key": "guardrails[].provider.on_error",
+      "group": "guardrails",
+      "kind": "schema_enum",
+      "default": "block",
+      "values": [
+        "block",
+        "allow"
+      ],
+      "presence": "default",
+      "sources": [
+        "default",
+        "yaml",
+        "console"
+      ],
+      "restart_required": false,
+      "yaml_requires_restart": true
+    },
+    {
+      "key": "keys[].kind",
+      "group": "identity",
+      "kind": "schema_enum",
+      "default": null,
+      "values": [
+        "virtual",
+        "service_account"
+      ],
+      "presence": "required",
+      "sources": [
+        "yaml",
+        "console"
+      ],
+      "restart_required": false,
+      "yaml_requires_restart": true
+    },
+    {
+      "key": "keys[].owner.kind",
+      "group": "identity",
+      "kind": "schema_enum",
+      "default": null,
+      "values": [
+        "user",
+        "workload"
+      ],
+      "presence": "required",
+      "sources": [
+        "yaml",
+        "console"
+      ],
+      "restart_required": false,
+      "yaml_requires_restart": true
+    },
+    {
+      "key": "mcp_servers[].transport",
+      "group": "mcp",
+      "kind": "schema_enum",
+      "default": null,
+      "values": [
+        "streamable_http"
+      ],
+      "presence": "required",
+      "sources": [
+        "yaml",
+        "console"
+      ],
+      "restart_required": false,
+      "yaml_requires_restart": true
+    },
+    {
+      "key": "prompts[].schema_profile",
+      "group": "prompts",
+      "kind": "schema_enum",
+      "default": null,
+      "values": [
+        "flat_strings_v1",
+        "json_schema_v1"
+      ],
+      "presence": "required",
+      "sources": [
+        "yaml",
+        "console"
+      ],
+      "restart_required": false,
+      "yaml_requires_restart": true
+    },
+    {
+      "key": "providers[].credentials",
+      "group": "provider",
+      "kind": "provider_credential_pool",
+      "presence": "optional",
+      "sources": [
+        "yaml",
+        "console"
+      ],
+      "restart_required": false,
+      "yaml_requires_restart": true,
+      "max_entries": 16,
+      "credential_id_pattern": "^[a-z][a-z0-9_-]{0,63}$",
+      "primary_required": true,
+      "static_auth_only": true,
+      "weight": {
+        "default": 1,
+        "minimum": 1,
+        "maximum": 1000
+      },
+      "cooldown": {
+        "default": "30s",
+        "minimum": "0s",
+        "maximum": "1h0m0s",
+        "precision": "milliseconds"
+      },
+      "secret": {
+        "minimum_bytes": 1,
+        "maximum_bytes": 2048,
+        "write_only": true
+      },
+      "cooldown_statuses": {
+        "default": [
+          401,
+          429
+        ],
+        "minimum": 400,
+        "maximum": 599,
+        "max_items": 32
+      },
+      "selection_max_body_bytes": {
+        "default": 65536,
+        "minimum": 1024,
+        "maximum": 1048576,
+        "zero_selects_default": true
+      }
+    },
+    {
+      "key": "rate_policies[]",
+      "group": "rates",
+      "kind": "rate_policy",
+      "sources": [
+        "yaml",
+        "console"
+      ],
+      "restart_required": false,
+      "yaml_requires_restart": true,
+      "legacy_subjects": [
+        "key",
+        "team",
+        "end_user"
+      ],
+      "model_subjects": [
+        "model",
+        "key_model"
+      ],
+      "rpm": {
+        "minimum": 0,
+        "maximum": 1000000,
+        "creation_preset": 60
+      },
+      "max_concurrent": {
+        "default": 0,
+        "minimum": 0,
+        "maximum": 100000,
+        "scope": "process",
+        "subjects": [
+          "key",
+          "team"
+        ]
+      },
+      "requests_per_window": {
+        "default": null,
+        "minimum": 1,
+        "maximum": 1000000,
+        "creation_preset": 60
+      },
+      "window": {
+        "default": "1m",
+        "values": [
+          "1m",
+          "1h",
+          "1d"
+        ]
+      },
+      "model_reference": {
+        "canonical_exact": true,
+        "wildcards": false
+      }
+    },
+    {
+      "key": "quotas.policies[].budget_period",
+      "group": "quota",
+      "kind": "calendar_budget_period",
+      "values": [
+        "day",
+        "week",
+        "month",
+        "quarter",
+        "year"
+      ],
+      "default": null,
+      "creation_preset": "day",
+      "timezone": "UTC",
+      "week_start": "monday",
+      "quarter_start_months": [
+        1,
+        4,
+        7,
+        10
+      ],
+      "year_start_month": 1,
+      "sources": [
+        "yaml",
+        "console"
+      ],
+      "restart_required": false,
+      "yaml_requires_restart": true
+    },
+    {
+      "key": "quotas.policies[]",
+      "group": "quota",
+      "kind": "lifetime_budget_policy",
+      "period": "lifetime",
+      "reset": "never",
+      "default": null,
+      "sources": [
+        "yaml",
+        "console"
+      ],
+      "restart_required": false,
+      "yaml_requires_restart": true
+    },
+    {
+      "key": "quotas.policies[].temporary_budget_increase",
+      "group": "quota",
+      "kind": "temporary_budget_increase",
+      "default": null,
+      "sources": [
+        "yaml",
+        "console"
+      ],
+      "restart_required": false,
+      "yaml_requires_restart": true,
+      "amount_fractional_digits": 6,
+      "maximum_effective_usd": "1000000",
+      "expiry_format": "RFC3339",
+      "timezone": "UTC"
+    },
+    {
+      "key": "quotas.policies[].subject",
+      "group": "quota",
+      "kind": "money_budget_subject",
+      "values": [
+        "global",
+        "provider"
+      ],
+      "global_subject_id": "gateway",
+      "provider_reference": "configured_provider_id",
+      "money_only": true,
+      "default": null,
+      "sources": [
+        "yaml",
+        "console"
+      ],
+      "restart_required": false,
+      "yaml_requires_restart": true
+    },
+    {
+      "key": "models[].targets[].when",
+      "group": "routing",
+      "kind": "target_when",
+      "fields": [
+        "key_ids",
+        "team_ids",
+        "tags"
+      ],
+      "id_max_items": 32,
+      "id_max_bytes": 256,
+      "tag_max_keys": 8,
+      "tag_max_values": 32,
+      "tag_token_max_bytes": 64,
+      "max_bytes": 16384,
+      "dimensions_operator": "and",
+      "values_operator": "or",
+      "default": null,
+      "sources": [
+        "yaml",
+        "console"
+      ],
+      "restart_required": false,
+      "yaml_requires_restart": true
+    },
+    {
+      "key": "models[].system_prompt",
+      "group": "models",
+      "kind": "enforced_system_prompt",
+      "default": null,
+      "capabilities": [
+        "chat"
+      ],
+      "prompt_source": "registry",
+      "publication": "current_published_revision",
+      "owner": "authenticated_team",
+      "schema_profile": "flat_strings_v1",
+      "roles": [
+        "system"
+      ],
+      "variables": false,
+      "prompt_id": {
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+      },
+      "owner_team": {
+        "max_bytes": 128
+      },
+      "revision": {
+        "minimum": 1,
+        "maximum": 100
+      },
+      "position": {
+        "default": "replace",
+        "values": [
+          "replace",
+          "prepend"
+        ]
+      },
+      "auto_route": false,
+      "sources": [
+        "yaml",
+        "console"
+      ],
+      "restart_required": false,
+      "yaml_requires_restart": true
+    },
+    {
+      "key": "providers[].network",
+      "group": "provider",
+      "kind": "provider_network",
+      "default": null,
+      "presence": "optional",
+      "inheritance": "whole_profile",
+      "fields": [
+        "ca_file_env",
+        "client_cert_file_env",
+        "client_key_file_env",
+        "proxy_url_env",
+        "no_proxy"
+      ],
+      "reference_pattern": "^[A-Za-z_][A-Za-z0-9_]{0,127}$",
+      "reference_max_bytes": 128,
+      "reference_scope": "boot_same_provider_slot_or_global_slot",
+      "file_max_bytes": 1048576,
+      "proxy_schemes": [
+        "http",
+        "https"
+      ],
+      "no_proxy": {
+        "default": [],
+        "max_items": 64,
+        "max_bytes": 256,
+        "dns": "exact_or_subdomains_only",
+        "ip_literals": true,
+        "cidrs": true,
+        "ports": true,
+        "dns_resolution": false,
+        "implicit_loopback_bypass": false
+      },
+      "sources": [
+        "yaml",
+        "console"
+      ],
+      "restart_required": false,
+      "yaml_requires_restart": true
+    },
+    {
+      "key": "models[].passthrough",
+      "group": "models",
+      "kind": "provider_passthrough",
+      "default": null,
+      "capabilities": [
+        "passthrough"
+      ],
+      "alias_pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+      "method": {
+        "default": null,
+        "values": [
+          "GET",
+          "HEAD",
+          "POST",
+          "PUT",
+          "PATCH",
+          "DELETE"
+        ],
+        "creation_preset": "POST"
+      },
+      "upstream_path": {
+        "minimum_bytes": 1,
+        "maximum_bytes": 2048
+      },
+      "include_subpath": {
+        "default": false,
+        "maximum_bytes": 2048,
+        "maximum_segments": 32
+      },
+      "usage_profile": {
+        "default": "none",
+        "values": [
+          "none",
+          "openai_chat",
+          "openai_responses",
+          "anthropic_messages",
+          "gemini_generate_content"
+        ],
+        "json_max_bytes": 65536,
+        "sse_requires": "stream_usage",
+        "financial_qualification": false
+      },
+      "allowed_query_params": {
+        "default": [],
+        "maximum_items": 32,
+        "maximum_name_bytes": 64,
+        "maximum_wire_bytes": 8192,
+        "maximum_value_bytes": 1024,
+        "duplicates": false
+      },
+      "sources": [
+        "yaml",
+        "console"
+      ],
+      "restart_required": false,
+      "yaml_requires_restart": true
+    },
+    {
+      "key": "models[].targets[].health_check",
+      "group": "resilience",
+      "kind": "target_health_check",
+      "default": null,
+      "method": {
+        "default": "GET",
+        "values": [
+          "GET",
+          "HEAD"
+        ]
+      },
+      "path": {
+        "minimum_bytes": 1,
+        "maximum_bytes": 2048
+      },
+      "success_statuses": {
+        "default": [
+          200
+        ],
+        "minimum_items": 1,
+        "maximum_items": 16,
+        "minimum": 200,
+        "maximum": 299,
+        "duplicates": false
+      },
+      "sources": [
+        "yaml",
+        "console"
+      ],
+      "restart_required": false,
+      "yaml_requires_restart": true
+    },
+    {
+      "key": "resiliency",
+      "group": "resilience",
+      "kind": "active_resilience",
+      "fields": [
+        {
+          "key": "state_timeout",
+          "kind": "duration",
+          "default": "2s",
+          "minimum": "100ms",
+          "maximum": "1m"
+        },
+        {
+          "key": "state_retention",
+          "kind": "duration",
+          "default": "24h",
+          "minimum": "10m",
+          "maximum": "720h"
+        },
+        {
+          "key": "health_checks.interval",
+          "kind": "duration",
+          "default": "30s",
+          "minimum": "1s",
+          "maximum": "1h"
+        },
+        {
+          "key": "health_checks.timeout",
+          "kind": "duration",
+          "default": "5s",
+          "minimum": "100ms",
+          "maximum": "1m"
+        },
+        {
+          "key": "health_checks.stale_after",
+          "kind": "duration",
+          "default": "90s",
+          "minimum": "1s",
+          "maximum": "24h"
+        },
+        {
+          "key": "health_checks.max_concurrent",
+          "kind": "integer",
+          "default": "4",
+          "minimum": "1",
+          "maximum": "64"
+        },
+        {
+          "key": "health_checks.failure_threshold",
+          "kind": "integer",
+          "default": "2",
+          "minimum": "1",
+          "maximum": "100"
+        },
+        {
+          "key": "health_checks.success_threshold",
+          "kind": "integer",
+          "default": "1",
+          "minimum": "1",
+          "maximum": "100"
+        },
+        {
+          "key": "health_checks.unknown_policy",
+          "kind": "enum",
+          "default": "deny",
+          "values": [
+            "deny",
+            "allow"
+          ]
+        },
+        {
+          "key": "shared_circuit.half_open_lease",
+          "kind": "duration",
+          "default": "30s",
+          "minimum": "1s",
+          "maximum": "10m"
+        }
+      ],
+      "sources": [
+        "yaml",
+        "console"
+      ],
+      "restart_required": false,
+      "yaml_requires_restart": true
+    },
+    {
+      "key": "keys[].expires_at",
+      "group": "security",
+      "kind": "bootstrap_key_expiry",
+      "default": null,
+      "format": "RFC3339",
+      "relative": false,
+      "sources": [
+        "yaml"
+      ],
+      "restart_required": true,
+      "yaml_requires_restart": true
+    },
+    {
+      "key": "security.key_policy",
+      "group": "security",
+      "kind": "managed_key_policy",
+      "default": {
+        "max_expiring_lifetime": "0s",
+        "require_owner": false,
+        "required_tags": []
+      },
+      "expiry": {
+        "default": null,
+        "fields": [
+          "expires_at",
+          "expires_in"
+        ],
+        "exclusive": true,
+        "never_on_omission_or_null": true,
+        "duration_pattern": "^[1-9][0-9]*[smhdw]$",
+        "duration_maximum_seconds": 9223372036
+      },
+      "tags": {
+        "max_items": 16,
+        "max_name_bytes": 64,
+        "max_value_bytes": 64,
+        "propagates_to_usage": false
+      },
+      "maximum_lifetime_seconds": 9223372036,
+      "sources": [
+        "default",
+        "yaml",
+        "console"
+      ],
+      "restart_required": false,
+      "yaml_requires_restart": true
+    },
+    {
+      "key": "security.key_lifecycle",
+      "group": "security",
+      "kind": "key_lifecycle",
+      "interval": {
+        "default": "30s",
+        "minimum": "1s",
+        "maximum": "1h"
+      },
+      "state_timeout": {
+        "default": "5s",
+        "minimum": "100ms",
+        "maximum": "1m"
+      },
+      "batch_size": {
+        "default": 100,
+        "minimum": 1,
+        "maximum": 1000
+      },
+      "warning_before": {
+        "default": [
+          "168h",
+          "24h",
+          "0s"
+        ],
+        "maximum_items": 8,
+        "maximum_seconds": 31536000,
+        "zero_means": "expired_notice"
+      },
+      "one_shot": true,
+      "confirmation_bytes": 32,
+      "secret_retrieval": false,
+      "expiry_anchor": "actual_activation",
+      "sources": [
+        "default",
+        "yaml",
+        "console"
+      ],
+      "restart_required": false,
+      "yaml_requires_restart": true
+    },
+    {
+      "key": "server.listen_backlog",
+      "group": "server",
+      "kind": "integer",
+      "default": "4096",
+      "minimum": "200",
+      "maximum": "65535",
+      "sources": [
+        "default",
+        "yaml"
+      ],
+      "restart_required": true,
+      "zero_is_default": true
+    },
+    {
+      "key": "storage.database.admission_timeout",
+      "group": "database",
+      "kind": "duration",
+      "default": "2s",
+      "minimum": "250ms",
+      "maximum": "30s",
+      "sources": [
+        "default",
+        "yaml"
+      ],
+      "restart_required": true
+    },
+    {
+      "key": "models[].attempt_timeout",
+      "group": "routing",
+      "kind": "managed_duration",
+      "default": null,
+      "minimum": "100ms",
+      "maximum": "30m",
+      "presence": "optional",
+      "inherit_from": null,
+      "creation_preset": null,
+      "maximum_text_length": null,
+      "minimum_from": null,
+      "sources": [
+        "yaml",
+        "console"
+      ],
+      "restart_required": false,
+      "yaml_requires_restart": true
+    }
+  ]
+}

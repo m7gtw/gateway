@@ -1,0 +1,46 @@
+The m7gtw Enterprise License (the "Enterprise License")
+Copyright (c) 2026 - present m7gtw and contributors
+
+This license applies to the software and documentation in the "ee/" directory
+of the m7gtw repository (the "Enterprise Software"). Everything outside that
+directory is licensed under the Apache License, Version 2.0.
+
+1. Reading and auditing. You may read, review and audit the source code of
+   the Enterprise Software.
+
+2. Development and testing. You may copy, build, run and modify the
+   Enterprise Software for development, testing and evaluation, including the
+   fourteen-day trial the gateway offers, without a subscription. Development,
+   testing and evaluation do not include serving production traffic.
+
+3. Production use. You may use the Enterprise Software in production only if
+   you, and any entity you represent, hold a valid m7gtw Enterprise license key
+   and are in compliance with the m7gtw subscription terms
+   (https://m7gtw.com/docs/operate/subscription-terms/) or another written
+   agreement with m7gtw (contact@m7gtw.com), within the scope that key and
+   those terms cover.
+
+4. Modifications. You may modify the Enterprise Software and publish patches
+   to it. Modifications and patches may be used in production only under
+   section 3.
+
+5. No other rights. You may not copy, merge, publish, distribute, sublicense
+   or sell the Enterprise Software, or offer it to third parties as a hosted
+   or managed service, except as a written agreement with m7gtw allows. You
+   may not remove, disable or circumvent the license key checks, or remove
+   this notice. No other rights are granted, by implication or otherwise.
+
+6. Expiry. When a license key expires or ends, your rights under section 3
+   end with it. The gateway then keeps running under the Apache License,
+   Version 2.0, with the Enterprise features switched off.
+
+7. Third-party components. Third-party components included in the
+   Enterprise Software remain under their own licenses.
+
+THE ENTERPRISE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO
+EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES
+OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE,
+ARISING FROM, OUT OF OR IN CONNECTION WITH THE ENTERPRISE SOFTWARE OR THE USE
+OR OTHER DEALINGS IN THE ENTERPRISE SOFTWARE.

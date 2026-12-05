@@ -1,0 +1,76 @@
+# Weekly dependency update pull requests. Each one runs the
+# CI workflow, whose gate includes scripts/check-pinned-deps.py: the
+# updates keep its shape (exact npm versions, Go module versions, Actions by
+# full commit SHA with the tag in a comment, images by tag and digest).
+#
+# Not covered here, on purpose: the images in deploy/ (Compose, Kubernetes
+# and Helm repeat the same PostgreSQL and Collector images, and the gate
+# requires every copy to match, so they are moved together by hand), and
+# scripts/*.lock.json (tools pinned by checksum; updated by hand with the
+# checksum computed from the upstream release).
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    # A release must be a week old before it is proposed.
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "build"
+    groups:
+      go-modules:
+        patterns: ["*"]
+
+  - package-ecosystem: npm
+    directories:
+      - /web
+      - /docs-site
+      - /clients/typescript
+      - /extensions/examples/assemblyscript-guardrail
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+    # Exact versions stay exact (save-exact in each .npmrc; check-pinned-deps).
+    versioning-strategy: increase
+    commit-message:
+      prefix: "build"
+    groups:
+      npm:
+        patterns: ["*"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "ci"
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: docker
+    directories:
+      - /
+      - /extensions/examples/python-guardrail
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "build"
+    groups:
+      base-images:
+        patterns: ["*"]

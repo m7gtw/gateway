@@ -1,0 +1,21 @@
+<!--
+The bundled analytics store beside the gateway:
+the Compose profile analytics-store and Helm analyticsStore.bundled.enabled
+mount this file as
+config.d/gateway.xml (from deploy/helm/gateway/files/clickhouse/).
+- Native (9000) and HTTP (8123, which the image uses to create the
+  database at first start and the health checks use) only: no MySQL,
+  PostgreSQL or interserver listener. Both need the gateway user's password.
+- Logs to the console at warning, never to files in the container.
+-->
+<clickhouse>
+    <mysql_port remove="1"/>
+    <postgresql_port remove="1"/>
+    <interserver_http_port remove="1"/>
+    <logger>
+        <level>warning</level>
+        <console>1</console>
+        <log remove="1"/>
+        <errorlog remove="1"/>
+    </logger>
+</clickhouse>

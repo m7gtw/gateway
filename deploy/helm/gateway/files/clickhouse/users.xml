@@ -1,0 +1,24 @@
+<!--
+The bundled analytics store: mounted as
+users.d/gateway.xml with CLICKHOUSE_SKIP_USER_SETUP=1, so the image adds no
+user of its own. One user, gateway, whose password comes from
+CLICKHOUSE_PASSWORD (the container refuses to start when it is empty),
+limited to the gateway database and to what the copy and the reads use;
+the image's passwordless default user is removed.
+-->
+<clickhouse>
+    <users>
+        <default remove="remove"/>
+        <gateway>
+            <password from_env="CLICKHOUSE_PASSWORD"/>
+            <networks>
+                <ip>::/0</ip>
+            </networks>
+            <profile>default</profile>
+            <quota>default</quota>
+            <grants>
+                <query>GRANT CREATE DATABASE, CREATE TABLE, SELECT, INSERT, ALTER DELETE, ALTER UPDATE, ALTER TTL, ALTER ADD COLUMN, TRUNCATE ON gateway.*</query>
+            </grants>
+        </gateway>
+    </users>
+</clickhouse>

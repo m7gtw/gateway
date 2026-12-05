@@ -1,0 +1,7 @@
+# Exceptions of scripts/check-private-data.py: "<glob> <regex>" allows a line
+# of a matching file that matches <regex>; "<glob>" alone allows the whole file
+# and is used only for files that never leave the development repository.
+# "*" in a glob matches across directories. Each entry has its reason above it.
+
+# The check and its test need no exception: they assemble every shape they
+# look for from parts, so no line of them holds one.

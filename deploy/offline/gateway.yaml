@@ -1,0 +1,61 @@
+version: 1
+listen: ":8080"
+# Bootstrap profile: UI/core only, on the bundled PostgreSQL or your own.
+features:
+  ui: true
+  chat_completions: true
+  provider_catalog: true
+  external_model_catalog: false
+  automatic_price_catalog: false
+  authenticated_provider_catalog: false
+  provider_model_discovery: false
+  auto_routing: false
+  routing_strategies: false
+  tag_routing: false
+  semantic_fallbacks: false
+  semantic_cache: false
+  responses_lifecycle: false
+  conversations: false
+  containers: false
+  evals_public_api: false
+  realtime_client_secrets: false
+  model_info: false
+  a2a_agents: false
+  realtime: false
+  ocr: false
+  fine_tuning: false
+  catalog_onboarding: false
+  oidc_login: false
+  oidc_backchannel_logout: false
+  jwt_inference: false
+  mcp_registry: false
+  mcp_management: false
+  mcp_execution: false
+  otlp_logs: false
+  otlp_traces: false
+storage:
+  database_url_env: GATEWAY_DATABASE_URL
+admin:
+  token_sha256_env: GATEWAY_UI_ADMIN_SHA256
+  session_key_env: GATEWAY_UI_SESSION_KEY
+  allow_insecure_http: true
+keys:
+  - id: offline-bootstrap
+    principal: offline-bootstrap
+    kind: service_account
+    team: offline
+    sha256_env: GATEWAY_CLIENT_KEY_SHA256
+    allowed_models: [offline-chat]
+    scopes: ["route:models", "route:chat"]
+providers:
+  - id: offline-provider
+    protocol: openai
+    # Replace with an approved internal provider before deployment. This is only a placeholder.
+    base_url: http://127.0.0.1:19090/v1
+    api_key_env: GATEWAY_OFFLINE_PROVIDER_KEY
+models:
+  - id: offline-chat
+    capabilities: [chat]
+    targets:
+      - provider: offline-provider
+        model: offline-model

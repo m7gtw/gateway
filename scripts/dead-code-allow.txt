@@ -1,0 +1,25 @@
+# Accepted findings of the dead code check (scripts/dead-code.sh and the
+# release replay): "<file> <function>", one per line, each group with its
+# reason above it. Keep it as short as possible: unused code is deleted, and a
+# helper that only the tests of its own package call lives in a _test.go file.
+
+# The Windows listener helpers: only listen_windows.go calls them, and
+# they carry no build tag so their tests run on every system. The windows
+# gosec and govulncheck analyses do see them called.
+internal/netlisten/sockaddr.go listenError
+internal/netlisten/sockaddr.go sockaddr
+internal/netlisten/sockaddr.go wildcard
+internal/netlisten/sockaddr.go zoneIndex
+
+# Test seams other packages' tests need, which a _test.go file cannot export.
+# Each sets or reads state that is private to its package:
+#   - the vendor trust catalog is an embedded, unexported value; the tests of
+#     internal/config and internal/gateway install a test key through it;
+#   - the tests of ee/secretmanager install the process secret manager with a
+#     real source, as Validate does at boot;
+#   - MapFacts is the map-backed Facts of the query language; binaries use its
+#     TopicsOf, and the tests of internal/querylang, internal/gateway and
+#     ee/evals match rules against Fact.
+internal/license/license.go UseTrustForTest
+internal/config/secret_manager.go ConfigureSecretManager
+internal/querylang/match.go MapFacts.Fact

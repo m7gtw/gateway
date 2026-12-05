@@ -1,0 +1,15 @@
+[package]
+name = "m7gtw-rust-guardrail"
+version = "1.0.0"
+edition = "2021"
+license = "MIT"
+description = "Rust example guardrail for the m7gtw extension runtime (ABI m7gtw-ext-v1)"
+
+# No dependencies: the example parses nothing it does not need, so the
+# module stays small and needs only the m7gtw host functions and WASI.
+[dependencies]
+
+[profile.release]
+opt-level = "s"
+lto = true
+panic = "abort"

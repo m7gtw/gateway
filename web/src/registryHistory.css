@@ -1,0 +1,297 @@
+.registry-updates-page .updates-heading {
+  padding: 36px 0 24px;
+}
+.registry-updates-page .updates-heading h1 {
+  font-size: clamp(28px, 4vw, 44px);
+  margin: 10px 0;
+}
+.registry-updates-page .updates-heading p {
+  max-width: 850px;
+  color: var(--color-text-soft);
+  line-height: 1.7;
+}
+.registry-updates-page .updates-panel,
+.registry-updates-page .updates-window,
+.registry-updates-page .update-event,
+.registry-updates-page .lifecycle-panel {
+  border: 1px solid var(--color-line-strong);
+  border-radius: 16px;
+  background: linear-gradient(
+    135deg,
+    var(--color-surface-raised-acc),
+    var(--color-surface-af2)
+  );
+  padding: 22px;
+  margin-bottom: 20px;
+  min-width: 0;
+}
+.registry-updates-page .updates-tabs {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+}
+.registry-updates-page .updates-tabs button[aria-pressed="true"] {
+  background: var(--color-fill-on);
+  color: var(--color-text);
+  border-color: var(--color-line-field);
+}
+.registry-updates-page .updates-form {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+.registry-updates-page label {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 650;
+  min-width: 0;
+}
+.registry-updates-page input,
+.registry-updates-page select {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line-strong);
+  color: var(--color-text-high);
+  border-radius: 9px;
+  min-height: 42px;
+  padding: 10px;
+  font: inherit;
+}
+.registry-updates-page .updates-actions,
+.registry-updates-page .updates-pagination {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 18px 0;
+}
+.registry-updates-page .updates-pagination {
+  justify-content: space-between;
+  font-size: 12px;
+}
+.registry-updates-page .updates-caption,
+.registry-updates-page .updates-window p {
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--color-text-soft);
+}
+.registry-updates-page h2 {
+  font-size: 18px;
+  margin: 0 0 10px;
+}
+.registry-updates-page h3 {
+  font-size: 15px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.registry-updates-page code {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.registry-updates-page .update-event-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: start;
+  gap: 16px;
+}
+.registry-updates-page .update-event-header > div {
+  min-width: 0;
+}
+.registry-updates-page .update-event-header code {
+  display: block;
+  font-size: 11px;
+  color: var(--color-text-soft);
+  margin-top: 7px;
+}
+.registry-updates-page .update-kinds {
+  display: flex;
+  gap: 7px;
+  flex-wrap: wrap;
+  margin: 14px 0;
+}
+.registry-updates-page .update-kinds span {
+  border: 1px solid var(--color-line-strong);
+  border-radius: 6px;
+  padding: 4px 7px;
+  font-size: 10px;
+  color: var(--color-text-body);
+}
+.registry-updates-page .update-event p,
+.registry-updates-page .update-event li {
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--color-text-soft);
+}
+.registry-updates-page .update-snapshots {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 16px;
+}
+.registry-updates-page .update-snapshots > section {
+  min-width: 0;
+}
+.registry-updates-page .update-snapshots .registry-offer {
+  margin: 12px 0 0;
+}
+.registry-updates-page .update-event details {
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.7;
+}
+.registry-updates-page summary {
+  cursor: pointer;
+}
+.registry-updates-page .updates-warning {
+  border: 1px solid var(--color-warning-a66);
+  border-radius: 10px;
+  background: var(--color-warning-a4d);
+  padding: 14px 16px;
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--color-text-body);
+}
+.registry-updates-page .updates-window dl {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+.registry-updates-page dt {
+  font-size: 10px;
+  color: var(--color-text-faint);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.registry-updates-page dd {
+  font-size: 12px;
+  margin: 5px 0 0;
+  overflow-wrap: anywhere;
+}
+.registry-updates-page .updates-inline-links {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  flex-wrap: wrap;
+  font-size: 12px;
+  margin: 12px 0;
+}
+.registry-updates-page .updates-inline-links a {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.registry-updates-page .updates-error {
+  border: 1px solid var(--color-danger);
+  padding: 20px;
+  border-radius: 12px;
+  font-size: 13px;
+  line-height: 1.7;
+}
+.registry-updates-page .updates-scroll {
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  border: 1px solid var(--color-line-strong);
+  border-radius: 12px;
+  margin-top: 16px;
+}
+.registry-updates-page .lifecycle-table {
+  min-width: 1050px;
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+.registry-updates-page .lifecycle-table th,
+.registry-updates-page .lifecycle-table td {
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  vertical-align: top;
+  padding: 17px 14px;
+  border-bottom: 1px solid var(--color-line-strong);
+  font-size: 12px;
+}
+.registry-updates-page .lifecycle-table th {
+  font-size: 10px;
+  background: var(--color-surface-raised);
+}
+.registry-updates-page .lifecycle-table th:first-child {
+  width: 25%;
+}
+.registry-updates-page .lifecycle-table code,
+.registry-updates-page .lifecycle-table small {
+  display: block;
+  line-height: 1.6;
+  margin-top: 7px;
+  font-size: 10px;
+  color: var(--color-text-soft);
+}
+.registry-updates-page .lifecycle-table strong {
+  font-size: 13px;
+}
+.registry-updates-page .updates-license {
+  font-size: 12px;
+  line-height: 1.7;
+}
+.registry-updates-page .updates-license pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 11px;
+  max-height: 260px;
+  overflow: auto;
+}
+@media (max-width: 700px) {
+  .registry-updates-page .updates-form,
+  .registry-updates-page .update-snapshots {
+    grid-template-columns: 1fr;
+  }
+  .registry-updates-page .updates-panel,
+  .registry-updates-page .updates-window,
+  .registry-updates-page .update-event,
+  .registry-updates-page .lifecycle-panel {
+    padding: 16px;
+    border-radius: 12px;
+  }
+  .registry-updates-page .update-event-header {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .registry-updates-page .updates-window dl {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .registry-updates-page .updates-heading {
+    padding-top: 24px;
+  }
+}
+.registry-updates-page .updates-actions .registry-button {
+  white-space: normal;
+  max-width: 100%;
+  text-align: left;
+}
+.registry-updates-page .update-event-header time {
+  font-size: 11px;
+  color: var(--color-text-soft);
+  line-height: 1.7;
+}
+
+.registry-updates-page .update-event p {
+  overflow-wrap: anywhere;
+}
+
+.registry-updates-page .update-snapshots .registry-offer-header {
+  flex-wrap: wrap;
+}
+.registry-updates-page .update-snapshots .registry-offer-header > div {
+  min-width: 0;
+  flex: 1 1 180px;
+}
+.registry-updates-page .update-snapshots .registry-tag {
+  flex-shrink: 0;
+  max-width: 100%;
+}

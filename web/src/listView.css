@@ -1,0 +1,140 @@
+/* ListView: the toolbar over a DataList (filters, column
+   chooser, saved views, CSV export) and the pager under it. The toolbar
+   reuses .list-toolbar for its fields; colors are tokens only. */
+.list-view {
+  min-width: 0;
+}
+.list-view-tools {
+  align-items: flex-end;
+  margin-bottom: 12px;
+}
+.list-view-filter {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  color: var(--color-text-soft);
+  font-size: 11px;
+  font-weight: 700;
+}
+.list-view-filter.list-search {
+  display: flex;
+  align-items: center;
+  flex: 1 1 200px;
+}
+.list-view-filter select {
+  min-width: 120px;
+}
+.list-view-columns {
+  position: relative;
+  min-width: 0;
+}
+.list-view-columns summary {
+  display: flex;
+  align-items: center;
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--color-line-strong);
+  border-radius: 8px;
+  background: var(--color-surface);
+  color: var(--color-text-high);
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+  white-space: nowrap;
+}
+/* Open, the chooser takes the toolbar's whole width, so it never lays out
+   past the box on a phone. */
+.list-view-columns[open] {
+  flex: 1 0 100%;
+  order: 10;
+}
+.list-view-columns[open] summary {
+  width: max-content;
+}
+.list-view-column-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  gap: 10px;
+  margin-top: 10px;
+}
+.list-view-column-options label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--color-text-body);
+  font-size: 12px;
+}
+.list-view-column-options input {
+  width: 16px;
+  height: 16px;
+}
+.list-view-name {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.list-view-name input {
+  width: 160px;
+}
+.list-view-tools > .identity-button,
+.list-view-name .identity-button {
+  height: 36px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.list-view-tools .list-count {
+  align-self: center;
+}
+.list-view-empty {
+  padding: 20px;
+  color: var(--color-text-soft);
+  font-size: 12px;
+}
+.list-view-empty p {
+  margin: 0 0 10px;
+}
+.list-view-pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  margin: 10px 0 18px;
+  color: var(--color-text-soft);
+  font-size: 12px;
+}
+.list-view-pager label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+.list-view-pager select {
+  height: 32px;
+  border: 1px solid var(--color-line-strong);
+  border-radius: 8px;
+  padding: 0 8px;
+  color: var(--color-text-high);
+  background: var(--color-surface);
+  font-size: 12px;
+}
+.list-view-pager [role="status"] {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+@media (max-width: 600px) {
+  .list-view-filter,
+  .list-view-filter select {
+    flex: 1 1 140px;
+  }
+  .list-view-pager {
+    justify-content: flex-start;
+  }
+  .list-view-name input {
+    width: 100%;
+    flex: 1 1 140px;
+  }
+}

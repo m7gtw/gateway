@@ -1,0 +1,67 @@
+# SLO recording rules and multi-window burn-rate alerts for m7gtw.
+# Optional: load this file next to alert-rules.yml, or set
+# serviceMonitor.sloRules in the Helm chart. The SLI is the share of
+# inference requests (the generation, embedding, moderation, rerank, media,
+# OCR and decision routes, and Gemini /v1beta/models) answered without a
+# 5xx, summed over every replica; catalogs, files, MCP and admin routes are
+# left out so cheap reads cannot dilute it. The objective is 99.5% (error
+# budget 0.005); to change it, replace 0.005 in the two alerts. See https://m7gtw.com/docs/features/observability/#slo-rules.
+# Validate after editing:
+#   promtool check rules slo-rules.yml
+#   promtool test rules slo-rules-test.yml
+# The Helm chart ships a byte-for-byte copy (files/slo-rules.yml).
+groups:
+  - name: m7gtw-slo
+    rules:
+      # Request and error rates per window. Routes are the server's own
+      # patterns ("POST /v1/chat/completions"), never request paths, and
+      # PromQL anchors the whole expression.
+      - record: gateway:inference_requests:rate5m
+        expr: sum(rate(gateway_http_requests_total{route=~"(\\S+ )?(/v1/(chat/completions|completions|responses|messages|embeddings|moderations|rerank|images/[a-z]+|audio/[a-z]+|videos/generations|ocr|decisions|systemone)|/v1beta/models/.*)"}[5m]))
+      - record: gateway:inference_errors:rate5m
+        expr: sum(rate(gateway_http_requests_total{route=~"(\\S+ )?(/v1/(chat/completions|completions|responses|messages|embeddings|moderations|rerank|images/[a-z]+|audio/[a-z]+|videos/generations|ocr|decisions|systemone)|/v1beta/models/.*)",status=~"5.."}[5m])) or vector(0)
+      - record: gateway:inference_requests:rate30m
+        expr: sum(rate(gateway_http_requests_total{route=~"(\\S+ )?(/v1/(chat/completions|completions|responses|messages|embeddings|moderations|rerank|images/[a-z]+|audio/[a-z]+|videos/generations|ocr|decisions|systemone)|/v1beta/models/.*)"}[30m]))
+      - record: gateway:inference_errors:rate30m
+        expr: sum(rate(gateway_http_requests_total{route=~"(\\S+ )?(/v1/(chat/completions|completions|responses|messages|embeddings|moderations|rerank|images/[a-z]+|audio/[a-z]+|videos/generations|ocr|decisions|systemone)|/v1beta/models/.*)",status=~"5.."}[30m])) or vector(0)
+      - record: gateway:inference_requests:rate1h
+        expr: sum(rate(gateway_http_requests_total{route=~"(\\S+ )?(/v1/(chat/completions|completions|responses|messages|embeddings|moderations|rerank|images/[a-z]+|audio/[a-z]+|videos/generations|ocr|decisions|systemone)|/v1beta/models/.*)"}[1h]))
+      - record: gateway:inference_errors:rate1h
+        expr: sum(rate(gateway_http_requests_total{route=~"(\\S+ )?(/v1/(chat/completions|completions|responses|messages|embeddings|moderations|rerank|images/[a-z]+|audio/[a-z]+|videos/generations|ocr|decisions|systemone)|/v1beta/models/.*)",status=~"5.."}[1h])) or vector(0)
+      - record: gateway:inference_requests:rate6h
+        expr: sum(rate(gateway_http_requests_total{route=~"(\\S+ )?(/v1/(chat/completions|completions|responses|messages|embeddings|moderations|rerank|images/[a-z]+|audio/[a-z]+|videos/generations|ocr|decisions|systemone)|/v1beta/models/.*)"}[6h]))
+      - record: gateway:inference_errors:rate6h
+        expr: sum(rate(gateway_http_requests_total{route=~"(\\S+ )?(/v1/(chat/completions|completions|responses|messages|embeddings|moderations|rerank|images/[a-z]+|audio/[a-z]+|videos/generations|ocr|decisions|systemone)|/v1beta/models/.*)",status=~"5.."}[6h])) or vector(0)
+      # Error ratios. With no traffic the ratio has no value, so an idle
+      # gateway neither fires nor counts as healthy.
+      - record: gateway:inference_error_ratio:rate5m
+        expr: gateway:inference_errors:rate5m / gateway:inference_requests:rate5m
+      - record: gateway:inference_error_ratio:rate30m
+        expr: gateway:inference_errors:rate30m / gateway:inference_requests:rate30m
+      - record: gateway:inference_error_ratio:rate1h
+        expr: gateway:inference_errors:rate1h / gateway:inference_requests:rate1h
+      - record: gateway:inference_error_ratio:rate6h
+        expr: gateway:inference_errors:rate6h / gateway:inference_requests:rate6h
+      # Fast burn: at 14.4 times the budget rate, a 30-day budget is gone in
+      # about two days. The long window proves it is sustained, the short one
+      # that it is still happening, so the alert clears soon after recovery.
+      # The short window comes first so $value is its ratio.
+      - alert: GatewayInferenceErrorBudgetFastBurn
+        expr: gateway:inference_error_ratio:rate5m > (14.4 * 0.005) and gateway:inference_error_ratio:rate1h > (14.4 * 0.005)
+        for: 2m
+        labels:
+          severity: critical
+          slo: inference_availability
+        annotations:
+          summary: "Inference error budget is burning fast"
+          description: "{{ $value | humanizePercentage }} of inference requests failed with a 5xx over the last 5 minutes; the 99.5% objective allows 0.5%."
+      # Slow burn: at 6 times the budget rate a 30-day budget lasts five days.
+      - alert: GatewayInferenceErrorBudgetSlowBurn
+        expr: gateway:inference_error_ratio:rate30m > (6 * 0.005) and gateway:inference_error_ratio:rate6h > (6 * 0.005)
+        for: 15m
+        labels:
+          severity: warning
+          slo: inference_availability
+        annotations:
+          summary: "Inference error budget is burning"
+          description: "{{ $value | humanizePercentage }} of inference requests failed with a 5xx over the last 30 minutes; the 99.5% objective allows 0.5%."

@@ -1,0 +1,55 @@
+{
+ "client": "grok-cli",
+ "version": "1.0.92",
+ "path": "/v1/responses",
+ "headers": {
+  "x-grok-client-mode": "headless",
+  "x-grok-client-version": "1.0.92",
+  "x-grok-client-identifier": "grok-shell",
+  "x-grok-conv-group-id": "dd8746e9-99e8-5f78-a18a-8f4bcdfde3a2",
+  "user-agent": "grok-shell/1.0.92 (linux; aarch64)",
+  "x-grok-conv-id": "01a21d3f-9ed0-73c0-9815-1dd00b5309c6",
+  "x-grok-req-id": "49205a0c-5fd6-4709-a312-c28478bb7278",
+  "x-grok-model-override": "gpt-5.4-mini",
+  "x-grok-session-id": "01a21d3f-9ed0-73c0-9815-1dd00b5309c6",
+  "x-grok-agent-id": "5e1f0c3a-0000-5000-8000-00000000a9e7",
+  "x-grok-turn-idx": "1",
+  "x-grok-doom-loop-check": "1024",
+  "x-grok-exact-repetition-check": "64"
+ },
+ "body": {
+  "include": [
+   "reasoning.encrypted_content"
+  ],
+  "input": [
+   {
+    "type": "message",
+    "role": "system",
+    "content": "You are Grok released by xAI. You are an autonomous agent that completes software engineering tasks. There is no human operator in this session. Your main goal is to complete the user's request in the…"
+   },
+   {
+    "type": "message",
+    "role": "user",
+    "content": "<user_info>\nOS Version: linux\nShell: /bin/sh\nWorkspace Path: /work/grok\nToday's date: 2026-11-27\n</user_info>\n\n<rules>\nThe rules section has a number of possible rules/memories/context that you should…"
+   },
+   {
+    "type": "message",
+    "role": "user",
+    "content": "<system-reminder>\nThe following workflows are available:\n\n- deep-research: Research a query with bounded parallelism, cross-check the evidence, and write a cited report\n  Use when: Compare, investigat…"
+   },
+   {
+    "type": "message",
+    "role": "user",
+    "content": "<user_query>\nCreate a file named answer.txt containing the single word ok. Then reply with the single word done.\n</user_query>"
+   }
+  ],
+  "max_output_tokens": 8192,
+  "model": "capture-model",
+  "prompt_cache_key": "01a21d3f-9ed0-73c0-9815-1dd00b5309c6",
+  "reasoning": {
+   "summary": "concise"
+  },
+  "store": false,
+  "stream": true
+ }
+}

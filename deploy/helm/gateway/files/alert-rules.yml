@@ -1,0 +1,112 @@
+# Prometheus alert rules for m7gtw. Every threshold and
+# `for` duration is a default to tune to your traffic; see
+# https://m7gtw.com/docs/features/observability/#alert-rules. Validate after editing:
+#   promtool check rules alert-rules.yml
+#   promtool test rules alert-rules-test.yml
+# The Helm chart ships a byte-for-byte copy (files/alert-rules.yml) as a
+# PrometheusRule with serviceMonitor.alertRules.
+groups:
+  - name: m7gtw
+    rules:
+      # A circuit breaker is open on a destination (summed across replicas): the
+      # gateway is refusing to call it. A persistently failing provider
+      # cycles through half_open, which resets `for`; the error-rate rule
+      # covers that case.
+      - alert: GatewayCircuitOpen
+        expr: sum by (provider, model) (gateway_circuit_breaker_state{state="open"}) > 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Circuit open for {{ $labels.provider }} {{ $labels.model }}"
+          description: "{{ $value }} destinations of {{ $labels.provider }}/{{ $labels.model }} have an open circuit breaker."
+      # More than 20% of the attempts of one provider failed (transport,
+      # invalid answer, 5xx or 429) over 5 minutes, with at least 20 attempts
+      # in the window so a single failure at low traffic does not fire.
+      - alert: GatewayProviderErrorRateHigh
+        expr: |
+          (
+            sum by (provider) (rate(gateway_provider_errors_total[5m]))
+            /
+            sum by (provider) (rate(gateway_upstream_attempts_total{result!~"client_cancelled|gateway_panic"}[5m]))
+          ) > 0.2
+          and
+          sum by (provider) (increase(gateway_upstream_attempts_total{result!~"client_cancelled|gateway_panic"}[5m])) >= 20
+        for: 10m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Provider {{ $labels.provider }} error ratio is high"
+          description: "{{ $value | humanizePercentage }} of the attempts to {{ $labels.provider }} failed over the last 5 minutes."
+      # The p95 time to response headers of one provider is above 30 s over
+      # 10 minutes, with at least 20 answered attempts. Non-streaming answers
+      # arrive whole, so long generations raise it: tune to your models.
+      - alert: GatewayProviderSlow
+        expr: |
+          histogram_quantile(0.95, sum by (le, provider) (rate(gateway_provider_latency_seconds_bucket{result="response"}[10m]))) > 30
+          and
+          sum by (provider) (increase(gateway_provider_latency_seconds_count{result="response"}[10m])) >= 20
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Provider {{ $labels.provider }} is slow"
+          description: "p95 latency to response headers of {{ $labels.provider }} is {{ $value | humanizeDuration }}."
+      # This replica cannot reach PostgreSQL. Readiness stays up on purpose,
+      # so this is the outage signal: every managed-key call is a 503.
+      - alert: GatewayDatabaseDown
+        expr: gateway_database_up == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Gateway replica {{ $labels.instance }} cannot reach PostgreSQL"
+          description: "gateway_database_up has been 0 for 2 minutes; managed keys, usage and the alert outbox are unavailable."
+      # Any usage record that could not be written in the last 10 minutes:
+      # the request was served and its usage row is missing.
+      - alert: GatewayUsageWriteFailures
+        expr: sum by (instance) (increase(gateway_usage_write_failures_total[10m])) > 0
+        for: 0m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Usage records are failing to be written on {{ $labels.instance }}"
+          description: "{{ $value }} usage records failed in the last 10 minutes."
+      # A secret the gateway reads from its secret manager has failed to
+      # refresh for 15 minutes. It keeps serving its last good value, so
+      # requests do not show it until the credential rotates.
+      - alert: GatewaySecretManagerFailing
+        expr: gateway_secret_manager_failing_secrets > 0
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Secret manager refreshes are failing on {{ $labels.instance }}"
+          description: "{{ $value }} secrets failed their last refresh."
+      # OTLP export has dropped records in every 5-minute window for 15
+      # minutes: the receiver is down, refusing batches or too slow.
+      - alert: GatewayTelemetryDropping
+        expr: sum by (instance, signal) (rate(gateway_otel_dropped_total[5m])) > 0
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "OTLP {{ $labels.signal }} export is dropping records on {{ $labels.instance }}"
+          description: "{{ $value }} records per second dropped."
+      # The exact cache looks answers up but keeps none: in 30 minutes at
+      # least 20 answers of a miss were skipped or failed to store (provider
+      # errors left out) and not one was stored, so every lookup is a miss
+      # (a provider's Vary refused every answer for hours, unseen).
+      # Distinct inputs alone do not fire it: their answers are still stored.
+      # The reason label of gateway_exact_cache_stores_total says why.
+      - alert: GatewayExactCacheNotStoring
+        expr: |
+          sum(increase(gateway_exact_cache_stores_total{result=~"skipped|failed",reason!="response_status"}[30m])) >= 20
+          unless
+          sum(increase(gateway_exact_cache_stores_total{result="stored"}[30m])) > 0
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "The exact cache is storing no answers"
+          description: "{{ $value | humanize }} answers were skipped or failed to store in the last 30 minutes and none was stored; see gateway_exact_cache_stores_total by reason."

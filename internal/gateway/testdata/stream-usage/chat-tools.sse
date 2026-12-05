@@ -1,0 +1,10 @@
+data: {"id":"chat-test","object":"chat.completion.chunk","choices":[{"index":0,"delta":{"role":"assistant","tool_calls":[{"index":0,"id":"tool-one","type":"function","function":{"name":"weather","arguments":"{\"city\":"}}]},"finish_reason":null}],"usage":null}
+
+data: {"id":"chat-test","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"\"São Paulo\"}"}}]},"finish_reason":"tool_calls"}],"usage":null}
+
+data: {"id":"chat-test","choices":[],"usage":{"prompt_tokens":12,"completion_tokens":7,"total_tokens":19}}
+
+data: {"id":"chat-test","choices":[],"usage":{"prompt_tokens":12,"completion_tokens":7,"total_tokens":19}}
+
+data: [DONE]
+

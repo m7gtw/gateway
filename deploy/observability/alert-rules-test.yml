@@ -1,0 +1,178 @@
+# Unit tests for alert-rules.yml: promtool test rules alert-rules-test.yml
+rule_files:
+  - alert-rules.yml
+evaluation_interval: 1m
+tests:
+  # Open circuit: fires after 1m, not before; closing clears it.
+  - interval: 1m
+    input_series:
+      - series: 'gateway_circuit_breaker_state{provider="openai",model="gpt",state="open",instance="a"}'
+        values: '0 1 1 1 0 0'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: GatewayCircuitOpen
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: GatewayCircuitOpen
+        exp_alerts:
+          - exp_labels: {severity: critical, provider: openai, model: gpt}
+            exp_annotations:
+              summary: "Circuit open for openai gpt"
+              description: "1 destinations of openai/gpt have an open circuit breaker."
+      - eval_time: 5m
+        alertname: GatewayCircuitOpen
+        exp_alerts: []
+  # Error ratio: 50% of 12 attempts per minute fires after 10m; a quiet
+  # provider with a single failure does not (volume guard).
+  - interval: 1m
+    input_series:
+      - series: 'gateway_upstream_attempts_total{provider="busy",model="m",result="response",instance="a"}'
+        values: '0+12x30'
+      - series: 'gateway_provider_errors_total{provider="busy",model="m",class="status_5xx",instance="a"}'
+        values: '0+6x30'
+      - series: 'gateway_upstream_attempts_total{provider="quiet",model="m",result="transport_error",instance="a"}'
+        values: '0 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1'
+      - series: 'gateway_provider_errors_total{provider="quiet",model="m",class="transport",instance="a"}'
+        values: '0 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1'
+      - series: 'gateway_upstream_attempts_total{provider="busy",model="m",result="client_cancelled",instance="a"}'
+        values: '0+100x30'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: GatewayProviderErrorRateHigh
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: GatewayProviderErrorRateHigh
+        exp_alerts:
+          - exp_labels: {severity: critical, provider: busy}
+            exp_annotations:
+              summary: "Provider busy error ratio is high"
+              description: "50% of the attempts to busy failed over the last 5 minutes."
+  # Slow provider: every answer in the (30, 60] bucket fires after 15m; a
+  # fast one never does.
+  - interval: 1m
+    input_series:
+      - series: 'gateway_provider_latency_seconds_bucket{provider="slow",model="m",result="response",le="30",instance="a"}'
+        values: '0x40'
+      - series: 'gateway_provider_latency_seconds_bucket{provider="slow",model="m",result="response",le="60",instance="a"}'
+        values: '0+10x40'
+      - series: 'gateway_provider_latency_seconds_bucket{provider="slow",model="m",result="response",le="+Inf",instance="a"}'
+        values: '0+10x40'
+      - series: 'gateway_provider_latency_seconds_count{provider="slow",model="m",result="response",instance="a"}'
+        values: '0+10x40'
+      - series: 'gateway_provider_latency_seconds_bucket{provider="fast",model="m",result="response",le="30",instance="a"}'
+        values: '0+10x40'
+      - series: 'gateway_provider_latency_seconds_bucket{provider="fast",model="m",result="response",le="60",instance="a"}'
+        values: '0+10x40'
+      - series: 'gateway_provider_latency_seconds_bucket{provider="fast",model="m",result="response",le="+Inf",instance="a"}'
+        values: '0+10x40'
+      - series: 'gateway_provider_latency_seconds_count{provider="fast",model="m",result="response",instance="a"}'
+        values: '0+10x40'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: GatewayProviderSlow
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: GatewayProviderSlow
+        exp_alerts:
+          - exp_labels: {severity: warning, provider: slow}
+            exp_annotations:
+              summary: "Provider slow is slow"
+              description: "p95 latency to response headers of slow is 58.5s."
+  # Database down for 2m fires; a one-scrape blip does not.
+  - interval: 1m
+    input_series:
+      - series: 'gateway_database_up{instance="a"}'
+        values: '1 0 1 1 0 0 0 0 1'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: GatewayDatabaseDown
+        exp_alerts: []
+      - eval_time: 7m
+        alertname: GatewayDatabaseDown
+        exp_alerts:
+          - exp_labels: {severity: critical, instance: a}
+            exp_annotations:
+              summary: "Gateway replica a cannot reach PostgreSQL"
+              description: "gateway_database_up has been 0 for 2 minutes; managed keys, usage and the alert outbox are unavailable."
+      - eval_time: 8m
+        alertname: GatewayDatabaseDown
+        exp_alerts: []
+  # One usage write failure fires at once and clears 10m later.
+  - interval: 1m
+    input_series:
+      - series: 'gateway_usage_write_failures_total{instance="a"}'
+        values: '0 0 1 1 1 1 1 1 1 1 1 1 1 1 1 1'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: GatewayUsageWriteFailures
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: GatewayUsageWriteFailures
+        exp_alerts:
+          - exp_labels: {severity: critical, instance: a}
+            exp_annotations:
+              summary: "Usage records are failing to be written on a"
+              description: "1 usage records failed in the last 10 minutes."
+      - eval_time: 14m
+        alertname: GatewayUsageWriteFailures
+        exp_alerts: []
+  # Secret manager failing for 15m fires.
+  - interval: 1m
+    input_series:
+      - series: 'gateway_secret_manager_failing_secrets{instance="a"}'
+        values: '0 1x20'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: GatewaySecretManagerFailing
+        exp_alerts: []
+      - eval_time: 17m
+        alertname: GatewaySecretManagerFailing
+        exp_alerts:
+          - exp_labels: {severity: warning, instance: a}
+            exp_annotations:
+              summary: "Secret manager refreshes are failing on a"
+              description: "1 secrets failed their last refresh."
+  # Sustained OTLP drops fire after 15m; a single burst does not.
+  - interval: 1m
+    input_series:
+      - series: 'gateway_otel_dropped_total{signal="logs",instance="a"}'
+        values: '0+5x30'
+      - series: 'gateway_otel_dropped_total{signal="traces",instance="a"}'
+        values: '0 50 50 50 50 50 50 50 50 50 50 50 50 50 50 50 50 50 50 50 50 50 50 50 50'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: GatewayTelemetryDropping
+        exp_alerts:
+          - exp_labels: {severity: warning, instance: a, signal: logs}
+            exp_annotations:
+              summary: "OTLP logs export is dropping records on a"
+              description: "0.08333333333333333 records per second dropped."
+  # Exact cache: answers skipped for 30m with none stored fire after 15m;
+  # the same skips beside stored answers, and provider errors alone, do not.
+  - interval: 1m
+    input_series:
+      - series: 'gateway_exact_cache_stores_total{result="skipped",reason="response_vary",instance="a"}'
+        values: '0+2x60'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: GatewayExactCacheNotStoring
+        exp_alerts: []
+      - eval_time: 40m
+        alertname: GatewayExactCacheNotStoring
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: "The exact cache is storing no answers"
+              description: "60 answers were skipped or failed to store in the last 30 minutes and none was stored; see gateway_exact_cache_stores_total by reason."
+  - interval: 1m
+    input_series:
+      - series: 'gateway_exact_cache_stores_total{result="skipped",reason="too_large",instance="a"}'
+        values: '0+2x60'
+      - series: 'gateway_exact_cache_stores_total{result="stored",reason="none",instance="a"}'
+        values: '0+1x60'
+      - series: 'gateway_exact_cache_stores_total{result="skipped",reason="response_status",instance="b"}'
+        values: '0+5x60'
+    alert_rule_test:
+      - eval_time: 50m
+        alertname: GatewayExactCacheNotStoring
+        exp_alerts: []

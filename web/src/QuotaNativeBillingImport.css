@@ -1,0 +1,65 @@
+.quota-native-import {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  padding: 1.25rem;
+  margin-bottom: 1.25rem;
+  border: 1px solid var(--color-line-strong);
+  border-radius: 1rem;
+  background: var(--color-surface-raised);
+  min-width: 0;
+}
+.quota-native-import h2,
+.quota-native-import p {
+  margin: 0;
+}
+.quota-native-import p {
+  color: var(--color-text-soft);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.quota-native-import form {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+}
+.quota-native-import textarea {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  resize: vertical;
+  background: var(--color-surface);
+  color: var(--color-text);
+  border: 1px solid var(--color-line-strong);
+  border-radius: 0.65rem;
+  padding: 0.75rem;
+  font-family: monospace;
+}
+.quota-native-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+.quota-native-actions span {
+  flex: 1 1 16rem;
+  color: var(--color-text-soft);
+}
+.quota-native-import button {
+  justify-self: start;
+  padding: 0.65rem 0.9rem;
+  border: 1px solid var(--color-line-strong);
+  border-radius: 0.65rem;
+  background: var(--color-surface-raised);
+  color: var(--color-text);
+  cursor: pointer;
+  font: inherit;
+}
+.quota-native-import :is(button, textarea):focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 3px;
+}
+.quota-native-import button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}

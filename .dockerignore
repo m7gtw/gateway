@@ -1,0 +1,45 @@
+.git
+.env.local
+**/.env.local
+**/*.env.local
+deploy/kubernetes
+*.test
+coverage.out
+web/node_modules
+web/test-results
+web/playwright-report
+web/.playwright-browsers
+# Gate output: a security publication bundle alone is about 2 GB.
+test-results
+.quality-gate.lock
+.playwright-mcp
+web/dist
+docs-site/node_modules
+docs-site/dist
+# The hosted docs build and wrangler state.
+docs-site/dist-hosted
+docs-site/.wrangler
+docs-site/src/content/docs
+# The m7gtw.com landing build, its dependencies, the m7 ai index and
+# wrangler state.
+site/landing/node_modules
+site/landing/dist
+site/landing/.astro
+site/dist
+site/build
+site/.wrangler
+
+# Local release/bundle artifacts never become Docker build input.
+dist/
+
+# Disposable validation state may contain infrastructure passwords.
+**/.terraform
+**/*.tfstate
+**/*.tfstate.*
+**/*.tfplan
+**/*.tfvars
+**/*.tfvars.json
+**/*.plan.json
+**/__pycache__
+**/*.pyc
+

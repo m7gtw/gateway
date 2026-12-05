@@ -1,0 +1,489 @@
+/* The trace drawer. It opens above the request drawer, so it
+   takes the next layer; wide screens show the span tree and the selected
+   span side by side, narrow ones stack the span under the tree. */
+.trace-backdrop {
+  z-index: 60;
+}
+.drawer.trace-drawer {
+  width: min(1040px, 100vw);
+  padding: 32px 28px;
+}
+.trace-id-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--color-text-faint);
+  min-width: 0;
+}
+.trace-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+  gap: 8px;
+  margin: 16px 0 10px;
+}
+.trace-summary > div {
+  border: 1px solid var(--color-line);
+  border-radius: 8px;
+  padding: 8px 10px;
+  min-width: 0;
+}
+.trace-summary dt {
+  font-size: 10px;
+  color: var(--color-text-faint);
+}
+.trace-summary dd {
+  margin: 2px 0 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+.trace-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 12px;
+}
+.trace-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+}
+.trace-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.trace-tree {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--color-line);
+  border-radius: 10px;
+  overflow: hidden;
+  min-width: 0;
+}
+.trace-row {
+  padding: 7px 10px 7px 8px;
+  border-bottom: 1px solid var(--color-line);
+  cursor: pointer;
+  min-width: 0;
+}
+.trace-row:last-child {
+  border-bottom: 0;
+}
+.trace-row:hover,
+.trace-row:focus-visible {
+  background: var(--color-primary-a08);
+  outline: none;
+}
+.trace-row-selected {
+  background: var(--color-primary-a14);
+  box-shadow: inset 3px 0 0 var(--color-primary);
+}
+.trace-row-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.trace-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono, monospace);
+  font-size: 11px;
+  color: var(--color-text-body);
+}
+.trace-kind {
+  flex: 0 0 auto;
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--color-surface-strong);
+  color: var(--color-text-soft);
+  white-space: nowrap;
+}
+.trace-error {
+  flex: 0 0 auto;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--color-danger-text);
+}
+.trace-row-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+  font-size: 10px;
+  /* Soft, not faint: the selected row sits on a tinted fill. */
+  color: var(--color-text-soft);
+  min-width: 0;
+}
+.trace-bar {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 40px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--color-surface-strong);
+  overflow: hidden;
+}
+.trace-bar-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 3px;
+  background: var(--color-chart-eval-runs-1);
+}
+/* Kinds reuse the console's validated categorical chart colors. */
+.trace-kind-fill-routing {
+  background: var(--color-chart-eval-runs-2);
+}
+.trace-kind-fill-provider_attempt {
+  background: var(--color-chart-eval-runs-3);
+}
+.trace-kind-fill-cache {
+  background: var(--color-chart-eval-runs-4);
+}
+.trace-kind-fill-guardrail,
+.trace-kind-fill-tool {
+  background: var(--color-chart-eval-runs-5);
+}
+.trace-bar-error {
+  background: var(--color-danger);
+}
+.trace-duration {
+  flex: 0 0 auto;
+  font-variant-numeric: tabular-nums;
+}
+.trace-cost {
+  flex: 0 0 auto;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-soft);
+}
+.trace-cost-unknown,
+.trace-cost-partial {
+  color: var(--color-warning-text);
+}
+.trace-bad {
+  color: var(--color-danger-text);
+}
+.trace-panel {
+  border: 1px solid var(--color-line);
+  border-radius: 10px;
+  padding: 12px 14px;
+  min-width: 0;
+  position: sticky;
+  top: 0;
+}
+.trace-panel h3 {
+  font-size: 13px;
+  margin: 0 0 6px;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+.journey-facts.trace-facts {
+  margin: 8px 0 0;
+  grid-template-columns: 9em minmax(0, 1fr);
+}
+@media (max-width: 900px) {
+  .trace-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .trace-panel {
+    position: static;
+  }
+}
+@media (max-width: 480px) {
+  .drawer.trace-drawer {
+    padding: 28px 16px;
+  }
+  .journey-facts.trace-facts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* The span store panel on the request log page. */
+.span-store-panel {
+  margin-bottom: 18px;
+  padding: 14px 18px;
+}
+.span-store-panel summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  cursor: pointer;
+}
+.span-store-panel summary h3 {
+  margin: 0;
+  font-size: 14px;
+}
+.span-store-counts {
+  display: grid;
+  gap: 2px;
+  margin: 8px 0 14px;
+  font-size: 11px;
+  overflow-x: auto;
+}
+.span-store-counts > div {
+  display: grid;
+  grid-template-columns: 9em repeat(5, minmax(5.5em, 1fr));
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.span-store-count-head {
+  color: var(--color-text-faint);
+}
+.span-store-form fieldset {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 10px 14px;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.span-store-form legend {
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+.span-store-form label {
+  display: grid;
+  gap: 4px;
+  font-size: 11px;
+  min-width: 0;
+}
+.span-store-form label.checkbox {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.span-store-wide {
+  grid-column: 1 / -1;
+}
+.span-store-keep {
+  display: grid;
+  gap: 6px;
+  font-size: 11px;
+}
+.span-store-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.trace-open {
+  margin: 8px 0 4px;
+}
+.trace-chip {
+  display: inline-flex;
+  align-items: center;
+  font-size: 10px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--color-line-strong);
+  color: var(--color-text-soft);
+  background: var(--color-surface-strong);
+}
+.trace-panel .link-button {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--color-primary);
+  text-decoration: underline;
+  font: inherit;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+/* The console's field style (as in .editor), for the policy form. */
+.span-store-form input:not([type="checkbox"]),
+.span-store-form select {
+  width: 100%;
+  min-width: 0;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line-strong);
+  border-radius: 7px;
+  color: var(--color-text-high);
+  padding: 8px 10px;
+  font-size: 11px;
+}
+.span-store-form legend small {
+  font-weight: 400;
+  color: var(--color-text-faint);
+}
+@media (max-width: 480px) {
+  /* The five results share the row; their labels wrap by word. */
+  .span-store-counts {
+    overflow-x: visible;
+    font-size: 10px;
+  }
+  .span-store-counts > div {
+    grid-template-columns: 6.5em repeat(5, minmax(0, 1fr));
+    gap: 4px;
+  }
+  .span-store-counts span {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+}
+
+/* The source of each span store setting (default, YAML,
+   console), a small chip beside its label. */
+.span-setting-label {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.span-setting-source {
+  display: inline-block;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.span-setting-source[data-source="console"] {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+/* The trace type and a legend of the span kinds present, using
+   the kinds' own bar colors; and the selected span's events. */
+.trace-type-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin: 8px 0 4px;
+  min-width: 0;
+}
+.trace-type {
+  font-weight: 600;
+  color: var(--color-text-high);
+}
+.trace-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+  color: var(--color-text-soft);
+}
+.trace-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.trace-legend-swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+.trace-events h4 {
+  margin: 12px 0 6px;
+  font-size: 13px;
+}
+.trace-events ol {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 12px;
+}
+.trace-events li {
+  margin-bottom: 6px;
+  overflow-wrap: anywhere;
+}
+.trace-event-attr {
+  display: inline-block;
+  margin-left: 8px;
+  color: var(--color-text-soft);
+}
+/* Kinds without their own fill use the bar's default color. */
+.trace-legend-swatch.trace-kind-fill-request,
+.trace-legend-swatch.trace-kind-fill-judge,
+.trace-legend-swatch.trace-kind-fill-helper,
+.trace-legend-swatch.trace-kind-fill-app {
+  background: var(--color-chart-eval-runs-1);
+}
+/* Evaluation results on a span. */
+.trace-evals {
+  flex: none;
+  padding: 0 5px;
+  border: 1px solid var(--color-line-strong);
+  border-radius: 999px;
+  font-size: 10px;
+  color: var(--color-text-soft);
+}
+/* Long attribute names (gateway.evaluation.events_dropped) wrap inside
+   their label column instead of spilling over the value. */
+.trace-panel .journey-facts.trace-facts dt {
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+
+/* Judge runs (evaluation_tracing): what a judge trace judged,
+   and a span's links to the other side. */
+.trace-judge-of {
+  margin: 8px 0;
+  padding: 8px 10px;
+  border: 1px solid var(--color-line-strong);
+  border-radius: 8px;
+  background: var(--color-surface-strong);
+  font-size: 12px;
+  min-width: 0;
+}
+.trace-judge-of p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 2px 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.trace-links h4 {
+  margin: 12px 0 4px;
+}
+.trace-links ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.trace-links li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  padding: 3px 0;
+  font-size: 12px;
+  min-width: 0;
+}
+.trace-judge-of .link-button,
+.trace-links .link-button,
+.evaluation-judge .link-button {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--color-primary);
+  text-decoration: underline;
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+}

@@ -1,0 +1,369 @@
+# m7gtw: release of a v* tag.
+#
+#   version   the tag names the version the tree declares, on a commit of
+#             main (or of its release/<major>.<minor> line) whose push
+#             workflow passed
+#   image     linux/amd64 + linux/arm64 image by Go cross-compilation,
+#             split into one archive per platform; nothing is pushed
+#   scan      per platform, in parallel: a fresh security publication, its
+#             offline replay with that platform's archive, the image SBOM
+#   publish   push of exactly the scanned index to ghcr.io as a private
+#             package, the digest checked before and after; when the
+#             repository is public, the keyless signature, the SBOM
+#             attestations and the build provenance; the record
+#
+# The full release gate (scripts/quality-gate.sh release) is not part of a
+# tag run: it runs before a version is tagged. A private repository's run
+# signs nothing, since Sigstore's public log would name it.
+#
+# Only the publish job holds packages: write, id-token: write and
+# attestations: write, and it runs no project test or build. No secret other
+# than GITHUB_TOKEN.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions: {}
+
+# Two pushes of the same tag never publish concurrently; none is cancelled.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  NO_COLOR: "1"
+  PYTHONDONTWRITEBYTECODE: "1"
+
+jobs:
+  version:
+    name: Tag matches the declared version
+    # Releases are cut in the public repository, so the provenance and the
+    # signature name source anyone can inspect. A tag pushed anywhere else
+    # (the private development repository) publishes nothing: every later
+    # job needs this one.
+    if: ${{ github.repository == 'm7gtw/gateway' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      # Reads this commit's push-workflow result and the full-suite runs.
+      actions: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: version
+        env:
+          # Event fields reach the shell only through the environment.
+          TAG: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          version=$(python3 scripts/release-image.py version --tag "$TAG")
+          # Only a commit already on main is released, or one on the tag's
+          # release line, release/<major>.<minor> (prepared; no line
+          # is open today)...
+          line=$(python3 scripts/release-image.py line --tag "$TAG")
+          git merge-base --is-ancestor HEAD origin/main \
+            || { git rev-parse --verify -q "origin/$line" >/dev/null && git merge-base --is-ancestor HEAD "origin/$line"; } \
+            || { echo "$TAG is not on main nor on $line" >&2; exit 1; }
+          # ...whose push checks passed on this exact commit: the fast gate,
+          # the secret scan, Semgrep and actionlint gate the release.
+          passed=$(gh api "repos/$REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&event=push&status=success" --jq '.total_count')
+          [ "$passed" -ge 1 ] || { echo "the push workflow has not passed on $GITHUB_SHA; tag after it is green" >&2; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Releasing **$version** from \`$GITHUB_SHA\`." >> "$GITHUB_STEP_SUMMARY"
+
+  image:
+    name: Multi-arch image (nothing pushed)
+    needs: version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      index-digest: ${{ steps.build.outputs.index-digest }}
+      amd64-sha256: ${{ steps.build.outputs.amd64-sha256 }}
+      arm64-sha256: ${{ steps.build.outputs.arm64-sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Pinned BuildKit builder
+        run: |
+          image=$(python3 -I -c 'import json; print(json.load(open("scripts/ci-tools.lock.json"))["images"]["buildkit"])')
+          docker buildx create --name release --driver docker-container --driver-opt "image=$image" --bootstrap
+      - id: build
+        name: Build (cross-compiled, no emulation)
+        env:
+          BUILDX_BUILDER: release
+          SOURCE_URL: ${{ github.server_url }}/${{ github.repository }}
+        run: |
+          # The official build carries the vendor's public licence key, so
+          # it enforces the editions; source builds keep the empty
+          # catalog. Only the public key is in the repository.
+          cp release/licensing/trust-keys.json internal/license/trust-keys.json
+          scripts/build-release-image.sh "$RUNNER_TEMP/image" "$SOURCE_URL"
+          python3 -I - "$RUNNER_TEMP/image/image.json" >> "$GITHUB_OUTPUT" <<'PY'
+          import json, sys
+          d = json.load(open(sys.argv[1]))
+          print("index-digest=" + d["index_digest"])
+          print("amd64-sha256=" + d["platforms"]["linux/amd64"]["archive_sha256"])
+          print("arm64-sha256=" + d["platforms"]["linux/arm64"]["archive_sha256"])
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-image
+          path: ${{ runner.temp }}/image
+          if-no-files-found: error
+          # Only travels to the scan and publish jobs of this run.
+          retention-days: 1
+
+  scan:
+    name: Security replay and SBOM (${{ matrix.platform }})
+    needs: image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - platform: linux/amd64
+            archive: linux-amd64
+          - platform: linux/arm64
+            archive: linux-arm64
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: node
+        name: Node version of the image build
+        run: |
+          version=$(sed -n 's/^FROM .*node:\([0-9][0-9.]*\)-alpine@sha256:.*/\1/p' Dockerfile)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "no pinned node image in the Dockerfile" >&2; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ steps.node.outputs.version }}
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          # A release reads nothing from a cache.
+          cache: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14.7"
+      - name: Allow unprivileged user namespaces
+        # The offline replay proves its network denial with `unshare --net
+        # --map-root-user`, which Ubuntu 24.04's AppArmor default refuses; the
+        # runner VM is discarded after the job.
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Pinned security tools
+        run: scripts/install-security-tools.sh
+      - name: Console build (the Go analyses compile the embedded console)
+        run: |
+          npm --prefix web ci --no-audit --no-fund
+          npm --prefix web run build
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-image
+          path: ${{ runner.temp }}/image
+      - name: Fresh publication, offline replay with the image
+        env:
+          ARCHIVE: ${{ matrix.archive }}
+          # From the image job's outputs, not from the downloaded artifact.
+          AMD64_SHA256: ${{ needs.image.outputs.amd64-sha256 }}
+          ARM64_SHA256: ${{ needs.image.outputs.arm64-sha256 }}
+        run: |
+          set -euo pipefail
+          case "$ARCHIVE" in
+            linux-amd64) ARCHIVE_SHA256=$AMD64_SHA256 ;;
+            linux-arm64) ARCHIVE_SHA256=$ARM64_SHA256 ;;
+            *) echo "unknown archive $ARCHIVE" >&2; exit 1 ;;
+          esac
+          [[ "$ARCHIVE_SHA256" =~ ^[0-9a-f]{64}$ ]] || { echo "no archive digest from the image job" >&2; exit 1; }
+          img="$RUNNER_TEMP/image"
+          publication="image-$ARCHIVE-${GITHUB_SHA:0:12}-$(date -u +%Y%m%d%H%M%S)"
+          # A new capture of current advisory data, then the replay of every
+          # check with the network denied, this platform's archive included.
+          scripts/security-scan.sh --publication "$publication" \
+            --image-archive "$img/$ARCHIVE.oci.tar" --image-sha256 "$ARCHIVE_SHA256"
+          mkdir -p "$RUNNER_TEMP/evidence"
+          mv "test-results/security/replay-$publication-deny.json" "$RUNNER_TEMP/evidence/replay-$ARCHIVE.json"
+          sha256sum "test-results/security-inputs/$publication/manifest.json" > "$RUNNER_TEMP/evidence/security-manifest-$ARCHIVE.sha256"
+          # The image SBOM, by the pinned Syft of the security profile.
+          "$HOME/.cache/m7gtw-tooling/bin/syft" scan "docker-archive:$img/$ARCHIVE.oci.tar" --quiet \
+            -o "cyclonedx-json=$RUNNER_TEMP/evidence/sbom-$ARCHIVE.cdx.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-scan-${{ matrix.archive }}
+          path: ${{ runner.temp }}/evidence
+          if-no-files-found: error
+          retention-days: 90
+
+  publish:
+    name: Push to GHCR (private), record the digest
+    needs: [version, image, scan]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+      # Used only when the repository is public: the job's OIDC token
+      # for Fulcio (keyless signing), and GitHub's build provenance.
+      id-token: write
+      attestations: write
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      INDEX_DIGEST: ${{ needs.image.outputs.index-digest }}
+      REPOSITORY: ghcr.io/${{ github.repository_owner }}/gateway
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: signing
+        name: Visibility switch (only a public repository signs or has a public package)
+        env:
+          # The event's visibility, then the repository's current one: both
+          # must say public. A private repository's name, workflow, tag and
+          # commit would otherwise enter Sigstore's public, permanent log, and
+          # its package must stay private (the publish script's guard).
+          EVENT_VISIBILITY: ${{ github.event.repository.visibility }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          live=$(gh api "repos/$REPO" --jq .visibility)
+          if [ "$EVENT_VISIBILITY" = public ] && [ "$live" = public ]; then
+            echo "sign=true" >> "$GITHUB_OUTPUT"
+            echo "visibility=public" >> "$GITHUB_OUTPUT"
+            echo "The repository is public: the image is signed keyless and its SBOMs and provenance are attested." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "sign=false" >> "$GITHUB_OUTPUT"
+            echo "visibility=private" >> "$GITHUB_OUTPUT"
+            echo "The repository is $live: the image is not signed (signatures need a public repository)." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          # The owner part of a GHCR name is lower case; the provenance step
+          # needs it as an output, since expressions cannot lower a string.
+          echo "repository=${REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Pinned crane
+        run: |
+          python3 scripts/install-ci-tools.py --dir "$RUNNER_TEMP/bin" crane
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-image
+          path: ${{ runner.temp }}/image
+      - name: Registry login (GITHUB_TOKEN)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+        run: printf '%s' "$GH_TOKEN" | crane auth login ghcr.io -u "$ACTOR" --password-stdin
+      - name: Push the scanned index
+        env:
+          # private keeps the script's package-privacy guard; public allows
+          # the public package of a public repository.
+          REPOSITORY_VISIBILITY: ${{ steps.signing.outputs.visibility }}
+        run: |
+          # The owner part of a GHCR name is lower case.
+          REPOSITORY=${REPOSITORY,,}
+          scripts/publish-release-image.sh "$RUNNER_TEMP/image" "$REPOSITORY" "$VERSION" "$INDEX_DIGEST"
+      # Everything below up to the record runs only for a public
+      # repository, after the publish script has checked the pushed digest,
+      # so only that digest is signed.
+      - name: Pinned cosign
+        if: steps.signing.outputs.sign == 'true'
+        run: python3 scripts/install-ci-tools.py --dir "$RUNNER_TEMP/bin" cosign
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: steps.signing.outputs.sign == 'true'
+        with:
+          # The scan jobs' SBOMs, the ones the replay passed.
+          pattern: release-scan-*
+          path: ${{ runner.temp }}/evidence
+          merge-multiple: true
+      - name: Sign the index by digest (keyless) and attest both SBOMs
+        if: steps.signing.outputs.sign == 'true'
+        env:
+          # The identity operators pin: this workflow at this tag.
+          CERTIFICATE_IDENTITY: ${{ github.server_url }}/${{ github.workflow_ref }}
+        run: |
+          REPOSITORY=${REPOSITORY,,}
+          scripts/sign-release-image.sh "$RUNNER_TEMP/image" "$REPOSITORY" "$VERSION" "$GITHUB_SHA" "$RUNNER_TEMP/evidence"
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        if: steps.signing.outputs.sign == 'true'
+        with:
+          subject-name: ${{ steps.signing.outputs.repository }}
+          subject-digest: ${{ needs.image.outputs.index-digest }}
+          push-to-registry: true
+          # A storage record needs another permission and adds nothing here.
+          create-storage-record: false
+      - name: Record the published digest
+        env:
+          SIGNED: ${{ steps.signing.outputs.sign }}
+          CERTIFICATE_IDENTITY: ${{ github.server_url }}/${{ github.workflow_ref }}
+        run: |
+          REPOSITORY=${REPOSITORY,,}
+          python3 -I - "$RUNNER_TEMP/image/image.json" "$REPOSITORY" "$VERSION" "$GITHUB_SHA" \
+            "$RUNNER_TEMP/record/release.json" >> "$GITHUB_STEP_SUMMARY" <<'PY'
+          import json, os, sys
+          image, repository, version, commit, out = sys.argv[1:]
+          signed = os.environ["SIGNED"] == "true"
+          identity = os.environ["CERTIFICATE_IDENTITY"]
+          issuer = "https://token.actions.githubusercontent.com"
+          d = json.load(open(image))
+          os.makedirs(os.path.dirname(out), exist_ok=True)
+          record = {"version": version, "commit": commit, "image": f"{repository}:{version}",
+                    "index_digest": d["index_digest"], "platforms": d["platforms"],
+                    "archive_sha256": d["archive_sha256"], "signed": signed}
+          if signed:
+              record |= {"certificate_identity": identity, "certificate_oidc_issuer": issuer,
+                         "attestations": ["https://cyclonedx.org/bom (each platform manifest)",
+                                          "https://slsa.dev/provenance/v1 (the index)"]}
+          json.dump(record, open(out, "w"), indent=2, sort_keys=True)
+          lines = [f"## {repository}:{version}", "", f"- Index digest: `{d['index_digest']}`", f"- Commit: `{commit}`"]
+          lines += [f"- {p}: `{v['manifest_digest']}`" for p, v in sorted(d["platforms"].items())]
+          if signed:
+              lines += ["", f"Signed keyless by `{identity}` (issuer `{issuer}`); verify by digest:", "",
+                        f"`cosign verify --certificate-identity {identity} --certificate-oidc-issuer {issuer}"
+                        f" -a org.opencontainers.image.version={version} {repository}@{d['index_digest']}`"]
+          else:
+              lines += ["", f"Private package, not signed; pull by digest: `{repository}@{d['index_digest']}`."]
+          print("\n".join(lines))
+          PY
+          cp "$RUNNER_TEMP/image/image.json" "$RUNNER_TEMP/record/"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-record
+          path: ${{ runner.temp }}/record
+          if-no-files-found: error
+          retention-days: 90
+      # The chart at the same version, pointing at this
+      # image by default, so `helm install oci://ghcr.io/<owner>/charts/gateway`
+      # and deploy/terraform/local/ work with no image settings. It follows
+      # the image: published after the image is pushed, signed and recorded.
+      - name: Pinned helm
+        run: python3 scripts/install-ci-tools.py --dir "$RUNNER_TEMP/bin" helm
+      - name: Push the Helm chart at the release version
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          printf '%s' "$GH_TOKEN" | helm registry login ghcr.io -u "$ACTOR" --password-stdin
+          scripts/publish-release-chart.sh "$OWNER" "$VERSION" "$RUNNER_TEMP/chart"

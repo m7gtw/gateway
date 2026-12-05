@@ -1,0 +1,906 @@
+chat/array event [images] status=invalid term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/array event [media] status=invalid term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/array event [no-rate] status=invalid term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=-
+chat/array event [none] status=invalid term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+chat/array event [rate+cache] status=invalid term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+chat/array event [rate] status=invalid term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/audio delta [images] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="non_text_or_stateful_profile" tokens=- rate=m
+chat/audio delta [media] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/audio delta [no-rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="non_text_or_stateful_profile" tokens=- rate=-
+chat/audio delta [none] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+chat/audio delta [rate+cache] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="non_text_or_stateful_profile" tokens=- rate=m
+chat/audio delta [rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="non_text_or_stateful_profile" tokens=- rate=m
+chat/audio null [images] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+chat/audio null [media] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/audio null [no-rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=-
+chat/audio null [none] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+chat/audio null [rate+cache] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+chat/audio null [rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+chat/audio usage [images] status=reported term=done in=40 out=12 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="specialized_usage_unresolved" tokens=- rate=m
+chat/audio usage [media] status=reported term=done in=40 out=12 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/audio usage [no-rate] status=reported term=done in=40 out=12 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="specialized_usage_unresolved" tokens=- rate=-
+chat/audio usage [none] status=reported term=done in=40 out=12 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+chat/audio usage [rate+cache] status=reported term=done in=40 out=12 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="specialized_usage_unresolved" tokens=- rate=m
+chat/audio usage [rate] status=reported term=done in=40 out=12 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="specialized_usage_unresolved" tokens=- rate=m
+chat/cache key in delta [images] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="specialized_usage_unresolved" tokens=- rate=m
+chat/cache key in delta [media] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/cache key in delta [no-rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="specialized_usage_unresolved" tokens=- rate=-
+chat/cache key in delta [none] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+chat/cache key in delta [rate+cache] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="specialized_usage_unresolved" tokens=- rate=m
+chat/cache key in delta [rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="specialized_usage_unresolved" tokens=- rate=m
+chat/cache key zero [images] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+chat/cache key zero [media] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/cache key zero [no-rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=-
+chat/cache key zero [none] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+chat/cache key zero [rate+cache] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+chat/cache key zero [rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+chat/cache read [images] status=reported term=done in=40 out=12 cached=32 tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="" tokens={Input:40 Output:12 CacheRead:32 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+chat/cache read [media] status=reported term=done in=40 out=12 cached=32 tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/cache read [no-rate] status=reported term=done in=40 out=12 cached=32 tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:40 Output:12 CacheRead:32 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=-
+chat/cache read [none] status=reported term=done in=40 out=12 cached=32 tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+chat/cache read [rate+cache] status=reported term=done in=40 out=12 cached=32 tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+chat/cache read [rate] status=reported term=done in=40 out=12 cached=32 tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="" tokens={Input:40 Output:12 CacheRead:32 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+chat/cut mid line [images] status=incomplete term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/cut mid line [media] status=incomplete term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/cut mid line [no-rate] status=incomplete term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=-
+chat/cut mid line [none] status=incomplete term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+chat/cut mid line [rate+cache] status=incomplete term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+chat/cut mid line [rate] status=incomplete term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/cut stream [images] status=incomplete term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/cut stream [media] status=incomplete term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/cut stream [no-rate] status=incomplete term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=-
+chat/cut stream [none] status=incomplete term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+chat/cut stream [rate+cache] status=incomplete term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+chat/cut stream [rate] status=incomplete term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/deep nesting [images] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="profile_limit" tokens=- rate=m
+chat/deep nesting [media] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/deep nesting [no-rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="profile_limit" tokens=- rate=-
+chat/deep nesting [none] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+chat/deep nesting [rate+cache] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="profile_limit" tokens=- rate=m
+chat/deep nesting [rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="profile_limit" tokens=- rate=m
+chat/done twice [images] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+chat/done twice [media] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/done twice [no-rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=-
+chat/done twice [none] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+chat/done twice [rate+cache] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+chat/done twice [rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+chat/empty data event [images] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+chat/empty data event [media] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/empty data event [no-rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=-
+chat/empty data event [none] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+chat/empty data event [rate+cache] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+chat/empty data event [rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+chat/error null [images] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+chat/error null [media] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/error null [no-rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=-
+chat/error null [none] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+chat/error null [rate+cache] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+chat/error null [rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+chat/escaped type image [images] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="non_text_or_stateful_profile" tokens=- rate=m
+chat/escaped type image [media] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/escaped type image [no-rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="non_text_or_stateful_profile" tokens=- rate=-
+chat/escaped type image [none] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+chat/escaped type image [rate+cache] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="non_text_or_stateful_profile" tokens=- rate=m
+chat/escaped type image [rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="non_text_or_stateful_profile" tokens=- rate=m
+chat/event after done [images] status=invalid term=done in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/event after done [media] status=invalid term=done in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/event after done [no-rate] status=invalid term=done in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=-
+chat/event after done [none] status=invalid term=done in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+chat/event after done [rate+cache] status=invalid term=done in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+chat/event after done [rate] status=invalid term=done in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/framing crlf comments bom [images] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+chat/framing crlf comments bom [media] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/framing crlf comments bom [no-rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=-
+chat/framing crlf comments bom [none] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+chat/framing crlf comments bom [rate+cache] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+chat/framing crlf comments bom [rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+chat/invalid number [images] status=invalid term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="response_profile_unavailable" tokens=- rate=m
+chat/invalid number [media] status=invalid term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/invalid number [no-rate] status=invalid term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="response_profile_unavailable" tokens=- rate=-
+chat/invalid number [none] status=invalid term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+chat/invalid number [rate+cache] status=invalid term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="response_profile_unavailable" tokens=- rate=m
+chat/invalid number [rate] status=invalid term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="response_profile_unavailable" tokens=- rate=m
+chat/invalid utf8 key [images] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+chat/invalid utf8 key [media] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/invalid utf8 key [no-rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=-
+chat/invalid utf8 key [none] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+chat/invalid utf8 key [rate+cache] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+chat/invalid utf8 key [rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+chat/invalid utf8 value [images] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+chat/invalid utf8 value [media] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/invalid utf8 value [no-rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=-
+chat/invalid utf8 value [none] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+chat/invalid utf8 value [rate+cache] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+chat/invalid utf8 value [rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+chat/keys inside strings [images] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+chat/keys inside strings [media] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/keys inside strings [no-rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=-
+chat/keys inside strings [none] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+chat/keys inside strings [rate+cache] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+chat/keys inside strings [rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+chat/logprobs object [images] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+chat/logprobs object [media] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/logprobs object [no-rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=-
+chat/logprobs object [none] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+chat/logprobs object [rate+cache] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+chat/logprobs object [rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+chat/malformed event [images] status=invalid term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="response_profile_unavailable" tokens=- rate=m
+chat/malformed event [media] status=invalid term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/malformed event [no-rate] status=invalid term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="response_profile_unavailable" tokens=- rate=-
+chat/malformed event [none] status=invalid term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+chat/malformed event [rate+cache] status=invalid term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="response_profile_unavailable" tokens=- rate=m
+chat/malformed event [rate] status=invalid term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="response_profile_unavailable" tokens=- rate=m
+chat/message key [images] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="response_model_mismatch" tokens=- rate=m
+chat/message key [media] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/message key [no-rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=-
+chat/message key [none] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+chat/message key [rate+cache] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="response_model_mismatch" tokens=- rate=m
+chat/message key [rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="response_model_mismatch" tokens=- rate=m
+chat/mock 16 tokens [images] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+chat/mock 16 tokens [media] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/mock 16 tokens [no-rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=-
+chat/mock 16 tokens [none] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+chat/mock 16 tokens [rate+cache] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+chat/mock 16 tokens [rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+chat/model duplicate last bad [images] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="response_model_mismatch" tokens=- rate=m
+chat/model duplicate last bad [media] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/model duplicate last bad [no-rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=-
+chat/model duplicate last bad [none] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+chat/model duplicate last bad [rate+cache] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="response_model_mismatch" tokens=- rate=m
+chat/model duplicate last bad [rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="response_model_mismatch" tokens=- rate=m
+chat/model duplicate last good [images] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+chat/model duplicate last good [media] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/model duplicate last good [no-rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=-
+chat/model duplicate last good [none] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+chat/model duplicate last good [rate+cache] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+chat/model duplicate last good [rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+chat/model empty [images] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+chat/model empty [media] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/model empty [no-rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=-
+chat/model empty [none] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+chat/model empty [rate+cache] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+chat/model empty [rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+chat/model escaped key [images] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="response_model_mismatch" tokens=- rate=m
+chat/model escaped key [media] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/model escaped key [no-rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=-
+chat/model escaped key [none] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+chat/model escaped key [rate+cache] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="response_model_mismatch" tokens=- rate=m
+chat/model escaped key [rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="response_model_mismatch" tokens=- rate=m
+chat/model escaped value [images] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+chat/model escaped value [media] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/model escaped value [no-rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=-
+chat/model escaped value [none] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+chat/model escaped value [rate+cache] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+chat/model escaped value [rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+chat/model mismatch [images] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="response_model_mismatch" tokens=- rate=m
+chat/model mismatch [media] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/model mismatch [no-rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=-
+chat/model mismatch [none] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+chat/model mismatch [rate+cache] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="response_model_mismatch" tokens=- rate=m
+chat/model mismatch [rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="response_model_mismatch" tokens=- rate=m
+chat/model mismatch late [images] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="response_model_mismatch" tokens=- rate=m
+chat/model mismatch late [media] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/model mismatch late [no-rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=-
+chat/model mismatch late [none] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+chat/model mismatch late [rate+cache] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="response_model_mismatch" tokens=- rate=m
+chat/model mismatch late [rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="response_model_mismatch" tokens=- rate=m
+chat/model not string [images] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+chat/model not string [media] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/model not string [no-rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=-
+chat/model not string [none] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+chat/model not string [rate+cache] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+chat/model not string [rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+chat/model snapshot [images] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m-2024-07-18
+chat/model snapshot [media] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/model snapshot [no-rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=-
+chat/model snapshot [none] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+chat/model snapshot [rate+cache] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m-2024-07-18
+chat/model snapshot [rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m-2024-07-18
+chat/model upper case key [images] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+chat/model upper case key [media] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/model upper case key [no-rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=-
+chat/model upper case key [none] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+chat/model upper case key [rate+cache] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+chat/model upper case key [rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+chat/model version [images] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="response_model_mismatch" tokens=- rate=m
+chat/model version [media] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/model version [no-rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=-
+chat/model version [none] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+chat/model version [rate+cache] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="response_model_mismatch" tokens=- rate=m
+chat/model version [rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="response_model_mismatch" tokens=- rate=m
+chat/no done [images] status=incomplete term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/no done [media] status=incomplete term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/no done [no-rate] status=incomplete term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=-
+chat/no done [none] status=incomplete term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+chat/no done [rate+cache] status=incomplete term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+chat/no done [rate] status=incomplete term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/object response echo [images] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+chat/object response echo [media] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/object response echo [no-rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=-
+chat/object response echo [none] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+chat/object response echo [rate+cache] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+chat/object response echo [rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+chat/openai cache zero [images] status=reported term=done in=40 out=12 cached=0 tier="" reasoning=0 write=- cacheRead=true cacheWrite=false | reason="" tokens={Input:40 Output:12 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+chat/openai cache zero [media] status=reported term=done in=40 out=12 cached=0 tier="" reasoning=0 write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/openai cache zero [no-rate] status=reported term=done in=40 out=12 cached=0 tier="" reasoning=0 write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:40 Output:12 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=-
+chat/openai cache zero [none] status=reported term=done in=40 out=12 cached=0 tier="" reasoning=0 write=- cacheRead=false cacheWrite=false
+chat/openai cache zero [rate+cache] status=reported term=done in=40 out=12 cached=0 tier="" reasoning=0 write=- cacheRead=true cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+chat/openai cache zero [rate] status=reported term=done in=40 out=12 cached=0 tier="" reasoning=0 write=- cacheRead=true cacheWrite=false | reason="" tokens={Input:40 Output:12 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+chat/openai shape [images] status=reported term=done in=40 out=12 cached=0 tier="default" reasoning=0 write=- cacheRead=true cacheWrite=false | reason="" tokens={Input:40 Output:12 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:default} rate=m
+chat/openai shape [media] status=reported term=done in=40 out=12 cached=0 tier="default" reasoning=0 write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/openai shape [no-rate] status=reported term=done in=40 out=12 cached=0 tier="default" reasoning=0 write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:40 Output:12 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:default} rate=-
+chat/openai shape [none] status=reported term=done in=40 out=12 cached=0 tier="default" reasoning=0 write=- cacheRead=false cacheWrite=false
+chat/openai shape [rate+cache] status=reported term=done in=40 out=12 cached=0 tier="default" reasoning=0 write=- cacheRead=true cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+chat/openai shape [rate] status=reported term=done in=40 out=12 cached=0 tier="default" reasoning=0 write=- cacheRead=true cacheWrite=false | reason="" tokens={Input:40 Output:12 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:default} rate=m
+chat/oversized event [images] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+chat/oversized event [media] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/oversized event [no-rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=-
+chat/oversized event [none] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+chat/oversized event [rate+cache] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+chat/oversized event [rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+chat/provider error [images] status=provider_error term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/provider error [media] status=provider_error term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/provider error [no-rate] status=provider_error term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=-
+chat/provider error [none] status=provider_error term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+chat/provider error [rate+cache] status=provider_error term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+chat/provider error [rate] status=provider_error term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/reasoning content [images] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+chat/reasoning content [media] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/reasoning content [no-rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=-
+chat/reasoning content [none] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+chat/reasoning content [rate+cache] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+chat/reasoning content [rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+chat/reasoning object [images] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="non_text_or_stateful_profile" tokens=- rate=m
+chat/reasoning object [media] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/reasoning object [no-rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="non_text_or_stateful_profile" tokens=- rate=-
+chat/reasoning object [none] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+chat/reasoning object [rate+cache] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="non_text_or_stateful_profile" tokens=- rate=m
+chat/reasoning object [rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="non_text_or_stateful_profile" tokens=- rate=m
+chat/reasoning usage [images] status=reported term=done in=40 out=12 cached=- tier="" reasoning=5 write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:40 Output:12 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+chat/reasoning usage [media] status=reported term=done in=40 out=12 cached=- tier="" reasoning=5 write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/reasoning usage [no-rate] status=reported term=done in=40 out=12 cached=- tier="" reasoning=5 write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:40 Output:12 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=-
+chat/reasoning usage [none] status=reported term=done in=40 out=12 cached=- tier="" reasoning=5 write=- cacheRead=false cacheWrite=false
+chat/reasoning usage [rate+cache] status=reported term=done in=40 out=12 cached=- tier="" reasoning=5 write=- cacheRead=false cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+chat/reasoning usage [rate] status=reported term=done in=40 out=12 cached=- tier="" reasoning=5 write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:40 Output:12 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+chat/response key [images] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="response_model_mismatch" tokens=- rate=m
+chat/response key [media] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/response key [no-rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=-
+chat/response key [none] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+chat/response key [rate+cache] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="response_model_mismatch" tokens=- rate=m
+chat/response key [rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="response_model_mismatch" tokens=- rate=m
+chat/role escaped function [images] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="non_text_or_stateful_profile" tokens=- rate=m
+chat/role escaped function [media] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/role escaped function [no-rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="non_text_or_stateful_profile" tokens=- rate=-
+chat/role escaped function [none] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+chat/role escaped function [rate+cache] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="non_text_or_stateful_profile" tokens=- rate=m
+chat/role escaped function [rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="non_text_or_stateful_profile" tokens=- rate=m
+chat/role function [images] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="non_text_or_stateful_profile" tokens=- rate=m
+chat/role function [media] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/role function [no-rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="non_text_or_stateful_profile" tokens=- rate=-
+chat/role function [none] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+chat/role function [rate+cache] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="non_text_or_stateful_profile" tokens=- rate=m
+chat/role function [rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="non_text_or_stateful_profile" tokens=- rate=m
+chat/stream bool [images] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+chat/stream bool [media] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/stream bool [no-rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=-
+chat/stream bool [none] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+chat/stream bool [rate+cache] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+chat/stream bool [rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+chat/stream key [images] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="stream_unvalued" tokens=- rate=m
+chat/stream key [media] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/stream key [no-rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="stream_unvalued" tokens=- rate=-
+chat/stream key [none] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+chat/stream key [rate+cache] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="stream_unvalued" tokens=- rate=m
+chat/stream key [rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="stream_unvalued" tokens=- rate=m
+chat/string event [images] status=invalid term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/string event [media] status=invalid term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/string event [no-rate] status=invalid term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=-
+chat/string event [none] status=invalid term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+chat/string event [rate+cache] status=invalid term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+chat/string event [rate] status=invalid term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/tier clash [images] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="service_tier_conflict" tokens=- rate=m
+chat/tier clash [media] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="service_tier_conflict" tokens=- rate=m
+chat/tier clash [no-rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="service_tier_conflict" tokens=- rate=-
+chat/tier clash [none] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+chat/tier clash [rate+cache] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+chat/tier clash [rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="service_tier_conflict" tokens=- rate=m
+chat/tier default [images] status=reported term=done in=8 out=16 cached=- tier="default" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:default} rate=m
+chat/tier default [media] status=reported term=done in=8 out=16 cached=- tier="default" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/tier default [no-rate] status=reported term=done in=8 out=16 cached=- tier="default" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:default} rate=-
+chat/tier default [none] status=reported term=done in=8 out=16 cached=- tier="default" reasoning=- write=- cacheRead=false cacheWrite=false
+chat/tier default [rate+cache] status=reported term=done in=8 out=16 cached=- tier="default" reasoning=- write=- cacheRead=false cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+chat/tier default [rate] status=reported term=done in=8 out=16 cached=- tier="default" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:default} rate=m
+chat/tier empty [images] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="billing_tier_unresolved" tokens=- rate=m
+chat/tier empty [media] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="service_tier_conflict" tokens=- rate=m
+chat/tier empty [no-rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="billing_tier_unresolved" tokens=- rate=-
+chat/tier empty [none] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+chat/tier empty [rate+cache] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="billing_tier_unresolved" tokens=- rate=m
+chat/tier empty [rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="billing_tier_unresolved" tokens=- rate=m
+chat/tier escaped [images] status=reported term=done in=8 out=16 cached=- tier="priority" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:priority} rate=m
+chat/tier escaped [media] status=reported term=done in=8 out=16 cached=- tier="priority" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/tier escaped [no-rate] status=reported term=done in=8 out=16 cached=- tier="priority" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:priority} rate=-
+chat/tier escaped [none] status=reported term=done in=8 out=16 cached=- tier="priority" reasoning=- write=- cacheRead=false cacheWrite=false
+chat/tier escaped [rate+cache] status=reported term=done in=8 out=16 cached=- tier="priority" reasoning=- write=- cacheRead=false cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+chat/tier escaped [rate] status=reported term=done in=8 out=16 cached=- tier="priority" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:priority} rate=m
+chat/tier flex [images] status=reported term=done in=8 out=16 cached=- tier="flex" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:flex} rate=m
+chat/tier flex [media] status=reported term=done in=8 out=16 cached=- tier="flex" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/tier flex [no-rate] status=reported term=done in=8 out=16 cached=- tier="flex" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:flex} rate=-
+chat/tier flex [none] status=reported term=done in=8 out=16 cached=- tier="flex" reasoning=- write=- cacheRead=false cacheWrite=false
+chat/tier flex [rate+cache] status=reported term=done in=8 out=16 cached=- tier="flex" reasoning=- write=- cacheRead=false cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+chat/tier flex [rate] status=reported term=done in=8 out=16 cached=- tier="flex" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:flex} rate=m
+chat/tier null [images] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+chat/tier null [media] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/tier null [no-rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=-
+chat/tier null [none] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+chat/tier null [rate+cache] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+chat/tier null [rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+chat/tier object [images] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="billing_tier_unresolved" tokens=- rate=m
+chat/tier object [media] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="service_tier_conflict" tokens=- rate=m
+chat/tier object [no-rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="billing_tier_unresolved" tokens=- rate=-
+chat/tier object [none] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+chat/tier object [rate+cache] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="billing_tier_unresolved" tokens=- rate=m
+chat/tier object [rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="billing_tier_unresolved" tokens=- rate=m
+chat/tier priority [images] status=reported term=done in=8 out=16 cached=- tier="priority" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:priority} rate=m
+chat/tier priority [media] status=reported term=done in=8 out=16 cached=- tier="priority" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/tier priority [no-rate] status=reported term=done in=8 out=16 cached=- tier="priority" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:priority} rate=-
+chat/tier priority [none] status=reported term=done in=8 out=16 cached=- tier="priority" reasoning=- write=- cacheRead=false cacheWrite=false
+chat/tier priority [rate+cache] status=reported term=done in=8 out=16 cached=- tier="priority" reasoning=- write=- cacheRead=false cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+chat/tier priority [rate] status=reported term=done in=8 out=16 cached=- tier="priority" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:priority} rate=m
+chat/tool calls [images] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+chat/tool calls [media] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/tool calls [no-rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=-
+chat/tool calls [none] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+chat/tool calls [rate+cache] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+chat/tool calls [rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+chat/trailing data [images] status=invalid term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/trailing data [media] status=invalid term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/trailing data [no-rate] status=invalid term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=-
+chat/trailing data [none] status=invalid term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+chat/trailing data [rate+cache] status=invalid term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+chat/trailing data [rate] status=invalid term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/two choices [images] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+chat/two choices [media] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/two choices [no-rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=-
+chat/two choices [none] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+chat/two choices [rate+cache] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+chat/two choices [rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+chat/type duplicate last text [images] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+chat/type duplicate last text [media] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/type duplicate last text [no-rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=-
+chat/type duplicate last text [none] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+chat/type duplicate last text [rate+cache] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+chat/type duplicate last text [rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+chat/type escaped value [images] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="non_text_or_stateful_profile" tokens=- rate=m
+chat/type escaped value [media] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/type escaped value [no-rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="non_text_or_stateful_profile" tokens=- rate=-
+chat/type escaped value [none] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+chat/type escaped value [rate+cache] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="non_text_or_stateful_profile" tokens=- rate=m
+chat/type escaped value [rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="non_text_or_stateful_profile" tokens=- rate=m
+chat/type hosted call [images] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="non_text_or_stateful_profile" tokens=- rate=m
+chat/type hosted call [media] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/type hosted call [no-rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="non_text_or_stateful_profile" tokens=- rate=-
+chat/type hosted call [none] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+chat/type hosted call [rate+cache] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="non_text_or_stateful_profile" tokens=- rate=m
+chat/type hosted call [rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="non_text_or_stateful_profile" tokens=- rate=m
+chat/type not string [images] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+chat/type not string [media] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/type not string [no-rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=-
+chat/type not string [none] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+chat/type not string [rate+cache] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+chat/type not string [rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+chat/type text part [images] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+chat/type text part [media] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/type text part [no-rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=-
+chat/type text part [none] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+chat/type text part [rate+cache] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+chat/type text part [rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+chat/usage invalid [images] status=invalid term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="specialized_usage_unresolved" tokens=- rate=m
+chat/usage invalid [media] status=invalid term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/usage invalid [no-rate] status=invalid term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="specialized_usage_unresolved" tokens=- rate=-
+chat/usage invalid [none] status=invalid term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+chat/usage invalid [rate+cache] status=invalid term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="specialized_usage_unresolved" tokens=- rate=m
+chat/usage invalid [rate] status=invalid term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="specialized_usage_unresolved" tokens=- rate=m
+chat/usage metadata in chat [images] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+chat/usage metadata in chat [media] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/usage metadata in chat [no-rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=-
+chat/usage metadata in chat [none] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+chat/usage metadata in chat [rate+cache] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+chat/usage metadata in chat [rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+chat/usage missing [images] status=missing term=done in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/usage missing [media] status=missing term=done in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/usage missing [no-rate] status=missing term=done in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=-
+chat/usage missing [none] status=missing term=done in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+chat/usage missing [rate+cache] status=missing term=done in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+chat/usage missing [rate] status=missing term=done in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/usage not object [images] status=invalid term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="specialized_usage_unresolved" tokens=- rate=m
+chat/usage not object [media] status=invalid term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/usage not object [no-rate] status=invalid term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="specialized_usage_unresolved" tokens=- rate=-
+chat/usage not object [none] status=invalid term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+chat/usage not object [rate+cache] status=invalid term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="specialized_usage_unresolved" tokens=- rate=m
+chat/usage not object [rate] status=invalid term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="specialized_usage_unresolved" tokens=- rate=m
+chat/usage null everywhere [images] status=missing term=done in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/usage null everywhere [media] status=missing term=done in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/usage null everywhere [no-rate] status=missing term=done in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=-
+chat/usage null everywhere [none] status=missing term=done in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+chat/usage null everywhere [rate+cache] status=missing term=done in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+chat/usage null everywhere [rate] status=missing term=done in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/usage on running chunk [images] status=invalid term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/usage on running chunk [media] status=invalid term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/usage on running chunk [no-rate] status=invalid term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=-
+chat/usage on running chunk [none] status=invalid term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+chat/usage on running chunk [rate+cache] status=invalid term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+chat/usage on running chunk [rate] status=invalid term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/usage repeated [images] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+chat/usage repeated [media] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/usage repeated [no-rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=-
+chat/usage repeated [none] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+chat/usage repeated [rate+cache] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+chat/usage repeated [rate] status=reported term=done in=8 out=16 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:8 Output:16 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+chat/usage repeated differently [images] status=invalid term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/usage repeated differently [media] status=invalid term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+chat/usage repeated differently [no-rate] status=invalid term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=-
+chat/usage repeated differently [none] status=invalid term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+chat/usage repeated differently [rate+cache] status=invalid term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+chat/usage repeated differently [rate] status=invalid term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+generate_content/audio prompt [images] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="" tokens={Input:10 Output:2 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:}+media{InputAudio:6 InputImage:0 InputVideo:0 OutputImage:0 OutputAudio:0} rate=m
+generate_content/audio prompt [media] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+generate_content/audio prompt [no-rate] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:10 Output:2 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:}+media{InputAudio:6 InputImage:0 InputVideo:0 OutputImage:0 OutputAudio:0} rate=-
+generate_content/audio prompt [none] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+generate_content/audio prompt [rate+cache] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+generate_content/audio prompt [rate] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="" tokens={Input:10 Output:2 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:}+media{InputAudio:6 InputImage:0 InputVideo:0 OutputImage:0 OutputAudio:0} rate=m
+generate_content/batch traffic [images] status=reported term=eof_after_finish in=10 out=2 cached=- tier="batch" reasoning=- write=- cacheRead=true cacheWrite=false | reason="" tokens={Input:10 Output:2 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:batch} rate=m
+generate_content/batch traffic [media] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+generate_content/batch traffic [no-rate] status=reported term=eof_after_finish in=10 out=2 cached=- tier="batch" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:10 Output:2 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:batch} rate=-
+generate_content/batch traffic [none] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+generate_content/batch traffic [rate+cache] status=reported term=eof_after_finish in=10 out=2 cached=- tier="batch" reasoning=- write=- cacheRead=true cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+generate_content/batch traffic [rate] status=reported term=eof_after_finish in=10 out=2 cached=- tier="batch" reasoning=- write=- cacheRead=true cacheWrite=false | reason="" tokens={Input:10 Output:2 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:batch} rate=m
+generate_content/blocked prompt [images] status=missing term=eof_after_finish in=- out=- cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="" tokens=- rate=m
+generate_content/blocked prompt [media] status=missing term=eof_after_finish in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+generate_content/blocked prompt [no-rate] status=missing term=eof_after_finish in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=-
+generate_content/blocked prompt [none] status=missing term=eof_after_finish in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+generate_content/blocked prompt [rate+cache] status=missing term=eof_after_finish in=- out=- cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+generate_content/blocked prompt [rate] status=missing term=eof_after_finish in=- out=- cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="" tokens=- rate=m
+generate_content/cached content [images] status=reported term=eof_after_finish in=10 out=2 cached=6 tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="" tokens={Input:10 Output:2 CacheRead:6 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+generate_content/cached content [media] status=reported term=eof_after_finish in=10 out=2 cached=6 tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+generate_content/cached content [no-rate] status=reported term=eof_after_finish in=10 out=2 cached=6 tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:10 Output:2 CacheRead:6 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=-
+generate_content/cached content [none] status=reported term=eof_after_finish in=10 out=2 cached=6 tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+generate_content/cached content [rate+cache] status=reported term=eof_after_finish in=10 out=2 cached=6 tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+generate_content/cached content [rate] status=reported term=eof_after_finish in=10 out=2 cached=6 tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="" tokens={Input:10 Output:2 CacheRead:6 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+generate_content/candidate index out of range [images] status=limit_exceeded term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="" tokens=- rate=m
+generate_content/candidate index out of range [media] status=limit_exceeded term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+generate_content/candidate index out of range [no-rate] status=limit_exceeded term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=-
+generate_content/candidate index out of range [none] status=limit_exceeded term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+generate_content/candidate index out of range [rate+cache] status=limit_exceeded term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+generate_content/candidate index out of range [rate] status=limit_exceeded term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="" tokens=- rate=m
+generate_content/contradictory duplicate [images] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="specialized_usage_unresolved" tokens=- rate=m
+generate_content/contradictory duplicate [media] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+generate_content/contradictory duplicate [no-rate] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="specialized_usage_unresolved" tokens=- rate=-
+generate_content/contradictory duplicate [none] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+generate_content/contradictory duplicate [rate+cache] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="specialized_usage_unresolved" tokens=- rate=m
+generate_content/contradictory duplicate [rate] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="specialized_usage_unresolved" tokens=- rate=m
+generate_content/derived text share [images] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="" tokens={Input:10 Output:2 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:}+media{InputAudio:6 InputImage:0 InputVideo:0 OutputImage:0 OutputAudio:0} rate=m
+generate_content/derived text share [media] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+generate_content/derived text share [no-rate] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:10 Output:2 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:}+media{InputAudio:6 InputImage:0 InputVideo:0 OutputImage:0 OutputAudio:0} rate=-
+generate_content/derived text share [none] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+generate_content/derived text share [rate+cache] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+generate_content/derived text share [rate] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="" tokens={Input:10 Output:2 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:}+media{InputAudio:6 InputImage:0 InputVideo:0 OutputImage:0 OutputAudio:0} rate=m
+generate_content/details exceed count [images] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="specialized_usage_unresolved" tokens=- rate=m
+generate_content/details exceed count [media] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+generate_content/details exceed count [no-rate] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="specialized_usage_unresolved" tokens=- rate=-
+generate_content/details exceed count [none] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+generate_content/details exceed count [rate+cache] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="specialized_usage_unresolved" tokens=- rate=m
+generate_content/details exceed count [rate] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="specialized_usage_unresolved" tokens=- rate=m
+generate_content/flex tier [images] status=reported term=eof_after_finish in=10 out=2 cached=- tier="flex" reasoning=- write=- cacheRead=true cacheWrite=false | reason="" tokens={Input:10 Output:2 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:flex} rate=m
+generate_content/flex tier [media] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+generate_content/flex tier [no-rate] status=reported term=eof_after_finish in=10 out=2 cached=- tier="flex" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:10 Output:2 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:flex} rate=-
+generate_content/flex tier [none] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+generate_content/flex tier [rate+cache] status=reported term=eof_after_finish in=10 out=2 cached=- tier="flex" reasoning=- write=- cacheRead=true cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+generate_content/flex tier [rate] status=reported term=eof_after_finish in=10 out=2 cached=- tier="flex" reasoning=- write=- cacheRead=true cacheWrite=false | reason="" tokens={Input:10 Output:2 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:flex} rate=m
+generate_content/flex traffic [images] status=reported term=eof_after_finish in=10 out=2 cached=- tier="flex" reasoning=- write=- cacheRead=true cacheWrite=false | reason="" tokens={Input:10 Output:2 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:flex} rate=m
+generate_content/flex traffic [media] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+generate_content/flex traffic [no-rate] status=reported term=eof_after_finish in=10 out=2 cached=- tier="flex" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:10 Output:2 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:flex} rate=-
+generate_content/flex traffic [none] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+generate_content/flex traffic [rate+cache] status=reported term=eof_after_finish in=10 out=2 cached=- tier="flex" reasoning=- write=- cacheRead=true cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+generate_content/flex traffic [rate] status=reported term=eof_after_finish in=10 out=2 cached=- tier="flex" reasoning=- write=- cacheRead=true cacheWrite=false | reason="" tokens={Input:10 Output:2 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:flex} rate=m
+generate_content/image modality [images] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="" tokens={Input:10 Output:2 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+generate_content/image modality [media] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+generate_content/image modality [no-rate] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:10 Output:2 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:}+media{InputAudio:0 InputImage:10 InputVideo:0 OutputImage:0 OutputAudio:0} rate=-
+generate_content/image modality [none] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+generate_content/image modality [rate+cache] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+generate_content/image modality [rate] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="" tokens={Input:10 Output:2 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:}+media{InputAudio:0 InputImage:10 InputVideo:0 OutputImage:0 OutputAudio:0} rate=m
+generate_content/image output [images] status=reported term=eof_after_finish in=10 out=1300 cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="" tokens={Input:10 Output:1300 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:}+media{InputAudio:0 InputImage:0 InputVideo:0 OutputImage:1290 OutputAudio:0} rate=m
+generate_content/image output [media] status=reported term=eof_after_finish in=10 out=1300 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+generate_content/image output [no-rate] status=reported term=eof_after_finish in=10 out=1300 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:10 Output:1300 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:}+media{InputAudio:0 InputImage:0 InputVideo:0 OutputImage:1290 OutputAudio:0} rate=-
+generate_content/image output [none] status=reported term=eof_after_finish in=10 out=1300 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+generate_content/image output [rate+cache] status=reported term=eof_after_finish in=10 out=1300 cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+generate_content/image output [rate] status=reported term=eof_after_finish in=10 out=1300 cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="" tokens={Input:10 Output:1300 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:}+media{InputAudio:0 InputImage:0 InputVideo:0 OutputImage:1290 OutputAudio:0} rate=m
+generate_content/inline data part [images] status=reported term=eof_after_finish in=10 out=1 cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="media_usage_unreported" tokens=- rate=m
+generate_content/inline data part [media] status=reported term=eof_after_finish in=10 out=1 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+generate_content/inline data part [no-rate] status=reported term=eof_after_finish in=10 out=1 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="media_usage_unreported" tokens=- rate=-
+generate_content/inline data part [none] status=reported term=eof_after_finish in=10 out=1 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+generate_content/inline data part [rate+cache] status=reported term=eof_after_finish in=10 out=1 cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+generate_content/inline data part [rate] status=reported term=eof_after_finish in=10 out=1 cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="media_usage_unreported" tokens=- rate=m
+generate_content/large inline image [images] status=reported term=eof_after_finish in=10 out=1290 cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="" tokens={Input:10 Output:1290 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:}+media{InputAudio:0 InputImage:0 InputVideo:0 OutputImage:1290 OutputAudio:0} rate=m
+generate_content/large inline image [media] status=reported term=eof_after_finish in=10 out=1290 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+generate_content/large inline image [no-rate] status=reported term=eof_after_finish in=10 out=1290 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:10 Output:1290 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:}+media{InputAudio:0 InputImage:0 InputVideo:0 OutputImage:1290 OutputAudio:0} rate=-
+generate_content/large inline image [none] status=reported term=eof_after_finish in=10 out=1290 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+generate_content/large inline image [rate+cache] status=reported term=eof_after_finish in=10 out=1290 cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+generate_content/large inline image [rate] status=reported term=eof_after_finish in=10 out=1290 cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="" tokens={Input:10 Output:1290 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:}+media{InputAudio:0 InputImage:0 InputVideo:0 OutputImage:1290 OutputAudio:0} rate=m
+generate_content/model key [images] status=reported term=eof_after_finish in=10 out=3 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="response_model_mismatch" tokens=- rate=m
+generate_content/model key [media] status=reported term=eof_after_finish in=10 out=3 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+generate_content/model key [no-rate] status=reported term=eof_after_finish in=10 out=3 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:10 Output:3 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=-
+generate_content/model key [none] status=reported term=eof_after_finish in=10 out=3 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+generate_content/model key [rate+cache] status=reported term=eof_after_finish in=10 out=3 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="response_model_mismatch" tokens=- rate=m
+generate_content/model key [rate] status=reported term=eof_after_finish in=10 out=3 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="response_model_mismatch" tokens=- rate=m
+generate_content/model mismatch [images] status=reported term=eof_after_finish in=10 out=3 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="response_model_mismatch" tokens=- rate=m
+generate_content/model mismatch [media] status=reported term=eof_after_finish in=10 out=3 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+generate_content/model mismatch [no-rate] status=reported term=eof_after_finish in=10 out=3 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:10 Output:3 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=-
+generate_content/model mismatch [none] status=reported term=eof_after_finish in=10 out=3 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+generate_content/model mismatch [rate+cache] status=reported term=eof_after_finish in=10 out=3 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="response_model_mismatch" tokens=- rate=m
+generate_content/model mismatch [rate] status=reported term=eof_after_finish in=10 out=3 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="response_model_mismatch" tokens=- rate=m
+generate_content/model mismatch last chunk [images] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="response_model_mismatch" tokens=- rate=m
+generate_content/model mismatch last chunk [media] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+generate_content/model mismatch last chunk [no-rate] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:10 Output:2 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=-
+generate_content/model mismatch last chunk [none] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+generate_content/model mismatch last chunk [rate+cache] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="response_model_mismatch" tokens=- rate=m
+generate_content/model mismatch last chunk [rate] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="response_model_mismatch" tokens=- rate=m
+generate_content/no finish [images] status=incomplete term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="" tokens=- rate=m
+generate_content/no finish [media] status=incomplete term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+generate_content/no finish [no-rate] status=incomplete term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=-
+generate_content/no finish [none] status=incomplete term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+generate_content/no finish [rate+cache] status=incomplete term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+generate_content/no finish [rate] status=incomplete term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="" tokens=- rate=m
+generate_content/on demand flex tier [images] status=reported term=eof_after_finish in=10 out=2 cached=- tier="flex" reasoning=- write=- cacheRead=true cacheWrite=false | reason="" tokens={Input:10 Output:2 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:flex} rate=m
+generate_content/on demand flex tier [media] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+generate_content/on demand flex tier [no-rate] status=reported term=eof_after_finish in=10 out=2 cached=- tier="flex" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:10 Output:2 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:flex} rate=-
+generate_content/on demand flex tier [none] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+generate_content/on demand flex tier [rate+cache] status=reported term=eof_after_finish in=10 out=2 cached=- tier="flex" reasoning=- write=- cacheRead=true cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+generate_content/on demand flex tier [rate] status=reported term=eof_after_finish in=10 out=2 cached=- tier="flex" reasoning=- write=- cacheRead=true cacheWrite=false | reason="" tokens={Input:10 Output:2 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:flex} rate=m
+generate_content/priority traffic [images] status=reported term=eof_after_finish in=10 out=2 cached=- tier="priority" reasoning=- write=- cacheRead=true cacheWrite=false | reason="" tokens={Input:10 Output:2 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:priority} rate=m
+generate_content/priority traffic [media] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+generate_content/priority traffic [no-rate] status=reported term=eof_after_finish in=10 out=2 cached=- tier="priority" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:10 Output:2 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:priority} rate=-
+generate_content/priority traffic [none] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+generate_content/priority traffic [rate+cache] status=reported term=eof_after_finish in=10 out=2 cached=- tier="priority" reasoning=- write=- cacheRead=true cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+generate_content/priority traffic [rate] status=reported term=eof_after_finish in=10 out=2 cached=- tier="priority" reasoning=- write=- cacheRead=true cacheWrite=false | reason="" tokens={Input:10 Output:2 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:priority} rate=m
+generate_content/provisioned traffic [images] status=reported term=eof_after_finish in=10 out=2 cached=- tier="provisioned" reasoning=- write=- cacheRead=true cacheWrite=false | reason="" tokens={Input:10 Output:2 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:provisioned} rate=m
+generate_content/provisioned traffic [media] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+generate_content/provisioned traffic [no-rate] status=reported term=eof_after_finish in=10 out=2 cached=- tier="provisioned" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:10 Output:2 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:provisioned} rate=-
+generate_content/provisioned traffic [none] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+generate_content/provisioned traffic [rate+cache] status=reported term=eof_after_finish in=10 out=2 cached=- tier="provisioned" reasoning=- write=- cacheRead=true cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+generate_content/provisioned traffic [rate] status=reported term=eof_after_finish in=10 out=2 cached=- tier="provisioned" reasoning=- write=- cacheRead=true cacheWrite=false | reason="" tokens={Input:10 Output:2 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:provisioned} rate=m
+generate_content/running usage [images] status=reported term=eof_after_finish in=10 out=3 cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="" tokens={Input:10 Output:3 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+generate_content/running usage [media] status=reported term=eof_after_finish in=10 out=3 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+generate_content/running usage [no-rate] status=reported term=eof_after_finish in=10 out=3 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:10 Output:3 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=-
+generate_content/running usage [none] status=reported term=eof_after_finish in=10 out=3 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+generate_content/running usage [rate+cache] status=reported term=eof_after_finish in=10 out=3 cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+generate_content/running usage [rate] status=reported term=eof_after_finish in=10 out=3 cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="" tokens={Input:10 Output:3 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+generate_content/same tier on every chunk [images] status=reported term=eof_after_finish in=10 out=2 cached=- tier="flex" reasoning=- write=- cacheRead=true cacheWrite=false | reason="" tokens={Input:10 Output:2 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:flex} rate=m
+generate_content/same tier on every chunk [media] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+generate_content/same tier on every chunk [no-rate] status=reported term=eof_after_finish in=10 out=2 cached=- tier="flex" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:10 Output:2 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:flex} rate=-
+generate_content/same tier on every chunk [none] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+generate_content/same tier on every chunk [rate+cache] status=reported term=eof_after_finish in=10 out=2 cached=- tier="flex" reasoning=- write=- cacheRead=true cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+generate_content/same tier on every chunk [rate] status=reported term=eof_after_finish in=10 out=2 cached=- tier="flex" reasoning=- write=- cacheRead=true cacheWrite=false | reason="" tokens={Input:10 Output:2 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:flex} rate=m
+generate_content/thought part [images] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="" tokens={Input:10 Output:2 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+generate_content/thought part [media] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+generate_content/thought part [no-rate] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:10 Output:2 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=-
+generate_content/thought part [none] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+generate_content/thought part [rate+cache] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+generate_content/thought part [rate] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="" tokens={Input:10 Output:2 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+generate_content/thought signature [images] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="" tokens={Input:10 Output:2 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+generate_content/thought signature [media] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+generate_content/thought signature [no-rate] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:10 Output:2 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=-
+generate_content/thought signature [none] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+generate_content/thought signature [rate+cache] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+generate_content/thought signature [rate] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="" tokens={Input:10 Output:2 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+generate_content/thoughts [images] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=5 write=- cacheRead=true cacheWrite=false | reason="" tokens={Input:10 Output:7 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+generate_content/thoughts [media] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=5 write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+generate_content/thoughts [no-rate] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=5 write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:10 Output:7 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=-
+generate_content/thoughts [none] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=5 write=- cacheRead=false cacheWrite=false
+generate_content/thoughts [rate+cache] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=5 write=- cacheRead=true cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+generate_content/thoughts [rate] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=5 write=- cacheRead=true cacheWrite=false | reason="" tokens={Input:10 Output:7 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+generate_content/tier change between chunks [images] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="service_tier_conflict" tokens=- rate=m
+generate_content/tier change between chunks [media] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+generate_content/tier change between chunks [no-rate] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="service_tier_conflict" tokens=- rate=-
+generate_content/tier change between chunks [none] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+generate_content/tier change between chunks [rate+cache] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+generate_content/tier change between chunks [rate] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="service_tier_conflict" tokens=- rate=m
+generate_content/tier conflict [images] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="specialized_usage_unresolved" tokens=- rate=m
+generate_content/tier conflict [media] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+generate_content/tier conflict [no-rate] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="specialized_usage_unresolved" tokens=- rate=-
+generate_content/tier conflict [none] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+generate_content/tier conflict [rate+cache] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="specialized_usage_unresolved" tokens=- rate=m
+generate_content/tier conflict [rate] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="specialized_usage_unresolved" tokens=- rate=m
+generate_content/two candidates [images] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="" tokens={Input:10 Output:2 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+generate_content/two candidates [media] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+generate_content/two candidates [no-rate] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:10 Output:2 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=-
+generate_content/two candidates [none] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+generate_content/two candidates [rate+cache] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+generate_content/two candidates [rate] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="" tokens={Input:10 Output:2 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+generate_content/unknown traffic [images] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="specialized_usage_unresolved" tokens=- rate=m
+generate_content/unknown traffic [media] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+generate_content/unknown traffic [no-rate] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="specialized_usage_unresolved" tokens=- rate=-
+generate_content/unknown traffic [none] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+generate_content/unknown traffic [rate+cache] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="specialized_usage_unresolved" tokens=- rate=m
+generate_content/unknown traffic [rate] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="specialized_usage_unresolved" tokens=- rate=m
+generate_content/usage before finish only [images] status=incomplete term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="" tokens=- rate=m
+generate_content/usage before finish only [media] status=incomplete term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+generate_content/usage before finish only [no-rate] status=incomplete term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=-
+generate_content/usage before finish only [none] status=incomplete term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+generate_content/usage before finish only [rate+cache] status=incomplete term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+generate_content/usage before finish only [rate] status=incomplete term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="" tokens=- rate=m
+generate_content/usage decreasing [images] status=invalid term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="" tokens=- rate=m
+generate_content/usage decreasing [media] status=invalid term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+generate_content/usage decreasing [no-rate] status=invalid term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=-
+generate_content/usage decreasing [none] status=invalid term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+generate_content/usage decreasing [rate+cache] status=invalid term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+generate_content/usage decreasing [rate] status=invalid term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="" tokens=- rate=m
+generate_content/usage duplicate last bad [images] status=missing term=eof_after_finish in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="specialized_usage_unresolved" tokens=- rate=m
+generate_content/usage duplicate last bad [media] status=missing term=eof_after_finish in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+generate_content/usage duplicate last bad [no-rate] status=missing term=eof_after_finish in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="specialized_usage_unresolved" tokens=- rate=-
+generate_content/usage duplicate last bad [none] status=missing term=eof_after_finish in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+generate_content/usage duplicate last bad [rate+cache] status=missing term=eof_after_finish in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="specialized_usage_unresolved" tokens=- rate=m
+generate_content/usage duplicate last bad [rate] status=missing term=eof_after_finish in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="specialized_usage_unresolved" tokens=- rate=m
+generate_content/usage duplicate last good [images] status=reported term=eof_after_finish in=10 out=1 cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="" tokens={Input:10 Output:1 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+generate_content/usage duplicate last good [media] status=reported term=eof_after_finish in=10 out=1 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+generate_content/usage duplicate last good [no-rate] status=reported term=eof_after_finish in=10 out=1 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:10 Output:1 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=-
+generate_content/usage duplicate last good [none] status=reported term=eof_after_finish in=10 out=1 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+generate_content/usage duplicate last good [rate+cache] status=reported term=eof_after_finish in=10 out=1 cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+generate_content/usage duplicate last good [rate] status=reported term=eof_after_finish in=10 out=1 cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="" tokens={Input:10 Output:1 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+generate_content/usage escaped key [images] status=reported term=eof_after_finish in=10 out=1 cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="" tokens={Input:10 Output:1 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+generate_content/usage escaped key [media] status=reported term=eof_after_finish in=10 out=1 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+generate_content/usage escaped key [no-rate] status=reported term=eof_after_finish in=10 out=1 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:10 Output:1 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=-
+generate_content/usage escaped key [none] status=reported term=eof_after_finish in=10 out=1 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+generate_content/usage escaped key [rate+cache] status=reported term=eof_after_finish in=10 out=1 cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+generate_content/usage escaped key [rate] status=reported term=eof_after_finish in=10 out=1 cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="" tokens={Input:10 Output:1 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+generate_content/usage metadata with usage [images] status=reported term=eof_after_finish in=10 out=1 cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="" tokens={Input:10 Output:1 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+generate_content/usage metadata with usage [media] status=reported term=eof_after_finish in=10 out=1 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+generate_content/usage metadata with usage [no-rate] status=reported term=eof_after_finish in=10 out=1 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:10 Output:1 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=-
+generate_content/usage metadata with usage [none] status=reported term=eof_after_finish in=10 out=1 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+generate_content/usage metadata with usage [rate+cache] status=reported term=eof_after_finish in=10 out=1 cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+generate_content/usage metadata with usage [rate] status=reported term=eof_after_finish in=10 out=1 cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="" tokens={Input:10 Output:1 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+generate_content/usage null [images] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="specialized_usage_unresolved" tokens=- rate=m
+generate_content/usage null [media] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+generate_content/usage null [no-rate] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="specialized_usage_unresolved" tokens=- rate=-
+generate_content/usage null [none] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+generate_content/usage null [rate+cache] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="specialized_usage_unresolved" tokens=- rate=m
+generate_content/usage null [rate] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="specialized_usage_unresolved" tokens=- rate=m
+generate_content/usage only at end [images] status=reported term=eof_after_finish in=10 out=3 cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="" tokens={Input:10 Output:3 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+generate_content/usage only at end [media] status=reported term=eof_after_finish in=10 out=3 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+generate_content/usage only at end [no-rate] status=reported term=eof_after_finish in=10 out=3 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:10 Output:3 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=-
+generate_content/usage only at end [none] status=reported term=eof_after_finish in=10 out=3 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+generate_content/usage only at end [rate+cache] status=reported term=eof_after_finish in=10 out=3 cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+generate_content/usage only at end [rate] status=reported term=eof_after_finish in=10 out=3 cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="" tokens={Input:10 Output:3 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+generate_content/usage total mismatch [images] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="specialized_usage_unresolved" tokens=- rate=m
+generate_content/usage total mismatch [media] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+generate_content/usage total mismatch [no-rate] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="specialized_usage_unresolved" tokens=- rate=-
+generate_content/usage total mismatch [none] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+generate_content/usage total mismatch [rate+cache] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="specialized_usage_unresolved" tokens=- rate=m
+generate_content/usage total mismatch [rate] status=reported term=eof_after_finish in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="specialized_usage_unresolved" tokens=- rate=m
+messages/cache five minutes [images] status=reported term=message_stop in=40 out=12 cached=10 tier="" reasoning=- write=20 cacheRead=true cacheWrite=true | reason="" tokens={Input:70 Output:12 CacheRead:10 CacheWrite:20 CacheWrite1h:0 ServiceTier:} rate=m
+messages/cache five minutes [media] status=reported term=message_stop in=40 out=12 cached=10 tier="" reasoning=- write=20 cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+messages/cache five minutes [no-rate] status=reported term=message_stop in=40 out=12 cached=10 tier="" reasoning=- write=20 cacheRead=false cacheWrite=false | reason="" tokens={Input:70 Output:12 CacheRead:10 CacheWrite:20 CacheWrite1h:0 ServiceTier:} rate=-
+messages/cache five minutes [none] status=reported term=message_stop in=40 out=12 cached=10 tier="" reasoning=- write=20 cacheRead=false cacheWrite=false
+messages/cache five minutes [rate+cache] status=reported term=message_stop in=40 out=12 cached=10 tier="" reasoning=- write=20 cacheRead=true cacheWrite=true | reason="" tokens={Input:70 Output:12 CacheRead:10 CacheWrite:20 CacheWrite1h:0 ServiceTier:} rate=m
+messages/cache five minutes [rate] status=reported term=message_stop in=40 out=12 cached=10 tier="" reasoning=- write=20 cacheRead=true cacheWrite=true | reason="" tokens={Input:70 Output:12 CacheRead:10 CacheWrite:20 CacheWrite1h:0 ServiceTier:} rate=m
+messages/cache one hour [images] status=reported term=message_stop in=40 out=12 cached=0 tier="" reasoning=- write=20 cacheRead=true cacheWrite=true | reason="" tokens={Input:60 Output:12 CacheRead:0 CacheWrite:0 CacheWrite1h:20 ServiceTier:} rate=m
+messages/cache one hour [media] status=reported term=message_stop in=40 out=12 cached=0 tier="" reasoning=- write=20 cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+messages/cache one hour [no-rate] status=reported term=message_stop in=40 out=12 cached=0 tier="" reasoning=- write=20 cacheRead=false cacheWrite=false | reason="" tokens={Input:60 Output:12 CacheRead:0 CacheWrite:0 CacheWrite1h:20 ServiceTier:} rate=-
+messages/cache one hour [none] status=reported term=message_stop in=40 out=12 cached=0 tier="" reasoning=- write=20 cacheRead=false cacheWrite=false
+messages/cache one hour [rate+cache] status=reported term=message_stop in=40 out=12 cached=0 tier="" reasoning=- write=20 cacheRead=true cacheWrite=true | reason="" tokens={Input:60 Output:12 CacheRead:0 CacheWrite:0 CacheWrite1h:20 ServiceTier:} rate=m
+messages/cache one hour [rate] status=reported term=message_stop in=40 out=12 cached=0 tier="" reasoning=- write=20 cacheRead=true cacheWrite=true | reason="" tokens={Input:60 Output:12 CacheRead:0 CacheWrite:0 CacheWrite1h:20 ServiceTier:} rate=m
+messages/cache totals in delta [images] status=reported term=message_stop in=40 out=12 cached=10 tier="" reasoning=- write=20 cacheRead=true cacheWrite=true | reason="" tokens={Input:70 Output:12 CacheRead:10 CacheWrite:20 CacheWrite1h:0 ServiceTier:} rate=m
+messages/cache totals in delta [media] status=reported term=message_stop in=40 out=12 cached=10 tier="" reasoning=- write=20 cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+messages/cache totals in delta [no-rate] status=reported term=message_stop in=40 out=12 cached=10 tier="" reasoning=- write=20 cacheRead=false cacheWrite=false | reason="" tokens={Input:70 Output:12 CacheRead:10 CacheWrite:20 CacheWrite1h:0 ServiceTier:} rate=-
+messages/cache totals in delta [none] status=reported term=message_stop in=40 out=12 cached=10 tier="" reasoning=- write=20 cacheRead=false cacheWrite=false
+messages/cache totals in delta [rate+cache] status=reported term=message_stop in=40 out=12 cached=10 tier="" reasoning=- write=20 cacheRead=true cacheWrite=true | reason="" tokens={Input:70 Output:12 CacheRead:10 CacheWrite:20 CacheWrite1h:0 ServiceTier:} rate=m
+messages/cache totals in delta [rate] status=reported term=message_stop in=40 out=12 cached=10 tier="" reasoning=- write=20 cacheRead=true cacheWrite=true | reason="" tokens={Input:70 Output:12 CacheRead:10 CacheWrite:20 CacheWrite1h:0 ServiceTier:} rate=m
+messages/delta before start [images] status=invalid term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+messages/delta before start [media] status=invalid term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+messages/delta before start [no-rate] status=invalid term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=-
+messages/delta before start [none] status=invalid term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+messages/delta before start [rate+cache] status=invalid term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+messages/delta before start [rate] status=invalid term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+messages/delta without usage [images] status=missing term=message_stop in=- out=- cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=true | reason="specialized_usage_unresolved" tokens=- rate=m
+messages/delta without usage [media] status=missing term=message_stop in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+messages/delta without usage [no-rate] status=missing term=message_stop in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="specialized_usage_unresolved" tokens=- rate=-
+messages/delta without usage [none] status=missing term=message_stop in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+messages/delta without usage [rate+cache] status=missing term=message_stop in=- out=- cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=true | reason="specialized_usage_unresolved" tokens=- rate=m
+messages/delta without usage [rate] status=missing term=message_stop in=- out=- cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=true | reason="specialized_usage_unresolved" tokens=- rate=m
+messages/error event [images] status=provider_error term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=true | reason="" tokens=- rate=m
+messages/error event [media] status=provider_error term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+messages/error event [no-rate] status=provider_error term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=-
+messages/error event [none] status=provider_error term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+messages/error event [rate+cache] status=provider_error term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=true | reason="" tokens=- rate=m
+messages/error event [rate] status=provider_error term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=true | reason="" tokens=- rate=m
+messages/event name mismatch [images] status=invalid term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=true | reason="" tokens=- rate=m
+messages/event name mismatch [media] status=invalid term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+messages/event name mismatch [no-rate] status=invalid term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=-
+messages/event name mismatch [none] status=invalid term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+messages/event name mismatch [rate+cache] status=invalid term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=true | reason="" tokens=- rate=m
+messages/event name mismatch [rate] status=invalid term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=true | reason="" tokens=- rate=m
+messages/model in delta [images] status=reported term=message_stop in=40 out=12 cached=0 tier="" reasoning=- write=0 cacheRead=true cacheWrite=true | reason="response_model_mismatch" tokens=- rate=m
+messages/model in delta [media] status=reported term=message_stop in=40 out=12 cached=0 tier="" reasoning=- write=0 cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+messages/model in delta [no-rate] status=reported term=message_stop in=40 out=12 cached=0 tier="" reasoning=- write=0 cacheRead=false cacheWrite=false | reason="" tokens={Input:40 Output:12 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=-
+messages/model in delta [none] status=reported term=message_stop in=40 out=12 cached=0 tier="" reasoning=- write=0 cacheRead=false cacheWrite=false
+messages/model in delta [rate+cache] status=reported term=message_stop in=40 out=12 cached=0 tier="" reasoning=- write=0 cacheRead=true cacheWrite=true | reason="response_model_mismatch" tokens=- rate=m
+messages/model in delta [rate] status=reported term=message_stop in=40 out=12 cached=0 tier="" reasoning=- write=0 cacheRead=true cacheWrite=true | reason="response_model_mismatch" tokens=- rate=m
+messages/model mismatch [images] status=reported term=message_stop in=40 out=12 cached=0 tier="" reasoning=- write=0 cacheRead=false cacheWrite=false | reason="response_model_mismatch" tokens=- rate=m
+messages/model mismatch [media] status=reported term=message_stop in=40 out=12 cached=0 tier="" reasoning=- write=0 cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+messages/model mismatch [no-rate] status=reported term=message_stop in=40 out=12 cached=0 tier="" reasoning=- write=0 cacheRead=false cacheWrite=false | reason="" tokens={Input:40 Output:12 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=-
+messages/model mismatch [none] status=reported term=message_stop in=40 out=12 cached=0 tier="" reasoning=- write=0 cacheRead=false cacheWrite=false
+messages/model mismatch [rate+cache] status=reported term=message_stop in=40 out=12 cached=0 tier="" reasoning=- write=0 cacheRead=false cacheWrite=false | reason="response_model_mismatch" tokens=- rate=m
+messages/model mismatch [rate] status=reported term=message_stop in=40 out=12 cached=0 tier="" reasoning=- write=0 cacheRead=false cacheWrite=false | reason="response_model_mismatch" tokens=- rate=m
+messages/no stop [images] status=incomplete term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=true | reason="" tokens=- rate=m
+messages/no stop [media] status=incomplete term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+messages/no stop [no-rate] status=incomplete term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=-
+messages/no stop [none] status=incomplete term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+messages/no stop [rate+cache] status=incomplete term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=true | reason="" tokens=- rate=m
+messages/no stop [rate] status=incomplete term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=true | reason="" tokens=- rate=m
+messages/output decreases [images] status=invalid term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=true | reason="specialized_usage_unresolved" tokens=- rate=m
+messages/output decreases [media] status=invalid term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+messages/output decreases [no-rate] status=invalid term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="specialized_usage_unresolved" tokens=- rate=-
+messages/output decreases [none] status=invalid term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+messages/output decreases [rate+cache] status=invalid term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=true | reason="specialized_usage_unresolved" tokens=- rate=m
+messages/output decreases [rate] status=invalid term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=true | reason="specialized_usage_unresolved" tokens=- rate=m
+messages/server tool [images] status=reported term=message_stop in=40 out=12 cached=0 tier="" reasoning=- write=0 cacheRead=true cacheWrite=true | reason="non_text_or_stateful_profile" tokens=- rate=m
+messages/server tool [media] status=reported term=message_stop in=40 out=12 cached=0 tier="" reasoning=- write=0 cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+messages/server tool [no-rate] status=reported term=message_stop in=40 out=12 cached=0 tier="" reasoning=- write=0 cacheRead=false cacheWrite=false | reason="non_text_or_stateful_profile" tokens=- rate=-
+messages/server tool [none] status=reported term=message_stop in=40 out=12 cached=0 tier="" reasoning=- write=0 cacheRead=false cacheWrite=false
+messages/server tool [rate+cache] status=reported term=message_stop in=40 out=12 cached=0 tier="" reasoning=- write=0 cacheRead=true cacheWrite=true | reason="non_text_or_stateful_profile" tokens=- rate=m
+messages/server tool [rate] status=reported term=message_stop in=40 out=12 cached=0 tier="" reasoning=- write=0 cacheRead=true cacheWrite=true | reason="non_text_or_stateful_profile" tokens=- rate=m
+messages/text [images] status=reported term=message_stop in=40 out=12 cached=0 tier="" reasoning=- write=0 cacheRead=true cacheWrite=true | reason="" tokens={Input:40 Output:12 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+messages/text [media] status=reported term=message_stop in=40 out=12 cached=0 tier="" reasoning=- write=0 cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+messages/text [no-rate] status=reported term=message_stop in=40 out=12 cached=0 tier="" reasoning=- write=0 cacheRead=false cacheWrite=false | reason="" tokens={Input:40 Output:12 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=-
+messages/text [none] status=reported term=message_stop in=40 out=12 cached=0 tier="" reasoning=- write=0 cacheRead=false cacheWrite=false
+messages/text [rate+cache] status=reported term=message_stop in=40 out=12 cached=0 tier="" reasoning=- write=0 cacheRead=true cacheWrite=true | reason="" tokens={Input:40 Output:12 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+messages/text [rate] status=reported term=message_stop in=40 out=12 cached=0 tier="" reasoning=- write=0 cacheRead=true cacheWrite=true | reason="" tokens={Input:40 Output:12 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+messages/thinking [images] status=reported term=message_stop in=40 out=12 cached=0 tier="" reasoning=- write=0 cacheRead=true cacheWrite=true | reason="" tokens={Input:40 Output:12 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+messages/thinking [media] status=reported term=message_stop in=40 out=12 cached=0 tier="" reasoning=- write=0 cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+messages/thinking [no-rate] status=reported term=message_stop in=40 out=12 cached=0 tier="" reasoning=- write=0 cacheRead=false cacheWrite=false | reason="" tokens={Input:40 Output:12 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=-
+messages/thinking [none] status=reported term=message_stop in=40 out=12 cached=0 tier="" reasoning=- write=0 cacheRead=false cacheWrite=false
+messages/thinking [rate+cache] status=reported term=message_stop in=40 out=12 cached=0 tier="" reasoning=- write=0 cacheRead=true cacheWrite=true | reason="" tokens={Input:40 Output:12 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+messages/thinking [rate] status=reported term=message_stop in=40 out=12 cached=0 tier="" reasoning=- write=0 cacheRead=true cacheWrite=true | reason="" tokens={Input:40 Output:12 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+messages/thinking above the output [images] status=reported term=message_stop in=40 out=12 cached=0 tier="" reasoning=13 write=0 cacheRead=true cacheWrite=true | reason="specialized_usage_unresolved" tokens=- rate=m
+messages/thinking above the output [media] status=reported term=message_stop in=40 out=12 cached=0 tier="" reasoning=13 write=0 cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+messages/thinking above the output [no-rate] status=reported term=message_stop in=40 out=12 cached=0 tier="" reasoning=13 write=0 cacheRead=false cacheWrite=false | reason="specialized_usage_unresolved" tokens=- rate=-
+messages/thinking above the output [none] status=reported term=message_stop in=40 out=12 cached=0 tier="" reasoning=13 write=0 cacheRead=false cacheWrite=false
+messages/thinking above the output [rate+cache] status=reported term=message_stop in=40 out=12 cached=0 tier="" reasoning=13 write=0 cacheRead=true cacheWrite=true | reason="specialized_usage_unresolved" tokens=- rate=m
+messages/thinking above the output [rate] status=reported term=message_stop in=40 out=12 cached=0 tier="" reasoning=13 write=0 cacheRead=true cacheWrite=true | reason="specialized_usage_unresolved" tokens=- rate=m
+messages/thinking as an object in a block [images] status=reported term=message_stop in=40 out=12 cached=0 tier="" reasoning=- write=0 cacheRead=true cacheWrite=true | reason="non_text_or_stateful_profile" tokens=- rate=m
+messages/thinking as an object in a block [media] status=reported term=message_stop in=40 out=12 cached=0 tier="" reasoning=- write=0 cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+messages/thinking as an object in a block [no-rate] status=reported term=message_stop in=40 out=12 cached=0 tier="" reasoning=- write=0 cacheRead=false cacheWrite=false | reason="non_text_or_stateful_profile" tokens=- rate=-
+messages/thinking as an object in a block [none] status=reported term=message_stop in=40 out=12 cached=0 tier="" reasoning=- write=0 cacheRead=false cacheWrite=false
+messages/thinking as an object in a block [rate+cache] status=reported term=message_stop in=40 out=12 cached=0 tier="" reasoning=- write=0 cacheRead=true cacheWrite=true | reason="non_text_or_stateful_profile" tokens=- rate=m
+messages/thinking as an object in a block [rate] status=reported term=message_stop in=40 out=12 cached=0 tier="" reasoning=- write=0 cacheRead=true cacheWrite=true | reason="non_text_or_stateful_profile" tokens=- rate=m
+messages/thinking, real shape [images] status=reported term=message_stop in=40 out=146 cached=0 tier="" reasoning=143 write=0 cacheRead=true cacheWrite=true | reason="" tokens={Input:40 Output:146 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+messages/thinking, real shape [media] status=reported term=message_stop in=40 out=146 cached=0 tier="" reasoning=143 write=0 cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+messages/thinking, real shape [no-rate] status=reported term=message_stop in=40 out=146 cached=0 tier="" reasoning=143 write=0 cacheRead=false cacheWrite=false | reason="" tokens={Input:40 Output:146 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=-
+messages/thinking, real shape [none] status=reported term=message_stop in=40 out=146 cached=0 tier="" reasoning=143 write=0 cacheRead=false cacheWrite=false
+messages/thinking, real shape [rate+cache] status=reported term=message_stop in=40 out=146 cached=0 tier="" reasoning=143 write=0 cacheRead=true cacheWrite=true | reason="" tokens={Input:40 Output:146 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+messages/thinking, real shape [rate] status=reported term=message_stop in=40 out=146 cached=0 tier="" reasoning=143 write=0 cacheRead=true cacheWrite=true | reason="" tokens={Input:40 Output:146 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+messages/thinking, redacted [images] status=reported term=message_stop in=40 out=12 cached=0 tier="" reasoning=- write=0 cacheRead=true cacheWrite=true | reason="" tokens={Input:40 Output:12 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+messages/thinking, redacted [media] status=reported term=message_stop in=40 out=12 cached=0 tier="" reasoning=- write=0 cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+messages/thinking, redacted [no-rate] status=reported term=message_stop in=40 out=12 cached=0 tier="" reasoning=- write=0 cacheRead=false cacheWrite=false | reason="" tokens={Input:40 Output:12 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=-
+messages/thinking, redacted [none] status=reported term=message_stop in=40 out=12 cached=0 tier="" reasoning=- write=0 cacheRead=false cacheWrite=false
+messages/thinking, redacted [rate+cache] status=reported term=message_stop in=40 out=12 cached=0 tier="" reasoning=- write=0 cacheRead=true cacheWrite=true | reason="" tokens={Input:40 Output:12 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+messages/thinking, redacted [rate] status=reported term=message_stop in=40 out=12 cached=0 tier="" reasoning=- write=0 cacheRead=true cacheWrite=true | reason="" tokens={Input:40 Output:12 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+messages/tier priority [images] status=reported term=message_stop in=40 out=12 cached=0 tier="" reasoning=- write=0 cacheRead=true cacheWrite=true | reason="billing_tier_unresolved" tokens=- rate=m
+messages/tier priority [media] status=reported term=message_stop in=40 out=12 cached=0 tier="" reasoning=- write=0 cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+messages/tier priority [no-rate] status=reported term=message_stop in=40 out=12 cached=0 tier="" reasoning=- write=0 cacheRead=false cacheWrite=false | reason="billing_tier_unresolved" tokens=- rate=-
+messages/tier priority [none] status=reported term=message_stop in=40 out=12 cached=0 tier="" reasoning=- write=0 cacheRead=false cacheWrite=false
+messages/tier priority [rate+cache] status=reported term=message_stop in=40 out=12 cached=0 tier="" reasoning=- write=0 cacheRead=true cacheWrite=true | reason="billing_tier_unresolved" tokens=- rate=m
+messages/tier priority [rate] status=reported term=message_stop in=40 out=12 cached=0 tier="" reasoning=- write=0 cacheRead=true cacheWrite=true | reason="billing_tier_unresolved" tokens=- rate=m
+messages/tool use [images] status=reported term=message_stop in=40 out=12 cached=0 tier="" reasoning=- write=0 cacheRead=true cacheWrite=true | reason="" tokens={Input:40 Output:12 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+messages/tool use [media] status=reported term=message_stop in=40 out=12 cached=0 tier="" reasoning=- write=0 cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+messages/tool use [no-rate] status=reported term=message_stop in=40 out=12 cached=0 tier="" reasoning=- write=0 cacheRead=false cacheWrite=false | reason="" tokens={Input:40 Output:12 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=-
+messages/tool use [none] status=reported term=message_stop in=40 out=12 cached=0 tier="" reasoning=- write=0 cacheRead=false cacheWrite=false
+messages/tool use [rate+cache] status=reported term=message_stop in=40 out=12 cached=0 tier="" reasoning=- write=0 cacheRead=true cacheWrite=true | reason="" tokens={Input:40 Output:12 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+messages/tool use [rate] status=reported term=message_stop in=40 out=12 cached=0 tier="" reasoning=- write=0 cacheRead=true cacheWrite=true | reason="" tokens={Input:40 Output:12 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+responses/completed twice [images] status=reported term=response.completed in=40 out=12 cached=32 tier="" reasoning=4 write=- cacheRead=true cacheWrite=false | reason="" tokens={Input:40 Output:12 CacheRead:32 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+responses/completed twice [media] status=reported term=response.completed in=40 out=12 cached=32 tier="" reasoning=4 write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+responses/completed twice [no-rate] status=reported term=response.completed in=40 out=12 cached=32 tier="" reasoning=4 write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:40 Output:12 CacheRead:32 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=-
+responses/completed twice [none] status=reported term=response.completed in=40 out=12 cached=32 tier="" reasoning=4 write=- cacheRead=false cacheWrite=false
+responses/completed twice [rate+cache] status=reported term=response.completed in=40 out=12 cached=32 tier="" reasoning=4 write=- cacheRead=true cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+responses/completed twice [rate] status=reported term=response.completed in=40 out=12 cached=32 tier="" reasoning=4 write=- cacheRead=true cacheWrite=false | reason="" tokens={Input:40 Output:12 CacheRead:32 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+responses/error event [images] status=provider_error term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+responses/error event [media] status=provider_error term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+responses/error event [no-rate] status=provider_error term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=-
+responses/error event [none] status=provider_error term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+responses/error event [rate+cache] status=provider_error term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+responses/error event [rate] status=provider_error term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+responses/event after completed [images] status=invalid term=response.completed in=- out=- cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="" tokens=- rate=m
+responses/event after completed [media] status=invalid term=response.completed in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+responses/event after completed [no-rate] status=invalid term=response.completed in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=-
+responses/event after completed [none] status=invalid term=response.completed in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+responses/event after completed [rate+cache] status=invalid term=response.completed in=- out=- cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+responses/event after completed [rate] status=invalid term=response.completed in=- out=- cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="" tokens=- rate=m
+responses/event name mismatch [images] status=invalid term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+responses/event name mismatch [media] status=invalid term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+responses/event name mismatch [no-rate] status=invalid term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=-
+responses/event name mismatch [none] status=invalid term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+responses/event name mismatch [rate+cache] status=invalid term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+responses/event name mismatch [rate] status=invalid term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+responses/failed [images] status=reported term=response.failed in=40 out=12 cached=32 tier="" reasoning=4 write=- cacheRead=true cacheWrite=false | reason="" tokens={Input:40 Output:12 CacheRead:32 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+responses/failed [media] status=reported term=response.failed in=40 out=12 cached=32 tier="" reasoning=4 write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+responses/failed [no-rate] status=reported term=response.failed in=40 out=12 cached=32 tier="" reasoning=4 write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:40 Output:12 CacheRead:32 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=-
+responses/failed [none] status=reported term=response.failed in=40 out=12 cached=32 tier="" reasoning=4 write=- cacheRead=false cacheWrite=false
+responses/failed [rate+cache] status=reported term=response.failed in=40 out=12 cached=32 tier="" reasoning=4 write=- cacheRead=true cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+responses/failed [rate] status=reported term=response.failed in=40 out=12 cached=32 tier="" reasoning=4 write=- cacheRead=true cacheWrite=false | reason="" tokens={Input:40 Output:12 CacheRead:32 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+responses/function call [images] status=reported term=response.completed in=40 out=12 cached=32 tier="" reasoning=4 write=- cacheRead=true cacheWrite=false | reason="" tokens={Input:40 Output:12 CacheRead:32 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+responses/function call [media] status=reported term=response.completed in=40 out=12 cached=32 tier="" reasoning=4 write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+responses/function call [no-rate] status=reported term=response.completed in=40 out=12 cached=32 tier="" reasoning=4 write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:40 Output:12 CacheRead:32 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=-
+responses/function call [none] status=reported term=response.completed in=40 out=12 cached=32 tier="" reasoning=4 write=- cacheRead=false cacheWrite=false
+responses/function call [rate+cache] status=reported term=response.completed in=40 out=12 cached=32 tier="" reasoning=4 write=- cacheRead=true cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+responses/function call [rate] status=reported term=response.completed in=40 out=12 cached=32 tier="" reasoning=4 write=- cacheRead=true cacheWrite=false | reason="" tokens={Input:40 Output:12 CacheRead:32 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+responses/hosted call [images] status=reported term=response.completed in=40 out=12 cached=32 tier="" reasoning=4 write=- cacheRead=false cacheWrite=false | reason="non_text_or_stateful_profile" tokens=- rate=m
+responses/hosted call [media] status=reported term=response.completed in=40 out=12 cached=32 tier="" reasoning=4 write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+responses/hosted call [no-rate] status=reported term=response.completed in=40 out=12 cached=32 tier="" reasoning=4 write=- cacheRead=false cacheWrite=false | reason="non_text_or_stateful_profile" tokens=- rate=-
+responses/hosted call [none] status=reported term=response.completed in=40 out=12 cached=32 tier="" reasoning=4 write=- cacheRead=false cacheWrite=false
+responses/hosted call [rate+cache] status=reported term=response.completed in=40 out=12 cached=32 tier="" reasoning=4 write=- cacheRead=false cacheWrite=false | reason="non_text_or_stateful_profile" tokens=- rate=m
+responses/hosted call [rate] status=reported term=response.completed in=40 out=12 cached=32 tier="" reasoning=4 write=- cacheRead=false cacheWrite=false | reason="non_text_or_stateful_profile" tokens=- rate=m
+responses/incomplete [images] status=reported term=response.incomplete in=40 out=12 cached=32 tier="" reasoning=4 write=- cacheRead=true cacheWrite=false | reason="" tokens={Input:40 Output:12 CacheRead:32 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+responses/incomplete [media] status=reported term=response.incomplete in=40 out=12 cached=32 tier="" reasoning=4 write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+responses/incomplete [no-rate] status=reported term=response.incomplete in=40 out=12 cached=32 tier="" reasoning=4 write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:40 Output:12 CacheRead:32 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=-
+responses/incomplete [none] status=reported term=response.incomplete in=40 out=12 cached=32 tier="" reasoning=4 write=- cacheRead=false cacheWrite=false
+responses/incomplete [rate+cache] status=reported term=response.incomplete in=40 out=12 cached=32 tier="" reasoning=4 write=- cacheRead=true cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+responses/incomplete [rate] status=reported term=response.incomplete in=40 out=12 cached=32 tier="" reasoning=4 write=- cacheRead=true cacheWrite=false | reason="" tokens={Input:40 Output:12 CacheRead:32 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+responses/model mismatch [images] status=reported term=response.completed in=40 out=12 cached=32 tier="" reasoning=4 write=- cacheRead=false cacheWrite=false | reason="response_model_mismatch" tokens=- rate=m
+responses/model mismatch [media] status=reported term=response.completed in=40 out=12 cached=32 tier="" reasoning=4 write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+responses/model mismatch [no-rate] status=reported term=response.completed in=40 out=12 cached=32 tier="" reasoning=4 write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:40 Output:12 CacheRead:32 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=-
+responses/model mismatch [none] status=reported term=response.completed in=40 out=12 cached=32 tier="" reasoning=4 write=- cacheRead=false cacheWrite=false
+responses/model mismatch [rate+cache] status=reported term=response.completed in=40 out=12 cached=32 tier="" reasoning=4 write=- cacheRead=false cacheWrite=false | reason="response_model_mismatch" tokens=- rate=m
+responses/model mismatch [rate] status=reported term=response.completed in=40 out=12 cached=32 tier="" reasoning=4 write=- cacheRead=false cacheWrite=false | reason="response_model_mismatch" tokens=- rate=m
+responses/no terminal [images] status=incomplete term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+responses/no terminal [media] status=incomplete term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+responses/no terminal [no-rate] status=incomplete term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=-
+responses/no terminal [none] status=incomplete term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+responses/no terminal [rate+cache] status=incomplete term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+responses/no terminal [rate] status=incomplete term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+responses/reasoning summary [images] status=reported term=response.completed in=40 out=12 cached=32 tier="" reasoning=4 write=- cacheRead=true cacheWrite=false | reason="" tokens={Input:40 Output:12 CacheRead:32 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+responses/reasoning summary [media] status=reported term=response.completed in=40 out=12 cached=32 tier="" reasoning=4 write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+responses/reasoning summary [no-rate] status=reported term=response.completed in=40 out=12 cached=32 tier="" reasoning=4 write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:40 Output:12 CacheRead:32 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=-
+responses/reasoning summary [none] status=reported term=response.completed in=40 out=12 cached=32 tier="" reasoning=4 write=- cacheRead=false cacheWrite=false
+responses/reasoning summary [rate+cache] status=reported term=response.completed in=40 out=12 cached=32 tier="" reasoning=4 write=- cacheRead=true cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+responses/reasoning summary [rate] status=reported term=response.completed in=40 out=12 cached=32 tier="" reasoning=4 write=- cacheRead=true cacheWrite=false | reason="" tokens={Input:40 Output:12 CacheRead:32 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+responses/status mismatch [images] status=invalid term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="" tokens=- rate=m
+responses/status mismatch [media] status=invalid term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+responses/status mismatch [no-rate] status=invalid term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=-
+responses/status mismatch [none] status=invalid term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+responses/status mismatch [rate+cache] status=invalid term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+responses/status mismatch [rate] status=invalid term= in=- out=- cached=- tier="" reasoning=- write=- cacheRead=true cacheWrite=false | reason="" tokens=- rate=m
+responses/text default tier [images] status=reported term=response.completed in=40 out=12 cached=32 tier="default" reasoning=4 write=- cacheRead=true cacheWrite=false | reason="" tokens={Input:40 Output:12 CacheRead:32 CacheWrite:0 CacheWrite1h:0 ServiceTier:default} rate=m
+responses/text default tier [media] status=reported term=response.completed in=40 out=12 cached=32 tier="default" reasoning=4 write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+responses/text default tier [no-rate] status=reported term=response.completed in=40 out=12 cached=32 tier="default" reasoning=4 write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:40 Output:12 CacheRead:32 CacheWrite:0 CacheWrite1h:0 ServiceTier:default} rate=-
+responses/text default tier [none] status=reported term=response.completed in=40 out=12 cached=32 tier="default" reasoning=4 write=- cacheRead=false cacheWrite=false
+responses/text default tier [rate+cache] status=reported term=response.completed in=40 out=12 cached=32 tier="default" reasoning=4 write=- cacheRead=true cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+responses/text default tier [rate] status=reported term=response.completed in=40 out=12 cached=32 tier="default" reasoning=4 write=- cacheRead=true cacheWrite=false | reason="" tokens={Input:40 Output:12 CacheRead:32 CacheWrite:0 CacheWrite1h:0 ServiceTier:default} rate=m
+responses/text no tier [images] status=reported term=response.completed in=40 out=12 cached=32 tier="" reasoning=4 write=- cacheRead=true cacheWrite=false | reason="" tokens={Input:40 Output:12 CacheRead:32 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+responses/text no tier [media] status=reported term=response.completed in=40 out=12 cached=32 tier="" reasoning=4 write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+responses/text no tier [no-rate] status=reported term=response.completed in=40 out=12 cached=32 tier="" reasoning=4 write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:40 Output:12 CacheRead:32 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=-
+responses/text no tier [none] status=reported term=response.completed in=40 out=12 cached=32 tier="" reasoning=4 write=- cacheRead=false cacheWrite=false
+responses/text no tier [rate+cache] status=reported term=response.completed in=40 out=12 cached=32 tier="" reasoning=4 write=- cacheRead=true cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+responses/text no tier [rate] status=reported term=response.completed in=40 out=12 cached=32 tier="" reasoning=4 write=- cacheRead=true cacheWrite=false | reason="" tokens={Input:40 Output:12 CacheRead:32 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+responses/text priority tier [images] status=reported term=response.completed in=40 out=12 cached=32 tier="priority" reasoning=4 write=- cacheRead=true cacheWrite=false | reason="" tokens={Input:40 Output:12 CacheRead:32 CacheWrite:0 CacheWrite1h:0 ServiceTier:priority} rate=m
+responses/text priority tier [media] status=reported term=response.completed in=40 out=12 cached=32 tier="priority" reasoning=4 write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+responses/text priority tier [no-rate] status=reported term=response.completed in=40 out=12 cached=32 tier="priority" reasoning=4 write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:40 Output:12 CacheRead:32 CacheWrite:0 CacheWrite1h:0 ServiceTier:priority} rate=-
+responses/text priority tier [none] status=reported term=response.completed in=40 out=12 cached=32 tier="priority" reasoning=4 write=- cacheRead=false cacheWrite=false
+responses/text priority tier [rate+cache] status=reported term=response.completed in=40 out=12 cached=32 tier="priority" reasoning=4 write=- cacheRead=true cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+responses/text priority tier [rate] status=reported term=response.completed in=40 out=12 cached=32 tier="priority" reasoning=4 write=- cacheRead=true cacheWrite=false | reason="" tokens={Input:40 Output:12 CacheRead:32 CacheWrite:0 CacheWrite1h:0 ServiceTier:priority} rate=m
+responses/text tier object [images] status=reported term=response.completed in=40 out=12 cached=32 tier="" reasoning=4 write=- cacheRead=true cacheWrite=false | reason="billing_tier_unresolved" tokens=- rate=m
+responses/text tier object [media] status=reported term=response.completed in=40 out=12 cached=32 tier="" reasoning=4 write=- cacheRead=false cacheWrite=false | reason="service_tier_conflict" tokens=- rate=m
+responses/text tier object [no-rate] status=reported term=response.completed in=40 out=12 cached=32 tier="" reasoning=4 write=- cacheRead=false cacheWrite=false | reason="billing_tier_unresolved" tokens=- rate=-
+responses/text tier object [none] status=reported term=response.completed in=40 out=12 cached=32 tier="" reasoning=4 write=- cacheRead=false cacheWrite=false
+responses/text tier object [rate+cache] status=reported term=response.completed in=40 out=12 cached=32 tier="" reasoning=4 write=- cacheRead=true cacheWrite=false | reason="billing_tier_unresolved" tokens=- rate=m
+responses/text tier object [rate] status=reported term=response.completed in=40 out=12 cached=32 tier="" reasoning=4 write=- cacheRead=true cacheWrite=false | reason="billing_tier_unresolved" tokens=- rate=m
+responses/usage null [images] status=missing term=response.completed in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+responses/usage null [media] status=missing term=response.completed in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+responses/usage null [no-rate] status=missing term=response.completed in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=-
+responses/usage null [none] status=missing term=response.completed in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+responses/usage null [rate+cache] status=missing term=response.completed in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+responses/usage null [rate] status=missing term=response.completed in=- out=- cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+responses/usage plain [images] status=reported term=response.completed in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:10 Output:2 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m
+responses/usage plain [media] status=reported term=response.completed in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens=- rate=m
+responses/usage plain [no-rate] status=reported term=response.completed in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:10 Output:2 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=-
+responses/usage plain [none] status=reported term=response.completed in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false
+responses/usage plain [rate+cache] status=reported term=response.completed in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="cache_usage_unreported" tokens=- rate=m
+responses/usage plain [rate] status=reported term=response.completed in=10 out=2 cached=- tier="" reasoning=- write=- cacheRead=false cacheWrite=false | reason="" tokens={Input:10 Output:2 CacheRead:0 CacheWrite:0 CacheWrite1h:0 ServiceTier:} rate=m

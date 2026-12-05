@@ -1,0 +1,40 @@
+# Standalone gateway connected to operator-managed PostgreSQL/cache/OTLP.
+# No local DB or Collector is provisioned by this profile.
+name: m7gtw-external
+services:
+  gateway:
+    image: ${GATEWAY_IMAGE:-gateway:local}
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+    env_file: ${GATEWAY_ENV_FILE:?set GATEWAY_ENV_FILE to the external infrastructure secret environment file}
+    environment:
+      GATEWAY_CONFIG: /etc/gateway/config.yaml
+      GATEWAY_HTTP_READ_TIMEOUT: ${GATEWAY_HTTP_READ_TIMEOUT:-}
+      GATEWAY_DRAIN_DELAY: ${GATEWAY_DRAIN_DELAY:-}
+      GATEWAY_SHUTDOWN_TIMEOUT: ${GATEWAY_SHUTDOWN_TIMEOUT:-}
+    volumes:
+      - type: bind
+        source: ${GATEWAY_CONFIG_FILE:?set GATEWAY_CONFIG_FILE to the reviewed gateway YAML}
+        target: /etc/gateway/config.yaml
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${GATEWAY_TRUST_DIRECTORY:?set GATEWAY_TRUST_DIRECTORY to the reviewed certificate directory}
+        target: /var/run/gateway/trust
+        read_only: true
+        bind: {create_host_path: false}
+    ports:
+      - "127.0.0.1:${GATEWAY_PORT:-8080}:8080"
+    healthcheck:
+      test: ["CMD", "/gateway", "healthcheck"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 60s
+    stop_grace_period: ${GATEWAY_STOP_GRACE_PERIOD:-180s}
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    restart: unless-stopped

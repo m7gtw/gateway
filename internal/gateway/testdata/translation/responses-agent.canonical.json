@@ -1,0 +1,92 @@
+{
+  "_lossy": "include,prompt_cache_key,reasoning_items,text.verbosity,tools.strict",
+  "messages": [
+    {
+      "content": "You are a coding agent.",
+      "role": "system"
+    },
+    {
+      "content": [
+        {
+          "text": "Use the shell tool.",
+          "type": "text"
+        }
+      ],
+      "role": "developer"
+    },
+    {
+      "content": [
+        {
+          "text": "List the files",
+          "type": "text"
+        }
+      ],
+      "role": "user"
+    },
+    {
+      "content": "Listing.",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "function": {
+            "arguments": "{\"cmd\":[\"ls\"]}",
+            "name": "shell"
+          },
+          "id": "call_1",
+          "type": "function"
+        },
+        {
+          "function": {
+            "arguments": "{\"cmd\":[\"pwd\"]}",
+            "name": "shell"
+          },
+          "id": "call_2",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": "main.go",
+      "role": "tool",
+      "tool_call_id": "call_1"
+    },
+    {
+      "content": "/src",
+      "role": "tool",
+      "tool_call_id": "call_2"
+    }
+  ],
+  "parallel_tool_calls": true,
+  "reasoning_effort": "medium",
+  "tool_choice": "auto",
+  "tools": [
+    {
+      "function": {
+        "description": "Run a command",
+        "name": "shell",
+        "parameters": {
+          "properties": {
+            "cmd": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "type": "object"
+        }
+      },
+      "type": "function"
+    },
+    {
+      "function": {
+        "name": "apply_patch",
+        "parameters": {
+          "type": "object"
+        },
+        "strict": true
+      },
+      "type": "function"
+    }
+  ]
+}

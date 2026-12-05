@@ -1,0 +1,91 @@
+{
+ "client": "grok-cli",
+ "version": "1.0.92",
+ "path": "/v1/messages",
+ "headers": {
+  "x-grok-client-mode": "headless",
+  "x-grok-client-version": "1.0.92",
+  "x-grok-client-identifier": "grok-shell",
+  "x-grok-conv-group-id": "4ef40567-5719-54ee-8a33-b423b2eec18a",
+  "user-agent": "grok-shell/1.0.92 (linux; aarch64)",
+  "x-grok-conv-id": "01a21d3f-82b3-7cf0-a2fd-9eab07ad9cc4",
+  "x-grok-req-id": "a1840fcc-f566-4e43-a268-ac6594c94270",
+  "x-grok-model-override": "claude-haiku-5-5",
+  "x-grok-session-id": "01a21d3f-82b3-7cf0-a2fd-9eab07ad9cc4",
+  "x-grok-agent-id": "5e1f0c3a-0000-5000-8000-00000000a9e7",
+  "x-grok-turn-idx": "1"
+ },
+ "body": {
+  "model": "capture-model",
+  "messages": [
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "text",
+      "text": "<user_info>\nOS Version: linux\nShell: /bin/sh\nWorkspace Path: /work/grok\nToday's date: 2026-11-27\n</user_info>\n\n<rules>\nThe rules section has a number of possible rules/memories/context that you should…"
+     }
+    ]
+   },
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "text",
+      "text": "<system-reminder>\nThe following workflows are available:\n\n- deep-research: Research a query with bounded parallelism, cross-check the evidence, and write a cited report\n  Use when: Compare, investigat…"
+     }
+    ]
+   },
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "text",
+      "text": "<user_query>\nCreate a file named answer.txt containing the single word ok. Then reply with the single word done.\n</user_query>",
+      "cache_control": {
+       "type": "ephemeral"
+      }
+     }
+    ]
+   },
+   {
+    "role": "assistant",
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "toolu_013b91HxDVngXTxZByskF17D",
+      "name": "run_terminal_command",
+      "input": {
+       "command": "printf 'ok\\n' > /work/grok/answer.txt && cat /work/grok/answer.txt",
+       "description": "Create answer.txt in the workspace containing the word ok"
+      }
+     }
+    ]
+   },
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "tool_result",
+      "tool_use_id": "toolu_013b91HxDVngXTxZByskF17D",
+      "content": "exit: 0\nok\n",
+      "cache_control": {
+       "type": "ephemeral"
+      }
+     }
+    ]
+   }
+  ],
+  "max_tokens": 8192,
+  "system": [
+   {
+    "type": "text",
+    "text": "You are Grok released by xAI. You are an autonomous agent that completes software engineering tasks. There is no human operator in this session. Your main goal is to complete the user's request in the…",
+    "cache_control": {
+     "type": "ephemeral"
+    }
+   }
+  ],
+  "stream": true
+ }
+}

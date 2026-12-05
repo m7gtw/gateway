@@ -1,0 +1,186 @@
+.registry-quality-page .quality-heading {
+  padding: 36px 0 24px;
+}
+.registry-quality-page .quality-heading h1 {
+  font-size: clamp(28px, 4vw, 44px);
+  margin: 10px 0;
+}
+.registry-quality-page .quality-heading p {
+  max-width: 840px;
+  color: var(--color-text-soft);
+  line-height: 1.7;
+}
+.registry-quality-page .quality-filters,
+.registry-quality-page .quality-results,
+.registry-quality-page .quality-source {
+  border: 1px solid var(--color-line-strong);
+  border-radius: 16px;
+  background: linear-gradient(
+    135deg,
+    var(--color-surface-raised-acc),
+    var(--color-surface-af2)
+  );
+  padding: 22px;
+  margin-bottom: 20px;
+  min-width: 0;
+}
+.registry-quality-page .quality-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.registry-quality-page label {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 650;
+  min-width: 0;
+}
+.registry-quality-page input,
+.registry-quality-page select {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line-strong);
+  color: var(--color-text-high);
+  border-radius: 9px;
+  min-height: 42px;
+  padding: 10px;
+  font: inherit;
+}
+.registry-quality-page .quality-actions,
+.registry-quality-page .quality-pagination,
+.registry-quality-page .quality-links {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin: 18px 0;
+}
+.registry-quality-page .quality-pagination {
+  justify-content: space-between;
+  font-size: 12px;
+}
+.registry-quality-page .quality-filters p,
+.registry-quality-page .quality-source p,
+.registry-quality-page .quality-source li {
+  font-size: 12px;
+  color: var(--color-text-soft);
+  line-height: 1.7;
+}
+.registry-quality-page h2 {
+  font-size: 18px;
+  margin: 0 0 10px;
+}
+.registry-quality-page .quality-summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: start;
+  gap: 16px;
+}
+.registry-quality-page .quality-summary span {
+  font-size: 12px;
+  color: var(--color-text-soft);
+}
+.registry-quality-page .quality-notice {
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--color-text-body);
+  padding: 14px 16px;
+  border: 1px solid var(--color-tertiary-a66);
+  border-radius: 10px;
+  background: var(--color-tertiary-a4d);
+}
+.registry-quality-page .quality-scroll {
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  border: 1px solid var(--color-line-strong);
+  border-radius: 12px;
+  margin-top: 16px;
+}
+.registry-quality-page .quality-table {
+  width: 100%;
+  min-width: 1050px;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+.registry-quality-page .quality-table th,
+.registry-quality-page .quality-table td {
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  vertical-align: top;
+  padding: 17px 14px;
+  border-bottom: 1px solid var(--color-line-strong);
+  font-size: 12px;
+}
+.registry-quality-page .quality-table th {
+  font-size: 10px;
+  background: var(--color-surface-raised);
+}
+.registry-quality-page .quality-table th:first-child {
+  width: 12%;
+}
+.registry-quality-page .quality-table th:nth-child(2) {
+  width: 29%;
+}
+.registry-quality-page .quality-table code,
+.registry-quality-page .quality-table small {
+  display: block;
+  line-height: 1.6;
+  margin-top: 7px;
+  font-size: 10px;
+  color: var(--color-text-soft);
+}
+.registry-quality-page .quality-table strong {
+  font-size: 14px;
+}
+.registry-quality-page code {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.registry-quality-page .quality-links {
+  font-size: 12px;
+}
+.registry-quality-page .quality-links a {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.registry-quality-page details {
+  font-size: 12px;
+  line-height: 1.7;
+}
+.registry-quality-page summary {
+  cursor: pointer;
+}
+.registry-quality-page .quality-error {
+  border: 1px solid var(--color-danger);
+  border-radius: 12px;
+  padding: 20px;
+  font-size: 13px;
+  line-height: 1.7;
+}
+@media (max-width: 700px) {
+  .registry-quality-page .quality-form-grid {
+    grid-template-columns: 1fr;
+  }
+  .registry-quality-page .quality-filters,
+  .registry-quality-page .quality-results,
+  .registry-quality-page .quality-source {
+    padding: 16px;
+    border-radius: 12px;
+  }
+  .registry-quality-page .quality-summary {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+  .registry-quality-page .quality-heading {
+    padding-top: 24px;
+  }
+}

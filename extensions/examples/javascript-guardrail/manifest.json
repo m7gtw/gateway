@@ -1,0 +1,1 @@
+{"id":"js-ticket-guard","version":"1.0.0","name":"Ticket guard (JavaScript)","description":"Denies a code name, redacts ticket references","kind":"guardrail","runtime":"javascript","abi":"m7gtw-ext-v1","host_functions":[],"egress":[],"secrets":[],"limits":{"memory_pages":256,"timeout_ms":200,"max_output_bytes":262144}}

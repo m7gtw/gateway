@@ -1,0 +1,35 @@
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+resources:
+  - availability.yaml
+patches:
+  - target: {kind: Deployment, name: m7gtw}
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata: {name: m7gtw}
+      spec:
+        template:
+          spec:
+            topologySpreadConstraints:
+              - maxSkew: 1
+                topologyKey: kubernetes.io/hostname
+                whenUnsatisfiable: DoNotSchedule
+                labelSelector:
+                  matchLabels: {app: m7gtw}
+                # One revision only: a rollout must not stack the new Pods on one node.
+                matchLabelKeys: [pod-template-hash]
+  - target: {kind: Deployment, name: m7gtw}
+    patch: |-
+      - op: remove
+        path: /spec/replicas
+  - target: {kind: Service, name: m7gtw}
+    patch: |-
+      apiVersion: v1
+      kind: Service
+      metadata:
+        name: m7gtw
+        annotations:
+          prometheus.io/scrape: "true"
+          prometheus.io/path: /metrics
+          prometheus.io/port: "8080"

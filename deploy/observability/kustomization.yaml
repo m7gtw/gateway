@@ -1,0 +1,19 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: m7gtw
+resources:
+  - prometheus.yaml
+  - grafana.yaml
+configMapGenerator:
+  - name: prometheus-config
+    files:
+      - prometheus.yml=prometheus.yml
+      - alert-rules.yml=alert-rules.yml
+      - slo-rules.yml=slo-rules.yml
+  - name: grafana-provisioning
+    files:
+      - datasources.yaml=grafana-datasources.yaml
+      - dashboards.yaml=grafana-dashboards.yaml
+  - name: grafana-dashboards
+    files:
+      - gateway.json=gateway.json

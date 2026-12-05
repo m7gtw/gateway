@@ -1,0 +1,19 @@
+.quota-release form {
+  margin-top: 20px;
+}
+.quota-release .quota-finance-filter {
+  margin-top: 16px;
+}
+.quota-release-error {
+  color: var(--color-danger);
+  overflow-wrap: anywhere;
+}
+.quota-release-pages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 16px;
+}
+.quota-release td small {
+  color: var(--muted);
+}

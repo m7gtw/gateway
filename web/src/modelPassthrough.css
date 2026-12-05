@@ -1,0 +1,69 @@
+.model-passthrough-fields {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  margin: 18px 0;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.model-passthrough-fields legend {
+  font-weight: 700;
+}
+.model-passthrough-fields p {
+  margin: 0;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.model-passthrough-fields label {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+  color: var(--color-text-soft);
+  font-size: 11px;
+  font-weight: 700;
+}
+.model-passthrough-fields .checkbox-label {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.editor .model-passthrough-fields .checkbox-label input[type="checkbox"] {
+  width: 16px;
+  min-width: 16px;
+  min-height: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  margin: 2px 0 0;
+  padding: 0;
+}
+.model-passthrough-fields input:not([type="checkbox"]),
+.model-passthrough-fields select,
+.model-passthrough-fields textarea {
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line-field);
+  color: var(--color-text-high);
+  border-radius: 8px;
+  font-family: inherit;
+  font-size: 12px;
+}
+.model-passthrough-fields textarea {
+  min-height: 90px;
+  resize: vertical;
+}
+.model-passthrough-grid {
+  display: grid;
+  grid-template-columns: 1fr 2fr;
+  gap: 14px;
+  min-width: 0;
+}
+@media (max-width: 640px) {
+  .model-passthrough-grid {
+    grid-template-columns: 1fr;
+  }
+}

@@ -1,0 +1,360 @@
+/* m7 ai: a slab orb
+   with the live m7 inside, and its chat panel.
+   Slab: opaque dark glass lit from below. The launcher glows blue, the send
+   button cyan; both take the design system's exact stops, gloss and shadows
+   from the tokens. */
+.ask-ai-launcher,
+.ask-ai-send {
+  /* The slab gloss is wider than the circle near its top edge; clip it to the orb. */
+  overflow: hidden;
+  --slab-glow: var(--color-brand-strong);
+  position: relative;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  color: var(--color-console-text);
+  cursor: pointer;
+  background: linear-gradient(
+    180deg,
+    var(--color-slab-button-top) 0%,
+    var(--color-slab-button-mid) 34%,
+    var(--color-slab-deep) 64%,
+    color-mix(in srgb, var(--slab-glow) 85%, var(--color-slab-deep)) 150%
+  );
+  box-shadow: var(--shadow-slab-cyan);
+}
+/* The gloss over the top 38%, inset 8% on each side. */
+.ask-ai-launcher::before,
+.ask-ai-send::before {
+  content: "";
+  position: absolute;
+  left: 8%;
+  right: 8%;
+  top: var(--space-0-75);
+  height: 38%;
+  z-index: 0;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(180deg, var(--color-slab-sheen), transparent);
+  pointer-events: none;
+}
+.ask-ai-launcher:hover,
+.ask-ai-send:hover:not(:disabled) {
+  color: var(--color-slab-text-hover);
+  filter: brightness(1.12);
+}
+.ask-ai-launcher:focus-visible,
+.ask-ai-send:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+.ask-ai-launcher {
+  --slab-glow: var(--color-brand-blue);
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 60;
+  width: var(--size-launcher);
+  height: var(--size-launcher);
+  box-shadow: var(--shadow-slab-blue);
+}
+/* The bot inside is not interactive: the orb is the control. */
+.ask-ai-launcher .m7-live,
+.ask-ai-send svg {
+  position: relative;
+  pointer-events: none;
+}
+.ask-ai-launcher .m7-live {
+  width: var(--size-bot-launcher);
+  height: var(--size-bot-launcher);
+}
+.ask-ai-send {
+  flex: none;
+  align-self: flex-end;
+  width: var(--size-control);
+  min-height: var(--size-control-slab);
+}
+.ask-ai-send svg {
+  width: var(--size-icon);
+  height: var(--size-icon);
+}
+.ask-ai-send:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+.ask-ai-panel {
+  position: fixed;
+  right: 20px;
+  /* space-4 (16px) clear of the launcher, as the design system asks. */
+  bottom: 96px;
+  z-index: 60;
+  /* Wide enough for a four-column answer table. */
+  width: min(520px, calc(100vw - 32px));
+  max-height: min(680px, calc(100vh - 120px));
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  isolation: isolate;
+  border-radius: var(--radius-glass);
+  border: 0;
+  /* Liquid glass on the solid tint: answers are reading text. Opaque under
+     prefers-reduced-transparency (the tokens turn --color-glass into
+     bg-deep and the blur to 0px); theme.css draws the edge ring. */
+  background: var(--color-glass);
+  -webkit-backdrop-filter: blur(var(--blur-panel))
+    saturate(var(--saturate-glass));
+  backdrop-filter: blur(var(--blur-panel)) saturate(var(--saturate-glass));
+  box-shadow: var(--shadow-glass);
+  overflow: hidden;
+}
+.ask-ai-panel header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--color-line);
+}
+.ask-ai-panel header strong {
+  flex: 1;
+}
+.ask-ai-panel header select {
+  max-width: 50%;
+}
+.ask-ai-panel select,
+.ask-ai-panel textarea {
+  font: inherit;
+  font-size: var(--font-size-sm);
+  color: var(--color-text);
+  background: var(--color-surface);
+  border: 1px solid var(--color-line-field);
+  border-radius: var(--radius-field);
+  padding: var(--space-2) var(--space-3);
+}
+.ask-ai-turns {
+  overflow-y: auto;
+  padding: 12px;
+  display: grid;
+  gap: 10px;
+  align-content: start;
+}
+.ask-ai-turn {
+  padding: 8px 10px;
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.ask-ai-turn p {
+  margin: 0;
+}
+.ask-ai-turn.user {
+  justify-self: end;
+  max-width: 85%;
+  background: var(--color-fill-on);
+  box-shadow: var(--shadow-hairline);
+  color: var(--color-text);
+}
+.ask-ai-turn.assistant {
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+}
+.ask-ai-turn.failed {
+  border-color: var(--color-danger-a66);
+}
+.ask-ai-turn details {
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--color-text-soft);
+}
+.ask-ai-turn ul,
+.ask-ai-steps {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}
+.ask-ai-steps li {
+  margin-top: 2px;
+}
+.ask-ai-steps li.failed code {
+  text-decoration: line-through;
+}
+.ask-ai-turn.assistant p + p,
+.ask-ai-turn.assistant p + .ask-ai-table,
+.ask-ai-turn.assistant .ask-ai-table + p {
+  margin-top: 8px;
+}
+/* A wide table scrolls inside the bubble; the bubble never widens the
+   panel (grid items default to min-width: auto). */
+.ask-ai-turns {
+  grid-template-columns: minmax(0, 1fr);
+}
+.ask-ai-turn {
+  min-width: 0;
+}
+.ask-ai-table {
+  overflow-x: auto;
+  max-width: 100%;
+  white-space: normal;
+}
+.ask-ai-table table {
+  border-collapse: collapse;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.ask-ai-table th,
+.ask-ai-table td {
+  padding: 3px 8px;
+  border-bottom: 1px solid var(--color-line);
+  text-align: left;
+}
+.ask-ai-turn pre {
+  margin: 8px 0 0;
+  padding: 8px;
+  overflow-x: auto;
+  font-size: 12px;
+  white-space: pre;
+  background: var(--color-surface-raised);
+  border-radius: 6px;
+}
+.ask-ai-limit {
+  margin-top: 6px !important;
+  font-size: 12px;
+}
+.ask-ai-panel form {
+  display: flex;
+  gap: 8px;
+  padding: 10px 12px;
+  border-top: 1px solid var(--color-line);
+}
+.ask-ai-panel textarea {
+  flex: 1;
+  resize: none;
+  min-width: 0;
+  min-height: var(--size-control-slab);
+}
+/* A proposed change waiting for the user's confirmation. */
+.ask-ai-proposal {
+  margin-top: 8px;
+  padding: 10px;
+  display: grid;
+  gap: 6px;
+  border-radius: 10px;
+  border: 1px solid var(--color-glass-edge);
+  background: var(--color-surface-raised);
+  white-space: normal;
+  /* IDs, the request body and the diff never widen the bubble: the one
+     grid column may shrink below its content (grid items default to
+     min-width: auto), long words wrap and the request scrolls. */
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ask-ai-proposal pre {
+  max-width: 100%;
+  overflow-x: auto;
+}
+/* The console's data tables have a 1050px minimum; a three-column diff
+   fits the card instead. */
+.ask-ai-proposal .ask-ai-diff {
+  width: 100%;
+  min-width: 0;
+  white-space: normal;
+}
+.ask-ai-proposal .ask-ai-diff td:first-child {
+  white-space: nowrap;
+}
+.ask-ai-proposal.destructive.review {
+  border-color: var(--color-danger-a66);
+}
+.ask-ai-proposal header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 10px;
+}
+.ask-ai-proposal header strong {
+  flex: 1;
+  min-width: 0;
+}
+.ask-ai-proposal-state {
+  font-size: 12px;
+  color: var(--color-text-soft);
+}
+.ask-ai-proposal .muted,
+.ask-ai-proposal-result {
+  margin: 0;
+  font-size: 12px;
+}
+.ask-ai-diff td.before {
+  color: var(--color-text-soft);
+}
+.ask-ai-diff td.after {
+  /* The last cell of a row is faint by default (style.css), too faint for
+     the proposal's raised ground. */
+  color: var(--color-text);
+  font-weight: 600;
+}
+.ask-ai-proposal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.ask-ai-proposal-actions .muted {
+  flex: 1;
+  min-width: 0;
+}
+.ask-ai-proposal .identity-button.danger {
+  background: var(--color-danger-strong);
+  border-color: var(--color-danger-strong);
+  color: var(--color-on-danger-strong);
+}
+.ask-ai-proposal-result.failed,
+.ask-ai-proposal-result.expired {
+  color: var(--color-danger-text);
+}
+.ask-ai-secret code {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 600px) {
+  .ask-ai-launcher {
+    right: 12px;
+    bottom: 12px;
+  }
+  .ask-ai-panel {
+    right: 16px;
+    left: 16px;
+    width: auto;
+    bottom: 88px;
+  }
+}
+
+/* m7 ai models in Settings & sources. */
+.ask-ai-settings dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 8px 16px;
+  margin: 0 0 12px;
+}
+.ask-ai-settings dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.ask-ai-settings form {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+}
+.ask-ai-settings fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  max-width: 100%;
+}
+.ask-ai-settings fieldset label {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+.ask-ai-settings select {
+  max-width: 100%;
+}

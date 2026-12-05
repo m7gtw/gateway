@@ -1,0 +1,432 @@
+package gateway
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"net/url"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/m7gtw/gateway/internal/config"
+	"github.com/m7gtw/gateway/internal/corekit"
+)
+
+// A2A agent gateway. The gateway authenticates the caller with
+// its key, checks the agent's teams, and calls the agent with the agent's
+// credential. Cards are rewritten so every later call returns here, which
+// keeps logging and access on the path.
+
+const a2aMaxBody = 4 << 20
+
+// Methods forwarded as sent: A2A 0.3 names and v1.0 PascalCase names. The
+// client speaks the version the card advertises, so translating would
+// break v1.0 agents. Push notification configs are not proxied: they hand
+// the agent a callback URL the gateway cannot vouch for.
+var a2aMethods = map[string]bool{
+	"message/send": true, "message/stream": true, "tasks/get": true, "tasks/cancel": true,
+	"tasks/resubscribe": true, "agent/getAuthenticatedExtendedCard": true,
+	"SendMessage": true, "SendStreamingMessage": true, "GetTask": true, "ListTasks": true,
+	"CancelTask": true, "SubscribeToTask": true, "GetExtendedAgentCard": true,
+}
+
+type agentCardEntry struct {
+	at   time.Time
+	card map[string]any
+}
+
+// agentCards caches upstream cards for agentCardTTL. Entries are keyed by
+// everything that decides which card comes back (agentCardKey), so editing
+// an agent's URL or credential never serves the card of its old endpoint.
+type agentCards struct {
+	mu      sync.Mutex
+	entries map[string]agentCardEntry
+}
+
+const (
+	agentCardTTL   = 5 * time.Minute
+	agentCardLimit = 256
+)
+
+func agentCardKey(a *config.Agent) string {
+	secret := ""
+	if a.SecretEnv != "" {
+		secret = config.Secret(a.SecretEnv)
+	}
+	sum := sha256.Sum256([]byte(strings.Join([]string{a.URL, agentCardURL(a), a.AuthHeader, a.SecretEnv, secret}, "\x00")))
+	return a.ID + "\x00" + hex.EncodeToString(sum[:])
+}
+
+func (c *agentCards) get(key string) (map[string]any, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	e, ok := c.entries[key]
+	if !ok || time.Since(e.at) >= agentCardTTL {
+		return nil, false
+	}
+	return e.card, true
+}
+
+// put prunes expired entries before evicting the oldest live one, instead of
+// dropping every card at once when the map fills up.
+func (c *agentCards) put(key string, card map[string]any) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.entries == nil {
+		c.entries = map[string]agentCardEntry{}
+	}
+	if _, exists := c.entries[key]; !exists && len(c.entries) >= agentCardLimit {
+		oldest := ""
+		for k, e := range c.entries {
+			if time.Since(e.at) >= agentCardTTL {
+				delete(c.entries, k)
+			} else if oldest == "" || e.at.Before(c.entries[oldest].at) {
+				oldest = k
+			}
+		}
+		if len(c.entries) >= agentCardLimit {
+			delete(c.entries, oldest)
+		}
+	}
+	c.entries[key] = agentCardEntry{at: time.Now(), card: card}
+}
+
+// forget drops every cached card of one agent, whatever its configuration.
+func (c *agentCards) forget(id string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for k := range c.entries {
+		if strings.HasPrefix(k, id+"\x00") {
+			delete(c.entries, k)
+		}
+	}
+}
+
+func (s *Server) registerA2A(mux *http.ServeMux) {
+	mux.HandleFunc("GET /v1/agents", s.listAgentsKey)
+	mux.HandleFunc("GET /a2a/{agent_id}/.well-known/agent-card.json", s.agentCard)
+	mux.HandleFunc("GET /a2a/{agent_id}/.well-known/agent.json", s.agentCard)
+	mux.HandleFunc("POST /a2a/{agent_id}", s.invokeAgent)
+	mux.HandleFunc("GET /api/admin/agents", s.listAgentsAdmin)
+	mux.HandleFunc("POST /api/admin/agents/{agent_id}/test", s.testAgentAdmin)
+	mux.HandleFunc("PUT /api/admin/agents/{agent_id}", s.upsertAgent)
+	mux.HandleFunc("DELETE /api/admin/agents/{agent_id}", s.deleteAgent)
+	mux.HandleFunc("POST /api/admin/agents/{agent_id}/kill_switch", s.agentKillSwitch)
+}
+
+func agentAllowed(k *config.Key, a *config.Agent) bool {
+	// callerFor already required agents:invoke.
+	return !a.Disabled && slices.Contains(a.Teams, k.Team)
+}
+
+// agentFor authenticates the caller and finds an agent it may call. An
+// agent outside the caller's teams answers like a missing one.
+func (s *Server) agentFor(w http.ResponseWriter, r *http.Request) (*config.Key, *config.Agent, bool) {
+	c := s.current(r)
+	if !c.Features["a2a_agents"] {
+		problem(w, 404, "feature_disabled", "A2A agents are disabled")
+		return nil, nil, false
+	}
+	k := s.callerFor(w, r, "agents:invoke")
+	if k == nil {
+		return nil, nil, false
+	}
+	for i := range c.Agents {
+		if a := &c.Agents[i]; a.ID == r.PathValue("agent_id") && agentAllowed(k, a) {
+			if u := usageFor(r); u != nil {
+				u.operation, u.model = "a2a", "agent:"+a.ID
+			}
+			return k, a, true
+		}
+	}
+	problem(w, 404, "agent_not_found", "Agent not found")
+	return nil, nil, false
+}
+
+func (s *Server) agentRequest(ctx context.Context, a *config.Agent, method, target string, body []byte, version string) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, method, target, bytes.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	if version != "" {
+		req.Header.Set("A2A-Version", version)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json, text/event-stream")
+	corekit.PropagateTrace(ctx, req)
+	if a.SecretEnv != "" {
+		value := config.Secret(a.SecretEnv)
+		if strings.EqualFold(a.AuthHeader, "Authorization") {
+			value = "Bearer " + value
+		}
+		req.Header.Set(a.AuthHeader, value)
+	}
+	// The agent's credential must never follow a redirect elsewhere.
+	client := *s.client
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	return client.Do(req)
+}
+
+func agentCardURL(a *config.Agent) string {
+	if a.CardURL != "" {
+		return a.CardURL
+	}
+	u, _ := url.Parse(a.URL)
+	return u.Scheme + "://" + u.Host + "/.well-known/agent-card.json"
+}
+
+// fetchCard reads the agent's card, cached for five minutes per agent
+// configuration.
+func (s *Server) fetchCard(ctx context.Context, a *config.Agent) (map[string]any, error) {
+	key := agentCardKey(a)
+	if card, ok := s.agentCards.get(key); ok {
+		return card, nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	resp, err := s.agentRequest(ctx, a, http.MethodGet, agentCardURL(a), nil, "")
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	var card map[string]any
+	if resp.StatusCode != 200 || json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&card) != nil || card == nil {
+		return nil, errAgentCard
+	}
+	s.agentCards.put(key, card)
+	return card, nil
+}
+
+var errAgentCard = &agentError{"agent card unavailable"}
+
+type agentError struct{ msg string }
+
+func (e *agentError) Error() string { return e.msg }
+
+func gatewayAgentURL(r *http.Request, id string) string {
+	scheme := "http"
+	if r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https" {
+		scheme = "https"
+	}
+	return scheme + "://" + r.Host + "/a2a/" + id
+}
+
+// agentCard returns the upstream card with every endpoint rewritten to
+// the gateway; security schemes become the gateway key.
+func (s *Server) agentCard(w http.ResponseWriter, r *http.Request) {
+	_, a, ok := s.agentFor(w, r)
+	if !ok {
+		return
+	}
+	card, err := s.fetchCard(r.Context(), a)
+	if err != nil {
+		s.fail(w, r, 502, "agent_unavailable", "The agent card could not be read", err)
+		return
+	}
+	out := map[string]any{}
+	for k, v := range card {
+		out[k] = v
+	}
+	proxy := gatewayAgentURL(r, a.ID)
+	// Only JSON-RPC interfaces survive, each pointing here; gRPC and REST
+	// would bypass the gateway.
+	jsonrpcOnly := func(field, binding string) {
+		list, ok := out[field].([]any)
+		if !ok {
+			return
+		}
+		rewritten := []any{}
+		for _, item := range list {
+			m, ok := item.(map[string]any)
+			if !ok || (m[binding] != nil && m[binding] != "JSONRPC") {
+				continue
+			}
+			copyItem := map[string]any{}
+			for k, v := range m {
+				copyItem[k] = v
+			}
+			copyItem["url"] = proxy
+			rewritten = append(rewritten, copyItem)
+		}
+		out[field] = rewritten
+	}
+	description := "AI gateway key with the agents:invoke scope"
+	if _, v1 := out["supportedInterfaces"]; v1 {
+		// A2A 1.0 cards follow the protobuf JSON shape.
+		jsonrpcOnly("supportedInterfaces", "protocolBinding")
+		out["securitySchemes"] = map[string]any{"gateway": map[string]any{"httpAuthSecurityScheme": map[string]any{"scheme": "Bearer", "description": description}}}
+		delete(out, "securityRequirements")
+	} else {
+		out["url"], out["preferredTransport"] = proxy, "JSONRPC"
+		jsonrpcOnly("additionalInterfaces", "transport")
+		out["securitySchemes"] = map[string]any{"gateway": map[string]any{"type": "http", "scheme": "bearer", "description": description}}
+		out["security"] = []any{map[string]any{"gateway": []any{}}}
+	}
+	w.Header().Set("Cache-Control", "private, no-store")
+	corekit.WriteManagedJSON(w, 200, out)
+}
+
+func jsonRPCError(w http.ResponseWriter, id json.RawMessage, code int, message string) {
+	if len(id) == 0 {
+		id = json.RawMessage("null")
+	}
+	corekit.WriteManagedJSON(w, 200, map[string]any{"jsonrpc": "2.0", "id": id, "error": map[string]any{"code": code, "message": message}})
+}
+
+func (s *Server) invokeAgent(w http.ResponseWriter, r *http.Request) {
+	k, a, ok := s.agentFor(w, r)
+	if !ok {
+		return
+	}
+	raw, err := io.ReadAll(io.LimitReader(r.Body, a2aMaxBody+1))
+	if err != nil || len(raw) > a2aMaxBody {
+		problem(w, 413, "request_too_large", "A2A requests are limited to 4 MiB")
+		return
+	}
+	var call map[string]json.RawMessage
+	if json.Unmarshal(raw, &call) != nil {
+		jsonRPCError(w, nil, -32700, "Parse error")
+		return
+	}
+	var version, method string
+	_ = json.Unmarshal(call["jsonrpc"], &version)
+	_ = json.Unmarshal(call["method"], &method)
+	if version != "2.0" {
+		jsonRPCError(w, call["id"], -32600, "Invalid Request: jsonrpc must be 2.0")
+		return
+	}
+	if !a2aMethods[method] {
+		jsonRPCError(w, call["id"], -32601, "Method not found or not proxied")
+		return
+	}
+	named := parseA2ACall(method, call["params"])
+	if !s.a2aAdmit(r.Context(), w, r, k, a, call["id"], named) {
+		return
+	}
+	resp, err := s.agentRequest(r.Context(), a, http.MethodPost, a.URL, raw, r.Header.Get("A2A-Version"))
+	if err != nil {
+		s.log.WarnContext(r.Context(), "a2a_agent_failed", "agent", a.ID, "error", upstreamCause(err))
+		jsonRPCError(w, call["id"], -32603, "Agent unavailable")
+		return
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 300 && resp.StatusCode < 400 {
+		s.log.WarnContext(r.Context(), "a2a_agent_redirect_refused", "agent", a.ID, "upstream_status", resp.StatusCode, "error", "agent redirect refused by outbound policy")
+		jsonRPCError(w, call["id"], -32603, "Agent redirected; refused")
+		return
+	}
+	s.logRemoteResponse(r.Context(), "a2a_response_failed", "agent", a.ID, resp.StatusCode)
+	contentType := resp.Header.Get("Content-Type")
+	filtered := named.list && s.store != nil && corekit.OrganizationAdminsEnabled(s.current(r))
+	if filtered && strings.HasPrefix(contentType, "text/event-stream") {
+		s.a2aOwnershipFailed(r.Context(), w, call["id"], a.ID, 502, errors.New("ListTasks answered with a stream, which cannot be filtered by team"))
+		return
+	}
+	if strings.HasPrefix(contentType, "text/event-stream") {
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.Header().Set("Cache-Control", "no-cache")
+		// gateway:problem-logged a2a_response_failed owns finite upstream HTTP failure metadata
+		w.WriteHeader(resp.StatusCode)
+		// Only an answer to a message creates tasks and contexts to bind;
+		// a resubscription names an already admitted one.
+		var src io.Reader = resp.Body
+		if a2aMessageMethods[method] {
+			src = &a2aStreamBinder{s: s, ctx: r.Context(), k: k, a: a, src: bufio.NewReaderSize(resp.Body, 64<<10)}
+		}
+		s.relayStream(w, r, src, a.ID)
+		return
+	}
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 16<<20))
+	body, ok = s.a2aJSONAnswer(r.Context(), r, k, a, named, body)
+	if !ok {
+		s.a2aOwnershipFailed(r.Context(), w, call["id"], a.ID, 502, errors.New("ListTasks answer could not be filtered by team"))
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	// gateway:problem-logged a2a_response_failed owns finite upstream HTTP failure metadata
+	w.WriteHeader(resp.StatusCode)
+	_, _ = w.Write(body)
+}
+
+// listAgentsKey lists the agents the key may call, with gateway URLs.
+func (s *Server) listAgentsKey(w http.ResponseWriter, r *http.Request) {
+	c := s.current(r)
+	if !c.Features["a2a_agents"] {
+		problem(w, 404, "feature_disabled", "A2A agents are disabled")
+		return
+	}
+	k := s.callerFor(w, r, "agents:invoke")
+	if k == nil {
+		return
+	}
+	data := []map[string]any{}
+	for i := range c.Agents {
+		if a := &c.Agents[i]; agentAllowed(k, a) {
+			proxy := gatewayAgentURL(r, a.ID)
+			data = append(data, map[string]any{"id": a.ID, "object": "agent", "name": a.Name, "description": a.Description, "url": proxy, "card_url": proxy + "/.well-known/agent-card.json"})
+		}
+	}
+	corekit.WriteManagedJSON(w, 200, map[string]any{"object": "list", "data": data})
+}
+
+func (s *Server) listAgentsAdmin(w http.ResponseWriter, r *http.Request) {
+	if !s.requireSession(w, r, false) {
+		return
+	}
+	c := s.current(r)
+	if !c.Features["a2a_agents"] {
+		problem(w, 404, "feature_disabled", "A2A agents are disabled")
+		return
+	}
+	data := []map[string]any{}
+	for _, a := range c.Agents {
+		source, declared := a.Source, false
+		if source == "" {
+			source = "yaml"
+		}
+		for _, base := range s.base.Agents {
+			declared = declared || base.ID == a.ID
+		}
+		// The env var name is configuration, shown so an editor can keep it;
+		// the secret itself is never read back.
+		data = append(data, map[string]any{"id": a.ID, "name": a.Name, "description": a.Description, "url": sanitizedURL(a.URL), "card_url": sanitizedURL(a.CardURL), "auth_header": a.AuthHeader, "secret_env": a.SecretEnv, "teams": nonNilStrings(a.Teams), "disabled": a.Disabled, "source": source, "declared": declared, "credential_configured": a.SecretEnv != "" && config.Secret(a.SecretEnv) != ""})
+	}
+	corekit.WriteManagedJSON(w, 200, map[string]any{"version": s.version.Load(), "data": data})
+}
+
+// testAgentAdmin reads the card now, bypassing the cache.
+func (s *Server) testAgentAdmin(w http.ResponseWriter, r *http.Request) {
+	if !s.requireSession(w, r, true) {
+		return
+	}
+	c := s.current(r)
+	if !c.Features["a2a_agents"] {
+		problem(w, 404, "feature_disabled", "A2A agents are disabled")
+		return
+	}
+	for i := range c.Agents {
+		if a := &c.Agents[i]; a.ID == r.PathValue("agent_id") {
+			s.agentCards.forget(a.ID)
+			card, err := s.fetchCard(r.Context(), a)
+			if err != nil {
+				corekit.WriteManagedJSON(w, 200, map[string]any{"ok": false, "error": "agent card unavailable"})
+				return
+			}
+			skills := []any{}
+			if list, ok := card["skills"].([]any); ok {
+				skills = list
+			}
+			corekit.WriteManagedJSON(w, 200, map[string]any{"ok": true, "name": card["name"], "version": card["version"], "protocol_version": card["protocolVersion"], "skills": skills})
+			return
+		}
+	}
+	problem(w, 404, "agent_not_found", "Agent not found")
+}

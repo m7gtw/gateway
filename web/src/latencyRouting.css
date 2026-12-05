@@ -1,0 +1,16 @@
+.latency-policy input:not([type="checkbox"]) {
+  min-height: 40px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--input-bg);
+  color: var(--text);
+  padding: 10px 12px;
+}
+.latency-status {
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+}
+.latency-status h3 {
+  margin: 0 0 10px;
+}

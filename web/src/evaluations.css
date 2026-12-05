@@ -1,0 +1,204 @@
+/* Evaluation results: chips on request rows, lists in the
+   trace drawer and the session card. Tokens only; text wraps between
+   words and identifiers never push the row wider than its box. */
+.evaluation-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+  max-width: 100%;
+}
+.evaluation-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 1px 6px;
+  border: 1px solid var(--color-line);
+  border-radius: 999px;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--color-text-body);
+  background: var(--color-surface);
+  white-space: nowrap;
+  overflow: hidden;
+}
+.evaluation-chip-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 14ch;
+  color: var(--color-text-soft);
+}
+.evaluation-chip-value {
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 16ch;
+}
+.evaluation-chip-edited {
+  font-style: italic;
+  color: var(--color-text-faint);
+}
+.evaluation-chip.is-pass {
+  border-color: var(--color-success-a66);
+  color: var(--color-success-text);
+}
+.evaluation-chip.is-fail,
+.evaluation-chip.is-error {
+  border-color: var(--color-danger-a66);
+  color: var(--color-danger-text);
+}
+.evaluation-chip.is-skipped {
+  border-color: var(--color-warning-a66);
+  color: var(--color-warning-text);
+}
+.evaluation-list h4 {
+  margin: 12px 0 6px;
+  font-size: 13px;
+}
+.evaluation-list ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 8px;
+}
+.evaluation-list li {
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--color-line);
+  border-left-width: 3px;
+  border-radius: 6px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.evaluation-list li.is-pass {
+  border-left-color: var(--color-success);
+}
+.evaluation-list li.is-fail,
+.evaluation-list li.is-error {
+  border-left-color: var(--color-danger);
+}
+.evaluation-list li.is-skipped {
+  border-left-color: var(--color-warning);
+}
+.evaluation-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 10px;
+}
+.evaluation-name {
+  font-weight: 600;
+  color: var(--color-text-high);
+}
+.evaluation-value {
+  font-variant-numeric: tabular-nums;
+}
+.evaluation-state {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+.evaluation-state.is-pass {
+  color: var(--color-success-text);
+}
+.evaluation-state.is-fail,
+.evaluation-state.is-error {
+  color: var(--color-danger-text);
+}
+.evaluation-state.is-skipped {
+  color: var(--color-warning-text);
+}
+.evaluation-edited {
+  padding: 0 6px;
+  border: 1px solid var(--color-line-strong);
+  border-radius: 999px;
+  background: transparent;
+  font-size: 11px;
+  font-style: italic;
+  color: var(--color-text-soft);
+  cursor: pointer;
+}
+.evaluation-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  margin-top: 2px;
+  color: var(--color-text-soft);
+}
+.evaluation-reason {
+  margin: 4px 0 0;
+  color: var(--color-danger-text);
+}
+.evaluation-comment,
+.evaluation-reasoning {
+  margin: 4px 0 0;
+  color: var(--color-text-body);
+}
+.evaluation-note {
+  margin: 4px 0 0;
+  color: var(--color-text-faint);
+}
+.evaluation-history {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+.evaluation-history li {
+  padding: 2px 0;
+  border: 0;
+  display: grid;
+}
+/* The session card is a grid of figures; the list spans every column. */
+.session-evaluations {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+.evaluation-more {
+  margin-top: 8px;
+}
+
+/* The judge run of a result (evaluation_tracing). */
+.evaluation-judge {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  margin-top: 2px;
+  color: var(--color-text-soft);
+}
+.evaluation-judge .link-button {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--color-primary);
+  text-decoration: underline;
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+.log-origin-tag {
+  margin-left: 6px;
+}
+
+/* "Judge of …" under a judge request's ID: on its own line, the ID
+   shortened in the middle like the request ID above it. */
+.log-judge-of {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* Evaluator health and 7-day cost (evaluation_tracing). */
+.evaluator-health {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.evaluator-health small {
+  color: var(--color-text-soft);
+  overflow-wrap: anywhere;
+}

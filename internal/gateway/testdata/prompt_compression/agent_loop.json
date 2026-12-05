@@ -1,0 +1,12 @@
+[
+  {"role": "system", "content": "You are a build agent."},
+  {"role": "user", "content": "Run the tests and fix failures.  \n\n\n"},
+  {"role": "assistant", "content": null, "tool_calls": [{"id": "call_1", "type": "function", "function": {"name": "run_tests", "arguments": "{}"}}]},
+  {"role": "tool", "tool_call_id": "call_1", "content": "2 failed   \n\n\n\nFAIL test_parse   \n\n\nFAIL test_render   "},
+  {"role": "user", "content": "continue"},
+  {"role": "user", "content": "continue"},
+  {"role": "user", "content": "continue"},
+  {"role": "assistant", "content": "Both failures come from the same parser bug.   \n\n\n\nI will fix it now.   "},
+  {"role": "assistant", "content": "Both failures come from the same parser bug.   \n\n\n\nI will fix it now.   "},
+  {"role": "user", "content": "continue"}
+]

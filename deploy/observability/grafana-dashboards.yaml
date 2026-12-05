@@ -1,0 +1,10 @@
+apiVersion: 1
+providers:
+  - name: Gateway
+    orgId: 1
+    folder: m7gtw
+    type: file
+    disableDeletion: true
+    updateIntervalSeconds: 30
+    options:
+      path: /etc/grafana/dashboards

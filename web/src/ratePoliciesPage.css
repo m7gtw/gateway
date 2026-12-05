@@ -1,0 +1,32 @@
+.rate-policy-editor {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.rate-policy-editor > p {
+  margin: 0;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.rate-policy-editor .identity-grid > label {
+  align-content: start;
+  min-width: 0;
+}
+.rate-policy-editor__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.rate-policy-card h3,
+.rate-policy-card p,
+.rate-policy-card small {
+  overflow-wrap: anywhere;
+}
+.rate-policy-card .rate-policy-value {
+  display: block;
+}
+/* An observe-only policy's would-limit count. */
+.rate-policy-would-limit {
+  display: block;
+  color: var(--color-warning-text);
+}

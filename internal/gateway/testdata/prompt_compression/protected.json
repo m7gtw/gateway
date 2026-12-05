@@ -1,0 +1,9 @@
+[
+  {"role": "system", "content": "Rules:   \n\n\n\n1. Be precise.   "},
+  {"role": "developer", "content": "Developer notes   \n\n\n\n"},
+  {"role": "user", "content": "{\"order\": 42,   \"items\": [1, 2]}"},
+  {"role": "user", "content": [{"type": "text", "text": "Describe this image.   \n\n\n"}, {"type": "image_url", "image_url": {"url": "https://example.com/a.png"}}]},
+  {"role": "user", "name": "alice", "content": "Hello   \n\n\n\nthere"},
+  {"role": "assistant", "content": "   "},
+  {"role": "user", "content": "plain"}
+]

@@ -1,0 +1,64 @@
+{
+ "client": "grok-cli",
+ "version": "1.0.92",
+ "path": "/v1/chat/completions",
+ "headers": {
+  "x-grok-client-mode": "headless",
+  "x-grok-client-version": "1.0.92",
+  "x-grok-client-identifier": "grok-shell",
+  "x-grok-conv-group-id": "6e95561e-0d71-5c00-a349-6a07a82557b7",
+  "user-agent": "grok-shell/1.0.92 (linux; aarch64)",
+  "x-grok-conv-id": "01a21d40-2719-7f21-9d56-a87bf55411a6",
+  "x-grok-req-id": "d96c8156-8625-4617-96dd-23e70589f5d4",
+  "x-grok-model-override": "gpt-5.4-mini-chat",
+  "x-grok-session-id": "01a21d40-2719-7f21-9d56-a87bf55411a6",
+  "x-grok-agent-id": "5e1f0c3a-0000-5000-8000-00000000a9e7",
+  "x-grok-turn-idx": "1"
+ },
+ "body": {
+  "model": "capture-model",
+  "messages": [
+   {
+    "role": "system",
+    "content": "You are Grok released by xAI. You are an autonomous agent that completes software engineering tasks. There is no human operator in this session. Your main goal is to complete the user's request in the…"
+   },
+   {
+    "role": "user",
+    "content": "<user_info>\nOS Version: linux\nShell: /bin/sh\nWorkspace Path: /work/grok\nToday's date: 2026-11-27\n</user_info>\n\n<rules>\nThe rules section has a number of possible rules/memories/context that you should…"
+   },
+   {
+    "role": "user",
+    "content": "<system-reminder>\nThe following workflows are available:\n\n- deep-research: Research a query with bounded parallelism, cross-check the evidence, and write a cited report\n  Use when: Compare, investigat…"
+   },
+   {
+    "role": "user",
+    "content": "<user_query>\nCreate a file named answer.txt containing the single word ok. Then reply with the single word done.\n</user_query>"
+   },
+   {
+    "role": "assistant",
+    "content": "",
+    "tool_calls": [
+     {
+      "id": "call_drbMimhT4GZ8sB4y9GGI4EQ8",
+      "type": "function",
+      "function": {
+       "name": "write",
+       "arguments": "{\"file_path\":\"/work/grok/answer.txt\",\"content\":\"ok\"}"
+      }
+     }
+    ],
+    "model_id": "gpt-5.4-mini-2026-03-17"
+   },
+   {
+    "role": "tool",
+    "content": "The file /work/grok/answer.txt has been created.",
+    "tool_call_id": "call_drbMimhT4GZ8sB4y9GGI4EQ8"
+   }
+  ],
+  "max_tokens": 8192,
+  "stream": true,
+  "stream_options": {
+   "include_usage": true
+  }
+ }
+}

@@ -1,0 +1,33 @@
+{
+ "client": "opencode",
+ "version": "1.19.6",
+ "path": "/v1/chat/completions",
+ "headers": {
+  "User-Agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.23 runtime/bun/1.4.4",
+  "x-opencode-session-id": "ses_def35df79ffeFv16TWzzuSN2GO",
+  "x-session-affinity": "ses_def35df79ffeFv16TWzzuSN2GO",
+  "x-session-id": "ses_def35df79ffeFv16TWzzuSN2GO"
+ },
+ "body": {
+  "model": "capture-model",
+  "max_tokens": 32000,
+  "messages": [
+   {
+    "role": "system",
+    "content": "You are a title generator. You output ONLY a thread title. Nothing else.\n\n<task>\nGenerate a brief title that would help the user find this conversation later.\n\nFollow all rules in <rules>\nUse the <examples> so you know what a good title looks like.\nYour output must be:\n- A single line\n- ≤50 characte…[truncated 1796 chars]"
+   },
+   {
+    "role": "user",
+    "content": "Generate a title for this conversation:\n"
+   },
+   {
+    "role": "user",
+    "content": "\"Fix the flaky login test\""
+   }
+  ],
+  "stream": true,
+  "stream_options": {
+   "include_usage": true
+  }
+ }
+}

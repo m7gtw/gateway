@@ -1,0 +1,1846 @@
+{
+ "a2a_agents": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "access_group_management": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "access_groups": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "active_health_checks": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "adaptive_routing": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "adaptive_routing_native": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "admin_model_editor": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "admin_viewer": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "admission_fairness": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "advisory_cost_calculator": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "agent_evaluations": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: origin changed; budget: origin changed (labels whose meaning does not change: origin NULL reads as app, organization defaults, attribution, attempts, reservation link)"
+ },
+ "agent_insights": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "agent_recognition": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "agent_sessions": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "agent_simulation": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: origin changed; budget: origin changed (labels whose meaning does not change: origin NULL reads as app, organization defaults, attribution, attempts, reservation link)"
+ },
+ "agent_transcript_ingest": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "ai_tool_budgets": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data (duration_ms only, a clock); budget: same data (duration_ms only). The audit's requests carry no coding-tool User-Agent; the client label and the per-client counters are checked by TestAIToolBudgetsPostgres, where the flag off refuses a request under a clients policy and records nothing as served"
+ },
+ "alert_channel_management": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "alert_channels": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "alert_digests": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "alert_rules": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "alert_signing_rotation": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "alert_webhook_headers": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "alias_evaluator_usage": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: origin changed; budget: origin changed (labels whose meaning does not change: origin NULL reads as app, organization defaults, attribution, attempts, reservation link)"
+ },
+ "analytics_comparison": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "analytics_export": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "analytics_rollup_reads": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "analytics_rollups": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "analytics_saved_views": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "analytics_status_breakdown": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "analytics_store_request_logs": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "analytics_store_spans": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "analytics_store_usage": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "anthropic_messages": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: data, route changed; budget: data, route changed (a route or admission switch: refused requests record nothing as served)"
+ },
+ "api_access_catalog": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "ask_ai": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "ask_ai_actions": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "asset_discovery": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "attempt_charge_lines": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "attempt_timeouts": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "attribution_groups": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: attribution changed; budget: attribution changed (labels whose meaning does not change: origin NULL reads as app, organization defaults, attribution, attempts, reservation link)"
+ },
+ "attribution_requirements": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "audio_speech": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "audio_transcriptions": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "audit_explorer": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "audit_export": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "audit_retention": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "audit_tamper_evidence": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "authenticated_provider_catalog": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "auto_routing": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "automatic_price_catalog": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "batches": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "billing_connectors": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "boot_settings_management": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "boot_settings_view": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "branding_management": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "budget_charge_reports": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "budget_fallbacks": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "cache_backend_management": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "calendar_budget_periods": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "canary_auto_rollback": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "canary_routing": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "canary_shadow": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "catalog_onboarding": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "catalog_review": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "chat_cache_cross_tenant": {
+  "class": "free",
+  "evidence": "integrity audit, services profile (a local MCP server speaking both revisions, an OIDC and JWT issuer, SAML and skill keys, SCIM, Redis and a Vault dev server in containers): same data"
+ },
+ "chat_completions": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: data, route, settle label changed; budget: data, route changed (a route or admission switch: refused requests record nothing as served)"
+ },
+ "circuit_breaker": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "client_ip_logging": {
+  "class": "free",
+  "evidence": "integrity audit, services profile (a local MCP server speaking both revisions, an OIDC and JWT issuer, SAML and skill keys, SCIM, Redis and a Vault dev server in containers): same data"
+ },
+ "client_source_metadata": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "code_evaluators": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: origin changed; budget: origin changed (labels whose meaning does not change: origin NULL reads as app, organization defaults, attribution, attempts, reservation link)"
+ },
+ "codex_model_catalog": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "concurrency_limits": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "conditional_routing": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "console_branding": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "console_compression": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "console_revalidation": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "console_users": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "containers": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "content_capture": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "content_capture_evaluation": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "content_capture_media": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "content_capture_reasoning": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "content_key_rotation": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "context_overflow": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "context_window_check": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "control_snapshot_metrics": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "conversations": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "cost_adjustments": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "cost_optimization": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "cost_price_source_label": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "cost_request_insights": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "custom_dashboards": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "custom_roles": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "custom_roles_management": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "customer_budget_windows": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "customer_portal": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "customer_portal_credentials": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "customer_self_service": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "decision_translation": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "destination_limits": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "distributed_exact_cache": {
+  "class": "free",
+  "evidence": "integrity audit, services profile (a local MCP server speaking both revisions, an OIDC and JWT issuer, SAML and skill keys, SCIM, Redis and a Vault dev server in containers): same data"
+ },
+ "distributed_semantic_cache": {
+  "class": "free",
+  "evidence": "integrity audit, services profile (a local MCP server speaking both revisions, an OIDC and JWT issuer, SAML and skill keys, SCIM, Redis and a Vault dev server in containers): same data"
+ },
+ "docs_site": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "durable_queues": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "embeddings": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "emergency_stop": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "end_user_budgets": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: needs a budget (refused); budget: same data"
+ },
+ "end_user_deletion": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "end_user_pages": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "end_user_rate_limits": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "end_user_tracking": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "endpoint_catalog": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "enterprise_license": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "enterprise_trial": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "entitlement_management": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "eval_capture": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "evals": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "evals_public_api": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "evaluation_metrics": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "evaluation_monitors": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "evaluation_result_retention": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "evaluation_results": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "evaluation_tracing": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: origin changed; budget: origin changed (labels whose meaning does not change: origin NULL reads as app, organization defaults, attribution, attempts, reservation link)"
+ },
+ "evaluators": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: origin changed; budget: origin changed (labels whose meaning does not change: origin NULL reads as app, organization defaults, attribution, attempts, reservation link)"
+ },
+ "exact_cache": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "exact_chat_cache": {
+  "class": "free",
+  "evidence": "integrity audit, services profile (a local MCP server speaking both revisions, an OIDC and JWT issuer, SAML and skill keys, SCIM, Redis and a Vault dev server in containers): same data"
+ },
+ "experiment_summaries": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: origin changed; budget: origin changed (labels whose meaning does not change: origin NULL reads as app, organization defaults, attribution, attempts, reservation link)"
+ },
+ "experiment_traces": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: origin changed; budget: origin changed (labels whose meaning does not change: origin NULL reads as app, organization defaults, attribution, attempts, reservation link)"
+ },
+ "extension_guardrails": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "extension_javascript": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "extension_submissions": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "extensions": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "external_model_catalog": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "external_usage_connectors": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "failure_insights": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "feature_management": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "feature_plan_entitlements": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: data, route, settle label changed; budget: data, route changed (a route or admission switch: refused requests record nothing as served)"
+ },
+ "federated_jit": {
+  "class": "free",
+  "evidence": "integrity audit, services profile (a local MCP server speaking both revisions, an OIDC and JWT issuer, SAML and skill keys, SCIM, Redis and a Vault dev server in containers): same data"
+ },
+ "federated_mfa": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "fine_tuning": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "fx_display": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "gemini_decisions": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "gemini_file_defaults": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "gemini_file_inputs": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "gemini_generate_content": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "gemini_interactions": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "gemini_interactions_agents": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "gemini_retries": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "gitops_source_of_truth": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "global_budget_limits": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "google_oidc_login": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "granular_rbac": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "guardrail_compliance": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "guardrail_management": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "guardrail_policies": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "guardrail_stream_responses_mask": {
+  "class": "free",
+  "evidence": "integrity audit, services profile (a local MCP server speaking both revisions, an OIDC and JWT issuer, SAML and skill keys, SCIM, Redis and a Vault dev server in containers): same data"
+ },
+ "guardrail_streaming": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "guardrails": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "health_based_routing": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "hierarchical_quotas": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: needs a budget (refused); budget: same data"
+ },
+ "identity_details": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "identity_inventory": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "identity_management": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "identity_ownership": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "idp_team_sync": {
+  "class": "free",
+  "evidence": "integrity audit, services profile (a local MCP server speaking both revisions, an OIDC and JWT issuer, SAML and skill keys, SCIM, Redis and a Vault dev server in containers): same data"
+ },
+ "image_generation": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "image_input_translation": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "image_token_pricing": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "image_url_download": {
+  "class": "free",
+  "evidence": "integrity audit, services profile (a local MCP server speaking both revisions, an OIDC and JWT issuer, SAML and skill keys, SCIM, Redis and a Vault dev server in containers): same data"
+ },
+ "inference_request_metrics": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "inference_retries": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "invitation_email": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "journey_attempt_lines": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "judge_guardrails": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: origin changed; budget: origin changed (labels whose meaning does not change: origin NULL reads as app, organization defaults, attribution, attempts, reservation link)"
+ },
+ "jwt_inference": {
+  "class": "free",
+  "evidence": "integrity audit, services profile (a local MCP server speaking both revisions, an OIDC and JWT issuer, SAML and skill keys, SCIM, Redis and a Vault dev server in containers): same data"
+ },
+ "key_deletion": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "key_expiry_warnings": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "key_metadata_tags": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "key_model_rate_limits": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "key_policies": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "key_rotation": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "latency_routing": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "legal_holds": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "license_management": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "lifetime_budget_limits": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "local_inference": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "local_inference_gpu": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "local_inference_metal": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "local_inference_mig": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "local_inference_nvidia": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "local_mfa": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "local_mfa_recovery": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "local_totp": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "local_webauthn": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "log_destination_management": {
+  "class": "free",
+  "evidence": "integrity audit, services profile (a local MCP server speaking both revisions, an OIDC and JWT issuer, SAML and skill keys, SCIM, Redis and a Vault dev server in containers): same data"
+ },
+ "log_destinations": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "logging_management": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "long_window_rate_limits": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "managed_key_cache": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "mcp_aws_sigv4": {
+  "class": "free",
+  "evidence": "integrity audit, services profile (a local MCP server speaking both revisions, an OIDC and JWT issuer, SAML and skill keys, SCIM, Redis and a Vault dev server in containers): same data"
+ },
+ "mcp_boot_discovery_history": {
+  "class": "free",
+  "evidence": "integrity audit, services profile (a local MCP server speaking both revisions, an OIDC and JWT issuer, SAML and skill keys, SCIM, Redis and a Vault dev server in containers): same data"
+ },
+ "mcp_catalog": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "mcp_client_credentials": {
+  "class": "free",
+  "evidence": "integrity audit, services profile (a local MCP server speaking both revisions, an OIDC and JWT issuer, SAML and skill keys, SCIM, Redis and a Vault dev server in containers): same data"
+ },
+ "mcp_code_mode": {
+  "class": "free",
+  "evidence": "integrity audit, services profile (a local MCP server speaking both revisions, an OIDC and JWT issuer, SAML and skill keys, SCIM, Redis and a Vault dev server in containers): same data"
+ },
+ "mcp_composition": {
+  "class": "free",
+  "evidence": "integrity audit, services profile (a local MCP server speaking both revisions, an OIDC and JWT issuer, SAML and skill keys, SCIM, Redis and a Vault dev server in containers): same data"
+ },
+ "mcp_composition_snapshot": {
+  "class": "free",
+  "evidence": "integrity audit, services profile (a local MCP server speaking both revisions, an OIDC and JWT issuer, SAML and skill keys, SCIM, Redis and a Vault dev server in containers): same data"
+ },
+ "mcp_connect": {
+  "class": "free",
+  "evidence": "integrity audit, services profile (a local MCP server speaking both revisions, an OIDC and JWT issuer, SAML and skill keys, SCIM, Redis and a Vault dev server in containers): same data"
+ },
+ "mcp_credential_reuse": {
+  "class": "free",
+  "evidence": "integrity audit, services profile (a local MCP server speaking both revisions, an OIDC and JWT issuer, SAML and skill keys, SCIM, Redis and a Vault dev server in containers): same data"
+ },
+ "mcp_discovery_history": {
+  "class": "free",
+  "evidence": "integrity audit, services profile (a local MCP server speaking both revisions, an OIDC and JWT issuer, SAML and skill keys, SCIM, Redis and a Vault dev server in containers): same data"
+ },
+ "mcp_execution": {
+  "class": "free",
+  "evidence": "integrity audit, services profile (a local MCP server speaking both revisions, an OIDC and JWT issuer, SAML and skill keys, SCIM, Redis and a Vault dev server in containers): a route switch: with it off, mcp_call is refused and records nothing as served"
+ },
+ "mcp_execution_audit": {
+  "class": "free",
+  "evidence": "integrity audit, services profile (a local MCP server speaking both revisions, an OIDC and JWT issuer, SAML and skill keys, SCIM, Redis and a Vault dev server in containers): same data"
+ },
+ "mcp_execution_chain": {
+  "class": "free",
+  "evidence": "integrity audit, services profile (a local MCP server speaking both revisions, an OIDC and JWT issuer, SAML and skill keys, SCIM, Redis and a Vault dev server in containers): same data"
+ },
+ "mcp_health_checks": {
+  "class": "free",
+  "evidence": "integrity audit, services profile (a local MCP server speaking both revisions, an OIDC and JWT issuer, SAML and skill keys, SCIM, Redis and a Vault dev server in containers): same data"
+ },
+ "mcp_ingress": {
+  "class": "free",
+  "evidence": "integrity audit, services profile (a local MCP server speaking both revisions, an OIDC and JWT issuer, SAML and skill keys, SCIM, Redis and a Vault dev server in containers): same data"
+ },
+ "mcp_management": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "mcp_openapi_tools": {
+  "class": "free",
+  "evidence": "integrity audit, services profile (a local MCP server speaking both revisions, an OIDC and JWT issuer, SAML and skill keys, SCIM, Redis and a Vault dev server in containers): same data"
+ },
+ "mcp_progress_relay": {
+  "class": "free",
+  "evidence": "integrity audit, services profile (a local MCP server speaking both revisions, an OIDC and JWT issuer, SAML and skill keys, SCIM, Redis and a Vault dev server in containers): same data"
+ },
+ "mcp_protocol_2026_07_28": {
+  "class": "free",
+  "evidence": "integrity audit, services profile (a local MCP server speaking both revisions, an OIDC and JWT issuer, SAML and skill keys, SCIM, Redis and a Vault dev server in containers): same data"
+ },
+ "mcp_registry": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "mcp_scheduled_health": {
+  "class": "free",
+  "evidence": "integrity audit, services profile (a local MCP server speaking both revisions, an OIDC and JWT issuer, SAML and skill keys, SCIM, Redis and a Vault dev server in containers): same data"
+ },
+ "mcp_session_management": {
+  "class": "free",
+  "evidence": "integrity audit, services profile (a local MCP server speaking both revisions, an OIDC and JWT issuer, SAML and skill keys, SCIM, Redis and a Vault dev server in containers): same data"
+ },
+ "mcp_submissions": {
+  "class": "free",
+  "evidence": "integrity audit, services profile (a local MCP server speaking both revisions, an OIDC and JWT issuer, SAML and skill keys, SCIM, Redis and a Vault dev server in containers): same data"
+ },
+ "mcp_team_credentials": {
+  "class": "free",
+  "evidence": "integrity audit, services profile (a local MCP server speaking both revisions, an OIDC and JWT issuer, SAML and skill keys, SCIM, Redis and a Vault dev server in containers): same data"
+ },
+ "mcp_token_exchange": {
+  "class": "free",
+  "evidence": "integrity audit, services profile (a local MCP server speaking both revisions, an OIDC and JWT issuer, SAML and skill keys, SCIM, Redis and a Vault dev server in containers): same data"
+ },
+ "mcp_tool_search": {
+  "class": "free",
+  "evidence": "integrity audit, services profile (a local MCP server speaking both revisions, an OIDC and JWT issuer, SAML and skill keys, SCIM, Redis and a Vault dev server in containers): same data"
+ },
+ "mcp_user_oauth": {
+  "class": "free",
+  "evidence": "integrity audit, services profile (a local MCP server speaking both revisions, an OIDC and JWT issuer, SAML and skill keys, SCIM, Redis and a Vault dev server in containers): same data"
+ },
+ "mcp_user_static_credentials": {
+  "class": "free",
+  "evidence": "integrity audit, services profile (a local MCP server speaking both revisions, an OIDC and JWT issuer, SAML and skill keys, SCIM, Redis and a Vault dev server in containers): same data"
+ },
+ "membership_budgets": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: needs a budget (refused); budget: same data"
+ },
+ "membership_roles": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "message_batches": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "metadata_retention": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "metrics_auth": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "metrics_endpoint": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "microsoft_oidc_login": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "model_aliases": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "model_follows": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "model_info": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "model_rankings": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "model_rankings_management": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "model_rate_limits": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "model_registry": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "model_registry_coding_benchmarks": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "model_registry_compare": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "model_registry_cost_comparison": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "model_registry_filters": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "model_registry_general_benchmarks": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "model_registry_history": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "model_registry_lifecycle": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "model_registry_management": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "model_registry_providers": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "model_registry_rss": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "model_registry_value_benchmarks": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "model_test": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "moderations": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "native_skills": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "ocr": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "oidc_backchannel_logout": {
+  "class": "free",
+  "evidence": "integrity audit, services profile (a local MCP server speaking both revisions, an OIDC and JWT issuer, SAML and skill keys, SCIM, Redis and a Vault dev server in containers): same data"
+ },
+ "oidc_epoch_guard": {
+  "class": "free",
+  "evidence": "integrity audit, services profile (a local MCP server speaking both revisions, an OIDC and JWT issuer, SAML and skill keys, SCIM, Redis and a Vault dev server in containers): same data"
+ },
+ "oidc_group_policy": {
+  "class": "free",
+  "evidence": "integrity audit, services profile (a local MCP server speaking both revisions, an OIDC and JWT issuer, SAML and skill keys, SCIM, Redis and a Vault dev server in containers): same data"
+ },
+ "oidc_login": {
+  "class": "free",
+  "evidence": "integrity audit, services profile (a local MCP server speaking both revisions, an OIDC and JWT issuer, SAML and skill keys, SCIM, Redis and a Vault dev server in containers): same data"
+ },
+ "oidc_provider_management": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "oidc_providers": {
+  "class": "free",
+  "evidence": "integrity audit, services profile (a local MCP server speaking both revisions, an OIDC and JWT issuer, SAML and skill keys, SCIM, Redis and a Vault dev server in containers): same data"
+ },
+ "oidc_rp_logout": {
+  "class": "free",
+  "evidence": "integrity audit, services profile (a local MCP server speaking both revisions, an OIDC and JWT issuer, SAML and skill keys, SCIM, Redis and a Vault dev server in containers): same data"
+ },
+ "openai_decisions": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "openai_responses": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: data, route, settle label changed; budget: data, route changed (a route or admission switch: refused requests record nothing as served)"
+ },
+ "operational_alerts": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "optimization_insights": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "organization_admins": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: organization changed; budget: organization changed (labels whose meaning does not change: origin NULL reads as app, organization defaults, attribution, attempts, reservation link)"
+ },
+ "organization_management": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: organization changed; budget: organization changed (labels whose meaning does not change: origin NULL reads as app, organization defaults, attribution, attempts, reservation link)"
+ },
+ "organization_model_aliases": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: organization changed; budget: organization changed (labels whose meaning does not change: origin NULL reads as app, organization defaults, attribution, attempts, reservation link)"
+ },
+ "organization_plan_entitlements": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: organization changed; budget: organization changed (labels whose meaning does not change: origin NULL reads as app, organization defaults, attribution, attempts, reservation link)"
+ },
+ "organizations": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: organization changed; budget: organization changed (labels whose meaning does not change: origin NULL reads as app, organization defaults, attribution, attempts, reservation link)"
+ },
+ "otlp_ingest": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "otlp_logs": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "otlp_metrics": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "otlp_traces": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "plan_entitlements": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "playground": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "playground_compare_turns": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "playground_cost_details": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "playground_decision_media": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "playground_decisions": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "playground_dialects": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "playground_images": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "playground_media": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "playground_message_cost": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "playground_parameters": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "playground_prompt_variants": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "playground_prompts": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "playground_realtime": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "playground_request_options": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "playground_save_session": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "playground_stream_content": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "playground_streaming": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "playground_tools": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "preserve_chat_body": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "price_book_management": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "price_source_cost_map": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "price_source_maritaca": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "price_source_modelsdev": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "pricing_coverage": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "prompt_api": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "prompt_api_render": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "prompt_compression": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "prompt_delegation_management": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "prompt_entitlements": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "prompt_events": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "prompt_improve": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "prompt_json_schema": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "prompt_labels": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "prompt_management": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "prompt_registry": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "prompt_render": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "prompt_scoped_publish": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "prompt_scoped_read": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "prompt_scoped_write": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "prompt_tracking": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "provider_batches": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "provider_budget_limits": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "provider_catalog": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "provider_credential_cooldowns": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "provider_credential_pools": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "provider_key_rotation": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "provider_management": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "provider_metrics_scrape": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "provider_model_discovery": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "provider_network": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "provider_passthrough": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "provider_passthrough_usage": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "provider_presets": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "provider_request_labels": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "provider_static_labels": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "proxy_pools": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "public_hub_agents": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "public_hub_mcp_servers": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "public_hub_skills": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "public_model_hub": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "public_trace_api": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "quality_kpi_cards": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "query_review_queue": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "query_tool_fields": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "quota_background_responses": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: needs a budget (refused); budget: same data"
+ },
+ "quota_embeddings": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: needs a budget (refused); budget: same data"
+ },
+ "quota_finance": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "quota_image_tokens": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: needs a budget (refused); budget: same data"
+ },
+ "quota_management": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "quota_manual_release": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "quota_media": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: needs a budget (refused); budget: same data"
+ },
+ "quota_native_protocols": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: needs a budget (refused); budget: same data"
+ },
+ "quota_streaming": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: needs a budget (refused); budget: data, route, settle label changed (a route or admission switch: refused requests record nothing as served)"
+ },
+ "quota_subject_lists": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: needs a budget (refused); budget: same data"
+ },
+ "quota_video": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: needs a budget (refused); budget: same data"
+ },
+ "rate_limit_observe_mode": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "rate_limits": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "rate_policy_management": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "realtime": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "realtime_client_secrets": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "realtime_management": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "recycle_bin": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "regression_suites": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: origin changed; budget: origin changed (labels whose meaning does not change: origin NULL reads as app, organization defaults, attribution, attempts, reservation link)"
+ },
+ "remote_experiments": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: origin changed; budget: origin changed (labels whose meaning does not change: origin NULL reads as app, organization defaults, attribution, attempts, reservation link)"
+ },
+ "request_attempts": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: attempts changed; budget: attempts changed (labels whose meaning does not change: origin NULL reads as app, organization defaults, attribution, attempts, reservation link)"
+ },
+ "request_ceilings": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "request_guardrails": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "request_journey": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "request_log_columns": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "request_log_export": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "request_log_live_tail": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "request_log_status_code": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "request_logs": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "request_parameter_policy": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "request_replay": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: origin changed; budget: origin changed (labels whose meaning does not change: origin NULL reads as app, organization defaults, attribution, attempts, reservation link)"
+ },
+ "request_timeout_header": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "request_timing": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "rerank": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "resilience_management": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "responses_cache_options": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "responses_lifecycle": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "reversible_disable": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "review_automations": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "review_multi_annotator": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "route_experiments": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: origin changed; budget: origin changed (labels whose meaning does not change: origin NULL reads as app, organization defaults, attribution, attempts, reservation link)"
+ },
+ "routing_affinity": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "routing_strategies": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "routing_versions": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "saml_encrypted_assertions": {
+  "class": "free",
+  "evidence": "integrity audit, services profile (a local MCP server speaking both revisions, an OIDC and JWT issuer, SAML and skill keys, SCIM, Redis and a Vault dev server in containers): same data"
+ },
+ "saml_login": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "saml_management": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "saml_single_logout": {
+  "class": "free",
+  "evidence": "integrity audit, services profile (a local MCP server speaking both revisions, an OIDC and JWT issuer, SAML and skill keys, SCIM, Redis and a Vault dev server in containers): same data"
+ },
+ "scheduled_key_rotation": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "scim": {
+  "class": "free",
+  "evidence": "integrity audit, services profile (a local MCP server speaking both revisions, an OIDC and JWT issuer, SAML and skill keys, SCIM, Redis and a Vault dev server in containers): same data"
+ },
+ "scim_groups": {
+  "class": "free",
+  "evidence": "integrity audit, services profile (a local MCP server speaking both revisions, an OIDC and JWT issuer, SAML and skill keys, SCIM, Redis and a Vault dev server in containers): same data"
+ },
+ "secret_files": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "secret_manager": {
+  "class": "free",
+  "evidence": "integrity audit, services profile (a local MCP server speaking both revisions, an OIDC and JWT issuer, SAML and skill keys, SCIM, Redis and a Vault dev server in containers): same data"
+ },
+ "semantic_cache": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "semantic_fallbacks": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "session_explorer": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "session_key_rotation": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "session_tracking": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "shared_circuit_breaker": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "shared_routing_state": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "single_charge_settlement": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: needs a budget (refused); budget: reservation link changed (labels whose meaning does not change: origin NULL reads as app, organization defaults, attribution, attempts, reservation link)"
+ },
+ "skill_entitlements": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "skill_management": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "skill_marketplace": {
+  "class": "free",
+  "evidence": "integrity audit, services profile (a local MCP server speaking both revisions, an OIDC and JWT issuer, SAML and skill keys, SCIM, Redis and a Vault dev server in containers): same data"
+ },
+ "skill_registry": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "skill_signing": {
+  "class": "free",
+  "evidence": "integrity audit, services profile (a local MCP server speaking both revisions, an OIDC and JWT issuer, SAML and skill keys, SCIM, Redis and a Vault dev server in containers): same data"
+ },
+ "skill_submissions": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "source_ip_controls": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "span_store": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "span_structural_items": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "speech_azure": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "speech_buffer": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "speech_gemini": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "speech_polly": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "speech_voices": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "stage_denominators": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "stored_content_redaction": {
+  "class": "free",
+  "evidence": "review: changes only the stored capture record; the provider request, usage, budgets and analytics are the same data"
+ },
+ "stream_admission": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "stream_settle_on_disconnect": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: settle label changed; budget: same data (labels whose meaning does not change: origin NULL reads as app, organization defaults, attribution, attempts, reservation link)"
+ },
+ "stream_settle_overrides": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "stream_timeout_management": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "stream_timeouts": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "streaming_file_uploads": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "subscription_passthrough": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data (duration_ms only, a clock); budget: same data (duration_ms only). The audit's requests use no client_subscription connection, which the flag only admits; what such a request records (tokens, the covered valuation with no amount, the list price apart, no dollar budget charge, token ceilings counted) is checked by TestSubscriptionPassthroughPostgres, where the flag off refuses the alias and serves every other request as before"
+ },
+ "system_prompt": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "systemone_decisions": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "tag_routing": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "team_admin_console": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "team_deletion": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "team_management": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "team_policy_enforcement": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "team_policy_management": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "team_scoped_console": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "temporary_budget_increases": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "tool_aware_routing": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "tool_call_analytics": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "topics": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "topics_custom_facets": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "topics_findings": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "tpd_limits": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data; turned off and on within a window: tpm_limits leaves the minute uncounted, tpd_limits refused the request (quota_unavailable), nothing served unmetered"
+ },
+ "tpm_limits": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data; turned off and on within a window: tpm_limits leaves the minute uncounted, tpd_limits refused the request (quota_unavailable), nothing served unmetered"
+ },
+ "trace_explorer": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "trace_latency_monitors": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "trace_query": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "trash_restore": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "ui": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "usage_tag_defaults": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "usage_tag_management": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "usage_tag_provenance": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "usage_tag_scoped_defaults": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "usage_tags": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "user_bulk_management": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "user_invitations": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "vector_stores": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "vertex_priority_paygo": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "video_generation": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "video_job_owner": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: needs a budget (refused); budget: same data"
+ },
+ "weighted_routing": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "wildcard_aliases": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ }
+}

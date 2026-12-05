@@ -1,0 +1,12 @@
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+# The example OpenTelemetry Collector (opt-in since 2026-11-28): the root
+# kustomization.yaml lists it under components when you want it. The gateway
+# sends to it only with features.otlp_logs / otlp_traces / otlp_metrics on;
+# deploy/base/gateway.yaml already points those endpoints at otel-collector.
+resources:
+  - otel-collector.yaml
+configMapGenerator:
+  - name: otel-config
+    files:
+      - collector.yaml=collector.yaml

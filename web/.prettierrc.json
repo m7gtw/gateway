@@ -1,0 +1,10 @@
+{
+  "overrides": [
+    {
+      "files": "src/parameterCatalog.generated.json",
+      "options": {
+        "parser": "json-stringify"
+      }
+    }
+  ]
+}

@@ -1,0 +1,359 @@
+/* Evaluation monitors: the Monitors tab of Evals, the monitors
+   strip of Traces and the Monitors column of Evaluators. Every colour is a
+   design token; a state is always written in words too. */
+.monitors-panel {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.monitors-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+}
+.monitors-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.monitors-count {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 6px 12px;
+  border: 1px solid var(--color-line-strong);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--color-text-body);
+  font-size: 12px;
+  cursor: pointer;
+}
+.monitors-count strong {
+  font-size: 14px;
+  color: var(--color-text-high);
+}
+.monitors-count.selected {
+  border-color: var(--color-primary);
+  color: var(--color-text-high);
+}
+.monitors-count.is-alert strong,
+.monitor-state.is-alert {
+  color: var(--color-danger-text);
+}
+.monitors-count.is-warn strong,
+.monitor-state.is-warn {
+  color: var(--color-warning-text);
+}
+.monitors-count.is-ok strong,
+.monitor-state.is-ok {
+  color: var(--color-success-text);
+}
+.monitor-state.is-paused {
+  color: var(--color-text-faint);
+}
+.monitor-state {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+.monitors-note {
+  margin: 0;
+  color: var(--color-text-soft);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.monitors-note a,
+.monitors-detail a,
+.monitors-strip a {
+  color: var(--color-primary);
+  text-underline-offset: 2px;
+}
+.monitors-editor .identity-grid label,
+.monitors-editor .identity-grid > div {
+  min-width: 0;
+}
+.monitors-editor small {
+  display: block;
+  color: var(--color-text-faint);
+  font-size: 11px;
+  line-height: 1.5;
+}
+.monitors-editor input,
+.monitors-editor select {
+  max-width: 100%;
+  min-width: 0;
+}
+.monitors-sentence {
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  border-left: 3px solid var(--color-primary);
+  background: var(--color-surface-raised);
+  color: var(--color-text-high);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.monitors-inline {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  min-width: 0;
+}
+.monitors-inline select {
+  flex: 1 1 60%;
+}
+.monitors-inline input {
+  flex: 1 1 30%;
+  width: 0;
+}
+.monitors-unit {
+  color: var(--color-text-faint);
+  font-size: 12px;
+}
+.monitors-problem {
+  margin: 10px 0 0;
+  color: var(--color-warning-text);
+  font-size: 12px;
+}
+.monitors-backtest {
+  margin-top: 16px;
+  padding: 14px 16px;
+  border: 1px solid var(--color-line-strong);
+  border-radius: 10px;
+  display: grid;
+  gap: 8px;
+  font-size: 12px;
+  min-width: 0;
+}
+.monitors-backtest small {
+  color: var(--color-text-faint);
+  font-size: 11px;
+  line-height: 1.6;
+}
+.monitors-transitions-brief {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--color-text-soft);
+  font-size: 11px;
+  line-height: 1.7;
+}
+.monitors-code {
+  margin: 8px 0 0;
+  padding: 10px 12px;
+  max-height: 320px;
+  overflow: auto;
+  border: 1px solid var(--color-line);
+  border-radius: 8px;
+  background: var(--color-surface);
+  color: var(--color-text-body);
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.monitor-chart {
+  min-width: 0;
+}
+.monitor-chart svg {
+  display: block;
+  max-width: 100%;
+}
+.monitor-chart-grid {
+  stroke: var(--color-line);
+  stroke-width: 1;
+}
+.monitor-chart-tick {
+  fill: var(--color-text-faint);
+  font-size: 10px;
+}
+.monitor-chart-line {
+  fill: none;
+  stroke: var(--color-chart-eval-trend-bar);
+  stroke-width: 1.6;
+}
+.monitor-chart-threshold {
+  stroke: var(--color-danger-text);
+  stroke-width: 1.2;
+  stroke-dasharray: 5 4;
+}
+.monitor-chart-warning {
+  stroke: var(--color-warning-text);
+  stroke-width: 1.2;
+  stroke-dasharray: 2 4;
+}
+.monitor-chart-state.is-ok {
+  fill: var(--color-success-text);
+}
+.monitor-chart-state.is-warn {
+  fill: var(--color-warning-text);
+}
+.monitor-chart-state.is-alert {
+  fill: var(--color-danger-text);
+}
+.monitor-chart-state.no-data {
+  fill: var(--color-line-strong);
+}
+.monitor-chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 4px 0 0;
+  color: var(--color-text-faint);
+  font-size: 11px;
+}
+.monitor-legend-line::before,
+.monitor-legend-threshold::before,
+.monitor-legend-warning::before {
+  content: "";
+  display: inline-block;
+  width: 16px;
+  margin-right: 5px;
+  vertical-align: middle;
+  border-top: 2px solid var(--color-chart-eval-trend-bar);
+}
+.monitor-legend-threshold::before {
+  border-top: 2px dashed var(--color-danger-text);
+}
+.monitor-legend-warning::before {
+  border-top: 2px dotted var(--color-warning-text);
+}
+.monitors-list {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.monitors-card {
+  padding: 14px 16px;
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  border-left: 3px solid var(--color-line-strong);
+}
+.monitors-card.is-alert {
+  border-left-color: var(--color-danger-text);
+}
+.monitors-card.is-warn {
+  border-left-color: var(--color-warning-text);
+}
+.monitors-card.is-ok {
+  border-left-color: var(--color-success-text);
+}
+.monitors-card header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 10px;
+  min-width: 0;
+}
+.monitors-card h3 {
+  margin: 0;
+  font-size: 14px;
+  color: var(--color-text-high);
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.monitors-meta {
+  color: var(--color-text-faint);
+  font-size: 11px;
+}
+.monitors-card p {
+  margin: 0;
+  color: var(--color-text-body);
+  font-size: 12px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.monitors-card .monitors-status {
+  color: var(--color-text-soft);
+}
+.monitors-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  margin-top: 4px;
+  font-size: 12px;
+}
+.monitors-actions .identity-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.monitors-mute {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--color-text-soft);
+}
+.monitors-mute select {
+  padding: 2px 6px;
+  font-size: 12px;
+}
+.monitors-detail {
+  display: grid;
+  gap: 10px;
+  margin-top: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--color-line);
+  min-width: 0;
+}
+.monitors-detail summary,
+.monitors-backtest summary {
+  cursor: pointer;
+  color: var(--color-text-soft);
+  font-size: 12px;
+}
+.monitors-detail .identity-button {
+  justify-self: start;
+}
+/* The monitors of an evaluator, in the Evaluators list. */
+.evaluator-monitors {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.evaluator-monitors small,
+.evaluator-monitors .identity-link {
+  font-size: 11px;
+}
+.evaluator-monitor-add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+}
+/* The monitors strip of the Traces screen. */
+.monitors-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  margin: 0 0 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--color-line);
+  border-radius: 8px;
+  color: var(--color-text-soft);
+  font-size: 12px;
+  min-width: 0;
+}
+.monitors-strip strong {
+  color: var(--color-text-high);
+}
+@media (max-width: 640px) {
+  .monitors-head {
+    padding: 12px;
+  }
+  .monitors-card {
+    padding: 12px;
+  }
+  .monitors-editor .identity-form-foot {
+    flex-wrap: wrap;
+  }
+  .monitors-editor .identity-form-foot .identity-button {
+    flex: 1 1 auto;
+  }
+}
