@@ -4,14 +4,14 @@ What each published version shipped: the image digests, the chart version, the d
 
 ## 0.0.1 (2026-12-05)
 
-The first public release. There is no earlier version to upgrade from: install it as the [Quickstart](https://m7gtw.com/docs/start/quickstart/) shows, and pin the index digest below in production. The rows marked pending are filled in from the release workflow's record of the tag run.
+The first public release. There is no earlier version to upgrade from: install it as the [Quickstart](https://m7gtw.com/docs/start/quickstart/) shows, and pin the index digest below in production.
 
 | Item | Value |
 | --- | --- |
-| Tag and commit | `v0.0.1` (commit pending) |
+| Tag and commit | `v0.0.1` on commit `5824dd4` |
 | Image | `ghcr.io/m7gtw/gateway:0.0.1`, linux/amd64 and linux/arm64 |
-| Index digest | pending |
-| Platform digests | linux/amd64 pending, linux/arm64 pending |
+| Index digest | `sha256:bb0264b7d87760554c55e32b9520606527ccd117b61b81fb32decc7d2530efde` |
+| Platform digests | linux/amd64 `sha256:57f1c3889b95b521bdcfc6c7f75b6adffe7aee556e617a94d39292dda18b3f98`, linux/arm64 `sha256:c8520f6f3a48c2691d67259ec950cf4233411bdacb80dfa519b3f73cd807d8b7` |
 | Signature | keyless; certificate identity `https://github.com/m7gtw/gateway/.github/workflows/release.yml@refs/tags/v0.0.1`, OIDC issuer `https://token.actions.githubusercontent.com` |
 | Attestations | CycloneDX SBOM on each platform manifest, SLSA build provenance on the index |
 | Helm chart | `oci://ghcr.io/m7gtw/charts/gateway`, version `0.0.1` |
@@ -24,5 +24,5 @@ cosign verify \
   --certificate-identity https://github.com/m7gtw/gateway/.github/workflows/release.yml@refs/tags/v0.0.1 \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   -a org.opencontainers.image.version=0.0.1 \
-  ghcr.io/m7gtw/gateway@sha256:INDEX_DIGEST
+  ghcr.io/m7gtw/gateway@sha256:bb0264b7d87760554c55e32b9520606527ccd117b61b81fb32decc7d2530efde
 ```
