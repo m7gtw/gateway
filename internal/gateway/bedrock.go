@@ -455,8 +455,7 @@ func bedrockResponse(resp *http.Response, model string, stream, includeUsage boo
 		return resp, nil
 	}
 	if !stream {
-		raw, err := io.ReadAll(io.LimitReader(resp.Body, 16<<20))
-		resp.Body.Close()
+		raw, err := readTranslatorAnswer(resp)
 		if err != nil {
 			return nil, err
 		}

@@ -246,7 +246,7 @@ func TestPromptRightsPlanRevocationCannotMixPromptSnapshotPostgres(t *testing.T)
 	done := make(chan result, 1)
 	policy := f.s.config.Load().PlanEntitlements
 	go func() {
-		_, v, e := f.db.ScopedPromptDetail(store.WithAuditActor(ctx, u.ID), "snapshot-owned", 1, []string{"platform"}, nil, &policy)
+		_, v, e := f.db.ScopedPromptDetail(store.WithAuditActor(ctx, u.ID), "snapshot-owned", "", 1, []string{"platform"}, nil, &policy)
 		done <- result{v, e}
 	}()
 	// Observe the actual lock boundary rather than hoping a sleep scheduled the
@@ -281,7 +281,7 @@ func TestPromptRightsPlanRevocationCannotMixPromptSnapshotPostgres(t *testing.T)
 	case <-ctx.Done():
 		t.Fatal("read did not terminate after revocation")
 	}
-	if _, _, err = f.db.ScopedPromptDetail(store.WithAuditActor(ctx, u.ID), "snapshot-owned", 1, []string{"platform"}, nil, &policy); err == nil {
+	if _, _, err = f.db.ScopedPromptDetail(store.WithAuditActor(ctx, u.ID), "snapshot-owned", "", 1, []string{"platform"}, nil, &policy); err == nil {
 		t.Fatal("subsequent request retained revoked plan right")
 	}
 }

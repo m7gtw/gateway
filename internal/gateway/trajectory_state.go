@@ -100,7 +100,7 @@ func (t *trajectoryState) visit(prior trajectoryState, alias string) {
 
 func (t trajectoryState) encode() affinityTarget {
 	var out affinityTarget
-	out[0], out[1], out[2] = trajectoryStateVersion, byte(t.position), byte(t.hold)
+	out[0], out[1], out[2] = trajectoryStateVersion, byte(t.position), byte(t.hold) // #nosec G115 -- a tier index (0-3) and a hold of at most config.MaxTrajectoryHoldTurns (50); decode rejects anything else
 	if t.servedDefault {
 		out[3] = 1
 	}

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
+	"mime"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -291,4 +292,102 @@ func TestImageEditsThroughTheGateway(t *testing.T) {
 	if up.requests != before+1 {
 		t.Fatalf("refused requests reached the provider: %d", up.requests-before)
 	}
+}
+
+// FuzzMultipartForms feeds arbitrary bodies and boundaries to the two
+// multipart readers of the inference routes. The image edit reader never
+// panics and, when it accepts a form, counts between one and sixteen
+// non-empty images and turns every text field into a JSON value. The model
+// rewriter never panics and, when it succeeds, writes a form that reads back
+// part for part: the same names and contents, with every model field
+// replaced by the alias's upstream model.
+func FuzzMultipartForms(f *testing.F) {
+	form := func(fields ...[3]string) ([]byte, string) {
+		var b bytes.Buffer
+		w := multipart.NewWriter(&b)
+		for _, field := range fields {
+			if field[1] != "" {
+				part, _ := w.CreateFormFile(field[0], field[1])
+				_, _ = part.Write([]byte(field[2]))
+			} else {
+				_ = w.WriteField(field[0], field[2])
+			}
+		}
+		_ = w.Close()
+		return b.Bytes(), w.Boundary()
+	}
+	for _, fields := range [][][3]string{
+		{{"model", "", "public"}, {"prompt", "", "a red fox"}, {"image", "fox.png", "\x89PNG"}},
+		{{"model", "", "public"}, {"image[]", "a.png", "1"}, {"image[]", "b.png", "2"}, {"mask", "m.png", "3"}, {"n", "", "2"}, {"stream", "", "true"}},
+		{{"file", "audio.mp3", "ID3"}, {"model", "", "whisper"}, {"model", "", "again"}},
+		{{"image", "", "not a file"}},
+	} {
+		body, boundary := form(fields...)
+		f.Add(body, boundary)
+	}
+	f.Add([]byte("--b\r\nContent-Disposition: form-data; name=\"model\"\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\npub=\r\nlic\r\n--b--\r\n"), "b")
+	f.Fuzz(func(t *testing.T, body []byte, boundary string) {
+		edit, code := parseImageEditMultipart(body, boundary)
+		if code == "" {
+			if edit.images < 1 || edit.images > imageEditMaxImages || len(edit.imageBytes) != edit.images || edit.mask && edit.markup {
+				t.Fatalf("accepted %d images (%v), mask %v, markup %v", edit.images, edit.imageBytes, edit.mask, edit.markup)
+			}
+			for _, n := range edit.imageBytes {
+				if n <= 0 {
+					t.Fatalf("accepted an empty image: %v", edit.imageBytes)
+				}
+			}
+			for name, value := range edit.fields {
+				if !json.Valid(value) {
+					t.Fatalf("field %q became %q, not JSON", name, value)
+				}
+			}
+		}
+		// A boundary a quoted parameter cannot carry never reaches the
+		// rewriter: the media type would not parse.
+		if strings.ContainsAny(boundary, "\"\\\r\n") {
+			return
+		}
+		contentType := `multipart/form-data; boundary="` + boundary + `"`
+		out, outType, err := rewriteMultipart(body, contentType, "upstream-model")
+		if err != nil {
+			return
+		}
+		type part struct{ name, content string }
+		read := func(payload []byte, contentType string) []part {
+			_, params, err := mime.ParseMediaType(contentType)
+			if err != nil {
+				t.Fatalf("content type %q: %v", contentType, err)
+			}
+			var parts []part
+			r := multipart.NewReader(bytes.NewReader(payload), params["boundary"])
+			for {
+				p, err := r.NextPart()
+				if err == io.EOF {
+					return parts
+				}
+				if err != nil {
+					t.Fatalf("reading back: %v", err)
+				}
+				content, err := io.ReadAll(p)
+				if err != nil {
+					t.Fatalf("reading back a part: %v", err)
+				}
+				parts = append(parts, part{p.FormName(), string(content)})
+			}
+		}
+		in, rewritten := read(body, contentType), read(out, outType)
+		if len(in) != len(rewritten) {
+			t.Fatalf("%d parts became %d", len(in), len(rewritten))
+		}
+		for i := range in {
+			want := in[i]
+			if want.name == "model" {
+				want.content = "upstream-model"
+			}
+			if rewritten[i] != want {
+				t.Fatalf("part %d: %+v became %+v", i, in[i], rewritten[i])
+			}
+		}
+	})
 }

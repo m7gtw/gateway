@@ -2292,6 +2292,7 @@ function SpanPanel({
         typeof span.attributes?.prompt_id === "string" && (
           <PromptChip
             id={span.attributes.prompt_id as string}
+            team={trace.team_id ?? ""}
             revision={Number(span.attributes.prompt_revision) || 0}
             source={String(span.attributes.prompt_source ?? "")}
             linked={
@@ -3229,12 +3230,15 @@ function AnnotateForm({
 // knows it says whether it was observed or only declared.
 function PromptChip({
   id,
+  team,
   revision,
   source,
   linked,
   playground = "",
 }: {
   id: string;
+  // A prompt is its team's: the link names the trace's team.
+  team: string;
   revision: number;
   source: string;
   linked: boolean;
@@ -3254,7 +3258,7 @@ function PromptChip({
   return (
     <div className="span-actions prompt-chip" aria-label="Linked prompt">
       {linked ? (
-        <a className="chip" href={promptPageHash(id, revision)}>
+        <a className="chip" href={promptPageHash(id, revision, team)}>
           {label}
         </a>
       ) : (

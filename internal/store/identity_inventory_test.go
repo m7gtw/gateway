@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/m7gtw/gateway/internal/testdatabase"
+	"github.com/m7gtw/gateway/internal/testservices"
 )
 
 func TestIdentityInventoryBounds(t *testing.T) {
@@ -49,10 +50,7 @@ func TestIdentityInventoryBounds(t *testing.T) {
 // cloned from the package's migrated template (internal/testdatabase).
 func inventoryTestStore(t *testing.T) (*Store, context.Context) {
 	t.Helper()
-	dsn := os.Getenv("GATEWAY_TEST_DATABASE_URL")
-	if dsn == "" {
-		t.Skip("set GATEWAY_TEST_DATABASE_URL for real PostgreSQL inventory tests")
-	}
+	dsn := testservices.Database(t)
 	clone := testdatabase.Clone(t, dsn, migrateTestDatabase)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	t.Cleanup(cancel)

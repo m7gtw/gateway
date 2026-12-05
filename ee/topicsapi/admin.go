@@ -1377,7 +1377,7 @@ func (s *module) topicToDataset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	body, _ := json.Marshal(map[string]any{"request_ids": ids, "include_output": in.IncludeOutput})
-	inner, _ := http.NewRequestWithContext(r.Context(), "POST", r.URL.Path, bytes.NewReader(body))
+	inner, _ := http.NewRequestWithContext(r.Context(), "POST", r.URL.Path, bytes.NewReader(body)) // #nosec G704 -- an in-process request handed to DatasetItemsFromCaptures below, never sent
 	inner.Header = r.Header.Clone()
 	inner.SetPathValue("id", in.DatasetID)
 	inner.Pattern = "POST /api/admin/evals/datasets/{id}/items/from-captures"

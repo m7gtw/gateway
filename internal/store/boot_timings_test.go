@@ -2,20 +2,17 @@ package store
 
 import (
 	"context"
-	"os"
 	"testing"
 	"time"
 
 	"github.com/m7gtw/gateway/internal/config"
+	"github.com/m7gtw/gateway/internal/testservices"
 )
 
 // The startup log reports what opening the database took: the applied steps
 // in order, the schema before and after, and nothing applied on a reopen.
 func TestOpenConfiguredReportsBootTimings(t *testing.T) {
-	dsn := os.Getenv("GATEWAY_TEST_DATABASE_URL")
-	if dsn == "" {
-		t.Skip("set GATEWAY_TEST_DATABASE_URL for isolated PostgreSQL integration")
-	}
+	dsn := testservices.Database(t)
 	steps := schemaMigrations()
 	latest := steps[len(steps)-1].version
 	opts := config.Storage{Database: config.DatabaseConfig{StartupTimeout: "5s", MigrationTimeout: "120s", TLS: config.DatabaseTLS{Mode: "disable"}}}

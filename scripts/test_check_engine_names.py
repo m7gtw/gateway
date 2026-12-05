@@ -2,7 +2,7 @@
 """scripts/check-engine-names.py fails on an engine-named parameter.
 
 Each source of names gets a scratch tree with one engine-named parameter
-reintroduced (the rc.2 names among them) and must fail naming it; the same
+reintroduced (the retired names among them) and must fail naming it; the same
 tree with function names passes; typed values never fail; a stale allowlist
 entry fails; and the real repository passes. Offline, a fraction of a second.
 """
@@ -90,23 +90,23 @@ class CheckEngineNames(unittest.TestCase):
 
     def test_a_reintroduced_engine_name_fails_in_every_source(self):
         cases = {
-            "yaml tag (rc.2 storage.postgres)": ("internal/config/storage.go", lambda t: t.replace('yaml:"database"', 'yaml:"postgres"'), "'postgres'"),
-            "yaml tag (rc.2 clickhouse block)": ("internal/config/storage.go", lambda t: t.replace('yaml:"database"', 'yaml:"clickhouse"'), "'clickhouse'"),
-            "json tag (rc.2 redis_url_configured)": ("internal/gateway/cache.go", lambda t: t.replace("url_configured", "redis_url_configured"), "redis_url_configured"),
-            "map key (rc.2 postgres_settings)": ("internal/gateway/cache.go", lambda t: t.replace('"database_settings"', '"postgres_settings"'), "postgres_settings"),
+            "yaml tag (retired storage.postgres)": ("internal/config/storage.go", lambda t: t.replace('yaml:"database"', 'yaml:"postgres"'), "'postgres'"),
+            "yaml tag (retired clickhouse block)": ("internal/config/storage.go", lambda t: t.replace('yaml:"database"', 'yaml:"clickhouse"'), "'clickhouse'"),
+            "json tag (retired redis_url_configured)": ("internal/gateway/cache.go", lambda t: t.replace("url_configured", "redis_url_configured"), "redis_url_configured"),
+            "map key (retired postgres_settings)": ("internal/gateway/cache.go", lambda t: t.replace('"database_settings"', '"postgres_settings"'), "postgres_settings"),
             "environment variable": ("internal/config/storage.go", lambda t: t.replace("GATEWAY_DATABASE_AUTO_MIGRATE", "GATEWAY_MYSQL_AUTO_MIGRATE"), "GATEWAY_MYSQL_AUTO_MIGRATE"),
-            "feature id (rc.2 prometheus_metrics)": ("internal/config/config.go", lambda t: t.replace('"metrics_endpoint"', '"prometheus_metrics"'), "prometheus_metrics"),
+            "feature id (retired prometheus_metrics)": ("internal/config/config.go", lambda t: t.replace('"metrics_endpoint"', '"prometheus_metrics"'), "prometheus_metrics"),
             "registry key": ("web/src/parameterCatalog.generated.json", lambda t: t.replace("storage.database.max", "storage.pg.max"), "storage.pg.max_connections"),
             "registry group": ("web/src/parameterCatalog.generated.json", lambda t: t.replace('"group": "database"', '"group": "duckdb"'), "'duckdb'"),
-            "helm value (rc.2 clickhouse)": ("deploy/helm/gateway/values.schema.json", lambda t: t.replace("analyticsStore", "clickhouse"), "'clickhouse'"),
+            "helm value (retired clickhouse)": ("deploy/helm/gateway/values.schema.json", lambda t: t.replace("analyticsStore", "clickhouse"), "'clickhouse'"),
             "helm nested camelCase": ("deploy/helm/gateway/values.schema.json", lambda t: t.replace('"enabled"', '"redisEnabled"'), "analyticsStore.bundled.redisEnabled"),
-            "openapi property (rc.2 redis_url)": ("api/openapi.yaml", lambda t: t.replace("        url: {", "        redis_url: {"), "redis_url"),
+            "openapi property (retired redis_url)": ("api/openapi.yaml", lambda t: t.replace("        url: {", "        redis_url: {"), "redis_url"),
             "openapi flow key": ("api/openapi.yaml", lambda t: t.replace("{type: string, enum: [clickhouse", "{type: string, valkey_mode: x, enum: [clickhouse"), "valkey_mode"),
             "openapi component": ("api/openapi.yaml", lambda t: t.replace("CacheBackendView", "RedisCacheView"), "RedisCacheView"),
             "openapi query parameter": ("api/openapi.yaml", lambda t: t.replace("{name: from,", "{name: kafka_topic,"), "kafka_topic"),
-            "helm secret key (rc.2 GATEWAY_POSTGRES_PASSWORD)": ("deploy/helm/gateway/templates/gateway.yaml", lambda t: t.replace("key: GATEWAY_DATABASE_PASSWORD", "key: GATEWAY_POSTGRES_PASSWORD"), "GATEWAY_POSTGRES_PASSWORD"),
+            "helm secret key (retired GATEWAY_POSTGRES_PASSWORD)": ("deploy/helm/gateway/templates/gateway.yaml", lambda t: t.replace("key: GATEWAY_DATABASE_PASSWORD", "key: GATEWAY_POSTGRES_PASSWORD"), "GATEWAY_POSTGRES_PASSWORD"),
             "helm env name": ("deploy/helm/gateway/templates/gateway.yaml", lambda t: t.replace("{name: GATEWAY_ANALYTICS_STORE_USER", "{name: GATEWAY_CLICKHOUSE_USER"), "GATEWAY_CLICKHOUSE_USER"),
-            "compose profile (rc.2 clickhouse)": ("deploy/docker/compose.yaml", lambda t: t.replace("profiles: [analytics-store]", "profiles: [clickhouse]"), "profile clickhouse"),
+            "compose profile (retired clickhouse)": ("deploy/docker/compose.yaml", lambda t: t.replace("profiles: [analytics-store]", "profiles: [clickhouse]"), "profile clickhouse"),
             "compose environment key": ("deploy/docker/compose.yaml", lambda t: t.replace("      GATEWAY_ANALYTICS_STORE_USER: ${GATEWAY_ANALYTICS_STORE_USER:-gateway}", "      GATEWAY_REDIS_URL: x"), "GATEWAY_REDIS_URL"),
             "gateway yaml *_env value": ("config/gateway.yaml", lambda t: t.replace("username_env: ANALYTICS_STORE_USER", "username_env: CLICKHOUSE_USER"), "CLICKHOUSE_USER"),
             "go cli flag (postgres-url)": ("cmd/tool/main.go", lambda t: t.replace('"database-url"', '"postgres-url"'), "postgres-url"),

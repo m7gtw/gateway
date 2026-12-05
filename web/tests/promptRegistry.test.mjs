@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import {
   promptGuard,
   promptPath,
+  samePrompt,
   stringVariables,
   newPrompt,
   rawPromptObject,
@@ -17,6 +18,16 @@ test("prompt requests use resource version and current reviewed base, not a glob
     expected_base_fingerprint: "reviewed",
   });
   assert.equal(promptPath("a/b"), "/prompts/a%2Fb");
+  // A prompt is its team's: the team names which one, after any sub-route.
+  assert.equal(promptPath("support", "acme"), "/prompts/support?team=acme");
+  assert.equal(
+    promptPath("support", "acme", "/versions/2"),
+    "/prompts/support/versions/2?team=acme",
+  );
+  assert.equal(promptPath("support", "", "/labels"), "/prompts/support/labels");
+  assert.ok(samePrompt({ id: "a", team: "x" }, { id: "a", team: "x" }));
+  assert.ok(!samePrompt({ id: "a", team: "x" }, { id: "a", team: "y" }));
+  assert.ok(!samePrompt(null, { id: "a", team: "x" }));
   const first = newPrompt(),
     second = newPrompt();
   first.messages[0].content = "changed";

@@ -176,7 +176,7 @@ func providerLabelValue(id string) string {
 		if b.Len() == config.ProviderRequestLabelMaxLength-suffix {
 			break
 		}
-		if ch < 0x80 && labelByte(byte(ch)) {
+		if ch < 0x80 && labelByte(byte(ch)) { // #nosec G115 -- ch < 0x80 is checked first
 			b.WriteRune(ch)
 		} else {
 			b.WriteByte('_')

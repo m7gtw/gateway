@@ -13,64 +13,68 @@ import (
 	"time"
 
 	"github.com/m7gtw/gateway/internal/config"
+	"github.com/m7gtw/gateway/internal/realcall"
 	"github.com/m7gtw/gateway/internal/store"
 )
 
 // TestRealProviderBatches runs one 2-line provider batch and one
 // 2-line batch cancelled at once against the real batch API of the
-// provider named by GATEWAY_BATCHES_REAL (openai, anthropic or gemini). It
-// never runs in the gate: it needs that variable, the provider's key in
-// its usual variable (OPENAI_API_KEY, ANTHROPIC_API_KEY, GEMINI_API_KEY)
-// and GATEWAY_TEST_DATABASE_URL. It logs the shape of the provider's own
-// batch objects and results (field names and tiers, never a credential)
-// and every line's usage, so the cost can be recorded.
+// provider named by GATEWAY_TEST_REAL_BATCHES. It runs live only (package
+// realcall; a batch finishes in minutes to hours, so it is not recorded)
+// and needs GATEWAY_TEST_DATABASE_URL; OpenAI, Anthropic and Gemini take
+// their usual key, the cloud ones the host's credentials and a bucket. It
+// logs the shape of the provider's own batch objects and results (field
+// names and tiers, never a credential) and every line's usage, so the cost
+// can be recorded.
 func TestRealProviderBatches(t *testing.T) {
-	protocol := os.Getenv("GATEWAY_BATCHES_REAL")
-	if protocol == "" {
-		t.Skip("set GATEWAY_BATCHES_REAL=openai|anthropic|gemini|vertex|vertex_openai|bedrock to call a real batch API (costs money)")
-	}
-	target, known := map[string]struct{ base, model, keyEnv string }{
-		"openai":    {"https://api.openai.com/v1", "gpt-5.4-mini", "OPENAI_API_KEY"},
-		"anthropic": {"https://api.anthropic.com", "claude-haiku-4-5", "ANTHROPIC_API_KEY"},
-		"gemini":    {"https://generativelanguage.googleapis.com", "gemini-3.5-flash-lite", "GEMINI_API_KEY"},
+	rc := realcall.Start(t, realcall.Plan{PerCallUSD: "0.01"})
+	rc.LiveOnly()
+	protocol := os.Getenv("GATEWAY_TEST_REAL_BATCHES")
+	target, known := map[string]struct{ base, model, key, bucketEnv string }{
+		"openai":    {"https://api.openai.com/v1", "gpt-5.4-mini", "OPENAI_API_KEY", ""},
+		"anthropic": {"https://api.anthropic.com", "claude-haiku-4-5", "ANTHROPIC_API_KEY", ""},
+		"gemini":    {"https://generativelanguage.googleapis.com", "gemini-3.5-flash-lite", "GEMINI_API_KEY", ""},
 		// Vertex AI uses the host's Application Default Credentials, the
-		// project and region in GATEWAY_BATCHES_VERTEX_BASE and the bucket in
-		// GATEWAY_BATCHES_BUCKET.
-		"vertex": {os.Getenv("GATEWAY_BATCHES_VERTEX_BASE"), "gemini-3.5-flash-lite", "GATEWAY_BATCHES_BUCKET"},
+		// project and region in GATEWAY_TEST_REAL_BATCHES_VERTEX_BASE and the bucket in
+		// GATEWAY_TEST_REAL_BATCHES_BUCKET.
+		"vertex": {os.Getenv("GATEWAY_TEST_REAL_BATCHES_VERTEX_BASE"), "gemini-3.5-flash-lite", "", "GATEWAY_TEST_REAL_BATCHES_BUCKET"},
 		// A partner model on Vertex AI's OpenAI-compatible endpoint:
-		// GATEWAY_BATCHES_VERTEX_BASE is then .../locations/<region>/endpoints/openapi.
-		"vertex_openai": {os.Getenv("GATEWAY_BATCHES_VERTEX_BASE"), "openai/gpt-oss-120b-maas", "GATEWAY_BATCHES_BUCKET"},
+		// GATEWAY_TEST_REAL_BATCHES_VERTEX_BASE is then .../locations/<region>/endpoints/openapi.
+		"vertex_openai": {os.Getenv("GATEWAY_TEST_REAL_BATCHES_VERTEX_BASE"), "openai/gpt-oss-120b-maas", "", "GATEWAY_TEST_REAL_BATCHES_BUCKET"},
 		// Bedrock uses the AWS CLI session, the bucket in
-		// GATEWAY_BATCHES_BUCKET and the role in GATEWAY_BATCHES_ROLE.
-		"bedrock": {"https://bedrock-runtime.us-east-1.amazonaws.com", "amazon.nova-micro-v1:0", "GATEWAY_BATCHES_BUCKET"},
+		// GATEWAY_TEST_REAL_BATCHES_BUCKET and the role in GATEWAY_TEST_REAL_BATCHES_ROLE.
+		"bedrock": {"https://bedrock-runtime.us-east-1.amazonaws.com", "amazon.nova-micro-v1:0", "", "GATEWAY_TEST_REAL_BATCHES_BUCKET"},
 	}[protocol]
-	base, model, keyEnv := target.base, target.model, target.keyEnv
-	if !known {
-		t.Fatalf("unknown provider %q", protocol)
+	base, model := target.base, target.model
+	if !known || base == "" {
+		t.Fatalf("GATEWAY_TEST_REAL_BATCHES must be openai, anthropic, gemini, vertex, vertex_openai or bedrock with its base, got %q", protocol)
 	}
-	if base == "" || os.Getenv(keyEnv) == "" {
-		t.Fatalf("unknown provider %q or %s unset", protocol, keyEnv)
+	bucket := ""
+	if target.bucketEnv != "" {
+		if bucket = os.Getenv(target.bucketEnv); bucket == "" {
+			t.Fatalf("%s is unset", target.bucketEnv)
+		}
+	} else {
+		rc.SetKeyEnv(target.key)
 	}
-	if v := os.Getenv("GATEWAY_BATCHES_MODEL"); v != "" {
+	if v := os.Getenv("GATEWAY_TEST_REAL_BATCHES_MODEL"); v != "" {
 		model = v
 	}
 	db, dbURL := isolatedPostgresStore(t)
 	s := fixture(t, base)
+	throughSession(s, rc)
 	c := s.base
 	p := &c.Providers[0]
-	p.ID, p.Protocol, p.APIKeyEnv = "real", protocol, keyEnv
+	p.ID, p.Protocol, p.APIKeyEnv = "real", protocol, target.key
 	if protocol == "bedrock" {
-		bucket := os.Getenv(keyEnv)
 		p.APIKeyEnv, p.Auth = "", &config.ProviderAuth{Type: "aws_sigv4", Region: "us-east-1", Credential: "process"}
-		p.Batch = &config.ProviderBatchStorage{InputURI: "s3://" + bucket + "/in", OutputURI: "s3://" + bucket + "/out", RoleARN: os.Getenv("GATEWAY_BATCHES_ROLE")}
+		p.Batch = &config.ProviderBatchStorage{InputURI: "s3://" + bucket + "/in", OutputURI: "s3://" + bucket + "/out", RoleARN: os.Getenv("GATEWAY_TEST_REAL_BATCHES_ROLE")}
 	}
 	if protocol == "vertex" {
-		bucket := os.Getenv(keyEnv)
 		p.Protocol, p.APIKeyEnv, p.Auth = "gemini", "", &config.ProviderAuth{Type: "gcp_adc"}
 		p.Batch = &config.ProviderBatchStorage{InputURI: "gs://" + bucket + "/in", OutputURI: "gs://" + bucket + "/out"}
 	}
 	if protocol == "vertex_openai" {
-		bucket := os.Getenv(keyEnv)
 		p.Protocol, p.APIKeyEnv, p.Auth = "openai", "", &config.ProviderAuth{Type: "gcp_adc"}
 		p.Batch = &config.ProviderBatchStorage{InputURI: "gs://" + bucket + "/in", OutputURI: "gs://" + bucket + "/out"}
 	}
@@ -83,12 +87,12 @@ func TestRealProviderBatches(t *testing.T) {
 		c.Features[flag] = true
 	}
 	c.ProviderBatches.PollSeconds = 15
-	// GATEWAY_BATCHES_PRICES="input,output,batch input,batch output" (USD per
+	// GATEWAY_TEST_REAL_BATCHES_PRICES="input,output,batch input,batch output" (USD per
 	// million tokens, the provider's published prices) also puts a budget
 	// and a price book on the run, so the holds and the batch price in the
 	// ledger are checked against the real answers.
 	priced := false
-	if v := strings.Split(os.Getenv("GATEWAY_BATCHES_PRICES"), ","); len(v) == 4 {
+	if v := strings.Split(os.Getenv("GATEWAY_TEST_REAL_BATCHES_PRICES"), ","); len(v) == 4 {
 		priced = true
 		for _, flag := range []string{"budget_limits", "usage_valuation", "manual_price_catalog"} {
 			c.Features[flag] = true

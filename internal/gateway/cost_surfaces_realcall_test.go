@@ -5,12 +5,12 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/m7gtw/gateway/internal/config"
+	"github.com/m7gtw/gateway/internal/realcall"
 )
 
 // The real-call check of the cost surfaces: a request whose first send a local
@@ -18,25 +18,19 @@ import (
 // gpt-4o-mini-2024-07-18 with attempt_charge_lines on. The ledger values it
 // as the sum of its lines (a known zero and the real answer); the cost
 // header of the buffered answer, and the in-band cost and trailer of the
-// streamed one, must carry that same amount. Skipped unless
-// GATEWAY_COST_SURFACES_REAL_OPENAI=1; OPENAI_API_KEY comes from the environment or,
-// with GATEWAY_REAL_KEYS_FILE, is read as data from that file (never
-// printed). Two calls of a few tokens each, well under US$0.001.
+// streamed one, must carry that same amount. Replayed from its recording;
+// live (package realcall) two calls of a few tokens each, well under
+// US$0.001.
 func TestCostSurfacesRealOpenAI(t *testing.T) {
-	if os.Getenv("GATEWAY_COST_SURFACES_REAL_OPENAI") != "1" {
-		t.Skip("set GATEWAY_COST_SURFACES_REAL_OPENAI=1 for the paid real calls")
-	}
-	key := realKey(t, "OPENAI_API_KEY")
-	if key == "" {
-		t.Fatal("OPENAI_API_KEY is not available")
-	}
-	t.Setenv("COST_SURFACES_OPENAI_KEY", key)
+	rc := realcall.Start(t, realcall.Plan{PerCallUSD: "0.001", Record: true, Covers: []string{"openai"}})
+	t.Setenv("COST_SURFACES_OPENAI_KEY", rc.Key("OPENAI_API_KEY"))
 	refusing := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.Copy(io.Discard, r.Body)
 		w.WriteHeader(http.StatusTooManyRequests)
 	}))
 	defer refusing.Close()
 	s := fixture(t, refusing.URL, "https://api.openai.com/v1")
+	throughSession(s, rc)
 	capture := &valuationCapture{}
 	s.SetUsageRepository(capture)
 	editLiveConfig(s, func(c *config.Config) {
@@ -62,7 +56,7 @@ func TestCostSurfacesRealOpenAI(t *testing.T) {
 		req.Header.Set("Content-Type", "application/json")
 		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
-			t.Fatal(redact(err.Error(), key))
+			t.Fatal(rc.Redact(err.Error()))
 		}
 		raw, _ := io.ReadAll(resp.Body)
 		resp.Body.Close()
@@ -93,14 +87,14 @@ func TestCostSurfacesRealOpenAI(t *testing.T) {
 	}
 	resp, body := post(`{"model":"public","max_completion_tokens":1,"messages":[{"role":"user","content":"Say ok"}]}`)
 	if resp.StatusCode != 200 {
-		t.Fatalf("%d %s", resp.StatusCode, redact(body, key))
+		t.Fatalf("%d %s", resp.StatusCode, rc.Redact(body))
 	}
 	if header, want := resp.Header.Get(costHeader), ledger(1); header == "" || header != want {
 		t.Fatalf("buffered: header %q, ledger %q", header, want)
 	}
 	resp, body = post(`{"model":"public","stream":true,"stream_options":{"include_usage":true},"max_completion_tokens":1,"messages":[{"role":"user","content":"Say ok"}]}`)
 	if resp.StatusCode != 200 {
-		t.Fatalf("%d %s", resp.StatusCode, redact(body, key))
+		t.Fatalf("%d %s", resp.StatusCode, rc.Redact(body))
 	}
 	want := ledger(2)
 	if trailer := resp.Trailer.Get(costHeader); trailer != want {

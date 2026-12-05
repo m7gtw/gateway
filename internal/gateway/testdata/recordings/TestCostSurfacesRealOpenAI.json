@@ -1,0 +1,67 @@
+{
+  "format": 1,
+  "test": "TestCostSurfacesRealOpenAI",
+  "covers": [
+    "openai"
+  ],
+  "interactions": [
+    {
+      "request_sha256": "dd67acd1f76c2d70a54ce58cfacd13007e5e31bcc0efb6af259cc6b24a13eb17",
+      "request": [
+        "POST https://api.openai.com/v1/chat/completions",
+        "content-type: application/json",
+        "",
+        "{",
+        "  \"max_completion_tokens\": 1,",
+        "  \"messages\": [",
+        "    {",
+        "      \"content\": \"Say ok\",",
+        "      \"role\": \"user\"",
+        "    }",
+        "  ],",
+        "  \"model\": \"gpt-4o-mini-2024-07-18\"",
+        "}"
+      ],
+      "response": {
+        "status": 200,
+        "header": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "body": "{\n  \"id\": \"chatcmpl-recorded0001\",\n  \"object\": \"chat.completion\",\n  \"created\": 1796456864,\n  \"model\": \"gpt-4o-mini-2024-07-18\",\n  \"choices\": [\n    {\n      \"index\": 0,\n      \"message\": {\n        \"role\": \"assistant\",\n        \"content\": \"Ok\",\n        \"refusal\": null,\n        \"annotations\": []\n      },\n      \"logprobs\": null,\n      \"finish_reason\": \"length\"\n    }\n  ],\n  \"usage\": {\n    \"prompt_tokens\": 9,\n    \"completion_tokens\": 1,\n    \"total_tokens\": 10,\n    \"prompt_tokens_details\": {\n      \"cached_tokens\": 0,\n      \"audio_tokens\": 0\n    },\n    \"completion_tokens_details\": {\n      \"reasoning_tokens\": 0,\n      \"audio_tokens\": 0,\n      \"accepted_prediction_tokens\": 0,\n      \"rejected_prediction_tokens\": 0\n    }\n  },\n  \"service_tier\": \"default\",\n  \"system_fingerprint\": \"recorded0002\"\n}\n"
+      }
+    },
+    {
+      "request_sha256": "3034e7c7fa502976aa4edfd8d8f67fffc242ea59cf33c63b5bfb2e364d3980a2",
+      "request": [
+        "POST https://api.openai.com/v1/chat/completions",
+        "content-type: application/json",
+        "",
+        "{",
+        "  \"max_completion_tokens\": 1,",
+        "  \"messages\": [",
+        "    {",
+        "      \"content\": \"Say ok\",",
+        "      \"role\": \"user\"",
+        "    }",
+        "  ],",
+        "  \"model\": \"gpt-4o-mini-2024-07-18\",",
+        "  \"stream\": true,",
+        "  \"stream_options\": {",
+        "    \"include_usage\": true",
+        "  }",
+        "}"
+      ],
+      "response": {
+        "status": 200,
+        "header": {
+          "Content-Type": [
+            "text/event-stream; charset=utf-8"
+          ]
+        },
+        "body": "data: {\"id\":\"chatcmpl-recorded0003\",\"object\":\"chat.completion.chunk\",\"created\":1796456865,\"model\":\"gpt-4o-mini-2024-07-18\",\"service_tier\":\"default\",\"system_fingerprint\":\"recorded0002\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"\",\"refusal\":null},\"logprobs\":null,\"finish_reason\":null}],\"usage\":null,\"obfuscation\":\"1W4MEmTOX\"}\n\ndata: {\"id\":\"chatcmpl-recorded0003\",\"object\":\"chat.completion.chunk\",\"created\":1796456865,\"model\":\"gpt-4o-mini-2024-07-18\",\"service_tier\":\"default\",\"system_fingerprint\":\"recorded0002\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"Ok\"},\"logprobs\":null,\"finish_reason\":null}],\"usage\":null,\"obfuscation\":\"w6TcYTSPB\"}\n\ndata: {\"id\":\"chatcmpl-recorded0003\",\"object\":\"chat.completion.chunk\",\"created\":1796456865,\"model\":\"gpt-4o-mini-2024-07-18\",\"service_tier\":\"default\",\"system_fingerprint\":\"recorded0002\",\"choices\":[{\"index\":0,\"delta\":{},\"logprobs\":null,\"finish_reason\":\"length\"}],\"usage\":null,\"obfuscation\":\"5BF\"}\n\ndata: {\"id\":\"chatcmpl-recorded0003\",\"object\":\"chat.completion.chunk\",\"created\":1796456865,\"model\":\"gpt-4o-mini-2024-07-18\",\"service_tier\":\"default\",\"system_fingerprint\":\"recorded0002\",\"choices\":[],\"usage\":{\"prompt_tokens\":9,\"completion_tokens\":1,\"total_tokens\":10,\"prompt_tokens_details\":{\"cached_tokens\":0,\"audio_tokens\":0},\"completion_tokens_details\":{\"reasoning_tokens\":0,\"audio_tokens\":0,\"accepted_prediction_tokens\":0,\"rejected_prediction_tokens\":0}},\"obfuscation\":\"MRDMSExAAdxv\"}\n\ndata: [DONE]\n\n"
+      }
+    }
+  ]
+}

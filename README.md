@@ -15,12 +15,12 @@ A self-hosted AI gateway written in Go, with its own console. Your apps call one
 | **For agents and LLMs** | [llms.txt](https://m7gtw.com/llms.txt); every docs page also has a Markdown twin |
 | **Contact** | `contact@m7gtw.com` · [support](https://m7gtw.com/docs/start/support/) |
 
-No version has been published yet. [RELEASED.md](RELEASED.md) records the state of the tree, and the first public release is `0.0.1`.
+The current version is `0.0.1`, the first public release. [RELEASED.md](RELEASED.md) records what it published: the image digests, the chart and the signature to verify.
 
 ## What it does
 
 - **One endpoint for every app:** Chat Completions, Responses, Anthropic Messages and Gemini, plus embeddings, images, audio, video, Realtime, Batches and MCP. Formats are translated explicitly, and anything that cannot be converted is refused before the call. See [capabilities](https://m7gtw.com/docs/features/capabilities/).
-- **129 provider presets:** OpenAI, Anthropic, Gemini, Vertex AI, Bedrock, Azure, Mistral, Groq, Cohere and more. Provider keys stay in the gateway. See [providers](https://m7gtw.com/docs/features/feature-providers/).
+- **134 provider presets:** OpenAI, Anthropic, Gemini, Vertex AI, Bedrock, Azure, Mistral, Groq, Cohere and more. Provider keys stay in the gateway. See [providers](https://m7gtw.com/docs/features/feature-providers/).
 - **Routing and resilience:** fallback, weights, latency, cost, tags, automatic routing, circuit breaker, retries and an emergency stop. See [routing](https://m7gtw.com/docs/features/feature-routing/).
 - **Cost without a manual price table:** prices come from public catalogs. Budgets and token limits per team, key and end user are checked before the provider is called. See [costs](https://m7gtw.com/docs/features/feature-costs/).
 - **Guardrails and privacy:** masking, blocking, enforced system prompts, and logs that keep metadata only, unless you turn on a policy. See [guardrails](https://m7gtw.com/docs/features/feature-guardrails/).
@@ -47,7 +47,7 @@ Before production, read [security and trust](https://m7gtw.com/docs/security/tru
 
 ### Docker Compose
 
-This brings up the gateway and PostgreSQL on one machine. No collector starts; telemetry export is off until you [turn it on](https://m7gtw.com/docs/features/observability/#send-telemetry-to-your-collector). The example builds the image from source. After the first release, set `GATEWAY_IMAGE=ghcr.io/m7gtw/gateway:<version>` and skip the build.
+This brings up the gateway and PostgreSQL on one machine. No collector starts; telemetry export is off until you [turn it on](https://m7gtw.com/docs/features/observability/#send-telemetry-to-your-collector). The example builds the image from source. To run a published release instead, set `GATEWAY_IMAGE=ghcr.io/m7gtw/gateway:0.0.1` and skip the build.
 
 ```sh
 git clone https://github.com/m7gtw/gateway.git m7gtw && cd m7gtw

@@ -336,7 +336,7 @@ func (s *Store) WithTraceLocks(ctx context.Context, pairs [][2]string, fn func()
 	for _, p := range pairs {
 		h := fnv.New64a()
 		_, _ = h.Write([]byte("otlp-ingest\x00" + p[0] + "\x00" + p[1]))
-		keys = append(keys, int64(h.Sum64()))
+		keys = append(keys, int64(h.Sum64())) // #nosec G115 -- a hash reinterpreted as an advisory lock key: every bit pattern is a valid key
 	}
 	slices.Sort(keys)
 	keys = slices.Compact(keys)

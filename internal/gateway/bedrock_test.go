@@ -173,3 +173,74 @@ func bedrockRequest(body map[string]json.RawMessage, model string, stream bool) 
 func bedrockRequestWith(body map[string]json.RawMessage, model string, stream bool, cache *promptCacheAttempt) ([]byte, string, error) {
 	return bedrockRequestImages(body, model, stream, cache, imageOptions{}, false)
 }
+
+// FuzzBedrockEventStream feeds the Bedrock translator arbitrary event
+// streams: raw bytes (preludes, lengths and checksums as they come), and
+// frames built from arbitrary header blocks and payloads with valid
+// checksums, so the header parser and the event decoding are reached too.
+// The translator returns instead of panicking, and what it writes is whole
+// Chat Completions events.
+func FuzzBedrockEventStream(f *testing.F) {
+	// A record is a header block and a payload, each behind its length.
+	record := func(frame []byte) []byte {
+		headersLen := binary.BigEndian.Uint32(frame[4:8])
+		headers, payload := frame[12:12+headersLen], frame[12+headersLen:len(frame)-4]
+		out := []byte{byte(len(headers))}
+		out = append(out, headers...)
+		out = binary.BigEndian.AppendUint16(out, uint16(len(payload)))
+		return append(out, payload...)
+	}
+	valid := [][]byte{
+		eventFrame("messageStart", `{"role":"assistant"}`),
+		eventFrame("contentBlockStart", `{"contentBlockIndex":1,"start":{"toolUse":{"toolUseId":"t1","name":"weather"}}}`),
+		eventFrame("contentBlockDelta", `{"contentBlockIndex":1,"delta":{"toolUse":{"input":"{\"city\":"}}}`),
+		eventFrame("contentBlockDelta", `{"contentBlockIndex":0,"delta":{"text":"Hel"}}`),
+		eventFrame("contentBlockDelta", `{"contentBlockIndex":0,"delta":{"reasoningContent":{"text":"hmm"}}}`),
+		eventFrame("messageStop", `{"stopReason":"tool_use"}`),
+		eventFrame("metadata", `{"usage":{"inputTokens":4,"outputTokens":2}}`),
+	}
+	var raw, records []byte
+	for _, frame := range valid {
+		raw = append(raw, frame...)
+		records = append(records, record(frame)...)
+	}
+	f.Add(raw, false, true)
+	f.Add(records, true, true)
+	f.Add(records[:len(records)/2], true, false)
+	f.Add(append(raw[:len(raw)-1:len(raw)-1], raw[len(raw)-1]^0xff), false, false)
+	f.Fuzz(func(t *testing.T, data []byte, framed, includeUsage bool) {
+		stream := data
+		if framed {
+			stream = nil
+			for len(data) > 0 {
+				n := min(int(data[0]), len(data)-1)
+				headers := data[1 : 1+n]
+				data = data[1+n:]
+				m := 0
+				if len(data) >= 2 {
+					m = min(int(binary.BigEndian.Uint16(data)), len(data)-2)
+					data = data[2:]
+				} else {
+					data = nil
+				}
+				payload := data[:m]
+				data = data[m:]
+				stream = append(stream, fuzzEventFrame(headers, payload)...)
+			}
+		}
+		var out bytes.Buffer
+		_ = translateEventStream(bytes.NewReader(stream), &out, "m", includeUsage, &providerMeter{pinned: "m"})
+		checkChatEvents(t, "bedrock", out.String())
+	})
+}
+
+// fuzzEventFrame is an event stream message around any header block and
+// payload, with a correct prelude and both checksums.
+func fuzzEventFrame(headers, payload []byte) []byte {
+	total := 12 + len(headers) + len(payload) + 4
+	msg := binary.BigEndian.AppendUint32(nil, uint32(total))
+	msg = binary.BigEndian.AppendUint32(msg, uint32(len(headers)))
+	msg = binary.BigEndian.AppendUint32(msg, crc32.ChecksumIEEE(msg))
+	msg = append(append(msg, headers...), payload...)
+	return binary.BigEndian.AppendUint32(msg, crc32.ChecksumIEEE(msg))
+}

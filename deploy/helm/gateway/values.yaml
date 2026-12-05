@@ -92,7 +92,7 @@ resources:
 
 # The main database is mandatory. The block names its function and
 # engine names what serves it, so another engine would change a value,
-# not these keys. A values file from 0.0.1-rc.2 with a postgresql: block is
+# not these keys. A values file with the retired postgresql: block is
 # refused: move its keys under database.bundled.
 #
 # bundled: the chart runs one PostgreSQL by default; the gateway reaches it
@@ -150,7 +150,7 @@ database:
 # Optional analytics store, off by default. The block names its
 # function and engine names what serves it; engine must match
 # analytics_store.engine in gateway.config when that sets one. A values file
-# from 0.0.1-rc.2 with a clickhouse: block is refused: move its keys under
+# with the retired clickhouse: block is refused: move its keys under
 # analyticsStore.bundled.
 #
 # bundled: one ClickHouse StatefulSet beside the gateway, the way

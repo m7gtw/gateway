@@ -21,9 +21,10 @@ run here too, each as one more part with its own test binary; without this
 step they would skip in the fast gate, as the gateway's own did.
 
 The money-path invariants of the store package (MONEY_TESTS: the quota
-ledger conserved under random operations and its drift check, settlement
-from a measurement proof, idempotent settlement and usage writes, reports
-that count every valuation state) run as one more part, by name. A name
+ledger against its model under seeded random operations and its drift
+check, settlement from a measurement proof, idempotent settlement and usage
+writes, reports that count every valuation state; with them the key
+lifecycle against its model) run as one more part, by name. A name
 missing from the package fails the step, so a renamed or deleted invariant
 test never stops running unnoticed.
 
@@ -45,6 +46,8 @@ import sys
 import tempfile
 import time
 
+import deny_network
+
 ROOT = Path(__file__).resolve().parent.parent
 PACKAGE = "./internal/gateway"
 MODULE_PACKAGES = ["./ee/sso", "./ee/evals", "./ee/topicsapi"]
@@ -52,6 +55,7 @@ MONEY_PACKAGE = "./internal/store"
 MONEY_TESTS = (
     "TestQuotaLedgerConservedUnderRandomOperationsPostgres",
     "TestQuotaLedgerDriftIsDetectedPostgres",
+    "TestQuotaLedgerCountsAChargeAfterAManualReleasePostgres",
     "TestModelPartsSurviveTheMeasurementProofPostgres",
     "TestMoneyReportsCountEveryValuationStatePostgres",
     "TestQuotaHierarchyConcurrentChildrenPostgres",
@@ -62,9 +66,15 @@ MONEY_TESTS = (
     "TestUsageWriteWideProducerAndNonfinitePostgres",
     "TestTokenCoverageNeverAboveAllCallsPostgres",
     "TestUsagePromptTokensSameOnEveryRoutePostgres",
+    # The key lifecycle's model test, its regression for a retired prepared
+    # credential, and the seed overrides it shares with the quota model test.
+    "TestKeyLifecycleUnderRandomOperationsPostgres",
+    "TestRetiredPreparedCredentialNeverActivatesPostgres",
+    "TestPropertySeedOverrides",
 )
 # Packages whose own tests need the fixture's PostgreSQL and ClickHouse
-# (internal/testservices): every package that imports it runs in this step.
+# (testservices.ClickHouse): every package whose tests call it runs in this
+# step.
 # They run after the parallel parts, not beside them: the analytics copy's
 # first pass waits for every transaction older than its enable anywhere on
 # the PostgreSQL server, so beside four busy gateway parts its tests wait on
@@ -122,6 +132,11 @@ def main(argv=None):
     parser.add_argument("--jobs", type=bounded_jobs, default=min(4, os.cpu_count() or 1),
                         help="parallel parts (default: 4, or fewer CPUs)")
     parser.add_argument("--timeout", type=timeout_minutes, default="20m", help="per part")
+    # The hermetic gate passes it: every part runs through cmd/denynet,
+    # proven first on this host with the fixture's services reachable
+    # (scripts/deny_network.py).
+    parser.add_argument("--deny-network", action="store_true",
+                        help="run every part with outbound network denied, loopback and the owned services excepted")
     args = parser.parse_args(argv)
     missing = [name for name in REQUIRED_ENV if not os.environ.get(name)]
     if missing:
@@ -148,7 +163,10 @@ def main(argv=None):
         # money-path tests; the store packages' parts start once the others
         # have ended.
         parts = []
+        wrapper = []
         try:
+            if args.deny_network:
+                wrapper = [deny_network.prepare(scratch)]
             for index, package in enumerate([PACKAGE, *MODULE_PACKAGES, MONEY_PACKAGE, *STORE_PACKAGES]):
                 binary = scratch / f"package-{index}.test"
                 if subprocess.run(["go", "test", "-c", "-o", str(binary), package], cwd=ROOT).returncode:
@@ -161,7 +179,7 @@ def main(argv=None):
                     names = sorted(MONEY_TESTS)
                 for part in split(names, args.jobs) if package == PACKAGE else [names]:
                     parts.append((package, binary, part))
-        except (StepError, OSError) as error:
+        except (StepError, deny_network.DenialError, OSError) as error:
             print(f"gateway PostgreSQL tests: {error}", file=sys.stderr)
             return 1
         total = sum(len(part) for _, _, part in parts)
@@ -176,7 +194,7 @@ def main(argv=None):
                 log = (scratch / f"part-{index}.log").open("w")
                 pattern = "^(" + "|".join(re.escape(n) for n in part) + ")$"
                 child = subprocess.Popen(
-                    [str(binary), "-test.count=1", f"-test.timeout={args.timeout}", "-test.run", pattern],
+                    [*wrapper, str(binary), "-test.count=1", f"-test.timeout={args.timeout}", "-test.run", pattern],
                     cwd=ROOT / package, stdout=log, stderr=subprocess.STDOUT)
                 children.append(child)
                 running.append((index, child, log))

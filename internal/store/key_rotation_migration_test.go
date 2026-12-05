@@ -6,18 +6,15 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"github.com/m7gtw/gateway/internal/testdatabase"
-	"os"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/m7gtw/gateway/internal/testservices"
 )
 
 func TestKeyRotationMigrationBackfillsExistingAndSeedsFutureKeys(t *testing.T) {
-	databaseURL := os.Getenv("GATEWAY_TEST_DATABASE_URL")
-	if databaseURL == "" {
-		t.Skip("set GATEWAY_TEST_DATABASE_URL for PostgreSQL integration")
-	}
+	databaseURL := testservices.Database(t)
 	// Migrates from version 0: the explicit from-scratch budget (internal/testdatabase).
 	ctx, cancel := context.WithTimeout(context.Background(), testdatabase.FromScratchBudget)
 	defer cancel()

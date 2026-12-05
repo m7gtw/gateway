@@ -68,7 +68,7 @@ def neutral_identity(name, mail, committer):
 GENERIC = [
     ("home-path-macos", re.compile(r"/Users/(?!Shared/|runner/|you/|<)[A-Za-z0-9._-]+/")),
     ("home-path-linux", re.compile(r"/home/(?!node/|runner/|gw/|nonroot/|user/|ubuntu/|you/|<)[a-z][a-z0-9_-]{1,31}/")),
-    ("machine-temp-dir", re.compile(r"/private/(?:tmp|var)/|/var/folders/[a-z0-9_]{2}/")),
+    ("machine-temp-dir", re.compile(r"/private/(?:tmp|var/folders)/|/var/folders/[a-z0-9_]{2}/")),
     ("private-claude-link", re.compile(r"claude\.ai/(?:artifact|chat|project|code|design|share|public)\b", re.I)),
     ("lab-ticket", re.compile(r"\bHOME-\d{2,}\b")),
     ("private-lab", re.compile(r"\bhome-?lab\b", re.I)),

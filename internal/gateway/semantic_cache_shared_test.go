@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -17,6 +16,7 @@ import (
 
 	"github.com/m7gtw/gateway/internal/cachebackend"
 	"github.com/m7gtw/gateway/internal/config"
+	"github.com/m7gtw/gateway/internal/testservices"
 )
 
 // sharedKV is an in-memory stand-in for the Redis the replicas share:
@@ -560,10 +560,7 @@ func TestDistributedSemanticCacheConfigValidation(t *testing.T) {
 // configured backend exactly as the binary builds it, and a third whose
 // Redis is unreachable.
 func TestSharedSemanticCacheRealRedisReplicas(t *testing.T) {
-	endpoint := os.Getenv("GATEWAY_TEST_REDIS_URL")
-	if endpoint == "" {
-		t.Skip("set GATEWAY_TEST_REDIS_URL for the real Redis profile")
-	}
+	endpoint := testservices.Redis(t)
 	t.Setenv("SEMANTIC_CACHE_KEY", base64.StdEncoding.EncodeToString([]byte(strings.Repeat("s", 32))))
 	t.Setenv("SEMANTIC_CACHE_URL", endpoint)
 	t.Setenv("SEMANTIC_DEAD_URL", "redis://127.0.0.1:1/0")

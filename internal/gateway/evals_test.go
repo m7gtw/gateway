@@ -458,10 +458,7 @@ func TestLiveEvaluationPostgres(t *testing.T) {
 	// a key write refreshes and republishes the configuration, so
 	// c is no longer the snapshot the handlers read: a later change goes to
 	// the base and to the current snapshot.
-	editConfig := func(change func(*config.Config)) {
-		change(s.base)
-		change(s.config.Load())
-	}
+	editConfig := func(change func(*config.Config)) { editLiveConfig(s, change) }
 	chat := func(id string) {
 		r := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(`{"model":"good","messages":[{"role":"user","content":"capital of France?"}]}`))
 		r.Header.Set("Authorization", "Bearer "+key.Secret)

@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/m7gtw/gateway/internal/config"
+	"github.com/m7gtw/gateway/internal/testservices"
 )
 
 func tlsBridge(t *testing.T, target string) (address, certFile, keyFile string) {
@@ -108,14 +109,11 @@ func tlsBridge(t *testing.T, target string) (address, certFile, keyFile string) 
 func TestRealBackendsTLSAndMutualTLSValidation(t *testing.T) {
 	for _, kind := range []string{"redis", "memcached"} {
 		t.Run(kind, func(t *testing.T) {
-			env := "GATEWAY_TEST_REDIS_URL"
+			service := testservices.Redis
 			if kind == "memcached" {
-				env = "GATEWAY_TEST_MEMCACHED_ADDRESS"
+				service = testservices.Memcached
 			}
-			endpoint := os.Getenv(env)
-			if endpoint == "" {
-				t.Skip("set " + env + " for real-service TLS integration")
-			}
+			endpoint := service(t)
 			target := strings.TrimPrefix(endpoint, "redis://")
 			target = strings.TrimSuffix(target, "/0")
 			address, certFile, keyFile := tlsBridge(t, target)

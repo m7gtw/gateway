@@ -72,8 +72,8 @@ func (h serverHost) PromptEventContext(ctx context.Context, r *http.Request) (co
 func (h serverHost) PromptEventsRecorded(ctx context.Context, events []store.PromptEvent) {
 	h.s.promptEventsRecorded(ctx, events)
 }
-func (h serverHost) PromptBase(r *http.Request, id string) (store.PromptBase, error) {
-	return h.s.promptBase(r, id)
+func (h serverHost) PromptBase(r *http.Request, id, team string) (store.PromptBase, error) {
+	return h.s.promptBase(r, id, team)
 }
 func (h serverHost) PromptAccess(ctx context.Context, r *http.Request) (store.PromptDelegatedAccess, error) {
 	return h.s.promptAccess(ctx, r)
@@ -182,7 +182,7 @@ func (h serverHost) RunGuardrails(r *http.Request, chosen []config.Guardrail, te
 var _ eehooks.CustomRolesHost = serverHost{}
 
 func (h serverHost) RefreshControl(ctx context.Context) error { return h.s.RefreshControl(ctx) }
-func (h serverHost) Base() *config.Config                     { return h.s.base }
+func (h serverHost) Base() *config.Config                     { return h.s.baseView.Load() }
 func (h serverHost) ControlVersion(c *config.Config) (int64, error) {
 	return h.s.resilienceVersion(c)
 }
@@ -489,8 +489,12 @@ func (h serverHost) EvalNamedScope(r *http.Request, scope eehooks.EvalScope, tea
 	session, _ := h.s.readSession(r)
 	return evalScopeNamed(evaltypes.Scope{All: scope.All, Teams: scope.Teams, Store: h.s.store}, session, team)
 }
-func (h serverHost) PromptTeam(ctx context.Context, r *http.Request, id string) (string, error) {
-	entry, err := h.s.promptEntry(ctx, r, id)
+func (h serverHost) PromptTeam(ctx context.Context, r *http.Request, id, team string) (string, error) {
+	entries, err := h.s.promptEntries(ctx, r)
+	if err != nil {
+		return "", err
+	}
+	entry, err := pickPromptEntry(entries, id, team)
 	return entry.Team, err
 }
 func (h serverHost) ConsoleRoleHolds(c *config.Config, role, permission string) bool {

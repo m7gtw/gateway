@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"io"
 	"net"
-	"os"
 	"strconv"
 	"strings"
 	"sync"
@@ -18,6 +17,7 @@ import (
 	"time"
 
 	"github.com/m7gtw/gateway/internal/config"
+	"github.com/m7gtw/gateway/internal/testservices"
 )
 
 type fakeTransport struct {
@@ -264,14 +264,11 @@ func TestGenerationConfigRollbackExpirationBoundedConcurrencyAndErrors(t *testin
 func TestRealRedisAndMemcachedSharedBackend(t *testing.T) {
 	for _, kind := range []string{"redis", "memcached"} {
 		t.Run(kind, func(t *testing.T) {
-			env := "GATEWAY_TEST_REDIS_URL"
+			env, service := testservices.RedisURL, testservices.Redis
 			if kind == "memcached" {
-				env = "GATEWAY_TEST_MEMCACHED_ADDRESS"
+				env, service = testservices.MemcachedAddress, testservices.Memcached
 			}
-			endpoint := os.Getenv(env)
-			if endpoint == "" {
-				t.Skip("set " + env + " to run real-service integration")
-			}
+			endpoint := service(t)
 			t.Setenv("BACKEND_INTEGRATION_KEY", base64.StdEncoding.EncodeToString(make([]byte, 32)))
 			cfg := config.CacheBackendConfig{Backend: kind, Namespace: fmt.Sprintf("test_%s_%d", kind, time.Now().UnixNano()), KeyEnv: "BACKEND_INTEGRATION_KEY", Timeout: "1s", AllowInsecure: true, MaxEntries: 2}
 			if kind == "redis" {
@@ -438,14 +435,11 @@ func TestAdmissionBoundAndDeadlineDoNotCreateUnboundedWork(t *testing.T) {
 func TestProbeStepsOnRealServices(t *testing.T) {
 	for _, kind := range []string{"redis", "memcached"} {
 		t.Run(kind, func(t *testing.T) {
-			env := "GATEWAY_TEST_REDIS_URL"
+			env, service := testservices.RedisURL, testservices.Redis
 			if kind == "memcached" {
-				env = "GATEWAY_TEST_MEMCACHED_ADDRESS"
+				env, service = testservices.MemcachedAddress, testservices.Memcached
 			}
-			endpoint := os.Getenv(env)
-			if endpoint == "" {
-				t.Skip("set " + env + " to run real-service integration")
-			}
+			endpoint := service(t)
 			t.Setenv("BACKEND_INTEGRATION_KEY", base64.StdEncoding.EncodeToString(make([]byte, 32)))
 			cfg := config.CacheBackendConfig{Backend: kind, Namespace: fmt.Sprintf("probe_%s_%d", kind, time.Now().UnixNano()), KeyEnv: "BACKEND_INTEGRATION_KEY", Timeout: "1s", AllowInsecure: true, MaxEntries: 2}
 			if kind == "redis" {

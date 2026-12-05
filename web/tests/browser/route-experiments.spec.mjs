@@ -168,7 +168,7 @@ const failures = {
     },
   ],
   status_counts: { open: 1, acknowledged: 1, resolved: 0, ignored: 0 },
-  gateway_version: "0.0.1-rc.2",
+  gateway_version: "0.0.1",
   truncated: false,
   read_store: "database",
 };

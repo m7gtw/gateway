@@ -115,7 +115,7 @@ func execute(args []string) error {
 // which ID, for whom, kind, signing key, validity and the token's
 // fingerprint, never the token itself.
 func appendRegister(path string, row []string) error {
-	_, statErr := os.Stat(path)
+	_, statErr := os.Stat(path)                                          // #nosec G703 -- operator-supplied path of a local CLI, not a request input
 	f, e := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0600) // #nosec G304 G703 -- operator-supplied path of a local CLI, not a request input
 	if e != nil {
 		return fmt.Errorf("cannot open the license register")

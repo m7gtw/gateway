@@ -30,7 +30,7 @@ func Project2D(vectors [][]float32, seed uint64) [][2]float32 {
 	if seed == 0 {
 		seed = DefaultSeed
 	}
-	rng := rand.New(rand.NewPCG(seed, 0x706361))
+	rng := rand.New(rand.NewPCG(seed, 0x706361)) // #nosec G404 -- seeded PCG for a reproducible projection, not a secret
 	var components [2][]float64
 	for c := 0; c < 2; c++ {
 		w := make([]float64, d)

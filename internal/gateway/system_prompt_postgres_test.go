@@ -53,7 +53,7 @@ func TestSystemPromptPublicationBeforeGuardrailAndQuotaPostgres(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = db.PublishPrompt(ctx, prompt.ID, state.Version, 1, store.PromptBase{}, "sys-prompt-publish"); err != nil {
+	if _, err = db.PublishPrompt(ctx, prompt.ID, "", state.Version, 1, store.PromptBase{}, "sys-prompt-publish"); err != nil {
 		t.Fatal(err)
 	}
 	if err = s.RefreshControl(ctx); err != nil {

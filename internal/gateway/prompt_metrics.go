@@ -72,7 +72,9 @@ type promptExperiment struct {
 
 // promptReadableTeam is the owner team of a prompt the session may read:
 // any prompt for a global administrator, an owned prompt of an active
-// membership for a team reader (prompt_scoped_read).
+// membership for a team reader (prompt_scoped_read). The request's team
+// parameter names the team when several hold a prompt of the ID
+// (pickPromptEntry).
 func (s *Server) promptReadableTeam(ctx context.Context, r *http.Request, id string) (string, error) {
 	session, _ := s.readSession(r)
 	var entries []promptEntry
@@ -85,12 +87,8 @@ func (s *Server) promptReadableTeam(ctx context.Context, r *http.Request, id str
 	if err != nil {
 		return "", err
 	}
-	for _, e := range entries {
-		if e.ID == id && e.Team != "" {
-			return e.Team, nil
-		}
-	}
-	return "", store.ErrPromptNotFound
+	entry, err := pickPromptEntry(entries, id, r.URL.Query().Get("team"))
+	return entry.Team, err
 }
 
 // promptTrackingReady checks the flags, the session and the reader's

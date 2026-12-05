@@ -123,7 +123,7 @@ func beginPromptMutation(ctx context.Context, tx pgx.Tx, id, team, action string
 		if e = lockPromptOwner(ctx, tx, team); e != nil {
 			return proof, e
 		}
-		_, e = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('gateway-prompts:' || $1,0))`, id)
+		_, e = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('gateway-prompts:' || $1 || ':' || $2,0))`, team, id)
 		return proof, e
 	}
 	if role != "user" && role != "team_admin" {
@@ -149,12 +149,12 @@ func beginPromptMutation(ctx context.Context, tx pgx.Tx, id, team, action string
 	} else if e != nil {
 		return proof, e
 	}
-	if _, e = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('gateway-prompts:' || $1,0))`, id); e != nil {
+	if _, e = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('gateway-prompts:' || $1 || ':' || $2,0))`, team, id); e != nil {
 		return proof, e
 	}
-	state, e := readPromptState(ctx, tx, id, true)
+	state, e := readPromptState(ctx, tx, id, team, true)
 	if e == nil {
-		if state.Team != team || state.Disabled || state.Deleted {
+		if state.Disabled || state.Deleted {
 			return proof, ErrPromptNotFound
 		}
 	} else if !errors.Is(e, ErrPromptNotFound) {
@@ -193,13 +193,18 @@ func promptMutationLicense(ctx context.Context, tx pgx.Tx, proof promptMutationP
 	}
 	return checkEntitlementGrant(ctx, tx, nil, actions)
 }
+
+// promptOperatorProtected: a model's system prompt pins the team's prompt
+// (its owner team and ID) at another revision, or the change is
+// destructive. A pin of another team's prompt of the same ID is another
+// prompt's.
 func promptOperatorProtected(c *config.Config, id, team string, targetRevision int, destructive bool) bool {
 	for _, model := range c.Models {
 		p := model.SystemPrompt
-		if p == nil || p.PromptID != id {
+		if p == nil || p.PromptID != id || p.OwnerTeam != team {
 			continue
 		}
-		if destructive || p.OwnerTeam != team || p.Revision != targetRevision {
+		if destructive || p.Revision != targetRevision {
 			return true
 		}
 	}
@@ -230,7 +235,7 @@ func promptReadLicense(c *config.Config, now time.Time, action string) bool {
 // PromptWriteAccess is advisory metadata only. Every mutation repeats these
 // checks under its own live locks and rejects stale versions.
 func (s *Store) PromptWriteAccess(ctx context.Context, ingress []string, bases []config.PromptDefinition) (PromptDelegatedAccess, error) {
-	out := PromptDelegatedAccess{Teams: []string{}, Prompts: map[string]PromptActions{}}
+	out := PromptDelegatedAccess{Teams: []string{}, Prompts: map[PromptRef]PromptActions{}}
 	if len(ingress) == 0 {
 		return out, nil
 	}
@@ -302,19 +307,19 @@ func (s *Store) PromptWriteAccess(ctx context.Context, ingress []string, bases [
 	for _, p := range bases {
 		baseMap[p.ID] = p
 	}
-	rows, e = tx.Query(ctx, `SELECT `+promptStateColumns+` FROM gateway_prompt_states WHERE team=ANY($1) ORDER BY id LIMIT 1001`, teams)
+	rows, e = tx.Query(ctx, `SELECT `+promptStateColumns+` FROM gateway_prompt_states WHERE team=ANY($1) ORDER BY id,team LIMIT 1001`, teams)
 	if e != nil {
 		return out, e
 	}
 	count := 0
-	persisted := map[string]bool{}
+	persisted := map[PromptRef]bool{}
 	for rows.Next() {
 		p, err := scanPromptState(rows)
 		if err != nil {
 			rows.Close()
 			return out, err
 		}
-		persisted[p.ID] = true
+		persisted[PromptRef{Team: p.Team, ID: p.ID}] = true
 		if p.Disabled || p.Deleted {
 			continue
 		}
@@ -323,10 +328,11 @@ func (s *Store) PromptWriteAccess(ctx context.Context, ingress []string, bases [
 			rows.Close()
 			return out, ErrPromptCapacity
 		}
+		// A YAML definition is the base of its own team's prompt only.
 		base := baseMap[p.ID]
 		fp := ""
-		if base.ID != "" {
-			if base.Team != p.Team || base.Disabled {
+		if base.ID != "" && base.Team == p.Team {
+			if base.Disabled {
 				continue
 			}
 			fp, _ = config.PromptFingerprint(base)
@@ -339,17 +345,17 @@ func (s *Store) PromptWriteAccess(ctx context.Context, ingress []string, bases [
 		pinned := 0
 		for _, model := range v.config.Models {
 			ref := model.SystemPrompt
-			if ref == nil || ref.PromptID != p.ID {
+			if ref == nil || ref.PromptID != p.ID || ref.OwnerTeam != p.Team {
 				continue
 			}
-			if ref.OwnerTeam != p.Team || ref.Revision < 1 || ref.Revision > p.RevisionCount || pinned != 0 && pinned != ref.Revision {
+			if ref.Revision < 1 || ref.Revision > p.RevisionCount || pinned != 0 && pinned != ref.Revision {
 				pub = false
 				break
 			}
 			pinned = ref.Revision
 		}
 
-		out.Prompts[p.ID] = PromptActions{Write: r["prompts:write"], Publish: pub, Delete: r["prompts:delete"] && (p.PublishedRevision == nil || r["prompts:publish"]) && !promptOperatorProtected(v.config, p.ID, p.Team, 0, true)}
+		out.Prompts[PromptRef{Team: p.Team, ID: p.ID}] = PromptActions{Write: r["prompts:write"], Publish: pub, Delete: r["prompts:delete"] && (p.PublishedRevision == nil || r["prompts:publish"]) && !promptOperatorProtected(v.config, p.ID, p.Team, 0, true)}
 	}
 	e = rows.Err()
 	rows.Close()
@@ -357,11 +363,11 @@ func (s *Store) PromptWriteAccess(ctx context.Context, ingress []string, bases [
 		return out, e
 	}
 	for _, p := range bases {
-		if _, ok := out.Prompts[p.ID]; ok || persisted[p.ID] || p.Disabled || !slices.Contains(teams, p.Team) {
+		ref := PromptRef{Team: p.Team, ID: p.ID}
+		if _, ok := out.Prompts[ref]; ok || persisted[ref] || p.Disabled || !slices.Contains(teams, p.Team) {
 			continue
 		}
-		r := rights[p.Team]
-		out.Prompts[p.ID] = PromptActions{Write: r["prompts:write"]}
+		out.Prompts[ref] = PromptActions{Write: rights[p.Team]["prompts:write"]}
 	}
 	return out, tx.Commit(ctx)
 }

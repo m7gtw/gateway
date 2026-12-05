@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/m7gtw/gateway/internal/config"
+	"github.com/m7gtw/gateway/internal/testservices"
 )
 
 func TestPostgresStartupProcessHelper(t *testing.T) {
@@ -82,9 +83,7 @@ func TestPostgresStartupProcessHelper(t *testing.T) {
 }
 
 func TestPostgresActualStartupSettings(t *testing.T) {
-	if os.Getenv("GATEWAY_TEST_DATABASE_URL") == "" {
-		t.Skip("requires owned isolated PostgreSQL")
-	}
+	testservices.Database(t)
 	executable, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)

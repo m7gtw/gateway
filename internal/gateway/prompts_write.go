@@ -46,12 +46,34 @@ type promptMutationInput struct {
 	ExpectedBaseFingerprint *string `json:"expected_base_fingerprint"`
 }
 
-func (s *Server) promptMutationBase(w http.ResponseWriter, r *http.Request, id string, input promptMutationInput) (store.PromptBase, bool) {
+// promptMutationTeam is the team whose prompt a publication, revert or
+// render names: the request's team parameter, else the only prompt of the
+// ID the session may act for among the stored prompts and the YAML
+// definition (store.PromptOwnerTeam); several answer 409 prompt_ambiguous.
+func (s *Server) promptMutationTeam(ctx context.Context, w http.ResponseWriter, r *http.Request, id string) (string, bool) {
+	if team := r.URL.Query().Get("team"); team != "" {
+		return team, true
+	}
+	declared := ""
+	for _, p := range s.current(r).Prompts {
+		if p.ID == id {
+			declared = p.Team
+		}
+	}
+	team, err := s.store.PromptOwnerTeam(ctx, id, "", declared)
+	if err != nil {
+		s.promptFailure(w, r, err)
+		return "", false
+	}
+	return team, true
+}
+
+func (s *Server) promptMutationBase(w http.ResponseWriter, r *http.Request, id, team string, input promptMutationInput) (store.PromptBase, bool) {
 	if input.Version == nil || *input.Version < 0 || input.ExpectedBaseFingerprint == nil {
 		problem(w, 400, "invalid_version", "Version and expected_base_fingerprint are required")
 		return store.PromptBase{}, false
 	}
-	base, err := s.promptBase(r, id)
+	base, err := s.promptBase(r, id, team)
 	if err != nil {
 		s.promptFailure(w, r, err)
 		return base, false
@@ -89,7 +111,11 @@ func (s *Server) promptsSave(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	// Prompt events are written in the change's transaction.
 	ctx, recorded := s.promptEventContext(ctx, r)
-	base, ok := s.promptMutationBase(w, r, id, input.promptMutationInput)
+	if team := r.URL.Query().Get("team"); team != "" && team != input.Prompt.Team {
+		problem(w, 400, "invalid_request", "The team parameter must name the prompt's team")
+		return
+	}
+	base, ok := s.promptMutationBase(w, r, id, input.Prompt.Team, input.promptMutationInput)
 	if !ok {
 		return
 	}
@@ -139,7 +165,11 @@ func (s *Server) promptsPublish(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	// Prompt events are written in the change's transaction.
 	ctx, recorded := s.promptEventContext(ctx, r)
-	base, ok := s.promptMutationBase(w, r, id, input.promptMutationInput)
+	team, ok := s.promptMutationTeam(ctx, w, r, id)
+	if !ok {
+		return
+	}
+	base, ok := s.promptMutationBase(w, r, id, team, input.promptMutationInput)
 	if !ok {
 		return
 	}
@@ -155,7 +185,7 @@ func (s *Server) promptsPublish(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "invalid_revision", detail)
 		return
 	}
-	state, err := s.store.PublishPrompt(ctx, id, *input.Version, *input.Revision, base, telemetry.FromContext(r.Context()).RequestID, store.PromptProfileAccess{JSONSchema: s.current(r).Features["prompt_json_schema"]})
+	state, err := s.store.PublishPrompt(ctx, id, team, *input.Version, *input.Revision, base, telemetry.FromContext(r.Context()).RequestID, store.PromptProfileAccess{JSONSchema: s.current(r).Features["prompt_json_schema"]})
 	if err != nil {
 		s.promptFailure(w, r, err)
 		return
@@ -189,11 +219,15 @@ func (s *Server) promptsRevert(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	// Prompt events are written in the change's transaction.
 	ctx, recorded := s.promptEventContext(ctx, r)
-	base, ok := s.promptMutationBase(w, r, id, input)
+	team, ok := s.promptMutationTeam(ctx, w, r, id)
 	if !ok {
 		return
 	}
-	state, err := s.store.RevertPrompt(ctx, id, *input.Version, base, telemetry.FromContext(r.Context()).RequestID)
+	base, ok := s.promptMutationBase(w, r, id, team, input)
+	if !ok {
+		return
+	}
+	state, err := s.store.RevertPrompt(ctx, id, team, *input.Version, base, telemetry.FromContext(r.Context()).RequestID)
 	if err != nil {
 		s.promptFailure(w, r, err)
 		return
@@ -231,13 +265,17 @@ func (s *Server) promptsRender(w http.ResponseWriter, r *http.Request) {
 	if !decodePromptInputProfile(w, r, &input, true) {
 		return
 	}
-	base, ok := s.promptMutationBase(w, r, id, input.promptMutationInput)
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+	team, ok := s.promptMutationTeam(ctx, w, r, id)
 	if !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
-	defer cancel()
-	revision, messages, err := s.store.RenderPublishedPromptJSON(ctx, id, *input.Version, base, input.Variables, store.PromptProfileAccess{JSONSchema: s.current(r).Features["prompt_json_schema"]})
+	base, ok := s.promptMutationBase(w, r, id, team, input.promptMutationInput)
+	if !ok {
+		return
+	}
+	revision, messages, err := s.store.RenderPublishedPromptJSON(ctx, id, team, *input.Version, base, input.Variables, store.PromptProfileAccess{JSONSchema: s.current(r).Features["prompt_json_schema"]})
 	if err != nil {
 		s.promptFailure(w, r, err)
 		return

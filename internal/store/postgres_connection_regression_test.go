@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/m7gtw/gateway/internal/config"
+	"github.com/m7gtw/gateway/internal/testservices"
 )
 
 func TestReviewPostgresCertificateFIFOIsBoundedBeforeStartup(t *testing.T) {
@@ -49,10 +50,7 @@ func TestReviewPostgresCertificateFIFOIsBoundedBeforeStartup(t *testing.T) {
 // Authentication and admission share this pool. Exhaustion must deny every
 // waiter promptly and must not poison later transactions after recovery.
 func TestReviewPostgresConcurrentExhaustionAndRecovery(t *testing.T) {
-	dsn := os.Getenv("GATEWAY_TEST_DATABASE_URL")
-	if dsn == "" {
-		t.Skip("requires isolated real PostgreSQL")
-	}
+	dsn := testservices.Database(t)
 	zero := int32(0)
 	storage := config.Storage{Database: config.DatabaseConfig{MaxConns: 2, MinConns: &zero, AcquireTimeout: "30ms", MigrationTimeout: "30s", TLS: config.DatabaseTLS{Mode: "disable"}}}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)

@@ -85,6 +85,11 @@ func TestCatalogReviewDraftApprovalAndArchivePostgres(t *testing.T) {
 	if got := adminProviderRequest(s, "POST", "/api/v1/admin/catalog/drafts", cookie, csrf, `{"source":"anything"}`); got.Code != 400 {
 		t.Fatalf("unknown source %d", got.Code)
 	}
+	// A fresh cost map in the cache: without it the draft fetched the public
+	// file over the internet.
+	s.catalogMu.Lock()
+	s.catalogCache["cost_map"] = catalogSnapshot{Source: "cost_map", SourceURL: catalogURLs["cost_map"], FetchedAt: time.Now()}
+	s.catalogMu.Unlock()
 	if got := adminProviderRequest(s, "POST", "/api/v1/admin/catalog/drafts", cookie, csrf, `{"source":"cost_map"}`); got.Code != 422 {
 		t.Fatalf("source not read by any connection %d %s", got.Code, got.Body.String())
 	}

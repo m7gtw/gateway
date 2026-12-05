@@ -9,26 +9,23 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/m7gtw/gateway/internal/config"
+	"github.com/m7gtw/gateway/internal/testservices"
 )
 
 func TestRemoteExactCacheRealHTTPReplicasAuthorizationAndPurge(t *testing.T) {
 	for _, kind := range []string{"redis", "memcached"} {
 		t.Run(kind, func(t *testing.T) {
-			endpointEnv := "GATEWAY_TEST_REDIS_URL"
+			endpointEnv, service := testservices.RedisURL, testservices.Redis
 			if kind == "memcached" {
-				endpointEnv = "GATEWAY_TEST_MEMCACHED_ADDRESS"
+				endpointEnv, service = testservices.MemcachedAddress, testservices.Memcached
 			}
-			endpoint := os.Getenv(endpointEnv)
-			if endpoint == "" {
-				t.Skip("set " + endpointEnv + " for real-service HTTP integration")
-			}
+			endpoint := service(t)
 			t.Setenv("GATEWAY_CACHE_TEST_KEY", base64.StdEncoding.EncodeToString(make([]byte, 32)))
 			backend := config.CacheBackendConfig{Backend: kind, Namespace: fmt.Sprintf("http_%s_%d", kind, time.Now().UnixNano()), KeyEnv: "GATEWAY_CACHE_TEST_KEY", Timeout: "1s", AllowInsecure: true}
 			if kind == "redis" {

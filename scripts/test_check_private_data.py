@@ -64,10 +64,13 @@ class GenericShapes(unittest.TestCase):
         for name, text in cases.items():
             with self.subTest(name=name):
                 self.assertIn(name, self.finds(text))
+        self.assertIn("machine-temp-dir", self.finds("/" + "private/var/folders/x/T/run"))
 
     def test_documented_examples_pass(self):
         for text in ("arn:aws:iam::123456789012:role/x", "account_id: 111122223333", "/home/node/app",
-                     "/home/runner/work", "/Users/Shared/data", "contact@m7gtw.com", "export TMPDIR=$TMPDIR"):
+                     "/home/runner/work", "/Users/Shared/data", "contact@m7gtw.com", "export TMPDIR=$TMPDIR",
+                     # A system socket is no temporary directory of this machine.
+                     "/" + "private/var/run/mDNSResponder"):
             with self.subTest(text=text):
                 self.assertEqual(self.finds(text), [])
 

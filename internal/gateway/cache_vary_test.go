@@ -6,13 +6,13 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/m7gtw/gateway/internal/config"
+	"github.com/m7gtw/gateway/internal/testservices"
 )
 
 // varyUpstream is a real HTTP provider (so the response carries the request
@@ -109,17 +109,14 @@ func TestExactCacheStoresVaryOnHeadersTheKeyCovers(t *testing.T) {
 // forwarded client headers as the process cache's does (it did not
 // before). Runs against the owned test Redis (scripts/with-test-services.py).
 func TestRemoteExactCacheStoresVaryOriginAndKeysForwardedHeaders(t *testing.T) {
-	endpoint := os.Getenv("GATEWAY_TEST_REDIS_URL")
-	if endpoint == "" {
-		t.Skip("set GATEWAY_TEST_REDIS_URL for real-service integration")
-	}
+	testservices.Redis(t)
 	t.Setenv("GATEWAY_CACHE_VARY_KEY", base64.StdEncoding.EncodeToString(make([]byte, 32)))
 	var calls atomic.Int64
 	s := varyCacheFixture(t, varyUpstream(t, "Origin", &calls).URL)
 	defer s.CloseIdleConnections()
 	c := s.config.Load()
 	c.Features["distributed_exact_cache"] = true
-	c.CacheBackend = config.CacheBackendConfig{Backend: "redis", Namespace: fmt.Sprintf("vary_%d", time.Now().UnixNano()), URLEnv: "GATEWAY_TEST_REDIS_URL", KeyEnv: "GATEWAY_CACHE_VARY_KEY", Timeout: "1s", AllowInsecure: true}
+	c.CacheBackend = config.CacheBackendConfig{Backend: "redis", Namespace: fmt.Sprintf("vary_%d", time.Now().UnixNano()), URLEnv: testservices.RedisURL, KeyEnv: "GATEWAY_CACHE_VARY_KEY", Timeout: "1s", AllowInsecure: true}
 	s.exactCache.Store(newConfiguredExactResponseCache(c))
 	if err := s.ValidateCacheBackend(context.Background()); err != nil {
 		t.Fatal(err)

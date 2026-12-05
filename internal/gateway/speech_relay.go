@@ -183,6 +183,6 @@ func finishWavHeader(clip []byte) {
 	if len(clip) < 44 || !bytes.Equal(clip[:44], wavStreamHeader()) || int64(len(clip)) > 0xFFFFFFFF {
 		return
 	}
-	binary.LittleEndian.PutUint32(clip[4:], uint32(len(clip)-8))
-	binary.LittleEndian.PutUint32(clip[40:], uint32(len(clip)-44))
+	binary.LittleEndian.PutUint32(clip[4:], uint32(len(clip)-8))   // #nosec G115 -- 44 <= len(clip) <= 0xFFFFFFFF, checked above
+	binary.LittleEndian.PutUint32(clip[40:], uint32(len(clip)-44)) // #nosec G115 -- 44 <= len(clip) <= 0xFFFFFFFF, checked above
 }

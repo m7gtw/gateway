@@ -25,7 +25,7 @@ func TestPromptDelegationManagementScopedFingerprintIsPrivateUntilOwnerProof(t *
 	reviewed := "unreviewed-foreign-fingerprint"
 	request := httptest.NewRequest("PUT", "/api/v1/admin/prompts/foreign", nil)
 	w := httptest.NewRecorder()
-	base, ok := s.promptMutationBase(w, request, "foreign", promptMutationInput{Version: &version, ExpectedBaseFingerprint: &reviewed})
+	base, ok := s.promptMutationBase(w, request, "foreign", "", promptMutationInput{Version: &version, ExpectedBaseFingerprint: &reviewed})
 	actual, e := config.PromptFingerprint(p)
 	if e != nil {
 		t.Fatal(e)

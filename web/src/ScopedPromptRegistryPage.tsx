@@ -22,6 +22,7 @@ import { PromptTraffic } from "./PromptTraffic";
 import { promptFromHash } from "./promptTrafficModel";
 import {
   promptPath,
+  type PromptKey,
   newPrompt,
   promptGuard,
   promptMutationBody,
@@ -60,7 +61,9 @@ export function ScopedPromptRegistryPage({
   const [offset, setOffset] = useState(0);
   // #/prompts?id=…&revision=… (a trace's prompt chip) opens one.
   const [linked] = useState(() => promptFromHash(window.location.hash));
-  const [selected, setSelected] = useState<string | null>(linked?.id ?? null);
+  const [selected, setSelected] = useState<PromptKey | null>(
+    linked ? { id: linked.id, team: linked.team } : null,
+  );
   const [detail, setDetail] = useState<PromptDetail | null>(null);
   const [versions, setVersions] = useState<PromptRevision[]>([]);
   const [inspected, setInspected] = useState<PromptVersion | null>(null);
@@ -152,7 +155,7 @@ export function ScopedPromptRegistryPage({
     )
       throw Error("Current owner-team draft authority is required");
     await mutatePrompt(
-      promptPath(next.id),
+      promptPath(next.id, next.team),
       "PUT",
       promptMutationBody(
         next,
@@ -166,7 +169,7 @@ export function ScopedPromptRegistryPage({
   function publish(revision: number) {
     if (!canPublish || !detail || revision < 1) return;
     void mutatePrompt(
-      promptPath(detail.entry.id) + "/publish",
+      promptPath(detail.entry.id, detail.entry.team, "/publish"),
       "POST",
       JSON.stringify({ ...promptGuard(detail.entry), revision }),
     ).catch(() => {});
@@ -181,7 +184,7 @@ export function ScopedPromptRegistryPage({
       )
     )
       void mutatePrompt(
-        promptPath(detail.entry.id),
+        promptPath(detail.entry.id, detail.entry.team),
         "DELETE",
         JSON.stringify(promptGuard(detail.entry)),
       ).catch(() => {});
@@ -238,18 +241,22 @@ export function ScopedPromptRegistryPage({
     let live = true;
     if (!selected) return () => controller.abort();
     void Promise.all([
-      api<PromptDetail>(promptPath(selected), { signal: controller.signal }),
-      api<{ items: PromptRevision[] }>(`${promptPath(selected)}/versions`, {
+      api<PromptDetail>(promptPath(selected.id, selected.team), {
         signal: controller.signal,
       }),
+      api<{ items: PromptRevision[] }>(
+        promptPath(selected.id, selected.team, "/versions"),
+        { signal: controller.signal },
+      ),
     ])
       .then(([value, history]) => {
         if (
-          !isPromptDetail(value, selected) ||
+          !isPromptDetail(value, selected.id) ||
+          (selected.team !== "" && value.entry.team !== selected.team) ||
           (value.prompt.schema_profile === "json_schema_v1" &&
             !config.features.prompt_json_schema) ||
           !permitted(value.entry) ||
-          !isPromptHistory(history, selected, value.entry.team) ||
+          !isPromptHistory(history, selected.id, value.entry.team) ||
           !permitted(history.entry)
         )
           throw new Error("Prompt content unavailable");
@@ -293,13 +300,13 @@ export function ScopedPromptRegistryPage({
     setInspected(null);
     try {
       const value = await api<PromptVersion>(
-        `${promptPath(selected)}/versions/${revision}`,
+        promptPath(selected.id, selected.team, `/versions/${revision}`),
         { signal: controller.signal },
       );
       if (generation === inspection.current && !controller.signal.aborted) {
         if (
           !detail ||
-          !isPromptVersion(value, selected, detail.entry.team, revision) ||
+          !isPromptVersion(value, selected.id, detail.entry.team, revision) ||
           (value.prompt.schema_profile === "json_schema_v1" &&
             !config.features.prompt_json_schema)
         )
@@ -393,10 +400,10 @@ export function ScopedPromptRegistryPage({
         {inventory?.items.map((entry) => (
           <button
             className="identity-button"
-            key={entry.id}
+            key={`${entry.team}/${entry.id}`}
             onClick={() => {
               closeEditor();
-              setSelected(entry.id);
+              setSelected({ id: entry.id, team: entry.team });
             }}
           >
             <strong>{entry.name}</strong> · {entry.id} · {entry.team}
@@ -520,7 +527,7 @@ export function ScopedPromptRegistryPage({
                 if (!canWrite || next.id !== detail.entry.id)
                   throw Error("Current owner-team draft authority is required");
                 await mutatePrompt(
-                  promptPath(next.id),
+                  promptPath(next.id, detail.entry.team),
                   "PUT",
                   promptMutationBody(next, promptGuard(detail.entry)),
                 );
@@ -536,7 +543,10 @@ export function ScopedPromptRegistryPage({
                 team={detail.entry.team}
                 versions={versions}
                 focus={
-                  linked?.id === detail.entry.id ? linked.revision : undefined
+                  linked?.id === detail.entry.id &&
+                  (!linked.team || linked.team === detail.entry.team)
+                    ? linked.revision
+                    : undefined
                 }
               />
             )}

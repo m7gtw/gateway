@@ -42,7 +42,7 @@ func editLiveConfig(s *Server, change func(*config.Config)) {
 		base = testConfigCopy(s.base)
 		change(base)
 	}
-	s.base = base
+	s.setBase(base)
 	if err := s.publishProviderNetworkSnapshot(next); err != nil {
 		// A test may set a provider network the transport bundle refuses
 		// (an invalid passthrough policy it then expects requests to

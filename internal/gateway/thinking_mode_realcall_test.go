@@ -2,25 +2,25 @@ package gateway
 
 import (
 	"encoding/json"
-	"os"
 	"testing"
 
 	"github.com/m7gtw/gateway/internal/config"
+	"github.com/m7gtw/gateway/internal/realcall"
 )
 
 // TestRealAdaptiveThinking sends one Chat Completions request with a
-// low reasoning_effort through the gateway to the real Claude model named
-// by GATEWAY_POLICY_REAL, on a target with thinking_mode: adaptive, and then
-// the same request on the default budget shape, which the models without
-// a token budget refuse unbilled. It never runs in the gate: it needs that
-// variable and ANTHROPIC_API_KEY. It logs statuses, the error type and the
-// usage counters, never content or a credential.
+// low reasoning_effort through the gateway to a Claude model that takes
+// only adaptive thinking, on a target with thinking_mode: adaptive, and
+// then the same request on the default budget shape, which such a model
+// refuses unbilled. Replayed from its recording; live (package realcall)
+// two calls of a few dozen tokens. It logs statuses, the error type and
+// the usage counters, never content or a credential.
 func TestRealAdaptiveThinking(t *testing.T) {
-	model := os.Getenv("GATEWAY_POLICY_REAL")
-	if model == "" || os.Getenv("ANTHROPIC_API_KEY") == "" {
-		t.Skip("set GATEWAY_POLICY_REAL to a Claude model and ANTHROPIC_API_KEY to call the real API (costs money)")
-	}
+	const model = "claude-haiku-5-5"
+	rc := realcall.Start(t, realcall.Plan{PerCallUSD: "0.002", Record: true, Covers: []string{"anthropic"}})
+	rc.SetKeyEnv("ANTHROPIC_API_KEY")
 	s, _ := policyFixture(t)
+	throughSession(s, rc)
 	c := s.config.Load()
 	c.Providers = append(c.Providers, config.Provider{ID: "claude", Protocol: "anthropic", BaseURL: "https://api.anthropic.com/v1", APIKeyEnv: "ANTHROPIC_API_KEY"})
 	c.Models[0].Capabilities = []string{"chat"}

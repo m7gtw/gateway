@@ -732,7 +732,9 @@ for (const [label, width] of [
   ["desktop", 1440],
   ["phone", 390],
 ])
-  test(`customer usage shows what the budgets took`, async ({ page }) => {
+  test(`customer usage shows what the budgets took (${label})`, async ({
+    page,
+  }) => {
     await page.setViewportSize({ width, height: 1000 });
     await mockPortal(page, { budget: true });
     await open(page);

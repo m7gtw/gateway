@@ -7,13 +7,13 @@ import (
 	"fmt"
 	"math"
 	mrand "math/rand/v2"
-	"os"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/m7gtw/gateway/internal/config"
+	"github.com/m7gtw/gateway/internal/testservices"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -409,10 +409,7 @@ func TestSemanticListIsBoundedAndConcurrentWritersAllLand(t *testing.T) {
 // a full 1,536-dimension bucket within the frame bound, and a foreign
 // oversized value read as a miss.
 func TestSemanticRedisIntegration(t *testing.T) {
-	endpoint := os.Getenv("GATEWAY_TEST_REDIS_URL")
-	if endpoint == "" {
-		t.Skip("set GATEWAY_TEST_REDIS_URL for the real Redis profile")
-	}
+	endpoint := testservices.Redis(t)
 	t.Setenv("TEST_SEMANTIC_KEY", base64.StdEncoding.EncodeToString([]byte(strings.Repeat("r", 32))))
 	t.Setenv("TEST_SEMANTIC_URL", endpoint)
 	namespace := fmt.Sprintf("semantic_%d", time.Now().UnixNano())

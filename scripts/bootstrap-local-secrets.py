@@ -47,7 +47,7 @@ def renamed_key(old: str, new: str) -> None:
 
     The value is copied, so a volume initialised with it keeps working. The
     old key stays in the file until the operator removes it: a rollback to
-    0.0.1-rc.2 (helm rollback, a Kustomize rollback) restores a server that
+    a build before the rename (helm rollback, a Kustomize rollback) restores a server that
     still reads it, and would not start without it.
     """
     retired = values.get(old)
@@ -56,7 +56,7 @@ def renamed_key(old: str, new: str) -> None:
     current = values.get(new)
     if not current:
         values[new] = retired
-        print(f"Copied {old} to {new} (same value). Remove {old} once a rollback to 0.0.1-rc.2 is no longer possible.")
+        print(f"Copied {old} to {new} (same value). Remove {old} once a rollback to a build that reads it is no longer possible.")
     elif current != retired:
         print(f"WARNING: {old} and {new} both exist with different values; {new} is used. "
               f"A server initialised with {old} will refuse the new password: make them equal, or remove {old} if it is stale.")

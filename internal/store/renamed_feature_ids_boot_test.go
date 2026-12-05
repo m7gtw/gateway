@@ -12,7 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// Rolling upgrade: a 0.0.1-rc.2 replica still running after migrations
+// Rolling upgrade: a pre-rename replica still running after migrations
 // 195 and 196 can write an override, or leave approved grants, under an old
 // flag id. The snapshot loader then names the new id and the fix, and the
 // next boot of this release (either mode) moves the rows. When both ids hold
@@ -39,10 +39,10 @@ func TestBootRenamesLateRetiredFeatureIDsPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// What late rc.2 writes leave behind:
+	// What late pre-rename writes leave behind:
 	//   - clickhouse_analytics=false written an hour ago, while the operator
 	//     set analytics_store_usage=true later: the new id is newer and wins;
-	//   - metrics_endpoint=true an hour old, then a later rc.2
+	//   - metrics_endpoint=true an hour old, then a later pre-rename
 	//     prometheus_metrics=false: the old id is newer and wins, so the
 	//     operator's "off" is not undone;
 	//   - clickhouse_request_logs alone moves.

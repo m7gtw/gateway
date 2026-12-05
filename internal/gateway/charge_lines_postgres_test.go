@@ -39,7 +39,7 @@ func TestChargeLinesPersistWithTheReceiptPostgres(t *testing.T) {
 	c.Models[0].Retry = &config.RetryPolicy{MaxAttempts: 2, InitialBackoff: "10ms", MaxBackoff: "20ms"}
 	c.Storage.DatabaseURLEnv = "TEST_CHARGE_LINES_DB"
 	t.Setenv("TEST_CHARGE_LINES_DB", url)
-	s.base = c
+	s.setBase(c)
 	s.SetStore(db, 0)
 	if err := db.EnsureDeclaredTeams(context.Background(), c.Keys); err != nil {
 		t.Fatal(err)

@@ -38,7 +38,7 @@ func TestDatabaseEngineDefaultsToPostgresAndRefusesOthers(t *testing.T) {
 	}
 }
 
-// An rc.2 configuration is refused, not aliased, and the refusal names the
+// A configuration with a retired key is refused, not aliased, and the refusal names the
 // new key; any other unknown key keeps the generic message.
 func TestRetiredStoragePostgresIsRefusedWithTheNewName(t *testing.T) {
 	for _, raw := range []string{

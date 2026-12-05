@@ -25,7 +25,7 @@ def result(rule, path, line=1):
 
 class Exceptions(unittest.TestCase):
     def test_repository_file_parses(self):
-        entries = module.parse_exceptions(module.EXCEPTIONS.read_text(encoding="utf-8"))
+        entries = module.parse_exceptions((module.ROOT / module.EXCEPTIONS).read_text(encoding="utf-8"))
         self.assertTrue(entries)
         self.assertTrue(all(e["statement"] and e["paths"] for e in entries))
 
@@ -50,6 +50,13 @@ class Exceptions(unittest.TestCase):
             with self.assertRaises(module.ScanError, msg=text):
                 module.parse_exceptions(text)
 
+    def test_a_second_statement_line_continues_the_first(self):
+        # A private-only block adds files and their reasons; the export
+        # removes both lines together.
+        text = GOOD + "    statement: and the added file seeds a test fixture\n"
+        self.assertEqual(module.parse_exceptions(text)[0]["statement"],
+                         "retry jitter only, never a secret or a token and the added file seeds a test fixture")
+
 
 class Verdict(unittest.TestCase):
     rule = "go.lang.security.audit.crypto.math-random-used"
@@ -61,7 +68,7 @@ class Verdict(unittest.TestCase):
                   "errors": [{"type": ["PartialParsing", []], "path": "x.ts", "level": "warn"},
                              {"type": "Rule parse error", "path": "r.yaml", "level": "error"},
                              {"type": "Timeout", "path": "big.go", "level": "warn"}]}
-        unjustified, accepted, stale, errors, partial = module.evaluate(report, entries)
+        unjustified, accepted, stale, errors, partial, cut = module.evaluate(report, entries)
         self.assertEqual(sorted((f["rule"], f["path"]) for f in accepted),
                          [(self.rule, "internal/a.go"), (self.rule, "internal/b.go")])
         self.assertEqual({(f["rule"], f["path"]) for f in unjustified},
@@ -70,7 +77,7 @@ class Verdict(unittest.TestCase):
         self.assertEqual(stale, [(self.rule, "internal/b.go", 2, 1)])
         self.assertEqual([e["type"] for e in errors], ["Rule parse error", "Timeout"])
         self.assertEqual([e["path"] for e in partial], ["x.ts"])
-        passed, text = module.summary(report, unjustified, accepted, stale, errors, partial, "img", "0" * 40, 1)
+        passed, text = module.summary(report, unjustified, accepted, stale, errors, partial, cut, "img", "0" * 40, 1)
         self.assertFalse(passed)
         self.assertIn("internal/c.go", text)
         self.assertIn("accepts 2, found 1", text)
@@ -79,17 +86,61 @@ class Verdict(unittest.TestCase):
         entries = module.parse_exceptions(GOOD)
         report = {"results": [result(self.rule, "internal/a.go", 1), result(self.rule, "internal/a.go", 7),
                               result(self.rule, "internal/b.go"), result(self.rule, "internal/b.go")], "errors": []}
-        unjustified, accepted, stale, errors, partial = module.evaluate(report, entries)
-        self.assertEqual({(f["path"], f["accepted"], f["found"]) for f in unjustified}, {("internal/a.go", 1, 2)})
-        self.assertEqual(len(accepted), 2)
-        self.assertFalse(module.summary(report, unjustified, accepted, stale, errors, partial, "img", "0" * 40, 1)[0])
+        verdict = module.evaluate(report, entries)
+        self.assertEqual({(f["path"], f["accepted"], f["found"]) for f in verdict[0]}, {("internal/a.go", 1, 2)})
+        self.assertEqual(len(verdict[1]), 2)
+        self.assertFalse(module.summary(report, *verdict, "img", "0" * 40, 1)[0])
 
     def test_clean_report_passes(self):
         entries = module.parse_exceptions(GOOD)
         report = {"results": [result(self.rule, "internal/a.go"), result(self.rule, "internal/b.go"),
-                              result(self.rule, "internal/b.go", 2)], "errors": []}
+                              result(self.rule, "internal/b.go", 2)], "errors": [],
+                  "paths": {"scanned": ["internal/a.go", "internal/b.go"]}}
         verdict = module.evaluate(report, entries)
         self.assertTrue(module.summary(report, *verdict, "img", "0" * 40, 1)[0])
+        # The same verdict over no scanned file proves nothing.
+        empty = dict(report, paths={"scanned": []})
+        self.assertFalse(module.summary(empty, *verdict, "img", "0" * 40, 1)[0])
+
+    def test_fewer_findings_where_the_analysis_ran_out_of_time_are_not_stale(self):
+        # b.go accepts two and shows one, but its taint analysis ran out of
+        # its time budget: fewer is not proven for a taint rule, so the entry
+        # is not judged. a.go accepts one and shows none with no such report:
+        # stale. A rule that is not a taint rule is judged in b.go too.
+        entries = module.parse_exceptions(GOOD)
+        timeout = {"error_type": "Fixpoint timeout", "location": {"path": "internal/b.go", "start": {"line": 9}}}
+        report = {"results": [result(self.rule, "internal/b.go")], "errors": [],
+                  "time": {"fixpoint_timeouts": [timeout, timeout]}}
+        self.assertEqual(module.evaluate(report, entries)[2],
+                         [(self.rule, "internal/a.go", 1, 0), (self.rule, "internal/b.go", 2, 1)])
+        verdict = module.evaluate(report, entries, frozenset({self.rule}))
+        self.assertEqual(verdict[2], [(self.rule, "internal/a.go", 1, 0)])
+        self.assertEqual(verdict[5], {"functions": 2, "files": 1, "unjudged": [(self.rule, "internal/b.go", 2, 1)]})
+        passed, text = module.summary(report, *verdict, "img", "0" * 40, 1)
+        self.assertFalse(passed)
+        self.assertIn("Taint analysis out of time: 2 functions in 1 files; entries not judged: 1", text)
+        self.assertIn("accepts 2, found 1", text)
+        # A new finding still fails in a file whose analysis was cut short.
+        report["results"] += [result(self.rule, "internal/a.go"), result(self.rule, "internal/b.go"),
+                              result(self.rule, "internal/b.go")]
+        self.assertEqual(len(module.evaluate(report, entries, frozenset({self.rule}))[0]), 3)
+
+    def test_the_container_has_no_network_and_reads_the_tree_only(self):
+        command = module.scan_command("docker", "img@sha256:1", Path("/t/tree"), Path("/t/rules"), Path("/t/out"), "never")
+        self.assertEqual(command[:7], ["docker", "run", "--rm", "--network", "none", "--pull", "never"])
+        self.assertIn("/t/tree:/src:ro", command)
+        self.assertIn("/t/rules:/rules:ro", command)
+        self.assertIn("--disable-nosem", command)
+        self.assertEqual(command[command.index("--timeout") + 1], "0")
+        self.assertEqual(module.scan_command("d", "i", "s", "c", "o")[6], "missing")
+
+    def test_taint_rules_are_named_as_findings_name_them(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            config = Path(temporary)
+            (config / "python/lang").mkdir(parents=True)
+            (config / "python/lang/a.yaml").write_text("rules:\n- id: tainted\n  mode: taint\n- id: sibling\n")
+            (config / "python/lang/b.yaml").write_text("rules:\n- id: plain\n  pattern: x\n")
+            self.assertEqual(module.taint_rules(config), {"python.lang.tainted", "python.lang.sibling"})
 
     def test_rule_selection_keeps_security_rules_only(self):
         with tempfile.TemporaryDirectory() as temporary:

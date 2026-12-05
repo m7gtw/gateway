@@ -46,7 +46,7 @@ func TestAnalyticsStoreEngineRequiredOnceConfiguredAndOthersRefused(t *testing.T
 	}
 }
 
-// An rc.2 clickhouse: block is refused, not aliased, and the refusal names
+// A retired clickhouse: block is refused, not aliased, and the refusal names
 // the new key and the engine to add.
 func TestRetiredClickHouseBlockIsRefusedWithTheNewName(t *testing.T) {
 	for _, raw := range []string{
@@ -65,7 +65,7 @@ func TestRetiredClickHouseBlockIsRefusedWithTheNewName(t *testing.T) {
 	}
 }
 
-// The rc.2 credential variable names are refused at load in every mode
+// The retired credential variable names are refused at load in every mode
 // (Compose, binary, NPX, Helm with an operator ConfigMap), naming the new
 // variable, instead of reading an unset variable and failing on auth later.
 func TestRetiredAnalyticsStoreVariablesAreRefusedWithTheNewName(t *testing.T) {

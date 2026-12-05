@@ -9,10 +9,11 @@ import (
 	"github.com/m7gtw/gateway/internal/config"
 )
 
-func promptVersion(ctx context.Context, tx pgx.Tx, id string, revision int) (PromptVersion, error) {
+// promptVersion reads one revision of the team's prompt.
+func promptVersion(ctx context.Context, tx pgx.Tx, id, team string, revision int) (PromptVersion, error) {
 	var v PromptVersion
 	var body string
-	err := tx.QueryRow(ctx, `SELECT revision,content_hash,base_fingerprint,source,created_at,actor,request_id,body FROM gateway_prompt_revisions WHERE prompt_id=$1 AND revision=$2`, id, revision).Scan(&v.Revision, &v.ContentHash, &v.BaseFingerprint, &v.Source, &v.CreatedAt, &v.Actor, &v.RequestID, &body)
+	err := tx.QueryRow(ctx, `SELECT revision,content_hash,base_fingerprint,source,created_at,actor,request_id,body FROM gateway_prompt_revisions WHERE team=$1 AND prompt_id=$2 AND revision=$3`, team, id, revision).Scan(&v.Revision, &v.ContentHash, &v.BaseFingerprint, &v.Source, &v.CreatedAt, &v.Actor, &v.RequestID, &body)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return v, ErrPromptNotFound
 	}
@@ -29,7 +30,7 @@ func promptVersion(ctx context.Context, tx pgx.Tx, id string, revision int) (Pro
 	if err != nil {
 		return v, err
 	}
-	if fingerprint != v.ContentHash || v.Prompt.ID != id {
+	if fingerprint != v.ContentHash || v.Prompt.ID != id || v.Prompt.Team != team {
 		return v, ErrConflict
 	}
 	return v, nil
@@ -45,7 +46,7 @@ func (s *Store) PromptInventory(ctx context.Context) ([]PromptState, error) {
 	if err = lockPromptAdmin(ctx, tx, false); err != nil {
 		return nil, err
 	}
-	rows, err := tx.Query(ctx, `SELECT `+promptStateColumns+` FROM gateway_prompt_states ORDER BY id LIMIT 1001`)
+	rows, err := tx.Query(ctx, `SELECT `+promptStateColumns+` FROM gateway_prompt_states ORDER BY id,team LIMIT 1001`)
 	if err != nil {
 		return nil, err
 	}
@@ -68,7 +69,11 @@ func (s *Store) PromptInventory(ctx context.Context) ([]PromptState, error) {
 	return items, tx.Commit(ctx)
 }
 
-func (s *Store) PromptDetail(ctx context.Context, id string, revision int, profile ...PromptProfileAccess) (PromptState, PromptVersion, error) {
+// PromptDetail reads a revision of the team's prompt (0: the current one,
+// or the published one when the profile asks); an empty team means the
+// only stored prompt of the ID (ErrPromptAmbiguous when several teams hold
+// one).
+func (s *Store) PromptDetail(ctx context.Context, id, team string, revision int, profile ...PromptProfileAccess) (PromptState, PromptVersion, error) {
 	tx, err := beginScopedPromptRead(ctx, s.pool, len(profile) > 0 && profile[0].Entitlements != nil)
 	if err != nil {
 		return PromptState{}, PromptVersion{}, err
@@ -77,7 +82,10 @@ func (s *Store) PromptDetail(ctx context.Context, id string, revision int, profi
 	if err = lockPromptAdmin(ctx, tx, false); err != nil {
 		return PromptState{}, PromptVersion{}, err
 	}
-	state, err := readPromptState(ctx, tx, id, false)
+	if team, err = resolvePromptTeam(ctx, tx, id, team, ""); err != nil {
+		return PromptState{}, PromptVersion{}, err
+	}
+	state, err := readPromptState(ctx, tx, id, team, false)
 	if err != nil {
 		return state, PromptVersion{}, err
 	}
@@ -87,7 +95,7 @@ func (s *Store) PromptDetail(ctx context.Context, id string, revision int, profi
 			revision = *state.PublishedRevision
 		}
 	}
-	version, err := promptVersion(ctx, tx, id, revision)
+	version, err := promptVersion(ctx, tx, id, team, revision)
 	if err != nil {
 		return state, version, err
 	}
@@ -102,7 +110,9 @@ func (s *Store) PromptDetail(ctx context.Context, id string, revision int, profi
 	return state, version, tx.Commit(ctx)
 }
 
-func (s *Store) PromptVersions(ctx context.Context, id string) ([]PromptRevision, error) {
+// PromptVersions lists the revisions of the team's prompt; an empty team
+// means the only stored prompt of the ID.
+func (s *Store) PromptVersions(ctx context.Context, id, team string) ([]PromptRevision, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return nil, err
@@ -111,10 +121,13 @@ func (s *Store) PromptVersions(ctx context.Context, id string) ([]PromptRevision
 	if err = lockPromptAdmin(ctx, tx, false); err != nil {
 		return nil, err
 	}
-	if _, err = readPromptState(ctx, tx, id, false); err != nil {
+	if team, err = resolvePromptTeam(ctx, tx, id, team, ""); err != nil {
 		return nil, err
 	}
-	rows, err := tx.Query(ctx, `SELECT revision,content_hash,base_fingerprint,source,created_at,actor,request_id FROM gateway_prompt_revisions WHERE prompt_id=$1 ORDER BY revision DESC LIMIT 100`, id)
+	if _, err = readPromptState(ctx, tx, id, team, false); err != nil {
+		return nil, err
+	}
+	rows, err := tx.Query(ctx, `SELECT revision,content_hash,base_fingerprint,source,created_at,actor,request_id FROM gateway_prompt_revisions WHERE team=$1 AND prompt_id=$2 ORDER BY revision DESC LIMIT 100`, team, id)
 	if err != nil {
 		return nil, err
 	}
@@ -135,7 +148,7 @@ func (s *Store) PromptVersions(ctx context.Context, id string) ([]PromptRevision
 	return items, tx.Commit(ctx)
 }
 
-func (s *Store) RenderPublishedPrompt(ctx context.Context, id string, expected int64, base PromptBase, variables map[string]string) (PromptVersion, []config.PromptMessage, error) {
+func (s *Store) RenderPublishedPrompt(ctx context.Context, id, team string, expected int64, base PromptBase, variables map[string]string) (PromptVersion, []config.PromptMessage, error) {
 	raw, err := json.Marshal(variables)
 	if err != nil {
 		return PromptVersion{}, nil, err
@@ -143,19 +156,19 @@ func (s *Store) RenderPublishedPrompt(ctx context.Context, id string, expected i
 	if variables == nil {
 		raw = []byte("{}")
 	}
-	return s.RenderPublishedPromptJSON(ctx, id, expected, base, raw, PromptProfileAccess{})
+	return s.RenderPublishedPromptJSON(ctx, id, team, expected, base, raw, PromptProfileAccess{})
 }
 
-func (s *Store) RenderPublishedPromptJSON(ctx context.Context, id string, expected int64, base PromptBase, variables json.RawMessage, access PromptProfileAccess) (PromptVersion, []config.PromptMessage, error) {
+// RenderPublishedPromptJSON renders the publication of the team's prompt;
+// an empty team means the only prompt of the ID (resolvePromptTeam).
+func (s *Store) RenderPublishedPromptJSON(ctx context.Context, id, team string, expected int64, base PromptBase, variables json.RawMessage, access PromptProfileAccess) (PromptVersion, []config.PromptMessage, error) {
 	if err := validatePromptBase(base); err != nil {
 		return PromptVersion{}, nil, err
 	}
-	// Ownership is immutable. Read it before acquiring ordered actor/team locks;
-	// the state is re-read under the same transaction after those locks.
-	var team string
-	if err := s.pool.QueryRow(ctx, `SELECT team FROM gateway_prompt_states WHERE id=$1`, id).Scan(&team); errors.Is(err, pgx.ErrNoRows) {
-		return PromptVersion{}, nil, ErrPromptNotFound
-	} else if err != nil {
+	// Ownership is immutable. Resolve it before acquiring ordered actor/team
+	// locks; the state is re-read under the same transaction after those locks.
+	team, err := resolvePromptTeam(ctx, s.pool, id, team, declaredTeam(base))
+	if err != nil {
 		return PromptVersion{}, nil, err
 	}
 	tx, err := beginScopedPromptRead(ctx, s.pool, access.Entitlements != nil)
@@ -169,8 +182,10 @@ func (s *Store) RenderPublishedPromptJSON(ctx context.Context, id string, expect
 	if err = lockPromptOwner(ctx, tx, team); err != nil {
 		return PromptVersion{}, nil, err
 	}
-	state, err := scanPromptState(tx.QueryRow(ctx, `SELECT `+promptStateColumns+` FROM gateway_prompt_states WHERE id=$1 FOR SHARE`, id))
-	if err != nil {
+	state, err := scanPromptState(tx.QueryRow(ctx, `SELECT `+promptStateColumns+` FROM gateway_prompt_states WHERE team=$1 AND id=$2 FOR SHARE`, team, id))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return PromptVersion{}, nil, ErrPromptNotFound
+	} else if err != nil {
 		return PromptVersion{}, nil, err
 	}
 	if state.Version != expected {
@@ -182,7 +197,7 @@ func (s *Store) RenderPublishedPromptJSON(ctx context.Context, id string, expect
 	if state.Deleted || state.Disabled || state.PublishedRevision == nil {
 		return PromptVersion{}, nil, ErrPromptDisabled
 	}
-	v, err := promptVersion(ctx, tx, id, *state.PublishedRevision)
+	v, err := promptVersion(ctx, tx, id, team, *state.PublishedRevision)
 	if err != nil {
 		return v, nil, err
 	}

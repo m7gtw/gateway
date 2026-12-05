@@ -132,7 +132,7 @@ func openConfigured(ctx context.Context, databaseURL string, storage config.Stor
 		err = s.verifySchema(migration)
 	}
 	if err == nil && renameRetired {
-		// A late 0.0.1-rc.2 write under a renamed flag id is absorbed at
+		// A late pre-rename write under a retired flag id is absorbed at
 		// every boot of the server, in both migration modes, and by
 		// `gateway migrate`: it is data, not schema.
 		stage = "renamed feature ids"

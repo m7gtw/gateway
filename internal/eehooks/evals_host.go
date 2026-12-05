@@ -145,7 +145,7 @@ type EvalsHost interface {
 	JSON(w http.ResponseWriter, status int, body any)
 	NewEvalID(prefix string) string
 	ProblemCode(body []byte) string
-	PromptTeam(ctx context.Context, r *http.Request, id string) (string, error)
+	PromptTeam(ctx context.Context, r *http.Request, id, team string) (string, error)
 	Running() *config.Config
 	Session(r *http.Request) (userID string, role string, ok bool)
 	SessionPermissions(r *http.Request) []string

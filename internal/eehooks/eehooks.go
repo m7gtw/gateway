@@ -88,7 +88,7 @@ type PromptsHost interface {
 	PromptWriteContext(w http.ResponseWriter, r *http.Request) (context.Context, context.CancelFunc, bool)
 	PromptEventContext(ctx context.Context, r *http.Request) (context.Context, func() []store.PromptEvent)
 	PromptEventsRecorded(ctx context.Context, events []store.PromptEvent)
-	PromptBase(r *http.Request, id string) (store.PromptBase, error)
+	PromptBase(r *http.Request, id, team string) (store.PromptBase, error)
 	PromptAccess(ctx context.Context, r *http.Request) (store.PromptDelegatedAccess, error)
 	PromptID(w http.ResponseWriter, r *http.Request) (string, bool)
 	TeamFeatureEntitled(ctx context.Context, c *config.Config, team, flag string) (bool, error)
@@ -1028,8 +1028,9 @@ type EvalCommentsHost interface {
 	EvalNamedScope(r *http.Request, scope EvalScope, team string) ([]string, bool)
 	// CheckEvalTarget checks that a score target exists for a team.
 	CheckEvalTarget(ctx context.Context, team, targetType, targetID string) error
-	// PromptTeam is the team of a prompt the session sees in the registry.
-	PromptTeam(ctx context.Context, r *http.Request, id string) (string, error)
+	// PromptTeam is the team of a prompt the session sees in the registry:
+	// the prompt of the ID and, when team is given, of that team.
+	PromptTeam(ctx context.Context, r *http.Request, id, team string) (string, error)
 	// ConsoleRoleHolds says whether a console role is enabled and holds a
 	// permission.
 	ConsoleRoleHolds(c *config.Config, role, permission string) bool

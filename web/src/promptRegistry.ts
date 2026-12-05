@@ -62,7 +62,15 @@ export type PromptInventory = {
   has_more: boolean;
   next_offset: number;
 };
-export const promptPath = (id: string) => `/prompts/${encodeURIComponent(id)}`;
+// A prompt is its owner team's: two teams may hold the same ID, so every
+// read and write of one prompt names the team too (an empty team is the
+// only prompt with the ID). suffix is a sub-route such as "/versions".
+export const promptPath = (id: string, team = "", suffix = "") =>
+  `/prompts/${encodeURIComponent(id)}${suffix}${team ? `?team=${encodeURIComponent(team)}` : ""}`;
+/** The selection of one prompt of the registry: its ID and owner team. */
+export type PromptKey = { id: string; team: string };
+export const samePrompt = (a: PromptKey | null, b: PromptKey) =>
+  !!a && a.id === b.id && a.team === b.team;
 export const promptGuard = (entry: PromptEntry) => ({
   version: entry.version,
   expected_base_fingerprint: entry.base_fingerprint,

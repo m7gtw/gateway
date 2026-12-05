@@ -1,7 +1,6 @@
 package gateway
 
 import (
-	"bufio"
 	"bytes"
 	"encoding/json"
 	"errors"
@@ -358,8 +357,7 @@ func responsesChatResponse(resp *http.Response, model string, stream, includeUsa
 		return resp, nil
 	}
 	if !stream {
-		raw, err := io.ReadAll(io.LimitReader(resp.Body, 16<<20))
-		resp.Body.Close()
+		raw, err := readTranslatorAnswer(resp)
 		if err != nil {
 			return nil, err
 		}
@@ -443,8 +441,8 @@ func responsesChatResponse(resp *http.Response, model string, stream, includeUsa
 func translateResponsesStream(src io.Reader, dst io.Writer, model string, includeUsage bool, meter *providerMeter) error {
 	id := "chatcmpl-" + corekit.RandomHex(12)
 	out := newChatChunkWriter(dst, model, time.Now().Unix())
-	scanner := bufio.NewScanner(src)
-	scanner.Buffer(make([]byte, 64<<10), translatorLineLimit)
+	scanner, buffer := newLineScanner(src, translatorLineLimit)
+	defer buffer.release()
 	type call struct {
 		index    int
 		streamed bool

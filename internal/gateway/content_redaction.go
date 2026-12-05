@@ -33,7 +33,9 @@ func (c *contentRedactionCounters) add(report eehooks.RedactionReport) {
 		c.markers = map[string]uint64{}
 	}
 	for entity, n := range report.Counts {
-		c.markers[entity] += uint64(n)
+		if n > 0 {
+			c.markers[entity] += uint64(n)
+		}
 	}
 	if report.Incomplete {
 		c.incomplete++

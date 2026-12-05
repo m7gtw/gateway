@@ -270,7 +270,7 @@ precedence over the same name in envFrom. Empty without database.external. */}}
 {{- end -}}
 
 {{/* Values renamed before 1.0 are refused, not aliased, with the new
-name in the message: a 0.0.1-rc.2 values file would otherwise lose its
+name in the message: a values file with an old name would otherwise lose its
 database settings silently. The schema lets the old key through only so this
 message, not a generic schema error, is what the operator reads. */}}
 {{- define "gateway.refuseRetiredValues" -}}
@@ -284,7 +284,7 @@ message, not a generic schema error, is what the operator reads. */}}
 {{- end -}}
 
 {{/* The gateway YAML the chart renders (gateway.config or the shipped file)
-is checked at render time, so `helm upgrade` with a 0.0.1-rc.2 YAML
+is checked at render time, so `helm upgrade` with a YAML holding a retired name
 fails here naming the new key, instead of rolling out Pods that refuse to
 start. Also: the chart's engine values must match the engines that YAML
 selects, and with the bundled analytics store its credential variables must

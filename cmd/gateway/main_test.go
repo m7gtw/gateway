@@ -6,6 +6,7 @@ import (
 	"fmt"
 	bundledconfig "github.com/m7gtw/gateway/config"
 	"github.com/m7gtw/gateway/internal/config"
+	"github.com/m7gtw/gateway/internal/testservices"
 	"gopkg.in/yaml.v3"
 	"io"
 	"log/slog"
@@ -178,10 +179,7 @@ models: [{id: public, capabilities: [chat], targets: [{provider: provider, model
 // starts without one. Without it the test is skipped.
 func bootDatabase(t *testing.T) string {
 	t.Helper()
-	dsn := os.Getenv("GATEWAY_TEST_DATABASE_URL")
-	if dsn == "" {
-		t.Skip("requires owned isolated PostgreSQL")
-	}
+	dsn := testservices.Database(t)
 	return dsn
 }
 

@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"os"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -15,6 +14,7 @@ import (
 
 	"github.com/m7gtw/gateway/internal/config"
 	"github.com/m7gtw/gateway/internal/store"
+	"github.com/m7gtw/gateway/internal/testservices"
 )
 
 // Shared cache must not revive data after purge, key rotation or a rollback to
@@ -22,14 +22,11 @@ import (
 func TestReviewRemoteCacheLateWriterKeyRotationRollbackAndNamespace(t *testing.T) {
 	for _, kind := range []string{"redis", "memcached"} {
 		t.Run(kind, func(t *testing.T) {
-			endpointEnv := "GATEWAY_TEST_REDIS_URL"
+			endpointEnv, service := testservices.RedisURL, testservices.Redis
 			if kind == "memcached" {
-				endpointEnv = "GATEWAY_TEST_MEMCACHED_ADDRESS"
+				endpointEnv, service = testservices.MemcachedAddress, testservices.Memcached
 			}
-			endpoint := os.Getenv(endpointEnv)
-			if endpoint == "" {
-				t.Skip("set " + endpointEnv + " for real cache review")
-			}
+			endpoint := service(t)
 			keyA := base64.StdEncoding.EncodeToString([]byte(strings.Repeat("a", 32)))
 			keyB := base64.StdEncoding.EncodeToString([]byte(strings.Repeat("b", 32)))
 			t.Setenv("REVIEW_SHARED_CACHE_KEY", keyA)
@@ -110,14 +107,11 @@ func TestReviewRemoteCacheLateWriterKeyRotationRollbackAndNamespace(t *testing.T
 func TestReviewRemoteCachePostgresAuthorityAndRPMPrecedeSharedHit(t *testing.T) {
 	for _, kind := range []string{"redis", "memcached"} {
 		t.Run(kind, func(t *testing.T) {
-			endpointEnv := "GATEWAY_TEST_REDIS_URL"
+			endpointEnv, service := testservices.RedisURL, testservices.Redis
 			if kind == "memcached" {
-				endpointEnv = "GATEWAY_TEST_MEMCACHED_ADDRESS"
+				endpointEnv, service = testservices.MemcachedAddress, testservices.Memcached
 			}
-			endpoint := os.Getenv(endpointEnv)
-			if endpoint == "" {
-				t.Skip("set " + endpointEnv + " for real cache/PostgreSQL review")
-			}
+			endpoint := service(t)
 			db, _ := isolatedPostgresStore(t)
 			t.Setenv("REVIEW_PG_CACHE_KEY", base64.StdEncoding.EncodeToString([]byte(strings.Repeat("c", 32))))
 			s := cacheFixture(t)

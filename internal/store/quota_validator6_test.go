@@ -3,7 +3,6 @@ package store
 import (
 	"context"
 	"encoding/hex"
-	"os"
 	"runtime"
 	"strings"
 	"testing"
@@ -14,6 +13,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/m7gtw/gateway/internal/testservices"
 )
 
 // Sixth adversarial round: delivery and folding share an event lock in both
@@ -23,10 +23,7 @@ import (
 // database.
 func validatorStore(t *testing.T) *Store {
 	t.Helper()
-	databaseURL := os.Getenv("GATEWAY_TEST_DATABASE_URL")
-	if databaseURL == "" {
-		t.Skip("set GATEWAY_TEST_DATABASE_URL for PostgreSQL integration")
-	}
+	databaseURL := testservices.Database(t)
 	// A database of the test's own, cloned from the migrated template.
 	clone := testdatabase.Clone(t, databaseURL, migrateTestDatabase)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)

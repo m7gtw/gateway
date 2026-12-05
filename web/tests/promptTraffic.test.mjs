@@ -50,15 +50,24 @@ test("links of a revision's traffic", () => {
   );
   assert.deepEqual(promptFromHash(promptPageHash("support", 4)), {
     id: "support",
+    team: "",
+    revision: 4,
+  });
+  assert.deepEqual(promptFromHash(promptPageHash("support", 4, "acme")), {
+    id: "support",
+    team: "acme",
     revision: 4,
   });
   assert.deepEqual(promptFromHash("#/prompts?id=support"), {
     id: "support",
+    team: "",
     revision: 0,
   });
+  assert.equal(promptFromHash("#/prompts?id=a&team=../x").team, "");
   assert.equal(promptFromHash("#/prompts?id=../x"), null);
   assert.deepEqual(promptFromHash("#/prompts?id=a&revision=900"), {
     id: "a",
+    team: "",
     revision: 0,
   });
   assert.equal(promptFromHash("#/traces?id=a"), null);
@@ -70,6 +79,15 @@ test("links of a revision's traffic", () => {
   assert.equal(
     path,
     "/prompts/support/metrics?from=2026-11-24T12%3A00%3A00Z&to=2026-11-25T12%3A00%3A00Z",
+  );
+  assert.equal(
+    promptMetricsPath(
+      "support",
+      24,
+      new Date("2026-11-25T12:00:00.500Z"),
+      "acme",
+    ),
+    "/prompts/support/metrics?from=2026-11-24T12%3A00%3A00Z&to=2026-11-25T12%3A00%3A00Z&team=acme",
   );
 });
 

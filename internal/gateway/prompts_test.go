@@ -32,14 +32,14 @@ func TestPromptVersionsPublishRevertOwnershipAndPrivacyPostgres(t *testing.T) {
 	if state.Version != 1 || state.CurrentRevision != 1 || state.PublishedRevision != nil {
 		t.Fatalf("initial=%+v", state)
 	}
-	if _, _, err := db.RenderPublishedPrompt(ctx, p.ID, 1, base, map[string]string{"name": "x"}); !errors.Is(err, store.ErrPromptDisabled) {
+	if _, _, err := db.RenderPublishedPrompt(ctx, p.ID, "", 1, base, map[string]string{"name": "x"}); !errors.Is(err, store.ErrPromptDisabled) {
 		t.Fatalf("unpublished render=%v", err)
 	}
-	state, err = db.PublishPrompt(ctx, p.ID, 1, 1, base, "prompt-publish")
+	state, err = db.PublishPrompt(ctx, p.ID, "", 1, 1, base, "prompt-publish")
 	if err != nil || state.Version != 2 {
 		t.Fatalf("publish=%+v %v", state, err)
 	}
-	rev, messages, err := db.RenderPublishedPrompt(ctx, p.ID, 2, base, map[string]string{"name": "{{name}} runtime-private"})
+	rev, messages, err := db.RenderPublishedPrompt(ctx, p.ID, "", 2, base, map[string]string{"name": "{{name}} runtime-private"})
 	if err != nil || rev.Revision != 1 || messages[0].Content != "PRIVATE_TEMPLATE_MARKER: hello {{name}} runtime-private" {
 		t.Fatalf("render=%+v %v", messages, err)
 	}
@@ -48,18 +48,18 @@ func TestPromptVersionsPublishRevertOwnershipAndPrivacyPostgres(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, messages, err = db.RenderPublishedPrompt(ctx, p.ID, state.Version, base, map[string]string{"name": "world"})
+	_, messages, err = db.RenderPublishedPrompt(ctx, p.ID, "", state.Version, base, map[string]string{"name": "world"})
 	if err != nil || !strings.HasPrefix(messages[0].Content, "PRIVATE_TEMPLATE_MARKER") {
 		t.Fatal("draft was implicitly published")
 	}
-	if _, err := db.PublishPrompt(ctx, p.ID, 2, 2, base, "stale"); !errors.Is(err, store.ErrConflict) {
+	if _, err := db.PublishPrompt(ctx, p.ID, "", 2, 2, base, "stale"); !errors.Is(err, store.ErrConflict) {
 		t.Fatalf("stale publish=%v", err)
 	}
-	state, err = db.PublishPrompt(ctx, p.ID, 3, 2, base, "prompt-publish-new")
+	state, err = db.PublishPrompt(ctx, p.ID, "", 3, 2, base, "prompt-publish-new")
 	if err != nil {
 		t.Fatal(err)
 	}
-	state, err = db.RevertPrompt(ctx, p.ID, state.Version, base, "prompt-delete")
+	state, err = db.RevertPrompt(ctx, p.ID, "", state.Version, base, "prompt-delete")
 	if err != nil || !state.Deleted || state.PublishedRevision != nil {
 		t.Fatalf("tombstone=%+v %v", state, err)
 	}
@@ -72,11 +72,11 @@ func TestPromptVersionsPublishRevertOwnershipAndPrivacyPostgres(t *testing.T) {
 	if err != nil || state.Deleted || state.PublishedRevision != nil {
 		t.Fatalf("restore=%+v %v", state, err)
 	}
-	history, err := db.PromptVersions(ctx, p.ID)
+	history, err := db.PromptVersions(ctx, p.ID, "")
 	if err != nil || len(history) != 3 {
 		t.Fatalf("history=%+v %v", history, err)
 	}
-	_, old, err := db.PromptDetail(ctx, p.ID, 1)
+	_, old, err := db.PromptDetail(ctx, p.ID, "", 1)
 	if err != nil || !strings.Contains(old.Prompt.Messages[0].Content, "PRIVATE_TEMPLATE_MARKER") {
 		t.Fatal("history was rewritten")
 	}
@@ -110,8 +110,8 @@ func TestPromptYAMLBaseFingerprintAndExplicitPublicationPostgres(t *testing.T) {
 	}
 	p := managedPrompt()
 	hash, _ := config.PromptFingerprint(p)
-	base := store.PromptBase{Definition: &p, Fingerprint: hash, IDs: []string{p.ID}}
-	state, err := db.PublishPrompt(ctx, p.ID, 0, 0, base, "publish-yaml")
+	base := store.PromptBase{Definition: &p, Fingerprint: hash, Declared: []store.PromptRef{{Team: p.Team, ID: p.ID}}}
+	state, err := db.PublishPrompt(ctx, p.ID, "", 0, 0, base, "publish-yaml")
 	if err != nil || state.Version != 1 || state.CurrentRevision != 1 || state.Override {
 		t.Fatalf("materialized YAML=%+v %v", state, err)
 	}
@@ -119,22 +119,22 @@ func TestPromptYAMLBaseFingerprintAndExplicitPublicationPostgres(t *testing.T) {
 	changed.Messages = append([]config.PromptMessage(nil), p.Messages...)
 	changed.Messages[0].Content = "new YAML {{name}}"
 	newHash, _ := config.PromptFingerprint(changed)
-	newBase := store.PromptBase{Definition: &changed, Fingerprint: newHash, IDs: base.IDs}
-	if _, _, err := db.RenderPublishedPrompt(ctx, p.ID, state.Version, newBase, map[string]string{"name": "hello"}); !errors.Is(err, store.ErrPromptBaseChanged) {
+	newBase := store.PromptBase{Definition: &changed, Fingerprint: newHash, Declared: base.Declared}
+	if _, _, err := db.RenderPublishedPrompt(ctx, p.ID, "", state.Version, newBase, map[string]string{"name": "hello"}); !errors.Is(err, store.ErrPromptBaseChanged) {
 		t.Fatalf("old base implicitly rendered=%v", err)
 	}
 	state, err = db.SavePrompt(ctx, changed, state.Version, newBase, "ack-new-base")
 	if err != nil || state.PublishedRevision != nil {
 		t.Fatalf("changed base published itself=%+v %v", state, err)
 	}
-	if _, err := db.PublishPrompt(ctx, p.ID, state.Version, 1, newBase, "old-revision"); !errors.Is(err, store.ErrPromptBaseChanged) {
+	if _, err := db.PublishPrompt(ctx, p.ID, "", state.Version, 1, newBase, "old-revision"); !errors.Is(err, store.ErrPromptBaseChanged) {
 		t.Fatalf("old base revision published=%v", err)
 	}
-	state, err = db.PublishPrompt(ctx, p.ID, state.Version, 2, newBase, "reviewed-publish")
+	state, err = db.PublishPrompt(ctx, p.ID, "", state.Version, 2, newBase, "reviewed-publish")
 	if err != nil {
 		t.Fatal(err)
 	}
-	state, err = db.RevertPrompt(ctx, p.ID, state.Version, newBase, "revert-current-yaml")
+	state, err = db.RevertPrompt(ctx, p.ID, "", state.Version, newBase, "revert-current-yaml")
 	if err != nil || state.Override || state.PublishedRevision != nil || state.CurrentRevision != 3 {
 		t.Fatalf("YAML revert=%+v %v", state, err)
 	}
@@ -147,11 +147,11 @@ func TestPromptCapacityAndRevisionLimitsPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := managedPrompt()
-	ids := make([]string, 1000)
-	for i := range ids {
-		ids[i] = fmt.Sprintf("declared-%04d", i)
+	declared := make([]store.PromptRef, 1000)
+	for i := range declared {
+		declared[i] = store.PromptRef{Team: p.Team, ID: fmt.Sprintf("declared-%04d", i)}
 	}
-	if _, err := db.SavePrompt(ctx, p, 0, store.PromptBase{IDs: ids}, "over-capacity"); !errors.Is(err, store.ErrPromptCapacity) {
+	if _, err := db.SavePrompt(ctx, p, 0, store.PromptBase{Declared: declared}, "over-capacity"); !errors.Is(err, store.ErrPromptCapacity) {
 		t.Fatalf("inventory cap=%v", err)
 	}
 	state := store.PromptState{}
@@ -165,7 +165,7 @@ func TestPromptCapacityAndRevisionLimitsPostgres(t *testing.T) {
 	if _, err := db.SavePrompt(ctx, p, state.Version, store.PromptBase{}, "revision-overflow"); !errors.Is(err, store.ErrPromptCapacity) {
 		t.Fatalf("revision cap=%v", err)
 	}
-	if _, err := db.PublishPrompt(ctx, p.ID, state.Version, 1, store.PromptBase{}, "publish-history-at-cap"); err != nil {
+	if _, err := db.PublishPrompt(ctx, p.ID, "", state.Version, 1, store.PromptBase{}, "publish-history-at-cap"); err != nil {
 		t.Fatalf("existing revision cannot publish at cap: %v", err)
 	}
 }

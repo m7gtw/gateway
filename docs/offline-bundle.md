@@ -179,7 +179,7 @@ To deploy, load/verify both images in each node's runtime or use an approved int
 
 | Mode | What to use |
 | --- | --- |
-| Helm | `deploy/values.offline.json` and the local chart. It runs the bundled database through `database.bundled`; the chart refuses the `postgresql` block that releases up to 0.0.1-rc.2 used, so do not carry an older values file over |
+| Helm | `deploy/values.offline.json` and the local chart. It runs the bundled database through `database.bundled` |
 | Compose | `deploy/compose.json` with the operator's environment |
 | Kubernetes | `deploy/kubernetes.yaml` |
 

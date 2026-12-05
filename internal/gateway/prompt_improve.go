@@ -186,7 +186,7 @@ func (s *Server) improvePrompt(w http.ResponseWriter, r *http.Request) {
 			s.promptFailure(w, r, err)
 			return
 		}
-		if !access.Prompts[id].Write {
+		if !access.Prompts[store.PromptRef{Team: team, ID: id}].Write {
 			cancel()
 			problem(w, 403, "prompt_action_forbidden", "Improving needs the current delegated right to write this prompt")
 			return

@@ -8,24 +8,23 @@ import (
 	"testing"
 
 	"github.com/m7gtw/gateway/internal/config"
+	"github.com/m7gtw/gateway/internal/realcall"
 )
 
 // TestRealBedrockTranslation drives the four client routes against the real
 // Bedrock Converse API, through the official host and through the same host
-// declared as a custom endpoint. It never runs in the gate: it
-// needs GATEWAY_TEST_REAL_BEDROCK=1, an AWS CLI session on the host (aws
-// login) and the model access of the account; it spends a few hundred
-// tokens of the cheapest models.
+// declared as a custom endpoint. It runs live only (package realcall), with
+// an AWS CLI session on the host (aws login) and the model access of the
+// account; it spends a few hundred tokens of the cheapest models.
 func TestRealBedrockTranslation(t *testing.T) {
-	if os.Getenv("GATEWAY_TEST_REAL_BEDROCK") != "1" {
-		t.Skip("set GATEWAY_TEST_REAL_BEDROCK=1 to call the real Bedrock (costs money)")
-	}
-	region := os.Getenv("GATEWAY_TEST_BEDROCK_REGION")
+	rc := realcall.Start(t, realcall.Plan{PerCallUSD: "0.001"})
+	rc.LiveOnly()
+	region := os.Getenv("GATEWAY_TEST_REAL_BEDROCK_REGION")
 	if region == "" {
 		region = "us-east-1"
 	}
-	models := strings.Split(os.Getenv("GATEWAY_TEST_BEDROCK_MODELS"), ",")
-	if os.Getenv("GATEWAY_TEST_BEDROCK_MODELS") == "" {
+	models := strings.Split(os.Getenv("GATEWAY_TEST_REAL_BEDROCK_MODELS"), ",")
+	if os.Getenv("GATEWAY_TEST_REAL_BEDROCK_MODELS") == "" {
 		models = []string{"amazon.nova-micro-v1:0", "openai.gpt-oss-20b-1:0"}
 	}
 	for _, custom := range []bool{false, true} {
@@ -40,6 +39,7 @@ func TestRealBedrockTranslation(t *testing.T) {
 					t.Fatal(err)
 				}
 				s := New(c, slog.New(slog.NewTextHandler(io.Discard, nil)))
+				throughSession(s, rc)
 				for _, stream := range []bool{false, true} {
 					name := ingress + "/" + model
 					if stream {

@@ -62,7 +62,7 @@ func newNameMatcher(names []string) *nameMatcher {
 			if m.next[s][sym] == 0 {
 				m.next = append(m.next, [36]int32{})
 				m.hit = append(m.hit, false)
-				m.next[s][sym] = int32(len(m.next) - 1)
+				m.next[s][sym] = int32(len(m.next) - 1) // #nosec G115 -- one state per character of the configured field names, far below 2^31
 			}
 			s = m.next[s][sym]
 		}

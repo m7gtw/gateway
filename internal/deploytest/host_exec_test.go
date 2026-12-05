@@ -39,6 +39,19 @@ var hostExecAllowed = map[string]bool{
 	"internal/localinference/supervisor.go": true,
 	"internal/localinference/proc_unix.go":  true,
 	"internal/localinference/proc_other.go": true,
+	"cmd/denynet/deny_darwin.go":            true,
+	"cmd/denynet/deny_linux.go":             true,
+}
+
+// rawExecAllowed may also start a process below os/exec (hostExecCalls).
+// cmd/denynet is not part of the gateway: it is the quality gate's wrapper
+// that runs each Go test binary, the one go test hands it, without outbound
+// network, which needs namespace flags and exec in place. No binary that
+// ships links it, and it reads no configuration.
+var rawExecAllowed = map[string]bool{
+	"cmd/denynet/main.go":        true,
+	"cmd/denynet/deny_darwin.go": true,
+	"cmd/denynet/deny_linux.go":  true,
 }
 
 var hostExecCalls = map[string][]string{
@@ -79,7 +92,7 @@ func TestNoAdministratorCanExecuteCodeOnTheHost(t *testing.T) {
 				if !ok {
 					return true
 				}
-				if pkg, ok := sel.X.(*ast.Ident); ok && slices.Contains(hostExecCalls[pkg.Name], sel.Sel.Name) {
+				if pkg, ok := sel.X.(*ast.Ident); ok && slices.Contains(hostExecCalls[pkg.Name], sel.Sel.Name) && !rawExecAllowed[rel] {
 					t.Errorf("%s calls %s.%s", rel, pkg.Name, sel.Sel.Name)
 				}
 				return true

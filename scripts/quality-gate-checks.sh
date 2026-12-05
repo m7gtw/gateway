@@ -88,6 +88,10 @@ if want and key(have) < key(want[1]):
 if in_group checks; then
 python3 -m unittest discover -s scripts -p test_test_services.py
 python3 -m unittest discover -s scripts -p test_go_test_shards.py
+# The Go rounds run every go test with outbound network denied, loopback
+# and the owned fixture's services excepted (cmd/denynet, proven on this host
+# before each round); a planted test that dials a public address fails here.
+python3 -m unittest discover -s scripts -p test_deny_network.py
 python3 -m unittest discover -s scripts -p test_gateway_postgres_tests.py
 python3 -m unittest discover -s scripts -p test_console_preview.py
 python3 -m unittest discover -s scripts -p test_release_build_flags.py
@@ -100,7 +104,8 @@ python3 scripts/test_certify_prompt_sdk.py
 python3 -m unittest discover -s clients/python/tests
 # The TypeScript and Go prompt clients: loopback tests, no network.
 node --test clients/typescript/test/*.test.mjs
-(cd clients/go && GOPROXY=off go vet ./... && GOPROXY=off go test -count=1 ./...)
+(cd clients/go && GOPROXY=off go vet ./...)
+python3 scripts/deny_network.py -- sh -c 'cd clients/go && GOPROXY=off GOTOOLCHAIN=local exec "$DENYNET" go test -count=1 ./...'
 fi
 if in_group security; then
 # Real pinned-scanner regressions are mandatory in full/release. Fast can
@@ -205,6 +210,11 @@ python3 scripts/test_inspect_image.py
 go run ./cmd/parameters -check
 # Reviewed error ownership: no new silent server failure or nil-cause helper.
 go run ./cmd/loggingcheck
+# Test hygiene, static and about a second: a time.Sleep budget per test file
+# that only shrinks (scripts/test-sleep-budget.json), no skip on an unset
+# service of the owned fixture outside internal/testservices, no Test
+# function without an assertion. Its tests plant each violation.
+go run ./cmd/testhygiene
 if [ -n "${OPENAPI_PYTHON:-}" ]; then
   "$OPENAPI_PYTHON" scripts/verify-openapi.py api/openapi.yaml
   "$OPENAPI_PYTHON" scripts/test_verify_openapi.py
@@ -282,11 +292,11 @@ go_timeout=60m
 set -- ${shard:+--shard "$shard"}
 if in_group go; then
   if [ "$mode" = release ]; then
-    python3 scripts/go-test-shards.py --count=1 --timeout="$go_timeout" "$@"
+    python3 scripts/go-test-shards.py --deny-network --count=1 --timeout="$go_timeout" "$@"
   elif [ "$mode" = full ]; then
-    python3 scripts/go-test-shards.py --timeout="$go_timeout"
+    python3 scripts/go-test-shards.py --deny-network --timeout="$go_timeout"
   else
-    python3 scripts/go-test-shards.py
+    python3 scripts/go-test-shards.py --deny-network
   fi
 fi
 # The fast Go round above has no database, so every PostgreSQL test of the
@@ -296,18 +306,37 @@ fi
 # above against their fixtures. The nested runner's grace (4 s) and cleanup
 # (10 s) fit the 30 s shutdown budget this gate's runner hands its child.
 if [ "$mode" = fast ]; then
-  python3 scripts/with-test-services.py --shutdown-grace-seconds 4 --cleanup-timeout-seconds 10 -- python3 scripts/gateway-postgres-tests.py
+  python3 scripts/with-test-services.py --shutdown-grace-seconds 4 --cleanup-timeout-seconds 10 -- python3 scripts/gateway-postgres-tests.py --deny-network
 fi
 if [ "$mode" = full ] || [ "$mode" = release ]; then
   if in_group package; then go mod verify; fi
   if in_group go-race; then
     if [ "$mode" = release ]; then
-      python3 scripts/go-test-shards.py --race --count=1 --timeout="$go_timeout" "$@"
+      python3 scripts/go-test-shards.py --deny-network --race --count=1 --timeout="$go_timeout" "$@"
     else
-      python3 scripts/go-test-shards.py --race --timeout="$go_timeout"
+      python3 scripts/go-test-shards.py --deny-network --race --timeout="$go_timeout"
     fi
   fi
   if in_group package; then go vet ./...; fi
+fi
+# Hot-path guards of the chat request path: allocation ceilings, linear
+# growth with the body and zero allocations for a feature that is off,
+# plus the overhead over a zero-delay upstream (reported, not gated).
+# Allocation counts are process-wide, so the guards run alone in a fresh
+# test binary without the race detector; the Go rounds above skip them.
+if { [ "$mode" = full ] || [ "$mode" = release ]; } && in_group package; then
+  GATEWAY_HOT_PATH_GUARDS=1 go test -count=1 -v -run '^TestHotPath' ./internal/gateway/
+fi
+# Fuzzing: every Go fuzz target for a fixed 20 s, its checked-in corpus
+# first. A failing input is written under the package's testdata/fuzz,
+# printed, and fails the step; fixed, it is committed and every Go round
+# replays it. The step's own tests (inventory, a planted crash found by the
+# real fuzzer and replayed) run in every mode.
+if in_group checks; then
+python3 scripts/test_fuzz_targets.py
+fi
+if { [ "$mode" = full ] || [ "$mode" = release ]; } && in_group package; then
+  python3 scripts/fuzz-targets.py --fuzztime 20s
 fi
 
 # Vulnerabilities, static analysis, secrets and the SBOM. A

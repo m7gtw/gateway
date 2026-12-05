@@ -313,6 +313,11 @@ func schemaMigrations() []schemaMigration {
 		{405, migrateValuationCovered},
 		// Holds 410 to 414.
 		{410, migrateChainDomainCutover},
+		// Holds 415 to 419.
+		{415, migrateValuationCoveredValidate},
+		// Holds 420 to 424.
+		{420, migrateInvitationBatchScope},
+		{421, migratePromptTeamIdentity},
 	}
 }
 
@@ -471,7 +476,11 @@ func (s *Store) migrate(ctx context.Context) error {
 			continue
 		}
 		stepStarted := time.Now()
-		if err := applyMigrationBounded(ctx, conn, step, s.migrationLocks); err != nil {
+		if err := applyMigrationBounded(ctx, conn, step, s.migrationLocks); errors.Is(err, errMigrationRecorded) {
+			// Recorded by another session since the history was read:
+			// not applied here, so not reported as applied.
+			continue
+		} else if err != nil {
 			return &MigrationStepError{Version: step.version, Reached: s.boot.SchemaTo, err: err}
 		}
 		applied := AppliedMigration{Version: step.version, Duration: time.Since(stepStarted)}
@@ -605,6 +614,10 @@ func applyMigrationBounded(ctx context.Context, conn *pgx.Conn, step schemaMigra
 	}
 }
 
+// errMigrationRecorded: the step's version was already recorded when its
+// transaction began, so nothing was applied.
+var errMigrationRecorded = errors.New("migration already recorded")
+
 // applyMigrationWith applies one step in its own transaction; a positive
 // lockWait becomes the transaction's lock_timeout.
 func applyMigrationWith(ctx context.Context, conn *pgx.Conn, step schemaMigration, lockWait time.Duration) error {
@@ -620,6 +633,16 @@ func applyMigrationWith(ctx context.Context, conn *pgx.Conn, step schemaMigratio
 		if _, err := tx.Exec(ctx, fmt.Sprintf("SET LOCAL lock_timeout=%d", max(lockWait.Milliseconds(), 1))); err != nil {
 			return err
 		}
+	}
+	// A step whose version is already recorded is not applied again, so a
+	// second run of any step is a no-op whatever its own body checks (not
+	// every step body returns early when its version is recorded).
+	var done bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM gateway_schema_migrations WHERE version=$1)`, step.version).Scan(&done); err != nil {
+		return err
+	}
+	if done {
+		return errMigrationRecorded
 	}
 	if err := step.apply(ctx, tx); err != nil {
 		return err

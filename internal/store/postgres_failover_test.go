@@ -6,7 +6,6 @@ import (
 	"errors"
 	"net"
 	"net/url"
-	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -14,6 +13,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/m7gtw/gateway/internal/config"
+	"github.com/m7gtw/gateway/internal/testservices"
 )
 
 // deadHost accepts TCP connections and never answers the PostgreSQL
@@ -56,10 +56,7 @@ func deadHost(t *testing.T) string {
 // primary and its promoted replica appear after a failover.
 func failoverURL(t *testing.T) string {
 	t.Helper()
-	dsn := os.Getenv("GATEWAY_TEST_DATABASE_URL")
-	if dsn == "" {
-		t.Skip("set GATEWAY_TEST_DATABASE_URL for isolated PostgreSQL integration")
-	}
+	dsn := testservices.Database(t)
 	u, err := url.Parse(dsn)
 	if err != nil {
 		t.Fatal(err)

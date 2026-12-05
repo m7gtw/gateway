@@ -10,7 +10,7 @@ import (
 // retiredConfigKeys maps a YAML key renamed before 1.0 to its new
 // name. It is not an alias: the strict decoder still refuses the old key, and
 // this table only turns its generic refusal into one that names the
-// replacement, so an rc.2 configuration fails with the fix in the message.
+// replacement, so a configuration with an old name fails with the fix in the message.
 var retiredConfigKeys = []struct{ old, new, fix string }{
 	{"storage.postgres", "storage.database", "the keys inside keep their names"},
 	{"clickhouse", "analytics_store", "add engine: clickhouse to it; the keys inside keep their names"},
@@ -52,8 +52,8 @@ func yamlPathPresent(n *yaml.Node, path []string) bool {
 }
 
 // retiredAnalyticsStoreVariables are the variable names the shipped
-// deployments gave the bundled analytics store's credentials up to
-// 0.0.1-rc.2. Nothing sets them any more, so a YAML that still names one in
+// deployments gave the bundled analytics store's credentials before the
+// rename. Nothing sets them any more, so a YAML that still names one in
 // analytics_store.username_env or password_env would read an unset variable
 // and fail later on authentication; it is refused at load with the new name.
 var retiredAnalyticsStoreVariables = map[string]string{

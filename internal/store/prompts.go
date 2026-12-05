@@ -57,6 +57,17 @@ var ErrPromptBaseChanged = errors.New("prompt base fingerprint changed")
 var ErrPromptDisabled = errors.New("prompt is disabled or unpublished")
 var ErrPromptVariables = errors.New("prompt variables violate the declared profile")
 
+// ErrPromptAmbiguous: a call named a prompt by its ID alone, and more than
+// one team the caller may act for holds a prompt of that ID.
+var ErrPromptAmbiguous = errors.New("several teams hold a prompt of this ID")
+
+// PromptRef names one prompt: a prompt ID is its owner team's own, so two
+// teams may each hold a prompt of the same ID.
+type PromptRef struct {
+	Team string
+	ID   string
+}
+
 type PromptState struct {
 	ID                string     `json:"id"`
 	Team              string     `json:"team"`
@@ -89,11 +100,12 @@ type PromptVersion struct {
 
 // The current YAML definition and fingerprint are supplied from the immutable
 // request snapshot. Payload fingerprints must match before entering storage.
+// Declared lists every prompt the YAML declares, for the capacity bound.
 type PromptBase struct {
 	ExpectedFingerprint *string
 	Definition          *config.PromptDefinition
 	Fingerprint         string
-	IDs                 []string
+	Declared            []PromptRef
 }
 
 func migratePrompts(ctx context.Context, tx pgx.Tx) error {
@@ -168,16 +180,67 @@ func scanPromptState(row pgx.Row) (PromptState, error) {
 	return p, err
 }
 
-func readPromptState(ctx context.Context, tx pgx.Tx, id string, lock bool) (PromptState, error) {
+func readPromptState(ctx context.Context, tx pgx.Tx, id, team string, lock bool) (PromptState, error) {
 	clause := ""
 	if lock {
 		clause = " FOR UPDATE"
 	}
-	p, err := scanPromptState(tx.QueryRow(ctx, `SELECT `+promptStateColumns+` FROM gateway_prompt_states WHERE id=$1`+clause, id))
+	p, err := scanPromptState(tx.QueryRow(ctx, `SELECT `+promptStateColumns+` FROM gateway_prompt_states WHERE team=$1 AND id=$2`+clause, team, id))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return p, ErrPromptNotFound
 	}
 	return p, err
+}
+
+type promptRowQuerier interface {
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+}
+
+// resolvePromptTeam names the team whose prompt a call means. A team the
+// caller names is the answer. Without one, the candidates are the teams
+// holding a stored prompt of the ID and the team of its YAML definition
+// (declared, empty when the YAML declares none), limited to the teams the
+// actor may act for: every team for a global administrator, its
+// memberships for a team role, so the answer never tells a team role about
+// another team's prompt. One candidate is the answer; none is
+// ErrPromptNotFound; several are ErrPromptAmbiguous.
+func resolvePromptTeam(ctx context.Context, q promptRowQuerier, id, team, declared string) (string, error) {
+	if team != "" {
+		return team, nil
+	}
+	rows, err := q.Query(ctx, `SELECT c.team FROM (SELECT team FROM gateway_prompt_states WHERE id=$1 UNION SELECT $2::text WHERE $2::text<>'') c
+ WHERE $3='bootstrap_admin' OR EXISTS(SELECT 1 FROM gateway_console_users u WHERE u.id=$3 AND u.role='admin' AND u.disabled_at IS NULL)
+ OR EXISTS(SELECT 1 FROM gateway_effective_user_teams m WHERE m.user_id=$3 AND m.team_id=c.team)
+ ORDER BY c.team LIMIT 2`, id, declared, auditActor(ctx))
+	if err != nil {
+		return "", err
+	}
+	defer rows.Close()
+	teams := []string{}
+	for rows.Next() {
+		var t string
+		if err = rows.Scan(&t); err != nil {
+			return "", err
+		}
+		teams = append(teams, t)
+	}
+	if err = rows.Err(); err != nil {
+		return "", err
+	}
+	switch len(teams) {
+	case 0:
+		return "", ErrPromptNotFound
+	case 1:
+		return teams[0], nil
+	}
+	return "", ErrPromptAmbiguous
+}
+
+// PromptOwnerTeam is the team whose prompt id names for the context's actor
+// (resolvePromptTeam): team when given, else the only candidate among the
+// stored prompts of the ID and its YAML definition's team (declared).
+func (s *Store) PromptOwnerTeam(ctx context.Context, id, team, declared string) (string, error) {
+	return resolvePromptTeam(ctx, s.pool, id, team, declared)
 }
 
 // CheckPromptProfileAccess applies typed profile ceilings to an immutable YAML

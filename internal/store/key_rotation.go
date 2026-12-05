@@ -170,6 +170,9 @@ func (s *Store) RotateManagedKey(ctx context.Context, in RotateManagedKeyInput) 
 
 // RetireManagedCredential never retires the current credential: revoke the key
 // identity for that. Repeated retirement is idempotent and does not duplicate audit.
+// A prepared credential is stored revoked until its rotation activates it;
+// retiring one ends that for good: it loses its pending activation, which
+// activation requires, and the rotation that names it is cancelled.
 func (s *Store) RetireManagedCredential(ctx context.Context, keyID, credentialID string, version int64, userID, requestID string) error {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -185,13 +188,32 @@ func (s *Store) RetireManagedCredential(ctx context.Context, keyID, credentialID
 	}
 	var generation int64
 	var revoked *time.Time
-	if err := tx.QueryRow(ctx, `SELECT version,revoked_at FROM gateway_key_credentials WHERE key_id=$1 AND id=$2 FOR UPDATE`, keyID, credentialID).Scan(&generation, &revoked); errors.Is(err, pgx.ErrNoRows) {
+	var pending bool
+	if err := tx.QueryRow(ctx, `SELECT version,revoked_at,pending_activation FROM gateway_key_credentials WHERE key_id=$1 AND id=$2 FOR UPDATE`, keyID, credentialID).Scan(&generation, &revoked, &pending); errors.Is(err, pgx.ErrNoRows) {
 		return ErrIdentityNotFound
 	} else if err != nil {
 		return err
 	}
 	if generation == key.version {
 		return ErrRotationPrimary
+	}
+	if pending {
+		if _, err := tx.Exec(ctx, `UPDATE gateway_key_credentials SET pending_activation=false WHERE id=$1`, credentialID); err != nil {
+			return err
+		}
+		cancelled, err := tx.Exec(ctx, `UPDATE gateway_key_rotation_schedules SET status='cancelled',version=version+1,cancelled_at=clock_timestamp(),request_id=$3 WHERE key_id=$1 AND credential_id=$2 AND status IN('prepared','armed','blocked')`, keyID, credentialID, requestID)
+		if err != nil {
+			return err
+		}
+		if cancelled.RowsAffected() == 1 {
+			if err = keyScheduleAudit(ctx, tx, "key.rotation.cancel", keyID, requestID); err != nil {
+				return err
+			}
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO gateway_identity_audit (action,target_id,actor,request_id) VALUES ('key.credential.retire',$1,$2,$3)`, credentialID, auditActor(ctx), requestID); err != nil {
+			return err
+		}
+		return tx.Commit(ctx)
 	}
 	if revoked != nil {
 		return tx.Commit(ctx)

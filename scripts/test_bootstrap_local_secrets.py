@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """scripts/bootstrap-local-secrets.py carries the passwords renamed.
 
-A file written by 0.0.1-rc.2 holds GATEWAY_POSTGRES_PASSWORD and
+A file written before the rename holds GATEWAY_POSTGRES_PASSWORD and
 GATEWAY_CLICKHOUSE_PASSWORD. The script copies each value to the new key (a
 volume initialised with it keeps working), keeps the old key for a rollback,
 and warns when both keys exist with different values. It runs on a copy of

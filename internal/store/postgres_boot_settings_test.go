@@ -3,7 +3,6 @@ package store
 import (
 	"context"
 	"net/url"
-	"os"
 	"reflect"
 	"sync"
 	"testing"
@@ -11,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/m7gtw/gateway/internal/config"
+	"github.com/m7gtw/gateway/internal/testservices"
 )
 
 func TestPostgresBootSelectedStartupParameters(t *testing.T) {
@@ -51,10 +51,7 @@ func TestPostgresBootSelectedStartupParameters(t *testing.T) {
 }
 
 func TestPostgresBootRealPoolSessionAndConcurrentObservation(t *testing.T) {
-	dsn := os.Getenv("GATEWAY_TEST_DATABASE_URL")
-	if dsn == "" {
-		t.Skip("requires owned isolated PostgreSQL")
-	}
+	dsn := testservices.Database(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	for _, tc := range []struct {
@@ -123,10 +120,7 @@ func TestPostgresBootRealPoolSessionAndConcurrentObservation(t *testing.T) {
 }
 
 func TestPostgresBootUnownedTracerIsUnavailable(t *testing.T) {
-	dsn := os.Getenv("GATEWAY_TEST_DATABASE_URL")
-	if dsn == "" {
-		t.Skip("requires owned isolated PostgreSQL")
-	}
+	dsn := testservices.Database(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	for _, nilTracer := range []bool{false, true} {

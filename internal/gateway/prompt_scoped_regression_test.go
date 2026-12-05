@@ -179,29 +179,37 @@ func TestPromptScopedReviewMergePaginationAndOwnerChangesWithPostgres(t *testing
 		}
 	}
 	// A current YAML owner must not grant access to old persisted content or
-	// expose that new owner's declaration to the old owner through the merge.
+	// expose that new owner's declaration to the old owner through the merge:
+	// the declaration is the new owner's own bare prompt, and the old owner's
+	// stored prompt, made on the old base, stays hidden.
 	p := managedPrompt()
 	p.ID = "moved-owner"
 	p.Name = "PRIVATE_NEW_OWNER_NAME"
 	fp, _ := config.PromptFingerprint(p)
-	base := store.PromptBase{Definition: &p, Fingerprint: fp, IDs: []string{p.ID}}
-	if _, err := f.db.PublishPrompt(context.Background(), p.ID, 0, 0, base, "old-owner-publication"); err != nil {
+	base := store.PromptBase{Definition: &p, Fingerprint: fp, Declared: []store.PromptRef{{Team: p.Team, ID: p.ID}}}
+	if _, err := f.db.PublishPrompt(context.Background(), p.ID, "", 0, 0, base, "old-owner-publication"); err != nil {
 		t.Fatal(err)
 	}
 	p.Team = "foreign"
 	p.Messages[0].Content = "PRIVATE_NEW_OWNER_CONTENT {{name}}"
 	editLiveConfig(f.s, func(cfg *liveConfig) { cfg.Prompts = append(f.s.config.Load().Prompts, p) })
 	_, foreignCookie := f.user(t, "team_viewer", "foreign")
-	for _, c := range []string{cookie, foreignCookie} {
-		for _, suffix := range []string{"/moved-owner", "/moved-owner/versions", "/moved-owner/versions/1"} {
-			reviewPromptStatus(t, adminGet(f.s, "/api/v1/admin/prompts"+suffix, c), 404)
-		}
-		got := adminGet(f.s, "/api/v1/admin/prompts", c)
+	for _, suffix := range []string{"/moved-owner", "/moved-owner/versions", "/moved-owner/versions/1"} {
+		reviewPromptStatus(t, adminGet(f.s, "/api/v1/admin/prompts"+suffix, cookie), 404)
+	}
+	got := adminGet(f.s, "/api/v1/admin/prompts", cookie)
+	reviewPromptStatus(t, got, 200)
+	if strings.Contains(got.Body.String(), "moved-owner") || strings.Contains(got.Body.String(), "PRIVATE_NEW_OWNER") {
+		t.Fatal("owner collision visible in inventory")
+	}
+	for _, suffix := range []string{"/moved-owner", "/moved-owner/versions"} {
+		got := adminGet(f.s, "/api/v1/admin/prompts"+suffix, foreignCookie)
 		reviewPromptStatus(t, got, 200)
-		if strings.Contains(got.Body.String(), "moved-owner") || strings.Contains(got.Body.String(), "PRIVATE_NEW_OWNER") {
-			t.Fatal("owner collision visible in inventory")
+		if !strings.Contains(got.Body.String(), "moved-owner") || strings.Contains(got.Body.String(), "PRIVATE_TEMPLATE_MARKER") || strings.Contains(got.Body.String(), `"team":"platform"`) {
+			t.Fatal("the new owner reads more than its own declaration", suffix, got.Body.String())
 		}
 	}
+	reviewPromptStatus(t, adminGet(f.s, "/api/v1/admin/prompts/moved-owner/versions/1", foreignCookie), 404)
 }
 
 func TestPromptScopedReviewMembershipDowngradeAndInactiveRecordsWithPostgres(t *testing.T) {
@@ -326,8 +334,8 @@ func TestPromptScopedReviewChangedYAMLFingerprintFencesHistoryWithPostgres(t *te
 	if err != nil {
 		t.Fatal(err)
 	}
-	base := store.PromptBase{Definition: &p, Fingerprint: fp, IDs: []string{p.ID}}
-	if _, err = f.db.PublishPrompt(context.Background(), p.ID, 0, 0, base, "yaml-reviewed"); err != nil {
+	base := store.PromptBase{Definition: &p, Fingerprint: fp, Declared: []store.PromptRef{{Team: p.Team, ID: p.ID}}}
+	if _, err = f.db.PublishPrompt(context.Background(), p.ID, "", 0, 0, base, "yaml-reviewed"); err != nil {
 		t.Fatal(err)
 	}
 	editLiveConfig(f.s, func(cfg *liveConfig) { cfg.Prompts = config.ClonePrompts([]config.PromptDefinition{p}) })
@@ -369,10 +377,10 @@ func TestPromptScopedReviewStoreNoImplicitActorAndConcurrentOwnerDeleteWithPostg
 		if _, err := f.db.ScopedPromptInventory(callCtx, []string{"platform"}, nil, nil); err == nil {
 			t.Fatalf("actor %q acquired inventory", actor)
 		}
-		if _, _, err := f.db.ScopedPromptDetail(callCtx, "own", 1, []string{"platform"}, nil, nil); err == nil {
+		if _, _, err := f.db.ScopedPromptDetail(callCtx, "own", "", 1, []string{"platform"}, nil, nil); err == nil {
 			t.Fatalf("actor %q acquired detail", actor)
 		}
-		if _, _, err := f.db.ScopedPromptVersions(callCtx, "own", []string{"platform"}, nil, nil); err == nil {
+		if _, _, err := f.db.ScopedPromptVersions(callCtx, "own", "", []string{"platform"}, nil, nil); err == nil {
 			t.Fatalf("actor %q acquired history", actor)
 		}
 	}
@@ -400,7 +408,7 @@ func TestPromptScopedReviewStoreNoImplicitActorAndConcurrentOwnerDeleteWithPostg
 
 	done := make(chan error, 1)
 	go func() {
-		_, _, e := f.db.ScopedPromptDetail(store.WithAuditActor(ctx, u.ID), "console-owned", 1, []string{team.ID}, nil, nil)
+		_, _, e := f.db.ScopedPromptDetail(store.WithAuditActor(ctx, u.ID), "console-owned", "", 1, []string{team.ID}, nil, nil)
 		done <- e
 	}()
 	deleteCtx, cancel := context.WithTimeout(ctx, 3*time.Second)

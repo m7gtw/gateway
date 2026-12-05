@@ -110,7 +110,7 @@ func (s *Server) applySystemPrompt(w http.ResponseWriter, r *http.Request, k *co
 		s.fail(w, r, 503, "system_prompt_unavailable", "Required system prompt is unavailable", errNoStorage)
 		return false
 	}
-	base, err := s.promptBase(r, p.PromptID)
+	base, err := s.promptBase(r, p.PromptID, p.OwnerTeam)
 	if err != nil {
 		s.fail(w, r, 503, "system_prompt_unavailable", "Required system prompt is unavailable", errSystemPromptUnavailable)
 		return false

@@ -25,6 +25,7 @@ import (
 	"github.com/redis/go-redis/v9"
 
 	"github.com/m7gtw/gateway/internal/config"
+	"github.com/m7gtw/gateway/internal/testservices"
 )
 
 // restartableProxy stands between the gateway and a real Redis so a test can
@@ -115,10 +116,7 @@ func restartTLS(t *testing.T) (*tls.Config, string) {
 // that recreates the generation marker, then a hit, with no backend error,
 // over plain TCP and over TLS.
 func TestExactCacheSurvivesAnEmptiedRedis(t *testing.T) {
-	endpoint := os.Getenv("GATEWAY_TEST_REDIS_URL")
-	if endpoint == "" {
-		t.Skip("set GATEWAY_TEST_REDIS_URL for real-service integration")
-	}
+	endpoint := testservices.Redis(t)
 	for _, transport := range []string{"tcp", "tls"} {
 		t.Run(transport, func(t *testing.T) {
 			options, err := redis.ParseURL(endpoint)

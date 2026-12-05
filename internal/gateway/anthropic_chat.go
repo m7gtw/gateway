@@ -1,7 +1,6 @@
 package gateway
 
 import (
-	"bufio"
 	"bytes"
 	"encoding/json"
 	"errors"
@@ -499,8 +498,7 @@ func anthropicChatResponse(resp *http.Response, model string, stream, includeUsa
 		return resp, nil
 	}
 	if !stream {
-		raw, err := io.ReadAll(io.LimitReader(resp.Body, 16<<20))
-		resp.Body.Close()
+		raw, err := readTranslatorAnswer(resp)
 		if err != nil {
 			return nil, err
 		}
@@ -515,21 +513,21 @@ func anthropicChatResponse(resp *http.Response, model string, stream, includeUsa
 			return nil, errors.New("unexpected Anthropic response")
 		}
 		anthropicMeasure(meter, raw)
-		var text, thinking strings.Builder
+		var text, thinking textJoin
 		var calls []map[string]any
 		for _, b := range m.Content {
 			switch b.Type {
 			case "text":
-				text.WriteString(b.Text)
+				text.add(b.Text)
 			case "thinking":
-				thinking.WriteString(b.Thinking)
+				thinking.add(b.Thinking)
 			case "tool_use":
 				calls = append(calls, map[string]any{"id": b.ID, "type": "function", "function": map[string]string{"name": b.Name, "arguments": compactArgs(b.Input)}})
 			}
 		}
 		message := map[string]any{"role": "assistant", "content": text.String()}
-		if thinking.Len() > 0 {
-			message["reasoning_content"] = thinking.String()
+		if reasoning := thinking.String(); reasoning != "" {
+			message["reasoning_content"] = reasoning
 		}
 		if len(calls) > 0 {
 			message["tool_calls"] = calls
@@ -554,6 +552,35 @@ func anthropicChatResponse(resp *http.Response, model string, stream, includeUsa
 	return resp, nil
 }
 
+// textJoin concatenates the texts of an answer's blocks. The usual answer
+// has one block, which is kept as it is instead of being copied into a
+// builder.
+type textJoin struct {
+	first string
+	n     int
+	b     strings.Builder
+}
+
+func (j *textJoin) add(s string) {
+	switch j.n {
+	case 0:
+		j.first = s
+	case 1:
+		j.b.WriteString(j.first)
+		j.b.WriteString(s)
+	default:
+		j.b.WriteString(s)
+	}
+	j.n++
+}
+
+func (j *textJoin) String() string {
+	if j.n <= 1 {
+		return j.first
+	}
+	return j.b.String()
+}
+
 // errAnthropicStream is an error event in the middle of a Messages stream
 // (overloaded_error after the first byte). The stream is cut without
 // [DONE], so a client never mistakes a truncated answer for a complete one.
@@ -565,8 +592,8 @@ var errAnthropicStream = errors.New("anthropic stream error")
 func translateAnthropicStream(src io.Reader, dst io.Writer, model string, includeUsage bool, meter *providerMeter) error {
 	id := "chatcmpl-" + corekit.RandomHex(12)
 	out := newChatChunkWriter(dst, model, time.Now().Unix())
-	scanner := bufio.NewScanner(src)
-	scanner.Buffer(make([]byte, 64<<10), translatorLineLimit)
+	scanner, buffer := newLineScanner(src, translatorLineLimit)
+	defer buffer.release()
 	var usage anthropicUsage
 	tools := map[int]int{} // content block index -> tool_calls index
 	finish, started, stopped := "", false, false

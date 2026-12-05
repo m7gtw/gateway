@@ -60,8 +60,7 @@ func (m *module) checkCommentTarget(r *http.Request, team, targetType, targetID 
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
-	promptTeam, err := m.h.PromptTeam(ctx, r, targetID)
-	if err != nil || promptTeam != "" && promptTeam != team {
+	if _, err := m.h.PromptTeam(ctx, r, targetID, team); err != nil {
 		return invalid("target prompt not found for this team")
 	}
 	return nil

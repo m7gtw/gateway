@@ -16,6 +16,7 @@ import (
 
 	"github.com/m7gtw/gateway/internal/config"
 	"github.com/m7gtw/gateway/internal/evaltypes"
+	"github.com/m7gtw/gateway/internal/realcall"
 )
 
 // The two agent SDK harnesses for real, each against a local
@@ -192,24 +193,26 @@ func (u *messagesStandin) serve(t *testing.T) string {
 }
 
 // The two SDK harnesses against the real providers through the
-// gateway, the fewest calls that prove it (one task, one trial each).
-// Opt-in: GATEWAY_TEST_AGENT_EVAL_REAL names the Python with both SDKs;
-// the provider keys come in AGENT_EVAL_OPENAI_API_KEY and AGENT_EVAL_ANTHROPIC_API_KEY,
-// set by the caller from its own key store and never printed.
+// gateway, the fewest calls that prove it (one task, one trial each). It
+// runs live only (package realcall; an agent's turns are not reproducible),
+// with GATEWAY_TEST_REAL_AGENT_EVAL_PYTHON naming the Python with both SDKs.
 func TestAgentEvalsRealProvidersPostgres(t *testing.T) {
-	python := os.Getenv("GATEWAY_TEST_AGENT_EVAL_REAL")
-	openaiKey, anthropicKey := os.Getenv("AGENT_EVAL_OPENAI_API_KEY") != "", os.Getenv("AGENT_EVAL_ANTHROPIC_API_KEY") != ""
-	if python == "" || !openaiKey && !anthropicKey {
-		t.Skip("set GATEWAY_TEST_AGENT_EVAL_REAL and a AGENT_EVAL_* provider key")
+	rc := realcall.Start(t, realcall.Plan{PerCallUSD: "0.01"})
+	rc.LiveOnly()
+	python := os.Getenv("GATEWAY_TEST_REAL_AGENT_EVAL_PYTHON")
+	if python == "" {
+		t.Fatal("GATEWAY_TEST_REAL_AGENT_EVAL_PYTHON must name a Python with claude-agent-sdk and openai-agents")
 	}
-	// AGENT_EVAL_ANTHROPIC_MODEL names another Claude model; AGENT_EVAL_ANTHROPIC_PRICES
+	t.Setenv("AGENT_EVAL_OPENAI_API_KEY", rc.Key("OPENAI_API_KEY"))
+	t.Setenv("AGENT_EVAL_ANTHROPIC_API_KEY", rc.Key("ANTHROPIC_API_KEY"))
+	// GATEWAY_TEST_REAL_AGENT_EVAL_ANTHROPIC_MODEL names another Claude model; GATEWAY_TEST_REAL_AGENT_EVAL_ANTHROPIC_PRICES
 	// ("input,output,cache read,cache write,cache write 1h", USD per million
 	// tokens, the provider's published prices) is its catalog price.
 	claude := "claude-haiku-4-5"
-	if v := os.Getenv("AGENT_EVAL_ANTHROPIC_MODEL"); v != "" {
+	if v := os.Getenv("GATEWAY_TEST_REAL_AGENT_EVAL_ANTHROPIC_MODEL"); v != "" {
 		claude = v
 	}
-	claudePrices := strings.Split(os.Getenv("AGENT_EVAL_ANTHROPIC_PRICES"), ",")
+	claudePrices := strings.Split(os.Getenv("GATEWAY_TEST_REAL_AGENT_EVAL_ANTHROPIC_PRICES"), ",")
 	up := &agentStandin{}
 	lab, srv, api := agentEvalLab(t, false, up.serve(t), func(c *config.Config) {
 		c.Features["anthropic_messages"] = true
@@ -252,6 +255,7 @@ func TestAgentEvalsRealProvidersPostgres(t *testing.T) {
 			c.Keys[i].AllowedModels = append(c.Keys[i].AllowedModels, "real-mini", "real-haiku")
 		}
 	})
+	throughSession(lab.s, rc)
 	if len(claudePrices) == 5 {
 		// The catalog row the cost map would carry for the model, in the
 		// feed cache: the run fetches nothing but the provider's answers.
@@ -267,12 +271,9 @@ func TestAgentEvalsRealProvidersPostgres(t *testing.T) {
 		lab.s.catalogCache["cost_map"] = catalogSnapshot{Source: "cost_map", SourceURL: catalogURLs["cost_map"], FetchedAt: time.Now(), Models: []catalogModel{{ID: claude, Source: "cost_map", Provider: "anthropic", Mode: "chat", Pricing: json.RawMessage(row)}}}
 		lab.s.catalogMu.Unlock()
 	}
-	targets := []string{}
-	if openaiKey {
-		targets = append(targets, `{"label": "openai-agents", "kind": "openai_agents_sdk", "model": "real-mini", "settings": {"max_turns": 4}}`)
-	}
-	if anthropicKey {
-		targets = append(targets, `{"label": "claude-agent", "kind": "claude_agent_sdk", "model": "real-haiku", "settings": {"max_turns": 4, "allowed_tools": ["Write"]}}`)
+	targets := []string{
+		`{"label": "openai-agents", "kind": "openai_agents_sdk", "model": "real-mini", "settings": {"max_turns": 4}}`,
+		`{"label": "claude-agent", "kind": "claude_agent_sdk", "model": "real-haiku", "settings": {"max_turns": 4, "allowed_tools": ["Write"]}}`,
 	}
 	tasks := `{
   "name": "real sdk harnesses", "dataset": "real-sdk-tasks", "trials": 1,
@@ -303,7 +304,7 @@ func TestAgentEvalsRealProvidersPostgres(t *testing.T) {
 			t.Errorf("%s %+v", sc.Label, sc)
 		}
 	}
-	if anthropicKey && len(claudePrices) == 5 {
+	if len(claudePrices) == 5 {
 		// Under the budget: one reservation per model call, every one
 		// settled at the measured spend, none left at its worst case.
 		rows, err := lab.sql.Query(t.Context(), `SELECT state,count(*) FROM gateway_quota_reservations GROUP BY state`)

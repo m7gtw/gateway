@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/m7gtw/gateway/internal/config"
+	"github.com/m7gtw/gateway/internal/testservices"
 )
 
 func TestMigrationRunnerRejectsUnsupportedHistory(t *testing.T) {
@@ -127,10 +128,7 @@ func TestMigrationRunner85UsesPinnedAcceptedCatalog(t *testing.T) {
 
 func migrationEmptyStore(t *testing.T) (*Store, context.Context) {
 	t.Helper()
-	dsn := os.Getenv("GATEWAY_TEST_DATABASE_URL")
-	if dsn == "" {
-		t.Skip("owned PostgreSQL required")
-	}
+	dsn := testservices.Database(t)
 	// Migrates from version 0: the explicit from-scratch budget (internal/testdatabase).
 	ctx, cancel := context.WithTimeout(context.Background(), testdatabase.FromScratchBudget)
 	t.Cleanup(cancel)
@@ -416,5 +414,136 @@ func TestMigrationRunnerFreshAndControlledUpgradeCatalogEquivalent(t *testing.T)
 	pendingMigrationPreserved(t, otherctx, upgrade, before)
 	if actual := migrationCatalog(t, otherctx, upgrade); actual != expected {
 		t.Fatal("fresh/controlled-upgrade semantic catalog differs")
+	}
+}
+
+// TestEveryMigrationStepIsANoOpTheSecondTime applies every step again,
+// through the runner's own transaction (applyMigrationWith: statement and
+// lock timeouts, history check), to a database that already has it and holds
+// data: the runner must see the step recorded and not run its body, whether
+// or not the body would guard itself. Then the whole runner, run again,
+// applies nothing and leaves the catalog and the history as they were.
+func TestEveryMigrationStepIsANoOpTheSecondTime(t *testing.T) {
+	s, ctx := inventoryTestStore(t)
+	if err := s.Record(ctx, UsageEvent{At: time.Now().UTC(), RequestID: "second-run", Principal: "p", Team: "platform", Operation: "chat", Model: "m", Provider: "a", Status: 200}); err != nil {
+		t.Fatal(err)
+	}
+	catalog := migrationCatalog(t, ctx, s)
+	history := pendingMigrationHistory(t, ctx, s)
+	acquired, err := s.pool.Acquire(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer acquired.Release()
+	wait := s.migrationLocks.normalized().Wait
+	for _, step := range schemaMigrations() {
+		ran := false
+		again := schemaMigration{version: step.version, apply: func(ctx context.Context, tx pgx.Tx) error {
+			ran = true
+			return step.apply(ctx, tx)
+		}}
+		if err := applyMigrationWith(ctx, acquired.Conn(), again, wait); !errors.Is(err, errMigrationRecorded) || ran {
+			t.Errorf("migration %d applied a second time: body ran %v, error %v", step.version, ran, err)
+		}
+	}
+	s.boot = Boot{}
+	if err := s.migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if len(s.boot.Applied) != 0 {
+		t.Fatalf("the runner run a second time applied %d steps", len(s.boot.Applied))
+	}
+	if migrationCatalog(t, ctx, s) != catalog || fmt.Sprint(pendingMigrationHistory(t, ctx, s)) != fmt.Sprint(history) {
+		t.Fatal("a second run changed the catalog or the history")
+	}
+}
+
+// TestValuationChecksAddedWithoutScanAndValidatedApart: migration 405 adds
+// its two checks NOT VALID, which reads no row of gateway_usage_valuations
+// under the ALTER TABLE lock, and 415 validates them under SHARE UPDATE
+// EXCLUSIVE, which lets writes go on. A database that applied 405 when it
+// added them valid is left as it is: 405 is not applied again, 415
+// validates checks that are already valid, and its catalog equals a fresh
+// one. The oracles are PostgreSQL's: the transaction's scan counter and
+// the locks it holds.
+func TestValuationChecksAddedWithoutScanAndValidatedApart(t *testing.T) {
+	s, ctx := inventoryTestStore(t)
+	fresh := migrationCatalog(t, ctx, s)
+	var invalid int
+	if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM pg_constraint WHERE conrelid='gateway_usage_valuations'::regclass AND conname IN ('gateway_usage_valuations_state_check','gateway_usage_valuations_list_price_usd_check') AND NOT convalidated`).Scan(&invalid); err != nil || invalid != 0 {
+		t.Fatalf("after 415, %d of the two checks are not validated (%v)", invalid, err)
+	}
+	// What each form costs, measured in a transaction that is rolled back.
+	scans := func(sql string) (seqScans int64, locks []string) {
+		t.Helper()
+		tx, err := s.pool.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer tx.Rollback(ctx)
+		if _, err := tx.Exec(ctx, `ALTER TABLE gateway_usage_valuations DROP CONSTRAINT gateway_usage_valuations_state_check`); err != nil {
+			t.Fatal(err)
+		}
+		var before int64
+		if err := tx.QueryRow(ctx, `SELECT coalesce((SELECT seq_scan FROM pg_stat_xact_user_tables WHERE relid='gateway_usage_valuations'::regclass),0)`).Scan(&before); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tx.Exec(ctx, sql); err != nil {
+			t.Fatal(err)
+		}
+		var after int64
+		if err := tx.QueryRow(ctx, `SELECT coalesce((SELECT seq_scan FROM pg_stat_xact_user_tables WHERE relid='gateway_usage_valuations'::regclass),0)`).Scan(&after); err != nil {
+			t.Fatal(err)
+		}
+		rows, err := tx.Query(ctx, `SELECT mode FROM pg_locks WHERE relation='gateway_usage_valuations'::regclass AND pid=pg_backend_pid() ORDER BY mode`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		modes, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		if err != nil {
+			t.Fatal(err)
+		}
+		return after - before, modes
+	}
+	const check = `ALTER TABLE gateway_usage_valuations ADD CONSTRAINT gateway_usage_valuations_state_check CHECK(state IN ('known','partial','unknown','covered'))`
+	if n, _ := scans(check); n != 1 {
+		t.Fatalf("a check added valid scanned the table %d times; the oracle does not see the scan", n)
+	}
+	if n, _ := scans(check + ` NOT VALID`); n != 0 {
+		t.Fatalf("a check added NOT VALID scanned the table %d times", n)
+	}
+	// VALIDATE alone, without the DROP above, holds no lock that stops writes.
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, `ALTER TABLE gateway_usage_valuations VALIDATE CONSTRAINT gateway_usage_valuations_state_check`); err != nil {
+		t.Fatal(err)
+	}
+	var blocking int
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM pg_locks WHERE relation='gateway_usage_valuations'::regclass AND pid=pg_backend_pid() AND mode IN ('ShareLock','ShareRowExclusiveLock','ExclusiveLock','AccessExclusiveLock')`).Scan(&blocking); err != nil || blocking != 0 {
+		t.Fatalf("VALIDATE CONSTRAINT holds %d write-blocking locks (%v)", blocking, err)
+	}
+	if err := tx.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	// A database that applied 405 as it was before: both checks valid,
+	// 415 not recorded yet.
+	if _, err := s.pool.Exec(ctx, `ALTER TABLE gateway_usage_valuations DROP CONSTRAINT gateway_usage_valuations_state_check, DROP CONSTRAINT gateway_usage_valuations_list_price_usd_check;
+`+check+`;
+ALTER TABLE gateway_usage_valuations ADD CONSTRAINT gateway_usage_valuations_list_price_usd_check CHECK(list_price_usd IS NULL OR (state='covered' AND list_price_usd>=0));
+DELETE FROM gateway_schema_migrations WHERE version=415`); err != nil {
+		t.Fatal(err)
+	}
+	s.boot = Boot{}
+	if err := s.migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := fmt.Sprint(s.boot.Applied); len(s.boot.Applied) != 1 || s.boot.Applied[0].Version != 415 {
+		t.Fatalf("the upgrade applied %s, want only 415", got)
+	}
+	if migrationCatalog(t, ctx, s) != fresh {
+		t.Fatal("a database that applied the earlier 405 differs from a fresh one after 415")
 	}
 }

@@ -46,7 +46,7 @@ func TestPublicPromptPublishedSnapshotScopeAndStrictInputPostgres(t *testing.T) 
 	if got := get("/v1/prompts/support"); got.Code != 404 {
 		t.Fatal("draft exposed", got.Code)
 	}
-	state, err := f.db.PublishPrompt(ctx, p.ID, state.Version, 1, store.PromptBase{}, "publish")
+	state, err := f.db.PublishPrompt(ctx, p.ID, "", state.Version, 1, store.PromptBase{}, "publish")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,7 +94,7 @@ func TestPublicPromptPublishedSnapshotScopeAndStrictInputPostgres(t *testing.T) 
 	if got := get("/v1/prompts/support"); got.Code != 200 || strings.Contains(got.Body.String(), "PRIVATE_DRAFT") {
 		t.Fatal("draft replaced publication")
 	}
-	if _, err = f.db.PublishPrompt(ctx, p.ID, state.Version, 2, store.PromptBase{}, "publish2"); err != nil {
+	if _, err = f.db.PublishPrompt(ctx, p.ID, "", state.Version, 2, store.PromptBase{}, "publish2"); err != nil {
 		t.Fatal(err)
 	}
 	if got := get("/v1/prompts/support?revision=1"); got.Code != 409 {
@@ -163,7 +163,7 @@ func TestPublicPromptPublishedSnapshotScopeAndStrictInputPostgres(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = f.db.PublishPrompt(ctx, fixed.ID, fixedState.Version, 1, store.PromptBase{}, "fixed-publish"); err != nil {
+	if _, err = f.db.PublishPrompt(ctx, fixed.ID, "", fixedState.Version, 1, store.PromptBase{}, "fixed-publish"); err != nil {
 		t.Fatal(err)
 	}
 	if got := get("/v1/prompts/fixed"); got.Code != 200 || !strings.Contains(got.Body.String(), `"variables":{}`) {
@@ -175,7 +175,7 @@ func TestPublicPromptStoreOwnerBaseEntitlementAndCancellationPostgres(t *testing
 	f, p, state := publicPromptFixture(t)
 	ctx := context.Background()
 	base := store.PromptBase{}
-	if _, err := f.db.PublishPrompt(ctx, p.ID, state.Version, 1, base, "publish"); err != nil {
+	if _, err := f.db.PublishPrompt(ctx, p.ID, "", state.Version, 1, base, "publish"); err != nil {
 		t.Fatal(err)
 	}
 	read := func(team string, b store.PromptBase, policy *config.PlanEntitlementsConfig, rights []string) error {

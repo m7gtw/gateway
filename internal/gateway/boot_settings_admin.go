@@ -41,7 +41,7 @@ func (s *Server) AdoptBootSettings() (config.ServerConfig, error) {
 	if err := s.publishProviderNetworkSnapshot(next); err != nil {
 		return config.ServerConfig{}, err
 	}
-	s.base = base
+	s.setBase(base)
 	s.bootSettingsOwned = true
 	return selected, nil
 }

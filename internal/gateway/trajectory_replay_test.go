@@ -6,28 +6,22 @@ import (
 	"io"
 	"log/slog"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"testing"
 
 	"github.com/m7gtw/gateway/internal/config"
+	"github.com/m7gtw/gateway/internal/realcall"
 )
 
-// TestTrajectoryRealReplay replays a recorded coding-agent session through a
+// TestTrajectoryRealReplay replays a coding-agent session through a
 // trajectory router over two real models, to check the strategy end to end
-// against a provider (acceptance 12). It spends provider credit, so it
-// runs only on request, with the provider key inherited from the launching
-// process:
-//
-//	GATEWAY_TRAJECTORY_REPLAY=<small model>,<big model> OPENAI_API_KEY=... go test ./internal/gateway -run TestTrajectoryRealReplay
-//
-// It prints one line per turn (served model, tokens, cached tokens) and
-// nothing of the key.
+// against a provider. Replayed from its recording; live (package realcall)
+// nine calls of at most 160 output tokens. It prints one line per turn
+// (served model, tokens, cached tokens) and nothing of the key.
 func TestTrajectoryRealReplay(t *testing.T) {
-	models := strings.Split(os.Getenv("GATEWAY_TRAJECTORY_REPLAY"), ",")
-	if len(models) != 2 || os.Getenv("OPENAI_API_KEY") == "" {
-		t.Skip("set GATEWAY_TRAJECTORY_REPLAY=<small>,<big> and OPENAI_API_KEY to replay against a provider")
-	}
+	rc := realcall.Start(t, realcall.Plan{PerCallUSD: "0.002", Record: true, Covers: []string{"openai"}})
+	rc.SetKeyEnv("OPENAI_API_KEY")
+	models := []string{"gpt-4o-mini-2024-07-18", "gpt-4.1-mini-2025-04-14"}
 	surfaces := []string{"chat", "messages"}
 	c := &config.Config{Version: 1,
 		Features:  map[string]bool{"chat_completions": true, "anthropic_messages": true, "auto_routing": true, "tool_aware_routing": true, "stream_usage": true, "metrics_endpoint": true},
@@ -42,6 +36,7 @@ func TestTrajectoryRealReplay(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := New(c, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	throughSession(s, rc)
 	// The recorded run: a failing test, the same failure twice more, a fix,
 	// a passing run and three more edits.
 	run := []toolStep{stepRead, stepFail, stepFail, stepFail, stepEdit, stepPass, stepEdit, stepEdit, stepEdit}

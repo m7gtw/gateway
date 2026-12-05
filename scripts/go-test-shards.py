@@ -9,6 +9,9 @@ import re
 import shlex
 import subprocess
 import sys
+import tempfile
+
+import deny_network
 
 ROOT = Path(__file__).resolve().parent.parent
 GATEWAY = "github.com/m7gtw/gateway/internal/gateway"
@@ -103,14 +106,17 @@ def select_shard(inventory, shard):
     return part
 
 
-def run_groups(inventory, flags, coverage=None):
+def run_groups(inventory, flags, coverage=None, wrapper=None):
     # Each invocation writes its own profile; scripts/go-coverage.py merges
     # the gateway groups back into one package (a group's profile only
     # covers that group's tests).
     def profile(name):
         return [f"-coverprofile={coverage / name}.out"] if coverage else []
+    # With a wrapper the whole go command runs without outbound network
+    # (scripts/deny_network.py), so the test result cache still works.
+    go, env = (deny_network.go_command(wrapper, flags), deny_network.environment(os.environ)) if wrapper else (["go", "test", *flags], None)
     if inventory["other_packages"]:
-        result = subprocess.run(["go", "test", *flags, *profile("packages"), *inventory["other_packages"]], cwd=ROOT)
+        result = subprocess.run([*go, *profile("packages"), *inventory["other_packages"]], cwd=ROOT, env=env)
         if result.returncode:
             return result.returncode
     groups = inventory["groups"]
@@ -121,7 +127,7 @@ def run_groups(inventory, flags, coverage=None):
     for index, names in zip(numbers, groups):
         print(f"Go gateway group {index}/{total}: {len(names)} runnable functions", flush=True)
         pattern = "^(" + "|".join(re.escape(name) for name in names) + ")$"
-        result = subprocess.run(["go", "test", *flags, *profile(f"gateway-{index:03}"), "-run", pattern, GATEWAY], cwd=ROOT)
+        result = subprocess.run([*go, *profile(f"gateway-{index:03}"), "-run", pattern, GATEWAY], cwd=ROOT, env=env)
         if result.returncode:
             return result.returncode
     return 0
@@ -139,6 +145,10 @@ def main(argv=None):
     parser.add_argument("--shard", type=shard_spec, metavar="K/N",
                         help="run only the K-th of N parts of the plan (CI)")
     parser.add_argument("--list", action="store_true", help="print the complete plan without executing tests")
+    # The hermetic gate passes it: every go test runs inside cmd/denynet,
+    # proven first on this host (scripts/deny_network.py).
+    parser.add_argument("--deny-network", action="store_true",
+                        help="run every go test with outbound network denied, loopback excepted")
     args = parser.parse_args(argv)
     try:
         # Inherited test selectors could turn a complete group into a no-op.
@@ -155,8 +165,14 @@ def main(argv=None):
             print(json.dumps(inventory, ensure_ascii=False, sort_keys=True))
             return 0
         run_flags = flags + ([f"-timeout={args.timeout}"] if args.timeout else [])
-        status = run_groups(inventory, run_flags, coverage_directory(os.environ.get(COVERAGE_ENV, "")))
+        coverage = coverage_directory(os.environ.get(COVERAGE_ENV, ""))
+        with tempfile.TemporaryDirectory(prefix="denynet-") as scratch:
+            wrapper = deny_network.prepare(scratch) if args.deny_network else None
+            status = run_groups(inventory, run_flags, coverage, wrapper)
         return 128 - status if status < 0 else status
+    except deny_network.DenialError as error:
+        print(f"Go test grouping failed: {error}", file=sys.stderr)
+        return 1
     except (InventoryError, OSError, ValueError) as error:
         print(f"Go test grouping failed: {error}", file=sys.stderr)
         return 1

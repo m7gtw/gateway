@@ -1,0 +1,157 @@
+{
+  "format": 1,
+  "test": "TestGeminiTierRealCallPlan",
+  "covers": [
+    "gemini"
+  ],
+  "interactions": [
+    {
+      "request_sha256": "de69f13c548c310ba1e944f47c5c8cf0ad9533de5967ccb1742ea53a545bb7cc",
+      "request": [
+        "POST https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
+        "content-type: application/json",
+        "",
+        "{",
+        "  \"contents\": [",
+        "    {",
+        "      \"parts\": [",
+        "        {",
+        "          \"text\": \"Reply with OK.\"",
+        "        }",
+        "      ],",
+        "      \"role\": \"user\"",
+        "    }",
+        "  ],",
+        "  \"generationConfig\": {",
+        "    \"maxOutputTokens\": 4,",
+        "    \"thinkingConfig\": {",
+        "      \"thinkingLevel\": \"minimal\"",
+        "    }",
+        "  }",
+        "}"
+      ],
+      "response": {
+        "status": 200,
+        "header": {
+          "Content-Type": [
+            "application/json; charset=UTF-8"
+          ],
+          "X-Gemini-Service-Tier": [
+            "standard"
+          ]
+        },
+        "body": "{\n  \"candidates\": [\n    {\n      \"content\": {},\n      \"finishReason\": \"MAX_TOKENS\",\n      \"index\": 0\n    }\n  ],\n  \"usageMetadata\": {\n    \"promptTokenCount\": 5,\n    \"totalTokenCount\": 5,\n    \"promptTokensDetails\": [\n      {\n        \"modality\": \"TEXT\",\n        \"tokenCount\": 5\n      }\n    ],\n    \"serviceTier\": \"standard\"\n  },\n  \"modelVersion\": \"gemini-3.5-flash-lite\",\n  \"responseId\": \"recorded0001\"\n}\n"
+      }
+    },
+    {
+      "request_sha256": "882f8b28f0cab40bb1e912a2ed38f49f6a3754a8112c6e6131a618db66625b68",
+      "request": [
+        "POST https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:streamGenerateContent?alt=sse",
+        "content-type: application/json",
+        "",
+        "{",
+        "  \"contents\": [",
+        "    {",
+        "      \"parts\": [",
+        "        {",
+        "          \"text\": \"Reply with OK.\"",
+        "        }",
+        "      ],",
+        "      \"role\": \"user\"",
+        "    }",
+        "  ],",
+        "  \"generationConfig\": {",
+        "    \"maxOutputTokens\": 4,",
+        "    \"thinkingConfig\": {",
+        "      \"thinkingLevel\": \"minimal\"",
+        "    }",
+        "  }",
+        "}"
+      ],
+      "response": {
+        "status": 200,
+        "header": {
+          "Content-Type": [
+            "text/event-stream"
+          ]
+        },
+        "body": "data: {\"candidates\": [{\"content\": {\"parts\": [{\"text\": \"\",\"thoughtSignature\": \"EqYBCqMBAVjVB3uAPD0S0Y5Za9cNIq902yzH3x0ptAi7Sjt2ktVz5rDB5RmQE+14y/YguP+6QRQiI5WTLkDszuuqb1UXNpwihXf7rsinDR0NppIFos+faTffhQAg7qho8sE/xdJUat9i2nraqw7gjbMMKzBpRQucPxsy51Zu1/sRJp0H3/+6PrM00JKlCeKyGvn+RGb7PSOXlnNQav6fulYN9yPvU0uc/g==\"}],\"role\": \"model\"},\"finishReason\": \"MAX_TOKENS\",\"index\": 0}],\"usageMetadata\": {\"promptTokenCount\": 5,\"totalTokenCount\": 5,\"promptTokensDetails\": [{\"modality\": \"TEXT\",\"tokenCount\": 5}],\"serviceTier\": \"standard\"},\"modelVersion\": \"gemini-3.5-flash-lite\",\"responseId\": \"recorded0002\"}\r\n\r\n"
+      }
+    },
+    {
+      "request_sha256": "bb37d64db873439c508a243c75401e7059f44bf5f83b93af04bd146446d49c51",
+      "request": [
+        "POST https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
+        "content-type: application/json",
+        "",
+        "{",
+        "  \"contents\": [",
+        "    {",
+        "      \"parts\": [",
+        "        {",
+        "          \"text\": \"Reply with OK.\"",
+        "        }",
+        "      ],",
+        "      \"role\": \"user\"",
+        "    }",
+        "  ],",
+        "  \"generationConfig\": {",
+        "    \"maxOutputTokens\": 4,",
+        "    \"thinkingConfig\": {",
+        "      \"thinkingLevel\": \"minimal\"",
+        "    }",
+        "  },",
+        "  \"serviceTier\": \"flex\"",
+        "}"
+      ],
+      "response": {
+        "status": 200,
+        "header": {
+          "Content-Type": [
+            "application/json; charset=UTF-8"
+          ],
+          "X-Gemini-Service-Tier": [
+            "flex"
+          ]
+        },
+        "body": "{\n  \"candidates\": [\n    {\n      \"content\": {},\n      \"finishReason\": \"MAX_TOKENS\",\n      \"index\": 0\n    }\n  ],\n  \"usageMetadata\": {\n    \"promptTokenCount\": 5,\n    \"totalTokenCount\": 5,\n    \"promptTokensDetails\": [\n      {\n        \"modality\": \"TEXT\",\n        \"tokenCount\": 5\n      }\n    ],\n    \"serviceTier\": \"flex\"\n  },\n  \"modelVersion\": \"gemini-3.5-flash-lite\",\n  \"responseId\": \"recorded0003\"\n}\n"
+      }
+    },
+    {
+      "request_sha256": "57a786a820918151415f86fa75ee7182f22a045ca026b735c335ca9bb113d7f5",
+      "request": [
+        "POST https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:streamGenerateContent?alt=sse",
+        "content-type: application/json",
+        "",
+        "{",
+        "  \"contents\": [",
+        "    {",
+        "      \"parts\": [",
+        "        {",
+        "          \"text\": \"Reply with OK.\"",
+        "        }",
+        "      ],",
+        "      \"role\": \"user\"",
+        "    }",
+        "  ],",
+        "  \"generationConfig\": {",
+        "    \"maxOutputTokens\": 4,",
+        "    \"thinkingConfig\": {",
+        "      \"thinkingLevel\": \"minimal\"",
+        "    }",
+        "  },",
+        "  \"serviceTier\": \"flex\"",
+        "}"
+      ],
+      "response": {
+        "status": 200,
+        "header": {
+          "Content-Type": [
+            "text/event-stream"
+          ]
+        },
+        "body": "data: {\"candidates\": [{\"content\": {\"parts\": [{\"text\": \"\",\"thoughtSignature\": \"EqYBCqMBAVjVB3tBq7wFSkOQt0nbD6XXexc2P+c+O503mUw6KWN7SKymwubgrLnQ4a+lQ0WmHzi6x9UoKXS2NKTwfWQhk3l9p/f8tuXb+LjQx1+Pb5tLL/ri/rM1dvTYyHsYc1hvGwwUCBPmYNwaj8/PPHHvfjq9cN6/TvsLQEXTEvIsOMJicwTeYM4qkxAmFyP+AbZSCH5P7En/rcr8LOLwpMCrUi4X2Q==\"}],\"role\": \"model\"},\"finishReason\": \"MAX_TOKENS\",\"index\": 0}],\"usageMetadata\": {\"promptTokenCount\": 5,\"totalTokenCount\": 5,\"promptTokensDetails\": [{\"modality\": \"TEXT\",\"tokenCount\": 5}],\"serviceTier\": \"flex\"},\"modelVersion\": \"gemini-3.5-flash-lite\",\"responseId\": \"recorded0004\"}\r\n\r\n"
+      }
+    }
+  ]
+}

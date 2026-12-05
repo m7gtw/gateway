@@ -97,12 +97,20 @@ func topicsCLI(args []string, getenv func(string) string, stdin io.Reader, stdou
 		}
 		path = "/topics/summaries?" + q.Encode()
 	case "create", "estimate":
-		var err error
-		if rest[0] == "-" {
-			body, err = io.ReadAll(io.LimitReader(stdin, 64<<10))
-		} else {
-			body, err = os.ReadFile(rest[0]) // #nosec G304 -- the operator names the file
+		// A file is held to the same 64 KiB as stdin: a larger one is cut
+		// and then refused as invalid JSON, never read whole into memory.
+		source := stdin
+		if rest[0] != "-" {
+			file, err := os.Open(rest[0]) // #nosec G304 G703 -- operator-supplied path of a local CLI, not a request input
+			if err != nil {
+				fmt.Fprintln(stderr, "the map file must hold one JSON object")
+				return 2
+			}
+			defer file.Close()
+			source = file
 		}
+		var err error
+		body, err = io.ReadAll(io.LimitReader(source, 64<<10))
 		if err != nil || !json.Valid(body) {
 			fmt.Fprintln(stderr, "the map file must hold one JSON object")
 			return 2
@@ -124,7 +132,7 @@ func topicsCLI(args []string, getenv func(string) string, stdin io.Reader, stdou
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, method, base+"/api/v1/admin"+path, bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, method, base+"/api/v1/admin"+path, bytes.NewReader(body)) // #nosec G704 -- the operator's own GATEWAY_URL, checked as http(s) above, with escaped path segments
 	if err != nil {
 		fmt.Fprintln(stderr, "the request could not be built")
 		return 1
@@ -133,7 +141,7 @@ func topicsCLI(args []string, getenv func(string) string, stdin io.Reader, stdou
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := http.DefaultClient.Do(req) // #nosec G704 -- the operator's own GATEWAY_URL, checked as http(s) above
 	if err != nil {
 		// The error may quote the URL, never the token.
 		fmt.Fprintln(stderr, "the gateway could not be reached at "+base)

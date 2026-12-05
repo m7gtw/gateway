@@ -29,16 +29,25 @@ INSERT INTO gateway_schema_migrations(version) VALUES(176)`)
 	return e
 }
 
+// invitationScope is the organization an invitation created in ctx is
+// stored with, before the checks: an organization admin's own, or the one
+// a global administrator assigned; none otherwise. A bulk import's key
+// belongs to it too.
+func invitationScope(ctx context.Context) string {
+	if org := organizationScope(ctx); org != "" {
+		return org
+	}
+	org, _ := userOrganization(ctx)
+	return org
+}
+
 // invitationOrganization returns the organization an invitation created in
 // ctx belongs to: an organization admin's own, or the one a global
 // administrator assigned. It checks, in the invitation transaction, that the
 // organization is active, that the role is team-scoped and that every team
 // belongs to it.
 func invitationOrganization(ctx context.Context, tx pgx.Tx, role string, teams []string) (string, error) {
-	org := organizationScope(ctx)
-	if org == "" {
-		org, _ = userOrganization(ctx)
-	}
+	org := invitationScope(ctx)
 	if org == "" {
 		return "", nil
 	}

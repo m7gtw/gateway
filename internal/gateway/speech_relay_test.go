@@ -371,7 +371,7 @@ func TestSpeechCutClipIsChargedInFullPostgres(t *testing.T) {
 	c.Keys[0].Team = "platform"
 	c.Storage.DatabaseURLEnv = "TEST_SPEECH_DB"
 	t.Setenv("TEST_SPEECH_DB", url)
-	s.base = c
+	s.setBase(c)
 	s.SetStore(db, 0)
 	if err := db.EnsureDeclaredTeams(context.Background(), c.Keys); err != nil {
 		t.Fatal(err)

@@ -6,20 +6,17 @@ import (
 	"encoding/csv"
 	"encoding/hex"
 	"encoding/json"
-	"os"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/m7gtw/gateway/internal/store"
+	"github.com/m7gtw/gateway/internal/testservices"
 )
 
 func TestAdministrativeAuditExplorerWithPostgres(t *testing.T) {
-	url := os.Getenv("GATEWAY_TEST_DATABASE_URL")
-	if url == "" {
-		t.Skip("set GATEWAY_TEST_DATABASE_URL for PostgreSQL integration")
-	}
+	url := testservices.Database(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	// A database of its own (internal/testdatabase), not the shared one.

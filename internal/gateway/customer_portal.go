@@ -339,7 +339,7 @@ func (s *Server) getCustomerPortal(w http.ResponseWriter, r *http.Request) {
 	c := s.current(r)
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
-	stored, err := s.store.CustomerTrustedKeys(ctx)
+	stored, err := s.store.CustomerTrustedKeys(ctx, a.readTeams())
 	if err != nil {
 		s.fail(w, r, 503, "storage_unavailable", "Customer trust unavailable", err)
 		return

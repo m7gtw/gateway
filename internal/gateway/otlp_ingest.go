@@ -117,6 +117,46 @@ func (s *Server) otlpUploadSlot(c *config.Config) (func(), bool) {
 	return func() { s.otlpInflight.Add(-1) }, true
 }
 
+// readUploadBody reads an upload body, identity or gzip, within limit
+// bytes on the wire and again after decompression, so a small compressed
+// body cannot expand past the bound. It answers the refusal itself: 415 for
+// another encoding, 400 for a body that is not gzip or cannot be read, 413
+// with tooLarge past the bound.
+func readUploadBody(w http.ResponseWriter, r *http.Request, limit int64, tooLarge string) ([]byte, bool) {
+	var reader io.Reader = http.MaxBytesReader(w, r.Body, limit)
+	var maxBytes *http.MaxBytesError
+	switch strings.ToLower(r.Header.Get("Content-Encoding")) {
+	case "", "identity":
+	case "gzip":
+		zr, err := gzip.NewReader(reader)
+		if errors.As(err, &maxBytes) {
+			// The bound cut the gzip header itself: the body is too
+			// large, not malformed.
+			problem(w, 413, "request_too_large", tooLarge)
+			return nil, false
+		}
+		if err != nil {
+			problem(w, 400, "invalid_request", "The body is not gzip")
+			return nil, false
+		}
+		defer zr.Close()
+		reader = io.LimitReader(zr, limit+1)
+	default:
+		problem(w, 415, "unsupported_media_type", "Content-Encoding must be gzip or absent")
+		return nil, false
+	}
+	raw, err := io.ReadAll(reader)
+	if errors.As(err, &maxBytes) || int64(len(raw)) > limit {
+		problem(w, 413, "request_too_large", tooLarge)
+		return nil, false
+	}
+	if err != nil {
+		problem(w, 400, "invalid_request", "The body could not be read")
+		return nil, false
+	}
+	return raw, true
+}
+
 // otlpBody reads and decodes the upload: protobuf or JSON, gzip or not,
 // within the policy's byte bound also after decompression.
 func otlpBody(w http.ResponseWriter, r *http.Request, limit int64, maxSpans int) ([]otlpIngestResource, bool, bool) {
@@ -126,32 +166,12 @@ func otlpBody(w http.ResponseWriter, r *http.Request, limit int64, maxSpans int)
 		problem(w, 415, "unsupported_media_type", "Send OTLP/HTTP as application/x-protobuf or application/json")
 		return nil, false, false
 	}
-	var reader io.Reader = http.MaxBytesReader(w, r.Body, limit)
-	switch strings.ToLower(r.Header.Get("Content-Encoding")) {
-	case "", "identity":
-	case "gzip":
-		zr, err := gzip.NewReader(reader)
-		if err != nil {
-			problem(w, 400, "invalid_request", "The body is not gzip")
-			return nil, protobuf, false
-		}
-		defer zr.Close()
-		reader = io.LimitReader(zr, limit+1)
-	default:
-		problem(w, 415, "unsupported_media_type", "Content-Encoding must be gzip or absent")
-		return nil, protobuf, false
-	}
-	raw, err := io.ReadAll(reader)
-	var tooLarge *http.MaxBytesError
-	if errors.As(err, &tooLarge) || int64(len(raw)) > limit {
-		problem(w, 413, "request_too_large", "The upload is larger than otlp_ingest.max_request_bytes ("+strconv.FormatInt(limit, 10)+" bytes)")
-		return nil, protobuf, false
-	}
-	if err != nil {
-		problem(w, 400, "invalid_request", "The body could not be read")
+	raw, ok := readUploadBody(w, r, limit, "The upload is larger than otlp_ingest.max_request_bytes ("+strconv.FormatInt(limit, 10)+" bytes)")
+	if !ok {
 		return nil, protobuf, false
 	}
 	var res []otlpIngestResource
+	var err error
 	d := newOTLPDecoder(maxSpans)
 	if protobuf {
 		res, err = decodeOTLPProtobuf(raw, d)
@@ -398,7 +418,7 @@ func writeOTLPResponse(w http.ResponseWriter, protobuf bool, rejected otlpReject
 		}
 		msg := rejected.message()
 		var inner []byte
-		inner = binary.AppendUvarint(append(inner, 0x08), uint64(n))
+		inner = binary.AppendUvarint(append(inner, 0x08), uint64(n)) // #nosec G115 -- a sum of span counts, positive here
 		inner = binary.AppendUvarint(append(inner, 0x12), uint64(len(msg)))
 		inner = append(inner, msg...)
 		out := binary.AppendUvarint([]byte{0x0a}, uint64(len(inner)))
@@ -781,11 +801,8 @@ var otlpMapped = map[string]bool{"gen_ai.conversation.id": true, "session.id": t
 // attributes, the issues and the content kept apart.
 func (in appIngest) mapSpan(cd *appCandidate, connector bool, byKey map[[2]string]*appCandidate) (store.SpanRow, appContent) {
 	sp := cd.sp
-	started := time.Unix(0, int64(sp.start)).UTC()
-	duration := time.Duration(sp.end - sp.start)
-	if duration > otlpMaxSpanDuration {
-		duration = otlpMaxSpanDuration
-	}
+	started := time.Unix(0, int64(min(sp.start, math.MaxInt64))).UTC()
+	duration := time.Duration(min(sp.end-sp.start, uint64(otlpMaxSpanDuration)))
 	row := store.SpanRow{TeamID: in.team, OrganizationID: corekit.BoundText(in.organization, 256), TraceID: sp.traceID, SpanID: sp.spanID, ParentSpanID: sp.parentID, TraceSource: "caller", Origin: "app",
 		Kind: store.SpanKindApp, StartedAt: started, DurationUS: duration.Microseconds(), Status: "unset", CostState: "none", KeyID: in.keyID, Principal: in.principal, CostResolved: true}
 	switch sp.statusCode {
@@ -1291,7 +1308,7 @@ func otlpEvents(sp *otlpIngestSpan) json.RawMessage {
 		}
 		ev := spanEvent{Name: corekit.BoundText(name, 64), Time: time.Unix(0, int64(min(e.time, math.MaxInt64))).UTC()}
 		if e.time == 0 {
-			ev.Time = time.Unix(0, int64(sp.start)).UTC()
+			ev.Time = time.Unix(0, int64(min(sp.start, math.MaxInt64))).UTC()
 		}
 		if name == "exception" {
 			for _, kv := range e.attrs {

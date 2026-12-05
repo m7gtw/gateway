@@ -17,7 +17,7 @@ import (
 func (s *Server) promptAccess(ctx context.Context, r *http.Request) (store.PromptDelegatedAccess, error) {
 	session, _ := s.readSession(r)
 	if eehooks.PromptAccess == nil || !s.current(r).Features["prompt_scoped_write"] || (session.Role != "user" && session.Role != "team_admin") {
-		return store.PromptDelegatedAccess{Teams: []string{}, Prompts: map[string]store.PromptActions{}}, nil
+		return store.PromptDelegatedAccess{Teams: []string{}, Prompts: map[store.PromptRef]store.PromptActions{}}, nil
 	}
 	return eehooks.PromptAccess(serverHost{s}, ctx, r)
 }
@@ -33,7 +33,7 @@ func (s *Server) withPromptActions(ctx context.Context, r *http.Request, entries
 		return nil, e
 	}
 	for i := range entries {
-		actions := access.Prompts[entries[i].ID]
+		actions := access.Prompts[store.PromptRef{Team: entries[i].Team, ID: entries[i].ID}]
 		entries[i].Actions = &actions
 	}
 	return entries, nil

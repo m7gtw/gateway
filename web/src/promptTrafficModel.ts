@@ -60,13 +60,19 @@ export const promptTrafficRanges = [
 ] as const;
 
 /** The metrics path of a prompt over the last hours. */
-export function promptMetricsPath(id: string, hours: number, now = new Date()) {
+export function promptMetricsPath(
+  id: string,
+  hours: number,
+  now = new Date(),
+  team = "",
+) {
   const to = new Date(Math.floor(now.getTime() / 1000) * 1000);
   const from = new Date(to.getTime() - hours * 3600 * 1000);
   const q = new URLSearchParams({
     from: from.toISOString().replace(/\.\d{3}Z$/, "Z"),
     to: to.toISOString().replace(/\.\d{3}Z$/, "Z"),
   });
+  if (team) q.set("team", team);
   return `/prompts/${encodeURIComponent(id)}/metrics?${q}`;
 }
 
@@ -103,23 +109,28 @@ export function promptExperimentHash(
 }
 
 /** The prompt page of a revision, from a trace's prompt chip. */
-export function promptPageHash(id: string, revision?: number) {
+export function promptPageHash(id: string, revision?: number, team = "") {
   const p = new URLSearchParams({ id });
+  if (team) p.set("team", team);
   if (revision && revision > 0) p.set("revision", String(revision));
   return `#/prompts?${p}`;
 }
 
-/** Reads #/prompts?id=…&revision=… (an empty id is none). */
+/** Reads #/prompts?id=…&team=…&revision=… (an empty id is none; a
+ * prompt is its team's, and a link without a team opens the only prompt
+ * with the ID). */
 export function promptFromHash(
   hash: string,
-): { id: string; revision: number } | null {
+): { id: string; team: string; revision: number } | null {
   if (!hash.startsWith("#/prompts?")) return null;
   const p = new URLSearchParams(hash.slice("#/prompts?".length));
   const id = p.get("id") ?? "";
   if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(id)) return null;
+  const team = p.get("team") ?? "";
   const revision = Number(p.get("revision") ?? "0");
   return {
     id,
+    team: /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(team) ? team : "",
     revision:
       Number.isInteger(revision) && revision > 0 && revision <= 100
         ? revision

@@ -48,11 +48,14 @@ func (s *Server) promptsEnabled(w http.ResponseWriter, r *http.Request, write, r
 	return true
 }
 
-func (s *Server) promptBase(r *http.Request, id string) (store.PromptBase, error) {
-	base := store.PromptBase{IDs: []string{}}
+// promptBase is the YAML base of the team's prompt of the ID: the YAML
+// definition of the ID when it is that team's (any team's when team is
+// empty), since a definition is the base of its own team's prompt only.
+func (s *Server) promptBase(r *http.Request, id, team string) (store.PromptBase, error) {
+	base := store.PromptBase{Declared: []store.PromptRef{}}
 	for _, entry := range s.current(r).Prompts {
-		base.IDs = append(base.IDs, entry.ID)
-		if entry.ID == id {
+		base.Declared = append(base.Declared, store.PromptRef{Team: entry.Team, ID: entry.ID})
+		if entry.ID == id && (team == "" || entry.Team == team) {
 			copy := entry
 			base.Definition = &copy
 			fingerprint, err := config.PromptFingerprint(entry)
@@ -85,6 +88,8 @@ func (s *Server) promptFailure(w http.ResponseWriter, r *http.Request, err error
 		problem(w, 400, "invalid_request", "Variables must be an object of strings for flat_strings_v1")
 	case errors.Is(err, store.ErrPromptNotFound):
 		problem(w, 404, "prompt_not_found", "Prompt or revision not found")
+	case errors.Is(err, store.ErrPromptAmbiguous):
+		problem(w, 409, "prompt_ambiguous", "Several teams hold a prompt of this ID; name its team with the team parameter")
 	case errors.Is(err, store.ErrTeamForbidden):
 		problem(w, 403, "role_forbidden", "Global administrator role is required")
 	case errors.Is(err, store.ErrIdentityNotFound):
@@ -126,7 +131,9 @@ func (s *Server) promptEntries(ctx context.Context, r *http.Request) ([]promptEn
 	if err != nil {
 		return nil, err
 	}
-	entries := map[string]promptEntry{}
+	// A prompt is its team's and its ID: a YAML definition merges with the
+	// stored prompt of its own team only.
+	entries := map[store.PromptRef]promptEntry{}
 	teams := []string{}
 	seenTeams := map[string]bool{}
 	for _, p := range s.current(r).Prompts {
@@ -134,7 +141,7 @@ func (s *Server) promptEntries(ctx context.Context, r *http.Request) ([]promptEn
 		if err != nil {
 			return nil, err
 		}
-		entries[p.ID] = promptEntry{PromptState: store.PromptState{ID: p.ID, Team: p.Team, Name: p.Name, Description: p.Description, Disabled: p.Disabled, BaseFingerprint: hash}, Source: "yaml", Declared: true}
+		entries[store.PromptRef{Team: p.Team, ID: p.ID}] = promptEntry{PromptState: store.PromptState{ID: p.ID, Team: p.Team, Name: p.Name, Description: p.Description, Disabled: p.Disabled, BaseFingerprint: hash}, Source: "yaml", Declared: true}
 		if !seenTeams[p.Team] {
 			teams = append(teams, p.Team)
 			seenTeams[p.Team] = true
@@ -149,7 +156,8 @@ func (s *Server) promptEntries(ctx context.Context, r *http.Request) ([]promptEn
 		entries[id] = entry
 	}
 	for _, state := range persisted {
-		base, declared := entries[state.ID]
+		ref := store.PromptRef{Team: state.Team, ID: state.ID}
+		base, declared := entries[ref]
 		source := "yaml"
 		if state.Override {
 			source = "console"
@@ -161,7 +169,7 @@ func (s *Server) promptEntries(ctx context.Context, r *http.Request) ([]promptEn
 			entry.Description = base.Description
 			entry.Disabled = base.Disabled || state.Deleted
 		}
-		entries[state.ID] = entry
+		entries[ref] = entry
 	}
 	if len(entries) > config.MaxPromptEntries {
 		return nil, store.ErrPromptCapacity
@@ -170,7 +178,12 @@ func (s *Server) promptEntries(ctx context.Context, r *http.Request) ([]promptEn
 	for _, entry := range entries {
 		result = append(result, entry)
 	}
-	sort.Slice(result, func(i, j int) bool { return result[i].ID < result[j].ID })
+	sort.Slice(result, func(i, j int) bool {
+		if result[i].ID != result[j].ID {
+			return result[i].ID < result[j].ID
+		}
+		return result[i].Team < result[j].Team
+	})
 	return result, nil
 }
 
@@ -217,12 +230,27 @@ func (s *Server) promptEntry(ctx context.Context, r *http.Request, id string) (p
 	if err != nil {
 		return promptEntry{}, err
 	}
+	return pickPromptEntry(entries, id, r.URL.Query().Get("team"))
+}
+
+// pickPromptEntry is the prompt a route names among the entries the
+// session sees: the one of the ID and, when team is given, of that team. A
+// prompt ID is its team's own, so without a team the ID may name several
+// prompts (store.ErrPromptAmbiguous).
+func pickPromptEntry(entries []promptEntry, id, team string) (promptEntry, error) {
+	var found []promptEntry
 	for _, entry := range entries {
-		if entry.ID == id {
-			return entry, nil
+		if entry.ID == id && entry.Team != "" && (team == "" || entry.Team == team) {
+			found = append(found, entry)
 		}
 	}
-	return promptEntry{}, store.ErrPromptNotFound
+	switch len(found) {
+	case 0:
+		return promptEntry{}, store.ErrPromptNotFound
+	case 1:
+		return found[0], nil
+	}
+	return promptEntry{}, store.ErrPromptAmbiguous
 }
 
 // All mutating and preview operations reject ambiguous JSON keys, unknown

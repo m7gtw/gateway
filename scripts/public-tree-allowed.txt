@@ -72,3 +72,14 @@ scripts/security_capture.py missing-path
 scripts/console_preview.py missing-path
 web/scripts/console-load-vitals.mjs missing-path
 scripts/new-ee-module.py missing-path
+
+# Recordings of real provider calls carry the provider's opaque payloads
+# (base64 audio, thought signatures), where a "T" and three digits occur by
+# chance; credentials and private data are refused there by gitleaks and
+# scripts/check-private-data.py.
+internal/*/testdata/recordings/*.json task-id
+
+# Keep a Changelog keeps an empty [Unreleased] section above the latest
+# version until the next change a user sees. The public change log is written
+# for the public repository (no private-only block to leave a heading empty).
+CHANGELOG.md empty-section

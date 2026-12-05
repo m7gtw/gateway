@@ -1,7 +1,6 @@
 package gateway
 
 import (
-	"bufio"
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
@@ -532,8 +531,7 @@ func geminiChatResponse(resp *http.Response, model string, stream, includeUsage 
 		return resp, nil
 	}
 	if !stream {
-		raw, err := io.ReadAll(io.LimitReader(resp.Body, 16<<20))
-		resp.Body.Close()
+		raw, err := readTranslatorAnswer(resp)
 		if err != nil {
 			return nil, err
 		}
@@ -602,8 +600,8 @@ func translateGeminiStream(src io.Reader, dst io.Writer, model string, includeUs
 	if err := out.role(id); err != nil {
 		return err
 	}
-	scanner := bufio.NewScanner(src)
-	scanner.Buffer(make([]byte, 64<<10), translatorLineLimit)
+	scanner, buffer := newLineScanner(src, translatorLineLimit)
+	defer buffer.release()
 	var last geminiChunk
 	measured := geminiMeter{images: meter.withImages(), media: meter.withMedia()}
 	tools, finish := 0, ""

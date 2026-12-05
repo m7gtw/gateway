@@ -75,8 +75,10 @@ type InvitationDelivery struct {
 // CreateInvitationDelivered is CreateInvitationInBatch with delivery fields.
 func (s *Store) CreateInvitationDelivered(ctx context.Context, id, name, role string, teamIDs []string, roles map[string]string, digest []byte, expires time.Time, batchKey string, batchRow int, delivery InvitationDelivery, actor, requestID string) (Invitation, bool, error) {
 	if batchKey != "" {
-		// An organization admin never reads another organization's batch row.
-		existing, err := scanInvitation(s.pool.QueryRow(ctx, `SELECT `+invitationColumns+` FROM gateway_console_invitations WHERE batch_key=$1 AND batch_row=$2 AND ($3='' OR organization_id=$3)`, batchKey, batchRow, organizationScope(ctx)))
+		// A batch key is the importing organization's (invitationScope;
+		// none for a global administrator): another organization's row
+		// with the same key is neither read nor in the way (migration 420).
+		existing, err := scanInvitation(s.pool.QueryRow(ctx, `SELECT `+invitationColumns+` FROM gateway_console_invitations WHERE batch_key=$1 AND batch_row=$2 AND COALESCE(organization_id,'')=$3`, batchKey, batchRow, invitationScope(ctx)))
 		if err == nil {
 			return existing, false, nil
 		}
@@ -87,7 +89,7 @@ func (s *Store) CreateInvitationDelivered(ctx context.Context, id, name, role st
 	inv, err := s.createInvitation(ctx, id, name, role, teamIDs, roles, digest, expires, batchKey, batchRow, delivery, actor, requestID)
 	if errors.Is(err, ErrIdentityExists) && batchKey != "" {
 		// A concurrent retry inserted the same row first.
-		existing, e := scanInvitation(s.pool.QueryRow(ctx, `SELECT `+invitationColumns+` FROM gateway_console_invitations WHERE batch_key=$1 AND batch_row=$2 AND ($3='' OR organization_id=$3)`, batchKey, batchRow, organizationScope(ctx)))
+		existing, e := scanInvitation(s.pool.QueryRow(ctx, `SELECT `+invitationColumns+` FROM gateway_console_invitations WHERE batch_key=$1 AND batch_row=$2 AND COALESCE(organization_id,'')=$3`, batchKey, batchRow, invitationScope(ctx)))
 		if e == nil {
 			return existing, false, nil
 		}

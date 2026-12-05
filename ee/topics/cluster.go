@@ -187,7 +187,7 @@ func Fit(vectors [][]float32, opts FitOptions) FitResult {
 		}
 		var runs []scored
 		for _, k := range candidates(kmax) {
-			l := kmeans(work, k, o.Iterations, o.Seed+uint64(k))
+			l := kmeans(work, k, o.Iterations, o.Seed+uint64(k)) // #nosec G115 -- k is a candidate cluster count, 2 to kmax
 			s := silhouette(work, l, k, sample)
 			runs = append(runs, scored{k, s, l})
 			if s > best {
@@ -610,7 +610,7 @@ func project(vectors [][]float32, dims int, seed uint64) [][]float32 {
 		}
 		return out
 	}
-	rng := rand.New(rand.NewPCG(seed, 0x70706a))
+	rng := rand.New(rand.NewPCG(seed, 0x70706a)) // #nosec G404 -- seeded PCG for a reproducible fit (same topics on every replica), not a secret
 	matrix := make([][]float32, dims)
 	for r := range matrix {
 		row := make([]float32, d)
@@ -655,7 +655,7 @@ func samplePoints(n, limit int, seed uint64) []int {
 	if n <= limit {
 		return idx
 	}
-	rng := rand.New(rand.NewPCG(seed, 0x5a4d))
+	rng := rand.New(rand.NewPCG(seed, 0x5a4d)) // #nosec G404 -- seeded PCG for a reproducible fit (same topics on every replica), not a secret
 	rng.Shuffle(n, func(a, b int) { idx[a], idx[b] = idx[b], idx[a] })
 	idx = idx[:limit]
 	sort.Ints(idx)
@@ -666,7 +666,7 @@ func samplePoints(n, limit int, seed uint64) []int {
 // are unit vectors and the similarity is their dot product.
 func kmeans(vectors [][]float32, k, iterations int, seed uint64) []int {
 	n := len(vectors)
-	rng := rand.New(rand.NewPCG(seed, 0x6b6d))
+	rng := rand.New(rand.NewPCG(seed, 0x6b6d)) // #nosec G404 -- seeded PCG for a reproducible fit (same topics on every replica), not a secret
 	centroids := make([][]float32, 0, k)
 	centroids = append(centroids, vectors[rng.IntN(n)])
 	closest := make([]float64, n)

@@ -60,6 +60,7 @@ type CmpRun = {
   p95_latency_ms?: number;
   prompt_id?: string;
   prompt_revision?: number;
+  team_id?: string;
   dataset_as_of?: string;
   task_cost?: LedgerCost;
   judge_cost?: LedgerCost;
@@ -1258,7 +1259,7 @@ function RunConfiguration({
         r.prompt_id ? (
           <a
             className="identity-link"
-            href={promptPageHash(r.prompt_id, r.prompt_revision)}
+            href={promptPageHash(r.prompt_id, r.prompt_revision, r.team_id)}
           >
             {r.prompt_id}{" "}
             {r.prompt_revision ? "r" + r.prompt_revision : "(file)"}

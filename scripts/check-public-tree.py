@@ -45,16 +45,23 @@ scripts/public-tree-allowed.txt lists reviewed exceptions, "<glob> <rule>"
 per line with the reason above it (tooling that must name the private paths
 it skips, for instance). The contributor guide's rules have no exceptions.
 
-Rules for AGENTS.md and every skills/*/SKILL.md (agent guidance is
-engineering rules only):
+Rules for AGENTS.md, every area guide (an AGENTS.md below the root) and
+every skills/*/SKILL.md (agent guidance is engineering rules only):
   agents-process     owner attributions, task IDs, lanes, the queue, the board,
                      checkpoints, agent products used as process
   agents-portuguese  any Portuguese word
+  unlinked-guide     an area guide the root AGENTS.md does not link to: the
+                     root guide is where a reader learns that it exists
+
+With --agents-only, each AGENTS.md given brings the area guides below its
+directory: they are linted too, and each must be linked from it (private-only
+blocks included, since a private area guide is listed inside one).
 
 The patterns are assembled from parts so this file does not match itself.
 """
 import argparse
 import fnmatch
+import posixpath
 import re
 import subprocess
 import sys
@@ -186,6 +193,15 @@ DOCSTRING = ('"' * 3, "'" * 3)
 ALLOWED = Path("scripts/public-tree-allowed.txt")
 
 
+
+def generated(root, path):
+    """A path Git ignores is a build output (web/bundle-report.json): a tree
+    without that build does not hold it, and naming it is no broken link.
+    Outside a Git checkout nothing counts as generated."""
+    result = subprocess.run(["git", "-C", str(root), "check-ignore", "-q", "--no-index", path],
+                            capture_output=True)
+    return result.returncode == 0
+
 def portuguese_quote(line):
     for m in QUOTED.finditer(line):
         text = m.group(1) or m.group(2)
@@ -275,7 +291,7 @@ def check_text(rel, text, root, allowed=()):
             findings.append(f"{rel}:{number}: process-word")
         if not test_file and not ok("missing-path"):
             for path in REPO_PATH.findall(line):
-                if not ((root / path).exists() or ((root / rel).parent / path).exists()):
+                if not ((root / path).exists() or ((root / rel).parent / path).exists() or generated(root, path)):
                     findings.append(f"{rel}:{number}: missing-path {path}")
         if rel in HISTORY_FILES and PRIVATE_HISTORY.search(line):
             findings.append(f"{rel}:{number}: public-history")
@@ -356,6 +372,18 @@ def check_agents(text, rel="AGENTS.md"):
     return findings
 
 
+def area_guides(base):
+    """Every AGENTS.md below base (relative paths), not base/AGENTS.md
+    itself."""
+    return [rel for rel in tree_files(base) if rel.endswith("/AGENTS.md")]
+
+
+def unlinked_guides(base, guide_text, guides, prefix=""):
+    """The area guides the guide at base/AGENTS.md does not link to."""
+    linked = {posixpath.normpath(target) for target in LINK.findall(guide_text)}
+    return [f"{prefix}{rel}: unlinked-guide (not linked from {prefix}AGENTS.md)" for rel in guides if rel not in linked]
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--root", type=Path, default=ROOT, help="the public tree (default: this checkout)")
@@ -363,11 +391,29 @@ def main(argv=None):
                         help="lint only this contributor guide (e.g. this repository's AGENTS.md with its private-only block removed)")
     args = parser.parse_args(argv)
     if args.agents_only:
-        findings, scanned = [], 0
+        findings, scanned, seen = [], 0, set()
         for path in args.agents_only:
-            text = strip_private(path.read_text(encoding="utf-8"))
+            if path.resolve() in seen:
+                continue
+            seen.add(path.resolve())
+            raw = path.read_text(encoding="utf-8")
+            text = strip_private(raw)
             findings += check_agents(text, str(path)) + check_text(str(path), text, ROOT)
             scanned += 1
+            if path.name != "AGENTS.md":
+                continue
+            base = path.resolve().parent
+            prefix = "" if str(path.parent) in ("", ".") else path.parent.as_posix() + "/"
+            guides = area_guides(base)
+            findings += unlinked_guides(base, raw, guides, prefix)
+            for rel in guides:
+                nested = base / rel
+                if nested.resolve() in seen:
+                    continue
+                seen.add(nested.resolve())
+                text = strip_private(nested.read_text(encoding="utf-8"))
+                findings += check_agents(text, prefix + rel) + check_text(rel, text, base)
+                scanned += 1
     else:
         root = args.root.resolve()
         findings, scanned = [], 0
@@ -381,7 +427,14 @@ def main(argv=None):
         if not agents.is_file():
             findings.append("AGENTS.md: missing (the public contributor guide)")
         else:
-            findings += check_agents(agents.read_text(encoding="utf-8"))
+            text = agents.read_text(encoding="utf-8")
+            findings += check_agents(text)
+            # Area guides: engineering only, and each one listed in the root
+            # guide, which is where a reader learns that it exists.
+            guides = area_guides(root)
+            findings += unlinked_guides(root, text, guides)
+            for rel in guides:
+                findings += check_agents((root / rel).read_text(encoding="utf-8"), rel)
         # Public skills are agent guidance too: engineering only.
         for skill in sorted(root.glob("skills/*/SKILL.md")):
             rel = skill.relative_to(root).as_posix()

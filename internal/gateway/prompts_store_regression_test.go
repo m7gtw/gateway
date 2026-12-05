@@ -26,7 +26,7 @@ func TestPromptReviewRenderSerializesWithCommittedDisableWithPostgres(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	state, err = f.db.PublishPrompt(ctx, p.ID, state.Version, state.CurrentRevision, store.PromptBase{}, "review-publish")
+	state, err = f.db.PublishPrompt(ctx, p.ID, "", state.Version, state.CurrentRevision, store.PromptBase{}, "review-publish")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,7 +58,7 @@ func TestPromptReviewRenderSerializesWithCommittedDisableWithPostgres(t *testing
 	}
 	done := make(chan error, 1)
 	go func() {
-		_, messages, err := renderDB.RenderPublishedPrompt(ctx, p.ID, state.Version, store.PromptBase{}, map[string]string{"name": "synthetic"})
+		_, messages, err := renderDB.RenderPublishedPrompt(ctx, p.ID, "", state.Version, store.PromptBase{}, map[string]string{"name": "synthetic"})
 		if err == nil && len(messages) > 0 {
 			done <- errors.New("render published content without waiting for concurrent state change")
 			return
@@ -76,7 +76,7 @@ waitForLock:
 		if _, err = tx.Exec(ctx, `SELECT pg_stat_clear_snapshot()`); err != nil {
 			t.Fatal(err)
 		}
-		if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE datname=current_database() AND application_name=$1 AND wait_event_type='Lock' AND query LIKE '%gateway_prompt_states WHERE id=$1 FOR SHARE%')`, application).Scan(&waiting); err != nil {
+		if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE datname=current_database() AND application_name=$1 AND wait_event_type='Lock' AND query LIKE '%gateway_prompt_states WHERE team=$1 AND id=$2 FOR SHARE%')`, application).Scan(&waiting); err != nil {
 			t.Fatal(err)
 		}
 		if waiting {
@@ -116,7 +116,7 @@ func TestPromptReviewDraftMetadataAndOwnershipSurviveTombstoneWithPostgres(t *te
 	if err != nil {
 		t.Fatal(err)
 	}
-	state, err = f.db.PublishPrompt(ctx, p.ID, state.Version, state.CurrentRevision, store.PromptBase{}, "review-publish-private")
+	state, err = f.db.PublishPrompt(ctx, p.ID, "", state.Version, state.CurrentRevision, store.PromptBase{}, "review-publish-private")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -125,7 +125,7 @@ func TestPromptReviewDraftMetadataAndOwnershipSurviveTombstoneWithPostgres(t *te
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, messages, err := f.db.RenderPublishedPrompt(ctx, p.ID, state.Version, store.PromptBase{}, map[string]string{"name": "original-value"})
+	_, messages, err := f.db.RenderPublishedPrompt(ctx, p.ID, "", state.Version, store.PromptBase{}, map[string]string{"name": "original-value"})
 	if err != nil || len(messages) != 1 || messages[0].Content != "private-synthetic-template original-value" {
 		t.Fatalf("draft implicitly replaced published revision: %v %v", messages, err)
 	}
@@ -133,7 +133,7 @@ func TestPromptReviewDraftMetadataAndOwnershipSurviveTombstoneWithPostgres(t *te
 	if err != nil {
 		t.Fatal(err)
 	}
-	revisions, err := f.db.PromptVersions(ctx, p.ID)
+	revisions, err := f.db.PromptVersions(ctx, p.ID, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -144,7 +144,7 @@ func TestPromptReviewDraftMetadataAndOwnershipSurviveTombstoneWithPostgres(t *te
 	if strings.Contains(string(raw), "synthetic-template") || strings.Contains(string(raw), "original-value") || strings.Contains(string(raw), "{{name}}") {
 		t.Fatal("metadata inventory exposed prompt or rendered variables")
 	}
-	state, err = f.db.RevertPrompt(ctx, p.ID, state.Version, store.PromptBase{}, "review-delete")
+	state, err = f.db.RevertPrompt(ctx, p.ID, "", state.Version, store.PromptBase{}, "review-delete")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -156,7 +156,7 @@ func TestPromptReviewDraftMetadataAndOwnershipSurviveTombstoneWithPostgres(t *te
 	if _, err = f.db.SavePrompt(ctx, p, state.Version, store.PromptBase{}, "review-owner-aba"); !errors.Is(err, store.ErrConflict) {
 		t.Fatalf("tombstone allowed owner replacement: %v", err)
 	}
-	_, messages, err = f.db.RenderPublishedPrompt(ctx, p.ID, state.Version, store.PromptBase{}, map[string]string{"name": "must-not-return"})
+	_, messages, err = f.db.RenderPublishedPrompt(ctx, p.ID, "", state.Version, store.PromptBase{}, map[string]string{"name": "must-not-return"})
 	if !errors.Is(err, store.ErrPromptDisabled) || messages != nil {
 		t.Fatalf("deleted publication rendered: %v %v", messages, err)
 	}
@@ -178,7 +178,7 @@ func TestPromptReviewHTTPVariableErrorsArePrivateAndDoNotLeakWithPostgres(t *tes
 	if err != nil {
 		t.Fatal(err)
 	}
-	state, err = f.db.PublishPrompt(context.Background(), p.ID, state.Version, state.CurrentRevision, store.PromptBase{}, "review-http-publish")
+	state, err = f.db.PublishPrompt(context.Background(), p.ID, "", state.Version, state.CurrentRevision, store.PromptBase{}, "review-http-publish")
 	if err != nil {
 		t.Fatal(err)
 	}

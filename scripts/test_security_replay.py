@@ -414,6 +414,14 @@ class Scanners(Fixture):
         unknown = sorted(t for t in tops if t not in replay.PRODUCT_CONFIG and t != "deploy/validation")
         self.assertEqual(unknown, [])
 
+    def test_no_tooling_configuration_reaches_the_scan(self):
+        # A validation kit added without its CONFIG_TOOLING_EXCLUDED entry
+        # (windows-gce, found only by the 0.0.1 release scan) fails here, in
+        # every gate, instead of blocking a release.
+        files, charts, terraform = replay.expected_config_targets(ROOT)
+        scanned = sorted(t for t in files | charts | terraform if t.startswith(replay.TOOLING_ROOTS))
+        self.assertEqual(scanned, [])
+
     def test_configuration_exclusions_never_name_product_paths(self):
         # Decided 2026-11-19: only named tooling directories.
         # The and validation kits, which broke the replay's
@@ -422,6 +430,7 @@ class Scanners(Fixture):
                                                        "deploy/validation/gke-vault",
                                                        "deploy/validation/sagemaker-endpoint",
                                                        "deploy/validation/windows-ec2",
+                                                       "deploy/validation/windows-gce",
                                                        "docs/benchmarks/kit/terraform"))
         for path in ("deploy/helm/gateway", "deploy", "deploy/validation", "deploy/validation/*", "Dockerfile",
                      "deploy/kubernetes", "deploy/base", "docs/benchmarks/../../deploy/helm", "docs", ".",

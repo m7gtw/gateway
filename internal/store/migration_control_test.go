@@ -7,13 +7,13 @@ import (
 	"errors"
 	"github.com/m7gtw/gateway/internal/testdatabase"
 	"net/url"
-	"os"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/m7gtw/gateway/internal/config"
+	"github.com/m7gtw/gateway/internal/testservices"
 )
 
 // emptySchemaDSN returns the owned database URL bound to a new, empty schema
@@ -21,10 +21,7 @@ import (
 // a database that has never been migrated.
 func emptySchemaDSN(t *testing.T) (string, *pgx.Conn, string) {
 	t.Helper()
-	dsn := os.Getenv("GATEWAY_TEST_DATABASE_URL")
-	if dsn == "" {
-		t.Skip("set GATEWAY_TEST_DATABASE_URL for isolated PostgreSQL integration")
-	}
+	dsn := testservices.Database(t)
 	// Migrates from version 0: the explicit from-scratch budget (internal/testdatabase).
 	ctx, cancel := context.WithTimeout(context.Background(), testdatabase.FromScratchBudget)
 	defer cancel()

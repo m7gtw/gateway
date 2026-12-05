@@ -35,7 +35,7 @@ func TestPromptJSONSchemaPublishedLifecyclePlanAndEvalPostgres(t *testing.T) {
 		s.base.Features[name] = true
 		editLiveConfig(s, func(cfg *liveConfig) { cfg.Features[name] = true })
 	}
-	state, err := f.db.PublishPrompt(ctx, flat.ID, state.Version, state.CurrentRevision, store.PromptBase{}, "flat-publish")
+	state, err := f.db.PublishPrompt(ctx, flat.ID, "", state.Version, state.CurrentRevision, store.PromptBase{}, "flat-publish")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -115,7 +115,7 @@ func TestPromptJSONSchemaPublishedLifecyclePlanAndEvalPostgres(t *testing.T) {
 	}
 	actor := store.WithAuditActor(ctx, user.ID)
 	policy := c.EntitlementPolicy()
-	if _, _, e = f.db.ScopedPromptDetail(actor, flat.ID, 2, []string{"platform"}, nil, &policy, store.PromptProfileAccess{JSONSchema: true}); !errors.Is(e, store.ErrPromptEntitlement) {
+	if _, _, e = f.db.ScopedPromptDetail(actor, flat.ID, "", 2, []string{"platform"}, nil, &policy, store.PromptProfileAccess{JSONSchema: true}); !errors.Is(e, store.ErrPromptEntitlement) {
 		t.Fatal("scoped history content bypassed typed right", e)
 	}
 	c.PlanEntitlements.Plans[0].Rights = append(c.PlanEntitlements.Plans[0].Rights, "prompt_json_schema")
@@ -123,10 +123,10 @@ func TestPromptJSONSchemaPublishedLifecyclePlanAndEvalPostgres(t *testing.T) {
 	if get() != 200 {
 		t.Fatal("typed plan grant not applied")
 	}
-	if _, _, e = f.db.ScopedPromptDetail(actor, flat.ID, 2, []string{"platform"}, nil, &policy, store.PromptProfileAccess{JSONSchema: true}); e != nil {
+	if _, _, e = f.db.ScopedPromptDetail(actor, flat.ID, "", 2, []string{"platform"}, nil, &policy, store.PromptProfileAccess{JSONSchema: true}); e != nil {
 		t.Fatal("scoped typed read", e)
 	}
-	if _, _, e = f.db.ScopedPromptDetail(actor, flat.ID, 2, []string{"platform"}, nil, &policy); !errors.Is(e, store.ErrPromptProfileDisabled) {
+	if _, _, e = f.db.ScopedPromptDetail(actor, flat.ID, "", 2, []string{"platform"}, nil, &policy); !errors.Is(e, store.ErrPromptProfileDisabled) {
 		t.Fatal("scoped typed flag bypass", e)
 	}
 	// Restore the flat publication while a typed draft exists, with the typed

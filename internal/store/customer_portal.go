@@ -927,8 +927,11 @@ func (s *Store) DeleteCustomerTrustedKey(ctx context.Context, keyID, request str
 	return tx.Commit(ctx)
 }
 
-func (s *Store) CustomerTrustedKeys(ctx context.Context) ([]CustomerTrustedKey, error) {
-	rows, err := s.pool.Query(ctx, `SELECT key_id,team_id,require_identity,actor,created_at FROM gateway_customer_trusted_keys ORDER BY team_id,key_id LIMIT 1000`)
+// CustomerTrustedKeys lists the trusted keys of the reader's teams (nil:
+// every team), at most 1000. The teams filter before the bound, so another
+// organization's keys never fill a reader's page.
+func (s *Store) CustomerTrustedKeys(ctx context.Context, teams []string) ([]CustomerTrustedKey, error) {
+	rows, err := s.pool.Query(ctx, `SELECT key_id,team_id,require_identity,actor,created_at FROM gateway_customer_trusted_keys WHERE $1::text[] IS NULL OR team_id=ANY($1) ORDER BY team_id,key_id LIMIT 1000`, teams)
 	if err != nil {
 		return nil, err
 	}

@@ -1,0 +1,210 @@
+# Reviewed exceptions to the store tenant rules (sqlrules_test.go).
+#
+# Each line: <rule> <package/file.go:Function> <hash> <count> <reason>
+#
+#   tenant-filter  a list or aggregate read of an organization-owned table
+#                  that names no owner and uses no organization filter
+#   identity-key   a unique key, ON CONFLICT target, deduplicating sort key,
+#                  page cursor or batch join of an owned table without the
+#                  owner
+#
+# The hash names the statement (the test prints it for a new finding): a
+# changed or swapped statement is a new finding. The count is how many
+# identical statements of the function the line covers; one more fails the
+# test, and so does an exception that no longer matches.
+# A new finding is fixed in the statement (name the owner, go through the
+# organization filter in organization_scope.go); an exception is for a read
+# or key that is gateway-wide by design, and says why.
+
+identity-key clickhousestore/clickhouse.go:createTable d03fb0c4aca7 1 the request log copy is deduplicated by the PostgreSQL row ID, a gateway-wide sequence; occurred_at only orders it
+identity-key store/a2a_bindings.go:A2AOwners 29eea47d54c3 1 an A2A binding is the ownership claim of an agent-issued task or context ID: one owner per agent reference, and the reader compares the bound team with the caller's (a2a isolation)
+identity-key store/a2a_bindings.go:BindA2A 14fd45c184c7 1 same claim: a second team's insert of an agent reference keeps the first owner (the update applies only when the team matches) and the caller is refused
+identity-key store/a2a_bindings.go:migrateA2ABindings b602b7dee32d 1 same claim: one owner per agent and agent-issued reference, by design
+identity-key store/agent_sessions.go:migrateAgentSteps fcc88dda0b23 1 the key names the request's key (key_id), and a key belongs to one team
+identity-key store/alert_rules.go:RaiseAlert 20c5f89f9c87 1 rule_id is a gateway-generated rule ID (NewAlertRuleID) or an operator's configured rule, and a rule names its owner
+identity-key store/alert_rules.go:migrateAlertRules 9f24238a5b5b 1 rule_id is a gateway-generated rule ID (NewAlertRuleID) or an operator's configured rule, and a rule names its owner
+identity-key store/audit_chain.go:migrateAuditChain 281c891d47cf 1 chain_seq is the position in the gateway-wide audit hash chain, which spans every organization
+identity-key store/audit_chain.go:migrateAuditChain 8754edc96e4e 1 chain_seq is the position in the gateway-wide audit hash chain, which spans every organization
+identity-key store/background_responses.go:migrateBackgroundResponses 1d004dbd5702 1 upstream_id is issued by the provider within one shared provider connection, which is global infrastructure
+identity-key store/background_responses.go:migrateBackgroundResponses 29ef587c3523 1 upstream_id is issued by the provider within one shared provider connection, which is global infrastructure
+identity-key store/client_source.go:ClientSourcesFor 4488cc0a2fc0 1 the batch is (request, trace, key) of request log rows the caller already read through its scope, and a key ID names one team's key
+identity-key store/client_source.go:migrateClientSources 1d1cdc50cba4 1 the key names the request's key (key_id), and a key belongs to one team
+identity-key store/customer_admin.go:migrateCustomerCredentials 9ee6dc18099f 1 token_hash is the SHA-256 of a 256-bit random secret and identifies the credential gateway-wide
+identity-key store/customer_bulk.go:RequestCustomerMemberErasure b50a57864ace 1 subject_digest hashes the team and the customer organization with the member (customerErasureDigest)
+identity-key store/customer_portal.go:PutCustomerTrustedKey 1e8d52ea9e3a 1 key IDs are gateway-wide (generated managed keys, the operator's configured keys); the update applies only when the stored team matches
+identity-key store/customer_portal.go:migrateCustomerPortal 79bac008db09 1 key IDs are gateway-wide (generated managed keys, the operator's configured keys), and a key belongs to one team
+identity-key store/customer_view.go:migrateCustomerSelfService ae63a1a8e6c9 1 token_hash is the SHA-256 of a random view token and identifies it gateway-wide
+identity-key store/durable_usage.go:BeginDurableUsage 161083e29ff8 1 internal_event_id is a 128-bit ID the gateway generates for each request
+identity-key store/durable_usage.go:ReconcileDurableUsage 5882ac314e3b 1 internal_event_id is a 128-bit ID the gateway generates for each request
+identity-key store/durable_usage_schema.go:migrateDurableUsage 19fdc03b6226 1 internal_event_id is a 128-bit ID the gateway generates for each request
+identity-key store/end_user_deletion.go:RequestEndUserDeletion 788686378e3e 1 subject_digest hashes the team with the end user (endUserDigest)
+identity-key store/end_user_deletion.go:migrateEndUserDeletions f77cde2a39fc 1 subject_digest hashes the team with the subject (endUserDigest, customerErasureDigest)
+identity-key store/evaluators.go:migrateEvaluators bc86efa64a50 1 evaluator IDs are gateway-generated and an evaluator belongs to one team
+identity-key store/evaluators_code.go:migrateCodeEvaluators 24c26953c031 1 evaluator and on-demand run IDs are gateway-generated, and each belongs to one team
+identity-key store/evaluators_code.go:migrateCodeEvaluators 2de082694246 1 evaluator and on-demand run IDs are gateway-generated, and each belongs to one team
+identity-key store/invitations.go:migrateInvitations 42ba19a12ddb 1 token_sha256 is the SHA-256 of a random invitation token and identifies it gateway-wide
+identity-key store/mcp_execution_chain.go:migrateMCPExecutionChain b4a280ae734e 1 chain_seq is the position in the gateway-wide MCP execution hash chain
+identity-key store/mcp_executions.go:migrateMCPExecutions baca1edda38c 1 the idempotency key is scoped by the calling key (key_id), and a key belongs to one team
+identity-key store/mcp_ingress_sessions.go:migrateMCPIngressSessions 671c7d258097 1 token_sha256 is the SHA-256 of a random session token and identifies it gateway-wide
+identity-key store/migration_base.go:migrateBase10 3a66f109a152 1 token_sha256 is the SHA-256 of a random console credential and identifies it gateway-wide
+identity-key store/migration_base.go:migrateBase4 ade2329ec857 1 secret_sha256 is the SHA-256 of a random key secret: bearer authentication finds the key by it gateway-wide
+identity-key store/monitors.go:ClaimMonitor 74cb4053a08b 1 monitor IDs are assigned by the gateway (console) or by the operator's configuration, never chosen by a tenant
+identity-key store/monitors.go:MuteMonitor af8334dea22b 1 monitor IDs are assigned by the gateway (console) or by the operator's configuration, never chosen by a tenant
+identity-key store/monitors.go:migrateMonitors 5e346b23ce5c 1 monitor IDs are assigned by the gateway (console) or by the operator's configuration, never chosen by a tenant
+identity-key store/postgres.go:Record 595c791e73e7 1 internal_event_id is a 128-bit ID the gateway generates for each request
+identity-key store/prompt_tracking.go:ReconcileYAMLPrompts 4fe83bedea9c 1 YAML prompts are the operator's configuration, one ID each gateway-wide
+identity-key store/prompt_tracking.go:migratePromptTracking 53892f7b0d37 1 YAML prompts are the operator's configuration, one ID each gateway-wide
+identity-key store/provider_batches.go:migrateProviderBatches 98ff8bdf0467 1 provider_batch_id is issued by the provider for one shared provider connection, which is global infrastructure
+identity-key store/quota_calendar_schema.go:adoptCalendarHistory 413b159a95de 1 a one-time migration that pages through the whole ledger; the reservation ID is gateway-generated and unique within its origin
+identity-key store/quota_lifetime_schema.go:adoptLifetimeHistory dcac3137340c 1 a one-time migration that pages through the whole ledger; the reservation ID is gateway-generated and unique within its origin
+identity-key store/quota_manual_release.go:migrateQuotaManualRelease f1f796407cde 1 reservation_id is a 128-bit ID the gateway generates for each reservation
+identity-key store/quota_manual_release.go:migrateQuotaReleaseCharges afa1fd5e8025 1 finance imports are the global administrator's provider invoices; import and line IDs are global records
+identity-key store/quota_scope_schema.go:adoptQuotaScopeHistory 87f7e9f1199f 1 a one-time migration that pages through the whole ledger; the reservation ID is gateway-generated and unique within its origin
+identity-key store/quota_video.go:CreateQuotaVideoIntent dece07835ffb 1 the idempotency key is scoped by the calling key (key_id), and a key belongs to one team
+identity-key store/quota_video_schema.go:migrateQuotaVideo 34b37da6af54 1 provider_job_id is issued by the provider within one shared provider connection, which is global infrastructure
+identity-key store/quota_video_schema.go:migrateQuotaVideo c278903d23c5 1 provider_job_id is issued by the provider within one shared provider connection, which is global infrastructure
+identity-key store/scim_groups.go:migrateSCIMGroups 89476bf24645 1 the SCIM directory is one per gateway, provisioned by the identity provider with the gateway-wide SCIM token
+identity-key store/scim_groups.go:migrateSCIMGroups c8cafda06513 1 the SCIM directory is one per gateway, provisioned by the identity provider with the gateway-wide SCIM token
+identity-key store/spans.go:migrateSpanStore d2311e55b787 1 seq is the position in the gateway-wide erasure queue of the span copy
+identity-key store/valuation.go:RecordValuedUsage f2f67c1eeafc 1 internal_event_id is a 128-bit ID the gateway generates for each request
+identity-key store/valuation_schema.go:migrateUsageValuation 574f9e1d5016 1 internal_event_id is a 128-bit ID the gateway generates for each request
+tenant-filter clickhousestore/alert_scan.go:AlertScan 9c380b4e7e68 1 the statement comes from the alert scan dialect (store/alert_scan.go), whose WHERE carries the rule's team scope (teamScope)
+tenant-filter clickhousestore/alert_scan.go:AlertScanSamples 9c380b4e7e68 1 the statement comes from the alert scan dialect (store/alert_scan.go), whose WHERE carries the rule's team scope (teamScope)
+tenant-filter clickhousestore/clickhouse.go:Count 0da77b61b09c 1 copy bookkeeping: counts the copied request log to compare with PostgreSQL; never shown to a tenant
+tenant-filter clickhousestore/clickhouse.go:Present c6ec2fdaa240 1 copy bookkeeping: which PostgreSQL row IDs are already copied
+tenant-filter clickhousestore/evaluations.go:PurgeBefore 44be6b50b31c 1 retention worker: counts expired results of every organization before purging them
+tenant-filter clickhousestore/span_engine.go:RebuildSummaries 26b4847d1776 1 worker: rebuilds the trace summaries of a time window for every organization
+tenant-filter clickhousestore/span_engine.go:RebuildSummaries 521460e0b0a1 1 worker: rebuilds the trace summaries of a time window for every organization
+tenant-filter clickhousestore/span_engine.go:RetainTraces 0d02d9ca11bf 1 retention worker: keeps annotated traces of every organization past the TTL
+tenant-filter clickhousestore/span_engine.go:RetainTraces 25536bb8f303 1 retention worker: keeps annotated traces of every organization past the TTL
+tenant-filter clickhousestore/span_engine.go:State be01bad29329 1 operator status of the span engine: partition and summary totals, no tenant data
+tenant-filter clickhousestore/span_engine.go:State fe80e3d931cd 1 operator status of the span engine: partition and summary totals, no tenant data
+tenant-filter clickhousestore/span_engine.go:StoredTraceSpans 60d7a3018e49 1 span engine bookkeeping: span counts per team and trace for the copy check; the result is keyed by team
+tenant-filter clickhousestore/span_engine.go:SummedTrace de2d0b033b1a 1 test hook of the repeat check (summed counters of one trace); no request path calls it
+tenant-filter clickhousestore/span_engine.go:WithoutStoredSpans c7eef51285af 1 repeat check of a span batch: reads the batch's traces and drops a row only when team, trace and span all match (the Go key carries the team)
+tenant-filter clickhousestore/spans.go:Present c468bc9fb45c 1 copy bookkeeping: which span copy IDs are already copied
+tenant-filter clickhousestore/spans.go:Reset 010127348d7f 1 copy bookkeeping: whether the span copy holds any row
+tenant-filter store/a2a_bindings.go:A2AOwners 779cf2207489 1 returns the owning team of each agent reference so the caller can be compared with it (a2a isolation)
+tenant-filter store/access_groups.go:GroupReferences 08ece6e6e627 1 access groups are global configuration; a global administrator sees how many keys and policies reference one
+tenant-filter store/agent_runs.go:RewrapAgentRunTasks d363d11e8d10 1 content key rotation worker: rewraps every organization's encrypted run tasks
+tenant-filter store/agent_runs.go:RewrapAgentRunTasks e019bf77f859 1 content key rotation worker: rewraps every organization's encrypted run tasks
+tenant-filter store/agent_sessions.go:PurgeOrphanAgentSteps 594637288243 1 retention worker: the oldest request log time bounds the purge of orphan steps
+tenant-filter store/alert_rules.go:ActiveAlertGroups 9e6c4def265b 1 keyed by one rule's ID; the rule is read through its scope first
+tenant-filter store/alert_rules.go:CreateAlertRule 248d601a805e 1 gateway-wide capacity bound on stored rules; only the limit is reported
+tenant-filter store/alert_scan.go:where 9c380b4e7e68 1 not a statement: a scan source's own Query method receiving the built statement
+tenant-filter store/analytics_copy.go:applyCopyChanges 96b6a3a2d9e1 1 copy machinery over the change log of every organization (table names are the copy's own)
+tenant-filter store/analytics_copy.go:applyCopyChanges bb493e1a6ca4 1 copy machinery over the change log of every organization (table names are the copy's own)
+tenant-filter store/analytics_copy.go:copyPass 84c4f97321b2 1 copy machinery over the gaps and change log of every organization (table names are the copy's own)
+tenant-filter store/analytics_copy.go:copyPass a2faa83f6b1a 1 copy machinery over the gaps and change log of every organization (table names are the copy's own)
+tenant-filter store/analytics_copy.go:copyPass cc3575b0c7ce 1 copy machinery over the gaps and change log of every organization (table names are the copy's own)
+tenant-filter store/analytics_copy.go:copyStatus a7c59c356a4a 1 operator status of the analytics copy
+tenant-filter store/analytics_copy.go:splitCopyGaps 727ee86c7748 1 copy machinery: gap bookkeeping of the analytics copy
+tenant-filter store/analytics_views.go:AnalyticsViews 9cb14ac454f5 1 a user's own views: owner is the console user, who belongs to one organization
+tenant-filter store/analytics_views.go:CreateAnalyticsView 97128b79b12b 1 gateway-wide capacity bound and the user's own count (owner is the console user)
+tenant-filter store/audit_chain.go:AuditChainStatus e1a4016888fe 1 the audit hash chain spans every organization; global administrator status
+tenant-filter store/audit_chain.go:SealAuditChain b33fb911f956 1 the audit hash chain spans every organization; sealing worker
+tenant-filter store/audit_chain.go:VerifyAuditChain e1a4016888fe 1 the audit hash chain spans every organization; global verification
+tenant-filter store/audit_chain.go:purgeSealedAuditPrefix 768adc58d7ed 1 the audit hash chain spans every organization; audit retention
+tenant-filter store/audit_chain.go:verifyAuditChainBelowAnchor 2e0244376a65 1 the audit hash chain spans every organization; global verification
+tenant-filter store/audit_chain.go:verifyAuditChainRows c397caea8582 1 the audit hash chain spans every organization; global verification
+tenant-filter store/audit_retention.go:PreviewAuditRetention 3632a96c0deb 1 audit retention is a global administrator setting over every organization's audit
+tenant-filter store/background_responses.go:ClaimBackgroundResponses 51a42b5e481c 1 worker: claims due background responses of every organization; each row carries its team
+tenant-filter store/background_responses.go:ExpireBackgroundResponses 47df21e9c1dc 1 worker: expires background responses of every organization
+tenant-filter store/budget_charge.go:valuationBudgetCharges ebd89b40725d 1 keyed by the internal event IDs of the valuation page the caller read through teamPredicate
+tenant-filter store/charge_lines.go:valuationChargeLines a59fcd50fb87 1 keyed by the internal event IDs of the valuation page the caller read through teamPredicate
+tenant-filter store/charge_settlement.go:ResumeDurableCharges 1d4292a58c0e 1 recovery worker: resumes unsettled durable charges of every organization
+tenant-filter store/client_source.go:ClientSourcesFor b8a92f78d91f 1 keyed by (request, trace, key) of request log rows the caller already read through its scope
+tenant-filter store/console_users.go:ListConsoleUsers f5a65717857e 1 memberships of the listed users, keyed by their IDs; the user list itself is filtered by organization
+tenant-filter store/console_users.go:LookupConsoleUserByToken fbb32908c3be 1 session lookup keyed by the hash of the bearer's own token
+tenant-filter store/content_capture.go:ContentPolicyOverrides 1826e6e47ae1 1 capture policies are read whole by the runtime and by the content_capture:manage page, which only a global administrator holds
+tenant-filter store/content_capture_media.go:ContentMediaUsageByTeam 2a2d442d6a3f 1 per-team media totals on the content_capture:manage page, which only a global administrator holds
+tenant-filter store/content_capture_views.go:ContentFolds 0924c9b9aa6e 1 migrated capture policies on the content_capture:manage page, which only a global administrator holds
+tenant-filter store/content_capture_views.go:FoldEvalCapturePolicies e3c50b46051e 1 one-time fold of every team's evaluation capture policy into content capture
+tenant-filter store/content_rewrap.go:ContentKeyUsage 5c1548f19d97 1 content key rotation status: record counts per encryption key, a global setting
+tenant-filter store/content_rewrap.go:LiveContentKeyRefs 7c1b4977c0e8 1 content key rotation: which encryption keys are still referenced
+tenant-filter store/content_rewrap.go:RewrapContentCaptures bd0f5ce97e78 1 content key rotation worker over every organization's captures
+tenant-filter store/content_rewrap.go:rewrapContentBatch 677371b70861 1 content key rotation worker over every organization's captures
+tenant-filter store/custom_roles.go:customRoleCatalogTx 589509c70fee 1 custom role bindings are global role administration (roles:manage)
+tenant-filter store/dashboards.go:CreateDashboard e3064d2e9c1e 1 gateway-wide capacity bound and the user's own count (owner is the console user)
+tenant-filter store/dashboards.go:CreateLibraryWidget cc9805301350 1 gateway-wide capacity bound and the user's own count (owner is the console user)
+tenant-filter store/dashboards.go:Dashboards 52f9a2cd07a1 1 a user's own dashboards: owner is the console user
+tenant-filter store/durable_usage.go:ReconcileDurableUsage b5cbea71196d 1 recovery worker: reconciles stale durable receipts of every organization
+tenant-filter store/end_user_deletion.go:EndUserDeletions 69d86f8cffce 1 the deletion job list is retention:manage, which only a global administrator holds
+tenant-filter store/entitlements_read.go:entitlementsInTx 780540f2eaac 1 team plan bindings are configuration read whole to resolve entitlements and for global administration
+tenant-filter store/evals.go:RunItems d8d0fe2c0e23 1 keyed by one run's ID; the run is read through its scope first
+tenant-filter store/evaluation_query.go:PendingEvaluationJobs 07f4bd6da0e2 1 operator metric: the gateway-wide evaluator queue depth
+tenant-filter store/evaluation_results.go:BackfillState 64f428f88b9f 1 status of the one-time score scope backfill
+tenant-filter store/evaluation_results.go:TeamsToBackfill 265bb7282715 1 one-time score scope backfill: the teams still to migrate
+tenant-filter store/evaluators.go:LiveEvaluators d2795a99f1e0 1 evaluator worker: loads every live evaluator; each carries its team
+tenant-filter store/evaluators.go:UnfoldedRules 3a7b76088735 1 evaluator migration: rules not yet folded into evaluators
+tenant-filter store/evaluators_code.go:onDemandProgress 9485646a95e0 1 keyed by one on-demand run's ID; the run is read through its scope first
+tenant-filter store/experiment_more.go:RunSessionResults feebd20342a8 1 keyed by one run's ID; the run is read through its scope first
+tenant-filter store/external_usage.go:ExternalUsageReport ea6d6bf0d0ef 1 billing connector reconciliation per provider is global administration
+tenant-filter store/finance_reconciliation.go:FinanceReconciliation 092dcb0d1c3a 1 provider invoice reconciliation is global administration
+tenant-filter store/finance_reconciliation.go:FinanceReconciliation cc37c95eb413 1 provider invoice reconciliation is global administration
+tenant-filter store/identity_details.go:IdentityDetail f342661718a9 1 the audit of one identity, keyed by its ID after the handler checked the caller may read it
+tenant-filter store/key_lifecycle.go:keyExpiryWarnings 2c93dcfb510b 1 worker: expiry warnings for every organization's keys
+tenant-filter store/mcp_execution_chain.go:PruneMCPExecutionChain bd409ca82095 1 the MCP execution hash chain spans every organization; retention
+tenant-filter store/mcp_execution_chain.go:PruneMCPExecutionChain ddb501d603ee 1 the MCP execution hash chain spans every organization; retention
+tenant-filter store/mcp_execution_chain.go:SealMCPExecutionChain ee7b1ddd3f0b 1 the MCP execution hash chain spans every organization; sealing worker
+tenant-filter store/mcp_execution_chain.go:VerifyMCPExecutionChain 964e5266541b 1 the MCP execution hash chain spans every organization; global verification
+tenant-filter store/mcp_execution_chain.go:VerifyMCPExecutionChain ddb501d603ee 1 the MCP execution hash chain spans every organization; global verification
+tenant-filter store/mcp_execution_chain.go:verifyMCPChainRows 0961f118a908 1 the MCP execution hash chain spans every organization; global verification
+tenant-filter store/mcp_ingress_sessions.go:CreateMCPIngressSession a61cd9dc9b0b 1 a per-key session cap, keyed by the calling key
+tenant-filter store/mcp_team_credentials.go:ListMCPTeamCredentials 80d4e289fff9 1 the handler keeps only the teams a scoped session administers; rows carry no secret
+tenant-filter store/monitors.go:MonitorStates ef29290531d9 1 keyed by the IDs of monitors the caller listed through its scope
+tenant-filter store/optimization.go:OptimizationBaselines f88afd291e9a 1 quotas:read, which only global roles hold
+tenant-filter store/organization_entitlements.go:organizationEntitlementsInTx 5c5dcd1d1e7a 1 organization plan bindings are configuration read whole to resolve entitlements and for global administration
+tenant-filter store/organization_model_aliases.go:TeamOrganizationCeilingAliases c367bfc8e0fc 1 keyed by one team's ID, the caller's
+tenant-filter store/organizations.go:ListOrganizations bf42b20b259c 1 the organization list is global administration (organizations:read)
+tenant-filter store/otlp_ingest.go:KeptResults 0a95d6795a44 1 retention worker: traces annotated or retained in any organization are kept
+tenant-filter store/otlp_ingest.go:RunResultRetention 4fc85dda785b 1 retention worker over every organization's evaluation runs
+tenant-filter store/ownership.go:Workload acabdcf60190 1 workloads:read, which only global roles hold
+tenant-filter store/prompts_read.go:PromptInventory c7630621f65a 1 the whole prompt inventory is the global administrator's view; scoped sessions read scopedPromptEntries
+tenant-filter store/prompts_write.go:promptCapacity ee355066b092 1 gateway-wide capacity bound on stored prompts; only the limit is reported
+tenant-filter store/prompts_write.go:promptCapacity c60c8b580c97 1 gateway-wide capacity bound on stored and declared prompts, each counted once by its team and ID; only the limit is reported
+tenant-filter store/provider_reencrypt.go:reencryptColumn 3695da931a3e 1 provider secret re-encryption worker over the operator's own tables
+tenant-filter store/quota_backfill.go:BackfillQuotaPeriod f3e7b29fd748 1 worker: charges an off period's requests of every organization to their own budgets
+tenant-filter store/quota_calendar_schema.go:adoptCalendarHistory 70a04bc16e0b 1 one-time migration over the whole ledger
+tenant-filter store/quota_finance_imports.go:QuotaFinanceReport 6b94f62464e9 1 quotas:read, which only global roles hold
+tenant-filter store/quota_finance_retention.go:QuotaLedgerRetention 9eb94b225f9f 1 ledger retention status is global administration
+tenant-filter store/quota_finance_retention.go:financeRetentionCandidates d5beaefb9fee 1 ledger retention worker over every organization
+tenant-filter store/quota_governance.go:QuotaAttributions f9919f867fe2 1 quotas:read, which only global roles hold
+tenant-filter store/quota_governance.go:WriteQuotaAttribution 1eedd231bd5d 1 gateway-wide capacity bound on attributions; only the limit is reported
+tenant-filter store/quota_ledger.go:QuotaLedger 5622ad48996a 1 quotas:read, which only global roles hold
+tenant-filter store/quota_ledger.go:quotaPrecheckTx 0bc89b0b23af 1 keyed by the quota subject (its kind and ID) being admitted
+tenant-filter store/quota_lifetime_schema.go:adoptLifetimeHistory 3855959f8bbe 1 one-time migration over the whole ledger
+tenant-filter store/quota_scope_schema.go:adoptQuotaScopeHistory 6a64a8e5cdf7 1 one-time migration over the whole ledger
+tenant-filter store/recorded_organization_rows.go:BackfillRecordedOrganizations dbcbeb6785e8 1 migration worker: records each row's organization
+tenant-filter store/recycle_bin.go:ListDeleted ee218aa2bcd8 1 filtered by the organization scope through the row's org column (b.org=$4), an alias the rule cannot follow
+tenant-filter store/request_ceilings.go:RequestCeilings fe6ef50c6749 1 a bounded snapshot of every ceiling; requests and the console read only the levels of the subject in hand (its organization, team, key and end user)
+tenant-filter store/request_ceilings.go:SetRequestCeiling b2e542f023e4 1 gateway-wide capacity bound on ceilings; only the limit is reported
+tenant-filter store/retention_batch.go:lockRetentionCandidates 65f9b02c79ea 1 retention worker over every organization's expired rows
+tenant-filter store/retention_batch.go:lockRetentionCandidates ca6fae3cd7ff 1 retention worker over every organization's expired rows
+tenant-filter store/retention_batch.go:lockRetentionCandidates eb0948ccb458 1 retention worker over every organization's expired rows
+tenant-filter store/retention_preview.go:PreviewRetention 23cfd10177cb 1 retention is retention:manage, which only a global administrator holds
+tenant-filter store/retention_preview.go:PreviewRetention 5c47299b07a0 1 retention is retention:manage, which only a global administrator holds
+tenant-filter store/route_experiments.go:RunningRouteExperiments 7800c0196483 1 router worker: loads every running experiment; each carries its team
+tenant-filter store/saved_views.go:CreateSavedView 1f08027499e2 1 gateway-wide capacity bound and the user's own count (owner is the console user)
+tenant-filter store/saved_views.go:SavedViews 42ba4f9dc8a1 1 a user's own saved views: owner is the console user
+tenant-filter store/scim.go:ListSCIMUsers 7ea09a01bd3c 1 the SCIM directory is one per gateway, read by the identity provider with the gateway-wide SCIM token
+tenant-filter store/scim_groups.go:ListSCIMGroups 0256db32cfe3 1 the SCIM directory is one per gateway, read by the identity provider with the gateway-wide SCIM token
+tenant-filter store/scim_groups.go:ListSCIMGroups a3a4217e6582 1 the SCIM directory is one per gateway, read by the identity provider with the gateway-wide SCIM token
+tenant-filter store/skill_submissions.go:CreateSkillSubmission 00fbfbaec562 1 gateway-wide capacity bound and the submitter's own count
+tenant-filter store/skill_submissions.go:SkillSubmissions d8d2d539aeb1 1 a global reviewer reads every submission; any other role only its own (submitted_by)
+tenant-filter store/skill_submissions.go:SkillSubmissions f8eaa3132009 1 a global reviewer reads every submission; any other role only its own (submitted_by)
+tenant-filter store/skill_submissions.go:submissionActor 8bdc71c2d554 1 the caller's own memberships, keyed by the caller's user ID
+tenant-filter store/span_engine.go:AnnotatedRequestsBetween 5f711cd4848c 1 retention worker: annotated requests of every organization are kept
+tenant-filter store/span_engine.go:AnnotatedRequestsBetween c068e93b0f1f 1 retention worker: annotated requests of every organization are kept
+tenant-filter store/spans.go:DropSpanPartitionsBefore 8084a0a41e86 1 retention worker: counts retained traces before dropping partitions
+tenant-filter store/spans.go:PendingSpanCopyErasures 23238b2e56e6 1 worker: the erasure queue of the span copy, every organization
+tenant-filter store/spans.go:SpanStoreState d4ee60de83d7 1 operator status of the span store: table sizes, no tenant data
+tenant-filter store/team_member_permissions.go:MemberKeyActions 0ed318401360 1 the caller's own memberships, keyed by the caller's user ID
+tenant-filter store/topics.go:PendingTopicMirrorErasures 6f47411d9a63 1 worker: the erasure queue of the topic mirror, every organization
+tenant-filter store/topics.go:RewrapTopicSummaries 771640a18b75 1 content key rotation worker over every organization's topic summaries
+tenant-filter store/topics.go:RewrapTopicSummaries e27864ec39b4 1 content key rotation worker over every organization's topic summaries
+tenant-filter store/topics.go:TopicEmbeddingLock 1d35ee4c67f8 1 the embedding model is one per gateway: the most used one locks the choice
+tenant-filter store/topics.go:UnmirroredTopicAssignments df3e3d6556b2 1 worker: topic assignments not yet mirrored to the analytics store
+tenant-filter store/trace_explorer.go:TraceRecords 7e216d6eb7d3 1 keyed by the request IDs of a trace the caller read through its scope
+tenant-filter store/usage_origin.go:UsageOriginBackfill d515d2ee2bce 1 status of the one-time request origin backfill
+tenant-filter store/usage_origin.go:UsageOriginTarget 94bf0baa2183 1 one-time request origin backfill: the last row to classify

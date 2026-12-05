@@ -1337,7 +1337,7 @@ export type InfrastructureSnapshot = {
     };
   };
   // storage.database: engine names what serves it. Absent from a
-  // 0.0.1-rc.2 replica (it answered postgres) during a rolling upgrade.
+  // pre-rename replica (it answered postgres) during a rolling upgrade.
   database?: {
     engine: "postgres";
     engine_source: "default" | "yaml";

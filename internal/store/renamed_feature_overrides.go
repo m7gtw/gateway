@@ -14,7 +14,7 @@ import (
 
 // migration195RenamedFeatures is frozen: the flags renamed so their
 // names say what they do, not which engine serves them. The snapshot loader
-// refuses an override for an unknown flag, so without the rename an rc.2
+// refuses an override for an unknown flag, so without the rename a
 // database holding one of these would stop the gateway. Later renames get
 // their own migration; this list never grows.
 var migration195RenamedFeatures = []struct{ old, new string }{
@@ -42,8 +42,8 @@ func migrateRenamedFeatureOverrides(ctx context.Context, tx pgx.Tx) error {
 }
 
 // v196: the entitlement base approval records the classified flags it
-// approved (feature_grants), compared at every control refresh; an rc.2 row
-// still names the old ids, and a build whose catalog classifies a renamed
+// approved (feature_grants), compared at every control refresh; a row written
+// before the rename still names the old ids, and a build whose catalog classifies a renamed
 // flag would read the new id as a new grant. Same frozen pairs as v195.
 func migrateRenamedFeatureGrants(ctx context.Context, tx pgx.Tx) error {
 	var exists bool
@@ -86,11 +86,11 @@ func renameFeatureGrant(ctx context.Context, tx pgx.Tx, old, new string) (bool, 
 
 // unsupportedFeatureOverrideError refuses a stored override the snapshot
 // loader cannot apply. For a flag renamed it names the new id and
-// the fix: a 0.0.1-rc.2 replica wrote it after this replica booted, and the
+// the fix: a pre-rename replica wrote it after this replica booted, and the
 // next boot of any replica of this release, or `gateway migrate`, moves it.
 func unsupportedFeatureOverrideError(id string) error {
 	if renamed, ok := config.RetiredFeatureID(id); ok {
-		return fmt.Errorf("persisted feature override %q was renamed to %q (written by a 0.0.1-rc.2 replica during the rollout); restart one replica of this release or run gateway migrate with it, either of which renames it", id, renamed)
+		return fmt.Errorf("persisted feature override %q was renamed to %q (written by a replica from before the rename during the rollout); restart one replica of this release or run gateway migrate with it, either of which renames it", id, renamed)
 	}
 	return fmt.Errorf("unsupported persisted feature override %q", id)
 }
@@ -111,7 +111,7 @@ type RenamedFeatureID struct {
 // renameRetiredFeatureIDs is the boot pass of OpenConfigured and
 // MigrateConfigured (never of the read-only OpenVerifiedSchema), after the
 // schema is current; migrations 195 and 196 did the first pass. During a
-// rolling upgrade a 0.0.1-rc.2 replica can still write an override under an
+// rolling upgrade a pre-rename replica can still write an override under an
 // old id after those migrations ran; without this pass every new replica
 // would then refuse to boot on it.
 //
@@ -119,8 +119,8 @@ type RenamedFeatureID struct {
 //     old ids first.
 //   - Collision rule: when both ids have an override, the one with the
 //     greater updated_at is kept, so the operator's latest change survives
-//     (a late rc.2 write is newer than the row under the new id). Migration
-//     195 kept the new id instead; it ran before any rc.2 write could follow
+//     (a late pre-rename write is newer than the row under the new id). Migration
+//     195 kept the new id instead; it ran before any pre-rename write could follow
 //     it, so the two rules only differ for the late writes this pass exists
 //     for.
 //   - Lock order is the one of a grant-checked SetFeatureOverride (control
@@ -128,7 +128,8 @@ type RenamedFeatureID struct {
 //     two cannot deadlock. Each rename bumps the control version (running
 //     replicas refresh) and writes a gateway_control_audit row, actor system.
 //
-// Remove this pass once upgrades from 0.0.1-rc.2 are no longer supported.
+// Remove this pass once upgrades from builds before the rename are no
+// longer supported.
 func (s *Store) renameRetiredFeatureIDs(ctx context.Context) ([]RenamedFeatureID, error) {
 	pairs := config.RetiredFeatureIDs()
 	olds := make([]string, 0, len(pairs))

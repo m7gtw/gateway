@@ -8,28 +8,29 @@ import (
 	"testing"
 
 	"github.com/m7gtw/gateway/internal/config"
+	"github.com/m7gtw/gateway/internal/realcall"
 	"github.com/m7gtw/gateway/internal/store"
 )
 
 // The real-call plan: through the gateway to the Gemini API, a
 // Chat Completions request with a whole six-page PDF and the same request
 // for pages 3-4, then the slice through the Interactions API, streamed.
-// It runs only with GATEWAY_FILE_INPUTS_REAL_GEMINI=1, GEMINI_API_KEY in the
-// environment and GATEWAY_FILE_INPUTS_FILE_URI naming a PDF of six pages uploaded
-// to the Files API with that key (about 4,700 input and 20 output tokens
-// in all on gemini-3.5-flash-lite). Only run it when a paid call is
-// authorized. The hermetic tests in file_inputs_test.go and
-// gemini_interactions_test.go replay the shapes this run returned on
-// 2026-11-25.
+// It runs live only (package realcall), with GATEWAY_TEST_REAL_FILE_URI
+// naming a PDF of six pages uploaded to the Files API with the same key
+// (about 4,700 input and 20 output tokens in all on gemini-3.5-flash-lite):
+// an uploaded file expires, so the calls are not recorded. The hermetic
+// tests in file_inputs_test.go and gemini_interactions_test.go replay the
+// shapes this run returned on 2026-11-25.
 func TestFileSlicingRealCallPlan(t *testing.T) {
-	if os.Getenv("GATEWAY_FILE_INPUTS_REAL_GEMINI") != "1" {
-		t.Skip("set GATEWAY_FILE_INPUTS_REAL_GEMINI=1 for the paid run")
+	rc := realcall.Start(t, realcall.Plan{PerCallUSD: "0.005"})
+	rc.LiveOnly()
+	uri := os.Getenv("GATEWAY_TEST_REAL_FILE_URI")
+	if !strings.HasPrefix(uri, config.GeminiFilePrefixes[0]) {
+		t.Fatal("GATEWAY_TEST_REAL_FILE_URI must name a file of the Files API")
 	}
-	uri := os.Getenv("GATEWAY_FILE_INPUTS_FILE_URI")
-	if os.Getenv("GEMINI_API_KEY") == "" || !strings.HasPrefix(uri, config.GeminiFilePrefixes[0]) {
-		t.Fatal("GEMINI_API_KEY and GATEWAY_FILE_INPUTS_FILE_URI are required for the real run")
-	}
+	rc.SetKeyEnv("GEMINI_API_KEY")
 	s := fixture(t)
+	throughSession(s, rc)
 	c := s.config.Load()
 	c.Providers = append(c.Providers, config.Provider{ID: "g", Protocol: "gemini", BaseURL: "https://generativelanguage.googleapis.com", APIKeyEnv: "GEMINI_API_KEY"})
 	c.Models[0].Targets = []config.Target{{Provider: "g", Model: geminiPlanModel}}

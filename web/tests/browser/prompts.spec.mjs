@@ -52,6 +52,7 @@ async function mock(
     poisoned = false,
     typed = false,
     publishedTyped = typed,
+    twins = false,
   } = {},
 ) {
   const config = structuredClone(fixtures.config);
@@ -93,12 +94,24 @@ async function mock(
     },
   ];
   if (denied) config.admin_role = "viewer";
+  // twins: a second team holds the same prompt ID; each read names its team.
+  const beta = {
+    ...entry,
+    team: "team-beta",
+    name: "Beta support",
+    version: 5,
+  };
+  const betaPrompt = { ...prompt, team: beta.team, name: beta.name };
+  const owner = (team) => (twins && team === beta.team ? beta : entry);
   const requests = [];
   await page.route("**/api/v1/admin/**", async (route) => {
     const request = route.request(),
-      path = new URL(request.url()).pathname.replace("/api/v1/admin", "");
+      url = new URL(request.url()),
+      path = url.pathname.replace("/api/v1/admin", ""),
+      team = url.searchParams.get("team");
     requests.push({
       path,
+      team,
       method: request.method(),
       body: request.postDataJSON(),
       raw: request.postData(),
@@ -113,22 +126,41 @@ async function mock(
             }
           : {
               json: {
-                items: empty ? [] : [entry],
+                items: empty ? [] : twins ? [entry, beta] : [entry],
                 has_more: false,
                 next_offset: 0,
               },
             },
       );
+    if (twins && path.startsWith(`/prompts/${entry.id}`) && !team)
+      return route.fulfill({
+        status: 409,
+        json: {
+          error: {
+            code: "prompt_ambiguous",
+            message: "Several teams hold this prompt ID; pass team",
+          },
+        },
+      });
     if (path === `/prompts/${entry.id}` && request.method() === "GET") {
       if (delayDetail) await new Promise((resolve) => setTimeout(resolve, 300));
       return route.fulfill({
-        json: { entry, prompt: currentPrompt, published_revision: 1 },
+        json: {
+          entry: owner(team),
+          prompt: owner(team) === beta ? betaPrompt : currentPrompt,
+          published_revision: 1,
+        },
       });
     }
     if (path.endsWith("/versions/1"))
-      return route.fulfill({ json: { ...revision, prompt: publishedPrompt } });
+      return route.fulfill({
+        json: {
+          ...revision,
+          prompt: owner(team) === beta ? betaPrompt : publishedPrompt,
+        },
+      });
     if (path.endsWith("/versions"))
-      return route.fulfill({ json: { items: [revision], entry } });
+      return route.fulfill({ json: { items: [revision], entry: owner(team) } });
     if (path.endsWith("/render"))
       return route.fulfill({
         json: {
@@ -300,6 +332,66 @@ test("published preview is version guarded, literal, no inference or browser sto
     ),
   ).not.toContain("synthetic");
   expect(requests.some((r) => r.path.includes("/v1/chat"))).toBe(false);
+});
+test("two teams with one prompt ID: each opens, inspects and saves its own", async ({
+  page,
+}) => {
+  const requests = await mock(page, { twins: true });
+  await navigate(page);
+  const items = page.locator(".prompt-select");
+  await expect(items).toHaveCount(2);
+  await items.nth(1).click();
+  await expect(page.getByLabel("Name", { exact: true })).toHaveValue(
+    "Beta support",
+  );
+  await expect(page.getByLabel("Owner team ID", { exact: true })).toHaveValue(
+    "team-beta",
+  );
+  await expect(items.nth(1)).toHaveClass(/is-selected/);
+  await expect(items.nth(0)).not.toHaveClass(/is-selected/);
+  await page
+    .getByRole("button", { name: "Inspect revision 1", exact: true })
+    .click();
+  await expect(
+    page.getByRole("heading", { name: "Reviewed revision 1" }),
+  ).toBeVisible();
+  await page.getByLabel("Name", { exact: true }).fill("Beta edited");
+  await page.getByRole("button", { name: "Save draft revision" }).click();
+  const one = requests.filter((r) => r.path.startsWith(`/prompts/${entry.id}`));
+  // Every read and write of the prompt named its team; none was ambiguous.
+  expect(one.length).toBeGreaterThan(3);
+  expect(one.every((r) => r.team === "team-beta")).toBe(true);
+  const write = one.find((r) => r.method === "PUT");
+  expect(write.body.prompt.team).toBe("team-beta");
+  expect(write.body.version).toBe(5);
+  await items.nth(0).click();
+  await expect(page.getByLabel("Name", { exact: true })).toHaveValue(
+    entry.name,
+  );
+  await expect
+    .poll(() =>
+      requests.some(
+        (r) =>
+          r.method === "GET" &&
+          r.path === `/prompts/${entry.id}` &&
+          r.team === entry.team,
+      ),
+    )
+    .toBe(true);
+});
+test("a link to a prompt names its team and opens that team's prompt", async ({
+  page,
+}) => {
+  const requests = await mock(page, { twins: true });
+  await page.goto(`/ui/#/prompts?id=${entry.id}&team=team-beta&revision=1`);
+  await expect(page.getByLabel("Name", { exact: true })).toHaveValue(
+    "Beta support",
+  );
+  expect(
+    requests
+      .filter((r) => r.path.startsWith(`/prompts/${entry.id}`))
+      .every((r) => r.team === "team-beta"),
+  ).toBe(true);
 });
 test("save draft sends native schema, owner immutable and version conflict is visible", async ({
   page,

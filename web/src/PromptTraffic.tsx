@@ -63,7 +63,7 @@ export function PromptTraffic({
     const abort = new AbortController();
     setError("");
     setMetrics(null);
-    api<PromptMetrics>(promptMetricsPath(promptID, hours), {
+    api<PromptMetrics>(promptMetricsPath(promptID, hours, new Date(), team), {
       signal: abort.signal,
     })
       .then((m) => {
@@ -78,7 +78,7 @@ export function PromptTraffic({
           setError((cause as Error).message || "Prompt traffic unavailable");
       });
     return () => abort.abort();
-  }, [promptID, hours]);
+  }, [promptID, team, hours]);
   const canExperiment =
     !!config.features.evals &&
     can(config, "evals:manage") &&
@@ -161,6 +161,7 @@ export function PromptTraffic({
       {metrics && known.length >= 2 && compare && (
         <RevisionCompare
           promptID={promptID}
+          team={team}
           revisions={known}
           pair={compare}
           onPair={setCompare}
@@ -302,12 +303,14 @@ function RevisionCard({
 
 function RevisionCompare({
   promptID,
+  team,
   revisions,
   pair,
   onPair,
   metrics,
 }: {
   promptID: string;
+  team: string;
   revisions: number[];
   pair: [number, number];
   onPair: (p: [number, number]) => void;
@@ -321,7 +324,7 @@ function RevisionCompare({
     setError("");
     Promise.all(
       pair.map((rev) =>
-        api<PromptVersion>(`${promptPath(promptID)}/versions/${rev}`, {
+        api<PromptVersion>(promptPath(promptID, team, `/versions/${rev}`), {
           signal: abort.signal,
         }),
       ),
@@ -338,7 +341,7 @@ function RevisionCompare({
           setError((cause as Error).message || "Revisions unavailable");
       });
     return () => abort.abort();
-  }, [promptID, pair[0], pair[1]]);
+  }, [promptID, team, pair[0], pair[1]]);
   const of = (rev: number) => metrics.revisions.find((r) => r.revision === rev);
   const a = of(pair[0]);
   const b = of(pair[1]);

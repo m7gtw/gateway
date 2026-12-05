@@ -3,8 +3,10 @@
 
 What ships (Go modules in the binary and the console bundled into it) may
 only carry permissive licenses or MPL-2.0, whose obligations stay at file
-level. Build tools of the documentation site never ship (the image carries
-only the generated pages), so LGPL is also accepted there. Anything else, or
+level. Build tools of the documentation site and of the m7gtw.com landing
+page never ship (the image carries only the documentation's generated pages;
+the landing's are published on their own), so LGPL is also accepted there:
+sharp's libvips optimizes their images at build time. Anything else, or
 a third-party component without a declared license, fails. A report of every
 component and its license is written next to the SBOM.
 """
@@ -23,12 +25,27 @@ BUILD_ONLY_OK = SHIPPED_OK | {"LGPL-3.0-or-later", "LGPL-3.0-only"}
 OWN = {"github.com/m7gtw/gateway", "m7gtw", "gateway-console", "m7gtw-docs"}
 # The later own Go modules by exact purl prefix, so a dependency of another
 # ecosystem with the same name is never skipped.
-OWN_PURLS = ("pkg:golang/github.com/m7gtw/gateway/clients/go", "pkg:golang/streamprobe")
+OWN_PURLS = ("pkg:golang/github.com/m7gtw/gateway/clients/go", "pkg:golang/streamprobe", "pkg:npm/m7gtw-landing")
+# Lock files of static sites whose build tools never ship (see above).
+BUILD_ONLY_ROOTS = ("/docs-site/", "/site/landing/")
 # Licenses checked by hand where syft reports none, by exact purl: a new
 # version is not covered and fails until it is checked again.
 VERIFIED = {
     # BSD-3-Clause (its LICENSE file); a test-only dependency of gopkg.in/yaml.v3.
     "pkg:golang/github.com/rogpeppe/go-internal@v1.16.0": ["BSD-3-Clause"],
+    # GitHub Actions of .github/workflows, which run in CI and never ship;
+    # syft takes the version from the "# vX.Y.Z" comment beside the pinned
+    # SHA. MIT: the LICENSE file (and package.json "license") at that SHA in
+    # github.com/actions/<name>, read 2026-12-05.
+    "pkg:github/actions/attest-build-provenance@v4.2.2": ["MIT"],  # 4d101475d8b20a2381f78447822ac1eab6504dd8
+    "pkg:github/actions/cache@v6.1.0#restore": ["MIT"],  # 55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+    "pkg:github/actions/cache@v6.1.0#save": ["MIT"],  # 55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+    "pkg:github/actions/checkout@v7.0.1": ["MIT"],  # 3d3c42e5aac5ba805825da76410c181273ba90b1
+    "pkg:github/actions/download-artifact@v8.0.2": ["MIT"],  # 9000827ccba6bdab643e8b6fd33ac0654aef8333
+    "pkg:github/actions/setup-go@v7.0.0": ["MIT"],  # b7ad1dad31e06c5925ef5d2fc7ad053ef454303e
+    "pkg:github/actions/setup-node@v7.1.0": ["MIT"],  # 949feb2413d6458794dcd2491c4babbbce0c15c1
+    "pkg:github/actions/setup-python@v7.1.0": ["MIT"],  # 6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+    "pkg:github/actions/upload-artifact@v7.0.2": ["MIT"],  # cf430e030ddbb5b0abf93d22962f4752f3646cd9
 }
 
 
@@ -61,7 +78,7 @@ def main(path):
         if name in OWN or not purl or purl.split("?")[0].split("@")[0] in OWN_PURLS:
             continue
         where = origin(component)
-        build_only = where.startswith("/docs-site/")
+        build_only = where.startswith(BUILD_ONLY_ROOTS)
         allowed = BUILD_ONLY_OK if build_only else SHIPPED_OK
         found = licenses(component) or VERIFIED.get(component["purl"], [])
         scope = "build" if build_only else "shipped"

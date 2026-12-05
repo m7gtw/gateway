@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/m7gtw/gateway/internal/testservices"
 )
 
 // Run the real main path with only UI and quota management enabled: adding the
@@ -30,10 +31,7 @@ func TestQuotaReviewManagementOnlyBootWithPostgres(t *testing.T) {
 		// server refuses; it starts as the server does, with none.
 		os.Exit(run(nil, os.Getenv, os.Stdout, os.Stderr))
 	}
-	dsn := os.Getenv("GATEWAY_TEST_DATABASE_URL")
-	if dsn == "" {
-		t.Skip("set GATEWAY_TEST_DATABASE_URL for PostgreSQL integration")
-	}
+	dsn := testservices.Database(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	conn, err := pgx.Connect(ctx, dsn)

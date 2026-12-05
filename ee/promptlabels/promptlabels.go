@@ -108,7 +108,7 @@ func (m *module) mayDeployPromptLabel(ctx context.Context, r *http.Request, id, 
 		if err != nil {
 			return err
 		}
-		if !access.Prompts[id].Publish {
+		if !access.Prompts[store.PromptRef{Team: team, ID: id}].Publish {
 			return store.ErrPromptDelegationDenied
 		}
 	}
@@ -149,7 +149,7 @@ func (m *module) promptLabelWrite(w http.ResponseWriter, r *http.Request, id str
 		m.h.PromptFailure(w, r, err)
 		return nil, nil, "", store.PromptBase{}, false
 	}
-	base, err := m.h.PromptBase(r, id)
+	base, err := m.h.PromptBase(r, id, team)
 	if err != nil {
 		cancel()
 		m.h.PromptFailure(w, r, err)

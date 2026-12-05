@@ -475,7 +475,7 @@ func (d *otlpDecoder) pbAnyValue(p *pbReader, depth int) (otlpAny, error) {
 		case f == 2 && w == 0:
 			v = otlpAny{kind: 'b', flag: p.varint() != 0}
 		case f == 3 && w == 0:
-			v = otlpAny{kind: 'i', num: int64(p.varint())}
+			v = otlpAny{kind: 'i', num: int64(p.varint())} // #nosec G115 -- protobuf int64 is the two's-complement varint: the reinterpretation is the wire format
 		case f == 4 && w == 1:
 			v = otlpAny{kind: 'd', float: math.Float64frombits(p.fixed64())}
 		case (f == 5 || f == 6) && w == 2:

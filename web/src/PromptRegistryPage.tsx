@@ -16,6 +16,8 @@ import {
   newPrompt,
   promptGuard,
   promptPath,
+  samePrompt,
+  type PromptKey,
   type PromptDetail,
   type PromptDefinition,
   type PromptInventory,
@@ -41,7 +43,9 @@ function AdminPromptRegistryPage({
   const [offset, setOffset] = useState(0);
   // #/prompts?id=…&revision=… (a trace's prompt chip) opens one.
   const [linked] = useState(() => promptFromHash(window.location.hash));
-  const [selected, setSelected] = useState<string | null>(linked?.id ?? null);
+  const [selected, setSelected] = useState<PromptKey | null>(
+    linked ? { id: linked.id, team: linked.team } : null,
+  );
   const [creating, setCreating] = useState(false);
   const [detail, setDetail] = useState<PromptDetail | null>(null);
   const [versions, setVersions] = useState<PromptRevision[]>([]);
@@ -121,10 +125,15 @@ function AdminPromptRegistryPage({
     setLoading(true);
     setError("");
     void Promise.all([
-      api<PromptDetail>(promptPath(selected), { signal: controller.signal }),
-      api<{ items: PromptRevision[] }>(`${promptPath(selected)}/versions`, {
+      api<PromptDetail>(promptPath(selected.id, selected.team), {
         signal: controller.signal,
       }),
+      api<{ items: PromptRevision[] }>(
+        promptPath(selected.id, selected.team, "/versions"),
+        {
+          signal: controller.signal,
+        },
+      ),
     ])
       .then(([value, history]) => {
         if (fence.current === generation && !controller.signal.aborted) {
@@ -196,7 +205,7 @@ function AdminPromptRegistryPage({
         "Use a valid prompt ID with letters, numbers, dots, underscores or hyphens.",
       );
     await mutate(
-      promptPath(id),
+      promptPath(id, prompt.team),
       "PUT",
       promptMutationBody(
         prompt,
@@ -210,14 +219,18 @@ function AdminPromptRegistryPage({
       true,
     );
     setCreating(false);
-    setSelected(id);
+    setSelected({ id, team: prompt.team });
   }
   function publish(revision: number) {
     if (detail)
-      void mutate(`${promptPath(detail.entry.id)}/publish`, "POST", {
-        ...promptGuard(detail.entry),
-        revision,
-      }).catch(() => {});
+      void mutate(
+        promptPath(detail.entry.id, detail.entry.team, "/publish"),
+        "POST",
+        {
+          ...promptGuard(detail.entry),
+          revision,
+        },
+      ).catch(() => {});
   }
   function inspect(revision: number) {
     const generation = fence.current;
@@ -227,9 +240,12 @@ function AdminPromptRegistryPage({
     inspectionRequest.current = controller;
     setInspected(null);
     setError("");
-    void api<PromptVersion>(`${promptPath(selected!)}/versions/${revision}`, {
-      signal: controller.signal,
-    })
+    void api<PromptVersion>(
+      promptPath(selected!.id, selected!.team, `/versions/${revision}`),
+      {
+        signal: controller.signal,
+      },
+    )
       .then((value) => {
         if (
           generation === fence.current &&
@@ -320,12 +336,12 @@ function AdminPromptRegistryPage({
             ) : (
               <ul>
                 {inventory.items.map((entry) => (
-                  <li key={entry.id}>
+                  <li key={`${entry.team}/${entry.id}`}>
                     <button
-                      className={`prompt-select ${selected === entry.id && !creating ? "is-selected" : ""}`}
+                      className={`prompt-select ${samePrompt(selected, entry) && !creating ? "is-selected" : ""}`}
                       disabled={busy}
                       onClick={() => {
-                        setSelected(entry.id);
+                        setSelected({ id: entry.id, team: entry.team });
                         setCreating(false);
                       }}
                     >
@@ -435,7 +451,7 @@ function AdminPromptRegistryPage({
                             )
                           )
                             void mutate(
-                              promptPath(detail.entry.id),
+                              promptPath(detail.entry.id, detail.entry.team),
                               "DELETE",
                               promptGuard(detail.entry),
                             ).catch(() => {});
@@ -451,7 +467,7 @@ function AdminPromptRegistryPage({
               </section>
               <div className="prompt-workspace">
                 <PromptEditor
-                  key={`${detail.entry.id}:${detail.entry.version}:${reload}:${schemaValid}:${!!config?.features.prompt_json_schema}:${writable}`}
+                  key={`${detail.entry.team}/${detail.entry.id}:${detail.entry.version}:${reload}:${schemaValid}:${!!config?.features.prompt_json_schema}:${writable}`}
                   prompt={detail.prompt}
                   existing
                   writable={writable && detail.entry.owner_active}
@@ -477,7 +493,7 @@ function AdminPromptRegistryPage({
                   />
                   {config && labelsAvailable(config) && (
                     <PromptLabels
-                      key={detail.entry.id}
+                      key={`${detail.entry.team}/${detail.entry.id}`}
                       csrf={csrf}
                       entry={detail.entry}
                       versions={versions}
@@ -486,7 +502,7 @@ function AdminPromptRegistryPage({
                     />
                   )}
                   <PromptRenderer
-                    key={`${detail.entry.id}:${detail.entry.version}:${reload}:${schemaValid}:${!!config?.features.prompt_json_schema}:${writable}`}
+                    key={`${detail.entry.team}/${detail.entry.id}:${detail.entry.version}:${reload}:${schemaValid}:${!!config?.features.prompt_json_schema}:${writable}`}
                     entry={detail.entry}
                     typedEnabled={!!config?.features.prompt_json_schema}
                     csrf={csrf}
@@ -529,7 +545,8 @@ function AdminPromptRegistryPage({
                     team={detail.entry.team}
                     versions={versions}
                     focus={
-                      linked?.id === detail.entry.id
+                      linked?.id === detail.entry.id &&
+                      (!linked.team || linked.team === detail.entry.team)
                         ? linked.revision
                         : undefined
                     }

@@ -96,9 +96,9 @@ Every variable has a default; set one with `-var name=value`, a `terraform.tfvar
 
 The gateway's own settings and feature flags are those of the chart's bundled configuration; change them in the console, or pass your own YAML with `extra_values` (`gateway: {config: ...}`). The other [Helm values](https://m7gtw.com/docs/operate/operations/#installing-with-helm) work through `extra_values`; the module sets `image.*`, `gateway.existingSecret` and `service.type`/`service.port` itself.
 
-## Before the image and chart are published
+## Build your own image
 
-The defaults pull the image and the chart from `ghcr.io/m7gtw`: the image is published from the first public release on, and the chart once a release publishes it, which none does yet. Until both are there, build the image from a checkout of the source, load it, and point the variables at it and at the checkout's chart folder:
+The defaults pull the image and the chart that each release publishes to `ghcr.io/m7gtw`. To run a build of your own instead (an unreleased change, or a cluster that cannot reach the registry), build the image from a checkout of the source, load it, and point the variables at it and at the checkout's chart folder:
 
 ```bash
 scripts/build-image.sh gateway:local                 # from the checkout's root

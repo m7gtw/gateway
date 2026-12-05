@@ -1,0 +1,95 @@
+{
+  "format": 1,
+  "test": "TestImageInputsRealCalls",
+  "covers": [
+    "anthropic",
+    "gemini"
+  ],
+  "interactions": [
+    {
+      "request_sha256": "055fa5643063645f7c734253fbb3aefa1a8f56a0908a0e41f3af067323fd621e",
+      "request": [
+        "POST https://api.anthropic.com/v1/messages",
+        "content-type: application/json",
+        "anthropic-version: 2023-06-01",
+        "",
+        "{",
+        "  \"max_tokens\": 8,",
+        "  \"messages\": [",
+        "    {",
+        "      \"content\": [",
+        "        {",
+        "          \"text\": \"One word: the color of this image?\",",
+        "          \"type\": \"text\"",
+        "        },",
+        "        {",
+        "          \"source\": {",
+        "            \"data\": \"iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAE0lEQVR4nGK5w4AdMMEYQ0MCMAC0ZADvKwNxpQAAAABJRU5ErkJggg==\",",
+        "            \"media_type\": \"image/png\",",
+        "            \"type\": \"base64\"",
+        "          },",
+        "          \"type\": \"image\"",
+        "        }",
+        "      ],",
+        "      \"role\": \"user\"",
+        "    }",
+        "  ],",
+        "  \"model\": \"claude-haiku-4-5\"",
+        "}"
+      ],
+      "response": {
+        "status": 200,
+        "header": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "body": "{\"model\":\"claude-haiku-4-5-20251001\",\"id\":\"msg_recorded0001\",\"type\":\"message\",\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"Red.\"}],\"container\":null,\"stop_reason\":\"end_turn\",\"stop_sequence\":null,\"stop_details\":null,\"usage\":{\"input_tokens\":20,\"cache_creation_input_tokens\":0,\"cache_read_input_tokens\":0,\"cache_creation\":{\"ephemeral_5m_input_tokens\":0,\"ephemeral_1h_input_tokens\":0},\"output_tokens\":5,\"service_tier\":\"standard\",\"inference_geo\":\"not_available\",\"speed\":\"standard\"},\"diagnostics\":null}"
+      }
+    },
+    {
+      "request_sha256": "fbbb0468a8721a188382d9c7d397615df2d10c0cb7da89e3654b611a66b8ecd9",
+      "request": [
+        "POST https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
+        "content-type: application/json",
+        "",
+        "{",
+        "  \"contents\": [",
+        "    {",
+        "      \"parts\": [",
+        "        {",
+        "          \"text\": \"One word: the color of this image?\"",
+        "        },",
+        "        {",
+        "          \"inlineData\": {",
+        "            \"data\": \"iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAE0lEQVR4nGK5w4AdMMEYQ0MCMAC0ZADvKwNxpQAAAABJRU5ErkJggg==\",",
+        "            \"mimeType\": \"image/png\"",
+        "          }",
+        "        }",
+        "      ],",
+        "      \"role\": \"user\"",
+        "    }",
+        "  ],",
+        "  \"generationConfig\": {",
+        "    \"maxOutputTokens\": 8,",
+        "    \"thinkingConfig\": {",
+        "      \"thinkingLevel\": \"minimal\"",
+        "    }",
+        "  }",
+        "}"
+      ],
+      "response": {
+        "status": 200,
+        "header": {
+          "Content-Type": [
+            "application/json; charset=UTF-8"
+          ],
+          "X-Gemini-Service-Tier": [
+            "standard"
+          ]
+        },
+        "body": "{\n  \"candidates\": [\n    {\n      \"content\": {\n        \"parts\": [\n          {\n            \"text\": \"Red\",\n            \"thoughtSignature\": \"EqQBCqEBAVjVB3sORKyWyhOEhSn0nWse4os63nL2r+fafjYTpcf8HMIpIQn/hKrjD7BxQF4jJVnAyTNXx0iqv4ZsEc4Oj8SQbyU25L2OIFNX3mO9pCxgNI/CaJ9hGaT3IiP1VYi2Vz9r+cHOA48td9bljpNYn04RSFJC6OO/rV1X4LOro51CynQZklocDvMyK2CEi1f4qYrCjpsWGbmWEpK0MnWO7cE=\"\n          }\n        ],\n        \"role\": \"model\"\n      },\n      \"finishReason\": \"STOP\",\n      \"index\": 0\n    }\n  ],\n  \"usageMetadata\": {\n    \"promptTokenCount\": 1099,\n    \"candidatesTokenCount\": 1,\n    \"totalTokenCount\": 1100,\n    \"promptTokensDetails\": [\n      {\n        \"modality\": \"IMAGE\",\n        \"tokenCount\": 1089\n      },\n      {\n        \"modality\": \"TEXT\",\n        \"tokenCount\": 10\n      }\n    ],\n    \"serviceTier\": \"standard\"\n  },\n  \"modelVersion\": \"gemini-3.5-flash-lite\",\n  \"responseId\": \"recorded0002\"\n}\n"
+      }
+    }
+  ]
+}

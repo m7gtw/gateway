@@ -90,8 +90,9 @@ func TestOrganizationAdminPeoplePostgres(t *testing.T) {
 	}
 
 	// Bulk import: rows of another organization are invalid; created ones
-	// join its organization, and a reused batch key never reads another
-	// organization's row.
+	// join its organization. A batch key is the importing organization's:
+	// a key another organization used neither reads its row nor stands in
+	// the way, and a retry returns the organization's own row.
 	bulk := as("POST", "/api/admin/users/bulk", `{"dry_run":true,"expires_in_hours":1,"rows":[{"name":"Row one","role":"team_viewer","team_ids":["`+l.acmeTeam+`"]},{"name":"Row two","role":"team_viewer","team_ids":["`+l.globTeam+`"]}]}`)
 	if bulk.code != 200 || !strings.Contains(bulk.body, "outside your organization") || !strings.Contains(bulk.body, `"invalid":1`) {
 		t.Fatal("bulk dry run", bulk.code, bulk.body)
@@ -99,9 +100,17 @@ func TestOrganizationAdminPeoplePostgres(t *testing.T) {
 	if got := l.do(ga, gaCSRF, "POST", "/api/admin/users/bulk", `{"dry_run":false,"idempotency_key":"batch-shared","expires_in_hours":1,"rows":[{"name":"Globex row","role":"team_viewer","team_ids":["`+l.globTeam+`"]}]}`); got.Code != 200 || !strings.Contains(got.Body.String(), `"created":1`) {
 		t.Fatal("globex bulk", got.Code, got.Body.String())
 	}
-	reuse := as("POST", "/api/admin/users/bulk", `{"dry_run":false,"idempotency_key":"batch-shared","expires_in_hours":1,"rows":[{"name":"Acme row","role":"team_viewer","team_ids":["`+l.acmeTeam+`"]}]}`)
-	if reuse.code != 200 || strings.Contains(reuse.body, "Globex row") || !strings.Contains(reuse.body, `"failed":1`) {
-		t.Fatal("bulk batch key leaked another organization's row", reuse.code, reuse.body)
+	acmeBatch := `{"dry_run":false,"idempotency_key":"batch-shared","expires_in_hours":1,"rows":[{"name":"Acme row","role":"team_viewer","team_ids":["` + l.acmeTeam + `"]}]}`
+	reuse := as("POST", "/api/admin/users/bulk", acmeBatch)
+	if reuse.code != 200 || strings.Contains(reuse.body, "Globex row") || !strings.Contains(reuse.body, `"created":1`) {
+		t.Fatal("a batch key another organization used must not block or leak", reuse.code, reuse.body)
+	}
+	retry := as("POST", "/api/admin/users/bulk", acmeBatch)
+	if retry.code != 200 || strings.Contains(retry.body, "Globex row") || !strings.Contains(retry.body, "Acme row") || !strings.Contains(retry.body, `"existing":1`) {
+		t.Fatal("a retry returns the organization's own batch row", retry.code, retry.body)
+	}
+	if got := l.do(ga, gaCSRF, "POST", "/api/admin/users/bulk", `{"dry_run":false,"idempotency_key":"batch-shared","expires_in_hours":1,"rows":[{"name":"Globex row","role":"team_viewer","team_ids":["`+l.globTeam+`"]}]}`); got.Code != 200 || strings.Contains(got.Body.String(), "Acme row") || !strings.Contains(got.Body.String(), `"existing":1`) {
+		t.Fatal("globex retry", got.Code, got.Body.String())
 	}
 
 	// JIT: a new user whose verified domain an organization lists is routed

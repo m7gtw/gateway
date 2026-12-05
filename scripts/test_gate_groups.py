@@ -129,6 +129,21 @@ class GateGroups(unittest.TestCase):
         problems = partition_problems(text)
         self.assertTrue(any("split-only.py" in p for p in problems), problems)
 
+    def test_the_semgrep_scan_of_both_trees_runs_in_full_and_release_only(self):
+        # Over the fast gate's time budget: full and release run it, in the
+        # security group; the fast gate keeps only its offline test.
+        step, test = "python3 scripts/semgrep-gate.py", "python3 scripts/test_semgrep_gate.py"
+        tree = StubTree(SCRIPT.read_text(encoding="utf-8"))
+        try:
+            runs = {mode: tree.run(mode) for mode in ("fast", "full", "release")}
+            runs["security"] = tree.run("release", "security")
+            for name, (status, calls, err) in runs.items():
+                self.assertEqual(status, 0, f"{name}: {err[-300:]}")
+                self.assertEqual(calls[test], 1, name)
+                self.assertEqual(calls[step], 0 if name == "fast" else 1, name)
+        finally:
+            tree.close()
+
     def test_groups_refused_outside_release(self):
         tree = StubTree(SCRIPT.read_text(encoding="utf-8"))
         try:
@@ -148,8 +163,8 @@ class GateGroups(unittest.TestCase):
         # test_go_test_shards.py for the Go rounds).
         tree = StubTree(SCRIPT.read_text(encoding="utf-8"))
         runners = {"browser": "npm --prefix web run test:browser",
-                   "go": "python3 scripts/go-test-shards.py --count=1 --timeout=60m",
-                   "go-race": "python3 scripts/go-test-shards.py --race --count=1 --timeout=60m"}
+                   "go": "python3 scripts/go-test-shards.py --deny-network --count=1 --timeout=60m",
+                   "go-race": "python3 scripts/go-test-shards.py --deny-network --race --count=1 --timeout=60m"}
         suffix = {"browser": " -- --shard=2/3", "go": " --shard 2/3", "go-race": " --shard 2/3"}
         try:
             for group, runner in runners.items():

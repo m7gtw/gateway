@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"github.com/m7gtw/gateway/internal/config"
 	"github.com/m7gtw/gateway/internal/corekit"
-	"os"
+	"github.com/m7gtw/gateway/internal/testservices"
 	"strings"
 	"sync"
 	"testing"
@@ -120,7 +120,7 @@ func TestCacheSettingsLiveAdaptersAndMemoryPayload(t *testing.T) {
 	if response.Code != 200 || !read().Process.Enabled {
 		t.Fatal("remote profile flag eligibility wrong")
 	}
-	put(map[string]any{"backend": "memcached", "namespace": "metadata_" + corekit.RandomHex(4), "addresses": []string{os.Getenv("GATEWAY_TEST_MEMCACHED_ADDRESS")}, "allow_insecure": true, "max_entries": 9, "max_bytes": 65536, "max_response_bytes": 256, "max_concurrency": 2})
+	put(map[string]any{"backend": "memcached", "namespace": "metadata_" + corekit.RandomHex(4), "addresses": []string{testservices.Memcached(t)}, "allow_insecure": true, "max_entries": 9, "max_bytes": 65536, "max_response_bytes": 256, "max_concurrency": 2})
 	view = read()
 	if *view.Process.Backend != "memcached" || !view.Process.Enabled || *view.Process.Settings[1].Value != "9" {
 		t.Fatal("Memcached installed policy wrong")

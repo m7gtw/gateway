@@ -3,6 +3,7 @@
 
 import importlib.util
 import os
+import re
 from pathlib import Path
 import stat
 import subprocess
@@ -21,6 +22,19 @@ spec.loader.exec_module(step)
 # whose -test.run pattern names TestBad.
 STUB_GO = textwrap.dedent("""\
     #!/bin/sh
+    if [ "$1" = build ]; then
+    cat > "$3" <<'WRAP'
+    #!/bin/sh
+    if [ "$1" = -prove ]; then
+      [ -n "$STUB_UNPROVEN" ] && { echo 'denynet: network denial not proven: stub' >&2; exit 1; }
+      echo 'network denial proven: stub'; exit 0
+    fi
+    echo "wrapped $1" >> "$STUB_WRAP_LOG"
+    exec "$@"
+    WRAP
+    chmod +x "$3"
+    exit 0
+    fi
     out=$4
     cat > "$out" <<'BIN'
     #!/bin/sh
@@ -107,17 +121,36 @@ class GatewayPostgresStepTest(unittest.TestCase):
     def test_every_package_using_the_fixture_clickhouse_is_listed(self):
         # A package whose tests take the fixture's ClickHouse through
         # internal/testservices runs in this step, or its analytics-store
-        # tests would skip in the fast gate.
+        # tests would skip in the fast gate. (Its PostgreSQL, Redis and
+        # Memcached helpers are used more widely.)
         users = set()
         for path in step.ROOT.glob("**/*_test.go"):
             if "node_modules" in path.parts:
                 continue
-            if '"github.com/m7gtw/gateway/internal/testservices"' in path.read_text(errors="replace"):
+            if "testservices.ClickHouse(" in path.read_text(errors="replace"):
                 users.add("./" + path.parent.relative_to(step.ROOT).as_posix())
         users.discard("./internal/testservices")
         self.assertTrue(users)
         self.assertEqual(sorted(users), sorted({step.PACKAGE, *step.MODULE_PACKAGES, *step.STORE_PACKAGES} & users))
         self.assertEqual(sorted(step.STORE_PACKAGES), sorted(users - {step.PACKAGE, *step.MODULE_PACKAGES}))
+
+    def test_deny_network_runs_every_part_through_the_proven_wrapper(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            log = Path(scratch) / "wrapped.log"
+            result = self.run_step({**SERVICES, "STUB_WRAP_LOG": str(log)}, "--jobs", "3", "--deny-network")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("network denial proven: stub", result.stdout)
+            counts = re.search(r"in (\d+) parallel parts, then (\d+)", result.stdout)
+            parts = int(counts.group(1)) + int(counts.group(2))
+            self.assertEqual(len(log.read_text().splitlines()), parts)
+
+    def test_deny_network_unproven_stops_before_any_part(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            log = Path(scratch) / "wrapped.log"
+            result = self.run_step({**SERVICES, "STUB_WRAP_LOG": str(log), "STUB_UNPROVEN": "1"}, "--deny-network")
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("not proven", result.stderr)
+            self.assertFalse(log.exists())
 
     def test_one_failing_part_fails_the_step_and_shows_why(self):
         result = self.run_step({**SERVICES, "STUB_THIRD": "TestBad"}, "--jobs", "3")

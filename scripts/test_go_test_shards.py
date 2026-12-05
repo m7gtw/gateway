@@ -110,6 +110,43 @@ class Execution(unittest.TestCase):
         self.assertEqual(len(commands), 3)
         self.assertTrue(all(c[2:4] == ["-count=1", "-timeout=90m"] for c in commands), commands)
 
+    def test_deny_network_runs_every_go_test_inside_the_proven_wrapper(self):
+        # The whole go command runs inside the wrapper (not -exec, which
+        # turns the test cache off), offline, with the denied-run marker.
+        with patch.dict(os.environ, {"GOFLAGS": "", module.COVERAGE_ENV: ""}), \
+                patch.object(module, "plan", return_value=self.plan) as plan, \
+                patch.object(module.deny_network, "prepare", return_value="/scratch/denynet") as prepare, \
+                patch.object(module.subprocess, "run", return_value=completed()) as run, \
+                contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(module.main(["--deny-network", "--race"]), 0)
+        prepare.assert_called_once()
+        plan.assert_called_once_with(["-race"])
+        commands = [c.args[0] for c in run.call_args_list]
+        self.assertEqual(len(commands), 3)
+        prefix = ["/scratch/denynet", "go", "test", *module.deny_network.DENIED_FLAGS, "-race"]
+        self.assertTrue(all(c[:len(prefix)] == prefix and "-exec" not in c for c in commands), commands)
+        for call in run.call_args_list:
+            self.assertEqual((call.kwargs["env"]["GOPROXY"], call.kwargs["env"]["GOTOOLCHAIN"]), ("off", "local"))
+
+    def test_deny_network_unproven_stops_before_any_test(self):
+        with patch.dict(os.environ, {"GOFLAGS": "", module.COVERAGE_ENV: ""}), \
+                patch.object(module, "plan", return_value=self.plan), \
+                patch.object(module.deny_network, "prepare", side_effect=module.deny_network.DenialError("not proven")), \
+                patch.object(module.subprocess, "run") as run, contextlib.redirect_stderr(io.StringIO()) as errors:
+            self.assertEqual(module.main(["--deny-network"]), 1)
+        run.assert_not_called()
+        self.assertIn("not proven", errors.getvalue())
+
+    def test_without_deny_network_no_wrapper(self):
+        with patch.dict(os.environ, {"GOFLAGS": "", module.COVERAGE_ENV: ""}), \
+                patch.object(module, "plan", return_value=self.plan), \
+                patch.object(module.deny_network, "prepare") as prepare, \
+                patch.object(module.subprocess, "run", return_value=completed()) as run, \
+                contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(module.main([]), 0)
+        prepare.assert_not_called()
+        self.assertTrue(all(c.args[0][:2] == ["go", "test"] and c.kwargs["env"] is None for c in run.call_args_list))
+
     def test_without_coverage_no_profile_flag(self):
         with patch.dict(os.environ, {"GOFLAGS": "", module.COVERAGE_ENV: ""}), \
                 patch.object(module, "plan", return_value=self.plan), \

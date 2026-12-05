@@ -1,7 +1,6 @@
 package gateway
 
 import (
-	"bufio"
 	"bytes"
 	"encoding/json"
 	"errors"
@@ -282,8 +281,7 @@ func cohereChatResponse(resp *http.Response, model string, stream, includeUsage 
 		return resp, nil
 	}
 	if !stream {
-		raw, err := io.ReadAll(io.LimitReader(resp.Body, 16<<20))
-		resp.Body.Close()
+		raw, err := readTranslatorAnswer(resp)
 		if err != nil {
 			return nil, err
 		}
@@ -361,8 +359,8 @@ func translateCohereStream(src io.Reader, dst io.Writer, model string, includeUs
 		_, err := io.WriteString(dst, "data: "+string(b)+"\n\n")
 		return err
 	}
-	scanner := bufio.NewScanner(src)
-	scanner.Buffer(make([]byte, 64<<10), translatorLineLimit)
+	scanner, buffer := newLineScanner(src, translatorLineLimit)
+	defer buffer.release()
 	var usage cohereUsage
 	tools := map[int]int{}
 	finish, started, ended := "", false, false

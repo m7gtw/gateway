@@ -2,12 +2,14 @@ package gateway
 
 import (
 	"bytes"
+	"compress/gzip"
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"math"
+	"net/http/httptest"
 	"sort"
 	"strings"
 	"testing"
@@ -556,4 +558,127 @@ func TestOTLPClientCallUnderGenAIIsKept(t *testing.T) {
 	if rowBySpan(rows, "00000000000000c3").SpanID != "" || dropped != 1 {
 		t.Fatal("a client call outside GenAI was kept", dropped)
 	}
+}
+
+// FuzzOTLPUploadDecompression sends arbitrary bytes to the upload reader as
+// they are, gzip-compressed, or labelled gzip without being so, in either
+// media type, under a byte bound. The reader never panics, refuses with
+// 400, 413 or 415 only, and never accepts more than the bound once
+// decompressed: a body that expands past it is 413, however small it was
+// on the wire.
+func FuzzOTLPUploadDecompression(f *testing.F) {
+	start := uint64(time.Now().Add(-time.Minute).UnixNano())
+	pb := otlpProtobuf("shop", agentSpans(start))
+	js := `{"resourceSpans":[{"resource":{},"scopeSpans":[{"spans":[{"traceId":"` + testTrace + `","spanId":"` + testChat + `","name":"chat"}]}]}]}`
+	for encoding := range uint8(3) {
+		f.Add(pb, encoding, true, uint16(4096))
+		f.Add([]byte(js), encoding, false, uint16(4096))
+	}
+	f.Add(bytes.Repeat([]byte{0}, 9000), uint8(1), true, uint16(512))
+	f.Fuzz(func(t *testing.T, data []byte, encoding uint8, protobuf bool, bound uint16) {
+		limit := int64(bound%8192) + 1
+		body, header := data, ""
+		switch encoding % 3 {
+		case 1:
+			var z bytes.Buffer
+			zw := gzip.NewWriter(&z)
+			_, _ = zw.Write(data)
+			_ = zw.Close()
+			body, header = z.Bytes(), "gzip"
+		case 2:
+			header = "gzip"
+		}
+		r := httptest.NewRequest("POST", "/v1/traces", bytes.NewReader(body))
+		r.Header.Set("Content-Type", map[bool]string{true: "application/x-protobuf", false: "application/json"}[protobuf])
+		r.Header.Set("Content-Encoding", header)
+		w := httptest.NewRecorder()
+		res, _, ok := otlpBody(w, r, limit, 100)
+		if !ok {
+			if w.Code != 400 && w.Code != 413 && w.Code != 415 {
+				t.Fatalf("refused with %d", w.Code)
+			}
+			if encoding%3 != 2 && int64(len(data)) > limit && w.Code != 413 {
+				t.Fatalf("%d bytes expanding to %d past the bound %d refused with %d, want 413", len(body), len(data), limit, w.Code)
+			}
+			return
+		}
+		if encoding%3 != 2 && int64(len(data)) > limit {
+			t.Fatalf("accepted %d bytes past the bound %d", len(data), limit)
+		}
+		spans := 0
+		for _, resource := range res {
+			for _, scope := range resource.scopes {
+				spans += len(scope.spans)
+			}
+		}
+		if spans > 100 {
+			t.Fatalf("accepted %d spans past the bound 100", spans)
+		}
+	})
+}
+
+// FuzzAgentTranscriptUpload drives the agent transcript ingest's input stage
+// (read, gzip, JSON, span bound) and the row builder with arbitrary bytes,
+// plain, gzip-compressed or falsely labelled gzip. The reader refuses only
+// with 400 or 413, answers 413 to anything past the bound once
+// decompressed, never accepts more spans than allowed, and every row built
+// from an accepted upload belongs to the uploading team and organization.
+func FuzzAgentTranscriptUpload(f *testing.F) {
+	at := time.Now().Add(-time.Minute).UnixNano()
+	span := func(id, parent, op string) string {
+		p := ""
+		if parent != "" {
+			p = `"parentSpanId":"` + parent + `",`
+		}
+		return `{"traceId":"aaaabbbbccccddddeeeeffff00001111","spanId":"` + id + `",` + p + `"name":"x","kind":1,"startTimeUnixNano":"` + tItoa(at) + `","endTimeUnixNano":"` + tItoa(at+1e9) +
+			`","attributes":[{"key":"gen_ai.operation.name","value":{"stringValue":"` + op + `"}},{"key":"gen_ai.conversation.id","value":{"stringValue":"c-1"}},{"key":"gen_ai.agent.name","value":{"stringValue":"claude-code"}},{"key":"gen_ai.usage.input_tokens","value":{"intValue":"20"}}],"status":{"code":1}}`
+	}
+	transcript := `{"resourceSpans":[{"resource":{"attributes":[{"key":"service.name","value":{"stringValue":"claude-code"}}]},"scopeSpans":[{"scope":{"name":"plugin"},"spans":[` +
+		span("1111111111111111", "", "invoke_agent") + "," + span("2222222222222222", "1111111111111111", "chat") + "," + span("3333333333333333", "1111111111111111", "execute_tool") + `]}]}]}`
+	for encoding := range uint8(3) {
+		f.Add([]byte(transcript), encoding, uint16(8192), uint8(10))
+	}
+	f.Add([]byte(`{"resourceSpans":[]}`), uint8(0), uint16(64), uint8(0))
+	f.Add(bytes.Repeat([]byte(" "), 9000), uint8(1), uint16(512), uint8(1))
+	f.Fuzz(func(t *testing.T, data []byte, encoding uint8, bound uint16, spans uint8) {
+		limit, maxSpans := int64(bound%16384)+1, int(spans%32)
+		body, header := data, ""
+		switch encoding % 3 {
+		case 1:
+			var z bytes.Buffer
+			zw := gzip.NewWriter(&z)
+			_, _ = zw.Write(data)
+			_ = zw.Close()
+			body, header = z.Bytes(), "gzip"
+		case 2:
+			header = "gzip"
+		}
+		r := httptest.NewRequest("POST", "/v1/traces", bytes.NewReader(body))
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("Content-Encoding", header)
+		w := httptest.NewRecorder()
+		payload, total, ok := transcriptPayload(w, r, limit, maxSpans)
+		if !ok {
+			if w.Code != 400 && w.Code != 413 {
+				t.Fatalf("refused with %d", w.Code)
+			}
+			if encoding%3 != 2 && int64(len(data)) > limit && w.Code != 413 {
+				t.Fatalf("%d bytes expanding to %d past the bound %d refused with %d, want 413", len(body), len(data), limit, w.Code)
+			}
+			return
+		}
+		if encoding%3 != 2 && int64(len(data)) > limit {
+			t.Fatalf("accepted %d bytes past the bound %d", len(data), limit)
+		}
+		if total > maxSpans {
+			t.Fatalf("accepted %d spans past the bound %d", total, maxSpans)
+		}
+		now := time.Now().UTC()
+		rows, _, _, _ := buildTranscriptRows(payload, []byte("transcript-test-key-of-32-bytes!"), agentScope{organization: "org-a", team: "team-a", keyID: "k1"}, "app", now.AddDate(0, 0, -14), now.Add(5*time.Minute))
+		for _, row := range rows {
+			if row.TeamID != "team-a" || row.OrganizationID != "org-a" {
+				t.Fatalf("a row of team %q, organization %q", row.TeamID, row.OrganizationID)
+			}
+		}
+	})
 }

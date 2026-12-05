@@ -1,7 +1,6 @@
 package gateway
 
 import (
-	"bufio"
 	"bytes"
 	"encoding/json"
 	"errors"
@@ -82,8 +81,7 @@ func sapChatResponse(resp *http.Response, model string, stream, includeUsage boo
 		return resp, nil
 	}
 	if !stream {
-		raw, err := io.ReadAll(io.LimitReader(resp.Body, 16<<20))
-		resp.Body.Close()
+		raw, err := readTranslatorAnswer(resp)
 		if err != nil {
 			return nil, err
 		}
@@ -119,8 +117,8 @@ func sapChatResponse(resp *http.Response, model string, stream, includeUsage boo
 func translateSAPStream(src io.Reader, dst io.Writer, model string, includeUsage bool) error {
 	id, created := "", time.Now().Unix()
 	var usage json.RawMessage
-	s := bufio.NewScanner(src)
-	s.Buffer(make([]byte, 64<<10), watsonxLineLimit)
+	s, buffer := newLineScanner(src, watsonxLineLimit)
+	defer buffer.release()
 	for s.Scan() {
 		data, ok := strings.CutPrefix(s.Text(), "data:")
 		if !ok {

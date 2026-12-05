@@ -37,7 +37,7 @@ type PromptActions struct {
 }
 type PromptDelegatedAccess struct {
 	Teams   []string
-	Prompts map[string]PromptActions
+	Prompts map[PromptRef]PromptActions
 }
 type promptDelegationContextKey struct{}
 type promptDelegationContext struct {

@@ -27,8 +27,28 @@ BEGIN
   EXECUTE format('ALTER TABLE gateway_usage_valuations DROP CONSTRAINT %I', name);
  END LOOP;
 END $$;
-ALTER TABLE gateway_usage_valuations ADD CONSTRAINT gateway_usage_valuations_state_check CHECK(state IN ('known','partial','unknown','covered'));
-ALTER TABLE gateway_usage_valuations ADD COLUMN list_price_usd NUMERIC CHECK(list_price_usd IS NULL OR (state='covered' AND list_price_usd>=0));
+ALTER TABLE gateway_usage_valuations ADD CONSTRAINT gateway_usage_valuations_state_check CHECK(state IN ('known','partial','unknown','covered')) NOT VALID;
+ALTER TABLE gateway_usage_valuations ADD COLUMN list_price_usd NUMERIC;
+ALTER TABLE gateway_usage_valuations ADD CONSTRAINT gateway_usage_valuations_list_price_usd_check CHECK(list_price_usd IS NULL OR (state='covered' AND list_price_usd>=0)) NOT VALID;
 INSERT INTO gateway_schema_migrations(version) VALUES(405)`)
+	return e
+}
+
+// migrateValuationCoveredValidate (migration 415) validates the two checks
+// migration 405 adds NOT VALID. Adding them valid would read the whole
+// valuation table under the ACCESS EXCLUSIVE lock of ALTER TABLE ... ADD,
+// stopping every write for the length of the scan. New rows were checked
+// from 405 on; VALIDATE CONSTRAINT reads the old ones under SHARE UPDATE
+// EXCLUSIVE, which lets reads and writes go on, in its own step. On a
+// database that applied 405 before it added them NOT VALID, both checks
+// are already valid and this step changes nothing.
+func migrateValuationCoveredValidate(ctx context.Context, tx pgx.Tx) error {
+	var exists bool
+	if e := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM gateway_schema_migrations WHERE version=415)`).Scan(&exists); e != nil || exists {
+		return e
+	}
+	_, e := tx.Exec(ctx, `ALTER TABLE gateway_usage_valuations VALIDATE CONSTRAINT gateway_usage_valuations_state_check;
+ALTER TABLE gateway_usage_valuations VALIDATE CONSTRAINT gateway_usage_valuations_list_price_usd_check;
+INSERT INTO gateway_schema_migrations(version) VALUES(415)`)
 	return e
 }

@@ -1,7 +1,6 @@
 package gateway
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"crypto/hmac"
@@ -224,8 +223,8 @@ func (s *Server) wrapResponseBody(resp *http.Response, rw idRewrite) {
 		reader, writer := io.Pipe()
 		src := resp.Body
 		translateInBackground(src, writer, "responses_rewrite", func() error {
-			scanner := bufio.NewScanner(src)
-			scanner.Buffer(make([]byte, 64<<10), 16<<20)
+			scanner, buffer := newLineScanner(src, 16<<20)
+			defer buffer.release()
 			var err error
 			for scanner.Scan() {
 				line := scanner.Bytes()

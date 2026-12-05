@@ -1,7 +1,6 @@
 package gateway
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"crypto/sha256"
@@ -23,6 +22,7 @@ import (
 	"time"
 
 	"github.com/m7gtw/gateway/internal/config"
+	"github.com/m7gtw/gateway/internal/realcall"
 	"github.com/m7gtw/gateway/internal/store"
 )
 
@@ -33,11 +33,9 @@ import (
 // 16x16 PNG. Each JSON answer must carry a cost header from its reported
 // usage; the stream is not valued by the gateway (image_stream_unpriced),
 // so the plan prices its completed event's usage itself. By default the
-// requests go to a mock that answers in the documented shape;
-// GATEWAY_IMAGE_EDIT_REAL_OPENAI=1 sends them to the OpenAI API, with
-// OPENAI_API_KEY from the environment or, with GATEWAY_REAL_KEYS_FILE,
-// read as data from that file (never printed). Only run it that way when
-// the owner has authorized the paid calls.
+// requests go to a mock that answers in the documented shape: the images
+// would make a recording of several hundred kilobytes. A live run (package
+// realcall) sends them to the OpenAI API.
 //
 // Estimate (no 2.6 output table is published; the pre-gpt-image-2 table
 // gives 272 output tokens for low 1024x1024): per call about 20 text input
@@ -49,47 +47,6 @@ const (
 	imageEditCapUSD   = "0.10"
 	imageEditTotalUSD = "0.40"
 )
-
-// realKey returns a provider key from the environment or, when
-// GATEWAY_REAL_KEYS_FILE names a dotenv file, from that file's NAME=value
-// line, read as data. The value is never logged.
-func realKey(t *testing.T, name string) string {
-	t.Helper()
-	if v := os.Getenv(name); v != "" {
-		return v
-	}
-	path := os.Getenv("GATEWAY_REAL_KEYS_FILE")
-	if path == "" {
-		return ""
-	}
-	file, err := os.Open(path)
-	if err != nil {
-		t.Fatalf("keys file unreadable")
-	}
-	defer file.Close()
-	scanner := bufio.NewScanner(file)
-	for scanner.Scan() {
-		line := strings.TrimPrefix(strings.TrimSpace(scanner.Text()), "export ")
-		key, value, ok := strings.Cut(line, "=")
-		if !ok || strings.TrimSpace(key) != name {
-			continue
-		}
-		value = strings.TrimSpace(value)
-		if len(value) >= 2 && (value[0] == '"' || value[0] == '\'') && value[len(value)-1] == value[0] {
-			value = value[1 : len(value)-1]
-		}
-		return value
-	}
-	return ""
-}
-
-// redact removes a secret from text that may be printed.
-func redact(text, secret string) string {
-	if secret == "" {
-		return text
-	}
-	return strings.ReplaceAll(text, secret, "[redacted]")
-}
 
 // writeReceipt appends the plan's sanitized receipt under the ignored
 // test-results/ folder of the checkout.
@@ -140,13 +97,8 @@ func flareCost(t *testing.T, usage []byte) string {
 }
 
 func TestImageEditRealCallPlan(t *testing.T) {
-	real := os.Getenv("GATEWAY_IMAGE_EDIT_REAL_OPENAI") == "1"
-	key := ""
-	if real {
-		if key = realKey(t, "OPENAI_API_KEY"); key == "" {
-			t.Fatal("OPENAI_API_KEY is required for the real run")
-		}
-	}
+	rc := realcall.Start(t, realcall.Plan{PerCallUSD: imageEditCapUSD})
+	real := rc.Live()
 	var mock *httptest.Server
 	if !real {
 		// The documented answer shapes: b64_json images and usage, and for
@@ -175,7 +127,7 @@ func TestImageEditRealCallPlan(t *testing.T) {
 	}
 	s := fixture(t, upstream)
 	if real {
-		t.Setenv("IMAGE_EDIT_OPENAI_KEY", key)
+		t.Setenv("IMAGE_EDIT_OPENAI_KEY", rc.Key("OPENAI_API_KEY"))
 	}
 	editLiveConfig(s, func(c *config.Config) {
 		openai, _ := config.LookupProviderPreset("openai")
@@ -195,7 +147,7 @@ func TestImageEditRealCallPlan(t *testing.T) {
 		target, _ := url.Parse(mock.URL)
 		s.client = &http.Client{Transport: rewriteHost{target}}
 	} else {
-		s.client = &http.Client{Timeout: 180 * time.Second}
+		throughSession(s, rc)
 	}
 	s.catalogMu.Lock()
 	s.catalogCache["cost_map"] = catalogSnapshot{Source: "cost_map", SourceURL: catalogURLs["cost_map"], FetchedAt: time.Now(), Models: []catalogModel{{ID: "gpt-image-2.6-flare", Source: "cost_map", Provider: "openai", Mode: "image_generation", Pricing: []byte(flareRow)}}}
@@ -275,7 +227,7 @@ func TestImageEditRealCallPlan(t *testing.T) {
 		req.Header.Set("Content-Type", "application/json")
 		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
-			t.Fatal(redact(err.Error(), key))
+			t.Fatal(rc.Redact(err.Error()))
 		}
 		raw, _ := io.ReadAll(resp.Body)
 		resp.Body.Close()
@@ -283,7 +235,7 @@ func TestImageEditRealCallPlan(t *testing.T) {
 		if resp.StatusCode != 200 {
 			receipt.Calls = append(receipt.Calls, line)
 			// An error body names no credential; redact it anyway.
-			t.Fatalf("%s: HTTP %d %.400s", call.path, resp.StatusCode, redact(string(raw), key))
+			t.Fatalf("%s: HTTP %d %.400s", call.path, resp.StatusCode, rc.Redact(string(raw)))
 		}
 		cost := resp.Header.Get(costHeader)
 		if cost == "" {

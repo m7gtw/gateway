@@ -8,3 +8,6 @@ misconfigurations:
   - id: KSV-01010
     paths: ["deploy/helm/gateway/templates/gateway.yaml", "deploy/helm/gateway/templates/migrations.yaml"]
     statement: False positive. The ConfigMap holds the gateway YAML, whose field names (key, algorithm, invitation_email) match the rule's keywords; the chart writes no credential into it, only references to Secrets and environment variables. The migration Job's hook copy (migrations.job.enabled, found by the opt-in profile scan) is the same YAML.
+  - id: KSV-0109
+    paths: ["deploy/helm/gateway/templates/gateway.yaml", "deploy/helm/gateway/templates/migrations.yaml"]
+    statement: False positive. The rule flags any line where "pass", "token" or "secret" is followed by a colon and a value; its only match in the gateway YAML is the commented evaluator example's output.pass (op eq, value 0), the condition under which a score counts as passed, not a password. The chart writes no credential into the ConfigMap, only references to Secrets and environment variables. The migration Job's hook copy (migrations.job.enabled, found by the opt-in profile scan) is the same YAML.

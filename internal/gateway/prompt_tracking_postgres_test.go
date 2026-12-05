@@ -135,6 +135,89 @@ func revisionOf(a promptMetricsAnswer, rev int) *promptRevisionMetrics {
 	return nil
 }
 
+// A prompt ID is its owner team's own, on PostgreSQL 16 with the
+// two-organization lab: the Globex team creates shared-id while the Acme
+// team holds a prompt of that ID, and the create answers exactly like a
+// create of an ID nobody uses. Each team's prompt is read, published,
+// labeled and rendered on its own; the admin routes name the team with
+// ?team= and answer 409 prompt_ambiguous without it; each key renders its
+// own team's prompt.
+func TestPromptIDsAreEachTeamsOwnPostgres(t *testing.T) {
+	l := newPromptLab(t, false)
+	editLiveConfig(l.s, func(c *config.Config) { c.Features[config.PromptLabelsFlag] = true })
+	save := func(id, team, text string) *httptest.ResponseRecorder {
+		body, _ := json.Marshal(map[string]any{"version": 0, "expected_base_fingerprint": "", "prompt": map[string]any{
+			"id": id, "team": team, "name": "Shared", "disabled": false, "schema_profile": "flat_strings_v1",
+			"messages":  []map[string]string{{"role": "user", "content": text + " {{question}}"}},
+			"variables": map[string]any{"question": map[string]any{"required": true, "max_length": 200}},
+		}})
+		return l.asAdmin("PUT", "/api/admin/prompts/"+id, string(body))
+	}
+	if got := save("shared-id", l.acmeTeam, "Acme:"); got.Code != 200 {
+		t.Fatal("Acme creates shared-id", got.Code, got.Body.String())
+	}
+	unused := save("unused-id", l.globTeam, "Globex:")
+	created := save("shared-id", l.globTeam, "Globex:")
+	if created.Code != unused.Code || created.Body.String() != unused.Body.String() {
+		t.Fatalf("Globex's create of shared-id answers %d %s; an unused ID's %d %s", created.Code, created.Body.String(), unused.Code, unused.Body.String())
+	}
+	// Without a team the ID names two prompts; with one, that team's.
+	if got := adminGet(l.s, "/api/admin/prompts/shared-id", l.admin); got.Code != 409 || !strings.Contains(got.Body.String(), "prompt_ambiguous") {
+		t.Fatal("a shared ID without its team", got.Code, got.Body.String())
+	}
+	for team, text := range map[string]string{l.acmeTeam: "Acme:", l.globTeam: "Globex:"} {
+		got := adminGet(l.s, "/api/admin/prompts/shared-id?team="+team, l.admin)
+		var detail struct {
+			Entry  promptEntry             `json:"entry"`
+			Prompt config.PromptDefinition `json:"prompt"`
+		}
+		_ = json.Unmarshal(got.Body.Bytes(), &detail)
+		if got.Code != 200 || detail.Entry.Team != team || detail.Prompt.Team != team || !strings.HasPrefix(detail.Prompt.Messages[0].Content, text) {
+			t.Fatal("detail of", team, got.Code, got.Body.String())
+		}
+		if got := adminGet(l.s, "/api/admin/prompts/shared-id/versions?team="+team, l.admin); got.Code != 200 || strings.Count(got.Body.String(), `"revision":`) != 1 {
+			t.Fatal("versions of", team, got.Code, got.Body.String())
+		}
+		if got := l.asAdmin("POST", "/api/admin/prompts/shared-id/publish?team="+team, `{"version":1,"expected_base_fingerprint":"","revision":1}`); got.Code != 200 {
+			t.Fatal("publish of", team, got.Code, got.Body.String())
+		}
+		if got := l.asAdmin("PUT", "/api/v1/admin/prompts/shared-id/labels/production?team="+team, `{"revision":1,"expected_revision":0}`); got.Code != 200 {
+			t.Fatal("label of", team, got.Code, got.Body.String())
+		}
+		got = adminGet(l.s, "/api/admin/prompts/shared-id/labels?team="+team, l.admin)
+		if got.Code != 200 || !strings.Contains(got.Body.String(), `"team":"`+team+`"`) || strings.Count(got.Body.String(), `"label":`) != 1 {
+			t.Fatal("labels of", team, got.Code, got.Body.String())
+		}
+	}
+	if got := l.asAdmin("POST", "/api/admin/prompts/shared-id/publish", `{"version":2,"expected_base_fingerprint":"","revision":1}`); got.Code != 409 || !strings.Contains(got.Body.String(), "prompt_ambiguous") {
+		t.Fatal("a publication without its team", got.Code, got.Body.String())
+	}
+	// The registry lists both; each key renders its own team's prompt.
+	list := adminGet(l.s, "/api/admin/prompts", l.admin)
+	var listed struct {
+		Items []promptEntry `json:"items"`
+	}
+	_ = json.Unmarshal(list.Body.Bytes(), &listed)
+	teams := map[string]bool{}
+	for _, e := range listed.Items {
+		if e.ID == "shared-id" {
+			teams[e.Team] = true
+		}
+	}
+	if len(teams) != 2 || !teams[l.acmeTeam] || !teams[l.globTeam] {
+		t.Fatalf("the registry lists %v", teams)
+	}
+	for token, text := range map[string]string{testToken: "Acme: Where?", globexToken: "Globex: Where?"} {
+		_, messages := l.render(token, "shared-id", map[string]string{"question": "Where?"})
+		if len(messages) != 1 || messages[0]["content"] != text {
+			t.Fatalf("a key renders %+v, want %q", messages, text)
+		}
+	}
+	if n := l.count(`SELECT count(*) FROM gateway_prompt_labels WHERE prompt_id='shared-id'`); n != 2 {
+		t.Fatal("one label per team", n)
+	}
+}
+
 func TestPromptTrackingPostgres(t *testing.T)           { runPromptTracking(t, false) }
 func TestPromptTrackingPostgresClickHouse(t *testing.T) { runPromptTracking(t, true) }
 

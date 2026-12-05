@@ -11,7 +11,6 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -20,6 +19,7 @@ import (
 	"github.com/m7gtw/gateway/internal/config"
 	"github.com/m7gtw/gateway/internal/store"
 	"github.com/m7gtw/gateway/internal/telemetry"
+	"github.com/m7gtw/gateway/internal/testservices"
 )
 
 func call(s *Server, method, path, token, body string) *httptest.ResponseRecorder {
@@ -265,10 +265,7 @@ func TestMultipartAudioRewritesModelAndPreservesFile(t *testing.T) {
 }
 
 func TestUsageAnalyticsWithPostgres(t *testing.T) {
-	url := os.Getenv("GATEWAY_TEST_DATABASE_URL")
-	if url == "" {
-		t.Skip("set GATEWAY_TEST_DATABASE_URL for PostgreSQL integration")
-	}
+	url := testservices.Database(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	// A database of its own (internal/testdatabase), not the shared one.

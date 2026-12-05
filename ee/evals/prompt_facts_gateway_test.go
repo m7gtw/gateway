@@ -30,7 +30,7 @@ func TestPromptFactsStayInTheTeamPostgres(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.PublishPrompt(ctx, rag.ID, state.Version, state.CurrentRevision, store.PromptBase{}, "publish"); err != nil {
+	if _, err := db.PublishPrompt(ctx, rag.ID, "", state.Version, state.CurrentRevision, store.PromptBase{}, "publish"); err != nil {
 		t.Fatal(err)
 	}
 	// facts reads what a span evaluator of team reads of the prompt behind

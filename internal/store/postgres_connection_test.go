@@ -23,6 +23,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/m7gtw/gateway/internal/config"
+	"github.com/m7gtw/gateway/internal/testservices"
 )
 
 func TestPostgresConfigTLSNoDowngradeAndSocket(t *testing.T) {
@@ -137,10 +138,7 @@ func TestPostgresStartupDeadlineWithUnresponsiveEndpoint(t *testing.T) {
 }
 
 func TestPostgresConfiguredPoolReal(t *testing.T) {
-	dsn := os.Getenv("GATEWAY_TEST_DATABASE_URL")
-	if dsn == "" {
-		t.Skip("set GATEWAY_TEST_DATABASE_URL for isolated PostgreSQL integration")
-	}
+	dsn := testservices.Database(t)
 	zero := int32(0)
 	opts := config.Storage{Database: config.DatabaseConfig{MaxConns: 1, MinConns: &zero, AcquireTimeout: "40ms", StartupTimeout: "5s", MigrationTimeout: "20s", TLS: config.DatabaseTLS{Mode: "disable"}}}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)

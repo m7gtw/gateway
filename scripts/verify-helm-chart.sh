@@ -172,7 +172,7 @@ fails() {
   fi
   printf '%s\n' "$output" | grep -Fq "$expected" || { echo "Wrong refusal for $*: $output" >&2; exit 1; }
 }
-# The rc.2 names are refused with the new one, never aliased; another
+# The retired names are refused with the new one, never aliased; another
 # engine is refused by the schema.
 retired_values=$(mktemp)
 printf 'postgresql:\n  enabled: false\n' >"$retired_values"
@@ -191,7 +191,7 @@ if helm template gateway "$chart" --namespace m7gtw --set analyticsStore.engine=
   echo 'An unsupported analytics store engine was accepted' >&2
   exit 1
 fi
-# An rc.2 gateway YAML fails the render with the new name, before any Pod
+# A gateway YAML with a retired name fails the render with the new name, before any Pod
 # rolls out; so does a chart engine that differs from the YAML's.
 retired_config=$(mktemp)
 sed 's/^  database: # the main database/  postgres: # the main database/' config/gateway.yaml >"$retired_config"

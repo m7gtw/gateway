@@ -45,7 +45,7 @@ func TestRequestJourneyUpstreamSendsPostgres(t *testing.T) {
 	c.Models[0].Retry = &config.RetryPolicy{MaxAttempts: 2, InitialBackoff: "10ms", MaxBackoff: "20ms"}
 	c.Storage.DatabaseURLEnv = "TEST_JOURNEY_SENDS_DB"
 	t.Setenv("TEST_JOURNEY_SENDS_DB", url)
-	s.base = c
+	s.setBase(c)
 	s.SetStore(db, 0)
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()

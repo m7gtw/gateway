@@ -15,7 +15,7 @@ set -eu
 cd "$(dirname "$0")/.."
 pg=${1:?postgres container}
 platform=${2:?linux/arm64 or linux/amd64}
-tarball=${3:-dist/npx/m7gtw-0.0.1-rc.2.tgz}
+tarball=${3:-dist/npx/m7gtw-0.0.1.tgz}
 case "$platform" in linux/arm64|linux/amd64) ;; *) echo 'platform must be linux/arm64 or linux/amd64' >&2; exit 2 ;; esac
 case "$tarball" in /*|*..*) echo 'tarball must be a path inside the repository' >&2; exit 2 ;; esac
 [ -f "$tarball" ] || { echo "missing $tarball: run scripts/package-npx.sh all" >&2; exit 2; }

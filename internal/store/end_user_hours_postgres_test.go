@@ -187,14 +187,20 @@ func TestEndUserHoursExactPostgres(t *testing.T) {
 	for i := 0; i < 12; i++ {
 		var wg sync.WaitGroup
 		errs := make(chan error, 2)
+		// The rows are built first: request shares a counter and a random
+		// source, so only the writes run at once.
+		var rows []SpanRow
 		for w, user := range []string{"u1", "u2"} {
+			at := base.Add(4*time.Hour - time.Second + time.Duration(w)*2*time.Second)
+			rows = append(rows, request("team-a", "org-x", trace(200+i), user, at, "0.0001", false))
+		}
+		for _, row := range rows {
 			wg.Add(1)
-			go func(w int, user string) {
+			go func(row SpanRow) {
 				defer wg.Done()
-				at := base.Add(4*time.Hour - time.Second + time.Duration(w)*2*time.Second)
-				_, err := s.WriteSpans(ctx, []SpanRow{request("team-a", "org-x", trace(200+i), user, at, "0.0001", false)}, 10000, 2)
+				_, err := s.WriteSpans(ctx, []SpanRow{row}, 10000, 2)
 				errs <- err
-			}(w, user)
+			}(row)
 		}
 		wg.Wait()
 		close(errs)

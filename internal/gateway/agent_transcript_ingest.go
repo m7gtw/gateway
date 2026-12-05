@@ -1,11 +1,9 @@
 package gateway
 
 import (
-	"compress/gzip"
 	"context"
 	"encoding/json"
 	"errors"
-	"io"
 	"mime"
 	"net/http"
 	"sort"
@@ -212,6 +210,32 @@ type transcriptRun struct {
 	errors             int
 }
 
+// transcriptPayload reads and decodes a transcript upload: OTLP/HTTP JSON,
+// gzip or not, within limit bytes also after decompression and at most
+// maxSpans spans, and counts the spans. It answers the refusal itself.
+func transcriptPayload(w http.ResponseWriter, r *http.Request, limit int64, maxSpans int) (otlpTraces, int, bool) {
+	var payload otlpTraces
+	raw, ok := readUploadBody(w, r, limit, "The upload is larger than agent_recognition.transcript_ingest.max_request_bytes")
+	if !ok {
+		return payload, 0, false
+	}
+	if err := json.Unmarshal(raw, &payload); err != nil {
+		problem(w, 400, "invalid_request", "The body is not an OTLP/HTTP JSON trace export")
+		return payload, 0, false
+	}
+	total := 0
+	for _, rs := range payload.ResourceSpans {
+		for _, ss := range rs.ScopeSpans {
+			total += len(ss.Spans)
+		}
+	}
+	if total > maxSpans {
+		problem(w, 413, "too_many_spans", "The upload carries more spans than agent_recognition.transcript_ingest.max_spans")
+		return payload, total, false
+	}
+	return payload, total, true
+}
+
 // ingestAgentTranscript answers POST /v1/traces for a transcript, after
 // ingestTraces authenticated the key k.
 func (s *Server) ingestAgentTranscript(w http.ResponseWriter, r *http.Request, k *config.Key) {
@@ -240,46 +264,8 @@ func (s *Server) ingestAgentTranscript(w http.ResponseWriter, r *http.Request, k
 		problem(w, 415, "unsupported_media_type", "Send OTLP/HTTP as JSON (Content-Type: application/json)")
 		return
 	}
-	limit := int64(c.AgentRecognition.IngestBytes())
-	var reader io.Reader = http.MaxBytesReader(w, r.Body, limit)
-	switch strings.ToLower(r.Header.Get("Content-Encoding")) {
-	case "", "identity":
-	case "gzip":
-		zr, err := gzip.NewReader(reader)
-		if err != nil {
-			problem(w, 400, "invalid_request", "The body is not gzip")
-			return
-		}
-		defer zr.Close()
-		// The same bound applies to what the body expands to.
-		reader = io.LimitReader(zr, limit+1)
-	default:
-		problem(w, 415, "unsupported_media_type", "Content-Encoding must be gzip or absent")
-		return
-	}
-	raw, err := io.ReadAll(reader)
-	var tooLarge *http.MaxBytesError
-	if errors.As(err, &tooLarge) || int64(len(raw)) > limit {
-		problem(w, 413, "request_too_large", "The upload is larger than agent_recognition.transcript_ingest.max_request_bytes")
-		return
-	}
-	if err != nil {
-		problem(w, 400, "invalid_request", "The body could not be read")
-		return
-	}
-	var payload otlpTraces
-	if err := json.Unmarshal(raw, &payload); err != nil {
-		problem(w, 400, "invalid_request", "The body is not an OTLP/HTTP JSON trace export")
-		return
-	}
-	total := 0
-	for _, rs := range payload.ResourceSpans {
-		for _, ss := range rs.ScopeSpans {
-			total += len(ss.Spans)
-		}
-	}
-	if total > c.AgentRecognition.IngestSpans() {
-		problem(w, 413, "too_many_spans", "The upload carries more spans than agent_recognition.transcript_ingest.max_spans")
+	payload, total, ok := transcriptPayload(w, r, int64(c.AgentRecognition.IngestBytes()), c.AgentRecognition.IngestSpans())
+	if !ok {
 		return
 	}
 	organization := ""

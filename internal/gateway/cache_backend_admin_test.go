@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"io"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -13,14 +12,14 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/m7gtw/gateway/internal/config"
 	"github.com/m7gtw/gateway/internal/corekit"
+	"github.com/m7gtw/gateway/internal/testservices"
 )
 
 func cacheAdminFixture(t *testing.T) (*Server, string, string, string) {
 	t.Helper()
-	redisURL, memcached := os.Getenv("GATEWAY_TEST_REDIS_URL"), os.Getenv("GATEWAY_TEST_MEMCACHED_ADDRESS")
-	if redisURL == "" || memcached == "" {
-		t.Skip("set GATEWAY_TEST_REDIS_URL and GATEWAY_TEST_MEMCACHED_ADDRESS for live cache backend management")
-	}
+	// The tests switch between both services.
+	redisURL := testservices.Redis(t)
+	testservices.Memcached(t)
 	db, databaseURL := isolatedPostgresStore(t)
 	s, cookie := adminFixture(t)
 	t.Setenv("TEST_CACHE_CONTROL_KEY", strings.Repeat("cd", 32))
@@ -138,7 +137,7 @@ func TestCacheBackendManagementLiveSwapAndSafety(t *testing.T) {
 	}
 
 	// Memcached live, then back to memory and finally revert to YAML.
-	if code, body := put(map[string]any{"backend": "memcached", "namespace": "mc_" + corekit.RandomHex(4), "addresses": []string{os.Getenv("GATEWAY_TEST_MEMCACHED_ADDRESS")}, "allow_insecure": true}); code != 200 {
+	if code, body := put(map[string]any{"backend": "memcached", "namespace": "mc_" + corekit.RandomHex(4), "addresses": []string{testservices.Memcached(t)}, "allow_insecure": true}); code != 200 {
 		t.Fatal("memcached switch", code, body)
 	}
 	if s.exactCache.Load().remote == nil || s.exactCache.Load().remote.Kind() != "memcached" {
@@ -193,7 +192,7 @@ func TestCacheBackendApplyKeepsLastValidAndBacksOff(t *testing.T) {
 	}
 }
 
-// The write-only URL field is url, and the rc.2 name redis_url is
+// The write-only URL field is url, and the retired name redis_url is
 // refused naming it; any other body is handed on unchanged; the view names
 // endpoint and url_configured, never the engine.
 func TestCacheBackendRetiredFieldsAreRefusedWithTheNewName(t *testing.T) {

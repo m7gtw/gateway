@@ -153,6 +153,9 @@ type Server struct {
 	breakers   *circuitBreakers
 	config     atomic.Pointer[config.Config]
 	base       *config.Config
+	// baseView is base for the Enterprise modules' workers, which read it
+	// from their own goroutines (serverHost.Base); setBase keeps the two equal.
+	baseView atomic.Pointer[config.Config]
 	// databaseAdmission is storage.database.admission_timeout, captured at
 	// boot like every storage.database setting (admissionContext).
 	databaseAdmission time.Duration
@@ -444,6 +447,7 @@ func NewWithMemoryLimit(c *config.Config, log *slog.Logger, memoryLimit int64) (
 
 func newServer(c *config.Config, log *slog.Logger, limits config.AdmissionLimits, admissionErr error) *Server {
 	s := &Server{latency: newLatencyRouter(), adaptive: newAdaptiveRouter(), affinity: newAffinityRouter(), canary: newCanaryRouter(), routingState: newSharedRoutingState(), providerMetrics: telemetry.NewProviderMetrics(), routing: newRoutingManager(), admission: newDestinationAdmission(), breakers: newCircuitBreakers(), base: c, databaseAdmission: c.Storage.Database.AdmissionBound(), log: telemetry.WithContextLogger(log), client: &http.Client{Transport: &http.Transport{MaxIdleConns: 100, MaxIdleConnsPerHost: 20, ResponseHeaderTimeout: 30 * time.Second}}, catalogCache: map[string]catalogSnapshot{}, catalogClient: &http.Client{Timeout: 5 * time.Second}, inference: newInferenceGate(c.Network.InflightLimit(), limits.BufferedRequestBytes, c.Network.AdmissionWait()), heavyLimit: make(chan struct{}, 4), logs: &logSinks{}, loginBodyLimit: make(chan struct{}, 4), metrics: telemetry.NewMetrics(), opsAlerts: newOperationalMonitor(), alertRules: newAlertRuleEngine(), evaluations: telemetry.NewEvaluationMetrics(), monitors: newMonitorEngine()}
+	s.baseView.Store(c)
 	s.providerErrorFieldNames = c.Security.ProviderErrorPolicy().FieldNames()
 	s.providerErrorNames = newNameMatcher(s.providerErrorFieldNames)
 	s.affinity.publish = s.queuePin
@@ -1516,4 +1520,10 @@ func serverSpanName(method, route string) string {
 		return method + " " + path
 	}
 	return method + " " + route
+}
+
+// setBase replaces the boot configuration and its view for the workers.
+func (s *Server) setBase(c *config.Config) {
+	s.base = c
+	s.baseView.Store(c)
 }

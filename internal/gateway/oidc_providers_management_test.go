@@ -31,7 +31,7 @@ func oidcManagementTestConfig(t *testing.T, dsn string) (*Server, string) {
 	base := *c
 	base.Features = maps.Clone(c.Features)
 	base.Admin.OIDCProviders = config.CloneNamedOIDCProviders(c.Admin.OIDCProviders)
-	s.base = &base
+	s.setBase(&base)
 	return s, cookie
 }
 func TestOIDCProvidersManagementFixtureConfig(t *testing.T) {

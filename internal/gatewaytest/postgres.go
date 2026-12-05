@@ -9,6 +9,7 @@ import (
 	"github.com/m7gtw/gateway/internal/config"
 	"github.com/m7gtw/gateway/internal/store"
 	"github.com/m7gtw/gateway/internal/testdatabase"
+	"github.com/m7gtw/gateway/internal/testservices"
 )
 
 // IsolatedPostgresStore opens a store on a database of the test's own,
@@ -16,10 +17,7 @@ import (
 // migrates from version 0, so the budget below is for opening only.
 func IsolatedPostgresStore(t testing.TB) (*store.Store, string) {
 	t.Helper()
-	databaseURL := os.Getenv("GATEWAY_TEST_DATABASE_URL")
-	if databaseURL == "" {
-		t.Skip("set GATEWAY_TEST_DATABASE_URL for PostgreSQL integration")
-	}
+	databaseURL := testservices.Database(t)
 	testDatabaseURL := testdatabase.Clone(t, databaseURL, MigrateTestDatabase)
 	ctx, cancel := context.WithTimeout(context.Background(), openBudget)
 	defer cancel()

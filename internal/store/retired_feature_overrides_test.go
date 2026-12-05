@@ -5,7 +5,6 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"github.com/m7gtw/gateway/internal/testdatabase"
-	"os"
 	"reflect"
 	"testing"
 	"time"
@@ -13,15 +12,13 @@ import (
 	"github.com/m7gtw/gateway/internal/config"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/m7gtw/gateway/internal/testservices"
 )
 
 // v85: an override saved for a flag that was renamed or removed would stop
 // the snapshot loader; the migration drops it once and keeps known ones.
 func TestRetiredFeatureOverridesAreDroppedOnce(t *testing.T) {
-	databaseURL := os.Getenv("GATEWAY_TEST_DATABASE_URL")
-	if databaseURL == "" {
-		t.Skip("set GATEWAY_TEST_DATABASE_URL for PostgreSQL integration")
-	}
+	databaseURL := testservices.Database(t)
 	// Migrates from version 0: the explicit from-scratch budget (internal/testdatabase).
 	ctx, cancel := context.WithTimeout(context.Background(), testdatabase.FromScratchBudget)
 	defer cancel()
@@ -100,10 +97,7 @@ func TestRetiredFeatureOverridesAreDroppedOnce(t *testing.T) {
 // new id with their value; one already under the new id wins; unrelated
 // overrides are untouched; and the snapshot loader would accept the result.
 func TestRenamedFeatureOverridesMoveToTheNewIDOnce(t *testing.T) {
-	databaseURL := os.Getenv("GATEWAY_TEST_DATABASE_URL")
-	if databaseURL == "" {
-		t.Skip("set GATEWAY_TEST_DATABASE_URL for PostgreSQL integration")
-	}
+	databaseURL := testservices.Database(t)
 	// Migrates from version 0: the explicit from-scratch budget (internal/testdatabase).
 	ctx, cancel := context.WithTimeout(context.Background(), testdatabase.FromScratchBudget)
 	defer cancel()
@@ -194,10 +188,7 @@ func TestRenamedFeatureOverridesMoveToTheNewIDOnce(t *testing.T) {
 // v196: approved feature grants name the new ids; a grant already
 // present under the new id is not duplicated; the migration runs once.
 func TestRenamedFeatureGrantsMoveToTheNewIDOnce(t *testing.T) {
-	databaseURL := os.Getenv("GATEWAY_TEST_DATABASE_URL")
-	if databaseURL == "" {
-		t.Skip("set GATEWAY_TEST_DATABASE_URL for PostgreSQL integration")
-	}
+	databaseURL := testservices.Database(t)
 	// Migrates from version 0: the explicit from-scratch budget (internal/testdatabase).
 	ctx, cancel := context.WithTimeout(context.Background(), testdatabase.FromScratchBudget)
 	defer cancel()

@@ -51,7 +51,7 @@ export function PromptRenderer({
     const controller = new AbortController();
     request.current = controller;
     void api<PromptVersion>(
-      `${promptPath(entry.id)}/versions/${entry.published_revision}`,
+      promptPath(entry.id, entry.team, `/versions/${entry.published_revision}`),
       { signal: controller.signal },
     )
       .then((value) => {
@@ -128,7 +128,7 @@ export function PromptRenderer({
             request.current = controller;
             setBusy(true);
             void api<{ revision: number; messages: PromptMessage[] }>(
-              `${promptPath(entry.id)}/render`,
+              promptPath(entry.id, entry.team, "/render"),
               {
                 method: "POST",
                 signal: controller.signal,

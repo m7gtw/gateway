@@ -81,6 +81,7 @@ SKIP_DIRS = ("web/node_modules", "docs-site/node_modules", "docs-site/dist", "do
 CONFIG_TOOLING_EXCLUDED = {
     "deploy/validation/cloudsql": "Terraform of the disposable Cloud SQL validation, not shipped",
     "deploy/validation/windows-ec2": "Terraform of the disposable Windows EC2 validation, not shipped",
+    "deploy/validation/windows-gce": "Terraform of the disposable Windows Compute Engine validation, not shipped",
     "deploy/validation/gke-vault": "Terraform, manifests, values and tool image of the disposable multi-node GKE and Vault validation, not shipped",
     "deploy/validation/sagemaker-endpoint": "Terraform and container of the disposable SageMaker endpoint validation, not shipped",
     "deploy/validation/gke-multiregion": "Terraform, kit templates (placeholders rendered by its kit.py, so not YAML until then), values and tool image of the disposable multi-region GKE validation, not shipped",

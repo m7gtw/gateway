@@ -510,3 +510,52 @@ func goldenTelemetryCases() []streamValuationCase {
 // goldenChunksReader keeps the import of io used when the corpus helpers
 // change; goldenChunks is the valuation golden's chunked reader.
 var _ io.Reader = (*goldenChunks)(nil)
+
+// FuzzUpstreamStreamTranslation feeds arbitrary bytes, read in arbitrary
+// pieces, to every SSE translator of the chat adapters (Anthropic Messages,
+// Gemini, OpenAI Responses and Cohere into Chat Completions). Whatever the
+// upstream sends, a translator returns instead of panicking, and what it has
+// written is whole Chat events: each block one `data: ` line holding a JSON
+// object or `[DONE]`.
+func FuzzUpstreamStreamTranslation(f *testing.F) {
+	for _, tc := range goldenUpstreams() {
+		f.Add(tc.dialect, tc.stream, uint8(5), true)
+	}
+	f.Add("cohere", goldenNamed("message-start", `{"type":"message-start","id":"c1"}`)+goldenNamed("content-delta", `{"type":"content-delta","index":0,"delta":{"message":{"content":{"text":"ok"}}}}`)+goldenNamed("message-end", `{"type":"message-end","delta":{"finish_reason":"COMPLETE","usage":{"tokens":{"input_tokens":3,"output_tokens":1}}}}`), uint8(7), true)
+	f.Add("anthropic", "data: {\"type\":\"message_start\"\r\n\r\ndata: [DONE]\n\n", uint8(1), false)
+	f.Fuzz(func(t *testing.T, dialect, stream string, size uint8, includeUsage bool) {
+		translate := map[string]func(io.Reader, io.Writer, string, bool, *providerMeter) error{
+			"anthropic": translateAnthropicStream,
+			"gemini":    translateGeminiStream,
+			"responses": translateResponsesStream,
+			"cohere":    translateCohereStream,
+		}[dialect]
+		if translate == nil {
+			return
+		}
+		var out bytes.Buffer
+		_ = translate(&goldenChunks{data: stream, size: int(size%64) + 1}, &out, "m", includeUsage, &providerMeter{pinned: "m"})
+		checkChatEvents(t, dialect, out.String())
+	})
+}
+
+// checkChatEvents fails unless out is whole Chat Completions events: each
+// block one `data: ` line holding a JSON object or `[DONE]`.
+func checkChatEvents(t *testing.T, translator, out string) {
+	t.Helper()
+	for _, block := range strings.Split(out, "\n\n") {
+		if block == "" {
+			continue
+		}
+		payload, ok := strings.CutPrefix(block, "data: ")
+		if !ok || strings.Contains(payload, "\n") {
+			t.Fatalf("%s wrote a block that is not one data line: %q", translator, block)
+		}
+		if payload != "[DONE]" && (!json.Valid([]byte(payload)) || payload[0] != '{') {
+			t.Fatalf("%s wrote an event that is not a JSON object: %q", translator, payload)
+		}
+	}
+	if out != "" && !strings.HasSuffix(out, "\n\n") {
+		t.Fatalf("%s left an event unterminated: %q", translator, out)
+	}
+}

@@ -1,7 +1,6 @@
 package gateway
 
 import (
-	"bufio"
 	"bytes"
 	"encoding/json"
 	"errors"
@@ -146,8 +145,7 @@ func ociChatResponse(resp *http.Response, model string, stream, includeUsage boo
 		return resp, nil
 	}
 	if !stream {
-		raw, err := io.ReadAll(io.LimitReader(resp.Body, 16<<20))
-		resp.Body.Close()
+		raw, err := readTranslatorAnswer(resp)
 		if err != nil {
 			return nil, err
 		}
@@ -206,8 +204,8 @@ func translateOCIStream(src io.Reader, dst io.Writer, model string, includeUsage
 	if err := send(map[string]any{"role": "assistant", "content": ""}, nil, nil); err != nil {
 		return err
 	}
-	s := bufio.NewScanner(src)
-	s.Buffer(make([]byte, 64<<10), ociLineLimit)
+	s, buffer := newLineScanner(src, ociLineLimit)
+	defer buffer.release()
 	for s.Scan() {
 		data, ok := strings.CutPrefix(s.Text(), "data:")
 		if !ok {

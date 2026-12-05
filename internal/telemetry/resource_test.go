@@ -2,6 +2,7 @@ package telemetry
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 )
 
@@ -68,12 +69,24 @@ func TestResourceIdentityOnEverySignal(t *testing.T) {
 }
 
 // Every family of a new Metrics is ready to record: a map left out of the
-// constructor (as a merge once did) panics on the first request.
+// constructor (as a merge once did) panics on the first request. Each
+// recording must also reach the exposition.
 func TestNewMetricsFamiliesAreInitialized(t *testing.T) {
 	m := NewMetrics()
 	m.InferenceRequest("p", "m", false, OutcomeOK, 0)
 	m.RateLimitWouldLimit("policy")
 	m.CostBySource("p", "m", PriceSourceCatalog, 1)
+	var exposition strings.Builder
+	m.Write(&exposition)
+	for _, line := range []string{
+		`gateway_inference_requests_total{provider="p",model="m",streaming="false",outcome="ok"} 1`,
+		`gateway_rate_limit_would_limit_total{policy="policy"} 1`,
+		`gateway_cost_usd_total{provider="p",model="m",price_source="catalog"} 1`,
+	} {
+		if !strings.Contains(exposition.String(), line+"\n") {
+			t.Errorf("exposition lacks %s", line)
+		}
+	}
 }
 
 // An exported span links to its trace view once the console's address is

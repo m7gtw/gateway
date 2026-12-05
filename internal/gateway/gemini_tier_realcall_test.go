@@ -7,22 +7,19 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"testing"
-	"time"
 
+	"github.com/m7gtw/gateway/internal/realcall"
 	"github.com/m7gtw/gateway/internal/store"
 )
 
 // The real-call plan: one standard and one flex
 // request on a cheap Gemini model, JSON and streamed, each answer valued
-// and measured for the budget with the cost map's prices. By default it
-// runs against a mock that answers in the shapes the API answered on
-// 2026-11-15, and again with the tier only in the JSON header; GATEWAY_TIER_REAL_GEMINI=1 with GEMINI_API_KEY
-// in the environment sends the same four requests to the Gemini API
-// instead (about 6 input and at most 4 output tokens each). Only run it
-// that way when a paid call is authorized.
+// and measured for the budget with the cost map's prices. Replayed from its
+// recording (package realcall; live, about 6 input and at most 4 output
+// tokens each), then once more against a stand-in that names the tier only
+// in the JSON header, a shape the API does not give on demand.
 
 // geminiPlanModel is the cheapest current text model in the cost map
 // (gemini-2.5-flash-lite answers 404 to new users since 2026-11).
@@ -47,12 +44,11 @@ func geminiPlanRequest(tier string) []byte {
 	return []byte(body + `}`)
 }
 
-// geminiPlanMock answers like the Gemini API did on 2026-11-15
-// (gemini-3.5-flash-lite): the tier in usageMetadata.serviceTier in JSON
-// and streams, and x-gemini-service-tier on JSON answers only. With
-// headerOnly the JSON usage omits the tier, so only the header (the
-// Fallback) names it.
-func geminiPlanMock(headerOnly bool) *httptest.Server {
+// geminiHeaderTierMock answers like the Gemini API did on 2026-11-15
+// (gemini-3.5-flash-lite), except that a JSON answer names the tier only
+// in x-gemini-service-tier, so only the header (the fallback) names it;
+// a stream names it in usageMetadata.serviceTier.
+func geminiHeaderTierMock() *httptest.Server {
 	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
 		tier := "standard"
@@ -60,9 +56,9 @@ func geminiPlanMock(headerOnly bool) *httptest.Server {
 			tier = "flex"
 		}
 		stream := strings.Contains(r.URL.Path, "streamGenerateContent")
-		named := `,"serviceTier":"` + tier + `"`
-		if headerOnly && !stream {
-			named = ""
+		named := ""
+		if stream {
+			named = `,"serviceTier":"` + tier + `"`
 		}
 		usage := `{"promptTokenCount":6,"candidatesTokenCount":1,"totalTokenCount":7,"promptTokensDetails":[{"modality":"TEXT","tokenCount":6}]` + named + `}`
 		answer := `{"candidates":[{"content":{"parts":[{"text":"OK"}],"role":"model"},"finishReason":"STOP","index":0}],"usageMetadata":` + usage + `,"modelVersion":"` + geminiPlanModel + `","responseId":"r"}`
@@ -78,23 +74,14 @@ func geminiPlanMock(headerOnly bool) *httptest.Server {
 }
 
 func TestGeminiTierRealCallPlan(t *testing.T) {
-	if os.Getenv("GATEWAY_TIER_REAL_GEMINI") == "1" {
-		key := os.Getenv("GEMINI_API_KEY")
-		if key == "" {
-			t.Fatal("GEMINI_API_KEY is required for the real run")
-		}
-		runGeminiTierPlan(t, "https://generativelanguage.googleapis.com/v1beta", key)
-		return
-	}
-	for _, headerOnly := range []bool{false, true} {
-		mock := geminiPlanMock(headerOnly)
-		runGeminiTierPlan(t, mock.URL+"/v1beta", "mock")
-		mock.Close()
-	}
+	rc := realcall.Start(t, realcall.Plan{PerCallUSD: "0.001", Record: true, Covers: []string{"gemini"}})
+	runGeminiTierPlan(t, rc.Client(), "https://generativelanguage.googleapis.com/v1beta", rc.Key("GEMINI_API_KEY"))
+	mock := geminiHeaderTierMock()
+	defer mock.Close()
+	runGeminiTierPlan(t, mock.Client(), mock.URL+"/v1beta", "mock")
 }
 
-func runGeminiTierPlan(t *testing.T, base, key string) {
-	client := &http.Client{Timeout: 30 * time.Second}
+func runGeminiTierPlan(t *testing.T, client *http.Client, base, key string) {
 	for _, tier := range []string{"", "flex"} {
 		for _, stream := range []bool{false, true} {
 			method := "generateContent"

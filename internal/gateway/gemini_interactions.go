@@ -1,7 +1,6 @@
 package gateway
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -242,8 +241,8 @@ func (s *Server) wrapInteractionBody(resp *http.Response, provider, key string) 
 		reader, writer := io.Pipe()
 		src := resp.Body
 		translateInBackground(src, writer, "interactions_rewrite", func() error {
-			scanner := bufio.NewScanner(src)
-			scanner.Buffer(make([]byte, 64<<10), 16<<20)
+			scanner, buffer := newLineScanner(src, 16<<20)
+			defer buffer.release()
 			var err error
 			for scanner.Scan() {
 				line := scanner.Bytes()

@@ -66,7 +66,7 @@ func delegatedBase(t *testing.T, p *config.PromptDefinition) PromptBase {
 		}
 		base.Definition = p
 		base.Fingerprint = fp
-		base.IDs = []string{p.ID}
+		base.Declared = []PromptRef{{Team: p.Team, ID: p.ID}}
 	}
 	fp := base.Fingerprint
 	base.ExpectedFingerprint = &fp
@@ -119,17 +119,17 @@ func TestPromptDelegationDraftPrivacyAndOperatorPinsPostgres(t *testing.T) {
 	noPublisher.Features["prompt_scoped_publish"] = false
 	deniedCtx := WithPromptDelegationContext(f.actor(t, f.user), &noPublisher, f.version(t), f.base)
 	before := promptMetadataSnapshot(t, f, p.ID)
-	if _, e = f.s.PublishPrompt(deniedCtx, p.ID, state.Version, 1, base, "no-publish"); !errors.Is(e, ErrPromptDelegationDenied) {
+	if _, e = f.s.PublishPrompt(deniedCtx, p.ID, "", state.Version, 1, base, "no-publish"); !errors.Is(e, ErrPromptDelegationDenied) {
 		t.Fatal("publisher flag bypass", e)
 	}
-	if _, e = f.s.PublishPrompt(f.actor(t, f.user), p.ID, state.Version, 0, base, "no-materialize"); !errors.Is(e, ErrPromptDraftOnly) {
+	if _, e = f.s.PublishPrompt(f.actor(t, f.user), p.ID, "", state.Version, 0, base, "no-materialize"); !errors.Is(e, ErrPromptDraftOnly) {
 		t.Fatal("scoped materialization", e)
 	}
 	if before != promptMetadataSnapshot(t, f, p.ID) {
 		t.Fatal("denied publish mutated history")
 	}
 	oldGlobal := f.version(t)
-	state, e = f.s.PublishPrompt(f.actor(t, f.user), p.ID, state.Version, 1, base, "publish-one")
+	state, e = f.s.PublishPrompt(f.actor(t, f.user), p.ID, "", state.Version, 1, base, "publish-one")
 	if e != nil || f.version(t) != oldGlobal+1 {
 		t.Fatal("publication did not advance global fence", e)
 	}
@@ -154,14 +154,19 @@ func TestPromptDelegationDraftPrivacyAndOperatorPinsPostgres(t *testing.T) {
 	bad := base
 	wrong := "unreviewed"
 	bad.ExpectedFingerprint = &wrong
+	// Another team's prompt of the same ID is not this team's: saving the ID
+	// in its own team answers exactly as saving an ID nobody holds.
 	spoof := foreign
 	spoof.Team = "prompt-one"
-	if _, e = f.s.SavePrompt(f.actor(t, f.user), spoof, 999, bad, "foreign-collision"); !errors.Is(e, ErrPromptNotFound) {
-		t.Fatal("foreign collision leaked CAS/base diagnostics", e)
+	unused := spoof
+	unused.ID = "never-used"
+	_, unusedErr := f.s.SavePrompt(f.actor(t, f.user), unused, 999, bad, "unused-collision")
+	if _, e = f.s.SavePrompt(f.actor(t, f.user), spoof, 999, bad, "foreign-collision"); !errors.Is(unusedErr, ErrPromptBaseChanged) || !errors.Is(e, ErrPromptBaseChanged) {
+		t.Fatal("foreign collision leaked CAS/base diagnostics", e, unusedErr)
 	}
 	foreignBase := delegatedBase(t, &foreign)
 	foreignBase.ExpectedFingerprint = &wrong
-	if _, e = f.s.PublishPrompt(f.actor(t, f.user), foreign.ID, 999, 1, foreignBase, "foreign-publish"); !errors.Is(e, ErrPromptNotFound) {
+	if _, e = f.s.PublishPrompt(f.actor(t, f.user), foreign.ID, "", 999, 1, foreignBase, "foreign-publish"); !errors.Is(e, ErrPromptNotFound) {
 		t.Fatal("foreign YAML diagnostics", e)
 	}
 	if _, e = f.s.SavePrompt(f.actor(t, f.viewer), p, state.Version, base, "viewer-write"); !errors.Is(e, ErrPromptDelegationDenied) {
@@ -172,17 +177,17 @@ func TestPromptDelegationDraftPrivacyAndOperatorPinsPostgres(t *testing.T) {
 	pinned.Models = []config.Model{{ID: "policy/*", Disabled: true, SystemPrompt: &config.SystemPromptPolicy{PromptID: p.ID, OwnerTeam: p.Team, Revision: 1}}}
 	pinnedCtx := WithPromptDelegationContext(f.actor(t, f.user), &pinned, f.version(t), f.base)
 	before = promptMetadataSnapshot(t, f, p.ID)
-	if _, e = f.s.PublishPrompt(pinnedCtx, p.ID, state.Version, 2, base, "no-unpin"); !errors.Is(e, ErrPromptProtected) {
+	if _, e = f.s.PublishPrompt(pinnedCtx, p.ID, "", state.Version, 2, base, "no-unpin"); !errors.Is(e, ErrPromptProtected) {
 		t.Fatal("scoped publication invalidated operator pin", e)
 	}
-	if _, e = f.s.RevertPrompt(pinnedCtx, p.ID, state.Version, base, "no-delete-pin"); !errors.Is(e, ErrPromptProtected) {
+	if _, e = f.s.RevertPrompt(pinnedCtx, p.ID, "", state.Version, base, "no-delete-pin"); !errors.Is(e, ErrPromptProtected) {
 		t.Fatal("scoped destructive pin bypass", e)
 	}
 	if before != promptMetadataSnapshot(t, f, p.ID) {
 		t.Fatal("protected refusal mutated history")
 	}
 	oldGlobal = f.version(t)
-	state, e = f.s.PublishPrompt(pinnedCtx, p.ID, state.Version, 1, base, "same-pin")
+	state, e = f.s.PublishPrompt(pinnedCtx, p.ID, "", state.Version, 1, base, "same-pin")
 	if e != nil || f.version(t) != oldGlobal {
 		t.Fatal("compatible unchanged pin publish rejected/advanced fence", e)
 	}
@@ -191,7 +196,7 @@ func TestPromptDelegationDraftPrivacyAndOperatorPinsPostgres(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	_, e = f.s.RevertPrompt(WithAuditActor(f.ctx, "bootstrap_admin"), tomb.ID, dead.Version, PromptBase{}, "delete-tomb")
+	_, e = f.s.RevertPrompt(WithAuditActor(f.ctx, "bootstrap_admin"), tomb.ID, "", dead.Version, PromptBase{}, "delete-tomb")
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -210,8 +215,92 @@ func TestPromptDelegationDraftPrivacyAndOperatorPinsPostgres(t *testing.T) {
 		t.Fatal("scoped base reconciliation", e)
 	}
 	access, e := f.s.PromptWriteAccess(f.actor(t, f.user), []string{"prompt-one"}, []config.PromptDefinition{declared, tomb})
-	if e != nil || access.Prompts[declared.ID].Write || access.Prompts[tomb.ID].Write {
+	if e != nil || access.Prompts[PromptRef{Team: declared.Team, ID: declared.ID}].Write || access.Prompts[PromptRef{Team: tomb.Team, ID: tomb.ID}].Write {
 		t.Fatal("hidden persisted state became bare YAML write capability", e)
+	}
+}
+
+// A prompt ID is its owner team's own: a delegated member of a team in
+// organization B creates, labels and reads prompt shared-id while a team of
+// organization A holds a prompt of that ID, exactly as it would an ID nobody
+// uses, and neither organization reads or moves the other's.
+func TestPromptDelegationSameIDInTwoOrganizationsPostgres(t *testing.T) {
+	f := delegatedPromptFixture(t)
+	if _, e := f.s.pool.Exec(f.ctx, `INSERT INTO gateway_organizations(id,name,source) VALUES('prompt-org-a','A','console'),('prompt-org-b','B','console');
+UPDATE gateway_teams SET organization_id='prompt-org-a' WHERE id='prompt-one';
+UPDATE gateway_teams SET organization_id='prompt-org-b' WHERE id='prompt-two'`); e != nil {
+		t.Fatal(e)
+	}
+	base := delegatedBase(t, nil)
+	a := delegatedDefinition("shared-id", "prompt-one")
+	a.Messages = []config.PromptMessage{{Role: "system", Content: "organization A instruction"}}
+	if _, e := f.s.SavePrompt(f.actor(t, f.user), a, 0, base, "create-a"); e != nil {
+		t.Fatal("organization A creates shared-id", e)
+	}
+	// The same create on an ID nobody holds is the reference answer.
+	unused, e := f.s.SavePrompt(f.actor(t, f.other), delegatedDefinition("unused-id", "prompt-two"), 0, base, "create-unused")
+	if e != nil {
+		t.Fatal("organization B creates an unused ID", e)
+	}
+	b := delegatedDefinition("shared-id", "prompt-two")
+	b.Messages = []config.PromptMessage{{Role: "system", Content: "organization B instruction"}}
+	stateB, e := f.s.SavePrompt(f.actor(t, f.other), b, 0, base, "create-b")
+	if e != nil {
+		t.Fatal("organization B's create of shared-id must answer like an unused ID's", e)
+	}
+	if stateB.ID != "shared-id" || stateB.Team != "prompt-two" || stateB.Version != unused.Version || stateB.CurrentRevision != unused.CurrentRevision || stateB.RevisionCount != unused.RevisionCount || stateB.PublishedRevision != nil {
+		t.Fatalf("organization B's prompt %+v, an unused ID's %+v", stateB, unused)
+	}
+	var rows int
+	if e = f.s.pool.QueryRow(f.ctx, `SELECT count(*) FROM gateway_prompt_states WHERE id='shared-id'`).Scan(&rows); e != nil || rows != 2 {
+		t.Fatal("one prompt per team", rows, e)
+	}
+	// Each team labels its own revision 1.
+	for _, c := range []struct {
+		ctx  context.Context
+		team string
+	}{{f.actor(t, f.user), "prompt-one"}, {f.actor(t, f.other), "prompt-two"}} {
+		expected := 0
+		if _, _, e = f.s.DeployPromptLabel(c.ctx, PromptLabelDeploy{ID: "shared-id", Team: c.team, Label: "production", Revision: 1, Expected: &expected, RequestID: "label-" + c.team, Base: base}); e != nil {
+			t.Fatal("label", c.team, e)
+		}
+	}
+	// Each reads its own content through its label, and only its own.
+	for team, want := range map[string]string{"prompt-one": "organization A instruction", "prompt-two": "organization B instruction"} {
+		v, _, e := f.s.LabeledPromptJSONForTeam(f.ctx, "shared-id", team, "production", 0, PromptBase{}, nil, nil, nil, false)
+		if e != nil || v.Prompt.Team != team || len(v.Prompt.Messages) != 1 || v.Prompt.Messages[0].Content != want {
+			t.Fatalf("team %s reads %+v %v", team, v.Prompt, e)
+		}
+		labels, e := f.s.PromptLabels(f.ctx, "shared-id", team)
+		if e != nil || len(labels) != 1 || labels[0].Revision != 1 || labels[0].Version != 1 {
+			t.Fatalf("team %s labels %+v %v", team, labels, e)
+		}
+	}
+	for _, c := range []struct {
+		ctx  context.Context
+		team string
+		want string
+	}{{f.actor(t, f.user), "prompt-one", "organization A instruction"}, {f.actor(t, f.other), "prompt-two", "organization B instruction"}} {
+		inventory, e := f.s.ScopedPromptInventory(c.ctx, []string{"prompt-one", "prompt-two"}, nil, nil)
+		if e != nil {
+			t.Fatal(e)
+		}
+		shared := 0
+		for _, s := range inventory.States {
+			if s.Team != c.team {
+				t.Fatalf("team %s sees %s's prompt %s", c.team, s.Team, s.ID)
+			}
+			if s.ID == "shared-id" {
+				shared++
+			}
+		}
+		if shared != 1 {
+			t.Fatalf("team %s sees shared-id %d times", c.team, shared)
+		}
+	}
+	// A member of A moves nothing of B's: the label of B's prompt stays.
+	if _, _, e = f.s.DeployPromptLabel(f.actor(t, f.user), PromptLabelDeploy{ID: "shared-id", Team: "prompt-two", Label: "production", Revision: 1, RequestID: "cross", Base: base}); !errors.Is(e, ErrPromptNotFound) {
+		t.Fatal("organization A moved organization B's label", e)
 	}
 }
 
@@ -379,7 +468,7 @@ func TestPromptDelegationPublicationFencesModelAndPlanWritersPostgres(t *testing
 	if e != nil {
 		t.Fatal(e)
 	}
-	state, e = f.s.PublishPrompt(f.actor(t, f.user), p.ID, state.Version, 1, base, "publish-first")
+	state, e = f.s.PublishPrompt(f.actor(t, f.user), p.ID, "", state.Version, 1, base, "publish-first")
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -396,14 +485,14 @@ func TestPromptDelegationPublicationFencesModelAndPlanWritersPostgres(t *testing
 	if e = hold.QueryRow(f.ctx, `SELECT pg_backend_pid()`).Scan(&blocker); e != nil {
 		t.Fatal(e)
 	}
-	if _, e = hold.Exec(f.ctx, `SELECT pg_advisory_xact_lock(hashtextextended('gateway-prompts:' || $1,0))`, p.ID); e != nil {
+	if _, e = hold.Exec(f.ctx, `SELECT pg_advisory_xact_lock(hashtextextended('gateway-prompts:' || $1 || ':' || $2,0))`, p.Team, p.ID); e != nil {
 		t.Fatal(e)
 	}
 	oldVersion := f.version(t)
 	published := make(chan error, 1)
 	ctx := f.actor(t, f.user)
 	go func() {
-		_, err := f.s.PublishPrompt(ctx, p.ID, state.Version, 2, base, "publish-second")
+		_, err := f.s.PublishPrompt(ctx, p.ID, "", state.Version, 2, base, "publish-second")
 		published <- err
 	}()
 	publisherPID := waitPromptSQLBlock(t, f.s, f.ctx, blocker, "gateway-prompts:")

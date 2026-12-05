@@ -51,13 +51,10 @@ func TestRuntimePolicyValidationDoesNotApply(t *testing.T) {
 	}
 }
 
-// This helper runs only in its own test process; it never changes the parent
-// test process's runtime or starts a network/service/provider dependency.
-func TestRuntimeProcessHelper(t *testing.T) {
-	profile := os.Getenv("GATEWAY_RUNTIME_HELPER_PROFILE")
-	if profile == "" {
-		return
-	}
+// runtimeProcessHelper runs only in its own test process (TestMain); it
+// never changes the parent test process's runtime or starts a
+// network/service/provider dependency.
+func runtimeProcessHelper(profile string) {
 	raw := config.RuntimeConfig{}
 	if profile == "zero" {
 		raw.GCPercent = runtimeTestPtr(0)
@@ -108,7 +105,7 @@ func TestRuntimeActualSubprocessObservation(t *testing.T) {
 		t.Run(tc.profile+"/"+tc.gcEnv+"/"+tc.memoryEnv, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 			defer cancel()
-			cmd := exec.CommandContext(ctx, executable, "-test.run=^TestRuntimeProcessHelper$")
+			cmd := exec.CommandContext(ctx, executable, "-test.run=^$")
 			for _, entry := range os.Environ() {
 				if !strings.HasPrefix(entry, "GOGC=") && !strings.HasPrefix(entry, "GOMEMLIMIT=") && !strings.HasPrefix(entry, "GATEWAY_RUNTIME_HELPER_PROFILE=") {
 					cmd.Env = append(cmd.Env, entry)
@@ -134,7 +131,7 @@ func TestRuntimeMalformedMemoryEnvironmentFailsBeforeHelper(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, executable, "-test.run=^TestRuntimeProcessHelper$")
+	cmd := exec.CommandContext(ctx, executable, "-test.run=^$")
 	for _, entry := range os.Environ() {
 		if !strings.HasPrefix(entry, "GOGC=") && !strings.HasPrefix(entry, "GOMEMLIMIT=") && !strings.HasPrefix(entry, "GATEWAY_RUNTIME_HELPER_PROFILE=") {
 			cmd.Env = append(cmd.Env, entry)

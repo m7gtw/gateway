@@ -3,13 +3,13 @@ package store
 import (
 	"context"
 	"errors"
-	"os"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/m7gtw/gateway/internal/config"
+	"github.com/m7gtw/gateway/internal/testservices"
 )
 
 // The pool sent no statement_timeout or
@@ -50,10 +50,7 @@ func TestPostgresPoolSessionTimeoutDefaultsAndOverrides(t *testing.T) {
 }
 
 func TestPostgresPoolSessionTimeoutsReal(t *testing.T) {
-	dsn := os.Getenv("GATEWAY_TEST_DATABASE_URL")
-	if dsn == "" {
-		t.Skip("set GATEWAY_TEST_DATABASE_URL for isolated PostgreSQL integration")
-	}
+	dsn := testservices.Database(t)
 	settings, err := postgresPoolConfig(dsn, config.Storage{Database: config.DatabaseConfig{StatementTimeout: "150ms", IdleInTransactionTimeout: "300ms", TLS: config.DatabaseTLS{Mode: "disable"}}})
 	if err != nil {
 		t.Fatal(err)

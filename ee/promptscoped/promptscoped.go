@@ -39,7 +39,7 @@ func init() {
 func entryOf(state store.PromptState, bases []config.PromptDefinition) eehooks.PromptEntry {
 	declared := false
 	for _, base := range bases {
-		if base.ID == state.ID {
+		if base.ID == state.ID && base.Team == state.Team {
 			declared = true
 			break
 		}
@@ -65,13 +65,18 @@ func (m *module) entries(ctx context.Context, r *http.Request, teams []string) (
 		fp, _ := config.PromptFingerprint(base)
 		entries = append(entries, eehooks.PromptEntry{PromptState: store.PromptState{ID: base.ID, Team: base.Team, Name: base.Name, Description: base.Description, BaseFingerprint: fp, OwnerActive: true}, Source: "yaml", Declared: true})
 	}
-	sort.Slice(entries, func(i, j int) bool { return entries[i].ID < entries[j].ID })
+	sort.Slice(entries, func(i, j int) bool {
+		if entries[i].ID != entries[j].ID {
+			return entries[i].ID < entries[j].ID
+		}
+		return entries[i].Team < entries[j].Team
+	})
 	return entries, nil
 }
 
 func (m *module) detail(w http.ResponseWriter, r *http.Request, ctx context.Context, id string, revision int, historical bool) {
 	bases := m.h.Config(r).Prompts
-	state, version, err := m.h.Store().ScopedPromptDetail(ctx, id, revision, m.h.SessionTeams(r), bases, m.entitlementPolicy(r), store.PromptProfileAccess{JSONSchema: m.h.Config(r).Features["prompt_json_schema"]})
+	state, version, err := m.h.Store().ScopedPromptDetail(ctx, id, r.URL.Query().Get("team"), revision, m.h.SessionTeams(r), bases, m.entitlementPolicy(r), store.PromptProfileAccess{JSONSchema: m.h.Config(r).Features["prompt_json_schema"]})
 	if err != nil {
 		m.h.PromptFailure(w, r, err)
 		return
@@ -90,7 +95,7 @@ func (m *module) detail(w http.ResponseWriter, r *http.Request, ctx context.Cont
 
 func (m *module) history(w http.ResponseWriter, r *http.Request, ctx context.Context, id string) {
 	bases := m.h.Config(r).Prompts
-	state, versions, err := m.h.Store().ScopedPromptVersions(ctx, id, m.h.SessionTeams(r), bases, m.entitlementPolicy(r))
+	state, versions, err := m.h.Store().ScopedPromptVersions(ctx, id, r.URL.Query().Get("team"), m.h.SessionTeams(r), bases, m.entitlementPolicy(r))
 	if err != nil {
 		m.h.PromptFailure(w, r, err)
 		return
@@ -114,7 +119,7 @@ func (m *module) withActions(ctx context.Context, r *http.Request, entry eehooks
 	if err != nil {
 		return entry, err
 	}
-	actions := access.Prompts[entry.ID]
+	actions := access.Prompts[store.PromptRef{Team: entry.Team, ID: entry.ID}]
 	entry.Actions = &actions
 	return entry, nil
 }

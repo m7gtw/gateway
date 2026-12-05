@@ -58,7 +58,7 @@ INSERT INTO gateway_schema_migrations(version) VALUES(277)`)
 
 // PromptLabels lists the labels of the team's prompt.
 func (s *Store) PromptLabels(ctx context.Context, id, team string) ([]PromptLabel, error) {
-	rows, err := s.pool.Query(ctx, `SELECT label,revision,version,updated_at,updated_by FROM gateway_prompt_labels WHERE prompt_id=$1 AND team_id=$2 ORDER BY label`, id, team)
+	rows, err := s.pool.Query(ctx, `SELECT label,revision,version,updated_at,updated_by FROM gateway_prompt_labels WHERE team_id=$1 AND prompt_id=$2 ORDER BY label`, team, id)
 	if err != nil {
 		return nil, err
 	}
@@ -114,7 +114,7 @@ func (s *Store) DeployPromptLabel(ctx context.Context, d PromptLabelDeploy) (Pro
 		return empty, 0, err
 	}
 	// The prompt row is locked: two moves of its labels are serialized.
-	state, err := scanPromptState(tx.QueryRow(ctx, `SELECT `+promptStateColumns+` FROM gateway_prompt_states WHERE id=$1 AND team=$2 FOR UPDATE`, d.ID, d.Team))
+	state, err := scanPromptState(tx.QueryRow(ctx, `SELECT `+promptStateColumns+` FROM gateway_prompt_states WHERE team=$1 AND id=$2 FOR UPDATE`, d.Team, d.ID))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return empty, 0, ErrPromptNotFound
 	} else if err != nil {
@@ -128,13 +128,13 @@ func (s *Store) DeployPromptLabel(ctx context.Context, d PromptLabelDeploy) (Pro
 	}
 	revision := d.Revision
 	if d.FromLabel != "" {
-		if err = tx.QueryRow(ctx, `SELECT revision FROM gateway_prompt_labels WHERE prompt_id=$1 AND label=$2 AND team_id=$3`, d.ID, d.FromLabel, d.Team).Scan(&revision); errors.Is(err, pgx.ErrNoRows) {
+		if err = tx.QueryRow(ctx, `SELECT revision FROM gateway_prompt_labels WHERE team_id=$1 AND prompt_id=$2 AND label=$3`, d.Team, d.ID, d.FromLabel).Scan(&revision); errors.Is(err, pgx.ErrNoRows) {
 			return empty, 0, ErrPromptNotFound
 		} else if err != nil {
 			return empty, 0, err
 		}
 	}
-	v, err := promptVersion(ctx, tx, d.ID, revision)
+	v, err := promptVersion(ctx, tx, d.ID, d.Team, revision)
 	if err != nil {
 		return empty, 0, err
 	}
@@ -165,7 +165,7 @@ func (s *Store) DeployPromptLabel(ctx context.Context, d PromptLabelDeploy) (Pro
 		return empty, 0, err
 	}
 	var current PromptLabel
-	err = tx.QueryRow(ctx, `SELECT label,revision,version,updated_at,updated_by FROM gateway_prompt_labels WHERE prompt_id=$1 AND label=$2 FOR UPDATE`, d.ID, d.Label).Scan(&current.Label, &current.Revision, &current.Version, &current.UpdatedAt, &current.UpdatedBy)
+	err = tx.QueryRow(ctx, `SELECT label,revision,version,updated_at,updated_by FROM gateway_prompt_labels WHERE team_id=$1 AND prompt_id=$2 AND label=$3 FOR UPDATE`, d.Team, d.ID, d.Label).Scan(&current.Label, &current.Revision, &current.Version, &current.UpdatedAt, &current.UpdatedBy)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return empty, 0, err
 	}
@@ -179,7 +179,7 @@ func (s *Store) DeployPromptLabel(ctx context.Context, d PromptLabelDeploy) (Pro
 	}
 	if previous == 0 {
 		var count int
-		if err = tx.QueryRow(ctx, `SELECT count(*) FROM gateway_prompt_labels WHERE prompt_id=$1`, d.ID).Scan(&count); err != nil {
+		if err = tx.QueryRow(ctx, `SELECT count(*) FROM gateway_prompt_labels WHERE team_id=$1 AND prompt_id=$2`, d.Team, d.ID).Scan(&count); err != nil {
 			return empty, 0, err
 		}
 		if count >= config.MaxPromptLabels {
@@ -188,7 +188,7 @@ func (s *Store) DeployPromptLabel(ctx context.Context, d PromptLabelDeploy) (Pro
 	}
 	var out PromptLabel
 	if err = tx.QueryRow(ctx, `INSERT INTO gateway_prompt_labels(prompt_id,label,team_id,revision,updated_by) VALUES($1,$2,$3,$4,$5)
-ON CONFLICT(prompt_id,label) DO UPDATE SET revision=EXCLUDED.revision,version=gateway_prompt_labels.version+1,updated_at=clock_timestamp(),updated_by=EXCLUDED.updated_by
+ON CONFLICT(team_id,prompt_id,label) DO UPDATE SET revision=EXCLUDED.revision,version=gateway_prompt_labels.version+1,updated_at=clock_timestamp(),updated_by=EXCLUDED.updated_by
 RETURNING label,revision,version,updated_at,updated_by`, d.ID, d.Label, d.Team, revision, boundPromptText(auditActor(ctx))).Scan(&out.Label, &out.Revision, &out.Version, &out.UpdatedAt, &out.UpdatedBy); err != nil {
 		return empty, 0, err
 	}
@@ -202,7 +202,7 @@ RETURNING label,revision,version,updated_at,updated_by`, d.ID, d.Label, d.Team, 
 	// The occurrence: the label's version and the moment of the move, so a
 	// label removed and deployed again (its version restarting) is a new
 	// event, while a retried statement of this one is not.
-	dedupe := config.PromptLabelDeployedEvent + ":" + d.ID + ":" + d.Label + ":" + strconv.FormatInt(out.Version, 10) + ":" + strconv.FormatInt(out.UpdatedAt.UnixNano(), 10)
+	dedupe := config.PromptLabelDeployedEvent + ":" + d.Team + ":" + d.ID + ":" + d.Label + ":" + strconv.FormatInt(out.Version, 10) + ":" + strconv.FormatInt(out.UpdatedAt.UnixNano(), 10)
 	if err = recordPromptEventKeyed(ctx, tx, config.PromptLabelDeployedEvent, state, revision, previous, state.Name, d.RequestID, d.Label, dedupe); err != nil {
 		return empty, 0, err
 	}
@@ -226,7 +226,7 @@ func (s *Store) RemovePromptLabel(ctx context.Context, id, team, label, requestI
 		return err
 	}
 	var revision int
-	if err = tx.QueryRow(ctx, `DELETE FROM gateway_prompt_labels WHERE prompt_id=$1 AND label=$2 AND team_id=$3 RETURNING revision`, id, label, team).Scan(&revision); errors.Is(err, pgx.ErrNoRows) {
+	if err = tx.QueryRow(ctx, `DELETE FROM gateway_prompt_labels WHERE team_id=$1 AND prompt_id=$2 AND label=$3 RETURNING revision`, team, id, label).Scan(&revision); errors.Is(err, pgx.ErrNoRows) {
 		return ErrPromptNotFound
 	} else if err != nil {
 		return err
@@ -237,9 +237,9 @@ func (s *Store) RemovePromptLabel(ctx context.Context, id, team, label, requestI
 	return tx.Commit(ctx)
 }
 
-// promptHasLabels reports whether a prompt is live through labels.
-func promptHasLabels(ctx context.Context, tx pgx.Tx, id string) (bool, error) {
+// promptHasLabels reports whether the team's prompt is live through labels.
+func promptHasLabels(ctx context.Context, tx pgx.Tx, id, team string) (bool, error) {
 	var has bool
-	err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM gateway_prompt_labels WHERE prompt_id=$1)`, id).Scan(&has)
+	err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM gateway_prompt_labels WHERE team_id=$1 AND prompt_id=$2)`, team, id).Scan(&has)
 	return has, err
 }

@@ -95,7 +95,7 @@ func (s *Server) publicPromptFailure(w http.ResponseWriter, r *http.Request, err
 // published revision, or with a label (prompt_labels) the
 // revision that label points at.
 func (s *Server) publishedPromptForKey(w http.ResponseWriter, r *http.Request, k *config.Key, id string, revision int, label string, variables *json.RawMessage) (store.PromptVersion, []config.PromptMessage, bool) {
-	base, err := s.promptBase(r, id)
+	base, err := s.promptBase(r, id, k.Team)
 	if err != nil {
 		s.publicPromptFailure(w, r, err)
 		return store.PromptVersion{}, nil, false

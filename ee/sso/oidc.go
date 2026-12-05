@@ -370,7 +370,7 @@ func (m *module) oidcProtocolStart(w http.ResponseWriter, r *http.Request, c *co
 	}
 	http.SetCookie(w, oidcFlowCookie(c, sealed, false))
 	w.Header().Set("Referrer-Policy", "no-referrer")
-	http.Redirect(w, r, runtime.oauth.AuthCodeURL(flow.State, append([]oauth2.AuthCodeOption{oidc.Nonce(flow.Nonce), oauth2.S256ChallengeOption(flow.Verifier)}, federatedMFAOptions(mfa)...)...), http.StatusFound)
+	http.Redirect(w, r, runtime.oauth.AuthCodeURL(flow.State, append([]oauth2.AuthCodeOption{oidc.Nonce(flow.Nonce), oauth2.S256ChallengeOption(flow.Verifier)}, federatedMFAOptions(mfa)...)...), http.StatusFound) // #nosec G710 -- the configured provider's authorization endpoint; state, nonce and verifier are generated here and the MFA hints come from configuration, nothing from the request
 }
 
 func (m *module) oidcCallback(w http.ResponseWriter, r *http.Request) {

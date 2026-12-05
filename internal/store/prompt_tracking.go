@@ -140,10 +140,11 @@ func WithPromptEventSink(ctx context.Context) (context.Context, func() []PromptE
 }
 
 // recordPromptEvent writes one prompt event in tx when ctx asks for it.
-// The dedupe key names the occurrence (prompt, event, version), so a
-// retried statement cannot report it twice.
+// The dedupe key names the occurrence (event, the prompt's team and ID,
+// version), so a retried statement cannot report it twice and two teams'
+// prompts of the same ID never share one.
 func recordPromptEvent(ctx context.Context, tx pgx.Tx, event string, state PromptState, revision, previous int, name, requestID string) error {
-	return recordPromptEventKeyed(ctx, tx, event, state, revision, previous, name, requestID, "", event+":"+state.ID+":"+strconv.FormatInt(state.Version, 10))
+	return recordPromptEventKeyed(ctx, tx, event, state, revision, previous, name, requestID, "", event+":"+state.Team+":"+state.ID+":"+strconv.FormatInt(state.Version, 10))
 }
 
 // recordPromptEventKeyed is recordPromptEvent with a label and the
@@ -205,10 +206,10 @@ func (s *Store) ReconcileYAMLPrompts(ctx context.Context, prompts []config.Promp
 		if tag.RowsAffected() == 0 || !baseline {
 			continue
 		}
-		// A YAML prompt whose ID a console prompt already holds is that
+		// A YAML prompt its team already holds as a console prompt is that
 		// prompt, already reported when it was created.
 		var stored bool
-		if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM gateway_prompt_states WHERE id=$1 AND NOT deleted)`, p.ID).Scan(&stored); err != nil {
+		if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM gateway_prompt_states WHERE team=$1 AND id=$2 AND NOT deleted)`, p.Team, p.ID).Scan(&stored); err != nil {
 			return nil, err
 		}
 		if stored {
@@ -239,16 +240,14 @@ func (s *Store) PromptRevisionForTeam(ctx context.Context, id, team string, revi
 		return PromptVersion{}, err
 	}
 	defer tx.Rollback(ctx)
-	var owner string
-	if err = tx.QueryRow(ctx, `SELECT team FROM gateway_prompt_states WHERE id=$1 AND NOT deleted`, id).Scan(&owner); errors.Is(err, pgx.ErrNoRows) {
-		return PromptVersion{}, ErrPromptNotFound
-	} else if err != nil {
+	var stored bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM gateway_prompt_states WHERE team=$1 AND id=$2 AND NOT deleted)`, team, id).Scan(&stored); err != nil {
 		return PromptVersion{}, err
 	}
-	if owner != team {
+	if !stored {
 		return PromptVersion{}, ErrPromptNotFound
 	}
-	v, err := promptVersion(ctx, tx, id, revision)
+	v, err := promptVersion(ctx, tx, id, team, revision)
 	if err != nil {
 		return v, err
 	}

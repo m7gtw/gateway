@@ -32,10 +32,10 @@ func logDatabaseReady(log *slog.Logger, boot store.Boot) {
 	log.Info("database_ready", "connect_ms", boot.Connect.Milliseconds(), "migration_lock_wait_ms", boot.LockWait.Milliseconds(),
 		"schema_from", boot.SchemaFrom, "schema_to", boot.SchemaTo, "migrations_applied", len(boot.Applied), "migrations_ms", boot.Migrations.Milliseconds(),
 		"migration_mode", boot.Mode)
-	// A 0.0.1-rc.2 replica wrote under a flag id renamed; the boot
+	// A replica from before the rename wrote under a retired flag id; the boot
 	// moved it to the new id (overrides and approved grants). One line per
 	// id, with the value a collision discarded. Remove with the pass once
-	// upgrades from 0.0.1-rc.2 are no longer supported.
+	// upgrades from builds before the rename are no longer supported.
 	for _, r := range boot.RenamedFeatureIDs {
 		attrs := []any{"from", r.Old, "to", r.New, "override", r.Override, "grant", r.Grant}
 		if r.Discarded != nil {

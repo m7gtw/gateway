@@ -1,7 +1,6 @@
 package gateway
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -120,8 +119,7 @@ func watsonxChatResponse(resp *http.Response, model string, stream, includeUsage
 		return resp, nil
 	}
 	if !stream {
-		raw, err := io.ReadAll(io.LimitReader(resp.Body, 16<<20))
-		resp.Body.Close()
+		raw, err := readTranslatorAnswer(resp)
 		if err != nil {
 			return nil, err
 		}
@@ -166,8 +164,8 @@ func watsonxID(id string) string {
 func translateWatsonxStream(src io.Reader, dst io.Writer, model string, includeUsage bool) error {
 	id, created := "", time.Now().Unix()
 	var usage json.RawMessage
-	s := bufio.NewScanner(src)
-	s.Buffer(make([]byte, 64<<10), watsonxLineLimit)
+	s, buffer := newLineScanner(src, watsonxLineLimit)
+	defer buffer.release()
 	for s.Scan() {
 		data, ok := strings.CutPrefix(s.Text(), "data:")
 		if !ok {

@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/m7gtw/gateway/internal/config"
+	"github.com/m7gtw/gateway/internal/realcall"
 	"github.com/m7gtw/gateway/internal/store"
 )
 
@@ -24,16 +25,21 @@ import (
 // the gateway on the global endpoint and the us and eu multi-region ones,
 // and reads from the ledger the tier each answer was recorded and valued
 // at. By default it runs against the stand-in (PostgreSQL through
-// GATEWAY_TEST_DATABASE_URL, no cost). GATEWAY_VERTEX_REAL_PRIORITY set to a
-// Google Cloud project sends the same calls to real Vertex AI with the
-// host's Application Default Credentials (about 3 input and 2 output
-// tokens per call on gemini-3.5-flash-lite); only run it that way when a
-// paid call is authorized.
+// GATEWAY_TEST_DATABASE_URL, no cost). A live run (package realcall) sends
+// the same calls to real Vertex AI in the Google Cloud project named by
+// GATEWAY_TEST_REAL_VERTEX_PROJECT, with the host's Application Default
+// Credentials (about 3 input and 2 output tokens per call on
+// gemini-3.5-flash-lite); Vertex AI's project and credentials are the
+// host's, so it keeps no recording.
 func TestVertexPriorityPayGoLedger(t *testing.T) {
-	project := os.Getenv("GATEWAY_VERTEX_REAL_PRIORITY")
-	if project == "" {
+	rc := realcall.Start(t, realcall.Plan{PerCallUSD: "0.001"})
+	project := "mock-project"
+	if rc.Live() {
+		if project = os.Getenv("GATEWAY_TEST_REAL_VERTEX_PROJECT"); project == "" {
+			t.Fatal("GATEWAY_TEST_REAL_VERTEX_PROJECT must name the Google Cloud project of the live run")
+		}
+	} else {
 		googleADC(t)
-		project = "mock-project"
 	}
 	const model = "gemini-3.5-flash-lite"
 	db, dbURL := isolatedPostgresStore(t)
@@ -86,10 +92,9 @@ func TestVertexPriorityPayGoLedger(t *testing.T) {
 	// served is the tier Google reported on each call, in call order: the
 	// last trafficType of the answer.
 	var served []string
-	// GATEWAY_VERTEX_REAL_PRIORITY=mock runs the same path against the
-	// stand-in instead of Google, at no cost.
+	// Not live, the same path runs against the stand-in, at no cost.
 	var mock *httptest.Server
-	if project == "mock-project" {
+	if !rc.Live() {
 		mock, _ = priorityVertex(t)
 	}
 	proxies := map[string]string{}
@@ -101,6 +106,7 @@ func TestVertexPriorityPayGoLedger(t *testing.T) {
 			target, _ = url.Parse(mock.URL)
 		}
 		proxy := httputil.NewSingleHostReverseProxy(target)
+		proxy.Transport = rc
 		base := proxy.Director
 		proxy.Director = func(r *http.Request) {
 			base(r)

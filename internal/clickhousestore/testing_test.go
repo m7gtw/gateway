@@ -53,10 +53,7 @@ type fixture struct {
 // GATEWAY_TEST_CLICKHOUSE_USER and GATEWAY_TEST_CLICKHOUSE_PASSWORD).
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
-	dsn := os.Getenv("GATEWAY_TEST_DATABASE_URL")
-	if dsn == "" {
-		t.Skip("set GATEWAY_TEST_DATABASE_URL and GATEWAY_TEST_CLICKHOUSE_ADDRESS for the ClickHouse integration")
-	}
+	dsn := testservices.Database(t)
 	// Inside the owned fixture a missing server fails the test.
 	address := testservices.ClickHouse(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)

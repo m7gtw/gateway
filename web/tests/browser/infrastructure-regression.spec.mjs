@@ -238,7 +238,7 @@ async function fixture(
   config.infrastructure = structuredClone(infrastructure);
   config.infrastructure.database.failover_warning = failoverWarning;
   if (olderReplica) {
-    // A 0.0.1-rc.2 replica answered postgres, not database.
+    // A pre-rename replica answered postgres, not database.
     config.infrastructure.postgres = config.infrastructure.database;
     delete config.infrastructure.database;
   }
@@ -719,7 +719,7 @@ for (const width of [1440, 390]) {
   });
 }
 
-// Rolling upgrade: a console in front of an rc.2 replica gets no
+// Rolling upgrade: a console in front of a pre-rename replica gets no
 // database object; the row says Unavailable and the page keeps working.
 test("an infrastructure answer without database renders Unavailable", async ({
   page,

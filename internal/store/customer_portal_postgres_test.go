@@ -155,6 +155,27 @@ func TestCustomerTrustPostgres(t *testing.T) {
 	}
 }
 
+// The trusted keys a reader lists are its teams' keys: the teams filter
+// before the bound of 1000, so a thousand keys of another organization's
+// team, sorting first, never push a reader's own key off its page.
+func TestCustomerTrustedKeysFilterBeforeTheBoundPostgres(t *testing.T) {
+	s, ctx := inventoryTestStore(t)
+	if _, err := s.pool.Exec(ctx, `INSERT INTO gateway_customer_trusted_keys(key_id,team_id,actor) SELECT 'k_acme_'||g,'acme','test' FROM generate_series(1,1000) g;
+INSERT INTO gateway_customer_trusted_keys(key_id,team_id,actor) VALUES('k_zeta','zeta','test')`); err != nil {
+		t.Fatal(err)
+	}
+	own, err := s.CustomerTrustedKeys(ctx, []string{"zeta"})
+	if err != nil || len(own) != 1 || own[0].KeyID != "k_zeta" || own[0].TeamID != "zeta" {
+		t.Fatal("the reader's own key", own, err)
+	}
+	if none, err := s.CustomerTrustedKeys(ctx, []string{}); err != nil || len(none) != 0 {
+		t.Fatal("a reader of no team", none, err)
+	}
+	if all, err := s.CustomerTrustedKeys(ctx, nil); err != nil || len(all) != 1000 {
+		t.Fatal("a global reader's page stays bounded", len(all), err)
+	}
+}
+
 // Default profiles are assigned to new members and followed live; an
 // override replaces the ceiling until it expires by the database clock,
 // and never resets spend.

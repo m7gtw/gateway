@@ -1,0 +1,99 @@
+{
+  "format": 1,
+  "test": "TestGeminiDecisionsRealCallPlan",
+  "covers": [
+    "gemini"
+  ],
+  "interactions": [
+    {
+      "request_sha256": "577a0b03d6df509fd54207da8ba007dafc111ec5b62a99df5af9524dd653d30a",
+      "request": [
+        "POST https://generativelanguage.googleapis.com/v1beta/decisions",
+        "content-type: application/json",
+        "",
+        "{",
+        "  \"input\": \"The blue mug I ordered on Monday arrived cracked on Wednesday.\",",
+        "  \"model\": \"gemini-decision-1\",",
+        "  \"questions\": {",
+        "    \"damaged\": {",
+        "      \"instructions\": \"Did the item arrive damaged?\",",
+        "      \"type\": \"noul\"",
+        "    }",
+        "  }",
+        "}"
+      ],
+      "response": {
+        "status": 200,
+        "header": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "body": "{\"answers\":{\"damaged\":{\"confidence\":0.99,\"noul\":0.99,\"type\":\"noul\"}},\"usage\":{\"total_tokens\":100,\"total_input_tokens\":100,\"input_tokens_by_modality\":[{\"modality\":\"text\",\"tokens\":100}],\"total_output_tokens\":0}}"
+      }
+    },
+    {
+      "request_sha256": "8064078512275bd03f3923456427d5a8a54ea3190b4cd37973ba7a7702544d7f",
+      "request": [
+        "POST https://generativelanguage.googleapis.com/v1beta/decisions",
+        "content-type: application/json",
+        "",
+        "{",
+        "  \"input\": \"The blue mug I ordered on Monday arrived cracked on Wednesday.\",",
+        "  \"model\": \"gemini-decision-1\",",
+        "  \"questions\": {",
+        "    \"tone\": {",
+        "      \"criteria\": {",
+        "        \"angry\": \"upset or hostile\",",
+        "        \"calm\": \"neutral or polite\"",
+        "      },",
+        "      \"instructions\": \"What is the customer's tone?\",",
+        "      \"type\": \"choice\"",
+        "    }",
+        "  }",
+        "}"
+      ],
+      "response": {
+        "status": 200,
+        "header": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "body": "{\"answers\":{\"tone\":{\"confidence\":0.8114683402129774,\"choice\":\"calm\",\"probabilities\":{\"angry\":0.18853165978702252,\"calm\":0.8114683402129774},\"type\":\"choice\"}},\"usage\":{\"total_tokens\":106,\"total_input_tokens\":106,\"input_tokens_by_modality\":[{\"modality\":\"text\",\"tokens\":106}],\"total_output_tokens\":0}}"
+      }
+    },
+    {
+      "request_sha256": "cc59967bc4bcab0f87613deac6bfe87ba2d20c9cdbe7e1afb177a3439a9362a6",
+      "request": [
+        "POST https://generativelanguage.googleapis.com/v1beta/decisions",
+        "content-type: application/json",
+        "",
+        "{",
+        "  \"input\": \"The blue mug I ordered on Monday arrived cracked on Wednesday.\",",
+        "  \"model\": \"gemini-decision-1\",",
+        "  \"questions\": {",
+        "    \"urgency\": {",
+        "      \"criteria\": [",
+        "        \"low\",",
+        "        \"medium\",",
+        "        \"high\"",
+        "      ],",
+        "      \"instructions\": \"How urgent is a reply?\",",
+        "      \"type\": \"score\"",
+        "    }",
+        "  }",
+        "}"
+      ],
+      "response": {
+        "status": 200,
+        "header": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "body": "{\"answers\":{\"urgency\":{\"confidence\":0.5325337221415386,\"score\":0.9877167342756699,\"probabilities\":{\"1\":0.5325337221415386,\"0\":0.2398747717913959,\"2\":0.2275915060670656},\"legend\":{\"1\":\"medium\",\"0\":\"low\",\"2\":\"high\"},\"type\":\"score\"}},\"usage\":{\"total_tokens\":109,\"total_input_tokens\":109,\"input_tokens_by_modality\":[{\"modality\":\"text\",\"tokens\":109}],\"total_output_tokens\":0}}"
+      }
+    }
+  ]
+}

@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { Sparkles } from "lucide-react";
 import { api, can, type Config } from "./api";
-import type {
-  PromptDefinition,
-  PromptEntry,
-  PromptMessage,
+import {
+  promptPath,
+  type PromptDefinition,
+  type PromptEntry,
+  type PromptMessage,
 } from "./promptRegistry";
 import { lineDiff, templateText } from "./promptTrafficModel";
 
@@ -108,7 +109,7 @@ export function PromptImprove({
     const asked = { id: entry.id, revision: entry.current_revision };
     try {
       const value = await api<Suggestion & { id: string }>(
-        `/prompts/${encodeURIComponent(asked.id)}/versions/${asked.revision}/improve`,
+        promptPath(asked.id, entry.team, `/versions/${asked.revision}/improve`),
         {
           method: "POST",
           body: JSON.stringify({ note }),

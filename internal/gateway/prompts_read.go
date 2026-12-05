@@ -2,7 +2,6 @@ package gateway
 
 import (
 	"context"
-	"errors"
 	"net/http"
 	"strconv"
 	"time"
@@ -29,7 +28,7 @@ func (s *Server) promptsDetail(w http.ResponseWriter, r *http.Request) {
 		s.promptFailure(w, r, err)
 		return
 	}
-	base, err := s.promptBase(r, id)
+	base, err := s.promptBase(r, id, entry.Team)
 	if err != nil {
 		s.promptFailure(w, r, err)
 		return
@@ -38,7 +37,7 @@ func (s *Server) promptsDetail(w http.ResponseWriter, r *http.Request) {
 		adminJSONResponse(w, map[string]any{"entry": entry, "prompt": base.Definition, "published_revision": entry.PublishedRevision})
 		return
 	}
-	_, version, err := s.store.PromptDetail(ctx, id, 0)
+	_, version, err := s.store.PromptDetail(ctx, id, entry.Team, 0)
 	if err != nil {
 		s.promptFailure(w, r, err)
 		return
@@ -67,7 +66,7 @@ func (s *Server) promptsVersions(w http.ResponseWriter, r *http.Request) {
 	}
 	versions := []store.PromptRevision{}
 	if entry.CurrentRevision > 0 {
-		versions, err = s.store.PromptVersions(ctx, id)
+		versions, err = s.store.PromptVersions(ctx, id, entry.Team)
 		if err != nil {
 			s.promptFailure(w, r, err)
 			return
@@ -95,11 +94,7 @@ func (s *Server) promptsVersion(w http.ResponseWriter, r *http.Request) {
 		s.scopedPromptDetail(w, r, ctx, id, revision, true)
 		return
 	}
-	_, version, err := s.store.PromptDetail(ctx, id, revision)
-	if errors.Is(err, store.ErrPromptNotFound) {
-		s.promptFailure(w, r, err)
-		return
-	}
+	_, version, err := s.store.PromptDetail(ctx, id, r.URL.Query().Get("team"), revision)
 	if err != nil {
 		s.promptFailure(w, r, err)
 		return

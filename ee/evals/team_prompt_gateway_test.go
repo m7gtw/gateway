@@ -47,7 +47,7 @@ func TestTeamPromptPublicationProfileAndPlanPostgres(t *testing.T) {
 
 	// The flat prompt is published; a typed draft comes after it.
 	state := must(db.SavePrompt(ctx, flat, 0, store.PromptBase{}, "flat"))
-	state = must(db.PublishPrompt(ctx, flat.ID, state.Version, state.CurrentRevision, store.PromptBase{}, "flat-publish"))
+	state = must(db.PublishPrompt(ctx, flat.ID, "", state.Version, state.CurrentRevision, store.PromptBase{}, "flat-publish"))
 	state = must(db.SavePrompt(ctx, typed, state.Version, store.PromptBase{}, "typed-draft"))
 	if p, revision, err := m.teamPrompt(ctx, with(false, nil), "platform", flat.ID, 0); err != nil || p.SchemaProfile != config.PromptSchemaProfile || revision != 1 {
 		t.Fatal("an experiment read the latest draft instead of the publication", revision, err)
@@ -55,7 +55,7 @@ func TestTeamPromptPublicationProfileAndPlanPostgres(t *testing.T) {
 	// The typed revision is published, a flat draft comes after it, and
 	// the typed profile goes off: the publication is refused, not replaced
 	// by the draft.
-	state = must(db.PublishPrompt(ctx, flat.ID, state.Version, 2, store.PromptBase{}, "typed-publish", typedAccess))
+	state = must(db.PublishPrompt(ctx, flat.ID, "", state.Version, 2, store.PromptBase{}, "typed-publish", typedAccess))
 	state = must(db.SavePrompt(ctx, flat, state.Version, store.PromptBase{}, "flat-draft"))
 	if _, _, err := m.teamPrompt(ctx, with(false, nil), "platform", flat.ID, 0); !errors.Is(err, store.ErrPromptProfileDisabled) {
 		t.Fatal("an experiment read a typed publication with its flag off", err)
@@ -70,7 +70,7 @@ func TestTeamPromptPublicationProfileAndPlanPostgres(t *testing.T) {
 	// The flat revision is published again while a typed draft exists,
 	// with the typed right and flag gone: the publication is chosen before
 	// its profile's ceiling.
-	state = must(db.PublishPrompt(ctx, flat.ID, state.Version, 1, store.PromptBase{}, "flat-republish", typedAccess))
+	state = must(db.PublishPrompt(ctx, flat.ID, "", state.Version, 1, store.PromptBase{}, "flat-republish", typedAccess))
 	must(db.SavePrompt(ctx, typed, state.Version, store.PromptBase{}, "typed-draft-again"))
 	if p, _, err := m.teamPrompt(ctx, with(false, base), "platform", flat.ID, 0); err != nil || p.SchemaProfile != config.PromptSchemaProfile {
 		t.Fatal("a typed draft imposed its plan right on a flat publication", err)

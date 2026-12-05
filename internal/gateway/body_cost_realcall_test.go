@@ -5,32 +5,26 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/m7gtw/gateway/internal/config"
+	"github.com/m7gtw/gateway/internal/realcall"
 )
 
 // The real-call check: through the gateway, one Chat Completions and
 // one Responses answer of gpt-4o-mini-2024-07-18 with the smallest output each API
 // accepts. Each body must be the provider's own object plus
 // gateway_cost_usd, equal to the X-Gateway-Cost-USD header and named by
-// X-Gateway-Body-Cost, with the provider's usage intact. Skipped unless
-// GATEWAY_BODY_COST_REAL_OPENAI=1; OPENAI_API_KEY comes from the environment or,
-// with GATEWAY_REAL_KEYS_FILE, is read as data from that file (never
-// printed). About 30 tokens in all, well under US$0.001.
+// X-Gateway-Body-Cost, with the provider's usage intact. Replayed from its
+// recording; live (package realcall) about 30 tokens in all, well under
+// US$0.001.
 func TestBodyCostRealOpenAI(t *testing.T) {
-	if os.Getenv("GATEWAY_BODY_COST_REAL_OPENAI") != "1" {
-		t.Skip("set GATEWAY_BODY_COST_REAL_OPENAI=1 for the paid real calls")
-	}
-	key := realKey(t, "OPENAI_API_KEY")
-	if key == "" {
-		t.Fatal("OPENAI_API_KEY is not available")
-	}
-	t.Setenv("BODY_COST_OPENAI_KEY", key)
+	rc := realcall.Start(t, realcall.Plan{PerCallUSD: "0.001", Record: true, Covers: []string{"openai"}})
+	t.Setenv("BODY_COST_OPENAI_KEY", rc.Key("OPENAI_API_KEY"))
 	s := fixture(t, "https://api.openai.com/v1")
+	throughSession(s, rc)
 	c := s.config.Load()
 	c.Providers[0].APIKeyEnv = "BODY_COST_OPENAI_KEY"
 	// The dated snapshot, so the answer names the model that was asked for.
@@ -50,13 +44,13 @@ func TestBodyCostRealOpenAI(t *testing.T) {
 		req.Header.Set("Content-Type", "application/json")
 		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
-			t.Fatal(tc.path, redact(err.Error(), key))
+			t.Fatal(tc.path, rc.Redact(err.Error()))
 		}
 		raw, _ := io.ReadAll(resp.Body)
 		resp.Body.Close()
 		var parsed map[string]json.RawMessage
 		if err := json.Unmarshal(raw, &parsed); resp.StatusCode != 200 || err != nil {
-			t.Fatalf("%s: %d %v %s", tc.path, resp.StatusCode, err, redact(string(raw), key))
+			t.Fatalf("%s: %d %v %s", tc.path, resp.StatusCode, err, rc.Redact(string(raw)))
 		}
 		cost := resp.Header.Get(costHeader)
 		if cost == "" || string(parsed[streamCostMember]) != strconv.Quote(cost) || resp.Header.Get(bodyCostHeader) != streamCostMember {

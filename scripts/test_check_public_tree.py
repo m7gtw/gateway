@@ -76,6 +76,30 @@ class Rules(unittest.TestCase):
         self.assertIn("AGENTS.md: missing", run(root).stderr)
 
 
+class GeneratedPaths(unittest.TestCase):
+    """A build output Git ignores may be named without being present; any
+    other absent path is still a broken reference."""
+
+    def git_tree(self, files):
+        root = tree(files)
+        subprocess.run(["git", "init", "-q", str(root)], check=True)
+        subprocess.run(["git", "-C", str(root), "add", "-A"], check=True)
+        return root
+
+    def test_ignored_build_output_passes(self):
+        root = self.git_tree({".gitignore": "web/report.json\n",
+                              "README.md": "The build writes web/report.json.\n"})
+        result = run(root)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_absent_path_that_is_not_ignored_fails(self):
+        root = self.git_tree({".gitignore": "web/report.json\n",
+                              "README.md": "See web/other.json.\n"})
+        result = run(root)
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("missing-path web/other.json", result.stderr + result.stdout)
+
+
 class TaskIDsAndProcess(unittest.TestCase):
     def rules(self, files):
         return {l.split(": ")[-1].split(" ")[0] for l in run(tree(files)).stderr.splitlines() if ": " in l}
@@ -239,6 +263,42 @@ class Guide(unittest.TestCase):
         path.write_text(f"# Guide\n{BEGIN}\nRead the lanes first.\n{END}\nRules.\n", encoding="utf-8")
         result = subprocess.run([sys.executable, str(SCRIPT), "--agents-only", str(path)], capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
+
+
+class AreaGuides(unittest.TestCase):
+    """An AGENTS.md below the root is an area guide: engineering only, and
+    listed in the root guide, in the public tree and in --agents-only."""
+    AREA = "# Area\n\nRules for this area.\n"
+
+    def agents_only(self, root):
+        return subprocess.run([sys.executable, str(SCRIPT), "--agents-only", str(root / "AGENTS.md")],
+                              capture_output=True, text=True, timeout=60)
+
+    def test_public_tree_requires_a_link(self):
+        unlinked = run(tree({"internal/x/AGENTS.md": self.AREA}))
+        self.assertEqual(unlinked.returncode, 1, unlinked.stdout)
+        self.assertIn("internal/x/AGENTS.md: unlinked-guide", unlinked.stderr)
+        linked = run(tree({"AGENTS.md": GUIDE + "\nSee [x](internal/x/AGENTS.md).\n", "internal/x/AGENTS.md": self.AREA}))
+        self.assertEqual(linked.returncode, 0, linked.stderr)
+
+    def test_public_tree_lints_area_guides(self):
+        result = run(tree({"AGENTS.md": GUIDE + "\nSee [x](./internal/x/AGENTS.md).\n",
+                           "internal/x/AGENTS.md": self.AREA + "Open one lane at a time.\n"}))
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("internal/x/AGENTS.md:4: agents-process", result.stderr)
+
+    def test_agents_only_brings_area_guides(self):
+        root = tree({"AGENTS.md": GUIDE + f"\nSee [x](internal/x/AGENTS.md).\n{BEGIN}\n- [docs](docs/AGENTS.md)\n{END}\n",
+                     "internal/x/AGENTS.md": self.AREA, "docs/AGENTS.md": self.AREA})
+        result = self.agents_only(root)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("(3 files)", result.stdout)
+        (root / "web").mkdir()
+        (root / "web/AGENTS.md").write_text(self.AREA + f"Update the {'check' + 'point'}.\n", encoding="utf-8")
+        result = self.agents_only(root)
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("web/AGENTS.md: unlinked-guide", result.stderr)
+        self.assertIn("web/AGENTS.md:4: agents-process", result.stderr)
 
 
 if __name__ == "__main__":

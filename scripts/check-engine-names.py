@@ -70,7 +70,7 @@ ALLOWED = [
     ("env", r"GATEWAY_CLICKHOUSE_(USER|PASSWORD)", r"internal/config/retired_names\.go", "retired variable names, refused in analytics_store.*_env naming GATEWAY_ANALYTICS_STORE_*"),
     ("go-key", r"GATEWAY_CLICKHOUSE_(USER|PASSWORD)", r"internal/config/retired_names\.go", "the same retired names as keys of the table that refuses them"),
     ("go-key", r"clickhouse_analytics|clickhouse_request_logs|prometheus_metrics", r"internal/config/retired_names\.go", "retired feature ids, the table that refuses them naming the new ids"),
-    ("deploy", r"GATEWAY_POSTGRES_PASSWORD|GATEWAY_CLICKHOUSE_PASSWORD", r"deploy/docker/compose\.yaml", "named in the Compose refusal messages so an rc.2.env file is told what to rename"),
+    ("deploy", r"GATEWAY_POSTGRES_PASSWORD|GATEWAY_CLICKHOUSE_PASSWORD", r"deploy/docker/compose\.yaml", "named in the Compose refusal messages so an older .env file is told what to rename"),
     ("deploy", r"GATEWAY_POSTGRES_AUTO_MIGRATE", r"deploy/helm/gateway/templates/_helpers\.tpl", "named in the chart's extraEnv refusal"),
     ("helm", r"postgresql", r"deploy/helm/gateway/values\.schema\.json", "retired Helm value, accepted by the schema only so the chart refuses it naming database.bundled"),
     ("helm", r"clickhouse", r"deploy/helm/gateway/values\.schema\.json", "retired Helm value, accepted by the schema only so the chart refuses it naming analyticsStore.bundled"),
@@ -81,6 +81,9 @@ ALLOWED = [
     # Provider names keep theirs (rule 5): a provider that shares a word with
     # a database product is still a provider.
     ("go-key", r"snowflake_cortex", r"internal/gateway/pricing_sources\.go", "the Snowflake Cortex model provider of the price catalog sources"),
+    # Test variables keep their names (rule 5); this checker of the tests
+    # lists the fixture's, on which no test may skip.
+    ("env", r"GATEWAY_TEST_(CLICKHOUSE_(ADDRESS|USER|PASSWORD)|REDIS_URL|MEMCACHED_ADDRESS)", r"internal/testhygiene/check\.go", "the owned test fixture's variables, which the test hygiene check refuses a test to skip on"),
 ]
 
 GO_DIRS = ("internal", "cmd")

@@ -18,6 +18,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/m7gtw/gateway/internal/config"
+	"github.com/m7gtw/gateway/internal/testservices"
 )
 
 // bootEvent is the part of a JSON log line these tests read.
@@ -90,7 +91,7 @@ func TestAutoMigrateEnvironmentMustBeABoolean(t *testing.T) {
 	}
 }
 
-// The rc.2 names are refused, not aliased: the variable
+// The retired names are refused, not aliased: the variable
 // GATEWAY_POSTGRES_AUTO_MIGRATE and the YAML block storage.postgres each stop
 // validate, migrate and the server with a message naming the new name.
 func TestRetiredDatabaseNamesAreRefusedWithTheNewName(t *testing.T) {
@@ -111,7 +112,7 @@ func TestRetiredDatabaseNamesAreRefusedWithTheNewName(t *testing.T) {
 	old := lifecycleBootFixture(t, "storage: {database_url_env: OFFLINE_ABSENT_DATABASE, postgres: {max_connections: 4}}")
 	var stdout, stderr bytes.Buffer
 	if code := run([]string{"validate"}, envOf(map[string]string{"GATEWAY_CONFIG": old}), &stdout, &stderr); code != 1 || !strings.Contains(stderr.String(), "storage.postgres was renamed to storage.database") {
-		t.Fatalf("rc.2 YAML: exit %d %q", code, stderr.String())
+		t.Fatalf("retired YAML: exit %d %q", code, stderr.String())
 	}
 }
 
@@ -134,10 +135,7 @@ func TestMigrateValidatesTheAutoMigrateOverride(t *testing.T) {
 // A migrate that stops at a failing step has already logged every committed
 // step, and its failure names the step and the version reached.
 func TestMigrateLogsCommittedStepsBeforeAFailure(t *testing.T) {
-	dsn := os.Getenv("GATEWAY_TEST_DATABASE_URL")
-	if dsn == "" {
-		t.Skip("requires owned isolated PostgreSQL")
-	}
+	dsn := testservices.Database(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 	conn, err := pgx.Connect(ctx, dsn)
@@ -189,15 +187,14 @@ func TestMigrateLogsCommittedStepsBeforeAFailure(t *testing.T) {
 	}
 }
 
-// TestMigrationBootProcessHelper runs the real server path in a child process
-// (it sets process-wide GC and logging state). The parent holds the listen
-// address, so a boot that gets that far ends at the listener with exit 1.
-func TestMigrationBootProcessHelper(t *testing.T) {
-	if os.Getenv("GATEWAY_MIGRATE_BOOT_HELPER") == "" {
-		return
-	}
+// migrationBootProcessHelper runs the real server path in a child process
+// (TestMain; it sets process-wide GC and logging state). The parent holds the
+// listen address, so a boot that gets that far ends at the listener with
+// exit 1, which the helper prints before exiting 0 itself.
+func migrationBootProcessHelper() {
 	code := run(nil, os.Getenv, os.Stdout, os.Stderr)
 	fmt.Printf("\n{\"msg\":\"helper_exit\",\"version\":%d}\n", code)
+	os.Exit(0)
 }
 
 // `gateway migrate` applies everything on an empty database with the
@@ -206,10 +203,7 @@ func TestMigrationBootProcessHelper(t *testing.T) {
 // on the migrated one without applying anything. The environment override
 // reaches the same decision and the console row reports its source.
 func TestMigrateCommandAndManualBoot(t *testing.T) {
-	dsn := os.Getenv("GATEWAY_TEST_DATABASE_URL")
-	if dsn == "" {
-		t.Skip("requires owned isolated PostgreSQL")
-	}
+	dsn := testservices.Database(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 	conn, err := pgx.Connect(ctx, dsn)
@@ -267,7 +261,7 @@ func TestMigrateCommandAndManualBoot(t *testing.T) {
 		t.Helper()
 		child, stop := context.WithTimeout(ctx, time.Minute)
 		defer stop()
-		cmd := exec.CommandContext(child, executable, "-test.run=^TestMigrationBootProcessHelper$")
+		cmd := exec.CommandContext(child, executable, "-test.run=^$")
 		for _, entry := range os.Environ() {
 			if !strings.HasPrefix(entry, "GATEWAY_CONFIG=") && !strings.HasPrefix(entry, config.AutoMigrateEnvironment+"=") {
 				cmd.Env = append(cmd.Env, entry)

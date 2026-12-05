@@ -1676,7 +1676,7 @@ func (s *module) teamPrompt(ctx context.Context, c *config.Config, team, id stri
 		policy := c.EntitlementPolicy()
 		access.Entitlements = &policy
 	}
-	state, version, err := s.Store().PromptDetail(ctx, id, revision, access)
+	state, version, err := s.Store().PromptDetail(ctx, id, team, revision, access)
 	if err == nil {
 		if state.Team != team || state.Disabled || state.Deleted {
 			return config.PromptDefinition{}, 0, errors.New("prompt not found for this team")

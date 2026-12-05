@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { Rocket, X } from "lucide-react";
 import { api, can, type Config } from "./api";
-import type { PromptEntry, PromptRevision } from "./promptRegistry";
+import {
+  promptPath,
+  type PromptEntry,
+  type PromptRevision,
+} from "./promptRegistry";
 
 // Prompt labels and Deploy to (prompt_labels): labels such as
 // production and staging point at one revision each. Deploy to moves a
@@ -52,7 +56,9 @@ export function PromptLabels({
   const [reload, setReload] = useState(0);
   const report = useRef(onLabels);
   report.current = onLabels;
-  const path = `/prompts/${encodeURIComponent(entry.id)}/labels`;
+  const path = promptPath(entry.id, entry.team, "/labels");
+  const labelPath = (label: string) =>
+    promptPath(entry.id, entry.team, `/labels/${encodeURIComponent(label)}`);
   useEffect(() => {
     const controller = new AbortController();
     setError("");
@@ -92,7 +98,7 @@ export function PromptLabels({
         label: PromptLabel;
         previous_revision: number;
       }>(
-        `${path}/${encodeURIComponent(target)}`,
+        labelPath(target),
         { method: "PUT", body: JSON.stringify(body) },
         csrf,
       );
@@ -119,11 +125,7 @@ export function PromptLabels({
     setError("");
     setNote("");
     try {
-      await api(
-        `${path}/${encodeURIComponent(label)}`,
-        { method: "DELETE" },
-        csrf,
-      );
+      await api(labelPath(label), { method: "DELETE" }, csrf);
       setNote(`${label} removed.`);
       setReload((v) => v + 1);
     } catch (cause) {

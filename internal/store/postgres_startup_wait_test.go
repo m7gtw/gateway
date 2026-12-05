@@ -6,7 +6,6 @@ import (
 	"io"
 	"net"
 	"net/url"
-	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -14,6 +13,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/m7gtw/gateway/internal/config"
+	"github.com/m7gtw/gateway/internal/testservices"
 )
 
 func TestRetryableStartupClassification(t *testing.T) {
@@ -38,10 +38,7 @@ func TestRetryableStartupClassification(t *testing.T) {
 // A gateway that starts with its database (a Kubernetes install) waits
 // for it within startup_timeout instead of exiting at the first refusal.
 func TestPostgresStartupWaitsForADatabaseThatComesUp(t *testing.T) {
-	dsn := os.Getenv("GATEWAY_TEST_DATABASE_URL")
-	if dsn == "" {
-		t.Skip("set GATEWAY_TEST_DATABASE_URL for isolated PostgreSQL integration")
-	}
+	dsn := testservices.Database(t)
 	target, err := url.Parse(dsn)
 	if err != nil {
 		t.Fatal(err)
@@ -103,10 +100,7 @@ func TestPostgresStartupWaitsForADatabaseThatComesUp(t *testing.T) {
 // A database that answers with a definite error is not waited for: a wrong
 // password fails at once, well inside startup_timeout.
 func TestPostgresStartupFailsAtOnceOnAuthentication(t *testing.T) {
-	dsn := os.Getenv("GATEWAY_TEST_DATABASE_URL")
-	if dsn == "" {
-		t.Skip("set GATEWAY_TEST_DATABASE_URL for isolated PostgreSQL integration")
-	}
+	dsn := testservices.Database(t)
 	target, err := url.Parse(dsn)
 	if err != nil {
 		t.Fatal(err)

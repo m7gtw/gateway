@@ -87,16 +87,18 @@ func testSpanStoreEndToEnd(t *testing.T, engine string) {
 	s.spans.start()
 	flush := func() {
 		t.Helper()
-		// The queue is empty and the writer's ticker has written the last
-		// batch once the counters stop moving.
-		deadline := time.Now().Add(10 * time.Second)
+		// Every queued request has been decided once its request span is
+		// counted (written, sampled out or failed): an empty queue alone
+		// still leaves the batch in flight, which a loaded machine stretches.
+		deadline := time.Now().Add(30 * time.Second)
 		for time.Now().Before(deadline) {
 			snap := s.spans.snapshot()
-			if snap.QueueDepth == 0 {
-				time.Sleep(150 * time.Millisecond)
-				if s.spans.snapshot().QueueDepth == 0 {
-					return
-				}
+			var decided uint64
+			for _, n := range snap.Spans[store.SpanKindRequest] {
+				decided += n
+			}
+			if snap.QueueDepth == 0 && decided >= snap.Queued {
+				return
 			}
 			time.Sleep(20 * time.Millisecond)
 		}

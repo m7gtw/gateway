@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: m7gtw API
-  version: 0.0.1-rc.2
+  version: 0.0.1
   description: |
     Model operations are explicit capability-gated passthroughs to
     compatible upstream paths. The gateway replaces the public model alias and preserves
@@ -2039,6 +2039,7 @@ paths:
   /api/v1/admin/prompts/{id}:
     parameters:
       - {$ref: '#/components/parameters/PromptID'}
+      - {$ref: '#/components/parameters/PromptTeam'}
     get:
       tags: [Prompts]
       operationId: promptsDetail
@@ -2052,6 +2053,7 @@ paths:
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {description: "Feature or prompt unavailable"}
+        '409': {description: "prompt_ambiguous: several teams hold a prompt of this ID and the team parameter names none"}
         '503': {$ref: '#/components/responses/UpstreamError'}
     put:
       tags: [Prompts]
@@ -2098,10 +2100,10 @@ paths:
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {description: "Feature or prompt unavailable"}
-        '409': {description: "Version, fingerprint, owner or revision capacity conflict"}
+        '409': {description: "Version, fingerprint, owner or revision capacity conflict; prompt_ambiguous when several teams hold a prompt of this ID and the team parameter names none"}
         '503': {$ref: '#/components/responses/UpstreamError'}
   /api/v1/admin/prompts/{id}/versions:
-    parameters: [{$ref: '#/components/parameters/PromptID'}]
+    parameters: [{$ref: '#/components/parameters/PromptID'}, {$ref: '#/components/parameters/PromptTeam'}]
     get:
       tags: [Prompts]
       operationId: promptsVersions
@@ -2115,10 +2117,12 @@ paths:
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {description: "Feature or prompt unavailable"}
+        '409': {description: "prompt_ambiguous: several teams hold a prompt of this ID and the team parameter names none"}
         '503': {$ref: '#/components/responses/UpstreamError'}
   /api/v1/admin/prompts/{id}/versions/{revision}:
     parameters:
       - {$ref: '#/components/parameters/PromptID'}
+      - {$ref: '#/components/parameters/PromptTeam'}
       - {name: revision, in: path, required: true, schema: {type: integer, minimum: 1, maximum: 100}}
     get:
       tags: [Prompts]
@@ -2133,9 +2137,10 @@ paths:
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {description: "Feature, prompt or revision unavailable"}
+        '409': {description: "prompt_ambiguous: several teams hold a prompt of this ID and the team parameter names none"}
         '503': {$ref: '#/components/responses/UpstreamError'}
   /api/v1/admin/prompts/{id}/metrics:
-    parameters: [{$ref: '#/components/parameters/PromptID'}]
+    parameters: [{$ref: '#/components/parameters/PromptID'}, {$ref: '#/components/parameters/PromptTeam'}]
     get:
       tags: [Prompts]
       operationId: promptMetrics
@@ -2213,11 +2218,13 @@ paths:
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {description: "prompt_tracking, usage_analytics or the registry is off (feature_disabled), or the prompt is not readable (prompt_not_found)"}
+        '409': {description: "prompt_ambiguous: several teams hold a prompt of this ID and the team parameter names none"}
         '422': {description: "The read ran past its time limit (query_too_costly)"}
         '503': {$ref: '#/components/responses/UpstreamError'}
   /api/v1/admin/prompts/{id}/versions/{revision}/render:
     parameters:
       - {$ref: '#/components/parameters/PromptID'}
+      - {$ref: '#/components/parameters/PromptTeam'}
       - {name: revision, in: path, required: true, schema: {type: integer, minimum: 1, maximum: 100}}
     post:
       tags: [Prompts]
@@ -2236,6 +2243,7 @@ paths:
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {description: "A flag is off (feature_disabled), or the prompt or revision is not readable (prompt_not_found)"}
+        '409': {description: "prompt_ambiguous: several teams hold a prompt of this ID and the team parameter names none"}
         '422': {description: "Variables violate the revision's profile or output bounds"}
         '503': {description: "Storage unavailable or local heavy-operation capacity reached"}
   /api/v1/admin/prompts/{id}/requests/{request_id}/variables:
@@ -2271,6 +2279,7 @@ paths:
   /api/v1/admin/prompts/{id}/versions/{revision}/improve:
     parameters:
       - {$ref: '#/components/parameters/PromptID'}
+      - {$ref: '#/components/parameters/PromptTeam'}
       - {name: revision, in: path, required: true, schema: {type: integer, minimum: 1, maximum: 100}}
     post:
       tags: [Prompts]
@@ -2289,7 +2298,7 @@ paths:
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {description: "A flag is off (feature_disabled), or the prompt or revision is not one the session may improve (prompt_not_found)"}
-        '409': {description: "The team chose no alias (improve_not_configured), or its alias is no longer an enabled chat alias (improve_model_unavailable)"}
+        '409': {description: "The team chose no alias (improve_not_configured), or its alias is no longer an enabled chat alias (improve_model_unavailable); prompt_ambiguous when several teams hold a prompt of this ID and the team parameter names none"}
         '422': {description: "The model's answer is not a usable revision (improve_unusable)"}
         '502': {description: "The team's call was refused or failed (improve_failed); only its status and error code are relayed"}
         '503': {$ref: '#/components/responses/UpstreamError'}
@@ -2341,7 +2350,7 @@ paths:
         '404': {description: "A flag is off, or the team has no choice to remove (not_found; nothing is audited)"}
         '503': {$ref: '#/components/responses/UpstreamError'}
   /api/v1/admin/prompts/{id}/labels:
-    parameters: [{$ref: '#/components/parameters/PromptID'}]
+    parameters: [{$ref: '#/components/parameters/PromptID'}, {$ref: '#/components/parameters/PromptTeam'}]
     get:
       tags: [Prompts]
       operationId: promptLabels
@@ -2363,10 +2372,12 @@ paths:
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {description: "A flag is off (feature_disabled), or the prompt is not readable (prompt_not_found)"}
+        '409': {description: "prompt_ambiguous: several teams hold a prompt of this ID and the team parameter names none"}
         '503': {$ref: '#/components/responses/UpstreamError'}
   /api/v1/admin/prompts/{id}/labels/{label}:
     parameters:
       - {$ref: '#/components/parameters/PromptID'}
+      - {$ref: '#/components/parameters/PromptTeam'}
       - {name: label, in: path, required: true, schema: {type: string, pattern: '^[a-z][a-z0-9_-]{0,31}$'}}
     put:
       tags: [Prompts]
@@ -2394,7 +2405,7 @@ paths:
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {description: "No right to publish the prompt (prompt_action_forbidden), or the plan lacks prompt_labels (entitlement_forbidden)"}
         '404': {description: "A flag is off, the prompt is not readable, or the revision or from_label does not exist"}
-        '409': {description: "label_moved, label_capacity, base_changed or prompt_unavailable"}
+        '409': {description: "label_moved, label_capacity, base_changed or prompt_unavailable; prompt_ambiguous when several teams hold a prompt of this ID and the team parameter names none"}
         '503': {$ref: '#/components/responses/UpstreamError'}
     delete:
       tags: [Prompts]
@@ -2407,6 +2418,7 @@ paths:
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {description: "No right to publish the prompt"}
         '404': {description: "A flag is off, the prompt is not readable, or it has no such label"}
+        '409': {description: "prompt_ambiguous: several teams hold a prompt of this ID and the team parameter names none"}
         '503': {$ref: '#/components/responses/UpstreamError'}
   /api/v1/admin/prompt-tracking:
     get:
@@ -2432,7 +2444,7 @@ paths:
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {description: "prompt_tracking and prompt_events are off"}
   /api/v1/admin/prompts/{id}/publish:
-    parameters: [{$ref: '#/components/parameters/PromptID'}]
+    parameters: [{$ref: '#/components/parameters/PromptID'}, {$ref: '#/components/parameters/PromptTeam'}]
     post:
       tags: [Prompts]
       operationId: promptsPublish
@@ -2452,10 +2464,10 @@ paths:
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {description: "Feature, prompt or revision unavailable"}
-        '409': {description: "Version, fingerprint, inactive owner, disabled/deleted state or capacity conflict"}
+        '409': {description: "Version, fingerprint, inactive owner, disabled/deleted state or capacity conflict; prompt_ambiguous when several teams hold a prompt of this ID and the team parameter names none"}
         '503': {$ref: '#/components/responses/UpstreamError'}
   /api/v1/admin/prompts/{id}/render:
-    parameters: [{$ref: '#/components/parameters/PromptID'}]
+    parameters: [{$ref: '#/components/parameters/PromptID'}, {$ref: '#/components/parameters/PromptTeam'}]
     post:
       tags: [Prompts]
       operationId: promptsRender
@@ -2473,7 +2485,7 @@ paths:
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {description: "Feature or prompt unavailable"}
-        '409': {description: "Version, base fingerprint, disabled/unpublished state or inactive owner conflict"}
+        '409': {description: "Version, base fingerprint, disabled/unpublished state or inactive owner conflict; prompt_ambiguous when several teams hold a prompt of this ID and the team parameter names none"}
         '413': {description: "Request JSON exceeds 256 KiB"}
         '422': {description: "String-only variables violate required, enum, text or output bounds"}
         '503': {description: "Storage unavailable or local heavy-operation capacity reached"}
@@ -21862,8 +21874,10 @@ paths:
       security:
       - adminSession: []
       description: Requires key_rotation, keys:manage and CSRF. Retires an old credential
-        immediately; retiring current credential requires revoking the stable key. Repeated
-        retirement is idempotent; unrelated generations conflict.
+        immediately; retiring current credential requires revoking the stable key. Retiring
+        the staged credential of a pending scheduled rotation cancels that schedule, so a
+        retired credential is never activated. Repeated retirement is idempotent; unrelated
+        generations conflict.
       parameters:
       - name: id
         in: path
@@ -25981,6 +25995,12 @@ components:
     EvalLimit: {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 50}}
     EvalDatasetName: {name: name, in: path, required: true, schema: {type: string, maxLength: 120}, description: "Dataset name within the key team"}
     PromptID: {name: id, in: path, required: true, schema: {type: string, pattern: "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"}}
+    PromptTeam:
+      name: team
+      in: query
+      required: false
+      schema: {type: string, minLength: 1, maxLength: 128}
+      description: "The owner team of the prompt. A prompt ID is its team's own, so two teams may each hold a prompt of the same ID. Without this parameter the ID names the only prompt of that ID the session may see (a stored prompt or a YAML definition); when several teams hold one the route answers 409 prompt_ambiguous. A team role resolves among its own teams only. On a save the team must be the prompt's team (400 otherwise)."
     MFAChallenge:
       name: X-MFA-Challenge
       in: header

@@ -91,7 +91,7 @@ const (
 // migration Job) sets it to false without rewriting the operator's YAML.
 const AutoMigrateEnvironment = "GATEWAY_DATABASE_AUTO_MIGRATE"
 
-// RetiredAutoMigrateEnvironment is the 0.0.1-rc.2 name of AutoMigrateEnvironment.
+// RetiredAutoMigrateEnvironment is the retired name of AutoMigrateEnvironment.
 // It is not an alias: a process that still sets it refuses to start
 // and names the new variable, so a rollout never silently loses the override.
 const RetiredAutoMigrateEnvironment = "GATEWAY_POSTGRES_AUTO_MIGRATE"

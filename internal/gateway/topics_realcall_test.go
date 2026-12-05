@@ -9,23 +9,20 @@ import (
 	"testing"
 
 	"github.com/m7gtw/gateway/internal/config"
+	"github.com/m7gtw/gateway/internal/realcall"
 	"github.com/m7gtw/gateway/internal/store"
 )
 
-// The pipeline end to end against a real provider, on request
-// only (GATEWAY_TEST_REAL_TOPICS=1, with the provider key in the
-// environment of the test process; never in a gate). Client traffic stays
-// on the stand-in: only Topics' own calls (summaries, embeddings, names)
-// reach the provider, a few dozen small ones. It reports the calls, the
-// tokens and the valued cost from the ledger.
+// The pipeline end to end against a real provider, in a live run only
+// (package realcall): a few dozen calls whose order the workers decide, so
+// it keeps no recording. Client traffic stays on the stand-in: only Topics'
+// own calls (summaries, embeddings, names) reach the provider. It reports
+// the calls, the tokens and the valued cost from the ledger.
 func TestTopicsRealProvider(t *testing.T) {
-	if os.Getenv("GATEWAY_TEST_REAL_TOPICS") != "1" {
-		t.Skip("set GATEWAY_TEST_REAL_TOPICS=1 and OPENAI_API_KEY to run Topics against a real provider")
-	}
-	if os.Getenv("OPENAI_API_KEY") == "" {
-		t.Fatal("OPENAI_API_KEY is not in the environment")
-	}
-	summary, embedding := os.Getenv("GATEWAY_TEST_TOPICS_SUMMARY_MODEL"), os.Getenv("GATEWAY_TEST_TOPICS_EMBEDDING_MODEL")
+	rc := realcall.Start(t, realcall.Plan{PerCallUSD: "0.001"})
+	rc.LiveOnly()
+	rc.SetKeyEnv("OPENAI_API_KEY")
+	summary, embedding := os.Getenv("GATEWAY_TEST_REAL_TOPICS_SUMMARY_MODEL"), os.Getenv("GATEWAY_TEST_REAL_TOPICS_EMBEDDING_MODEL")
 	if summary == "" {
 		summary = "gpt-6-luna"
 	}
@@ -33,6 +30,7 @@ func TestTopicsRealProvider(t *testing.T) {
 		embedding = "text-embedding-3-small"
 	}
 	l := newTopicsLab(t, os.Getenv("GATEWAY_TEST_CLICKHOUSE_ADDRESS") != "" && os.Getenv("GATEWAY_TEST_REAL_TOPICS_ENGINE") == "analytics_store")
+	throughSession(l.s, rc)
 	ctx := context.Background()
 	editLiveConfig(l.s, func(c *config.Config) {
 		c.Features[topicsFlag] = true

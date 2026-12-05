@@ -63,7 +63,7 @@ func (s *Store) promptJSONForTeam(ctx context.Context, id, team string, revision
 	} else if err != nil {
 		return empty, nil, err
 	}
-	state, err := scanPromptState(tx.QueryRow(ctx, `SELECT `+promptStateColumns+` FROM gateway_prompt_states WHERE id=$1 AND team=$2 FOR SHARE`, id, team))
+	state, err := scanPromptState(tx.QueryRow(ctx, `SELECT `+promptStateColumns+` FROM gateway_prompt_states WHERE team=$1 AND id=$2 FOR SHARE`, team, id))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return empty, nil, ErrPromptNotFound
 	} else if err != nil {
@@ -75,7 +75,7 @@ func (s *Store) promptJSONForTeam(ctx context.Context, id, team string, revision
 	target := 0
 	if label == "" {
 		target = *state.PublishedRevision
-	} else if err = tx.QueryRow(ctx, `SELECT revision FROM gateway_prompt_labels WHERE prompt_id=$1 AND label=$2 AND team_id=$3 FOR SHARE`, id, label, team).Scan(&target); errors.Is(err, pgx.ErrNoRows) {
+	} else if err = tx.QueryRow(ctx, `SELECT revision FROM gateway_prompt_labels WHERE team_id=$1 AND prompt_id=$2 AND label=$3 FOR SHARE`, team, id, label).Scan(&target); errors.Is(err, pgx.ErrNoRows) {
 		return empty, nil, ErrPromptNotFound
 	} else if err != nil {
 		return empty, nil, err
@@ -107,7 +107,7 @@ func (s *Store) promptJSONForTeam(ctx context.Context, id, team string, revision
 			}
 		}
 	}
-	v, err := promptVersion(ctx, tx, id, target)
+	v, err := promptVersion(ctx, tx, id, team, target)
 	if err != nil {
 		return empty, nil, err
 	}

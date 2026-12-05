@@ -108,8 +108,10 @@ jobs:
           printf '%s\n' "$images" | while read -r image; do docker pull --quiet "$image"; done
       - name: Allow unprivileged user namespaces
         # The security replay tests prove network denial with
-        # `unshare --net --map-root-user`; Ubuntu 24.04's AppArmor default
-        # refuses it. The runner VM is discarded after the job.
+        # `unshare --net --map-root-user`, and the Go tests run in a user and
+        # network namespace of their own (cmd/denynet); Ubuntu 24.04's
+        # AppArmor default refuses both. The runner VM is discarded after the
+        # job.
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: scripts/quality-gate.sh public
         env:
