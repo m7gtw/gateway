@@ -219,6 +219,10 @@ jobs:
     needs: [version, image, scan]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    # The only job that can write packages waits for a maintainer's approval
+    # in the protected "release" environment, which accepts only v* tags: a
+    # stolen write token can push a tag, but not publish without it.
+    environment: release
     permissions:
       contents: read
       packages: write

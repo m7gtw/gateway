@@ -29,6 +29,17 @@ class TrustKeys(unittest.TestCase):
                          "copying the key first leaves the tree modified, and the build refuses it")
 
 
+class PublishApproval(unittest.TestCase):
+    def test_only_the_publish_job_runs_in_the_release_environment(self):
+        workflow = (ROOT / ".github/workflows/release.yml").read_text()
+        jobs = re.split(r"(?m)^  ([a-z-]+):\n", workflow.split("\njobs:\n", 1)[1])[1:]
+        environments = {name: re.search(r"(?m)^    environment: (\S+)", body) for name, body in zip(jobs[::2], jobs[1::2])}
+        self.assertEqual(environments["publish"] and environments["publish"].group(1), "release",
+                         "publishing waits for an approval in the protected release environment")
+        writers = [name for name, body in zip(jobs[::2], jobs[1::2]) if "packages: write" in body]
+        self.assertEqual(writers, ["publish"], "only the approved job writes packages")
+
+
 class OfficialBuild(unittest.TestCase):
     """scripts/build-release-image.sh with a stand-in docker: the key is in
     place while the image builds, the tree is clean before and after, and a
