@@ -58,14 +58,30 @@ export type ConnectValues = {
 // without path, a key and an alias of safe characters. Anything else
 // yields no command rather than a command that could break.
 // Host labels may hold an underscore, as internal DNS names do.
-const originShape =
-  /^https?:\/\/(?:[A-Za-z0-9_](?:[A-Za-z0-9_-]*[A-Za-z0-9_])?(?:\.[A-Za-z0-9_](?:[A-Za-z0-9_-]*[A-Za-z0-9_])?)*|\[[0-9A-Fa-f:.]+\])(?::\d{1,5})?$/;
+// The origin is checked with the URL parser, not a pattern: the parsed origin
+// must equal the value, so no path, query, user or fragment slips through,
+// and the host may hold only the characters a shell or TOML value carries
+// safely (letters, digits, dot, hyphen, underscore, colon, IPv6 brackets).
+function originShapeValid(origin: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(origin);
+  } catch {
+    return false;
+  }
+  return (
+    (url.protocol === "http:" || url.protocol === "https:") &&
+    url.origin === origin &&
+    origin.length <= 300 &&
+    /^[A-Za-z0-9._:[\]-]+$/.test(url.host)
+  );
+}
 const keyShape = /^[A-Za-z0-9_-]{8,256}$/;
 const modelShape = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/;
 
 export function connectValuesValid(values: ConnectValues): boolean {
   return (
-    originShape.test(values.origin) &&
+    originShapeValid(values.origin) &&
     keyShape.test(values.key) &&
     (values.model === undefined || modelShape.test(values.model))
   );

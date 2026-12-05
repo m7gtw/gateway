@@ -47,6 +47,7 @@ rules:
     statement: The WebAssembly guest SDK passes a byte slice's address and length to host imports, which is the wasip1 calling convention, and the Windows file check reads the SID that follows an ACE header as the Win32 layout defines; both take addresses of live, correctly sized Go values.
   - id: go.lang.security.audit.xss.no-direct-write-to-responsewriter
     paths:
+      - internal/gateway/mcp_user_oauth.go: 1
       - cmd/console-preview/main.go: 2
       - internal/gateway/a2a.go: 1
       - internal/gateway/admin_export.go: 1
@@ -76,7 +77,7 @@ rules:
       - web/delivery.go: 1
       - web/docs.go: 1
       - web/docs_site.go: 1
-    statement: None of these writes renders untrusted data as HTML. They send JSON, JSON Lines, CSV, YAML, RSS, SAML metadata, ZIP, ICO, OTLP protobuf or server-sent events of re-encoded JSON with their own Content-Type, relay a provider or recorded response with its headers (a speech clip, a held Interactions answer, a subscription plan's refusal or 304 for its model catalog from the profile's pinned official host), send an A2A agent's answer under the gateway's own JSON or event-stream type, or serve static pages built from the repository (the API reference only interpolates an escaped base path; the console page is sent as its build-time gzip or Brotli copy under text/html) under a Content-Security-Policy and nosniff. Captured media is served as an attachment under a sandbox CSP, with its type kept only when it is a plain image or audio type (never SVG) and application/octet-stream otherwise. Every answer carries nosniff from the server's baseline headers.
+    statement: None of these writes renders untrusted data as HTML. They send JSON, JSON Lines, CSV, YAML, RSS, SAML metadata, ZIP, ICO, OTLP protobuf or server-sent events of re-encoded JSON with their own Content-Type, relay a provider or recorded response with its headers (a speech clip, a held Interactions answer, a subscription plan's refusal or 304 for its model catalog from the profile's pinned official host), send an A2A agent's answer under the gateway's own JSON or event-stream type, or serve static pages built from the repository (the API reference only interpolates an escaped base path; the console page is sent as its build-time gzip or Brotli copy under text/html) under a Content-Security-Policy and nosniff. Captured media is served as an attachment under a sandbox CSP, with its type kept only when it is a plain image or audio type (never SVG) and application/octet-stream otherwise. Every answer carries nosniff from the server's baseline headers. The client metadata document is JSON built from configuration only (never from the request), served as application/json with an ETag; no request value reaches the body.
   - id: go.lang.security.shared-url-struct-mutation
     paths:
       - internal/realcall/recording.go: 3
@@ -125,6 +126,8 @@ rules:
     statement: The NPX launcher checks fork onto a pseudo-terminal and os.execve the launcher under test there, so a Ctrl+C written to the terminal reaches its process group as in a real terminal; the program is the installed package's bin shim, or node with the repository's launcher, as an argument vector without a shell, with an environment the check builds itself; nothing reaches it from a network peer.
   - id: python.lang.security.audit.dangerous-subprocess-use-audit
     paths:
+      - scripts/gate_records.py: 1
+      - scripts/check-workflows.py: 2
       - scripts/record-provider-calls.py: 3
       - scripts/fuzz-targets.py: 2
       - clients/python/m7gtw_prompts/agent_eval.py: 1
@@ -132,7 +135,7 @@ rules:
       - scripts/certify-prompt-sdk.py: 1
       - scripts/certify-runtime.py: 6
       - scripts/check-compose.py: 2
-      - scripts/check-security-inputs.py: 1
+      - scripts/check-security-inputs.py: 2
       - scripts/console_preview.py: 1
       - scripts/deny_network.py: 2
       - scripts/flag-integrity-audit.py: 3
@@ -145,7 +148,7 @@ rules:
       - scripts/verify-quota-live.py: 1
       - scripts/verify-sdk-compat.py: 1
       - scripts/verify_npx_package.py: 5
-    statement: Developer and gate tooling that runs binaries it built or tools pinned in the repository, always as an argument vector without a shell; the arguments come from the repository and the developer's own command line, never from a network peer. The validation kits run the same way the gateway build of the run, the Node.js and Python pinned by SHA-256 in inputs.lock.json, and their sibling scripts. The Compose check builds and runs its own Go checker with git's file list; the Quickstart runner runs the shell blocks of https://m7gtw.com/docs/start/quickstart/, a repository file, plus docker and git with argument vectors it builds itself. The Python SDK's agent evaluation runner runs a command check from the caller's own task definitions, as an argument vector without a shell, in the trial's workspace, with the variables whose names look like credentials removed from its environment; the argument vector never comes from the gateway or a model. The flag audit runs the gateway binary it built in its own work folder and docker with its fixed service names and ports; the PostgreSQL test runner runs the Go test binaries it compiled, with -test.run built from their own -test.list output, each name passed through re.escape. The fuzz runner calls the Go toolchain on the repository's own packages and fuzz targets it listed from the test sources; the Go round runner runs `go test` (wrapped by the network deny when asked) with packages and test names from `go list`; the recording command runs the pinned gitleaks, the repository's private-data check and `go test` on the planned packages.
+    statement: Developer and gate tooling that runs binaries it built or tools pinned in the repository, always as an argument vector without a shell; the arguments come from the repository and the developer's own command line, never from a network peer. The validation kits run the same way the gateway build of the run, the Node.js and Python pinned by SHA-256 in inputs.lock.json, and their sibling scripts. The Compose check builds and runs its own Go checker with git's file list; the Quickstart runner runs the shell blocks of https://m7gtw.com/docs/start/quickstart/, a repository file, plus docker and git with argument vectors it builds itself. The Python SDK's agent evaluation runner runs a command check from the caller's own task definitions, as an argument vector without a shell, in the trial's workspace, with the variables whose names look like credentials removed from its environment; the argument vector never comes from the gateway or a model. The flag audit runs the gateway binary it built in its own work folder and docker with its fixed service names and ports; the PostgreSQL test runner runs the Go test binaries it compiled, with -test.run built from their own -test.list output, each name passed through re.escape. The fuzz runner calls the Go toolchain on the repository's own packages and fuzz targets it listed from the test sources; the Go round runner runs `go test` (wrapped by the network deny when asked) with packages and test names from `go list`; the recording command runs the pinned gitleaks, the repository's private-data check and `go test` on the planned packages. The security-input check runs the pinned tools it verifies (their version commands) by absolute path from the tooling directory. The workflow lint runs the pinned zizmor on the repository's own workflow files, as an argument vector. The gate records read git (rev-parse, ls-files) for the repository they key, as an argument vector.
     statement: Developer and gate tooling that runs binaries it built or tools pinned in the repository, always as an argument vector without a shell; the arguments come from the repository and the developer's own command line, never from a network peer. The validation kits run the same way the gateway build of the run, the Node.js and Python pinned by SHA-256 in inputs.lock.json, and their sibling scripts. The Compose check builds and runs its own Go checker with git's file list; the Quickstart runner runs the shell blocks of https://m7gtw.com/docs/start/quickstart/, a repository file, plus docker and git with argument vectors it builds itself. The Python SDK's agent evaluation runner runs a command check from the caller's own task definitions, as an argument vector without a shell, in the trial's workspace, with the variables whose names look like credentials removed from its environment; the argument vector never comes from the gateway or a model. The flag audit runs the gateway binary it built in its own work folder and docker with its fixed service names and ports; the PostgreSQL test runner runs the Go test binaries it compiled, with -test.run built from their own -test.list output, each name passed through re.escape. The network-denial preparer builds cmd/denynet, runs its -prove, and runs the gate command line it was given with the wrapper's path in DENYNET.
   - id: python.lang.security.audit.dangerous-subprocess-use-tainted-env-args
     paths:
@@ -153,6 +156,10 @@ rules:
       - scripts/go-test-shards.py: 2
       - scripts/certify-npx.py: 1
     statement: The Windows validation probes build the child's environment themselves (a minimal PATH, generated test secrets) and read only SystemRoot from their own process to locate System32 binaries (PowerShell, the run's gateway.exe, the pinned node.exe); every program runs as an argument vector without a shell, and nothing reaches them from a network peer. The Go round runner passes the environment the network deny builds from the current one (proxy variables removed); the recording command passes the current environment plus the private list's path to the repository's own check. Neither takes a command or argument from that environment.
+  - id: python.lang.security.audit.regex_dos
+    paths:
+      - scripts/gate_records.py: 1
+    statement: The gate records parse the repository's own gate script (section headers), never outside input; the pattern's only repetition is separated by literal words.
   - id: python.lang.security.audit.dynamic-urllib-use-detected
     paths:
       - scripts/flag-integrity-audit.py: 2

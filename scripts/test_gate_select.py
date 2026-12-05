@@ -34,7 +34,8 @@ shards = load("go_test_shards", "go-test-shards.py")
 postgres = load("gateway_postgres_tests", "gateway-postgres-tests.py")
 M = select.MODULE
 GATEWAY = M + "/internal/gateway"
-PRIVATE = (ROOT / select.EXPORT).is_file()
+# EXPORT is None in the public tree, where the private-only lines are gone.
+PRIVATE = select.EXPORT is not None and (ROOT / select.EXPORT).is_file()
 
 
 class Classification(unittest.TestCase):
@@ -61,9 +62,11 @@ class Classification(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertEqual(select.classify(path), areas)
         self.assertIsNone(select.classify("brand-new-top-level/file.txt"))
-        # The export's own rules and tool select the export check.
-        self.assertIn("export", select.classify("scripts/public-export/manifest.txt"))
-        self.assertIn("export", select.classify("scripts/export-public.py"))
+        # The export's own rules and tool select the export check; the
+        # public tree has neither.
+        if PRIVATE:
+            self.assertIn("export", select.classify("scripts/public-export/manifest.txt"))
+            self.assertIn("export", select.classify("scripts/export-public.py"))
 
 
 class RealTreeSelection(unittest.TestCase):
@@ -77,17 +80,19 @@ class RealTreeSelection(unittest.TestCase):
         return select.plan(list(paths), self.packages)
 
     def test_docs_only_runs_no_go_and_no_database(self):
+        result = self.plan("docs/benchmarks/analytics-store.json")
+        self.assertEqual(result["areas"], ["always", "docs"])
+        self.assertEqual(result["go_unit"], [])
+        self.assertEqual(result["go_postgres"], [])
+
+    @unittest.skipUnless(PRIVATE, "the tests that read the documentation stay private")
+    def test_docs_a_go_test_reads_select_that_package_only(self):
         # internal/config's feature-integrity test reads docs/*.md: that
         # package's unit tests only, no Go static check, no database.
         result = self.plan("docs/quality.md")
         self.assertEqual(result["areas"], ["always", "docs", "go-unit"])
         self.assertEqual(result["go_unit"], [M + "/internal/config"])
         self.assertEqual(result["go_postgres"], [])
-        result = self.plan("docs/benchmarks/analytics-store.json")
-        self.assertEqual(result["areas"], ["always", "docs"])
-        self.assertEqual(result["go_unit"], [])
-
-    def test_a_document_a_go_test_reads_selects_that_package_only(self):
         # internal/gateway/otlp_ingest_docs_test.go opens this page.
         result = self.plan("docs/otlp-ingest.md")
         self.assertEqual(result["go_unit"], [M + "/internal/config", GATEWAY])
@@ -236,6 +241,16 @@ class MapCheck(unittest.TestCase):
         self.assertNotEqual(script, self.script)
         problems = self.check(script=script)
         self.assertTrue(any("unknown area 'planted'" in p for p in problems), problems)
+
+    @unittest.skipUnless(PRIVATE, "the export exists only in the private repository")
+    def test_the_private_only_areas_match_the_exported_script(self):
+        original = select.PRIVATE_ONLY_AREAS
+        try:
+            select.PRIVATE_ONLY_AREAS = original - {"release"}
+            problems = self.check()
+        finally:
+            select.PRIVATE_ONLY_AREAS = original
+        self.assertTrue(any("PRIVATE_ONLY_AREAS must be" in p for p in problems), problems)
 
     def test_an_undeclared_root_reader_fails(self):
         scratch = Path(tempfile.mkdtemp(prefix="gate-select-root-"))

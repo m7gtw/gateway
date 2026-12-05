@@ -88,6 +88,9 @@ AREAS = {
     "export": "a path the public export includes",
 }
 DERIVED = {"go-unit", "go-postgres", "export"}
+# Areas that only private-only sections of the gate name (the public tree's
+# gate has none of them); --check in the development repository proves it.
+PRIVATE_ONLY_AREAS = {"export", "guides", "release"}
 
 # First match wins. A glob's "*" stays inside one directory, "**" crosses
 # them. An empty tuple is a deliberate mapping to the always-run checks only.
@@ -503,9 +506,20 @@ def check(root=ROOT, packages=None, tracked=None, script_text=None):
             if area not in AREAS and area != "all":
                 problems.append(f"section {name!r} names unknown area {area!r}")
     used = {a for _g, _rx, areas in COMPILED for a in areas if a != "all"} | DERIVED | {"always"}
-    # The public tree's gate holds no private section (docs, site, export):
-    # there only the areas its sections name are required.
-    required = used if EXPORT is not None and (root / EXPORT).is_file() else used & named
+    private = EXPORT is not None and (root / EXPORT).is_file()
+    # The public tree's gate has no private-only section: the areas only
+    # those name are not required there, every other one is.
+    required = used if private else used - PRIVATE_ONLY_AREAS
+    if private:
+        # Prove the list against the script the export writes.
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("export_public", root / EXPORT)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        public = section_areas(module.strip_private(text.encode("utf-8"), str(CHECKS)).decode("utf-8"))
+        only = named - {a for areas in public.values() for a in areas}
+        if only != PRIVATE_ONLY_AREAS:
+            problems.append(f"PRIVATE_ONLY_AREAS must be {sorted(only)}: the areas only private-only sections name")
     for area in sorted(required):
         if area not in named:
             problems.append(f"area {area!r} selects no section of {CHECKS}")

@@ -78,7 +78,10 @@ class Keys(unittest.TestCase):
 
     def test_a_docs_change_reruns_only_what_reads_docs(self):
         differ = self.differing(self.changed("docs/benchmarks/kit/README.md"))
-        self.assertIn("documentation checks", differ)
+        self.assertIn("whole-tree invariants", differ)
+        # The documentation checks exist only in the private tree's gate.
+        if "documentation checks" in self.base:
+            self.assertIn("documentation checks", differ)
         self.assertNotIn("browser suite", differ)
         self.assertNotIn("PostgreSQL and analytics store", differ)
 
@@ -161,7 +164,7 @@ class RoundTrip(unittest.TestCase):
         # end and on a failure; the run report holds the same rows.
         state, _ = self.prepare("view")
         (state / "passed").write_text("selection map\t2\nwhole-tree invariants\t19\n", encoding="utf-8")
-        (state / "failed").write_text("documentation checks\t4\n", encoding="utf-8")
+        (state / "failed").write_text("Go static checks\t4\n", encoding="utf-8")
         (state / "reused").write_text("console format\trun R1 at T1, commit abc, report /r/R1.json\n", encoding="utf-8")
         (state / "unaffected").write_text("clients\tclients tooling\n", encoding="utf-8")
         output = io.StringIO()
@@ -173,14 +176,14 @@ class RoundTrip(unittest.TestCase):
                  for line in text.splitlines()}
         self.assertRegex(lines["static"], r"static\s+failed\s+25 s")
         self.assertRegex(text, r"\n    selection map\s+passed\s+2 s")
-        self.assertRegex(text, r"\n    documentation checks\s+failed\s+4 s")
+        self.assertRegex(text, r"\n    Go static checks\s+failed\s+4 s")
         self.assertRegex(text, r"\n    console format\s+reused from run R1 at T1, commit abc\n")
         self.assertRegex(text, r"\n    clients\s+not affected\n")
         self.assertRegex(text, r"\n    browser suite\s+not run\n")
         self.assertRegex(lines["browser-export"], r"browser-export\s+not run")
         # A stage whose sections were all reused says so.
         state, _ = self.prepare("reused-stage")
-        (state / "reused").write_text("public export\trun R2 at T2, commit def, report /r/R2.json\n", encoding="utf-8")
+        (state / "reused").write_text("browser suite\trun R2 at T2, commit def, report /r/R2.json\n", encoding="utf-8")
         output = io.StringIO()
         with contextlib.redirect_stdout(output):
             records.main(["commit", "--state", str(state), "--status", "0"])
@@ -188,7 +191,7 @@ class RoundTrip(unittest.TestCase):
         path = re.search(r"; report (\S+)", text).group(1)
         report = json.loads(Path(path).read_text(encoding="utf-8"))
         rows = {r["section"]: r for r in report["sections"]}
-        self.assertEqual(rows["documentation checks"]["result"], "failed")
+        self.assertEqual(rows["Go static checks"]["result"], "failed")
         self.assertEqual(rows["console format"]["result"], "reused")
         self.assertEqual(rows["clients"]["stage"], "unit")
         # Only what passed becomes evidence.
