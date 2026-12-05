@@ -168,7 +168,7 @@ jobs:
           # A release reads nothing from a cache (setup-node turns its
           # package-manager cache on by itself otherwise).
           package-manager-cache: false
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
           # A release reads nothing from a cache.
@@ -272,7 +272,7 @@ jobs:
           # The owner part of a GHCR name is lower case; the provenance step
           # needs it as an output, since expressions cannot lower a string.
           echo "repository=${REPOSITORY,,}" >> "$GITHUB_OUTPUT"
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
           cache: false
