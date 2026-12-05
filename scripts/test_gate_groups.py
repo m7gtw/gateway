@@ -78,7 +78,9 @@ class StubTree:
         env["SDK_PYTHON"] = str(self.dir / "bin/sdk-python")
         result = subprocess.run(["sh", str(self.dir / "scripts/quality-gate-checks.sh"), mode], env=env,
                                 capture_output=True, text=True, timeout=60)
-        calls = [self.normal(line) for line in self.log.read_text().splitlines()]
+        # The sections' clock (date +%s) and evidence records (gate_records.py),
+        # are bookkeeping, not steps.
+        calls = [self.normal(line) for line in self.log.read_text().splitlines() if line != "date +%s" and "scripts/gate_records.py" not in line]
         return result.returncode, Counter(calls), result.stderr
 
     def normal(self, line):

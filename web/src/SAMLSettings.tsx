@@ -3,6 +3,7 @@ import { api, can, type Config, type ConsoleUser } from "./api";
 import { featureAvailable } from "./featureAccess";
 import {
   blankSAMLPolicy,
+  samlServiceAddresses,
   readSAMLSettings,
   validSAMLPolicy,
   type SAMLPolicy,
@@ -71,7 +72,7 @@ export function SAMLSettings({
         setDraft(
           settings.saml
             ? structuredClone(settings.saml)
-            : blankSAMLPolicy(settings.defaults),
+            : blankSAMLPolicy(settings.defaults, window.location.origin),
         );
         setMappings(Object.entries(settings.saml?.subject_users ?? {}));
         setUsers(result.data ?? []);
@@ -248,6 +249,13 @@ export function SAMLSettings({
             >
               Generate session epoch
             </button>
+            {!settings.saml && (
+              <p className="feature-help">
+                {samlServiceAddresses(window.location.origin)
+                  ? "The SP entity ID and ACS URL are this gateway's own: register them at the identity provider (the entity ID is its Client ID)."
+                  : "This console is not served over HTTPS, so the SP entity ID and ACS URL are left for you: enter the HTTPS address the identity provider reaches, ending in /saml and /api/v1/admin/saml/callback."}
+              </p>
+            )}
             <p className="feature-help">
               Use the exact HTTPS callback /api/v1/admin/saml/callback. Policy
               changes invalidate existing SAML sessions and pending login flows.

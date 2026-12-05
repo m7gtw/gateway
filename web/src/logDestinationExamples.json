@@ -1,0 +1,44 @@
+[
+  {
+    "type": "s3",
+    "label": "Amazon S3",
+    "yaml": "log_destinations:\n  - id: archive\n    type: s3\n    bucket: your-bucket\n    region: us-east-1\n    prefix: requests/\n",
+    "env": [],
+    "note": "The gateway's AWS credential is found as the AWS CLI finds it (credential: auto)."
+  },
+  {
+    "type": "gcs",
+    "label": "Google Cloud Storage",
+    "yaml": "log_destinations:\n  - id: archive\n    type: gcs\n    bucket: your-bucket\n    prefix: requests/\n",
+    "env": [],
+    "note": "The gateway uses its Google application default credentials."
+  },
+  {
+    "type": "azure_blob",
+    "label": "Azure Blob Storage",
+    "yaml": "log_destinations:\n  - id: archive\n    type: azure_blob\n    account_url: https://youraccount.blob.core.windows.net\n    container: gateway-logs\n    prefix: requests/\n",
+    "env": [],
+    "note": "The gateway's Entra credential is found automatically (credential: auto)."
+  },
+  {
+    "type": "langfuse",
+    "label": "Langfuse",
+    "yaml": "log_destinations:\n  - id: langfuse\n    type: langfuse\n    endpoint: https://cloud.langfuse.com\n    public_key_env: LANGFUSE_PUBLIC_KEY\n    secret_key_env: LANGFUSE_SECRET_KEY\n",
+    "env": ["LANGFUSE_PUBLIC_KEY", "LANGFUSE_SECRET_KEY"],
+    "note": ""
+  },
+  {
+    "type": "datadog",
+    "label": "Datadog Logs",
+    "yaml": "log_destinations:\n  - id: datadog\n    type: datadog\n    api_key_env: DD_API_KEY\n    site: datadoghq.com\n",
+    "env": ["DD_API_KEY"],
+    "note": ""
+  },
+  {
+    "type": "http",
+    "label": "HTTP endpoint",
+    "yaml": "log_destinations:\n  - id: receiver\n    type: http\n    endpoint: https://logs.example.com/ingest\n    auth_header_env: LOG_RECEIVER_AUTHORIZATION\n",
+    "env": ["LOG_RECEIVER_AUTHORIZATION"],
+    "note": "The variable holds the whole Authorization header value."
+  }
+]

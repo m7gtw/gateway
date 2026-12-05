@@ -318,6 +318,8 @@ func schemaMigrations() []schemaMigration {
 		// Holds 420 to 424.
 		{420, migrateInvitationBatchScope},
 		{421, migratePromptTeamIdentity},
+		// Holds 425 to 429.
+		{425, migrateMCPOAuthClientKind},
 	}
 }
 

@@ -61,7 +61,8 @@ class GateEntrypointTests(unittest.TestCase):
 
     def test_supported_profiles_forward_finite_aggregate_budget_and_exact_worker(self):
         for arguments, mode, budget in (([], "fast", "1800"), (["fast"], "fast", "1800"),
-                                        (["full"], "full", "14400"), (["release"], "release", "14400")):
+                                        (["full"], "full", "14400"), (["release"], "release", "14400"),
+                                        (["changed"], "changed", "1800")):
             with self.subTest(mode=mode, arguments=arguments):
                 result, forwarded = self.invoke_entrypoint(arguments)
                 self.assertEqual(result.returncode, 0)

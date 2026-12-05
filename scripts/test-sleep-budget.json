@@ -37,6 +37,7 @@
   "internal/gateway/cache_apply_regression_test.go": 2,
   "internal/gateway/caller_concurrency_test.go": 1,
   "internal/gateway/canary_test.go": 3,
+  "internal/gateway/client_connect_postgres_test.go": 2,
   "internal/gateway/containers_test.go": 1,
   "internal/gateway/content_capture_evaluation_postgres_test.go": 1,
   "internal/gateway/content_key_rotation_test.go": 3,

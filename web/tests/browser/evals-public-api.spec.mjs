@@ -143,7 +143,9 @@ test("key editor grants the public evals scopes only with the flag", async ({
   ).toContainText("/v1/datasets/{name}/items");
   await checks.getByRole("checkbox", { name: "chat-default" }).check();
   await page.getByRole("button", { name: "Generate key" }).click();
-  await expect(page.getByText("gw_synthetic_secret_shown_once")).toBeVisible();
+  await expect(
+    page.getByText("gw_synthetic_secret_shown_once", { exact: true }),
+  ).toBeVisible();
   const created = writes.find((w) => w.path === "/keys");
   expect(created.body.scopes).toEqual(
     expect.arrayContaining(["evals:read", "evals:write"]),

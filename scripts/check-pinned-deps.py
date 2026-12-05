@@ -21,7 +21,8 @@ What is checked:
               name an exact version, never @latest
   Actions     uses: points to a full commit SHA with the tag in a comment, in
               this project's workflows at the repository root too
-              (.github/workflows/*.yml and .github/dependabot.yml)
+              (.github/workflows/*.yml and .github/dependabot.yml) and in the
+              public repository's own (scripts/public-export/*.yml)
   Terraform   required_providers versions are exact
 
 Usage: check-pinned-deps.py [--root DIR]
@@ -187,6 +188,13 @@ def compose_default(value):
     return match.group(1) if match else value
 
 
+def workflow_file(rel):
+    """A GitHub workflow or Dependabot file: under .github/, or one of the
+    public repository's own workflows kept in scripts/public-export/ (the
+    export places them under .github/workflows/ there)."""
+    return "/.github/" in "/" + rel or rel.startswith("scripts/public-export/")
+
+
 def check_yaml(rel, text, app_version=None, helm_values=False):
     """Images everywhere; tags in Helm values and kustomizations; Chart.yaml."""
     problems = []
@@ -223,7 +231,7 @@ def check_yaml(rel, text, app_version=None, helm_values=False):
             app = re.match(r"^appVersion:\s*(\S*)", stripped)
             if app and app.group(1).strip("\"'") in ("", "latest"):
                 problems.append(f"{rel}:{number}: appVersion must be a fixed release name")
-        if "/.github/" in "/" + rel:
+        if workflow_file(rel):
             why = action_problem(line)
             if why:
                 problems.append(f"{rel}:{number}: {line.strip()}: {why}")
@@ -441,7 +449,7 @@ def scan(root, files):
                 found = re.search(r"(?m)^appVersion:\s*[\"']?([^\s\"']+)", chart.read_text(encoding="utf-8"))
                 app_version = found.group(1) if found and found.group(1) != "latest" else None
             problems += check_yaml(rel, text, app_version, helm_values)
-            if "/.github/" in "/" + rel:
+            if workflow_file(rel):
                 # Workflow run: steps install tools and run containers too.
                 problems += check_commands(rel, text)
         elif kind == "requirements":

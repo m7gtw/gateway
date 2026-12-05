@@ -24,7 +24,9 @@ FILES = ("scripts/security-inputs.lock.json", "scripts/security-scan.sh", "scrip
          "internal/composecheck/exceptions.go", "deploy/helm/security-scan/bundled.yaml",
          "deploy/helm/security-scan/external.yaml",
          # The rest of the Compose verdict: offline document builder and command.
-         "scripts/offline_bundle.py", "cmd/composecheck/main.go", "internal/lazyregexp/lazyregexp.go")
+         "scripts/offline_bundle.py", "cmd/composecheck/main.go", "internal/lazyregexp/lazyregexp.go",
+         # The workflow lint and its accepted findings.
+         "scripts/check-workflows.py", ".zizmor-exceptions.yaml")
 
 
 class CheckSecurityInputs(unittest.TestCase):
@@ -79,6 +81,13 @@ class CheckSecurityInputs(unittest.TestCase):
         self.assertIn("gosec: sum is not a Go module checksum", text)
         self.assertIn("syft: archives must cover exactly", text)
         self.assertIn("trivy darwin/arm64: sha256 is not", text)
+        lock = self.lock()
+        lock["tools"]["zizmor"]["archives"]["linux/amd64"]["file"] = "../zizmor.tar.gz"
+        lock["tools"]["zizmor"]["url"] = "https://github.com/zizmorcore/zizmor/releases/download/latest"
+        self.write_lock(lock)
+        text = self.errors()
+        self.assertIn("zizmor linux/amd64: archive file must be a bare name", text)
+        self.assertIn("zizmor: url must be https and name the pinned version", text)
 
     def test_unlisted_scanner_and_installer_drift_fail(self):
         self.edit("scripts/security-scan.sh", "for tool in govulncheck", "for tool in semgrep govulncheck")
@@ -214,6 +223,32 @@ class CheckSecurityInputs(unittest.TestCase):
         with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()) as err:
             self.assertEqual(checker.main(["--root", str(self.root), "--tools", str(target), "--only", "deadcode"]), 1)
         self.assertIn("with the pinned checksum", err.getvalue())
+
+    def test_named_release_tool_is_the_stamped_binary_at_its_version(self):
+        # The workflow lint of every gate mode proves zizmor this way.
+        self.assertIn("gosec: not a release tool pinned", "\n".join(checker.check_release_tools(
+            self.root, self.stamped(self.root, []), ["gosec"])))
+        tools = Path(os.environ.get("SECURITY_TOOLS", str(Path.home() / ".cache/m7gtw-tooling/bin")))
+        names = list(self.lock()["tools"])
+        if not all((tools / name).is_file() for name in names):
+            if os.environ.get("SECURITY_INPUTS_REQUIRE_TOOLS"):
+                self.fail("pinned security tools are required")
+            self.skipTest("SKIP installed-tool identity: pinned security tools not installed")
+        good = self.stamped(tools, names)
+        self.assertEqual(checker.check_release_tools(self.root, good, ["zizmor"]), [])
+        with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+            self.assertEqual(checker.main(["--root", str(self.root), "--tools", str(good), "--only", "zizmor",
+                                           "--only", "deadcode"]), 0)
+        # Another binary under its name: not the stamped one.
+        (good / "zizmor").unlink()
+        os.symlink(tools / "syft", good / "zizmor")
+        self.assertIn("zizmor: differs from the binary the installer verified",
+                      "\n".join(checker.check_release_tools(self.root, good, ["zizmor"])))
+        # A stamped binary that reports another version.
+        wrong = self.stamped(tools, names, swap={"zizmor": "syft"})
+        self.assertIn("zizmor: ", "\n".join(checker.check_release_tools(self.root, wrong, ["zizmor"])))
+        (wrong / checker.STAMP).unlink()
+        self.assertIn("missing or invalid", "\n".join(checker.check_release_tools(self.root, wrong, ["zizmor"])))
 
 
 if __name__ == "__main__":

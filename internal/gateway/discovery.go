@@ -30,6 +30,18 @@ var (
 	azureOpenAIHost         = lazyregexp.New(`^[a-z0-9][a-z0-9-]{0,62}\.(openai\.azure\.com|cognitiveservices\.azure\.com|services\.ai\.azure\.com)$`)
 )
 
+// providerListsModels says whether the live model listing ("Configured
+// connection · live models") can answer for a connection: one with a
+// credential of its own (a client_subscription connection holds none) and
+// a listing the gateway reads.
+func providerListsModels(p *config.Provider) bool {
+	if p.AuthType() == config.AuthClientSubscription {
+		return false
+	}
+	_, _, err := discoveryTarget(p)
+	return err == nil
+}
+
 // discoveryTarget maps a connection to the listing parser and endpoint. Bedrock
 // lists through its control plane, the same AWS identity on bedrock.<region>.
 func discoveryTarget(p *config.Provider) (kind, endpoint string, err error) {

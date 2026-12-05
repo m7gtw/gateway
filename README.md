@@ -2,6 +2,8 @@
 
 <p align="center"><img src="https://m7gtw.com/docs/images/brand/logo-animated.svg" width="128" height="128" alt="m7, the m7gtw mascot"></p>
 
+<p align="center"><a href="https://github.com/m7gtw/gateway/actions/workflows/ci.yml"><img src="https://github.com/m7gtw/gateway/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a> <a href="https://github.com/m7gtw/gateway/actions/workflows/codeql.yml"><img src="https://github.com/m7gtw/gateway/actions/workflows/codeql.yml/badge.svg?branch=main" alt="CodeQL"></a> <a href="https://scorecard.dev/viewer/?uri=github.com/m7gtw/gateway"><img src="https://api.scorecard.dev/projects/github.com/m7gtw/gateway/badge" alt="OpenSSF Scorecard"></a></p>
+
 A self-hosted AI gateway written in Go, with its own console. Your apps call one OpenAI-compatible API, and m7gtw routes each request to a provider. It handles cost, budgets, guardrails, evals and traces along the way. No request passes through our servers.
 
 | | |
@@ -14,6 +16,7 @@ A self-hosted AI gateway written in Go, with its own console. Your apps call one
 | **API reference** | [m7gtw.com/docs/api](https://m7gtw.com/docs/api/), from [api/openapi.yaml](api/openapi.yaml) (OpenAPI 3.1) |
 | **For agents and LLMs** | [llms.txt](https://m7gtw.com/llms.txt); every docs page also has a Markdown twin |
 | **Contact** | `contact@m7gtw.com` · [support](https://m7gtw.com/docs/start/support/) |
+| **Security** | [SECURITY.md](SECURITY.md): supported versions and private vulnerability reporting |
 
 The current version is `0.0.1`, the first public release. [RELEASED.md](RELEASED.md) records what it published: the image digests, the chart and the signature to verify.
 

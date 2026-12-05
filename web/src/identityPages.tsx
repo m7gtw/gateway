@@ -12,7 +12,17 @@ import {
 import { JWTBindingsPanel } from "./JWTBindingsPanel";
 import { RowMenu } from "./RowMenu";
 import { useEffect, useRef, useState } from "react";
-import { Copy, KeyRound, Plus, ShieldCheck, Users, X } from "lucide-react";
+import {
+  Copy,
+  KeyRound,
+  Plus,
+  ShieldCheck,
+  SquareTerminal,
+  Users,
+  X,
+} from "lucide-react";
+import { ClientConnectDialog } from "./ClientConnectDialog";
+import { KeyUsageSnippets } from "./KeyUsageSnippets";
 import {
   can,
   api,
@@ -210,6 +220,9 @@ export function KeysPage({
   const [busy, setBusy] = useState(false);
   const [creating, setCreating] = useState(false);
   const [secret, setSecret] = useState("");
+  // The key whose secret is shown now, for the coding client dialog.
+  const [secretKey, setSecretKey] = useState<ManagedKey | null>(null);
+  const [connecting, setConnecting] = useState(false);
   useEffect(() => {
     if (inventory.error) {
       setRotating(null);
@@ -420,6 +433,7 @@ export function KeysPage({
       )
         return;
       setSecret(result.secret);
+      setSecretKey(result.key);
       setCreating(false);
       setAlias("");
       setPrincipal("");
@@ -617,18 +631,56 @@ export function KeysPage({
             roles.
           </p>
         </div>
-        <span className="count-pill">
-          {canReadKeys ? (
-            <>
-              {paginated ? inventory.total : allKeys.length}{" "}
-              {paginated ? "matching managed identities" : "loaded identities"}
-            </>
-          ) : (
-            "Key inventory not granted"
+        <div className="client-connect-entry">
+          {canReadKeys && config?.features.identity_management && (
+            <button
+              type="button"
+              className="identity-button"
+              onClick={() => setConnecting(true)}
+            >
+              <SquareTerminal size={16} aria-hidden="true" /> Connect a coding
+              client
+            </button>
           )}
-        </span>
+          <span className="count-pill">
+            {canReadKeys ? (
+              <>
+                {paginated ? inventory.total : allKeys.length}{" "}
+                {paginated
+                  ? "matching managed identities"
+                  : "loaded identities"}
+              </>
+            ) : (
+              "Key inventory not granted"
+            )}
+          </span>
+        </div>
       </div>
       <Message value={message} />
+      {connecting && config && (
+        <ClientConnectDialog
+          config={config}
+          csrf={csrf}
+          created={
+            secret && secretKey ? { key: secretKey, secret: secret } : null
+          }
+          teams={teams
+            .filter((t) => !t.disabled_at && mayKeyAction(t.id, "keys:create"))
+            .map((t) => ({ id: t.id, name: t.name }))}
+          paginated={paginated}
+          issuableTeams={issuableTeams}
+          canCreate={
+            entitySchemaValid &&
+            allowed &&
+            canReadTeams &&
+            (!config.custom_role_id ||
+              config.permissions.includes("keys:create"))
+          }
+          onCreated={() => void refresh()}
+          onNavigate={onNavigate}
+          onClose={() => setConnecting(false)}
+        />
+      )}
       {config && invalidKeyWriteSnapshots.has(config) && (
         <p>
           Access changed. Recheck permissions and reload the console to restore
@@ -741,6 +793,14 @@ export function KeysPage({
           >
             <Copy size={15} /> Copy key
           </button>
+          {secretKey && (
+            <KeyUsageSnippets
+              secret={secret}
+              scopes={secretKey.scopes}
+              allowedModels={secretKey.allowed_models}
+              catalog={config?.models || []}
+            />
+          )}
         </div>
       )}
       {entitySchemaValid &&

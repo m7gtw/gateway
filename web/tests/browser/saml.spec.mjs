@@ -341,3 +341,20 @@ for (const width of [1440, 390])
     ).toBe(false);
     expect(errors).toEqual([]);
   });
+
+// A first SAML setup starts from the gateway's own addresses when the
+// console is served over HTTPS (tests/samlSettings.test.mjs). This preview
+// is plain HTTP, so the fields stay empty and the panel says what to enter.
+for (const width of [1440, 390])
+  test(`a first SAML setup says which addresses to enter at ${width}px`, async ({
+    page,
+  }) => {
+    await settings(page, { width, configured: false });
+    const panel = page.getByRole("region", { name: "SAML login settings" });
+    await expect(panel.getByLabel("SP entity ID")).toHaveValue("");
+    await expect(panel.getByLabel("ACS URL")).toHaveValue("");
+    await expect(panel).toContainText(
+      "This console is not served over HTTPS, so the SP entity ID and ACS URL are left for you",
+    );
+    await expect(panel).toContainText("/api/v1/admin/saml/callback");
+  });

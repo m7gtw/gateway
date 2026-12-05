@@ -45,7 +45,8 @@ def run_child(command, env, timeout, grace, cancellation=None, on_exit=None):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--gate-mode", choices=("fast", "full", "release"))
+    # changed is the fast gate over a selection: no fixture either.
+    parser.add_argument("--gate-mode", choices=("fast", "full", "release", "changed"))
     parser.add_argument("--cleanup-run", help="remove only one interrupted owned run (32 hex digits)")
     parser.add_argument("--docker-context", help="explicit local Docker context; never changes the selected global context")
     parser.add_argument("--expected-daemon-id", help="required recovery binding from the original run event")
@@ -79,7 +80,7 @@ def main(argv=None):
         if os.name != "posix":
             raise FixtureError("validation runner requires Linux, macOS or WSL; native gateway support is separate")
         required = SHUTDOWN_MARGIN + (2 * args.shutdown_grace_seconds if command else 0)
-        if args.gate_mode != "fast":
+        if args.gate_mode not in ("fast", "changed"):
             required += args.cleanup_timeout_seconds + 2 * DEFAULT_PROCESS_GRACE
         require_parent_budget(os.environ, required)
         if not args.cleanup_run:
@@ -92,7 +93,7 @@ def main(argv=None):
             if args.gate_mode:
                 stack.enter_context(gate_lock(ROOT / ".quality-gate.lock"))
             child_env = dict(os.environ)
-            if args.gate_mode != "fast":
+            if args.gate_mode not in ("fast", "changed"):
                 docker = LocalDocker(timeout=args.docker_timeout_seconds,
                                      cancellation=cancellation, context=args.docker_context)
                 if args.expected_daemon_id and docker.daemon_id != args.expected_daemon_id:

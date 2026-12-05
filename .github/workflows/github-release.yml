@@ -1,0 +1,57 @@
+# m7gtw: re-create the GitHub release page of an existing tag.
+#
+# The release workflow creates the page by itself after it publishes; this
+# one exists to re-create a page (delete it first: the script refuses a tag
+# that already has one). It runs scripts/github-release.py with the
+# workflow's GITHUB_TOKEN, so the page's author is the Actions bot, never a
+# person's account, and the body is release/notes/<tag>.md of the branch it
+# is dispatched from, byte for byte.
+#
+# Public repository only: the job's condition skips it anywhere else.
+name: GitHub release page
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing final release tag, such as v0.0.1
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: github-release
+  cancel-in-progress: false
+
+jobs:
+  release-page:
+    name: Create the release page of an existing tag
+    if: ${{ github.repository == 'm7gtw/gateway' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    # The same approval as publishing: a maintainer approves the deployment
+    # in the protected release environment.
+    environment: release
+    permissions:
+      contents: write # creates the release of the tag
+    steps:
+      - name: Tag format
+        env:
+          # The input reaches the shell only through the environment.
+          TAG: ${{ inputs.tag }}
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "tag must be vX.Y.Z" >&2; exit 1; }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The tag must exist here too, not only on GitHub's side.
+          fetch-depth: 0
+          fetch-tags: true
+      - name: Create the release from release/notes/<tag>.md
+        env:
+          TAG: ${{ inputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git rev-parse --verify -q "refs/tags/$TAG^{commit}" >/dev/null || { echo "no tag $TAG in this repository" >&2; exit 1; }
+          python3 scripts/github-release.py create --final-only --tag "$TAG" >> "$GITHUB_STEP_SUMMARY"

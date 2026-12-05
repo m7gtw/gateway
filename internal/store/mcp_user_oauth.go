@@ -71,19 +71,57 @@ func (s *Store) ConsumeMCPOAuthFlow(ctx context.Context, stateHash []byte) (MCPO
 	return f, err
 }
 
-func (s *Store) MCPOAuthClient(ctx context.Context, serverID, issuer string) (string, []byte, error) {
-	var id string
-	var secret []byte
-	err := s.pool.QueryRow(ctx, `SELECT client_id,secret_ct FROM gateway_mcp_oauth_clients WHERE server_id=$1 AND issuer=$2`, serverID, issuer).Scan(&id, &secret)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return "", nil, ErrIdentityNotFound
-	}
-	return id, secret, err
+// MCPOAuthClientRecord is a recorded per-user OAuth client: its ID, its
+// sealed secret (a registration may have one; a document client never
+// does) and how it was obtained (MCPClientRegistered or
+// MCPClientMetadataDocument).
+type MCPOAuthClientRecord struct {
+	ID       string
+	SecretCT []byte
+	Obtained string
 }
 
-func (s *Store) SaveMCPOAuthClient(ctx context.Context, serverID, issuer, clientID string, secretCT []byte) error {
-	_, err := s.pool.Exec(ctx, `INSERT INTO gateway_mcp_oauth_clients(server_id,issuer,client_id,secret_ct) VALUES($1,$2,$3,$4) ON CONFLICT(server_id,issuer) DO UPDATE SET client_id=EXCLUDED.client_id,secret_ct=EXCLUDED.secret_ct,created_at=now()`, serverID, issuer, clientID, secretCT)
-	return err
+func (s *Store) MCPOAuthClient(ctx context.Context, serverID, issuer string) (MCPOAuthClientRecord, error) {
+	var c MCPOAuthClientRecord
+	var obtained *string
+	err := s.pool.QueryRow(ctx, `SELECT client_id,secret_ct,obtained FROM gateway_mcp_oauth_clients WHERE server_id=$1 AND issuer=$2`, serverID, issuer).Scan(&c.ID, &c.SecretCT, &obtained)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return c, ErrIdentityNotFound
+	}
+	c.Obtained = mcpClientObtained(obtained)
+	return c, err
+}
+
+// mcpClientObtained reads the obtained column. A row with none was written
+// by a replica of the previous release during a rolling upgrade, which
+// recorded registrations only.
+func mcpClientObtained(v *string) string {
+	if v == nil {
+		return MCPClientRegistered
+	}
+	return *v
+}
+
+// RecordMCPOAuthClient records c as the server's client at issuer unless
+// one is already recorded, and returns the recorded client: two
+// connections that register at the same moment both end on the first one
+// recorded, so neither exchanges its code with a client the other
+// replaced. replace names a recorded client the caller found unusable
+// (a stale metadata document client); only that exact row is overwritten.
+func (s *Store) RecordMCPOAuthClient(ctx context.Context, serverID, issuer, replace string, c MCPOAuthClientRecord) (MCPOAuthClientRecord, error) {
+	var out MCPOAuthClientRecord
+	var obtained *string
+	err := s.pool.QueryRow(ctx, `INSERT INTO gateway_mcp_oauth_clients(server_id,issuer,client_id,secret_ct,obtained) VALUES($1,$2,$3,$4,$6)
+ON CONFLICT(server_id,issuer) DO UPDATE SET client_id=EXCLUDED.client_id,secret_ct=EXCLUDED.secret_ct,obtained=EXCLUDED.obtained,created_at=now()
+WHERE $5<>'' AND gateway_mcp_oauth_clients.client_id=$5
+RETURNING client_id,secret_ct,obtained`, serverID, issuer, c.ID, c.SecretCT, replace, c.Obtained).Scan(&out.ID, &out.SecretCT, &obtained)
+	if !errors.Is(err, pgx.ErrNoRows) {
+		out.Obtained = mcpClientObtained(obtained)
+		return out, err
+	}
+	// Another connection recorded first. A new statement sees its commit
+	// (the conflict waited for it); the insert's own snapshot may not.
+	return s.MCPOAuthClient(ctx, serverID, issuer)
 }
 
 func (s *Store) SaveMCPUserToken(ctx context.Context, t MCPUserToken, requestID string) error {

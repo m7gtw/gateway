@@ -1,0 +1,69 @@
+sh <<'M7GTW'
+# m7gtw: connect Codex to this gateway. Safe to run again.
+umask 077
+M7GTW_KEY='GATEWAY_KEY_VALUE'
+dir="${CODEX_HOME:-$HOME/.codex}"
+file="$dir/m7gtw.config.toml"
+mkdir -p "$dir" || exit 1
+# The profile is a quoted string, not a here-document: one that cannot
+# get its temporary file would leave the profile empty.
+want='# m7gtw: Codex through this gateway, for codex --profile m7gtw.
+# Written by the "Connect a coding client" command of the m7gtw console; running it again rewrites this file.
+model_provider = "m7gtw"
+model = "gpt-5-codex"
+
+[model_providers.m7gtw]
+name = "m7gtw"
+base_url = "https://gateway.example.com/v1"
+wire_api = "responses"
+requires_openai_auth = true
+env_http_headers = { "X-Gateway-Key" = "M7GTW_GATEWAY_KEY" }'
+[ -n "$want" ] || exit 1
+if [ -f "$file" ] && [ "$(cat "$file")" = "$want" ]; then
+  echo "$file is already set; nothing changed."
+else
+  if [ -f "$file" ] && [ ! -e "$file.m7gtw-backup" ]; then cp "$file" "$file.m7gtw-backup" || exit 1; fi
+  printf '%s\n' "$want" > "$file" || exit 1
+  echo "Wrote $file"
+fi
+if grep -Eqs '^[[:space:]]*(\[profiles\.("m7gtw"|m7gtw)\]|profile[[:space:]]*=[[:space:]]*"m7gtw")' "$dir/config.toml"; then
+  echo "Note: $dir/config.toml has a [profiles.m7gtw] table or profile = \"m7gtw\", which Codex refuses beside $file. Remove it."
+fi
+# The key goes in a file of its own, for its owner only, written by the
+# shell itself: no program receives it in its arguments. The shell profile
+# only reads that file.
+keys="$HOME/.config/m7gtw"
+mkdir -p "$keys" || exit 1
+if [ -f "$keys/gateway-key" ] && [ "$(cat "$keys/gateway-key")" = "$M7GTW_KEY" ]; then
+  echo "$keys/gateway-key already holds this key; nothing changed."
+else
+  printf '%s\n' "$M7GTW_KEY" > "$keys/gateway-key" || exit 1
+  echo "Wrote the key to $keys/gateway-key"
+fi
+chmod 600 "$keys/gateway-key" || exit 1
+newline() { if [ -s "$1" ] && [ -n "$(tail -c 1 "$1")" ]; then echo >> "$1"; fi; }
+case "${SHELL:-}" in
+  */fish)
+    conf="$HOME/.config/fish/conf.d/m7gtw.fish"
+    line='test -r ~/.config/m7gtw/gateway-key; and set -gx M7GTW_GATEWAY_KEY (cat ~/.config/m7gtw/gateway-key) # m7gtw'
+    mkdir -p "$HOME/.config/fish/conf.d" || exit 1
+    if [ -f "$conf" ] && [ "$(cat "$conf")" = "$line" ]; then
+      echo "$conf already reads the key; nothing changed."
+    else
+      printf '%s\n' "$line" > "$conf" || exit 1
+      echo "Wrote $conf"
+    fi
+    exit 0 ;;
+  */zsh) rc="${ZDOTDIR:-$HOME}/.zshrc" ;;
+  */bash) if [ "$(uname)" = Darwin ]; then rc="$HOME/.bash_profile"; else rc="$HOME/.bashrc"; fi ;;
+  *) rc="$HOME/.profile" ;;
+esac
+line='[ -r "$HOME/.config/m7gtw/gateway-key" ] && export M7GTW_GATEWAY_KEY="$(cat "$HOME/.config/m7gtw/gateway-key")" # m7gtw'
+if grep -qsxF "$line" "$rc"; then
+  echo "$rc already reads the key; nothing changed."
+else
+  newline "$rc"
+  printf '%s\n' "$line" >> "$rc" || exit 1
+  echo "Added the line that reads the key to $rc"
+fi
+M7GTW

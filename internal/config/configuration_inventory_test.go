@@ -672,6 +672,14 @@ func TestConfigurationInventoryFrozenReachableYAMLContract(t *testing.T) {
 		{Path: "mcp_execution.servers[].client_credentials.client_auth", Type: "string", Owner: "MCPClientCredentials", Source: "internal/config/mcp_machine_auth.go", Shape: "scalar", Terminal: true},
 		{Path: "mcp_execution.servers[].client_credentials.scopes", Type: "[]string", Owner: "MCPClientCredentials", Source: "internal/config/mcp_machine_auth.go", Shape: "list", Terminal: true},
 		{Path: "mcp_execution.servers[].client_credentials.resource", Type: "string", Owner: "MCPClientCredentials", Source: "internal/config/mcp_machine_auth.go", Shape: "scalar", Terminal: true},
+		{Path: "mcp_execution.servers[].client_credentials.audience", Type: "string", Owner: "MCPClientCredentials", Source: "internal/config/mcp_machine_auth.go", Shape: "scalar", Terminal: true},
+		// OAuth client identity: the metadata document and registration.
+		{Path: "mcp_execution.client_identity", Type: "MCPClientIdentity", Owner: "MCPExecutionConfig", Source: "internal/config/mcp_execution.go", Shape: "object"},
+		{Path: "mcp_execution.client_identity.name", Type: "string", Owner: "MCPClientIdentity", Source: "internal/config/mcp_client_identity.go", Shape: "scalar", Terminal: true},
+		{Path: "mcp_execution.client_identity.uri", Type: "string", Owner: "MCPClientIdentity", Source: "internal/config/mcp_client_identity.go", Shape: "scalar", Terminal: true},
+		{Path: "mcp_execution.client_identity.logo_uri", Type: "string", Owner: "MCPClientIdentity", Source: "internal/config/mcp_client_identity.go", Shape: "scalar", Terminal: true},
+		{Path: "mcp_execution.client_identity.metadata_document", Type: "*bool", Owner: "MCPClientIdentity", Source: "internal/config/mcp_client_identity.go", Shape: "scalar", Terminal: true},
+		{Path: "mcp_execution.servers[].oauth.metadata_document", Type: "*bool", Owner: "MCPOAuthClient", Source: "internal/config/mcp_execution.go", Shape: "scalar", Terminal: true},
 		{Path: "mcp_execution.servers[].aws_sigv4", Type: "*MCPAWSSigV4", Owner: "MCPExecutionServer", Source: "internal/config/mcp_execution.go", Shape: "object"},
 		{Path: "mcp_execution.servers[].aws_sigv4.region", Type: "string", Owner: "MCPAWSSigV4", Source: "internal/config/mcp_machine_auth.go", Shape: "scalar", Terminal: true},
 		{Path: "mcp_execution.servers[].aws_sigv4.service", Type: "string", Owner: "MCPAWSSigV4", Source: "internal/config/mcp_machine_auth.go", Shape: "scalar", Terminal: true},
@@ -1454,7 +1462,7 @@ func TestConfigurationInventoryFrozenReachableYAMLContract(t *testing.T) {
 		}
 	}
 	expected := map[string]int{"server-lifecycle": 5, "network-connections": 9, "network-storage": 3, "storage": 9, "admission-runtime": 11, "stream-clocks-resilience": 25, "cache": 28, "observability-limits": 84, "bootstrap-trust-providers": 74, "routing-guardrails-finance": 150, "entity-schemas-presentation": 121, "registry-closure": 1}
-	if len(current) != 1576 || len(roots) != 43 || len(terminal) != 439 || containers != 81 || !reflect.DeepEqual(groups, expected) {
+	if len(current) != 1583 || len(roots) != 43 || len(terminal) != 439 || containers != 81 || !reflect.DeepEqual(groups, expected) {
 		t.Fatal("finite registered inventory partition changed")
 	}
 	b, err := json.Marshal(ParameterDefinitionsV11())

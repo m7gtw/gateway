@@ -34,6 +34,70 @@ func (s *Server) mcpUserOAuthRoutes(mux *http.ServeMux) {
 	// so the SameSite=Strict session cookie is absent; the owner comes from
 	// the single-use state sealed when the flow started.
 	mux.HandleFunc("GET /api/admin/mcp/oauth/callback", s.mcpOAuthCallback)
+	// Fetched by authorization servers, without a session.
+	mux.HandleFunc("GET "+config.MCPClientMetadataPath, s.mcpClientMetadata)
+}
+
+// mcpClientIdentity is the effective client identity: the boot YAML, then
+// the live console branding, then the product's own.
+func (s *Server) mcpClientIdentity(ctx context.Context) config.MCPClientIdentityView {
+	c, _ := ctx.Value(configContextKey{}).(*config.Config)
+	if c == nil {
+		c = s.config.Load()
+	}
+	return s.base.MCPExecution.EffectiveClientIdentity(c.Branding, c.Features["console_branding"])
+}
+
+// mcpClientMetadata serves the gateway's OAuth Client ID Metadata Document
+// at the URL it uses as client_id. The document is built from configuration
+// alone (never from the request's Host), so the same configuration serves
+// the same bytes, and it holds no secret.
+func (s *Server) mcpClientMetadata(w http.ResponseWriter, r *http.Request) {
+	c := s.current(r)
+	identity := s.mcpClientIdentity(r.Context())
+	if !c.Features["mcp_user_oauth"] || !c.Features["mcp_execution"] || !s.base.MCPExecution.MetadataDocumentServed() {
+		problem(w, 404, "not_found", "No client metadata document is published")
+		return
+	}
+	body := mcpclient.MetadataDocument(identity.MetadataDocumentURL, s.base.MCPExecution.OAuthRedirectURL, mcpclient.ClientIdentity{Name: identity.Name, URI: identity.URI, LogoURI: identity.LogoURI})
+	sum := sha256.Sum256(body)
+	etag := `"` + hex.EncodeToString(sum[:16]) + `"`
+	// Authorization servers cache the document by these headers; five
+	// minutes is the common minimum they enforce anyway.
+	w.Header().Set("Cache-Control", "public, max-age=300")
+	w.Header().Set("ETag", etag)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	if r.Header.Get("If-None-Match") == etag {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = w.Write(body)
+}
+
+// mcpMetadataDocumentAllowed applies the server's override of
+// client_identity.metadata_document, either way; the document needs an
+// https redirect regardless.
+func mcpMetadataDocumentAllowed(x *config.MCPExecutionConfig, trust *config.MCPExecutionServer, identity config.MCPClientIdentityView) bool {
+	if identity.MetadataDocumentURL == "" {
+		return false
+	}
+	if o := trust.OAuth; o != nil && o.MetadataDocument != nil {
+		return *o.MetadataDocument
+	}
+	return x.ClientIdentity.MetadataDocumentEnabled()
+}
+
+// mcpStaleDocumentClient says whether a recorded client is a metadata
+// document client that may no longer be used: turned off for the server,
+// or a document URL other than the current one (the console origin
+// moved). It goes by how the client was obtained, never by the shape of
+// its ID: a registered client is never stale.
+func mcpStaleDocumentClient(c store.MCPOAuthClientRecord, identity config.MCPClientIdentityView, allowed bool) bool {
+	if c.Obtained != store.MCPClientMetadataDocument {
+		return false
+	}
+	return !allowed || c.ID != identity.MetadataDocumentURL
 }
 
 type mcpOAuthTarget struct {
@@ -135,7 +199,10 @@ func mcpUserTokenLabel(user, server, kind string) string {
 
 // mcpOAuthResolve discovers the authorization server (cached ten minutes)
 // and resolves the client: pre-registered in YAML, else a stored dynamic
-// registration, else a new RFC 7591 registration with the fixed redirect.
+// registration (grants already issued to it keep working), else the
+// gateway's client metadata document URL when the server advertises
+// client_id_metadata_document_supported, else a new RFC 7591 registration
+// with the fixed redirect.
 func (s *Server) mcpOAuthResolve(ctx context.Context, trust *config.MCPExecutionServer, register bool) (mcpOAuthTarget, error) {
 	x := s.base.MCPExecution
 	t := mcpOAuthTarget{trust: trust, policy: mcpclient.NetworkPolicy{AllowedOrigins: x.AllowedOrigins, AllowedPrivateCIDRs: x.AllowedPrivateCIDRs, AllowLoopbackHTTP: x.AllowLoopbackHTTP}}
@@ -184,29 +251,71 @@ func (s *Server) mcpOAuthResolve(ctx context.Context, trust *config.MCPExecution
 		t.client = mcpclient.OAuthClient{ID: o.ClientID, Secret: config.Secret(o.ClientSecretEnv)}
 		return t, nil
 	}
-	id, secretCT, err := s.store.MCPOAuthClient(ctx, trust.ID, t.as.Issuer)
-	if err == nil {
-		t.client.ID = id
-		if len(secretCT) > 0 {
-			if t.client.Secret, err = decryptProviderSecret(s.base, "mcp-oauth-client:"+trust.ID+":"+t.as.Issuer, secretCT); err != nil {
-				return t, err
-			}
-		}
-		return t, nil
+	identity := s.mcpClientIdentity(ctx)
+	allowed := mcpMetadataDocumentAllowed(&s.base.MCPExecution, trust, identity)
+	label := "mcp-oauth-client:" + trust.ID + ":" + t.as.Issuer
+	stale := ""
+	recorded, err := s.store.MCPOAuthClient(ctx, trust.ID, t.as.Issuer)
+	if err == nil && mcpStaleDocumentClient(recorded, identity, allowed) {
+		// A document client that is turned off or whose URL changed:
+		// grants issued to it can no longer refresh; a new connection
+		// replaces exactly that record.
+		stale, err = recorded.ID, store.ErrIdentityNotFound
 	}
-	if !errors.Is(err, store.ErrIdentityNotFound) || !register {
+	if err == nil {
+		t.client, err = mcpRecordedClient(s.base, label, recorded)
 		return t, err
 	}
-	if t.client, err = mcpclient.Register(ctx, t.as, x.OAuthRedirectURL, "m7gtw", t.policy); err != nil {
+	if !errors.Is(err, store.ErrIdentityNotFound) {
+		return t, err
+	}
+	if t.as.ClientIDMetadataDocument && allowed {
+		// A public client identified by its document's URL: nothing to
+		// register, PKCE authenticates the code exchange. A connection
+		// records it as this server's client for the issuer, like a
+		// registration, so every grant of the pair keeps one client: a
+		// replica or a later connection never switches it under them.
+		t.client = mcpclient.OAuthClient{ID: identity.MetadataDocumentURL}
+		if register {
+			// Whatever another connection recorded first is used.
+			recorded, err = s.store.RecordMCPOAuthClient(ctx, trust.ID, t.as.Issuer, stale, store.MCPOAuthClientRecord{ID: t.client.ID, Obtained: store.MCPClientMetadataDocument})
+			if err == nil {
+				t.client, err = mcpRecordedClient(s.base, label, recorded)
+			}
+		}
+		return t, err
+	}
+	if !register {
+		return t, err
+	}
+	if t.client, err = mcpclient.Register(ctx, t.as, x.OAuthRedirectURL, mcpclient.ClientIdentity{Name: identity.Name, URI: identity.URI, LogoURI: identity.LogoURI}, t.policy); err != nil {
 		return t, err
 	}
 	var secretCTNew []byte
 	if t.client.Secret != "" {
-		if secretCTNew, err = encryptProviderSecret(s.base, "mcp-oauth-client:"+trust.ID+":"+t.as.Issuer, t.client.Secret); err != nil {
+		if secretCTNew, err = encryptProviderSecret(s.base, label, t.client.Secret); err != nil {
 			return t, err
 		}
 	}
-	return t, s.store.SaveMCPOAuthClient(ctx, trust.ID, t.as.Issuer, t.client.ID, secretCTNew)
+	// Two connections registering at the same moment both continue with
+	// the client recorded first; the other registration is left unused.
+	if recorded, err = s.store.RecordMCPOAuthClient(ctx, trust.ID, t.as.Issuer, stale, store.MCPOAuthClientRecord{ID: t.client.ID, SecretCT: secretCTNew, Obtained: store.MCPClientRegistered}); err != nil {
+		return t, err
+	}
+	t.client, err = mcpRecordedClient(s.base, label, recorded)
+	return t, err
+}
+
+// mcpRecordedClient opens a recorded client: its ID, and its secret when
+// it has one (a registration; a document client has none).
+func mcpRecordedClient(base *config.Config, label string, r store.MCPOAuthClientRecord) (mcpclient.OAuthClient, error) {
+	c := mcpclient.OAuthClient{ID: r.ID}
+	if len(r.SecretCT) == 0 {
+		return c, nil
+	}
+	var err error
+	c.Secret, err = decryptProviderSecret(base, label, r.SecretCT)
+	return c, err
 }
 
 func (s *Server) mcpOAuthReady(w http.ResponseWriter, r *http.Request, write bool) (adminSession, bool) {
@@ -442,7 +551,8 @@ func (s *Server) mcpOAuthDisconnect(w http.ResponseWriter, r *http.Request) {
 	// Revoke at the provider first (RFC 7009); the local grant is removed
 	// either way so the gateway never uses it again.
 	revoked := false
-	if target, rerr := s.mcpOAuthResolve(ctx, trust, false); rerr == nil {
+	// Only the authorization server that issued the grant may receive it.
+	if target, rerr := s.mcpOAuthResolve(ctx, trust, false); rerr == nil && target.as.Issuer == t.Issuer {
 		kind, ct := "access", t.AccessCT
 		if len(t.RefreshCT) > 0 {
 			kind, ct = "refresh", t.RefreshCT
@@ -547,8 +657,20 @@ func (s *Server) mcpUserToken(ctx context.Context, trust *config.MCPExecutionSer
 			return old, err
 		}
 		target, err := s.mcpOAuthResolve(rctx, trust, false)
+		if errors.Is(err, store.ErrIdentityNotFound) {
+			// The client the grant was issued to is gone (the metadata
+			// document was turned off, or the server stopped advertising
+			// it): only a new authorization helps. Not wrapped: a wrapped
+			// ErrIdentityNotFound reads as "never connected" to the caller.
+			return old, fmt.Errorf("%w: the OAuth client of this grant is no longer configured", store.ErrMCPGrantRevoked)
+		}
 		if err != nil {
 			return old, err
+		}
+		if target.as.Issuer != old.Issuer {
+			// The server now names another authorization server: its
+			// refresh token is never sent there.
+			return old, fmt.Errorf("%w: the server's authorization server changed", store.ErrMCPGrantRevoked)
 		}
 		next, err := mcpclient.Refresh(rctx, target.as, target.client, refresh, target.resource, target.policy)
 		if errors.Is(err, mcpclient.ErrOAuthInvalidGrant) {

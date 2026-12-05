@@ -1,0 +1,32 @@
+/* The empty state's starter: pick a destination, copy its YAML block. */
+.log-destination-starter {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+}
+.log-destination-starter label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: var(--font-size-sm);
+}
+.log-destination-starter select,
+.log-destination-starter .identity-button {
+  min-height: var(--size-tap-target);
+}
+.log-destination-example {
+  align-self: stretch;
+  max-width: 100%;
+  margin: 0;
+  padding: 14px 18px;
+  overflow: auto;
+  border-radius: var(--radius-field);
+  background: var(--color-bg-deep);
+  color: var(--color-text);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-2xs);
+  line-height: 1.5;
+  white-space: pre;
+}

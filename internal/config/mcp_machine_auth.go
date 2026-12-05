@@ -34,6 +34,10 @@ type MCPClientCredentials struct {
 	Scopes []string `yaml:"scopes,omitempty"`
 	// Resource is the RFC 8707 resource indicator; empty sends none.
 	Resource string `yaml:"resource,omitempty"`
+	// Audience is sent as the audience parameter, which some identity
+	// providers require to issue a token for an API; with Resource both are
+	// sent. Empty sends none.
+	Audience string `yaml:"audience,omitempty"`
 }
 
 // MCPAWSSigV4 is the signing identity of auth aws_sigv4.
@@ -112,6 +116,9 @@ func (c *Config) validateMCPMachineAuth() error {
 			if cc.Resource != "" && !validExchangeURL(cc.Resource, x.AllowLoopbackHTTP) {
 				return fmt.Errorf("mcp_execution server %s: client_credentials.resource must be an absolute https URL", s.ID)
 			}
+			if cc.Audience != "" && !mcpAudience.MatchString(cc.Audience) {
+				return fmt.Errorf("mcp_execution server %s: client_credentials.audience must be 1-512 visible ASCII characters without spaces", s.ID)
+			}
 		case MCPAuthAWSSigV4:
 			if sig == nil {
 				return fmt.Errorf("mcp_execution server %s: auth aws_sigv4 needs an aws_sigv4 block", s.ID)
@@ -138,6 +145,10 @@ func (c *Config) validateMCPMachineAuth() error {
 	}
 	return nil
 }
+
+// mcpAudience is one audience value: a URI or a logical name, as identity
+// providers use either.
+var mcpAudience = lazyregexp.New(`^[\x21-\x7E]{1,512}$`)
 
 var awsProfileName = lazyregexp.New(`^[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}$`)
 

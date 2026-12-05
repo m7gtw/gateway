@@ -140,11 +140,30 @@ export function readSAMLSettings(value: unknown): SAMLSettingsView {
   }
   return value as SAMLSettingsView;
 }
-export function blankSAMLPolicy(defaults: SAMLDefaults): SAMLPolicy {
+// The gateway's own SAML addresses for a console served at origin: its
+// entity ID and the one ACS path the gateway accepts. The ACS must be
+// HTTPS, so a console reached over plain HTTP (behind no TLS, or a local
+// port) prefills nothing: the person enters the address the IdP reaches.
+export function samlServiceAddresses(origin: string): {
+  entity_id: string;
+  acs_url: string;
+} | null {
+  if (!/^https:\/\/[^/?#@]+$/.test(origin)) return null;
+  return {
+    entity_id: origin + "/saml",
+    acs_url: origin + "/api/v1/admin/saml/callback",
+  };
+}
+
+export function blankSAMLPolicy(
+  defaults: SAMLDefaults,
+  origin = "",
+): SAMLPolicy {
+  const own = samlServiceAddresses(origin);
   return {
     ...defaults,
-    entity_id: "",
-    acs_url: "",
+    entity_id: own?.entity_id ?? "",
+    acs_url: own?.acs_url ?? "",
     idp_entity_id: "",
     idp_sso_url: "",
     idp_signing_certificates_pem: [""],

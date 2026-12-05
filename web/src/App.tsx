@@ -1892,6 +1892,10 @@ function ConsoleApp() {
                       config={config}
                       csrf={csrf}
                       onChanged={async () => setConfig(await getConfig())}
+                      onAddModel={(id) => {
+                        setCatalogSource("connection:" + id);
+                        setPage("models");
+                      }}
                     />
                   ) : (
                     <Empty label="Provider catalog is disabled by configuration" />

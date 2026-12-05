@@ -44,7 +44,7 @@ async function allPublicSources(signal: AbortSignal): Promise<CatalogResult> {
 
 export function ExternalCatalog({
   config,
-  source,
+  source: sourceValue,
   setSource,
   onPrepareAlias,
   onConnectProvider,
@@ -77,7 +77,16 @@ export function ExternalCatalog({
   } | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
-  const [selectedConnection, setSelectedConnection] = useState("");
+  // "connection:<id>" opens the live models of one configured connection
+  // (the Providers page's "Add a model" hands a new connection over here).
+  const [source, handedConnection] = sourceValue.startsWith("connection:")
+    ? ["connection", sourceValue.slice("connection:".length)]
+    : [sourceValue, ""];
+  const [selectedConnection, setSelectedConnection] =
+    useState(handedConnection);
+  useEffect(() => {
+    if (handedConnection) setSelectedConnection(handedConnection);
+  }, [handedConnection]);
   const accountSource = Boolean(accountSourceNames[source]);
   // "connection" lists any configured connection live, with its own auth.
   const connectionSource = source === "connection";

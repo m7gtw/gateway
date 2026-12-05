@@ -5,6 +5,10 @@
 # versions notes kept there; it references nothing a reader needs.
 .gitignore internal-records
 
+# GitHub's dependency review feature names the public workflow that runs it;
+# no review of this project is meant.
+.github/workflows/dependency-review.yml process-name
+
 # The rules that refuse task IDs, design-record numbers, process words,
 # machine names and local time stamps name the shapes they look for.
 scripts/check-public-tree.py task-id

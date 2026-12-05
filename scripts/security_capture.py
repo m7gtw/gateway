@@ -35,7 +35,10 @@ INPUTS = ("go.mod", "go.sum", "web/package.json", "web/package-lock.json",
           ".compose-exceptions.yaml", "scripts/check-compose.py", "internal/composecheck/check.go", "internal/composecheck/exceptions.go", "deploy/helm/security-scan/bundled.yaml", "deploy/helm/security-scan/external.yaml",
           # The rest of the Compose verdict: the offline document's
           # builder, the command's exit and report, and its regexp wrapper.
-          "scripts/offline_bundle.py", "cmd/composecheck/main.go", "internal/lazyregexp/lazyregexp.go")
+          "scripts/offline_bundle.py", "cmd/composecheck/main.go", "internal/lazyregexp/lazyregexp.go",
+          # The workflow lint, its accepted findings and the exceptions
+          # parser it shares with the Semgrep scan.
+          "scripts/check-workflows.py", ".zizmor-exceptions.yaml", "scripts/semgrep-scan.py")
 GO_TOOLS = {"govulncheck": ("GOVULNCHECK", "golang.org/x/vuln"),
             "gosec": ("GOSEC", "github.com/securego/gosec/v2"),
             "golangci": ("GOLANGCI", "github.com/golangci/golangci-lint/v2"),
@@ -172,6 +175,12 @@ def tool_inventory(root, tools, env, cancellation):
         if key not in pins or metadata.get(field) != pins[key] or digest_file(binary, cancellation=cancellation) != before:
             raise BundleError("security tool does not match its pinned release version")
         result[name] = before | {"version": pins[key]}
+    binary = tools / "zizmor"
+    before = digest_file(binary, cancellation=cancellation)
+    reported = command([binary, "--version"], env, cancellation).stdout.strip()
+    if "ZIZMOR" not in pins or reported != "zizmor " + pins["ZIZMOR"] or digest_file(binary, cancellation=cancellation) != before:
+        raise BundleError("security tool does not match its pinned release version")
+    result["zizmor"] = before | {"version": pins["ZIZMOR"]}
     for name, args in (("go", ["version"]), ("npm", ["--version"]), ("node", ["--version"]),
                        ("helm", ["version", "--short"]), ("git", ["--version"]), ("curl", ["--version"])):
         resolved = shutil.which(name, path=env["PATH"])

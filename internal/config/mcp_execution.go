@@ -23,6 +23,9 @@ type MCPExecutionConfig struct {
 	// OAuthRedirectURL is the console-origin callback registered with every
 	// authorization server for per-user OAuth.
 	OAuthRedirectURL string `yaml:"oauth_redirect_url" json:"-"`
+	// ClientIdentity names the gateway to those authorization servers, in
+	// its client metadata document and in dynamic registration.
+	ClientIdentity MCPClientIdentity `yaml:"client_identity" json:"-"`
 	// ToolSearch bounds authorized tool search (mcp_tool_search).
 	ToolSearch MCPToolSearchConfig `yaml:"tool_search" json:"tool_search"`
 	// OpenAPI bounds generated API-operation tools.
@@ -134,6 +137,10 @@ type MCPOAuthClient struct {
 	// declare the same pre-registered client_id and audience, this server's
 	// scopes must be a subset of the source's, and each user consents.
 	ReuseFrom string `yaml:"reuse_from,omitempty"`
+	// MetadataDocument overrides mcp_execution.client_identity.metadata_document
+	// for this server's authorization server, either way; nil inherits it.
+	// False registers dynamically even where the document is advertised.
+	MetadataDocument *bool `yaml:"metadata_document,omitempty"`
 }
 
 const MCPAuthPerUserOAuth = "per_user_oauth"
@@ -146,6 +153,9 @@ var mcpOAuthScope = lazyregexp.New(`^[\x21\x23-\x5B\x5D-\x7E]{1,128}$`)
 
 func (c *Config) validateMCPUserOAuth() error {
 	x := c.MCPExecution
+	if err := x.ClientIdentity.validate(); err != nil {
+		return err
+	}
 	perUser := false
 	for _, server := range x.Servers {
 		if server.AllowUserCredential && server.Auth != "" {

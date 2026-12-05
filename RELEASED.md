@@ -1,6 +1,6 @@
 # Releases
 
-What each published version shipped: the image digests, the chart version, the database migrations and the upgrade notes. Each release is built by the release workflow from a `v*` tag of this repository, scanned per platform, signed keyless and attested, and its digest is recorded here. [CHANGELOG.md](CHANGELOG.md) says what changed.
+What each published version shipped: the image digests, the chart version, the database migrations and the upgrade notes. Each release is built by the release workflow from a `v*` tag of this repository, scanned per platform, signed keyless and attested, and its digest is recorded here. The same workflow writes the release's GitHub page from `release/notes/<tag>.md` with the published digests. [CHANGELOG.md](CHANGELOG.md) says what changed.
 
 ## 0.0.1 (2026-12-05)
 

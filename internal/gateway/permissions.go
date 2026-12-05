@@ -720,6 +720,7 @@ var controlRoutePermissions = map[string]string{
 	"GET /api/admin/keys/page":                                     "keys:read",
 	"GET /api/admin/keys/{id}/detail":                              "keys:read",
 	"GET /api/admin/keys/{id}/savings":                             "keys:read",
+	"GET /api/admin/client-connect":                                "keys:read",
 	"GET /api/admin/teams/{id}/member-permissions":                 "teams:read",
 	"POST /api/admin/models/{id}/test":                             "models:manage",
 	"POST /api/admin/ask":                                          "analytics:read",

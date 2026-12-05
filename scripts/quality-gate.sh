@@ -4,14 +4,19 @@ root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 mode="${1:-fast}"
 case "$mode" in
   fast|full|release) ;;
+  # The fast gate restricted to what the change can affect: the diff
+  # against the merge-base with GATEWAY_GATE_BASE (else origin/main) selects
+  # the sections (scripts/gate_select.py). Run it before handing a change off;
+  # full and release always run everything.
+  changed) ;;
   # The public repository's gate: the fast gate without the steps whose
   # inputs stay in the private repository (quality-gate-checks.sh).
   public) mode=fast; GATEWAY_GATE_PROFILE=public; export GATEWAY_GATE_PROFILE ;;
-  *) echo 'usage: scripts/quality-gate.sh [fast|full|release|public]' >&2; exit 2 ;;
+  *) echo 'usage: scripts/quality-gate.sh [fast|full|release|changed|public]' >&2; exit 2 ;;
 esac
 if [ "$#" -gt 0 ]; then shift; fi
 if [ "$#" -ne 0 ]; then
-  echo 'usage: scripts/quality-gate.sh [fast|full|release|public]' >&2
+  echo 'usage: scripts/quality-gate.sh [fast|full|release|changed|public]' >&2
   exit 2
 fi
 # Full/release include both complete sequential Go rounds and browser/package
@@ -20,7 +25,7 @@ fi
 # gateway groups already took 56 minutes, so one hour could never finish:
 # four hours leave room for the race round.
 command_timeout=1800
-if [ "$mode" != fast ]; then
+if [ "$mode" != fast ] && [ "$mode" != changed ]; then
   command_timeout=14400
 fi
 exec python3 "$root/scripts/with-test-services.py" --gate-mode "$mode" --command-timeout-seconds "$command_timeout" -- sh "$root/scripts/quality-gate-checks.sh" "$mode"

@@ -52,6 +52,24 @@ test("SAML typed view keeps exact trust/mapping and exposes an unconfigured defa
   assert.equal(blank.max_concurrent_callbacks, 4);
   assert.equal(validSAMLPolicy(blank), false);
   assert.deepEqual(blank.subject_users, {});
+  // A console served over HTTPS prefills the gateway's own addresses; over
+  // plain HTTP, or with a path, it prefills nothing (the ACS must be HTTPS).
+  const own = blankSAMLPolicy(defaults, "https://gateway.example.test");
+  assert.equal(own.entity_id, "https://gateway.example.test/saml");
+  assert.equal(
+    own.acs_url,
+    "https://gateway.example.test/api/v1/admin/saml/callback",
+  );
+  for (const origin of [
+    "http://127.0.0.1:8080",
+    "",
+    "https://gateway.example.test/console",
+    "https://user@gateway.example.test",
+  ]) {
+    const none = blankSAMLPolicy(defaults, origin);
+    assert.equal(none.entity_id, "", origin);
+    assert.equal(none.acs_url, "", origin);
+  }
 });
 test("SAML viewer rejects unsafe metadata URLs and malformed envelopes", () => {
   for (const url of [

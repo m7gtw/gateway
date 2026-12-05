@@ -23,7 +23,7 @@ func TestMCPExecutionViewServesSettingsWithoutTrust(t *testing.T) {
 			ProtocolVersion: "2026-07-28", ScheduledHealth: &off, AllowUserCredential: true,
 		}},
 	}}}
-	raw, err := json.Marshal(s.mcpExecutionView())
+	raw, err := json.Marshal(s.mcpExecutionView(&config.Config{Features: map[string]bool{}}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,7 +56,13 @@ func TestMCPExecutionViewServesSettingsWithoutTrust(t *testing.T) {
 	if len(got.Servers) != 1 || got.Servers[0].ID != "crm" || got.Servers[0].Auth != "per_user_oauth" || got.Servers[0].ProtocolVersion != "2026-07-28" || !got.Servers[0].AllowUserCredential || got.Servers[0].ScheduledHealth == nil || *got.Servers[0].ScheduledHealth {
 		t.Fatalf("servers: %s", raw)
 	}
-	for _, secret := range []string{"crm.internal", "CRM_SECRET_ENV", "client-123", "CRM_OAUTH_SECRET", "key-secret-id", "lookup", "console.example.com", "endpoint_url", `"oauth"`, "token_exchange"} {
+	// The client identity is served with its public metadata document URL
+	// (the client_id every authorization server sees); the callback itself
+	// stays unserved.
+	if !strings.Contains(string(raw), `"client_identity":{"name":"m7gtw","name_source":"default"`) || !strings.Contains(string(raw), `"metadata_document_url":"https://console.example.com/mcp/oauth/client-metadata.json"`) {
+		t.Fatalf("client identity: %s", raw)
+	}
+	for _, secret := range []string{"crm.internal", "CRM_SECRET_ENV", "client-123", "CRM_OAUTH_SECRET", "key-secret-id", "lookup", "/callback", "oauth_redirect_url", "endpoint_url", `"oauth"`, "token_exchange"} {
 		if strings.Contains(string(raw), secret) {
 			t.Fatalf("trust leaked %q: %s", secret, raw)
 		}

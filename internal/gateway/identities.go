@@ -12,6 +12,7 @@ import (
 
 	"github.com/m7gtw/gateway/internal/config"
 	"github.com/m7gtw/gateway/internal/corekit"
+	"github.com/m7gtw/gateway/internal/eehooks"
 	"github.com/m7gtw/gateway/internal/store"
 )
 
@@ -427,6 +428,9 @@ func (s *Server) createKey(w http.ResponseWriter, r *http.Request) {
 	if !s.keyWithinTeamCeiling(w, r, modelSnapshot, input.Team, input.AllowedModels, input.Scopes) {
 		return
 	}
+	if !s.keyWithinOrganizationCeiling(w, r, input.Team, input.AllowedModels) {
+		return
+	}
 	expiry, expiresIn, err := decodeKeyExpiry(fields)
 	if err != nil {
 		problem(w, 400, "invalid_expiry", "Choose Never, a positive duration, or an absolute RFC3339 expiry")
@@ -570,6 +574,37 @@ func (s *Server) revokeKey(w http.ResponseWriter, r *http.Request) {
 	s.forgetUnknownKeys()
 	s.recordAlertEvent(s.current(r), "key_revoked", id, map[string]string{"actor": corekit.ConsoleActor(session), "request_id": requestIDOf(r)}, time.Minute)
 	w.WriteHeader(204)
+}
+
+// keyWithinOrganizationCeiling refuses, for every role, a key that names a
+// model its team's organization does not allow: its model ceiling and its
+// alias grants, narrowed as the request path narrows every request of the
+// key (authenticate in auth.go). "*" and prefix entries stay, narrowed on
+// each request, as under a team ceiling. Without organizations, or with an
+// unrestricted organization, every model passes.
+func (s *Server) keyWithinOrganizationCeiling(w http.ResponseWriter, r *http.Request, team string, models []string) bool {
+	k := &config.Key{Team: team, AllowedModels: models}
+	org, ok := s.readKeyOrganization(w, r, k)
+	if !ok || !org.read {
+		return ok
+	}
+	c := s.current(r)
+	requested := models
+	if c.ExpandsModels(requested) {
+		requested = c.ExpandModels(requested)
+	}
+	kept := &config.Key{Team: team, AllowedModels: requested}
+	if org.restricted {
+		kept = restrictKeyToOrganization(kept, c.ExpandModels(org.models))
+	}
+	if eehooks.WithoutUngrantedOrganizationAliases != nil {
+		kept = eehooks.WithoutUngrantedOrganizationAliases(c, kept)
+	}
+	if outside := excludedByCeiling(requested, kept.AllowedModels); len(outside) > 0 {
+		problem(w, 403, "outside_organization_policy", "Outside the organization ceiling: "+strings.Join(outside, ", "))
+		return false
+	}
+	return true
 }
 
 // keyWithinTeamCeiling refuses, for every role, a key the team policy would

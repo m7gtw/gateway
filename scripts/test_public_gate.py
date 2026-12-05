@@ -53,7 +53,9 @@ def run(profile):
                                 capture_output=True, text=True, timeout=60)
         if result.returncode != 0:
             raise AssertionError(f"{profile} run failed: {result.stderr}")
-        return [l.replace(str(tmp), "<tmp>") for l in log.read_text().splitlines() if l]
+        # The sections' clock (date +%s) and evidence records (gate_records.py),
+        # are bookkeeping, not steps.
+        return [l.replace(str(tmp), "<tmp>") for l in log.read_text().splitlines() if l and l != "date +%s" and "scripts/gate_records.py" not in l]
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 

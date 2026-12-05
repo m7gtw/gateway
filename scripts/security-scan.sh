@@ -22,6 +22,8 @@
 #                Trivy has no Compose checks), minus .compose-exceptions.yaml
 #   syft         CycloneDX SBOM of the source, in test-results/security/,
 #                and the license policy over it (scripts/check-licenses.py)
+#   zizmor       GitHub Actions security lint of every workflow
+#                (scripts/check-workflows.py, which every gate mode also runs)
 # Tools come from scripts/install-security-tools.sh. Every scanner, rule set
 # and policy is pinned in scripts/security-inputs.lock.json and checked
 # below before any scan.
@@ -40,7 +42,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 tools="${SECURITY_TOOLS:-$HOME/.cache/m7gtw-tooling/bin}"
-for tool in govulncheck gosec golangci deadcode staticcheck gitleaks trivy syft; do
+for tool in govulncheck gosec golangci deadcode staticcheck gitleaks trivy syft zizmor; do
   if [ ! -x "$tools/$tool" ]; then
     echo "missing $tool in $tools; run scripts/install-security-tools.sh" >&2
     exit 2
@@ -148,6 +150,7 @@ never = security_replay.unrendered_templates(".", sys.argv[1:])
 sys.exit("no opt-in Helm profile renders: " + ", ".join(never) if never else 0)' $rendered_dirs
 # Compose has no Trivy checks: the project's own rules.
 python3 scripts/check-compose.py
+SECURITY_TOOLS="$tools" python3 scripts/check-workflows.py --tools "$tools"
 "$tools/syft" scan dir:. --quiet \
   --exclude ./web/node_modules --exclude ./docs-site/node_modules --exclude ./docs-site/dist --exclude ./docs-site/dist-hosted --exclude ./site/landing/node_modules --exclude ./site/landing/dist --exclude ./site/dist --exclude ./site/build --exclude ./test-results \
   -o "cyclonedx-json=$out/sbom-source.cdx.json"

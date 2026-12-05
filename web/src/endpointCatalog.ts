@@ -4182,6 +4182,14 @@ export const endpoints: Endpoint[] = [
   },
   {
     method: "GET",
+    path: "/api/v1/admin/client-connect",
+    title: "What a coding client needs to use a plan through the gateway",
+    category: "Control plane",
+    feature: "identity_management",
+    query: "key_id=$KEY_ID",
+  },
+  {
+    method: "GET",
     path: "/api/v1/admin/teams/{id}/detail",
     title: "Inspect teams access, usage and history",
     category: "Control plane",
@@ -6984,6 +6992,14 @@ export const endpoints: Endpoint[] = [
     feature: "mcp_user_oauth",
     publicAuth: true,
     query: "state=$STATE&code=$CODE",
+  },
+  {
+    method: "GET",
+    path: "/mcp/oauth/client-metadata.json",
+    title: "OAuth client metadata document (fetched by authorization servers)",
+    category: "Control plane",
+    feature: "mcp_user_oauth",
+    publicAuth: true,
   },
   {
     method: "DELETE",

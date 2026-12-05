@@ -46,6 +46,13 @@ VERIFIED = {
     "pkg:github/actions/setup-node@v7.1.0": ["MIT"],  # 949feb2413d6458794dcd2491c4babbbce0c15c1
     "pkg:github/actions/setup-python@v7.1.0": ["MIT"],  # 6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
     "pkg:github/actions/upload-artifact@v7.0.2": ["MIT"],  # cf430e030ddbb5b0abf93d22962f4752f3646cd9
+    # The public repository's own workflows (code scanning, Scorecard,
+    # dependency review); the LICENSE file at that SHA, read 2026-12-05.
+    "pkg:github/actions/dependency-review-action@v5.0.1": ["MIT"],  # bbc44d14a204704ccc493733616cd1e93a0321ec
+    "pkg:github/github/codeql-action@v4.39.5#init": ["MIT"],  # 915412ff23e8b7659517e607487dbeae018f2934
+    "pkg:github/github/codeql-action@v4.39.5#analyze": ["MIT"],  # 915412ff23e8b7659517e607487dbeae018f2934
+    "pkg:github/github/codeql-action@v4.39.5#upload-sarif": ["MIT"],  # 915412ff23e8b7659517e607487dbeae018f2934
+    "pkg:github/ossf/scorecard-action@v2.6.0": ["Apache-2.0"],  # 23f22cd43608bae7a1f1fa2603d7314dee9538a5
 }
 
 

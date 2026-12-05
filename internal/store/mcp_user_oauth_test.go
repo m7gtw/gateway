@@ -289,3 +289,113 @@ func TestMCPUserTokenRefreshEdgeCases(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// TestRecordMCPOAuthClientFirstWins: concurrent records of different
+// clients for one server and issuer all return the first recorded, with
+// how it was obtained; a repeat changes nothing; only the exact stale
+// client named is replaced.
+func TestRecordMCPOAuthClientFirstWins(t *testing.T) {
+	s, ctx := inventoryTestStore(t)
+	const issuer = "https://as.example"
+	var wg sync.WaitGroup
+	got := make([]MCPOAuthClientRecord, 8)
+	start := make(chan struct{})
+	for i := range got {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			c, err := s.RecordMCPOAuthClient(ctx, "race", issuer, "", MCPOAuthClientRecord{ID: fmt.Sprintf("client-%d", i), SecretCT: []byte(fmt.Sprintf("sealed-%d", i)), Obtained: MCPClientRegistered})
+			if err != nil || string(c.SecretCT) != "sealed-"+c.ID[len("client-"):] || c.Obtained != MCPClientRegistered {
+				t.Error(err, c)
+			}
+			got[i] = c
+		}()
+	}
+	close(start)
+	wg.Wait()
+	for _, c := range got {
+		if c.ID != got[0].ID {
+			t.Fatalf("clients diverged: %v", got)
+		}
+	}
+	// Idempotent: recording again returns the same row unchanged.
+	if c, err := s.RecordMCPOAuthClient(ctx, "race", issuer, "", MCPOAuthClientRecord{ID: "client-late", Obtained: MCPClientMetadataDocument}); err != nil || c.ID != got[0].ID || c.Obtained != MCPClientRegistered {
+		t.Fatal("late record replaced the client", c, err)
+	}
+	// A replace naming another client does not overwrite.
+	if c, err := s.RecordMCPOAuthClient(ctx, "race", issuer, "client-not-recorded", MCPOAuthClientRecord{ID: "client-new", Obtained: MCPClientMetadataDocument}); err != nil || c.ID != got[0].ID {
+		t.Fatal("replace of a client that is not recorded", c, err)
+	}
+	// Naming the recorded client replaces exactly it, once, with its kind.
+	if c, err := s.RecordMCPOAuthClient(ctx, "race", issuer, got[0].ID, MCPOAuthClientRecord{ID: "client-new", Obtained: MCPClientMetadataDocument}); err != nil || c.ID != "client-new" || c.SecretCT != nil || c.Obtained != MCPClientMetadataDocument {
+		t.Fatal("stale replacement", c, err)
+	}
+	if c, err := s.RecordMCPOAuthClient(ctx, "race", issuer, got[0].ID, MCPOAuthClientRecord{ID: "client-newer", Obtained: MCPClientRegistered}); err != nil || c.ID != "client-new" {
+		t.Fatal("a second replacement of the same stale client", c, err)
+	}
+	// An unknown kind is refused by the schema.
+	if _, err := s.RecordMCPOAuthClient(ctx, "race-2", issuer, "", MCPOAuthClientRecord{ID: "client-x", Obtained: "guessed"}); err == nil {
+		t.Fatal("unknown kind recorded")
+	}
+}
+
+// TestMCPOAuthClientKindMigrationPostgres: migration 425 on a database of
+// the previous release, whose recorded clients were all registrations
+// (one with an ID shaped like a metadata document URL), marks them
+// registered and keeps their values; a second run writes nothing; a row a
+// previous-release replica writes after the step (no kind) reads as
+// registered.
+func TestMCPOAuthClientKindMigrationPostgres(t *testing.T) {
+	s, ctx := inventoryTestStore(t)
+	if _, err := s.pool.Exec(ctx, `ALTER TABLE gateway_mcp_oauth_clients DROP COLUMN obtained;
+DELETE FROM gateway_schema_migrations WHERE version=425;
+INSERT INTO gateway_mcp_oauth_clients(server_id,issuer,client_id,secret_ct) VALUES
+ ('docs','https://as.example','dyn-1','\x0102'),
+ ('look','https://as.example','https://gw.example/mcp/oauth/client-metadata.json',NULL)`); err != nil {
+		t.Fatal(err)
+	}
+	type row struct {
+		ID, Obtained, Xmin string
+		Secret             []byte
+	}
+	read := func() map[string]row {
+		rows, err := s.pool.Query(ctx, `SELECT server_id,client_id,COALESCE(obtained,''),secret_ct,xmin::text FROM gateway_mcp_oauth_clients ORDER BY server_id`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		out := map[string]row{}
+		for rows.Next() {
+			var server string
+			var r row
+			if err := rows.Scan(&server, &r.ID, &r.Obtained, &r.Secret, &r.Xmin); err != nil {
+				t.Fatal(err)
+			}
+			out[server] = r
+		}
+		return out
+	}
+	var after map[string]row
+	for run := 1; run <= 2; run++ {
+		if err := s.migrate(ctx); err != nil {
+			t.Fatal("run", run, err)
+		}
+		got := read()
+		if got["docs"].ID != "dyn-1" || string(got["docs"].Secret) != "\x01\x02" || got["docs"].Obtained != MCPClientRegistered ||
+			got["look"].ID != "https://gw.example/mcp/oauth/client-metadata.json" || got["look"].Secret != nil || got["look"].Obtained != MCPClientRegistered {
+			t.Fatalf("run %d: %+v", run, got)
+		}
+		if run == 2 && (got["docs"].Xmin != after["docs"].Xmin || got["look"].Xmin != after["look"].Xmin) {
+			t.Fatal("the second run rewrote rows")
+		}
+		after = got
+	}
+	// A previous-release replica still serving writes rows without a kind.
+	if _, err := s.pool.Exec(ctx, `INSERT INTO gateway_mcp_oauth_clients(server_id,issuer,client_id,secret_ct) VALUES('old','https://as.example','dyn-old','\x03') ON CONFLICT(server_id,issuer) DO UPDATE SET client_id=EXCLUDED.client_id,secret_ct=EXCLUDED.secret_ct,created_at=now()`); err != nil {
+		t.Fatal(err)
+	}
+	if c, err := s.MCPOAuthClient(ctx, "old", "https://as.example"); err != nil || c.ID != "dyn-old" || c.Obtained != MCPClientRegistered {
+		t.Fatal("row of a previous-release replica", c, err)
+	}
+}

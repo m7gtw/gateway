@@ -1,0 +1,241 @@
+/* The "Connect a coding client" dialog: a native modal <dialog>, tokens
+   only, every control at least the tap target. */
+.client-connect-dialog {
+  box-sizing: border-box;
+  width: min(760px, calc(100vw - 24px));
+  max-width: none;
+  max-height: calc(100dvh - 24px);
+  margin: auto;
+  padding: 24px 28px;
+  border: 0;
+  border-radius: var(--radius-panel);
+  color: var(--color-text);
+  background: var(--color-surface);
+  box-shadow:
+    var(--shadow-glass),
+    inset 0 0 0 1px var(--color-line-strong);
+  overflow: auto;
+}
+.client-connect-dialog[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.client-connect-dialog::backdrop {
+  background: var(--color-bg-deep-ab3);
+}
+.client-connect-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+}
+.client-connect-head h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: var(--font-weight-regular);
+  font-size: var(--font-size-2xl);
+}
+.client-connect-head p,
+.client-connect-dialog p,
+.client-connect-steps li {
+  margin: 6px 0 0;
+  font-size: var(--font-size-sm);
+  line-height: 1.5;
+  color: var(--color-text-soft);
+}
+.client-connect-close {
+  flex-shrink: 0;
+  width: var(--size-tap-target);
+  height: var(--size-tap-target);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--color-glass-tint-clear);
+  color: var(--color-text-soft);
+  cursor: pointer;
+}
+.client-connect-choices {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 10px;
+}
+.client-connect-segment {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--color-glass-tint-clear);
+  box-shadow: inset 0 0 0 1px var(--color-line);
+}
+.client-connect-segment button {
+  min-height: var(--size-tap-target);
+  padding: 0 16px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--color-text-soft);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  cursor: pointer;
+}
+.client-connect-segment button[aria-pressed="true"] {
+  background: var(--color-fill-on);
+  color: var(--color-text);
+}
+.client-connect-dialog button:focus-visible,
+.client-connect-command:focus-visible {
+  outline: 2px solid var(--color-text);
+  outline-offset: 2px;
+}
+.client-connect-missing {
+  padding: 12px 16px;
+  border-radius: var(--radius-item);
+  background: var(--color-surface-raised);
+  font-size: var(--font-size-sm);
+}
+.client-connect-missing ul {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  color: var(--color-text-soft);
+}
+.client-connect-missing li + li {
+  margin-top: 6px;
+}
+.client-connect-link {
+  min-height: var(--size-tap-target);
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  color: var(--color-primary);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.client-connect-steps {
+  margin: 0;
+  padding-left: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.client-connect-steps li::marker {
+  color: var(--color-text);
+  font-weight: var(--font-weight-semibold);
+}
+.client-connect-steps code,
+.client-connect-dialog p code,
+.client-connect-run code {
+  font-family: var(--font-mono);
+  color: var(--color-text);
+}
+.client-connect-run {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+.client-connect-run span {
+  flex: 1 1 280px;
+}
+.client-connect-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.client-connect-command {
+  margin: 8px 0 0;
+  padding: 14px 18px;
+  max-height: 260px;
+  overflow: auto;
+  border-radius: var(--radius-field);
+  background: var(--color-bg-deep);
+  color: var(--color-text);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-2xs);
+  line-height: 1.5;
+  white-space: pre;
+}
+.client-connect-key {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+.client-connect-key label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: var(--font-size-sm);
+}
+.client-connect-key select {
+  min-height: var(--size-tap-target);
+}
+.client-connect-status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: var(--radius-item);
+  background: var(--color-bg-deep);
+  color: var(--color-text);
+}
+.client-connect-dot {
+  width: 9px;
+  height: 9px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--color-text-faint);
+}
+.client-connect-status[data-state="connected"] .client-connect-dot {
+  background: var(--color-success-text);
+}
+.client-connect-status[data-state="refused"] .client-connect-dot {
+  background: var(--color-danger-text);
+}
+.client-connect-dialog .client-connect-error {
+  color: var(--color-danger-text);
+}
+.client-connect-dialog .client-connect-status {
+  color: var(--color-text);
+}
+/* The button that opens the dialog, beside the page's count. */
+.client-connect-entry {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.client-connect-entry .identity-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+/* "Use it from an app" under a new key's secret. */
+/* It sits in the secret panel, whose direct div children are rows. */
+.secret-once > .key-usage {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  color: var(--color-text);
+  gap: 8px;
+  margin-top: 12px;
+  min-width: 0;
+}
+.key-usage pre {
+  max-width: 100%;
+}
+.key-usage .client-connect-segment {
+  align-self: flex-start;
+}
+.key-usage .client-connect-run span {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-soft);
+}

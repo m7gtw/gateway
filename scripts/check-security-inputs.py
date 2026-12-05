@@ -32,10 +32,11 @@ Scanner configuration loaded implicitly where the scan runs (.trivyignore
 and trivy.yaml at the root, .npmrc of the audited packages, staticcheck.conf
 in any package) must be pinned too.
 
-With --tools DIR --only TOOL (repeatable) it proves only the named Go tools,
-from the module each binary embeds and without the stamp: the dead code check
-of every gate mode (scripts/dead-code.sh) needs two of the tools, not
-the whole set.
+With --tools DIR --only TOOL (repeatable) it proves only the named tools:
+a Go tool from the module its binary embeds, without the stamp (the dead
+code check of every gate mode, scripts/dead-code.sh, needs two of the tools,
+not the whole set); a release tool by the stamp's SHA-256 and the version it
+reports (zizmor, for the workflow lint of every gate mode).
 
 Usage: check-security-inputs.py [--root DIR] [--tools DIR [--only TOOL]...] [--write-policy-digests]
 """
@@ -68,7 +69,9 @@ REQUIRED_POLICIES = (".gitleaks.toml", ".trivyignore.yaml", "scripts/check-licen
                      # Also part of the Compose verdict: check-compose.py builds the
                      # offline document with offline_bundle.compose_document, and
                      # cmd/composecheck (with internal/lazyregexp) decides its exit.
-                     "scripts/offline_bundle.py", "cmd/composecheck/main.go", "internal/lazyregexp/lazyregexp.go")
+                     "scripts/offline_bundle.py", "cmd/composecheck/main.go", "internal/lazyregexp/lazyregexp.go",
+                     # The workflow lint: its flags and inputs, and its accepted findings.
+                     "scripts/check-workflows.py", ".zizmor-exceptions.yaml")
 # Configuration the scanners load implicitly from where the scan runs them:
 # Trivy from the project root (its working directory), npm audit from the
 # root and the two audited packages, staticcheck from any Go package
@@ -155,8 +158,10 @@ def check(root):
                 if not isinstance(archive, dict) or set(archive) != {"file", "sha256"}:
                     errors.append(f"{where} {platform}: archive has exactly file and sha256")
                     continue
-                if version not in str(archive["file"]) or "/" in str(archive["file"]):
-                    errors.append(f"{where} {platform}: archive file must be a bare name with the version")
+                # The URL names the version (checked above); some projects
+                # name their archives by platform only.
+                if not archive["file"] or "/" in str(archive["file"]):
+                    errors.append(f"{where} {platform}: archive file must be a bare name")
                 if not SHA256.match(str(archive["sha256"])):
                     errors.append(f"{where} {platform}: sha256 is not a lowercase hex digest")
         else:
@@ -277,16 +282,23 @@ def check_installed(root, tools_dir):
         try:
             if tool["kind"] == "go":
                 errors.extend(go_identity(binary, tool))
-            else:
-                args = ["version", "--format", "json"] if name == "trivy" else ["version", "-o", "json"]
-                out = subprocess.run([str(binary), *args], capture_output=True, text=True, timeout=60,
-                                     check=True, env=env).stdout
-                data = json.loads(out)
-                if data.get("Version", data.get("version")) != tool["version"]:
-                    errors.append(f"{binary}: reports a version other than the pinned {tool['version']}")
+            elif release_version(binary, name, env) != tool["version"]:
+                errors.append(f"{binary}: reports a version other than the pinned {tool['version']}")
         except (OSError, subprocess.SubprocessError, ValueError):
             errors.append(f"{binary}: could not be identified")
     return errors
+
+
+def release_version(binary, name, env):
+    """The version a release tool reports about itself."""
+    if name == "zizmor":
+        out = subprocess.run([str(binary), "--version"], capture_output=True, text=True, timeout=60,
+                             check=True, env=env).stdout.strip()
+        return out.removeprefix("zizmor ") if out.startswith("zizmor ") else None
+    args = ["version", "--format", "json"] if name == "trivy" else ["version", "-o", "json"]
+    data = json.loads(subprocess.run([str(binary), *args], capture_output=True, text=True, timeout=60,
+                                     check=True, env=env).stdout)
+    return data.get("Version", data.get("version"))
 
 
 def go_identity(binary, tool):
@@ -302,6 +314,41 @@ def go_identity(binary, tool):
     if any(line.startswith("\t=>") or line.startswith("\tbuild\t-ldflags=")
            or (line.startswith("\tbuild\t-tags=") and line.strip() != "build\t-tags=") for line in lines):
         errors.append(f"{binary}: was built with replaced modules or link-time flags")
+    return errors
+
+
+def check_release_tools(root, tools_dir, names):
+    """The named release tools are the binaries the installer verified.
+
+    A release binary embeds nothing to prove where it came from, so its
+    SHA-256 must equal the installer's stamp for the current pins, and it
+    must report the pinned version. The workflow lint of every gate mode
+    runs zizmor this way.
+    """
+    errors = []
+    lock = strict_json((root / LOCK).read_text(encoding="utf-8"))
+    env = {"PATH": "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin", "HOME": str(tools_dir)}
+    try:
+        stamp = strict_json((tools_dir / STAMP).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return [f"{tools_dir / STAMP}: missing or invalid; run scripts/install-security-tools.sh"]
+    if stamp.get("tools_sha256") != tools_fingerprint(lock):
+        return [f"{tools_dir}: installed for other tool pins; run scripts/install-security-tools.sh"]
+    for name in names:
+        tool = lock["tools"].get(name)
+        binary = tools_dir / name
+        if tool is None or tool.get("kind") != "release":
+            errors.append(f"{name}: not a release tool pinned in {LOCK}")
+        elif not binary.is_file():
+            errors.append(f"{binary}: not installed; run scripts/install-security-tools.sh")
+        elif digest(binary) != stamp.get("binaries", {}).get(name):
+            errors.append(f"{binary}: differs from the binary the installer verified")
+        else:
+            try:
+                if release_version(binary, name, env) != tool["version"]:
+                    errors.append(f"{binary}: reports a version other than the pinned {tool['version']}")
+            except (OSError, subprocess.SubprocessError, ValueError):
+                errors.append(f"{binary}: could not be identified")
     return errors
 
 
@@ -353,7 +400,8 @@ def main(argv=None):
     parser.add_argument("--root", type=Path, default=ROOT)
     parser.add_argument("--tools", type=Path, help="also verify the installed scanners in this directory")
     parser.add_argument("--only", action="append", metavar="TOOL",
-                        help="with --tools: verify only this Go tool, by the module it embeds (repeatable)")
+                        help="with --tools: verify only this tool: a Go tool by the module it embeds, "
+                             "a release tool by the stamp and its version (repeatable)")
     parser.add_argument("--write-policy-digests", action="store_true",
                         help="re-pin the digests of the listed policy files after a reviewed change")
     args = parser.parse_args(argv)
@@ -363,8 +411,14 @@ def main(argv=None):
     errors = check(root)
     if args.only and not args.tools:
         parser.error("--only needs --tools")
-    if not errors and args.tools:
-        errors = check_go_tools(root, args.tools, args.only) if args.only else check_installed(root, args.tools)
+    if not errors and args.tools and args.only:
+        kinds = {n: t.get("kind") for n, t in strict_json((root / LOCK).read_text(encoding="utf-8"))["tools"].items()}
+        release = [n for n in args.only if kinds.get(n) == "release"]
+        go = [n for n in args.only if n not in release]
+        errors = (check_go_tools(root, args.tools, go) if go else []) + \
+            (check_release_tools(root, args.tools, release) if release else [])
+    elif not errors and args.tools:
+        errors = check_installed(root, args.tools)
     for error in errors:
         print(error, file=sys.stderr)
     if errors:

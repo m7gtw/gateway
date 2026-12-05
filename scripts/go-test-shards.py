@@ -34,12 +34,23 @@ def checked_output(command):
     return result.stdout
 
 
-def plan(flags):
+def plan(flags, only=None):
+    """The whole plan, or with only (a set of import paths, from the
+    changed gate's selection) the part of it those packages make."""
     packages = checked_output(["go", "list", *[f for f in flags if f == "-race"], "./..."]).splitlines()
     if (not packages or len(set(packages)) != len(packages)
             or any(not PACKAGE.fullmatch(p) or any(part in {"", ".", ".."} for part in p.split("/"))
                    for p in packages) or GATEWAY not in packages):
         raise InventoryError("invalid, duplicate or incomplete Go package inventory")
+    if only is not None:
+        unknown = sorted(set(only) - set(packages))
+        if unknown:
+            raise InventoryError("the selection names packages outside the inventory: " + ", ".join(unknown))
+        if not only:
+            raise InventoryError("the selection names no package")
+        if GATEWAY not in only:
+            return {"gateway_package": GATEWAY, "other_packages": sorted(only), "groups": []}
+        packages = [p for p in packages if p in only]
     lines = checked_output(["go", "test", *flags, "-list", RUNNABLE, GATEWAY]).splitlines()
     footer = re.compile(r"ok\s+" + re.escape(GATEWAY) + r"\s+(?:[0-9]+(?:\.[0-9]+)?s|\(cached\))")
     if not lines or not footer.fullmatch(lines[-1]):
@@ -54,6 +65,20 @@ def plan(flags):
         "other_packages": sorted(p for p in packages if p != GATEWAY),
         "groups": [names[i:i + GROUP_SIZE] for i in range(0, len(names), GROUP_SIZE)],
     }
+
+
+def selected_packages(path):
+    """The Go round's packages from scripts/gate_select.py's plan: None
+    for every package, else the set it names."""
+    try:
+        selection = json.loads(Path(path).read_text(encoding="utf-8"))["go_unit"]
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        raise InventoryError(f"unreadable selection plan {path}: {error}") from None
+    if selection == "all":
+        return None
+    if not isinstance(selection, list) or not all(isinstance(p, str) and PACKAGE.fullmatch(p) for p in selection):
+        raise InventoryError(f"invalid go_unit list in {path}")
+    return set(selection)
 
 
 def timeout_minutes(value):
@@ -145,6 +170,9 @@ def main(argv=None):
     parser.add_argument("--shard", type=shard_spec, metavar="K/N",
                         help="run only the K-th of N parts of the plan (CI)")
     parser.add_argument("--list", action="store_true", help="print the complete plan without executing tests")
+    # scripts/quality-gate.sh changed: only the packages the change affects
+    # (scripts/gate_select.py); Go's test cache still applies within them.
+    parser.add_argument("--plan", help="run only the go_unit packages of this selection plan (JSON)")
     # The hermetic gate passes it: every go test runs inside cmd/denynet,
     # proven first on this host (scripts/deny_network.py).
     parser.add_argument("--deny-network", action="store_true",
@@ -158,7 +186,13 @@ def main(argv=None):
             if name in {"run", "skip", "list", "fuzz", "bench", "count", "timeout", "shuffle", "short", "args"}:
                 raise InventoryError("GOFLAGS must not override gate test selection or execution")
         flags = (["-race"] if args.race else []) + (["-count=1"] if args.count else [])
-        inventory = plan(flags)
+        only = selected_packages(args.plan) if args.plan else None
+        if only is not None and args.shard:
+            raise InventoryError("a selection plan and a shard do not combine")
+        inventory = plan(flags) if only is None else plan(flags, only)
+        if only is not None:
+            print(f"Go round: {len(inventory['other_packages'])} selected packages"
+                  f"{' and the gateway package' if inventory['groups'] else ''}", flush=True)
         if args.shard:
             inventory = select_shard(inventory, args.shard)
         if args.list:

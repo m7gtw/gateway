@@ -22,6 +22,7 @@ STATICCHECK=v0.8.2
 GITLEAKS=v8.28.0
 TRIVY=0.76.1
 SYFT=1.55.0
+ZIZMOR=1.33.1
 
 # pin <tool> <field> [platform]: one value from the lock, standard library only.
 pin() {
@@ -101,8 +102,11 @@ release_tool() { # name VERSION
 }
 release_tool trivy "$TRIVY"
 release_tool syft "$SYFT"
+# The GitHub Actions security lint (scripts/check-workflows.py).
+release_tool zizmor "$ZIZMOR"
 "$dir/trivy" --version | head -1
 "$dir/syft" version | grep '^Version'
+"$dir/zizmor" --version
 # The stamp records what was verified: the tool pins and the SHA-256 of each
 # installed binary. check-security-inputs.py --tools compares against it.
 python3 -I -c 'import hashlib, json, os, sys

@@ -53,14 +53,20 @@ jobs:
           version=$(sed -n 's/^FROM .*node:\([0-9][0-9.]*\)-alpine@sha256:.*/\1/p' Dockerfile)
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "no pinned node image in the Dockerfile" >&2; exit 1; }
           echo "version=$version" >> "$GITHUB_OUTPUT"
+      # Caches only on pull requests. A push to main gates the release (the
+      # tag workflow requires this workflow's success on the commit), so it
+      # reads nothing a cache could have been poisoned with; a pull request's
+      # cache is scoped to that pull request.
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: ${{ steps.node.outputs.version }}
-          cache: npm
+          package-manager-cache: false
+          cache: ${{ github.event_name == 'pull_request' && 'npm' || '' }}
           cache-dependency-path: web/package-lock.json
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: go.mod
+          cache: ${{ github.event_name == 'pull_request' }}
           cache-dependency-path: go.sum
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
@@ -78,8 +84,11 @@ jobs:
         run: |
           npm --prefix web ci --no-audit --no-fund
           go mod download
+      # A push installs the pinned scanners afresh: they decide the verdict
+      # the release depends on, so it never runs binaries from a cache.
       - id: security-tools
         name: Pinned security tools (cache)
+        if: github.event_name == 'pull_request'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/m7gtw-tooling/bin
@@ -88,7 +97,7 @@ jobs:
         if: steps.security-tools.outputs.cache-hit != 'true'
         run: scripts/install-security-tools.sh
       - name: Pinned security tools (save)
-        if: steps.security-tools.outputs.cache-hit != 'true'
+        if: github.event_name == 'pull_request' && steps.security-tools.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/m7gtw-tooling/bin

@@ -1,0 +1,50 @@
+# m7gtw: OpenSSF Scorecard of the repository's supply-chain practices.
+#
+# Weekly and on every push to main. The results are published to the
+# Scorecard API (the README's badge reads them) and uploaded as SARIF to
+# code scanning (Security tab). Publishing requires the shape the API
+# checks: no workflow-level env, defaults or write permission, and only
+# checkout, the Scorecard action and the SARIF upload in the job.
+#
+# Public repository only: the job's condition skips it anywhere else.
+name: Scorecard
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "23 5 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: scorecard-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  analysis:
+    name: Scorecard analysis
+    if: ${{ github.repository == 'm7gtw/gateway' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read # the checks read workflow runs
+      security-events: write # uploads the SARIF to code scanning
+      id-token: write # signs the published results
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ossf/scorecard-action@23f22cd43608bae7a1f1fa2603d7314dee9538a5 # v2.6.0
+        with:
+          results_file: results.sarif
+          results_format: sarif
+          publish_results: true
+          # A rejected publication fails the run instead of a warning.
+          fail_on_publish_error: true
+      - uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: results.sarif
+          category: scorecard

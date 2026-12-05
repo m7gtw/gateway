@@ -13,6 +13,8 @@ web/.playwright-browsers/
 dist/
 /test-results/
 .quality-gate.lock
+# The changed gate's selection plan (scripts/gate_select.py), rewritten per run.
+.quality-gate-plan.json
 __pycache__/
 
 # Copied from node_modules/swagger-ui-dist by web/scripts/copy-swagger.mjs

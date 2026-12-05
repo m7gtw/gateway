@@ -1,0 +1,45 @@
+# Code owners: GitHub asks them to review a pull request that changes these
+# paths. The branch rules do not require that review (one maintainer), so
+# this routes review requests and documents ownership; it blocks nothing.
+
+# Workflows, Dependabot and this file.
+/.github/ @m7gtw/maintainers
+
+# Release: the release files, the Helm chart and their tooling.
+/release/ @m7gtw/maintainers
+/deploy/helm/ @m7gtw/maintainers
+/scripts/release-image.py @m7gtw/maintainers
+/scripts/build-release-image.sh @m7gtw/maintainers
+/scripts/publish-release-image.sh @m7gtw/maintainers
+/scripts/publish-release-chart.sh @m7gtw/maintainers
+/scripts/sign-release-image.sh @m7gtw/maintainers
+/scripts/rehearse-release-signing.sh @m7gtw/maintainers
+/scripts/github-release.py @m7gtw/maintainers
+/scripts/backport.sh @m7gtw/maintainers
+
+# Security tooling, its pins and its accepted findings.
+/scripts/security-inputs.lock.json @m7gtw/maintainers
+/scripts/ci-tools.lock.json @m7gtw/maintainers
+/scripts/install-security-tools.sh @m7gtw/maintainers
+/scripts/install-ci-tools.py @m7gtw/maintainers
+/scripts/security-scan.sh @m7gtw/maintainers
+/scripts/security_*.py @m7gtw/maintainers
+/scripts/check-security-inputs.py @m7gtw/maintainers
+/scripts/refresh-security-inputs.py @m7gtw/maintainers
+/scripts/replay-security-inputs.py @m7gtw/maintainers
+/scripts/check-workflows.py @m7gtw/maintainers
+/scripts/check-licenses.py @m7gtw/maintainers
+/scripts/check-pinned-deps.py @m7gtw/maintainers
+/scripts/semgrep-scan.py @m7gtw/maintainers
+/scripts/dead-code.sh @m7gtw/maintainers
+/scripts/dead-code-allow.txt @m7gtw/maintainers
+/scripts/private-data-allowed.txt @m7gtw/maintainers
+/.gitleaks.toml @m7gtw/maintainers
+/.trivyignore.yaml @m7gtw/maintainers
+/.semgrep-exceptions.yaml @m7gtw/maintainers
+/.semgrepignore @m7gtw/maintainers
+/.compose-exceptions.yaml @m7gtw/maintainers
+/.zizmor-exceptions.yaml @m7gtw/maintainers
+
+# Security documents.
+/SECURITY.md @m7gtw/maintainers

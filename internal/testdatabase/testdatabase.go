@@ -33,8 +33,14 @@ import (
 // migration in one go is minutes of work on a busy host, not seconds.
 const FromScratchBudget = 3 * time.Minute
 
-// cloneBudget bounds creating or dropping one clone.
+// cloneBudget bounds creating one clone.
 const cloneBudget = time.Minute
+
+// dropBudget bounds dropping one clone. A drop asks the server for an
+// immediate checkpoint, which waits behind every other clone's WAL on a
+// loaded server (measured over a minute under parallel gates), so it gets the
+// from-scratch budget: a slow server still fails the test, a busy one does not.
+const dropBudget = FromScratchBudget
 
 // staleTemplates is how old a template left by a killed test process must
 // be before a new process drops it.
@@ -219,7 +225,7 @@ func dropStaleTemplates(ctx context.Context, admin *pgx.Conn) {
 }
 
 func dropDatabase(t testing.TB, baseURL, name string) {
-	ctx, cancel := context.WithTimeout(context.Background(), cloneBudget)
+	ctx, cancel := context.WithTimeout(context.Background(), dropBudget)
 	defer cancel()
 	admin, err := pgx.Connect(ctx, baseURL)
 	if err != nil {

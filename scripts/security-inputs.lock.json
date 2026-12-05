@@ -65,14 +65,25 @@
         "linux/amd64": {"file": "syft_1.55.0_linux_amd64.tar.gz", "sha256": "bb65249542db5fedeeb4d3f9b018b75e7264dbfbbb10486f044581a92f90490d"},
         "linux/arm64": {"file": "syft_1.55.0_linux_arm64.tar.gz", "sha256": "929bd163db2d7cd2255d3bcb8967208079813d7b46b0c952f7b794d8e2c7d304"}
       }
+    },
+    "zizmor": {
+      "kind": "release",
+      "version": "1.33.1",
+      "url": "https://github.com/zizmorcore/zizmor/releases/download/v1.33.1",
+      "archives": {
+        "darwin/arm64": {"file": "zizmor-aarch64-apple-darwin.tar.gz", "sha256": "68516d45723aac36e9c87c47d56e8418009fcb919c6ceb44514d85b9d0c1c011"},
+        "darwin/amd64": {"file": "zizmor-x86_64-apple-darwin.tar.gz", "sha256": "8b609d38243c6dd6ddd29bf93d02d886eb507383fe4735b1cde73e66e4de4f29"},
+        "linux/amd64": {"file": "zizmor-x86_64-unknown-linux-gnu.tar.gz", "sha256": "3e6a301c7a820a2501915f5a9de8c0486da82bdec7965f068477538a98743d43"},
+        "linux/arm64": {"file": "zizmor-aarch64-unknown-linux-gnu.tar.gz", "sha256": "aa487c792a7cbbe86e4f8dccd3b66de33b3b51813c090aaa0842d7ea08a3fc35"}
+      }
     }
   },
   "policies": {
     ".gitleaks.toml": "bb1ce3b81fd34b14662114c22e27d700265f6a3b3f3b2524f0a3e801304e5356",
     ".trivyignore.yaml": "b37d0c4566e5f04735391efe1f3fdb486c44d31e92c3a438d3524d093c4599fe",
-    "scripts/check-licenses.py": "7303121ba06c177120bb53325a34e2fd7f8a2d0bb96c138164757b47c0d57b7c",
-    "scripts/security-scan.sh": "21666a7d38b9553f38a178ea0980e11a477841a51d5543defd48b3ddc37407ed",
-    "scripts/security_replay.py": "9bdf772aee13e738c1a82461bac7be79e1e79e696e5212351cfc0852ab8ad232",
+    "scripts/check-licenses.py": "135d1f27ef9256d7da12a88c45958fc5a38ff7862130042b05dc4692087a3820",
+    "scripts/security-scan.sh": "7474ac4112a5dfb446193fef177fcd5702d8dcfa891eb53c0aad927434d0bf1e",
+    "scripts/security_replay.py": "93c35f5846d0b8492f8ba08db663c6656b5a19736e6e4eacc676fd50930e0fe0",
     "scripts/replay-security-inputs.py": "a19cb2d9a71986eb9043f042052765de22770211b155b394984eb025496b49b6",
     "scripts/dead-code.sh": "fc59ac7bb3a0235ebb2b90c5b48358f431a6d545c4bc326facfeaeb85072d3da",
     "scripts/dead-code-allow.txt": "42be06628add4990a7c6cd5f230ee02bebdd14f90bedbcbeb812b4b72a08f7e5",
@@ -88,7 +99,9 @@
     "deploy/helm/security-scan/external.yaml": "70e55418a4fa4f544393a07a54d598ec79e860680fe9afdbb05063ab91e53539",
     "scripts/offline_bundle.py": "726a3c8ec797da95cfaf98bf83e444d958e82b82faf474752b258acadeb4c700",
     "cmd/composecheck/main.go": "830c37075f9a40924e7529488fac256095ed685635b0148640b468959b0d94a7",
-    "internal/lazyregexp/lazyregexp.go": "5add76888a4825d8c178df87623d9433a0557c5876041817f9f464cd5bd6e29f"
+    "internal/lazyregexp/lazyregexp.go": "5add76888a4825d8c178df87623d9433a0557c5876041817f9f464cd5bd6e29f",
+    "scripts/check-workflows.py": "266e82ba04926477f99975ac359bcbebb98ac4f2cefed0fb719b2a22763fdfa2",
+    ".zizmor-exceptions.yaml": "67972beab314307d71b1c97211054544c4fe0b0063bec3ee58f48313e3f7b77a"
   },
   "advisories": {
     "go_vulndb": {"source": "https://vuln.go.dev/vulndb.zip", "pin": "publication_manifest"},

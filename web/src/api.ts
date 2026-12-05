@@ -411,6 +411,8 @@ export type Config = {
     source: string;
     declared: boolean;
     credential_configured?: boolean;
+    // Whether the live model listing can answer for this connection.
+    model_listing?: boolean;
     credentials?: ProviderCredentialView[];
     primary_credential_id?: string;
     credential_pool_source?: "yaml" | "console";
@@ -558,6 +560,17 @@ export type MCPExecutionView = {
     allow_user_credential: boolean;
     scheduled_health?: boolean;
   }[];
+  // How the gateway names itself to authorization servers (per-user OAuth).
+  client_identity: {
+    name: string;
+    name_source: "yaml" | "branding" | "default";
+    uri?: string;
+    uri_source: "yaml" | "gateway_origin" | "none";
+    logo_uri?: string;
+    logo_uri_source: "yaml" | "none";
+    metadata_document: boolean;
+    metadata_document_url?: string;
+  };
 };
 export type ManualMediaUnit =
   | "per_image"

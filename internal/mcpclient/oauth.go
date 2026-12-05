@@ -51,6 +51,10 @@ type AuthServer struct {
 	// IssParameter is RFC 9207 authorization_response_iss_parameter_supported:
 	// the authorization response then must carry iss.
 	IssParameter bool `json:"authorization_response_iss_parameter_supported"`
+	// ClientIDMetadataDocument is client_id_metadata_document_supported:
+	// the server accepts an https URL of a client metadata document as
+	// client_id (MCP authorization, the preferred client identification).
+	ClientIDMetadataDocument bool `json:"client_id_metadata_document_supported"`
 }
 
 // ValidResponseIssuer applies RFC 9207 to an authorization response (MCP
@@ -231,17 +235,54 @@ func AuthorizeURL(as AuthServer, client OAuthClient, redirect, state, challenge,
 	return u.String(), nil
 }
 
+// ClientIdentity is what the gateway tells an authorization server about
+// itself: client_name, and client_uri and logo_uri when set.
+type ClientIdentity struct{ Name, URI, LogoURI string }
+
+// ClientMetadataDocument is the OAuth Client ID Metadata Document
+// (draft-ietf-oauth-client-id-metadata-document) of a public client whose
+// client_id is the document's own https URL. The fields are in a fixed
+// order and the encoding is deterministic, so the same configuration always
+// serves the same bytes. It never carries a secret: the client
+// authenticates with PKCE only (token_endpoint_auth_method none).
+type ClientMetadataDocument struct {
+	ClientID                string   `json:"client_id"`
+	ClientName              string   `json:"client_name"`
+	ClientURI               string   `json:"client_uri,omitempty"`
+	LogoURI                 string   `json:"logo_uri,omitempty"`
+	RedirectURIs            []string `json:"redirect_uris"`
+	GrantTypes              []string `json:"grant_types"`
+	ResponseTypes           []string `json:"response_types"`
+	TokenEndpointAuthMethod string   `json:"token_endpoint_auth_method"`
+	ApplicationType         string   `json:"application_type"`
+}
+
+// MetadataDocument returns the document for clientID and its bytes.
+func MetadataDocument(clientID, redirect string, id ClientIdentity) []byte {
+	raw, _ := json.Marshal(ClientMetadataDocument{ClientID: clientID, ClientName: id.Name, ClientURI: id.URI, LogoURI: id.LogoURI, RedirectURIs: []string{redirect},
+		GrantTypes: []string{"authorization_code", "refresh_token"}, ResponseTypes: []string{"code"}, TokenEndpointAuthMethod: "none", ApplicationType: "web"})
+	return raw
+}
+
 // Register performs RFC 7591 dynamic registration with the gateway's fixed
-// redirect, used only when no client is pre-registered in YAML.
-func Register(ctx context.Context, as AuthServer, redirect, name string, p NetworkPolicy) (OAuthClient, error) {
+// redirect, used when no client is pre-registered in YAML and the server
+// does not accept the client metadata document.
+func Register(ctx context.Context, as AuthServer, redirect string, id ClientIdentity, p NetworkPolicy) (OAuthClient, error) {
 	if as.RegistrationEndpoint == "" {
 		return OAuthClient{}, ErrOAuthMetadata
 	}
-	body, _ := json.Marshal(map[string]any{"client_name": name, "redirect_uris": []string{redirect}, "grant_types": []string{"authorization_code", "refresh_token"}, "response_types": []string{"code"}, "token_endpoint_auth_method": "client_secret_basic",
+	metadata := map[string]any{"client_name": id.Name, "redirect_uris": []string{redirect}, "grant_types": []string{"authorization_code", "refresh_token"}, "response_types": []string{"code"}, "token_endpoint_auth_method": "client_secret_basic",
 		// The redirect is the console's https callback (MCP 2026-07-28,
 		// SEP-837: name the application type to avoid OpenID Connect
 		// redirect URI conflicts).
-		"application_type": "web"})
+		"application_type": "web"}
+	if id.URI != "" {
+		metadata["client_uri"] = id.URI
+	}
+	if id.LogoURI != "" {
+		metadata["logo_uri"] = id.LogoURI
+	}
+	body, _ := json.Marshal(metadata)
 	req, err := http.NewRequest(http.MethodPost, as.RegistrationEndpoint, strings.NewReader(string(body)))
 	if err != nil {
 		return OAuthClient{}, ErrOAuthMetadata

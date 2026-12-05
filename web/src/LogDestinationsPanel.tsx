@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { api, can, number, type Config } from "./api";
 import { InsightPanel } from "./InsightPanel";
+import examples from "./logDestinationExamples.json" with { type: "json" };
+import "./LogDestinationsPanel.css";
 
 // Log destinations: where request metadata goes (S3, GCS, Azure
 // Blob, Langfuse, Datadog, HTTP) and how delivery is doing. Counters are
@@ -154,9 +156,7 @@ export function LogDestinationsPanel({
           (this process).
         </p>
       )}
-      {visibleItems && !visibleItems.length && (
-        <p className="list-empty">No destination declared.</p>
-      )}
+      {visibleItems && !visibleItems.length && <LogDestinationStarter />}
       <div className="insight-list" aria-label="Log destination list">
         {visibleItems?.map((d) => (
           <div className="insight-row" key={d.id}>
@@ -217,5 +217,74 @@ export function LogDestinationsPanel({
         ))}
       </div>
     </InsightPanel>
+  );
+}
+
+// With no destination, the next step: the YAML block for the place the
+// records should go, ready to paste (checked against the boot validation
+// by TestConsoleLogDestinationExamplesAreValid), and the variables that
+// hold its credentials. Credentials stay in the environment, as the block
+// is read at startup only.
+function LogDestinationStarter() {
+  const [type, setType] = useState(examples[0].type);
+  const [copied, setCopied] = useState(false);
+  const example = examples.find((e) => e.type === type) ?? examples[0];
+  return (
+    <div className="log-destination-starter">
+      <p className="list-empty">No destination declared.</p>
+      <label>
+        Send request metadata to
+        <select
+          value={type}
+          onChange={(e) => {
+            setType(e.target.value);
+            setCopied(false);
+          }}
+        >
+          {examples.map((e) => (
+            <option key={e.type} value={e.type}>
+              {e.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <p className="feature-help">
+        Add this block at the top level of the gateway's YAML, replace the names
+        in it with yours, set <code>features.log_destinations: true</code> (in
+        the YAML or under Feature flags), then restart the gateway.{" "}
+        {example.env.length > 0 && (
+          <>
+            Set {example.env.length === 1 ? "the variable" : "the variables"}{" "}
+            {example.env.map((name, i) => (
+              <span key={name}>
+                {i > 0 && " and "}
+                <code>{name}</code>
+              </span>
+            ))}{" "}
+            where the gateway runs.{" "}
+          </>
+        )}
+        {example.note}
+      </p>
+      <pre
+        className="log-destination-example"
+        tabIndex={0}
+        aria-label={`${example.label} destination block`}
+      >
+        {example.yaml}
+      </pre>
+      <button
+        type="button"
+        className="identity-button"
+        onClick={() =>
+          void navigator.clipboard
+            .writeText(example.yaml)
+            .then(() => setCopied(true))
+            .catch(() => setCopied(false))
+        }
+      >
+        {copied ? "Copied" : "Copy block"}
+      </button>
+    </div>
   );
 }

@@ -29,6 +29,8 @@ Checks, each with a normalized evidence digest so two runs can be compared:
   compose      the Compose misconfiguration rules of cmd/composecheck over
                every project Compose file and the offline bundle's, minus
                .compose-exceptions.yaml (Trivy has no Compose checks)
+  zizmor       the GitHub Actions security lint of every workflow
+               (scripts/check-workflows.py), minus .zizmor-exceptions.yaml
   govulncheck-<os>-<arch>, gosec-<os>-<arch>, gosec-packages-<os>-<arch>
                the Go analyses again for the shipped Windows and macOS
                binaries: govulncheck over the whole module, gosec and its
@@ -61,7 +63,7 @@ from test_process import Cancellation, run_owned
 ROOT = Path(__file__).resolve().parent.parent
 LOCK = "scripts/security-inputs.lock.json"
 DARWIN_PROFILE = "(version 1)(allow default)(deny network*)"
-SCANNERS = (*GO_TOOLS, "trivy", "syft")
+SCANNERS = (*GO_TOOLS, "trivy", "syft", "zizmor")
 NPM_TREES = ("web", "docs-site")
 NPM_SETTINGS = {"audit_level": "low", "package_lock_only": True, "include": ["dev", "optional", "peer"],
                 "ignore_scripts": True, "fetch_retries": 0, "fetch_timeout_ms": 120000}
@@ -834,6 +836,31 @@ def check_compose(r, private, root):
                     "stale_exclusions": excluded, "accepted": len(accepted)}
 
 
+def check_zizmor(r, tools, private, root):
+    """The workflow lint, scripts/check-workflows.py: exit 0 passes, 1 is a
+    finding or a stale exception, anything else gives no verdict. The JSON
+    report must agree with the exit."""
+    out = private / "zizmor.json"
+    out.unlink(missing_ok=True)
+    env = dict(r.env)
+    env.pop("GOFLAGS", None)
+    result = r.run([sys.executable, "-I", Path(root) / "scripts/check-workflows.py", "--root", root,
+                    "--tools", tools, "--json", out], allowed=(0, 1), timeout=600, env=env)
+    try:
+        report = strict_json(out.read_bytes())
+        files, unaccepted, stale = report["inputs"], report["unaccepted"], report["stale"]
+    except (OSError, BundleError, ValueError, KeyError, TypeError):
+        raise ReplayError("the workflow lint produced no valid report") from None
+    if not isinstance(files, list) or not files:
+        raise ReplayError("the workflow lint found no workflow")
+    passed = not unaccepted and not stale
+    if passed != (result.returncode == 0):
+        raise ReplayError("the workflow lint exit status disagrees with its findings")
+    norm = sorted({(f.get("rule", ""), f.get("path", ""), f.get("line", 0)) for f in unaccepted})
+    return passed, {"files": files, "unaccepted": [list(f) for f in norm], "stale": stale,
+                    "accepted": report.get("accepted", 0)}
+
+
 def run_checks(checks, workers, serial=()):
     """Run independent checks concurrently and return their results in the
     declared order. The checks named in serial share a resource and run one
@@ -965,6 +992,7 @@ def replay(root, bundle, tools, output, *, modcache=None, image=None, image_sha2
                   ("trivy-config", lambda: check_trivy_config(r, tools, cache, private, root)),
                   ("trivy-helm", lambda: check_trivy_helm(r, tools, cache, private, root)),
                   ("compose", lambda: check_compose(r, private, root)),
+                  ("zizmor", lambda: check_zizmor(r, tools, private, root)),
                   ("syft", lambda: check_syft(r, tools, private, root))]
         for goos, goarch in GO_PLATFORMS:
             tag = goos + "-" + goarch

@@ -159,3 +159,46 @@ func TestWildcardAliasesExpandInModelListing(t *testing.T) {
 		t.Fatal("flag off still fetched")
 	}
 }
+
+// The console offers "Add a model from <connection>" only where the live
+// model listing can answer: the provider view says so per connection. A
+// client_subscription connection holds no credential to list with, and a
+// protocol or host the gateway cannot list (Vertex AI, Cohere) would end in
+// an error page.
+func TestProviderViewSaysWhichConnectionsListModels(t *testing.T) {
+	s, cookie := adminFixture(t)
+	editLiveConfig(s, func(c *config.Config) {
+		c.Features[config.SubscriptionPassthroughFlag] = true
+		c.Providers = append(c.Providers,
+			config.Provider{ID: "plan", Protocol: "anthropic", BaseURL: "https://api.anthropic.com", Auth: &config.ProviderAuth{Type: config.AuthClientSubscription}},
+			config.Provider{ID: "vertex", Protocol: "openai", BaseURL: "https://us-central1-aiplatform.googleapis.com/v1/projects/p/locations/us-central1/endpoints/openapi"},
+			config.Provider{ID: "cohere", Protocol: "cohere", BaseURL: "https://api.cohere.com"},
+			config.Provider{ID: "listed", Protocol: "openai", BaseURL: "https://api.openai.example/v1"},
+		)
+	})
+	got := adminGet(s, "/api/v1/admin/config", cookie)
+	var view struct {
+		Providers []struct {
+			ID           string `json:"id"`
+			ModelListing *bool  `json:"model_listing"`
+		} `json:"providers"`
+	}
+	if got.Code != 200 || json.Unmarshal(got.Body.Bytes(), &view) != nil {
+		t.Fatal(got.Code, got.Body.String())
+	}
+	want := map[string]bool{"plan": false, "vertex": false, "cohere": false, "listed": true}
+	seen := 0
+	for _, p := range view.Providers {
+		expected, ok := want[p.ID]
+		if !ok {
+			continue
+		}
+		seen++
+		if p.ModelListing == nil || *p.ModelListing != expected {
+			t.Errorf("%s: model_listing %v, want %v", p.ID, p.ModelListing, expected)
+		}
+	}
+	if seen != len(want) {
+		t.Fatal("providers missing from the view", got.Body.String())
+	}
+}

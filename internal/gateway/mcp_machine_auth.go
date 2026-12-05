@@ -59,7 +59,7 @@ var (
 
 func (s *Server) mcpClientTokenKey(trust *config.MCPExecutionServer) string {
 	cc := trust.ClientCredentials
-	return trust.ID + "\x00" + cc.TokenEndpoint + "\x00" + cc.ClientID + "\x00" + cc.ClientSecretEnv + "\x00" + strings.Join(cc.Scopes, " ") + "\x00" + cc.Resource + "\x00" + cc.ClientAuth
+	return trust.ID + "\x00" + cc.TokenEndpoint + "\x00" + cc.ClientID + "\x00" + cc.ClientSecretEnv + "\x00" + strings.Join(cc.Scopes, " ") + "\x00" + cc.Resource + "\x00" + cc.Audience + "\x00" + cc.ClientAuth
 }
 
 // forgetMCPClientToken drops a cached token the MCP server refused (revoked
@@ -161,6 +161,9 @@ func requestClientToken(ctx context.Context, cc *config.MCPClientCredentials, po
 	}
 	if cc.Resource != "" {
 		form.Set("resource", cc.Resource)
+	}
+	if cc.Audience != "" {
+		form.Set("audience", cc.Audience)
 	}
 	post := cc.ClientAuth == "client_secret_post"
 	if post {

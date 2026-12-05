@@ -98,7 +98,9 @@ for (const width of [1440, 390]) {
     await expect(list.getByRole("button")).toHaveCount(1);
     page.once("dialog", (d) => void d.accept());
     await list.getByRole("button", { name: "Restore key vk_1" }).click();
-    await expect(page.getByText("gw_new_synthetic_secret")).toBeVisible();
+    await expect(
+      page.getByText("gw_new_synthetic_secret", { exact: true }),
+    ).toBeVisible();
     expect(writes).toEqual([
       { path: "/recycle-bin/key/vk_1/restore", csrf: "synthetic-csrf" },
     ]);

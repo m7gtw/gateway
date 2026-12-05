@@ -133,7 +133,7 @@ class Workflow(unittest.TestCase):
         names = [step.splitlines()[0] for step in steps]
         switch = next(i for i, step in enumerate(steps) if step.startswith("id: signing"))
         push = next(i for i, name in enumerate(names) if "Push the scanned index" in name)
-        record = next(i for i, name in enumerate(names) if "Record the published digest" in name)
+        record = next(i for i, step in enumerate(steps) if "name: Record the published digest" in step)
         self.assertLess(switch, push, "the switch runs before anything is pushed")
         gated = steps[push + 1:record]
         self.assertGreaterEqual(len(gated), 4)

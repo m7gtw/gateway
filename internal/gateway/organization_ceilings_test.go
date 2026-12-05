@@ -1,6 +1,7 @@
 package gateway
 
 import (
+	"context"
 	"encoding/json"
 	"net/http/httptest"
 	"strings"
@@ -83,5 +84,52 @@ func TestOrganizationTenantCeilingsPostgres(t *testing.T) {
 	u := &usageState{organization: l.acme}
 	if got := rpmPolicies(l.s.config.Load(), &config.Key{ID: "k", Team: second}, u); len(got) != 1 || got[0].ID != "acme-tenant" {
 		t.Fatal("tenant rpm policy", got)
+	}
+}
+
+// A key is refused at creation when it names a model its organization's
+// ceiling excludes, the rule the request path applies to every request of
+// the key: before, such a key was created and every request it made was
+// refused. Two organizations: Globex has no ceiling and is unaffected.
+func TestKeyCreationWithinOrganizationCeilingPostgres(t *testing.T) {
+	l := newOrgAdminLab(t)
+	public := l.s.config.Load().Models[0]
+	editLiveConfig(l.s, func(c *config.Config) {
+		premium := public
+		premium.ID = "premium"
+		c.Models = append(c.Models, premium)
+	})
+	if got := l.asAdmin("PUT", "/api/admin/organizations/"+l.acme, `{"name":"Acme","allowed_models":["`+public.ID+`"],"version":0}`); got.Code != 200 {
+		t.Fatal("ceiling", got.Code, got.Body.String())
+	}
+	_, secret := l.user(`{"name":"Acme admin","role":"org_admin","organization_id":"` + l.acme + `"}`)
+	oa, oaCSRF := l.login(secret)
+	create := func(cookie, csrf, team, models string) *httptest.ResponseRecorder {
+		return l.do(cookie, csrf, "POST", "/api/admin/keys", `{"alias":"key","kind":"service_account","principal":"svc","team":"`+team+`","allowed_models":`+models+`,"scopes":["route:chat"]}`)
+	}
+	for _, c := range []struct {
+		who, cookie, csrf, team, models string
+		code                            int
+	}{
+		{"global admin, Acme, a model outside its ceiling", l.admin, l.csrf, l.acmeTeam, `["premium"]`, 403},
+		{"global admin, Acme, one model inside and one outside", l.admin, l.csrf, l.acmeTeam, `["` + public.ID + `","premium"]`, 403},
+		{"Acme's organization admin, a model outside", oa, oaCSRF, l.acmeTeam, `["premium"]`, 403},
+		{"global admin, Acme, inside", l.admin, l.csrf, l.acmeTeam, `["` + public.ID + `"]`, 201},
+		{"global admin, Acme, every model (narrowed on each request, as a team ceiling does)", l.admin, l.csrf, l.acmeTeam, `["*"]`, 201},
+		{"global admin, Globex, no ceiling", l.admin, l.csrf, l.globTeam, `["premium"]`, 201},
+	} {
+		got := create(c.cookie, c.csrf, c.team, c.models)
+		if got.Code != c.code {
+			t.Errorf("%s: %d %s", c.who, got.Code, got.Body.String())
+			continue
+		}
+		if c.code == 403 && (!strings.Contains(got.Body.String(), "outside_organization_policy") || !strings.Contains(got.Body.String(), "premium")) {
+			t.Errorf("%s: %s", c.who, got.Body.String())
+		}
+	}
+	// No refused key was stored.
+	var keys int
+	if err := l.sql.QueryRow(context.Background(), `SELECT count(*) FROM gateway_managed_keys WHERE team_id=$1`, l.acmeTeam).Scan(&keys); err != nil || keys != 2 {
+		t.Fatal("Acme keys", keys, err)
 	}
 }

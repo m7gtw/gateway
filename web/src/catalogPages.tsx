@@ -156,10 +156,13 @@ export function ProvidersPage({
   config,
   csrf,
   onChanged,
+  onAddModel,
 }: {
   config: Config | null;
   csrf: string;
   onChanged: () => Promise<void>;
+  // Opens the model catalog on this connection's live models.
+  onAddModel?: (providerID: string) => void;
 }) {
   const providerRead = can(config, "providers:read");
   const providerWritable =
@@ -1275,6 +1278,27 @@ export function ProvidersPage({
                     ).length
                   }{" "}
                   model aliases
+                  {/* The next step after a connection: a model on it. */}
+                  {onAddModel &&
+                    // Only where the live listing can answer: not a plan
+                    // (client_subscription) connection, not a protocol the
+                    // gateway cannot list.
+                    p.model_listing === true &&
+                    !config?.models.some((m) =>
+                      m.targets.some((t) => t.provider === p.id),
+                    ) &&
+                    config?.features.external_model_catalog &&
+                    config.features.provider_model_discovery &&
+                    can(config, "catalog:read") &&
+                    can(config, "models:manage") && (
+                      <button
+                        type="button"
+                        className="identity-link"
+                        onClick={() => onAddModel(p.id)}
+                      >
+                        Add a model from {p.id}
+                      </button>
+                    )}
                   {providerWritable &&
                     config?.features.provider_management &&
                     providerSchemaValid && (
@@ -1943,6 +1967,7 @@ export function MCPPage({
         }
         openapi_enabled={Boolean(config?.features.mcp_openapi_tools)}
         schedule_enabled={Boolean(config?.features.mcp_scheduled_health)}
+        user_oauth_enabled={Boolean(config?.features.mcp_user_oauth)}
       />
       <MCPToolSearchPanel
         enabled={Boolean(

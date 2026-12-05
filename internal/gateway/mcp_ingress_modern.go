@@ -303,7 +303,9 @@ type mcpExecutionServerView struct {
 // names: effective boot values, read-only. The old top-level
 // mcp_tool_search, mcp_openapi, mcp_audit, mcp_ingress and mcp_composition
 // keys echoed the same blocks under other names.
-func (s *Server) mcpExecutionView() map[string]any {
+// mcpExecutionView serves the safe half of the boot block. c is the live
+// configuration, whose console branding the client identity may follow.
+func (s *Server) mcpExecutionView(c *config.Config) map[string]any {
 	x := s.base.MCPExecution
 	protocol := x.ProtocolVersion
 	if protocol == "" {
@@ -322,5 +324,8 @@ func (s *Server) mcpExecutionView() map[string]any {
 		"composition":      x.Composition.Effective(),
 		"scheduled_health": x.ScheduledHealthDefaults.Effective(),
 		"servers":          servers,
+		// Public by design: the metadata document URL is the client_id
+		// every authorization server and authorization request sees.
+		"client_identity": x.EffectiveClientIdentity(c.Branding, c.Features["console_branding"]),
 	}
 }

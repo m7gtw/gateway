@@ -1,0 +1,26 @@
+& {
+  # m7gtw: connect Claude Code to this gateway. Safe to run again.
+  $url = 'https://gateway.example.com'
+  $key = 'GATEWAY_KEY_VALUE'
+  $dir = Join-Path $HOME '.claude'
+  $file = Join-Path $dir 'settings.json'
+  New-Item -ItemType Directory -Force -Path $dir | Out-Null
+  if ((Test-Path $file) -and (Get-Item $file).Length -gt 0) {
+    try { $settings = Get-Content -Raw -Encoding UTF8 $file | ConvertFrom-Json -ErrorAction Stop } catch { Write-Host "m7gtw: $file is not valid JSON; nothing was changed."; return }
+    if ($settings -isnot [System.Management.Automation.PSCustomObject]) { Write-Host "m7gtw: $file has no env object to add to; nothing was changed."; return }
+  } else { $settings = [pscustomobject]@{} }
+  if ($null -eq $settings.PSObject.Properties['env']) { $settings | Add-Member -NotePropertyName env -NotePropertyValue ([pscustomobject]@{}) }
+  $block = $settings.env
+  if ($block -isnot [System.Management.Automation.PSCustomObject]) { Write-Host "m7gtw: $file has no env object to add to; nothing was changed."; return }
+  $headers = @([string]$block.ANTHROPIC_CUSTOM_HEADERS -split "`n" | Where-Object { $_.Trim() -and $_ -notmatch '^\s*x-gateway-key\s*:' })
+  $headers += "X-Gateway-Key: $key"
+  $joined = $headers -join "`n"
+  if ($env:ANTHROPIC_API_KEY -or $env:ANTHROPIC_AUTH_TOKEN -or $block.ANTHROPIC_API_KEY -or $block.ANTHROPIC_AUTH_TOKEN -or $settings.apiKeyHelper) { Write-Host 'Note: ANTHROPIC_API_KEY, ANTHROPIC_AUTH_TOKEN or apiKeyHelper is set and replaces your plan sign-in. Remove it to use your plan.' }
+  if ($block.ANTHROPIC_BASE_URL -ceq $url -and $block.ANTHROPIC_CUSTOM_HEADERS -ceq $joined) { Write-Host "$file already points at the gateway; nothing changed."; return }
+  if ((Test-Path $file) -and -not (Test-Path "$file.m7gtw-backup")) { Copy-Item $file "$file.m7gtw-backup" }
+  foreach ($pair in @(@('ANTHROPIC_BASE_URL', $url), @('ANTHROPIC_CUSTOM_HEADERS', $joined))) {
+    if ($block.PSObject.Properties[$pair[0]]) { $block.($pair[0]) = $pair[1] } else { $block | Add-Member -NotePropertyName $pair[0] -NotePropertyValue $pair[1] }
+  }
+  [IO.File]::WriteAllText($file, ($settings | ConvertTo-Json -Depth 100) + "`n", (New-Object System.Text.UTF8Encoding $false))
+  Write-Host "Updated $file"
+}

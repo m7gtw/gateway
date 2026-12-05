@@ -37,6 +37,7 @@ the parallel ones.
 """
 
 import argparse
+import json
 import os
 from pathlib import Path
 import re
@@ -80,6 +81,10 @@ MONEY_TESTS = (
 # the PostgreSQL server, so beside four busy gateway parts its tests wait on
 # transactions they do not own; alone they take about a minute.
 STORE_PACKAGES = ["./internal/clickhousestore"]
+# Every package this step runs, in its order. scripts/gate_select.py reads
+# the list: the changed gate runs the step only for the affected ones.
+STEP_PACKAGES = [PACKAGE, *MODULE_PACKAGES, MONEY_PACKAGE, *STORE_PACKAGES]
+MODULE = "github.com/m7gtw/gateway"
 RUNNABLE = "^(Test|Example|Fuzz)"
 DATABASE_ENV = "GATEWAY_TEST_DATABASE_URL"
 # Without any of these the analytics-store tests would skip and the step
@@ -126,6 +131,23 @@ def split(names, jobs):
     return [names[i::jobs] for i in range(jobs)]
 
 
+def selected_packages(path):
+    """The step's packages a scripts/gate_select.py plan selects, in the
+    step's order; every one for "all"."""
+    try:
+        selection = json.loads(Path(path).read_text(encoding="utf-8"))["go_postgres"]
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        raise StepError(f"unreadable selection plan {path}: {error}") from None
+    if selection == "all":
+        return list(STEP_PACKAGES)
+    if not isinstance(selection, list) or not all(isinstance(p, str) for p in selection):
+        raise StepError(f"invalid go_postgres list in {path}")
+    chosen = [p for p in STEP_PACKAGES if MODULE + p[1:] in selection]
+    if not chosen:
+        raise StepError(f"the selection plan {path} names none of this step's packages")
+    return chosen
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -137,6 +159,8 @@ def main(argv=None):
     # (scripts/deny_network.py).
     parser.add_argument("--deny-network", action="store_true",
                         help="run every part with outbound network denied, loopback and the owned services excepted")
+    # scripts/quality-gate.sh changed: only the packages the change affects.
+    parser.add_argument("--plan", help="run only the go_postgres packages of this selection plan (JSON)")
     args = parser.parse_args(argv)
     missing = [name for name in REQUIRED_ENV if not os.environ.get(name)]
     if missing:
@@ -154,6 +178,13 @@ def main(argv=None):
                 child.terminate()
         raise SystemExit(128 + signum)
 
+    try:
+        packages = selected_packages(args.plan) if args.plan else list(STEP_PACKAGES)
+    except StepError as error:
+        print(f"gateway PostgreSQL tests: {error}", file=sys.stderr)
+        return 1
+    if args.plan:
+        print(f"gateway PostgreSQL tests: selected {', '.join(packages)}", flush=True)
     for signum in (signal.SIGINT, signal.SIGTERM):
         signal.signal(signum, stop)
     with tempfile.TemporaryDirectory(prefix="gateway-postgres-") as scratch:
@@ -167,7 +198,7 @@ def main(argv=None):
         try:
             if args.deny_network:
                 wrapper = [deny_network.prepare(scratch)]
-            for index, package in enumerate([PACKAGE, *MODULE_PACKAGES, MONEY_PACKAGE, *STORE_PACKAGES]):
+            for index, package in enumerate(packages):
                 binary = scratch / f"package-{index}.test"
                 if subprocess.run(["go", "test", "-c", "-o", str(binary), package], cwd=ROOT).returncode:
                     raise StepError(f"the test binary of {package} did not build")

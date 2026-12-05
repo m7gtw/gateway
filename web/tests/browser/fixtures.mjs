@@ -437,6 +437,16 @@ const mcpExecution = {
     max_per_tick: 8,
   },
   servers: [],
+  client_identity: {
+    name: "m7gtw",
+    name_source: "default",
+    uri: "https://gateway.example.test",
+    uri_source: "gateway_origin",
+    logo_uri_source: "none",
+    metadata_document: true,
+    metadata_document_url:
+      "https://gateway.example.test/mcp/oauth/client-metadata.json",
+  },
 };
 export const fixtures = {
   mcpExecution,

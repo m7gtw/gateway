@@ -10,15 +10,19 @@
 #   publish   push of exactly the scanned index to ghcr.io as a private
 #             package, the digest checked before and after; when the
 #             repository is public, the keyless signature, the SBOM
-#             attestations and the build provenance; the record
+#             attestations and the build provenance; the chart; the record
+#   release-page
+#             the GitHub release of the tag, from release/notes/<tag>.md
+#             with the recorded digests (scripts/github-release.py)
 #
 # The full release gate (scripts/quality-gate.sh release) is not part of a
 # tag run: it runs before a version is tagged. A private repository's run
 # signs nothing, since Sigstore's public log would name it.
 #
 # Only the publish job holds packages: write, id-token: write and
-# attestations: write, and it runs no project test or build. No secret other
-# than GITHUB_TOKEN.
+# attestations: write, and it runs no project test or build; only the
+# release-page job, after it, holds contents: write. No secret other than
+# GITHUB_TOKEN.
 name: Release
 
 on:
@@ -52,8 +56,7 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
-      # Reads this commit's push-workflow result and the full-suite runs.
-      actions: read
+      actions: read # this commit's push-workflow result and the full-suite runs
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
@@ -69,6 +72,10 @@ jobs:
           REPOSITORY: ${{ github.repository }}
         run: |
           version=$(python3 scripts/release-image.py version --tag "$TAG")
+          # The release page needs its notes, release/notes/<tag>.md, and the
+          # change log its "## [<version>]" entry: refused before anything
+          # is built rather than after the image is public.
+          python3 scripts/github-release.py check --tag "$TAG" >/dev/null
           # Only a commit already on main is released, or one on the tag's
           # release line, release/<major>.<minor> (prepared; no line
           # is open today)...
@@ -158,6 +165,9 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: ${{ steps.node.outputs.version }}
+          # A release reads nothing from a cache (setup-node turns its
+          # package-manager cache on by itself otherwise).
+          package-manager-cache: false
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: go.mod
@@ -225,11 +235,11 @@ jobs:
     environment: release
     permissions:
       contents: read
-      packages: write
+      packages: write # pushes the image and the chart to GHCR
       # Used only when the repository is public: the job's OIDC token
       # for Fulcio (keyless signing), and GitHub's build provenance.
-      id-token: write
-      attestations: write
+      id-token: write # keyless signing (Fulcio) and the provenance's signature
+      attestations: write # GitHub's build provenance attestation
     env:
       VERSION: ${{ needs.version.outputs.version }}
       INDEX_DIGEST: ${{ needs.image.outputs.index-digest }}
@@ -317,7 +327,8 @@ jobs:
           push-to-registry: true
           # A storage record needs another permission and adds nothing here.
           create-storage-record: false
-      - name: Record the published digest
+      - id: record
+        name: Record the published digest
         env:
           SIGNED: ${{ steps.signing.outputs.sign }}
           CERTIFICATE_IDENTITY: ${{ github.server_url }}/${{ github.workflow_ref }}
@@ -351,12 +362,6 @@ jobs:
           print("\n".join(lines))
           PY
           cp "$RUNNER_TEMP/image/image.json" "$RUNNER_TEMP/record/"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: release-record
-          path: ${{ runner.temp }}/record
-          if-no-files-found: error
-          retention-days: 90
       # The chart at the same version, pointing at this
       # image by default, so `helm install oci://ghcr.io/<owner>/charts/gateway`
       # and deploy/terraform/local/ work with no image settings. It follows
@@ -371,3 +376,53 @@ jobs:
         run: |
           printf '%s' "$GH_TOKEN" | helm registry login ghcr.io -u "$ACTOR" --password-stdin
           scripts/publish-release-chart.sh "$OWNER" "$VERSION" "$RUNNER_TEMP/chart"
+      - name: Record the chart's digest
+        env:
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          owner=${OWNER,,}
+          digest=$(crane digest "ghcr.io/$owner/charts/gateway:$VERSION")
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "no digest for the pushed chart" >&2; exit 1; }
+          python3 -I - "$RUNNER_TEMP/record/release.json" "oci://ghcr.io/$owner/charts/gateway:$VERSION" "$digest" <<'PY'
+          import json, sys
+          path, reference, digest = sys.argv[1:]
+          record = json.load(open(path))
+          record["chart"] = {"reference": reference, "digest": digest}
+          json.dump(record, open(path, "w"), indent=2, sort_keys=True)
+          PY
+          echo "- Helm chart \`oci://ghcr.io/$owner/charts/gateway:$VERSION\`: \`$digest\`" >> "$GITHUB_STEP_SUMMARY"
+      # The image's record is kept even when the chart step fails after it.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() && steps.record.outcome == 'success' }}
+        with:
+          name: release-record
+          path: ${{ runner.temp }}/record
+          if-no-files-found: error
+          retention-days: 90
+
+  release-page:
+    name: GitHub release page
+    needs: [version, publish]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    # No environment of its own: it runs only after the publish job, which
+    # waited for the approval in the release environment, so that one
+    # approval covers the page too. The page is written with GITHUB_TOKEN,
+    # so its author is the Actions bot, never a person's account.
+    permissions:
+      contents: write # creates the release of this tag
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-record
+          path: ${{ runner.temp }}/record
+      - name: Create the release from release/notes/<tag>.md with the published digests
+        env:
+          TAG: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 scripts/github-release.py create --tag "$TAG" --record "$RUNNER_TEMP/record/release.json" \
+            >> "$GITHUB_STEP_SUMMARY"

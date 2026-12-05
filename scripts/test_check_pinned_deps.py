@@ -94,6 +94,9 @@ class ActionsAndPython(unittest.TestCase):
         self.assertIsNotNone(module.action_problem("      - uses: docker://node:22"))
         workflow = f"steps:\n  - uses: actions/checkout@v4\n  - uses: actions/setup-go@{SHA} # v5.0.0\n"
         self.assertEqual(len(module.check_yaml(".github/workflows/ci.yml", workflow)), 1)
+        # The public repository's own workflows, kept in scripts/public-export/.
+        self.assertEqual(len(module.check_yaml("scripts/public-export/codeql.yml", workflow)), 1)
+        self.assertEqual(module.check_yaml("deploy/helm/gateway/values.yaml", "uses: actions/checkout@v4\n"), [])
 
     def test_requirements(self):
         for line in ("pkg==1.2.3", "pkg[extra]==1.2.3 ; python_version >= '3.11'", "PyYAML==6.0.3 \\",

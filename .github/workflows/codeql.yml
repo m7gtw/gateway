@@ -1,0 +1,73 @@
+# m7gtw: CodeQL code scanning of the Go and the JavaScript/TypeScript code.
+#
+# On every push to main, every pull request and weekly; results go to code
+# scanning (Security tab). Go is built by hand (`build-mode: manual`): the
+# modules come from go.sum through the Go proxy, and the console's build
+# output, which the gateway embeds, is replaced by a placeholder file so
+# that no npm package runs in a job that can write security events.
+# JavaScript and TypeScript need no build.
+#
+# Public repository only: the job's condition skips it anywhere else.
+name: CodeQL
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "41 4 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: codeql-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  analyze:
+    name: CodeQL (${{ matrix.language }})
+    if: ${{ github.repository == 'm7gtw/gateway' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      security-events: write # uploads the results to code scanning
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: go
+            build-mode: manual
+          - language: javascript-typescript
+            build-mode: none
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        if: matrix.language == 'go'
+        with:
+          go-version-file: go.mod
+          # Code scanning reads nothing from a cache.
+          cache: false
+      - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build-mode }}
+          # No dependency cache: the analysis reads only this checkout.
+          dependency-caching: false
+      - name: Build the Go code
+        if: matrix.language == 'go'
+        env:
+          GOFLAGS: -mod=readonly
+        run: |
+          # web/ embeds the console's build output (web/dist); the analysis
+          # needs the Go code to compile, not the console.
+          mkdir -p web/dist
+          printf '<!doctype html>\n' > web/dist/index.html
+          go mod download
+          go build ./...
+      - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          category: /language:${{ matrix.language }}

@@ -4,6 +4,16 @@ Every notable change to m7gtw, in the [Keep a Changelog](https://keepachangelog.
 
 ## [Unreleased]
 
+### Added
+
+- A security policy, [SECURITY.md](https://github.com/m7gtw/gateway/blob/main/SECURITY.md): the supported versions, how to report a vulnerability privately through the repository's Security tab, and what to expect. ([docs](https://m7gtw.com/docs/security/secure-development/#security-policy), [post](https://m7gtw.com/blog/how-a-release-is-published/))
+- Code scanning with CodeQL, the OpenSSF Scorecard (badge in the README) and a dependency review that fails a pull request adding a vulnerable dependency or a license outside the project's policy. ([docs](https://m7gtw.com/docs/security/secure-development/#code-scanning-codeql), [post](https://m7gtw.com/blog/how-a-release-is-published/))
+- Release pages are written by the release workflow from the versioned notes in `release/notes/`, with the published image, platform and chart digests appended. ([docs](https://m7gtw.com/docs/security/secure-development/#release-publishing-controls), [post](https://m7gtw.com/blog/how-a-release-is-published/))
+
+### Security
+
+- Every workflow is checked by a GitHub Actions security linter in CI and in the release scan. The push checks, whose result a release requires, no longer read build caches, and the release reads none.
+
 ## [0.0.1] - 2026-12-05
 
 ### Added

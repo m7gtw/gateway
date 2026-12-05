@@ -1,0 +1,32 @@
+& {
+  # m7gtw: connect Codex to this gateway. Safe to run again.
+  $key = 'GATEWAY_KEY_VALUE'
+  $dir = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $HOME '.codex' }
+  $file = Join-Path $dir 'm7gtw.config.toml'
+  $want = (@'
+# m7gtw: Codex through this gateway, for codex --profile m7gtw.
+# Written by the "Connect a coding client" command of the m7gtw console; running it again rewrites this file.
+model_provider = "m7gtw"
+model = "gpt-5-codex"
+
+[model_providers.m7gtw]
+name = "m7gtw"
+base_url = "https://gateway.example.com/v1"
+wire_api = "responses"
+requires_openai_auth = true
+env_http_headers = { "X-Gateway-Key" = "M7GTW_GATEWAY_KEY" }
+'@ -replace "`r`n", "`n") + "`n"
+  New-Item -ItemType Directory -Force -Path $dir | Out-Null
+  if ((Test-Path $file) -and [IO.File]::ReadAllText($file) -ceq $want) { Write-Host "$file is already set; nothing changed." } else {
+    if ((Test-Path $file) -and -not (Test-Path "$file.m7gtw-backup")) { Copy-Item $file "$file.m7gtw-backup" }
+    [IO.File]::WriteAllText($file, $want, (New-Object System.Text.UTF8Encoding $false))
+    Write-Host "Wrote $file"
+  }
+  $config = Join-Path $dir 'config.toml'
+  if ((Test-Path $config) -and [IO.File]::ReadAllText($config) -match '(?m)^\s*(\[profiles\.("m7gtw"|m7gtw)\]|profile\s*=\s*"m7gtw")') { Write-Host "Note: $config has a [profiles.m7gtw] table or profile = `"m7gtw`", which Codex refuses beside $file. Remove it." }
+  if ([Environment]::GetEnvironmentVariable('M7GTW_GATEWAY_KEY', 'User') -cne $key) {
+    [Environment]::SetEnvironmentVariable('M7GTW_GATEWAY_KEY', $key, 'User')
+    Write-Host 'Saved M7GTW_GATEWAY_KEY for your Windows user'
+  } else { Write-Host 'M7GTW_GATEWAY_KEY is already saved; nothing changed.' }
+  $env:M7GTW_GATEWAY_KEY = $key
+}

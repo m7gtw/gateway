@@ -5,3 +5,4 @@
 
 # The check and its test need no exception: they assemble every shape they
 # look for from parts, so no line of them holds one.
+

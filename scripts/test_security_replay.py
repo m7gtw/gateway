@@ -665,6 +665,30 @@ class Scanners(Fixture):
             with self.subTest(message=message, status=status), self.assertRaisesRegex(replay.ReplayError, message):
                 replay.check_compose(self.runner(root), self.private, root)
 
+    def fake_workflow_lint(self, root, report, status):
+        self.write(root, "scripts/check-workflows.py",
+                   "import json, sys\nout = sys.argv[sys.argv.index('--json') + 1]\n"
+                   f"open(out, 'w').write({json.dumps(json.dumps(report))})\nsys.exit({status})\n")
+
+    def test_workflow_lint_verdict_must_agree_with_its_exit(self):
+        root = self.dir / "src"
+        clean = {"inputs": [".github/workflows/ci.yml"], "findings": 0, "accepted": 0, "unaccepted": [], "stale": []}
+        finding = dict(clean, unaccepted=[{"rule": "template-injection", "path": ".github/workflows/ci.yml",
+                                           "line": 9, "severity": "High", "description": "x"}])
+        self.fake_workflow_lint(root, clean, 0)
+        self.assertTrue(replay.check_zizmor(self.runner(root), self.tools, self.private, root)[0])
+        self.fake_workflow_lint(root, finding, 1)
+        ok, detail = replay.check_zizmor(self.runner(root), self.tools, self.private, root)
+        self.assertFalse(ok)
+        self.assertEqual(detail["unaccepted"], [["template-injection", ".github/workflows/ci.yml", 9]])
+        for report, status, message in ((finding, 0, "disagrees"), (clean, 1, "disagrees"),
+                                        (dict(clean, inputs=[]), 0, "no workflow"),
+                                        (dict(clean, stale=[{"rule": "x"}]), 0, "disagrees"),
+                                        (clean, 2, "unknown exit")):
+            self.fake_workflow_lint(root, report, status)
+            with self.subTest(message=message, status=status), self.assertRaisesRegex(replay.ReplayError, message):
+                replay.check_zizmor(self.runner(root), self.tools, self.private, root)
+
     def test_concurrent_checks_keep_their_order_and_raise_the_first_failure(self):
         import time
         ran = []

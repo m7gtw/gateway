@@ -10,6 +10,8 @@ async function openRegistry(
     byok = false,
     scheduled = false,
     history = false,
+    userOAuth = false,
+    identity = undefined,
   } = {},
 ) {
   await page.setViewportSize({ width, height: 1000 });
@@ -23,6 +25,7 @@ async function openRegistry(
   config.features.mcp_team_credentials = byok;
   config.features.mcp_scheduled_health = scheduled;
   config.features.mcp_boot_discovery_history = history;
+  config.features.mcp_user_oauth = userOAuth;
   let schedule = {
     server_id: "knowledge",
     managed: false,
@@ -62,6 +65,7 @@ async function openRegistry(
       request_timeout_seconds: 15,
     },
     scheduled_health: settings,
+    ...(identity ? { client_identity: identity } : {}),
     servers: [
       {
         id: "knowledge",
@@ -400,6 +404,70 @@ for (const width of [1440, 390])
       knowledge.locator(".mcp-boot-history").getByRole("button"),
     ).toHaveCount(0);
     expect(calls.filter((c) => c.method !== "GET")).toHaveLength(0);
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - innerWidth,
+    );
+    expect(overflow).toBeLessThanOrEqual(1);
+    expect(errors).toEqual([]);
+  });
+
+for (const width of [1440, 390])
+  test(`execution settings show the OAuth client identity and its metadata document at ${width}px`, async ({
+    page,
+  }) => {
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    // Off: the identity is not shown, it only matters to per-user OAuth.
+    await openRegistry(page, { width });
+    const boot = page.getByRole("region", {
+      name: "MCP execution boot settings",
+    });
+    await expect(boot).toContainText("Upstream protocol policy");
+    await expect(boot.getByLabel("OAuth client identity")).toHaveCount(0);
+    await openRegistry(page, {
+      width,
+      userOAuth: true,
+      identity: {
+        name: "Acme AI",
+        name_source: "branding",
+        uri: "https://gateway.example.test",
+        uri_source: "gateway_origin",
+        logo_uri: "https://cdn.example.test/logo.png",
+        logo_uri_source: "yaml",
+        metadata_document: true,
+        metadata_document_url:
+          "https://gateway.example.test/mcp/oauth/client-metadata.json",
+      },
+    });
+    const identity = boot.getByLabel("OAuth client identity");
+    await expect(identity).toContainText(
+      "Authorization servers see this gateway as Acme AI (console branding, site https://gateway.example.test (this gateway's origin), logo https://cdn.example.test/logo.png)",
+    );
+    await expect(identity).toContainText("Client ID Metadata Document on");
+    await expect(
+      identity.getByRole("link", {
+        name: "https://gateway.example.test/mcp/oauth/client-metadata.json",
+      }),
+    ).toHaveAttribute(
+      "href",
+      "https://gateway.example.test/mcp/oauth/client-metadata.json",
+    );
+    // Without an https redirect the document cannot be used, and says why.
+    await openRegistry(page, {
+      width,
+      userOAuth: true,
+      identity: {
+        name: "m7gtw",
+        name_source: "default",
+        uri: "http://localhost:8080",
+        uri_source: "gateway_origin",
+        logo_uri_source: "none",
+        metadata_document: false,
+      },
+    });
+    await expect(identity).toContainText(
+      "Client ID Metadata Document off (it needs an https mcp_execution.oauth_redirect_url)",
+    );
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - innerWidth,
     );

@@ -1,0 +1,92 @@
+sh <<'M7GTW'
+# m7gtw: connect Claude Code to this gateway. Safe to run again.
+umask 077
+M7GTW_URL='https://gateway.example.com'
+M7GTW_KEY='GATEWAY_KEY_VALUE'
+export M7GTW_URL M7GTW_KEY
+file="$HOME/.claude/settings.json"
+mkdir -p "$HOME/.claude" || exit 1
+fresh() { printf '{\n  "env": {\n    "ANTHROPIC_BASE_URL": "%s",\n    "ANTHROPIC_CUSTOM_HEADERS": "X-Gateway-Key: %s"\n  }\n}\n' "$M7GTW_URL" "$M7GTW_KEY"; }
+if [ ! -s "$file" ]; then
+  fresh > "$file" || exit 1
+  echo "Created $file"
+elif [ "$(cat "$file")" = "$(fresh)" ]; then
+  echo "$file already points at the gateway; nothing changed."
+elif command -v node >/dev/null 2>&1; then
+  node -e '
+const fs = require("fs"), f = process.argv[1], u = process.env.M7GTW_URL, k = process.env.M7GTW_KEY;
+let s;
+try { s = JSON.parse(fs.readFileSync(f, "utf8")); } catch (e) { console.error("m7gtw: " + f + " is not valid JSON; nothing was changed."); process.exit(1); }
+const obj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+if (!obj(s) || (s.env !== undefined && !obj(s.env))) { console.error("m7gtw: " + f + " has no env object to add to; nothing was changed."); process.exit(1); }
+const env = s.env || (s.env = {});
+const h = String(env.ANTHROPIC_CUSTOM_HEADERS ?? "").split("\n").filter((l) => l.trim() && !/^\s*x-gateway-key\s*:/i.test(l));
+h.push("X-Gateway-Key: " + k);
+if (env.ANTHROPIC_BASE_URL === u && env.ANTHROPIC_CUSTOM_HEADERS === h.join("\n")) { console.log(f + " already points at the gateway; nothing changed."); process.exit(0); }
+if (!fs.existsSync(f + ".m7gtw-backup")) fs.copyFileSync(f, f + ".m7gtw-backup");
+env.ANTHROPIC_BASE_URL = u;
+env.ANTHROPIC_CUSTOM_HEADERS = h.join("\n");
+fs.writeFileSync(f, JSON.stringify(s, null, 2) + "\n");
+fs.chmodSync(f, 0o600);
+console.log("Updated " + f + " (the file as it was first is " + f + ".m7gtw-backup)");
+' "$file" </dev/null || exit 1
+elif command -v python3 >/dev/null 2>&1 && { [ "$(uname)" != Darwin ] || [ "$(command -v python3)" != /usr/bin/python3 ] || xcode-select -p >/dev/null 2>&1; }; then
+  python3 -c '
+import json, os, re, shutil, sys
+f, u, k = sys.argv[1], os.environ["M7GTW_URL"], os.environ["M7GTW_KEY"]
+try:
+    with open(f, encoding="utf-8") as src:
+        s = json.load(src)
+except Exception:
+    sys.exit("m7gtw: " + f + " is not valid JSON; nothing was changed.")
+if not isinstance(s, dict) or not isinstance(s.setdefault("env", {}), dict):
+    sys.exit("m7gtw: " + f + " has no env object to add to; nothing was changed.")
+env = s["env"]
+hs = [l for l in str(env.get("ANTHROPIC_CUSTOM_HEADERS") or "").split("\n") if l.strip() and not re.match(r"\s*x-gateway-key\s*:", l, re.I)]
+hs.append("X-Gateway-Key: " + k)
+joined = "\n".join(hs)
+if env.get("ANTHROPIC_BASE_URL") == u and env.get("ANTHROPIC_CUSTOM_HEADERS") == joined:
+    print(f + " already points at the gateway; nothing changed.")
+    sys.exit(0)
+if not os.path.exists(f + ".m7gtw-backup"):
+    shutil.copyfile(f, f + ".m7gtw-backup")
+env["ANTHROPIC_BASE_URL"], env["ANTHROPIC_CUSTOM_HEADERS"] = u, joined
+with open(f, "w", encoding="utf-8") as out:
+    out.write(json.dumps(s, indent=2, ensure_ascii=False) + "\n")
+os.chmod(f, 0o600)
+print("Updated " + f + " (the file as it was first is " + f + ".m7gtw-backup)")
+' "$file" </dev/null || exit 1
+elif perl -MJSON::PP -e 1 >/dev/null 2>&1; then
+  perl -MJSON::PP -e '
+my ($f, $u, $k) = ($ARGV[0], $ENV{M7GTW_URL}, $ENV{M7GTW_KEY});
+open(my $in, "<:raw", $f) or die "m7gtw: cannot read $f\n";
+my $t = do { local $/; <$in> }; close $in;
+my $j = JSON::PP->new->utf8->canonical->indent->space_after->indent_length(2);
+my $s = eval { $j->decode($t) };
+die "m7gtw: $f is not valid JSON; nothing was changed.\n" unless ref $s eq "HASH";
+$s->{env} = {} unless exists $s->{env};
+die "m7gtw: $f has no env object to add to; nothing was changed.\n" unless ref $s->{env} eq "HASH";
+my $env = $s->{env};
+my @h = grep { /\S/ && !/^\s*x-gateway-key\s*:/i } split /\n/, ($env->{ANTHROPIC_CUSTOM_HEADERS} // "");
+push @h, "X-Gateway-Key: $k";
+my $joined = join("\n", @h);
+if (($env->{ANTHROPIC_BASE_URL} // "") eq $u && ($env->{ANTHROPIC_CUSTOM_HEADERS} // "") eq $joined) { print "$f already points at the gateway; nothing changed.\n"; exit 0; }
+unless (-e "$f.m7gtw-backup") { open(my $b, ">:raw", "$f.m7gtw-backup") or die "m7gtw: cannot write $f.m7gtw-backup\n"; print $b $t; close $b; }
+$env->{ANTHROPIC_BASE_URL} = $u; $env->{ANTHROPIC_CUSTOM_HEADERS} = $joined;
+open(my $o, ">:raw", $f) or die "m7gtw: cannot write $f\n"; print $o $j->encode($s); close $o; chmod 0600, $f;
+print "Updated $f (the file as it was first is $f.m7gtw-backup)\n";
+' "$file" </dev/null || exit 1
+else
+  echo "m7gtw: no node, python3 or perl to edit $file safely; nothing was changed."
+  echo "Add these two entries to the \"env\" object of $file:"
+  echo "  \"ANTHROPIC_BASE_URL\": \"$M7GTW_URL\","
+  echo "  \"ANTHROPIC_CUSTOM_HEADERS\": \"X-Gateway-Key: $M7GTW_KEY\""
+  exit 1
+fi
+if grep -Eq '"(ANTHROPIC_API_KEY|ANTHROPIC_AUTH_TOKEN|apiKeyHelper)"' "$file"; then
+  echo "Note: $file sets ANTHROPIC_API_KEY, ANTHROPIC_AUTH_TOKEN or apiKeyHelper, which replaces your plan sign-in. Remove it to use your plan."
+fi
+if [ -n "${ANTHROPIC_API_KEY:-}${ANTHROPIC_AUTH_TOKEN:-}" ]; then
+  echo "Note: ANTHROPIC_API_KEY or ANTHROPIC_AUTH_TOKEN is set in your shell and replaces your plan sign-in. Remove it from your shell profile."
+fi
+M7GTW
