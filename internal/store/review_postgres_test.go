@@ -5,6 +5,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // A reviewer's seat on an item is decided on committed rows, so
@@ -237,6 +239,67 @@ func TestAutomationCapsUnderConcurrencyPostgres(t *testing.T) {
 	if n, err := s.PurgeAutomationMatches(ctx, 30*24*time.Hour); err != nil || n != 1 {
 		t.Fatal("purge of a deleted automation's matches", n, err)
 	}
+}
+
+// An automation looks forward from the moment it is created or resumed on
+// the gateway's clock, the one that stamps the traces it matches, even
+// when the database's clock runs ahead: a trace recorded right after a
+// resume is never passed over.
+func TestAutomationForwardBoundaryOnGatewayClockPostgres(t *testing.T) {
+	s, ctx := inventoryTestStore(t)
+	// The database's clock an hour ahead of the gateway's: in what its
+	// statements compute and in its column defaults.
+	for _, stmt := range []string{
+		`CREATE SCHEMA clock_ahead`,
+		`CREATE FUNCTION clock_ahead.clock_timestamp() RETURNS timestamptz LANGUAGE sql VOLATILE AS $$SELECT pg_catalog.clock_timestamp()+interval '1 hour'$$`,
+		`CREATE FUNCTION clock_ahead.now() RETURNS timestamptz LANGUAGE sql STABLE AS $$SELECT pg_catalog.now()+interval '1 hour'$$`,
+		`ALTER TABLE gateway_automations ALTER COLUMN active_from SET DEFAULT pg_catalog.clock_timestamp()+interval '1 hour', ALTER COLUMN cursor_at SET DEFAULT pg_catalog.clock_timestamp()+interval '1 hour'`,
+	} {
+		if _, err := s.pool.Exec(ctx, stmt); err != nil {
+			t.Fatal(stmt, err)
+		}
+	}
+	cfg := s.pool.Config()
+	cfg.ConnConfig.RuntimeParams["search_path"] = "clock_ahead,pg_catalog,public"
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ahead := &Store{pool: pool}
+	t.Cleanup(ahead.Close)
+	var db time.Time
+	if err := ahead.pool.QueryRow(ctx, `SELECT clock_timestamp()`).Scan(&db); err != nil {
+		t.Fatal(err)
+	}
+	if skew := time.Until(db); skew < 50*time.Minute {
+		t.Fatalf("the database's clock is not ahead: %v", skew)
+	}
+	if _, err := s.pool.Exec(ctx, `INSERT INTO gateway_eval_queues(id,team_id,name,score_names) VALUES('q1','team-a','failures','{helpful}')`); err != nil {
+		t.Fatal(err)
+	}
+	within := func(what string, got Automation, from, to time.Time) {
+		t.Helper()
+		if got.ActiveFrom.Before(from) || got.ActiveFrom.After(to) || !got.CursorAt.Equal(got.ActiveFrom) {
+			t.Fatalf("%s: looks forward from %v (cursor %v), not from the call (%v to %v) on the gateway's clock", what, got.ActiveFrom, got.CursorAt, from, to)
+		}
+	}
+	from := time.Now()
+	a, err := ahead.CreateAutomation(ctx, Automation{ID: "auto_" + "ab12cd34ef56ab12cd34ef56", TeamID: "team-a", Name: "boundary", Scope: "traces", Destination: "queue", DestinationID: "q1", SampleRate: 1, MaxItems: 5, Status: "active", Owner: "u1"}, 20, "req")
+	if err != nil {
+		t.Fatal(err)
+	}
+	within("created", a, from, time.Now())
+	a.Status, a.PausedReason = "paused", "cap_reached"
+	if a, err = ahead.UpdateAutomation(ctx, a, false, "req"); err != nil {
+		t.Fatal(err)
+	}
+	a.Status, a.PausedReason = "active", ""
+	from = time.Now()
+	resumed, err := ahead.UpdateAutomation(ctx, a, true, "req")
+	if err != nil {
+		t.Fatal(err)
+	}
+	within("resumed", resumed, from, time.Now())
 }
 
 // "My items" lists an item only while it still has a seat for the person,

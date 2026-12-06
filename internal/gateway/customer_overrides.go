@@ -1,7 +1,6 @@
 package gateway
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -75,7 +74,7 @@ func (s *Server) listCustomerOverrideRequests(w http.ResponseWriter, r *http.Req
 		problem(w, 400, "invalid_filter", "org must be a customer organization id; state pending, approved, denied or expired")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	items, err := s.store.CustomerOverrideRequests(ctx, teams, org, state)
 	if err != nil {
@@ -107,7 +106,7 @@ func (s *Server) createCustomerOverrideRequest(w http.ResponseWriter, r *http.Re
 	if !s.customerOverridePeriodAllowed(w, r, input.BudgetPeriod) {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	out, err := s.store.RequestCustomerOverride(ctx, r.PathValue("team"), r.PathValue("org"), r.PathValue("id"), store.CustomerOverride{BudgetUSD: input.BudgetUSD, ExpiresAt: input.ExpiresAt, Reason: input.Reason, BudgetPeriod: input.BudgetPeriod}, s.current(r).CustomerPortal.OverrideRequestTTL(), requestIDOf(r))
 	if err != nil {
@@ -143,7 +142,7 @@ func (s *Server) decideCustomerOverrideRequest(w http.ResponseWriter, r *http.Re
 	if !decodeAdminJSON(w, r, &input, 1024) {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	// The store authorizes the request's team and refuses self-approval.
 	out, err := s.store.DecideCustomerOverride(ctx, r.PathValue("id"), approve, input.Note, requestIDOf(r))

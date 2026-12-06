@@ -56,7 +56,7 @@ func (s *Server) customerCredentialSession(r *http.Request, token string) (admin
 	// The right credential is always admitted, as for the shared token: the
 	// failure limit only slows wrong guesses, so nobody sharing the client
 	// address can lock the backend out.
-	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 2*time.Second)
 	if corekit.OrganizationAdminsEnabled(c) {
 		ctx = store.WithOrganizationAdmins(ctx)
 	}
@@ -192,7 +192,7 @@ func (s *Server) listCustomerCredentials(w http.ResponseWriter, r *http.Request)
 		}
 		teams = []string{team}
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	items, err := s.store.CustomerCredentials(ctx, teams)
 	if err != nil {
@@ -227,7 +227,7 @@ func (s *Server) createCustomerCredential(w http.ResponseWriter, r *http.Request
 		customerTeamForbidden(w)
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	cred, secret, err := s.store.CreateCustomerCredential(ctx, input.Team, input.Name, input.Access, input.ExpiresAt, requestIDOf(r))
 	if errors.Is(err, store.ErrCustomerCredentialLimit) {
@@ -252,7 +252,7 @@ func (s *Server) revokeCustomerCredential(w http.ResponseWriter, r *http.Request
 	if _, ok := s.customerCredentialsReady(w, r, true); !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	cred, err := s.store.RevokeCustomerCredential(ctx, r.PathValue("id"), requestIDOf(r))
 	if err != nil {

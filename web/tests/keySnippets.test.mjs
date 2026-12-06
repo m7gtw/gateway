@@ -8,6 +8,7 @@ import {
   readFileSync,
   rmSync,
   writeFileSync,
+  existsSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -84,7 +85,9 @@ test("the snippets are valid shell and Python", () => {
   try {
     for (const client of ["curl", "python", "claude_code", "codex"]) {
       const code = keySnippet(client, values);
-      for (const shell of ["/bin/sh", "/bin/bash", "/bin/zsh"]) {
+      for (const shell of ["/bin/sh", "/bin/bash", "/bin/zsh"].filter(
+        existsSync,
+      )) {
         const parsed = spawnSync(shell, ["-n"], {
           input: code + "\n",
           encoding: "utf8",
@@ -122,7 +125,9 @@ test("curl gets the key on stdin, never in its arguments", () => {
       `#!/bin/sh\nprintf '%s\\n' "$*" > '${dir}/argv'\ncat > '${dir}/stdin'\n`,
     );
     chmodSync(fake, 0o755);
-    for (const shell of ["/bin/sh", "/bin/bash", "/bin/zsh"]) {
+    for (const shell of ["/bin/sh", "/bin/bash", "/bin/zsh"].filter(
+      existsSync,
+    )) {
       const run = spawnSync(shell, ["-c", keySnippet("curl", values)], {
         env: { PATH: `${bin}:/usr/bin:/bin`, HOME: dir },
         encoding: "utf8",

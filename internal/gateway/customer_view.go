@@ -1,7 +1,6 @@
 package gateway
 
 import (
-	"context"
 	"errors"
 	"net/http"
 	"strings"
@@ -36,7 +35,7 @@ func (s *Server) evalRunCustomer(w http.ResponseWriter, r *http.Request, team st
 		customerTeamForbidden(w)
 		return id, false
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 2*time.Second)
 	defer cancel()
 	resolved, err := s.store.ResolveCustomer(ctx, team, id)
 	switch {
@@ -88,7 +87,7 @@ func (s *Server) mintCustomerViewToken(w http.ResponseWriter, r *http.Request) {
 		problem(w, 422, "invalid_customer", "ttl_minutes must be 1 to customer_portal.view_token_max_minutes")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	v, token, err := s.store.MintCustomerViewToken(ctx, team, r.PathValue("org"), input.Member, time.Duration(input.TTLMinutes)*time.Minute, requestIDOf(r))
 	if errors.Is(err, store.ErrCustomerCredentialLimit) {
@@ -115,7 +114,7 @@ func (s *Server) revokeCustomerViewToken(w http.ResponseWriter, r *http.Request)
 		customerTeamForbidden(w)
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	if err := s.store.RevokeCustomerViewToken(ctx, team, r.PathValue("id"), requestIDOf(r)); err != nil {
 		s.customerStoreError(w, r, err)
@@ -144,7 +143,7 @@ func (s *Server) customerView(w http.ResponseWriter, r *http.Request) {
 		problem(w, 401, "unauthorized", "A customer view token is required")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	// A valid token is always admitted; the limit only slows wrong ones.
 	v, err := s.store.CustomerViewByToken(ctx, token)

@@ -40,7 +40,7 @@ func (s *Server) exportCustomerOrganization(w http.ResponseWriter, r *http.Reque
 		customerTeamForbidden(w)
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 10*time.Second)
 	defer cancel()
 	doc, err := s.store.ExportCustomerOrganization(ctx, r.PathValue("team"), r.PathValue("org"))
 	if errors.Is(err, store.ErrCustomerNotFound) {
@@ -91,7 +91,7 @@ func (s *Server) importCustomerOrganization(w http.ResponseWriter, r *http.Reque
 			return
 		}
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 30*time.Second)
 	defer cancel()
 	res, err := s.store.ImportCustomerOrganization(ctx, team, doc, mode, requestIDOf(r))
 	if err != nil {
@@ -115,7 +115,7 @@ func (s *Server) customerAutoRegister(r *http.Request, c *config.Config, team st
 	registered := false
 	if c.CustomerPortal.AutoRegisterOrganizations && id.Team == "" && (id.Member == "" || c.CustomerPortal.AutoRegisterMembers) {
 		p := c.CustomerPortal.AutoProfile()
-		ctx, cancel := context.WithTimeout(r.Context(), 1500*time.Millisecond)
+		ctx, cancel := s.admissionContext(r.Context())
 		created, err := s.store.AutoRegisterCustomerOrganization(ctx, team, id.Org, store.CustomerAutoOrganization{Budget: store.CustomerBudget{BudgetUSD: p.OrganizationBudgetUSD, BudgetPeriod: p.OrganizationBudgetPeriod}, Profile: store.CustomerRecord{ID: p.ID, CustomerBudget: store.CustomerBudget{BudgetUSD: p.BudgetUSD, BudgetPeriod: p.BudgetPeriod}}, Max: c.CustomerPortal.MaxAutoOrganizationsOrDefault()}, requestIDOf(r))
 		cancel()
 		// The request is then refused as unknown; the operator sees why:
@@ -137,7 +137,7 @@ func (s *Server) customerAutoRegister(r *http.Request, c *config.Config, team st
 	if !c.CustomerPortal.AutoRegisterMembers || id.Member == "" {
 		return registered
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 1500*time.Millisecond)
+	ctx, cancel := s.admissionContext(r.Context())
 	defer cancel()
 	_, err := s.store.AutoRegisterCustomerMember(ctx, team, id.Org, id.Team, id.Member, requestIDOf(r))
 	return registered || err == nil
@@ -154,7 +154,7 @@ func (s *Server) customerErasureRequest(w http.ResponseWriter, r *http.Request, 
 		problem(w, 400, "invalid_customer", "customer_org and customer_member are customer IDs (1-64 of A-Z a-z 0-9 . _ @ : -)")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 8*time.Second)
 	defer cancel()
 	if dryRun {
 		counts, err := s.store.CountCustomerMemberData(ctx, team, org, member)

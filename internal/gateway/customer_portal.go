@@ -128,13 +128,13 @@ func (s *Server) resolveRequestCustomer(w http.ResponseWriter, r *http.Request, 
 		problem(w, 422, "customer_org_required", config.CustomerOrgHeader+" is required with a customer team or member")
 		return id, false
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 1500*time.Millisecond)
+	ctx, cancel := s.admissionContext(r.Context())
 	resolved, err := s.store.ResolveCustomer(ctx, team, id)
 	cancel()
 	// An unknown member of a registered organization may be
 	// registered from its default profile, behind configuration.
 	if errors.Is(err, store.ErrCustomerUnknown) && s.customerAutoRegister(r, c, team, id) {
-		ctx, cancel = context.WithTimeout(r.Context(), 1500*time.Millisecond)
+		ctx, cancel = s.admissionContext(r.Context())
 		resolved, err = s.store.ResolveCustomer(ctx, team, id)
 		cancel()
 	}
@@ -210,7 +210,7 @@ func (s *Server) customerTrust(r *http.Request, c *config.Config, keyID, team st
 	if s.store == nil {
 		return false, false, nil
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 1500*time.Millisecond)
+	ctx, cancel := s.admissionContext(r.Context())
 	defer cancel()
 	return s.store.CustomerKeyTrust(ctx, keyID, team)
 }
@@ -337,7 +337,7 @@ func (s *Server) getCustomerPortal(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c := s.current(r)
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	stored, err := s.store.CustomerTrustedKeys(ctx, a.readTeams())
 	if err != nil {
@@ -414,7 +414,7 @@ func (s *Server) putCustomerTrustedKey(w http.ResponseWriter, r *http.Request) {
 		customerTeamForbidden(w)
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	team, err := s.store.PutCustomerTrustedKey(ctx, keyID, yamlTeam, input.RequireIdentity, requestIDOf(r))
 	if err != nil {
@@ -428,7 +428,7 @@ func (s *Server) deleteCustomerTrustedKey(w http.ResponseWriter, r *http.Request
 	if _, ok := s.customerReady(w, r, true); !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	if err := s.store.DeleteCustomerTrustedKey(ctx, r.PathValue("key_id"), requestIDOf(r)); err != nil {
 		s.customerStoreError(w, r, err)
@@ -451,7 +451,7 @@ func (s *Server) listCustomerOrganizations(w http.ResponseWriter, r *http.Reques
 		customerTeamForbidden(w)
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 10*time.Second)
 	defer cancel()
 	var items []store.CustomerRecord
 	var truncated bool
@@ -477,7 +477,7 @@ func (s *Server) getCustomerOrganization(w http.ResponseWriter, r *http.Request)
 		customerTeamForbidden(w)
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 10*time.Second)
 	defer cancel()
 	detail, err := s.store.CustomerOrganization(ctx, r.PathValue("team"), r.PathValue("org"))
 	if errors.Is(err, store.ErrCustomerNotFound) {
@@ -567,7 +567,7 @@ func (s *Server) putCustomerRecord(w http.ResponseWriter, r *http.Request, kind,
 		problem(w, 400, "invalid_version", "version must be a positive integer, or omitted to create")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	out, err := s.store.PutCustomerRecord(ctx, v, input.Version, requestIDOf(r))
 	if err != nil {
@@ -612,7 +612,7 @@ func (s *Server) deleteCustomerRecord(w http.ResponseWriter, r *http.Request, ki
 	if !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	if err := s.store.DeleteCustomerRecord(ctx, r.PathValue("team"), r.PathValue("org"), kind, id, version, requestIDOf(r)); err != nil {
 		s.customerStoreError(w, r, err)
@@ -652,7 +652,7 @@ func (s *Server) putCustomerOverride(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "invalid_version", "version (the member's) is required")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	out, err := s.store.SetCustomerOverride(ctx, r.PathValue("team"), r.PathValue("org"), r.PathValue("id"), &store.CustomerOverride{BudgetUSD: input.BudgetUSD, ExpiresAt: input.ExpiresAt, Reason: input.Reason, BudgetPeriod: input.BudgetPeriod}, input.Version, requestIDOf(r))
 	if err != nil {
@@ -678,7 +678,7 @@ func (s *Server) deleteCustomerOverride(w http.ResponseWriter, r *http.Request) 
 	if !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	out, err := s.store.SetCustomerOverride(ctx, r.PathValue("team"), r.PathValue("org"), r.PathValue("id"), nil, version, requestIDOf(r))
 	if err != nil {
@@ -730,7 +730,7 @@ func (s *Server) customerUsage(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "invalid_format", "format must be json or csv")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 10*time.Second)
 	defer cancel()
 	f.BudgetCharges = s.current(r).Features["budget_charge_reports"]
 	report, err := s.store.CustomerUsage(ctx, f)

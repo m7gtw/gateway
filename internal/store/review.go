@@ -785,6 +785,13 @@ type Automation struct {
 
 const automationColumns = `a.id,a.team_id,a.name,a.description,a.scope,a.query,a.destination,a.destination_id,a.sample_rate,a.max_items,a.daily_cap,a.status,a.paused_reason,a.added,a.matched,(SELECT count(*) FROM gateway_automation_matches m WHERE m.automation_id=a.id AND m.counted AND m.added_at>=` + utcToday + `),a.active_from,a.cursor_at,a.last_run_at,a.last_error,a.failures,a.owner,a.created_at,a.updated_at`
 
+// automationNow is where an automation starts looking forward, on the
+// gateway's clock: the one that stamps the traces and spans it matches and
+// moves its cursor (RecordAutomationSweep). The database's clock can run
+// ahead of it (a container's or another host's drifts), and a boundary
+// taken there would pass over what was recorded right after a resume.
+func automationNow() time.Time { return time.Now().UTC() }
+
 // utcToday is the start of the current UTC day.
 const utcToday = `(date_trunc('day',now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')`
 
@@ -797,7 +804,8 @@ func scanAutomation(row pgx.Row) (Automation, error) {
 	return a, err
 }
 
-// CreateAutomation stores an automation within the team's bound.
+// CreateAutomation stores an automation within the team's bound. It looks
+// forward from now on the gateway's clock (automationNow).
 func (s *Store) CreateAutomation(ctx context.Context, a Automation, perTeam int, requestID string) (Automation, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -816,7 +824,7 @@ func (s *Store) CreateAutomation(ctx context.Context, a Automation, perTeam int,
 	if n >= perTeam {
 		return a, ErrEvalFull
 	}
-	if _, err := tx.Exec(ctx, `INSERT INTO gateway_automations(id,team_id,name,description,scope,query,destination,destination_id,sample_rate,max_items,daily_cap,status,owner) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`, a.ID, a.TeamID, a.Name, a.Description, a.Scope, a.Query, a.Destination, a.DestinationID, a.SampleRate, a.MaxItems, a.DailyCap, a.Status, a.Owner); err != nil {
+	if _, err := tx.Exec(ctx, `INSERT INTO gateway_automations(id,team_id,name,description,scope,query,destination,destination_id,sample_rate,max_items,daily_cap,status,owner,active_from,cursor_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$14)`, a.ID, a.TeamID, a.Name, a.Description, a.Scope, a.Query, a.Destination, a.DestinationID, a.SampleRate, a.MaxItems, a.DailyCap, a.Status, a.Owner, automationNow()); err != nil {
 		return a, duplicate(err)
 	}
 	if err := evalAudit(ctx, tx, "automation.create", a.ID, a.Owner, requestID); err != nil {
@@ -856,6 +864,7 @@ func (s *Store) GetAutomation(ctx context.Context, id string, all bool, teams []
 // it. The editor becomes its owner. Changing the query, the scope or the
 // destination, and resuming it, start it looking forward from now: what was
 // recorded while it was paused or matched something else is never added.
+// Now is the gateway's clock (automationNow).
 func (s *Store) UpdateAutomation(ctx context.Context, a Automation, restart bool, requestID string) (Automation, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -863,7 +872,7 @@ func (s *Store) UpdateAutomation(ctx context.Context, a Automation, restart bool
 	}
 	defer tx.Rollback(ctx)
 	tag, err := tx.Exec(ctx, `UPDATE gateway_automations SET name=$2,description=$3,scope=$4,query=$5,destination=$6,destination_id=$7,sample_rate=$8,max_items=$9,daily_cap=$10,status=$11,paused_reason=$12,owner=$13,updated_at=clock_timestamp(),last_error='',failures=0,
- active_from=CASE WHEN $14 THEN clock_timestamp() ELSE active_from END,cursor_at=CASE WHEN $14 THEN clock_timestamp() ELSE cursor_at END WHERE id=$1 AND deleted_at IS NULL`, a.ID, a.Name, a.Description, a.Scope, a.Query, a.Destination, a.DestinationID, a.SampleRate, a.MaxItems, a.DailyCap, a.Status, a.PausedReason, a.Owner, restart)
+ active_from=CASE WHEN $14 THEN $15 ELSE active_from END,cursor_at=CASE WHEN $14 THEN $15 ELSE cursor_at END WHERE id=$1 AND deleted_at IS NULL`, a.ID, a.Name, a.Description, a.Scope, a.Query, a.Destination, a.DestinationID, a.SampleRate, a.MaxItems, a.DailyCap, a.Status, a.PausedReason, a.Owner, restart, automationNow())
 	if err != nil {
 		return a, duplicate(err)
 	}

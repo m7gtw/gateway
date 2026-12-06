@@ -357,10 +357,14 @@ test("Codex: a clean machine, twice", () => {
     assert.ok(!read(rc).includes(key));
     // A new zsh has the key.
     assert.equal(
-      spawnSync("/bin/zsh", ["-c", `. ${rc}; printf %s "$M7GTW_GATEWAY_KEY"`], {
-        env: { HOME: box.home, PATH: "/usr/bin:/bin" },
-        encoding: "utf8",
-      }).stdout,
+      spawnSync(
+        existsSync("/bin/zsh") ? "/bin/zsh" : "/bin/bash",
+        ["-c", `. ${rc}; printf %s "$M7GTW_GATEWAY_KEY"`],
+        {
+          env: { HOME: box.home, PATH: "/usr/bin:/bin" },
+          encoding: "utf8",
+        },
+      ).stdout,
       key,
     );
     const second = box.run(command, "bash", { SHELL: "/bin/zsh" });

@@ -6,7 +6,9 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/m7gtw/gateway/internal/config"
 )
 
@@ -146,4 +148,104 @@ func TestCustomerAllowanceFallbackTranslatedMessagesPostgres(t *testing.T) {
 	if err := f.conn.QueryRow(context.Background(), `SELECT coalesce(customer_member,'') FROM gateway_usage_events WHERE request_id LIKE '%.fallback' AND model='cheap' ORDER BY id DESC LIMIT 1`).Scan(&member); err != nil || member != "alice" {
 		t.Fatal("fallback usage", member, err)
 	}
+}
+
+// The customer steps under a held lock on the customer records. The
+// customer resolution of an inference request is a step of its admission:
+// it follows storage.database.admission_timeout both ways, refusing before
+// the provider when the bound runs out. An administrative write keeps its
+// own 5 s budget, or takes the admission bound when that is larger. The
+// timings only assert lower bounds, so a slow machine cannot fail them.
+func TestCustomerStepsFollowTheDatabaseBoundsPostgres(t *testing.T) {
+	f := newCustomerFixture(t)
+	generous := f.s.databaseAdmission
+	if generous < 10*time.Second {
+		t.Fatal("the fixture's admission bound", generous)
+	}
+	for path, body := range map[string]string{"/trusted-keys/" + f.s.base.Keys[0].ID: `{}`, "/organizations/" + f.team + "/acme": `{}`} {
+		if w := f.admin("PUT", path, body); w.Code != 200 {
+			t.Fatal(path, w.Code, w.Body.String())
+		}
+	}
+	if w := f.admin("PUT", "/organizations/"+f.team+"/acme/members/alice", `{}`); w.Code != 200 {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	locker, err := pgx.Connect(context.Background(), f.url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { locker.Close(context.Background()) })
+	// hold locks the customer records for d and returns once they are
+	// locked; the returned channel closes when they are released.
+	hold := func(d time.Duration) <-chan struct{} {
+		t.Helper()
+		tx, err := locker.Begin(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tx.Exec(context.Background(), `LOCK TABLE gateway_customer_records IN ACCESS EXCLUSIVE MODE`); err != nil {
+			t.Fatal(err)
+		}
+		released := make(chan struct{})
+		time.AfterFunc(d, func() { _ = tx.Rollback(context.Background()); close(released) })
+		return released
+	}
+	type answer struct {
+		w    *httptest.ResponseRecorder
+		took time.Duration
+	}
+	chat := func() <-chan answer {
+		out := make(chan answer, 1)
+		r := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(`{"model":"public","max_tokens":8,"messages":[{"role":"user","content":"hi"}]}`))
+		r.Header.Set("Authorization", "Bearer "+testToken)
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set(config.CustomerOrgHeader, "acme")
+		r.Header.Set(config.CustomerMemberHeader, "alice")
+		go func() {
+			w := httptest.NewRecorder()
+			start := time.Now()
+			f.s.Handler().ServeHTTP(w, r)
+			out <- answer{w, time.Since(start)}
+		}()
+		return out
+	}
+	write := func(member string) <-chan answer {
+		out := make(chan answer, 1)
+		go func() {
+			start := time.Now()
+			w := f.admin("PUT", "/organizations/"+f.team+"/acme/members/"+member, `{}`)
+			out <- answer{w, time.Since(start)}
+		}()
+		return out
+	}
+
+	// The fixture's generous bound admits a resolution held 5.6 s (a fixed
+	// 1.5 s refused it) and raises a write's own 5 s (a fixed 5 s refused it).
+	released := hold(5600 * time.Millisecond)
+	resolved, written := chat(), write("bob")
+	if a := <-resolved; a.w.Code != 200 || f.calls.Load() != 1 {
+		t.Error("a resolution held 5.6 s under the fixture's admission bound", a.w.Code, a.w.Body.String(), a.took)
+	}
+	if a := <-written; a.w.Code != 200 {
+		t.Error("a write held 5.6 s under the fixture's admission bound", a.w.Code, a.w.Body.String(), a.took)
+	}
+	<-released
+	if t.Failed() {
+		t.FailNow()
+	}
+
+	// With the shipped 2 s, a resolution held 3 s is refused before the
+	// provider once 2 s are spent (a fixed 1.5 s refused sooner), while a
+	// write held as long keeps its own 5 s.
+	f.s.databaseAdmission = 2 * time.Second
+	released = hold(3 * time.Second)
+	resolved, written = chat(), write("carol")
+	if a := <-resolved; a.w.Code != 503 || !strings.Contains(a.w.Body.String(), "customer_unavailable") || a.took < 2*time.Second || f.calls.Load() != 1 {
+		t.Error("a resolution held 3 s under a 2 s admission bound", a.w.Code, a.w.Body.String(), a.took, f.calls.Load())
+	}
+	if a := <-written; a.w.Code != 200 {
+		t.Error("a write held 3 s lost its own 5 s budget to a 2 s admission bound", a.w.Code, a.w.Body.String(), a.took)
+	}
+	<-released
+	f.s.databaseAdmission = generous
 }
