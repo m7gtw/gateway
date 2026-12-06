@@ -18,8 +18,9 @@ step = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(step)
 
 # A stub `go` whose `test -c -o PATH` writes a fake test binary: it lists
-# three tests and the names in STUB_EXTRA (one per line), and fails a part
-# whose -test.run pattern names TestBad.
+# three tests and the names in STUB_EXTRA (one per line), fails a part
+# whose -test.run pattern names TestBad, and times out, as go test does, a
+# part whose pattern names TestHang.
 STUB_GO = textwrap.dedent("""\
     #!/bin/sh
     if [ "$1" = build ]; then
@@ -40,6 +41,7 @@ STUB_GO = textwrap.dedent("""\
     #!/bin/sh
     if [ "$1" = -test.list ]; then printf 'TestA\\nTestB\\n%s\\n' "${STUB_THIRD:-TestC}"; [ -n "$STUB_EXTRA" ] && printf '%s\\n' "$STUB_EXTRA"; exit 0; fi
     case "$*" in *TestBad*) echo '--- FAIL: TestBad (0.00s)'; echo '    x_test.go:1: broken'; exit 1;; esac
+    case "$*" in *TestHang*) printf 'panic: test timed out after 20m0s\\n\\trunning tests:\\n\\t\\tTestHang (19m58s)\\n\\ngoroutine 7 [select]:\\n\\tx_test.go:9 +0x2f\\n'; i=0; while [ $i -lt 70 ]; do echo 'goroutine dump line'; i=$((i+1)); done; exit 2;; esac
     echo PASS
     BIN
     chmod +x "$out"
@@ -157,6 +159,15 @@ class GatewayPostgresStepTest(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("FAILED", result.stdout)
         self.assertIn("x_test.go:1: broken", result.stdout)
+
+    def test_a_timed_out_part_names_the_test_that_hung(self):
+        # The goroutine dump is longer than the last lines the step prints,
+        # so the "running tests:" block must come with the failures.
+        result = self.run_step({**SERVICES, "STUB_THIRD": "TestHang"}, "--jobs", "3")
+        self.assertEqual(result.returncode, 1)
+        failures = result.stdout.split("failures", 1)[1].split("last 60 lines", 1)[0]
+        self.assertIn("panic: test timed out after 20m0s\n\trunning tests:\n\t\tTestHang (19m58s)\n", failures)
+        self.assertNotIn("goroutine 7", failures)
 
 
 if __name__ == "__main__":

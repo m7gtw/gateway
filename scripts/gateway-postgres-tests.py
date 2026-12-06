@@ -244,9 +244,18 @@ def main(argv=None):
         for index in failed:
             lines = (scratch / f"part-{index}.log").read_text(errors="replace").splitlines()
             print(f"--- part {index}: failures", flush=True)
+            timed_out = False
             for line in lines:
                 if RESULT_LINE.match(line):
                     print(line)
+                    timed_out = line.startswith("panic: test timed out")
+                elif timed_out and line.strip():
+                    # The timeout's "running tests:" block names the test
+                    # that hung; the goroutine dump after it is longer than
+                    # the last lines below, which then never reach it.
+                    print(line)
+                else:
+                    timed_out = False
             print(f"--- part {index}: last 60 lines", flush=True)
             print("\n".join(lines[-60:]), flush=True)
         return 1 if failed else 0

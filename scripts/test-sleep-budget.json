@@ -101,7 +101,7 @@
   "internal/gateway/quota_validator3_postgres_test.go": 2,
   "internal/gateway/quota_validator4_postgres_test.go": 2,
   "internal/gateway/quota_validator5_postgres_test.go": 1,
-  "internal/gateway/quota_validator_postgres_test.go": 2,
+  "internal/gateway/quota_validator_postgres_test.go": 1,
   "internal/gateway/quota_video_probe_test.go": 1,
   "internal/gateway/quota_video_regression_test.go": 1,
   "internal/gateway/realtime_admission_test.go": 1,

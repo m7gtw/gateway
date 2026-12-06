@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -214,5 +216,42 @@ func TestRealtimeProviderCloseCodeReachesTheClient(t *testing.T) {
 			t.Fatalf("a second frame after the provider's close: %v %q", m.opcode, m.payload)
 		default:
 		}
+	}
+}
+
+// rtWriterFunc is a client connection that runs a check on every write.
+type rtWriterFunc func([]byte) (int, error)
+
+func (f rtWriterFunc) Write(p []byte) (int, error) { return f(p) }
+
+// The response ends before the client reads its response.done: a client
+// that answers response.done at once with the next response.create must
+// find the session idle, so that request is admitted (or refused by a
+// limit) before it reaches the provider. Relayed first, the done event
+// raced the session's bookkeeping, and the next response.create was
+// forwarded unadmitted as a second request while one was in flight.
+func TestRealtimeResponseEndsBeforeTheClientReadsItsDone(t *testing.T) {
+	s := fixture(t, "http://localhost:12345/v1")
+	c := s.config.Load()
+	rs := &rtSession{s: s, r: httptest.NewRequest(http.MethodGet, "/v1/realtime?model=public", nil), cfg: c, key: &c.Keys[0],
+		usage:  &usageState{keyID: c.Keys[0].ID, model: "public", operation: "realtime"},
+		active: map[string]*rtResponse{"r1": {id: "r1", started: time.Now(), internalID: "r1-internal", sent: true}}}
+	var writes, busy int
+	rs.toClient = &wsWriter{w: rtWriterFunc(func(p []byte) (int, error) {
+		writes++
+		if rs.busy() {
+			busy++
+		}
+		return len(p), nil
+	})}
+	payload, err := json.Marshal(rtDone("r1", "completed", rtUsageBlock(1, 0, 0, 1, 0)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if end := rs.onProviderMessage(wsMessage{opcode: wsOpText, payload: payload, raw: wsEncode(wsOpText, payload, false)}); end != nil {
+		t.Fatal(end)
+	}
+	if writes == 0 || busy != 0 {
+		t.Fatalf("response.done relayed in %d writes, %d of them while the response was still in flight", writes, busy)
 	}
 }

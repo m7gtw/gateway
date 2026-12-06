@@ -192,6 +192,14 @@ func (rs *rtSession) isEnforced() bool {
 	return false
 }
 
+// busy reports a response of the session admitted or running: a
+// response.create then goes to the provider without a second admission.
+func (rs *rtSession) busy() bool {
+	rs.mu.Lock()
+	defer rs.mu.Unlock()
+	return len(rs.pending)+len(rs.active) > 0 && !rs.meteringBroken
+}
+
 func (rs *rtSession) inflight() int {
 	rs.mu.Lock()
 	defer rs.mu.Unlock()
@@ -511,10 +519,7 @@ func (rs *rtSession) onResponseCreate(m wsMessage, e rtClientEvent) error {
 	_ = json.Unmarshal(e.Response, &fields)
 	override, set := fields.outputLimit()
 	rs.addText(len(e.Response))
-	rs.mu.Lock()
-	busy := len(rs.pending)+len(rs.active) > 0 && !rs.meteringBroken
-	rs.mu.Unlock()
-	if busy {
+	if rs.busy() {
 		if refusal := rs.featurePlanRefusal(rs.r.Context(), rs.s.config.Load()); refusal != nil {
 			rs.clientError(refusal, e.EventID)
 			return nil
@@ -596,11 +601,18 @@ func (rs *rtSession) onProviderMessage(m wsMessage) *rtEnd {
 		}
 		return nil
 	case "response.done":
-		if rs.toClient.write(m.raw) != nil {
-			rs.onResponseDone(id, e)
+		// The response leaves the session before the client reads its
+		// response.done: a client that answers it at once with the next
+		// response.create must find the session idle, so that request is
+		// admitted (or refused) before it reaches the provider, not
+		// forwarded unadmitted as a second request while one is in flight.
+		// The settlement's database steps come after the relay.
+		settle := rs.onResponseDone(id, e)
+		gone := rs.toClient.write(m.raw) != nil
+		settle()
+		if gone {
 			return clientGone
 		}
-		rs.onResponseDone(id, e)
 		return nil
 	case "error":
 		if e.Error != nil {
@@ -651,9 +663,10 @@ func (rs *rtSession) onResponseCreated(id string) *rtRefusal {
 	return refusal
 }
 
-// onResponseDone settles a finished response with the provider's usage;
-// cancelled, failed and incomplete responses carry usage too.
-func (rs *rtSession) onResponseDone(id string, e rtServerEvent) {
+// onResponseDone ends a finished response and returns its settlement with
+// the provider's usage; cancelled, failed and incomplete responses carry
+// usage too.
+func (rs *rtSession) onResponseDone(id string, e rtServerEvent) (settle func()) {
 	rs.mu.Lock()
 	resp, ok := rs.active[id]
 	delete(rs.active, id)
@@ -681,7 +694,7 @@ func (rs *rtSession) onResponseDone(id string, e rtServerEvent) {
 		// Every response.created is tracked, so this is a response the
 		// gateway never saw start: record its usage, nothing to settle.
 		if !valid {
-			return
+			return func() {}
 		}
 		resp = &rtResponse{id: id, started: time.Now(), internalID: corekit.RandomHex(16), sent: true, refused: true, refusedStatus: responseStatus(providerStatus)}
 	}
@@ -692,7 +705,7 @@ func (rs *rtSession) onResponseDone(id string, e rtServerEvent) {
 	if !valid {
 		usage = nil
 	}
-	rs.settle(resp, rtOutcome{status: status, usage: usage, ended: true, reason: "response_done"})
+	return func() { rs.settle(resp, rtOutcome{status: status, usage: usage, ended: true, reason: "response_done"}) }
 }
 
 // onProviderError releases an admitted response the provider refused

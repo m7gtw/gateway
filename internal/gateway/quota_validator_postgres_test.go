@@ -1,8 +1,11 @@
 package gateway
 
 import (
+	"bytes"
 	"context"
+	"crypto/rand"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -13,6 +16,7 @@ import (
 	"time"
 
 	"github.com/m7gtw/gateway/internal/config"
+	"github.com/m7gtw/gateway/internal/gatewaytest"
 	"github.com/m7gtw/gateway/internal/store"
 )
 
@@ -66,10 +70,35 @@ func TestValidatorMaskGuardrailStaysInsideTheInputBoundPostgres(t *testing.T) {
 // only the admitted calls.
 func TestValidatorConcurrentReservationsNearTheLimitPostgres(t *testing.T) {
 	release := make(chan struct{})
-	var arrived atomic.Int32
+	// The test's own calls carry its request IDs. Linux often gives a new
+	// listener the port a closed one of an earlier test had, and what that
+	// test left running may still call it: such a call is not this
+	// gateway's, so it is refused and reported, not counted.
+	run := rand.Text()
+	var mu sync.Mutex
+	var calls, foreign []string
 	u := &dialectUpstream{}
 	u.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		arrived.Add(1)
+		call := r.Method + " " + r.URL.RequestURI() + " request_id=" + r.Header.Get("X-Request-Id") + " user_agent=" + r.UserAgent()
+		if !strings.HasPrefix(r.Header.Get("X-Request-Id"), run+"-") {
+			mu.Lock()
+			foreign = append(foreign, call)
+			mu.Unlock()
+			http.Error(w, "not a call of this test", http.StatusServiceUnavailable)
+			return
+		}
+		mu.Lock()
+		calls = append(calls, call)
+		mu.Unlock()
+		// The body is read before the call is held: net/http notices a
+		// client that went away, and ends r.Context, only once the body is
+		// consumed. Held unread, a call the gateway cancelled would wait
+		// for release forever, and the server's Close with it.
+		raw, err := io.ReadAll(r.Body)
+		if err != nil {
+			return
+		}
+		r.Body = io.NopCloser(bytes.NewReader(raw))
 		select {
 		case <-release:
 		case <-r.Context().Done():
@@ -78,6 +107,18 @@ func TestValidatorConcurrentReservationsNearTheLimitPostgres(t *testing.T) {
 		u.serve(w, r)
 	}))
 	t.Cleanup(u.srv.Close)
+	t.Cleanup(func() {
+		mu.Lock()
+		defer mu.Unlock()
+		if len(foreign) > 0 {
+			t.Logf("calls from outside this test, refused: %q", foreign)
+		}
+	})
+	arrived := func() []string {
+		mu.Lock()
+		defer mu.Unlock()
+		return append([]string(nil), calls...)
+	}
 	db, url := isolatedPostgresStore(t)
 	conn := reviewQuotaConnection(t, url)
 	base := quotaMatrixBase(t, u, true)
@@ -93,33 +134,60 @@ func TestValidatorConcurrentReservationsNearTheLimitPostgres(t *testing.T) {
 	s := quotaServer(t, u, "chat", "bedrock", db, url, base)
 	adoptQuotaServerBase(t, db, s)
 	var wg sync.WaitGroup
+	var finished atomic.Int32
 	codes := make([]int, 12)
 	for i := range codes {
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
-			codes[i] = sendIngress(s, "POST", "/v1/chat/completions", body).Code
+			defer finished.Add(1)
+			// t.Context ends when the test does, before the cleanups: a
+			// failure below cancels the held calls instead of leaving them
+			// waiting on release while the fake server's Close waits on them.
+			r := httptest.NewRequestWithContext(t.Context(), "POST", "/v1/chat/completions", strings.NewReader(body))
+			r.Header.Set("Authorization", "Bearer "+testToken)
+			r.Header.Set("Content-Type", "application/json")
+			r.Header.Set("X-Request-Id", fmt.Sprintf("%s-%d", run, i))
+			w := httptest.NewRecorder()
+			s.Handler().ServeHTTP(w, r)
+			codes[i] = w.Code
 		}(i)
 	}
-	deadline := time.Now().Add(5 * time.Second)
-	for time.Now().Before(deadline) {
-		var n int
-		_ = conn.QueryRow(context.Background(), `SELECT count(*) FROM gateway_quota_reservations`).Scan(&n)
-		if n >= 3 && arrived.Load() >= 3 {
-			break
+	t.Cleanup(wg.Wait)
+	// Settled: every request has reached the provider, where it is held, or
+	// has finished; no further call can arrive after that. A request's
+	// database steps answer within the fixtures' admission bound.
+	bound, err := time.ParseDuration(gatewaytest.AdmissionTimeout)
+	if err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(bound)
+	for int(finished.Load())+len(arrived()) < len(codes) {
+		if time.Now().After(deadline) {
+			t.Fatalf("not settled: %d finished, provider calls %q", finished.Load(), arrived())
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	time.Sleep(300 * time.Millisecond)
 	var open int64
-	if err := conn.QueryRow(context.Background(), `SELECT coalesce(sum(reserved_tokens),0) FROM gateway_quota_reservations WHERE state='reserved'`).Scan(&open); err != nil {
+	if err := conn.QueryRow(t.Context(), `SELECT coalesce(sum(reserved_tokens),0) FROM gateway_quota_reservations WHERE state='reserved'`).Scan(&open); err != nil {
 		t.Fatal(err)
 	}
-	if open > base.Policies[0].TPM || arrived.Load() > 3 {
-		t.Fatalf("open reservations %d over ceiling %d; provider calls %d", open, base.Policies[0].TPM, arrived.Load())
+	// The ceiling holds three reservations, none of which ends while the
+	// provider holds its call: exactly three are admitted.
+	if held := arrived(); open > base.Policies[0].TPM || len(held) != 3 {
+		t.Fatalf("open reservations %d, ceiling %d; provider calls %q", open, base.Policies[0].TPM, held)
 	}
 	close(release)
-	wg.Wait()
+	done := make(chan struct{})
+	go func() {
+		wg.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(bound):
+		t.Fatalf("released calls not finished within %s: %d of %d finished", bound, finished.Load(), len(codes))
+	}
 	ok, refused := 0, 0
 	for _, c := range codes {
 		switch c {
@@ -129,8 +197,8 @@ func TestValidatorConcurrentReservationsNearTheLimitPostgres(t *testing.T) {
 			refused++
 		}
 	}
-	if ok+refused != len(codes) || int(arrived.Load()) != ok {
-		t.Fatalf("codes %v; provider calls %d", codes, arrived.Load())
+	if held := arrived(); ok+refused != len(codes) || len(held) != ok {
+		t.Fatalf("codes %v; provider calls %q", codes, held)
 	}
 }
 
