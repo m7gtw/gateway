@@ -132,7 +132,12 @@ function sandbox(tool) {
     }
   }
   const run = (command, shell = "zsh", env = {}) => {
-    const result = spawnSync(join(bin, shell), ["-c", command], {
+    // macOS pastes into zsh; a Linux runner without zsh runs the same
+    // command in bash. The command picks its files from $SHELL and
+    // $ZDOTDIR, not from the shell running it, so the assertions hold.
+    const exe =
+      shell === "zsh" && !existsSync(join(bin, "zsh")) ? "bash" : shell;
+    const result = spawnSync(join(bin, exe), ["-c", command], {
       // zsh writes a here-document to a temporary file.
       env: {
         HOME: home,
