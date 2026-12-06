@@ -64,21 +64,36 @@ def walk(top):
         yield Path(current), dirs, files
 
 
-def modules(root):
-    """Every Go module of the tree, the root's first."""
-    found = [Path(current) for current, _, files in walk(root) if "go.mod" in files]
+def tracked(root):
+    """The files git tracks under root, resolved; None outside a repository.
+    Ignored folders (research checkouts, scratch modules) are not the
+    repository's code and must not fail its check."""
+    result = subprocess.run(["git", "-C", str(root), "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+                            capture_output=True)
+    if result.returncode:
+        return None
+    return {(Path(root) / name).resolve() for name in result.stdout.decode("utf-8", "replace").split("\0") if name}
+
+
+def modules(root, files=None):
+    """Every Go module of the tree, the root's first; with files, only the
+    modules whose go.mod is among them."""
+    found = [Path(current) for current, _, names in walk(root) if "go.mod" in names
+             and (files is None or (Path(current) / "go.mod").resolve() in files)]
     return sorted(found, key=lambda p: (p != root, str(p)))
 
 
-def go_files(module):
+def go_files(module, tracked_files=None):
     """The module's Go files, without its nested modules and the manual
-    probes under //go:build ignore."""
+    probes under //go:build ignore; with tracked_files, only those."""
     out = set()
     for current, dirs, files in walk(module):
         dirs[:] = [d for d in dirs if not (current / d / "go.mod").exists()]
         for name in files:
             if name.endswith(".go"):
                 path = current / name
+                if tracked_files is not None and path.resolve() not in tracked_files:
+                    continue
                 head = path.read_text(encoding="utf-8", errors="replace")[:2048]
                 if not IGNORED.search(head.split("\npackage ", 1)[0]):
                     out.add(path.resolve())
@@ -118,13 +133,13 @@ def pattern(module, directory):
     return "./" if rel == "." else "./" + rel + "/"
 
 
-def plan(module, full=True):
+def plan(module, full=True, files=None):
     """The builds that together analyse every Go file of the module:
     (name, environment, tags, with tests, patterns). An extra build covers
     only the packages holding files the host leaves out, and their tests
     only when one of those files is a test (a package's tests may assume a
     unix host its other build never needs)."""
-    wanted = go_files(module)
+    wanted = go_files(module, files)
     passes = [("host", {}, "", True, ["./..."])]
     deferred = []
     missing = wanted - go_list(module, {}, "", ["./..."])
@@ -186,8 +201,9 @@ def check(root, tool, full=True):
         raise CheckError(f"missing staticcheck at {tool}; run scripts/install-security-tools.sh (pinned version, needs the network once)")
     allow = read_allow(root)
     used, problems, passes, deferred = set(), [], 0, []
-    for module in modules(root):
-        builds, later = plan(module, full)
+    files = tracked(root)
+    for module in modules(root, files):
+        builds, later = plan(module, full, files)
         deferred += [(name, f.relative_to(root).as_posix()) for name, f in later]
         for name, env, tags, tests, patterns in builds:
             passes += 1

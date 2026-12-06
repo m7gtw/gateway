@@ -99,6 +99,19 @@ class DeprecatedAPI(unittest.TestCase):
         self.assertEqual(code, 1, text)
         self.assertIn("sub/s.go:6:", text)
 
+    def test_a_module_git_ignores_is_left_out_and_a_tracked_one_is_not(self):
+        import subprocess
+        self.write("sub/go.mod", "module example.test/sub\n\ngo 1.26\n")
+        self.write("sub/s.go", DEPRECATED.replace("package a", "package sub"))
+        self.write(".gitignore", "sub/\n")
+        subprocess.run(["git", "init", "-q", str(self.root)], check=True)
+        code, text = self.run_check()
+        self.assertEqual(code, 0, text)
+        (self.root / ".gitignore").write_text("", encoding="utf-8")
+        code, text = self.run_check()
+        self.assertEqual(code, 1, text)
+        self.assertIn("sub/s.go:6:", text)
+
     def test_exception_needs_a_reason_and_goes_stale(self):
         self.write("a.go", DEPRECATED)
         self.write("scripts/deprecated-api-allow.txt", "a.go runtime.GOROOT -- no successor here, for the test\n")

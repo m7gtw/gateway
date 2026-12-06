@@ -270,13 +270,6 @@ GOOS=linux GOARCH=386 go vet ./internal/netlisten/
 go run ./cmd/parameters -check
 # Reviewed error ownership: no new silent server failure or nil-cause helper.
 go run ./cmd/loggingcheck
-# Fixed timeouts: no literal-duration timeout or deadline in
-# internal/gateway, internal/store or ee/ outside a named helper or a
-# reviewed timeout-policy annotation, against a baseline of the debt
-# (scripts/timeout-baseline.txt) that only shrinks: a new fixed bound fails,
-# and so does an entry no longer found. A Go change under those trees or a
-# change to the baseline can break it; syntactic, about half a second.
-go run ./cmd/timeoutcheck
 # Test hygiene, static and about a second: a time.Sleep budget per test file
 # that only shrinks (scripts/test-sleep-budget.json), no skip on an unset
 # service of the owned fixture outside internal/testservices, no Test
@@ -324,6 +317,17 @@ fi
 # Every group compiles the gateway or serves the console, so each builds it.
 if section 'console build' console go go-unit go-postgres deploy tooling design docs docs-site api site; then
 npm --prefix web run build
+fi
+# Fixed timeouts: no literal-duration timeout or deadline in
+# internal/gateway, internal/store or ee/ outside a named helper or a
+# reviewed timeout-policy annotation, against a baseline of the debt
+# (scripts/timeout-baseline.txt) that only shrinks: a new fixed bound fails,
+# and so does an entry no longer found. A Go change under those trees or a
+# change to the baseline can break it. After the console build: the check
+# type-checks the gateway, which imports the package that embeds web/dist,
+# so on a fresh checkout it cannot run before the build. About a second warm.
+if in_group checks && section 'timeout policy' go tooling; then
+go run ./cmd/timeoutcheck
 fi
 # No dead code: deadcode and staticcheck U1000, the
 # release scan's own check, in every mode, so unused code fails the change
