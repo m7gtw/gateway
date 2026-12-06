@@ -35,7 +35,9 @@ runs (Go's test cache still skips any whose inputs did not change), and
 `go_postgres`, the PostgreSQL step's packages (scripts/gateway-postgres-tests.py)
 the import graph reaches. A file read alone does not select that step: its
 tests start a database, and a test that only reads a document is a unit test. The full and release gates never read this plan: they run
-everything, whatever the diff.
+everything, whatever the diff. A section too slow for the fast gate's budget
+may run in full, release and changed (when its areas are selected) but not in
+plain fast; scripts/quality-gate-checks.sh says which, beside the section.
 
 `--check` proves the map complete and fails closed: every tracked path
 matches a rule, every area a rule names selects at least one section of the
@@ -124,6 +126,13 @@ RULES = (
     ("LICENSE", ("guides", "deploy")),
     # The console: web/ without its Go package files.
     ("web/*.go", ("go",)),
+    # Shared by the console and the site: the layout audit both browser
+    # suites end on, the m7 engine the landing imports, and the check that
+    # a suite's browsers launch.
+    ("web/tests/browser/audited.mjs", ("console", "site")),
+    ("web/tests/browser/layout-probe.mjs", ("console", "site")),
+    ("web/src/m7/**", ("console", "site")),
+    ("web/scripts/check-browser.mjs", ("console", "site")),
     ("web/**", ("console",)),
     ("design-tokens/**", ("design", "console", "site", "docs-site")),
     # Go source and package data. The console's branding defaults are also

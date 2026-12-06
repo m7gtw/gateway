@@ -28,4 +28,12 @@ command_timeout=1800
 if [ "$mode" != fast ] && [ "$mode" != changed ]; then
   command_timeout=14400
 fi
+# The public profile runs the fast gate from scratch on a hosted runner, with
+# no reused sections: static, unit and PostgreSQL stages together pass 30
+# minutes there (static 369 s and unit 946 s before PostgreSQL started, on
+# 2026-12-06). Its budget stays under the CI job's 90-minute limit, which
+# also covers checkout and tool setup.
+if [ "${GATEWAY_GATE_PROFILE:-}" = public ]; then
+  command_timeout=4800
+fi
 exec python3 "$root/scripts/with-test-services.py" --gate-mode "$mode" --command-timeout-seconds "$command_timeout" -- sh "$root/scripts/quality-gate-checks.sh" "$mode"

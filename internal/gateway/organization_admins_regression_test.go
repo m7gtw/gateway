@@ -261,3 +261,89 @@ func TestOrganizationAdminsReviewPostgres(t *testing.T) {
 	}
 	_ = time.Second
 }
+
+// The organization administration's database steps under a held lock on the
+// organizations and their model aliases. Each step keeps its own bound (3 s
+// or 5 s) or takes storage.database.admission_timeout when that is larger,
+// like every administrative step: the test fixtures' 30 s had not reached
+// them, and creating an organization answered 503 storage_unavailable after
+// 3 s on a loaded machine. The timings only assert lower bounds, so a slow
+// machine cannot fail them.
+func TestOrganizationAdminStepsFollowTheDatabaseBoundsPostgres(t *testing.T) {
+	l := newOrgAdminLab(t)
+	editLiveConfig(l.s, func(c *config.Config) {
+		c.Features["organization_model_aliases"] = true
+		c.Features["console_users"] = true
+	})
+	generous := l.s.databaseAdmission
+	if generous < 10*time.Second {
+		t.Fatal("the fixture's admission bound", generous)
+	}
+	// hold locks the organizations and their aliases for d and returns once
+	// they are locked; the returned channel closes when they are released.
+	hold := func(d time.Duration) <-chan struct{} {
+		t.Helper()
+		tx, err := l.sql.Begin(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tx.Exec(context.Background(), `LOCK TABLE gateway_organizations, gateway_organization_model_aliases IN ACCESS EXCLUSIVE MODE`); err != nil {
+			t.Fatal(err)
+		}
+		released := make(chan struct{})
+		time.AfterFunc(d, func() { _ = tx.Rollback(context.Background()); close(released) })
+		return released
+	}
+	type step struct {
+		method, path, body string
+		want               int
+	}
+	type answer struct {
+		name string
+		w    *httptest.ResponseRecorder
+		took time.Duration
+	}
+	run := func(steps map[string]step) <-chan answer {
+		out := make(chan answer, len(steps))
+		for name, s := range steps {
+			go func() {
+				start := time.Now()
+				w := l.asAdmin(s.method, s.path, s.body)
+				out <- answer{name, w, time.Since(start)}
+			}()
+		}
+		return out
+	}
+	aliases := "/api/admin/organizations/" + l.acme + "/model-aliases"
+
+	// The fixture's generous bound admits every step held 5.6 s; the fixed
+	// 3 s and 5 s bounds refused them.
+	steps := map[string]step{
+		"create an organization":               {"POST", "/api/admin/organizations", `{"name":"Initech"}`, 201},
+		"list the organizations":               {"GET", "/api/admin/organizations", "", 200},
+		"list an organization's model aliases": {"GET", aliases, "", 200},
+		"create a team in an organization":     {"POST", "/api/admin/teams", `{"name":"Initech team","organization_id":"` + l.acme + `"}`, 201},
+		"create a user of an organization":     {"POST", "/api/admin/users", `{"name":"Initech admin","role":"org_admin","organization_id":"` + l.acme + `"}`, 201},
+	}
+	released := hold(5600 * time.Millisecond)
+	answers := run(steps)
+	for range steps {
+		a := <-answers
+		if a.w.Code != steps[a.name].want {
+			t.Error(a.name, "held 5.6 s under the fixture's admission bound", a.w.Code, a.w.Body.String(), a.took)
+		}
+	}
+	<-released
+	if t.Failed() {
+		t.FailNow()
+	}
+
+	// With the shipped 2 s, a step held 3 s keeps its own 5 s.
+	l.s.databaseAdmission = 2 * time.Second
+	defer func() { l.s.databaseAdmission = generous }()
+	released = hold(3 * time.Second)
+	if a := <-run(map[string]step{"list": {"GET", aliases, "", 200}}); a.w.Code != 200 {
+		t.Error("a step held 3 s lost its own 5 s budget to a 2 s admission bound", a.w.Code, a.w.Body.String(), a.took)
+	}
+	<-released
+}

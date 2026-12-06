@@ -103,7 +103,7 @@ func (m *module) listOrganizations(w http.ResponseWriter, r *http.Request) {
 	if !m.organizationsEnabled(w, r, false) {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := m.h.AdminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	orgs, err := m.h.Store().ListOrganizations(ctx)
 	if err != nil {
@@ -121,7 +121,7 @@ func (m *module) createOrganization(w http.ResponseWriter, r *http.Request) {
 	if !m.h.DecodeJSON(w, r, &in) || !m.validOrganizationInput(w, r, in) {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := m.h.AdminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	var models []string
 	if in.AllowedModels != nil {
@@ -147,7 +147,7 @@ func (m *module) updateOrganization(w http.ResponseWriter, r *http.Request) {
 		m.h.Problem(w, 400, "invalid_organization", "version is required")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := m.h.AdminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	var models []string
 	if in.AllowedModels != nil {
@@ -175,7 +175,7 @@ func (m *module) deleteOrganization(w http.ResponseWriter, r *http.Request) {
 		m.h.Problem(w, 400, "invalid_organization", "version is required")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := m.h.AdminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	if err := m.h.Store().DeleteOrganization(ctx, r.PathValue("id"), *in.Version, m.h.RequestID(r)); err != nil {
 		m.h.OrganizationProblem(w, r, err)
@@ -199,7 +199,7 @@ func (m *module) moveTeamOrganization(w http.ResponseWriter, r *http.Request) {
 		m.h.Problem(w, 400, "invalid_organization", "organization_id and the team version are required")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := m.h.AdminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	t, err := m.h.Store().MoveTeam(ctx, r.PathValue("id"), in.OrganizationID, *in.Version, m.h.RequestID(r))
 	if err != nil {
@@ -223,7 +223,7 @@ func (m *module) ownOrganization(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c := m.h.Config(r)
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := m.h.AdminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	org, err := m.h.Store().GetOrganization(ctx, own)
 	if err != nil {

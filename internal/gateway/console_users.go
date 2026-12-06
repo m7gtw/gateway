@@ -41,7 +41,7 @@ func (s *Server) listConsoleUsers(w http.ResponseWriter, r *http.Request) {
 	if _, ok := s.consoleUsersEnabled(w, r, false); !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	users, err := s.store.ListConsoleUsers(ctx)
 	if err != nil {
@@ -81,7 +81,7 @@ func (s *Server) createConsoleUser(w http.ResponseWriter, r *http.Request) {
 	}
 	secret := "gw_console_" + corekit.RandomHex(32)
 	digest := sha256.Sum256([]byte(secret))
-	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	ctx, cancel := s.adminStoreContext(ctx, 3*time.Second)
 	defer cancel()
 	user, err := s.store.CreateConsoleUserWithRoles(ctx, name, input.Role, input.TeamIDs, roles, digest[:], corekit.ConsoleActor(session), requestIDOf(r))
 	if errors.Is(err, store.ErrOrganizationScope) {
@@ -180,7 +180,7 @@ func (s *Server) updateConsoleUser(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	ctx, cancel := s.adminStoreContext(ctx, 3*time.Second)
 	defer cancel()
 	if s.current(r).Features["idp_team_sync"] {
 		ctx = store.WithIdPTeamSync(ctx)
@@ -225,7 +225,7 @@ func (s *Server) disableConsoleUser(w http.ResponseWriter, r *http.Request) {
 		problem(w, 403, "own_role", "An organization admin cannot disable its own user")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	err := s.store.DisableConsoleUser(ctx, id, corekit.ConsoleActor(session), requestIDOf(r))
 	if errors.Is(err, store.ErrIdentityNotFound) {

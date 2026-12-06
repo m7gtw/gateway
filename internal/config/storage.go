@@ -59,8 +59,10 @@ type DatabaseConfig struct {
 	// ceilings, entitlements, rate limits, the customer the request names,
 	// budget precheck and reservation, the durable receipt written before
 	// the provider is called, realtime and video admission) and each write
-	// that settles its quota. The customer portal's administrative steps
-	// take it when it is larger than their own bound.
+	// that settles its quota. Administrative steps (the customer portal's,
+	// and the management of organizations, their model aliases, teams,
+	// console users and managed keys) take it when it is larger than their
+	// own bound.
 	// It stays fail-closed: a step that does not finish in time refuses the
 	// request with 503 and the provider is not called. Raise it where the
 	// database is far away (a replica region several round trips from the

@@ -4,7 +4,6 @@
 package orgmodelaliases
 
 import (
-	"context"
 	"errors"
 	"net/http"
 	"slices"
@@ -194,7 +193,7 @@ func (m *module) listOrganizationModelAliases(w http.ResponseWriter, r *http.Req
 	if !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := m.h.AdminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	aliases, err := m.h.Store().ListOrganizationModelAliases(ctx, org)
 	if err != nil {
@@ -217,7 +216,7 @@ func (m *module) putOrganizationModelAlias(w http.ResponseWriter, r *http.Reques
 	if !m.h.DecodeAdminJSON(w, r, &in, 4096) {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := m.h.AdminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	o, err := m.h.Store().GetOrganization(ctx, org)
 	if err != nil {
@@ -256,7 +255,7 @@ func (m *module) deleteOrganizationModelAlias(w http.ResponseWriter, r *http.Req
 		m.h.Problem(w, 400, "invalid_version", "Version is required")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := m.h.AdminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	if err := m.h.Store().DeleteOrganizationModelAlias(ctx, org, r.PathValue("alias"), *in.Version, m.h.RequestID(r)); err != nil {
 		m.organizationAliasProblem(w, r, err)

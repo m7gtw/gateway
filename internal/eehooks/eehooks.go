@@ -117,6 +117,10 @@ type OrganizationHost interface {
 	DecodeAdminJSON(w http.ResponseWriter, r *http.Request, dst any, maxBytes int64) bool
 	OrganizationProblem(w http.ResponseWriter, r *http.Request, err error)
 	OrganizationJSON(w http.ResponseWriter, status int, body any)
+	// AdminStoreContext bounds one database step of an administrative
+	// request by its own budget, or by storage.database.admission_timeout
+	// when that is larger.
+	AdminStoreContext(parent context.Context, own time.Duration) (context.Context, context.CancelFunc)
 }
 
 // OrganizationRoute is an admin route that needs the organization facet.

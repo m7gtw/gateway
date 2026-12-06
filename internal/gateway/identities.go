@@ -1,7 +1,6 @@
 package gateway
 
 import (
-	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
@@ -86,7 +85,7 @@ func (s *Server) listTeams(w http.ResponseWriter, r *http.Request) {
 	if !s.identityEnabled(w, r, "team_management", false) {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	session, ok := s.readSession(r)
 	if !ok {
@@ -179,7 +178,7 @@ func (s *Server) createTeam(w http.ResponseWriter, r *http.Request) {
 		}
 		org = input.OrganizationID
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	team, err := s.store.CreateTeamInOrganization(ctx, input.Name, org, requestIDOf(r))
 	if errors.Is(err, store.ErrIdentityNotFound) {
@@ -221,7 +220,7 @@ func (s *Server) updateTeam(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "invalid_team", "Team name or version is invalid")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	team, err := s.store.UpdateTeam(ctx, id, input.Name, *input.Version, requestIDOf(r))
 	switch {
@@ -249,7 +248,7 @@ func (s *Server) deleteTeam(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "invalid_team", "Invalid team ID")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	err := s.store.DeleteTeam(ctx, id, requestIDOf(r))
 	if errors.Is(err, store.ErrIdentityDeclared) {
@@ -272,7 +271,7 @@ func (s *Server) listKeys(w http.ResponseWriter, r *http.Request) {
 	if !s.identityEnabled(w, r, "identity_management", false) {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	session, _ := s.readSession(r)
 	var items []store.ManagedKey
@@ -517,7 +516,7 @@ func (s *Server) deleteKey(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "invalid_key", "Invalid managed key ID")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	session, ok := s.readSession(r)
 	if !ok {
@@ -551,7 +550,7 @@ func (s *Server) revokeKey(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "invalid_key", "Invalid managed key ID")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	session, ok := s.readSession(r)
 	if !ok {
@@ -619,7 +618,7 @@ func (s *Server) keyWithinTeamCeiling(w http.ResponseWriter, r *http.Request, c 
 		s.fail(w, r, 503, "team_policy_unavailable", "Team policy storage unavailable", errNoStorage)
 		return false
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 2*time.Second)
 	policy, _, err := s.teamCeiling(ctx, c, team)
 	cancel()
 	if err != nil {

@@ -116,6 +116,9 @@ func (h serverHost) OrganizationJSON(w http.ResponseWriter, status int, body any
 	// gateway:problem-policy an organization module writes its successful bodies here; its failures go through Fail or OrganizationProblem
 	writeOrganizationJSON(w, status, body)
 }
+func (h serverHost) AdminStoreContext(parent context.Context, own time.Duration) (context.Context, context.CancelFunc) {
+	return h.s.adminStoreContext(parent, own)
+}
 
 var _ eehooks.AttributionHost = serverHost{}
 

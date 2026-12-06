@@ -146,6 +146,24 @@ class GateGroups(unittest.TestCase):
         finally:
             tree.close()
 
+    def test_the_site_browser_specs_run_in_full_and_release_only(self):
+        # Over the fast gate's time budget (about 5.7 minutes): full and
+        # release run them in the browser group; plain fast never does.
+        # Only the development repository's script has them.
+        step = "npm --prefix web run test:docs-hosted"
+        if step not in SCRIPT.read_text(encoding="utf-8"):
+            self.skipTest("the site's browser specs are not in this tree's gate")
+        tree = StubTree(SCRIPT.read_text(encoding="utf-8"))
+        try:
+            runs = {mode: tree.run(mode) for mode in ("fast", "full", "release")}
+            runs["browser"] = tree.run("release", "browser")
+            runs["checks"] = tree.run("release", "checks")
+            for name, (status, calls, err) in runs.items():
+                self.assertEqual(status, 0, f"{name}: {err[-300:]}")
+                self.assertEqual(calls[step], 0 if name in ("fast", "checks") else 1, name)
+        finally:
+            tree.close()
+
     def test_groups_refused_outside_release(self):
         tree = StubTree(SCRIPT.read_text(encoding="utf-8"))
         try:
@@ -164,21 +182,25 @@ class GateGroups(unittest.TestCase):
         # own shards cover their plans (Playwright's --shard;
         # test_go_test_shards.py for the Go rounds).
         tree = StubTree(SCRIPT.read_text(encoding="utf-8"))
-        runners = {"browser": "npm --prefix web run test:browser",
-                   "go": "python3 scripts/go-test-shards.py --deny-network --count=1 --timeout=60m",
-                   "go-race": "python3 scripts/go-test-shards.py --deny-network --race --count=1 --timeout=60m"}
+        # The browser group runs two Playwright suites: the console's and,
+        # in the development repository, the site's.
+        runners = {"browser": ["npm --prefix web run test:browser"]
+                   + (["npm --prefix web run test:docs-hosted"] if "test:docs-hosted" in SCRIPT.read_text(encoding="utf-8") else []),
+                   "go": ["python3 scripts/go-test-shards.py --deny-network --count=1 --timeout=60m"],
+                   "go-race": ["python3 scripts/go-test-shards.py --deny-network --race --count=1 --timeout=60m"]}
         suffix = {"browser": " -- --shard=2/3", "go": " --shard 2/3", "go-race": " --shard 2/3"}
         try:
-            for group, runner in runners.items():
+            for group, group_runners in runners.items():
                 with self.subTest(group=group):
                     status, plain, err = tree.run("release", group)
                     self.assertEqual(status, 0, err)
                     status, sharded, err = tree.run("release", group, "2/3")
                     self.assertEqual(status, 0, err)
-                    self.assertEqual(plain[runner], 1)
                     expected = plain.copy()
-                    del expected[runner]
-                    expected[runner + suffix[group]] = 1
+                    for runner in group_runners:
+                        self.assertEqual(plain[runner], 1, runner)
+                        del expected[runner]
+                        expected[runner + suffix[group]] = 1
                     self.assertEqual(sharded, expected)
             for group, shard in (("checks", "1/2"), ("security", "1/2"), ("go", "3/2"), ("go", "0/2"),
                                  ("go", "1"), ("browser", "a/b"), ("go", "1/2 --run=x"), (None, "1/2")):

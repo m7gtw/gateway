@@ -62,6 +62,19 @@ class Classification(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertEqual(select.classify(path), areas)
         self.assertIsNone(select.classify("brand-new-top-level/file.txt"))
+        # The layout audit, the m7 engine and the browser launch check are
+        # inputs of the console and of the site alike.
+        for path in ("web/tests/browser/layout-probe.mjs", "web/tests/browser/audited.mjs",
+                     "web/src/m7/index.ts", "web/scripts/check-browser.mjs"):
+            with self.subTest(path=path):
+                self.assertEqual(select.classify(path), ("console", "site"))
+        if PRIVATE:
+            # The site's browser specs and its build select the site, not
+            # the console's suite.
+            self.assertEqual(select.classify("web/tests/docs-site/blog.spec.mjs"), ("site",))
+            self.assertEqual(select.classify("web/playwright.docs.config.mjs"), ("site",))
+            self.assertIn("site", select.classify("scripts/build-site.sh"))
+            self.assertIn("site", select.classify("scripts/build-hosted-docs.sh"))
         # The export's own rules and tool select the export check; the
         # public tree has neither.
         if PRIVATE:
@@ -396,11 +409,33 @@ class ChecksScriptSelection(unittest.TestCase):
         evidence = "run 20261205T070000-abc at 2026-12-05T10:00:00Z, commit 0123456789ab"
         calls, out = self.run_gate("full", "", "browser suite\t" + evidence + "\n")
         self.assertFalse(self.ran(calls, "test:browser"))
-        self.assertFalse(self.ran(calls, "check-browser.mjs"))
+        # The console suite's launch check; the site's names its browsers.
+        self.assertNotIn("node web/scripts/check-browser.mjs", calls)
         self.assertIn("browser suite reused, inputs unchanged since " + evidence, out)
         self.assertTrue(self.ran(calls, "go-test-shards.py"))
         calls, out = self.run_gate("full", "")
         self.assertTrue(self.ran(calls, "test:browser"))
+
+    def test_a_site_change_runs_the_site_browser_specs_and_plain_fast_never_does(self):
+        calls, _ = self.run_gate("changed", "always site")
+        if PRIVATE:
+            self.assertTrue(self.ran(calls, "check-browser.mjs chromium webkit"))
+            self.assertTrue(self.ran(calls, "build-site.sh --offline"))
+            self.assertTrue(self.ran(calls, "npm --prefix web run test:docs-hosted"))
+        self.assertFalse(self.ran(calls, "test:browser"))
+        self.assertFalse(self.ran(calls, "go-test-shards.py"))
+        calls, _ = self.run_gate("changed", "always go go-unit")
+        self.assertFalse(self.ran(calls, "test:docs-hosted"))
+        self.assertFalse(self.ran(calls, "build-site.sh"))
+        # Full and release run them whatever the diff; plain fast never does
+        # (its budget, rule 4), even with every area selected.
+        for mode, runs in (("fast", False), ("full", PRIVATE), ("release", PRIVATE)):
+            with self.subTest(mode=mode):
+                calls, _ = self.run_gate(mode, "")
+                self.assertEqual(self.ran(calls, "npm --prefix web run test:docs-hosted"), runs)
+                self.assertEqual(self.ran(calls, "build-site.sh --offline"), runs)
+        calls, _ = self.run_gate("changed", "")
+        self.assertEqual(self.ran(calls, "npm --prefix web run test:docs-hosted"), PRIVATE)
 
     def test_a_change_log_entry_runs_the_release_content_check(self):
         calls, _ = self.run_gate("changed", "always release")
