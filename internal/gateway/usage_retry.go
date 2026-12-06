@@ -109,19 +109,19 @@ type usageRetrier struct {
 	// wake has room for one signal: a job was queued.
 	wake chan struct{}
 	// halt ends every write in flight once the shutdown budget is spent
-	// (FlushUsageRetries): an attempt never outlives it.
+	// (FlushUsageRetries): an attempt never outlives it. It is the one
+	// place the budget ends for the writer: FlushUsageRetries counts what
+	// is left and only then halts, so no write the budget cuts settles
+	// between the budget's end and the count.
 	halt       context.Context
 	haltWrites context.CancelFunc
-	// mu guards queue, inflight, closed, flush, queued and settled.
+	// mu guards queue, inflight, closed, queued and settled.
 	mu    sync.Mutex
 	queue []usageRetryJob
 	// inflight counts the jobs taken from the queue and not yet settled
 	// or put back: FlushUsageRetries counts them with the queue.
 	inflight int
 	closed   bool
-	// flush is FlushUsageRetries's context: the drain at shutdown writes
-	// within it and counts what it could not reach.
-	flush context.Context
 	// charged counts the charged usage records queued or being written,
 	// read without the lock by every inference admission.
 	charged atomic.Int64
@@ -596,19 +596,14 @@ func (r *usageRetrier) attempt(parent context.Context, job usageRetryJob) error 
 	return err
 }
 
-// drain gives every queued job one attempt within the flush context, as
-// the gateway stops; a job it cannot reach in time is counted as lost.
+// drain gives every queued job one attempt within the shutdown budget
+// (halt), as the gateway stops; a job it cannot reach in time is counted
+// as lost.
 func (r *usageRetrier) drain() {
-	r.mu.Lock()
-	flush := r.flush
-	r.mu.Unlock()
-	if flush == nil {
-		flush = context.Background()
-	}
 	for _, job := range r.take(math.MaxInt) {
-		err := flush.Err()
+		err := r.halt.Err()
 		if err == nil {
-			job, err = r.try(flush, job)
+			job, err = r.try(r.halt, job)
 		}
 		r.settle(job)
 		switch {
@@ -635,13 +630,10 @@ func (s *Server) FlushUsageRetries(ctx context.Context) error {
 	r.mu.Lock()
 	closed := r.closed
 	r.closed = true
-	r.flush = ctx
 	r.mu.Unlock()
 	if closed {
 		return nil
 	}
-	stopHalt := context.AfterFunc(ctx, r.haltWrites)
-	defer stopHalt()
 	close(r.stop)
 	done := make(chan struct{})
 	go func() {
@@ -653,9 +645,14 @@ func (s *Server) FlushUsageRetries(ctx context.Context) error {
 	case <-done:
 		return nil
 	case <-ctx.Done():
+		// Counted before the writes are halted: a write the halt ends
+		// settles, and leaves the count, only after it. Halted here and
+		// not by a context.AfterFunc, whose stop, deferred, could win the
+		// race with ctx's cancellation and leave the writes running.
 		r.mu.Lock()
 		left, after := len(r.queue)+r.inflight, r.afterRunning
 		r.mu.Unlock()
+		r.haltWrites()
 		return fmt.Errorf("deferred records not written (%d still queued or being written, %d request records being written): %w", left, after, ctx.Err())
 	}
 }

@@ -449,33 +449,45 @@ func TestDeferredWriterKeepsARefusedUsageRecord(t *testing.T) {
 	})
 }
 
-// At shutdown the batch being written ends with the shutdown budget, and
-// FlushUsageRetries counts it with the queue: before, its attempts kept
-// their own 10 s bounds past the budget and the error said nothing was
-// left.
+// At shutdown the records being written end with the shutdown budget, and
+// FlushUsageRetries counts every one of them: before, a batch's attempts
+// kept their own 10 s bounds past the budget, and the count raced the
+// writes the budget's end cancelled, so the error said fewer records were
+// left than the drain then counted as shutdown, and a halt stopped as it
+// fired left the writes running past the flush. Both places a write can
+// be when the budget ends: in a batch, and in the drain.
 func TestDeferredWriterFlushCountsTheBatchInFlight(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		s, _ := deferredServer()
-		r := s.usageRetries()
-		block := func(ctx context.Context) error { <-ctx.Done(); return ctx.Err() }
-		for i := range 3 {
-			r.add(fmt.Sprintf("b-%d", i), true, block)
-		}
+	for name, before := range map[string]time.Duration{
 		// The batch is taken and its first write is waiting.
-		passFakeTime(time.Second)
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		err := s.FlushUsageRetries(ctx)
-		if err == nil || !strings.Contains(err.Error(), "3 still queued or being written") {
-			t.Fatal("the records in flight were not counted", err)
-		}
-		// The writes in flight end with the budget: everything is counted
-		// within a second of it, not after the attempts' own bounds.
-		passFakeTime(time.Second)
-		if got := dropped(t, s, "usage", "shutdown"); got != "3" {
-			t.Fatal("records left at shutdown", got)
-		}
-	})
+		"a batch": time.Second,
+		// The flush comes before the first retry: the drain writes.
+		"the drain": 0,
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				s, _ := deferredServer()
+				r := s.usageRetries()
+				block := func(ctx context.Context) error { <-ctx.Done(); return ctx.Err() }
+				for i := range 3 {
+					r.add(fmt.Sprintf("b-%d", i), true, block)
+				}
+				passFakeTime(before)
+				ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+				defer cancel()
+				err := s.FlushUsageRetries(ctx)
+				if err == nil || !strings.Contains(err.Error(), "3 still queued or being written") {
+					t.Fatal("the records in flight were not counted", err)
+				}
+				// The writes in flight end with the budget: everything is
+				// counted within a second of it, not after the attempts'
+				// own bounds.
+				passFakeTime(time.Second)
+				if got := dropped(t, s, "usage", "shutdown"); got != "3" {
+					t.Fatal("records left at shutdown", got)
+				}
+			})
+		})
+	}
 }
 
 // The slow-step report: a step past half its bound is logged once per step
