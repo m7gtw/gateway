@@ -1,6 +1,6 @@
 # m7gtw
 
-<p align="center"><img src="https://m7gtw.com/docs/images/brand/logo-animated.svg" width="128" height="128" alt="m7, the m7gtw mascot"></p>
+<p align="center"><a href="https://m7gtw.com"><img src="https://m7gtw.com/docs/images/brand/logo-animated.svg" width="128" alt="m7, the m7gtw mascot"></a></p>
 
 <p align="center"><a href="https://github.com/m7gtw/gateway/actions/workflows/ci.yml"><img src="https://github.com/m7gtw/gateway/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a> <a href="https://github.com/m7gtw/gateway/actions/workflows/codeql.yml"><img src="https://github.com/m7gtw/gateway/actions/workflows/codeql.yml/badge.svg?branch=main" alt="CodeQL"></a> <a href="https://scorecard.dev/viewer/?uri=github.com/m7gtw/gateway"><img src="https://api.scorecard.dev/projects/github.com/m7gtw/gateway/badge" alt="OpenSSF Scorecard"></a></p>
 
