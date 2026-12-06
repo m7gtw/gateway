@@ -1,7 +1,6 @@
 package gateway
 
 import (
-	"context"
 	"errors"
 	"net/http"
 	"strconv"
@@ -52,7 +51,7 @@ func (s *Server) listMCPSnapshots(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "invalid_filter", "before must be a snapshot ID and limit 1-100")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	items, err := s.store.ListMCPSnapshots(ctx, r.PathValue("id"), before, int(limit))
 	if err != nil {
@@ -75,7 +74,7 @@ func (s *Server) diffMCPSnapshots(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "invalid_filter", "from and to must be snapshot IDs")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	id := r.PathValue("id")
 	m, err := s.store.GetMCPManaged(ctx, id)
@@ -136,7 +135,7 @@ func (s *Server) listMCPGrantRevisions(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "invalid_filter", "limit must be 1-100")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	items, err := s.store.ListMCPGrantRevisions(ctx, r.PathValue("id"), int(limit))
 	if err != nil {

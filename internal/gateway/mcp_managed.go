@@ -147,7 +147,7 @@ func (s *Server) quarantine(ctx context.Context, trust *config.MCPExecutionServe
 		}
 	}
 	if changed {
-		recordCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+		recordCtx, cancel := s.admissionStepContext(context.WithoutCancel(ctx), "mcp_quarantine_snapshot", 2*time.Second)
 		defer cancel()
 		_, _ = s.store.RecordMCPSnapshotFrom(recordCtx, trust.ID, snapshotOf(tools, unsupported), true, requestIDFrom(ctx))
 	}
@@ -240,7 +240,7 @@ func (s *Server) listMCPManaged(w http.ResponseWriter, r *http.Request) {
 	if _, ok := s.mcpManagedReady(w, r, false); !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	items, err := s.store.ListMCPManaged(ctx)
 	if err != nil {
@@ -259,7 +259,7 @@ func (s *Server) createMCPManaged(w http.ResponseWriter, r *http.Request) {
 	if !decodeIdentity(w, r, &in) || !s.validManaged(w, in.ID, in.Name, in.EndpointURL, in.Auth) {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	m, err := s.store.CreateMCPManaged(ctx, store.MCPManagedServer{ID: in.ID, Name: in.Name, EndpointURL: in.EndpointURL, Auth: in.Auth, Source: "console", SubmittedBy: corekit.ConsoleActor(session)}, requestIDOf(r))
 	if err != nil {
@@ -286,7 +286,7 @@ func (s *Server) updateMCPManaged(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "invalid_mcp_server", "version is required")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	if cur, err := s.store.GetMCPManaged(ctx, in.ID); err == nil && cur.Kind == "openapi" {
 		problem(w, 409, "mcp_server_state", "An OpenAPI source is edited by importing a new document")
@@ -324,7 +324,7 @@ func (s *Server) setManagedStatus(w http.ResponseWriter, r *http.Request, status
 	if !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	m, err := s.store.SetMCPManagedStatus(ctx, r.PathValue("id"), status, notes, version, corekit.ConsoleActor(session), requestIDOf(r))
 	if err != nil {
@@ -350,7 +350,7 @@ func (s *Server) deleteMCPManaged(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	if err := s.store.DeleteMCPManaged(ctx, r.PathValue("id"), version, corekit.ConsoleActor(session), requestIDOf(r)); err != nil {
 		s.managedProblem(w, r, err)
@@ -366,13 +366,18 @@ func (s *Server) testMCPManaged(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
-	defer cancel()
-	m, err := s.store.GetMCPManaged(ctx, r.PathValue("id"))
+	// The registry's read and the snapshot's write follow admin_timeout;
+	// the connection to the MCP server keeps its own outbound bound.
+	dctx, dcancel := s.adminStoreContext(r.Context(), 5*time.Second)
+	m, err := s.store.GetMCPManaged(dctx, r.PathValue("id"))
+	dcancel()
 	if err != nil {
 		s.managedProblem(w, r, err)
 		return
 	}
+	// timeout-policy:outbound the MCP server's initialize and tool listing, and a refresh of the administrator's token at its authorization server
+	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+	defer cancel()
 	if m.Status == "disabled" || m.Kind == "openapi" {
 		// A generated source has no live discovery to test; its snapshot
 		// is the imported document.
@@ -412,7 +417,9 @@ func (s *Server) testMCPManaged(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	snapshot := snapshotOf(tools, mcp.Unsupported())
-	id, err := s.store.RecordMCPSnapshotFrom(ctx, m.ID, snapshot, false, requestIDOf(r))
+	dctx, dcancel = s.adminStoreContext(r.Context(), 5*time.Second)
+	defer dcancel()
+	id, err := s.store.RecordMCPSnapshotFrom(dctx, m.ID, snapshot, false, requestIDOf(r))
 	if err != nil {
 		s.managedProblem(w, r, err)
 		return
@@ -459,7 +466,7 @@ func (s *Server) approveMCPManaged(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	cur, err := s.store.GetMCPManaged(ctx, r.PathValue("id"))
 	if err != nil {
@@ -520,7 +527,7 @@ func (s *Server) importMCPManaged(w http.ResponseWriter, r *http.Request) {
 		names = append(names, name)
 	}
 	sort.Strings(names)
-	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 10*time.Second)
 	defer cancel()
 	for _, name := range names {
 		entry := in.MCPServers[name]

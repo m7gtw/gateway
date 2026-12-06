@@ -131,11 +131,13 @@ export async function authenticatePasskey(
   return result.data ?? {};
 }
 
-// The bootstrap read: 200 is a session, 202 a pending MFA sign-in, anything
-// else means signed out.
+// The bootstrap read: 200 is a session, 202 a pending MFA sign-in, 503 a
+// session the gateway could not check (its database did not answer: the
+// person stays signed in), anything else means signed out.
 export async function readSession(): Promise<
   | { kind: "session"; csrf: string }
   | { kind: "pending"; view: unknown }
+  | { kind: "unavailable"; message: string }
   | { kind: "none" }
 > {
   try {
@@ -144,6 +146,14 @@ export async function readSession(): Promise<
       cache: "no-store",
     });
     if (res.status === 202) return { kind: "pending", view: await res.json() };
+    if (res.status === 503) {
+      const data = await res.json().catch(() => null);
+      const message = data?.error?.message;
+      return {
+        kind: "unavailable",
+        message: typeof message === "string" ? message : "",
+      };
+    }
     if (!res.ok) return { kind: "none" };
     const data = await res.json();
     return typeof data?.csrf_token === "string" && data.csrf_token

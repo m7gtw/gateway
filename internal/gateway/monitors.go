@@ -225,6 +225,7 @@ func (s *Server) StartMonitors(ctx context.Context) <-chan struct{} {
 				tick = c.Evaluation.Monitors.AppliedTick()
 				s.runMonitors(ctx, c)
 			}
+			// timeout-policy:local the scheduler's tick between runs, not a bound on any step
 			timer := time.NewTimer(tick)
 			select {
 			case <-ctx.Done():
@@ -252,7 +253,7 @@ func (s *Server) runMonitors(ctx context.Context, c *config.Config) {
 	if !evaltypes.MonitorsOn(c) || s.store == nil {
 		return
 	}
-	lctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	lctx, cancel := s.backgroundStoreContext(ctx, 5*time.Second)
 	monitors, err := s.effectiveMonitors(lctx, c, store.MonitorVisibility{All: true})
 	var states map[string]store.MonitorState
 	if err == nil {
@@ -316,7 +317,7 @@ func (s *Server) runMonitors(ctx context.Context, c *config.Config) {
 		for _, m := range c.Evaluation.Monitors.Items {
 			keep = append(keep, m.ID)
 		}
-		mctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		mctx, cancel := s.backgroundStoreContext(ctx, 10*time.Second)
 		removed, err := s.store.PruneMonitors(mctx, keep, monitorHistoryKeep)
 		if err != nil && ctx.Err() == nil {
 			s.log.WarnContext(ctx, "evaluation_monitors_prune_failed", "error", err)
@@ -543,7 +544,7 @@ func (s *Server) monitorTraceSteps(ctx context.Context, c *config.Config, e *que
 	if s.base.Spans.AnalyticsStoreEngine() {
 		readStore = "analytics_store"
 	}
-	cctx, cancel := context.WithTimeout(ctx, monitorReadTimeout)
+	cctx, cancel := s.backgroundStoreContext(ctx, monitorReadTimeout)
 	defer cancel()
 	buckets, err := s.explorerHistogram(cctx, store.TraceQuery{Scope: store.TraceScopeTraces, Teams: teams, From: from, To: to, Expr: e, StepSeconds: step})
 	if err != nil {
@@ -605,7 +606,7 @@ func (s *Server) monitorSteps(ctx context.Context, c *config.Config, m config.Ap
 			return nil, "", err
 		}
 		buckets := int(to.Sub(from) / m.EveryD)
-		rows, readStore, err := s.alertScan(ctx, c, store.AlertScan{Signal: config.AlertSignalSpans, From: from, To: to, Query: resolved, Teams: teams, Current: current, Metric: "count", BucketSeconds: step, MaxBuckets: max(buckets, 1), Limit: max(buckets, 1), Timeout: monitorReadTimeout})
+		rows, readStore, err := s.alertScan(ctx, c, store.AlertScan{Signal: config.AlertSignalSpans, From: from, To: to, Query: resolved, Teams: teams, Current: current, Metric: "count", BucketSeconds: step, MaxBuckets: max(buckets, 1), Limit: max(buckets, 1), Timeout: max(monitorReadTimeout, s.backgroundBound())})
 		if err != nil {
 			return nil, readStore, err
 		}
@@ -615,7 +616,7 @@ func (s *Server) monitorSteps(ctx context.Context, c *config.Config, m config.Ap
 		}
 		return out, readStore, nil
 	}
-	q := store.EvaluationQuery{From: from, To: to, StepSeconds: step, ScopeTeams: teams, Filters: map[string][]string{}, Limit: store.EvaluationQueryMaxGroups, Timeout: monitorReadTimeout}
+	q := store.EvaluationQuery{From: from, To: to, StepSeconds: step, ScopeTeams: teams, Filters: map[string][]string{}, Limit: store.EvaluationQueryMaxGroups, Timeout: max(monitorReadTimeout, s.backgroundBound())}
 	if m.EvaluatorID != "" {
 		q.Filters["evaluator_id"] = []string{m.EvaluatorID}
 	} else {
@@ -898,7 +899,7 @@ func monitorText(product string, n monitorNotice) string {
 func (s *Server) judgeMonitor(ctx context.Context, c *config.Config, monitor config.Monitor) bool {
 	m := monitor.Applied()
 	token := corekit.RandomHex(16)
-	cctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	cctx, cancel := s.backgroundStoreContext(ctx, 5*time.Second)
 	now, prev, err := s.store.ClaimMonitor(cctx, m.ID, m.TeamID, token, monitorLease)
 	cancel()
 	if err != nil {
@@ -909,7 +910,7 @@ func (s *Server) judgeMonitor(ctx context.Context, c *config.Config, monitor con
 	}
 	started := time.Now()
 	at := monitorStep(now, m.EveryD)
-	rctx, cancel := context.WithTimeout(ctx, monitorReadTimeout+5*time.Second)
+	rctx, cancel := s.backgroundStoreContext(ctx, monitorReadTimeout+5*time.Second)
 	defer cancel()
 	organization, orgErr := s.store.TeamOrganization(rctx, m.TeamID)
 	// What the monitor saw while its team was in another organization, or
@@ -934,7 +935,7 @@ func (s *Server) judgeMonitor(ctx context.Context, c *config.Config, monitor con
 	// lost lease or a failed write stores nothing, and nothing follows).
 	finish := func(outcome string) bool {
 		step.Duration = time.Since(started)
-		fctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		fctx, cancel := s.backgroundStoreContext(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()
 		recorded, err := s.store.FinishMonitor(fctx, m.ID, token, step)
 		if err != nil {
@@ -1027,7 +1028,7 @@ func (s *Server) judgeMonitor(ctx context.Context, c *config.Config, monitor con
 // the alert, and the alert on the Alerts screen is resolved.
 func (s *Server) closeMonitor(ctx context.Context, c *config.Config, monitor config.Monitor, reason string) {
 	m := monitor.Applied()
-	cctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	cctx, cancel := s.backgroundStoreContext(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
 	organization, err := s.store.TeamOrganization(cctx, m.TeamID)
 	if err != nil {
@@ -1062,7 +1063,7 @@ func (s *Server) closeMonitor(ctx context.Context, c *config.Config, monitor con
 // alert names no channel.
 func (s *Server) signalMonitor(ctx context.Context, m config.AppliedMonitor, n monitorNotice, kind string) {
 	sig := AlertSignal{Source: monitorAlertSource, MonitorID: m.ID, Name: m.Name, TeamID: m.TeamID, Severity: n.Severity}
-	sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	sctx, cancel := s.backgroundStoreContext(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
 	var err error
 	if kind == "recovered" {
@@ -1255,7 +1256,7 @@ func (s *Server) monitorTraceBuckets(ctx context.Context, c *config.Config, m co
 	if s.base.Spans.AnalyticsStoreEngine() {
 		readStore = "analytics_store"
 	}
-	cctx, cancel := context.WithTimeout(ctx, monitorReadTimeout)
+	cctx, cancel := s.backgroundStoreContext(ctx, monitorReadTimeout)
 	defer cancel()
 	buckets, err := s.explorerHistogram(cctx, store.TraceQuery{Scope: store.TraceScopeTraces, Teams: teams, From: from, To: to, Expr: resolved, StepSeconds: int64(m.EveryD / time.Second)})
 	return buckets, readStore, err

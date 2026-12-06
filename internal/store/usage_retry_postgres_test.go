@@ -84,3 +84,31 @@ func TestContentCaptureCompletedInPlacePostgres(t *testing.T) {
 		t.Fatalf("records %d status %d captured %q %v; want one completed record", n, status, captured, err)
 	}
 }
+
+// TestExtensionExecutionRecordRetryIsIdempotentPostgres: an execution audit
+// record written again (the deferred writer retrying a write whose answer
+// timed out after it committed) records one row, and a retried record keeps
+// the time of the execution, not of the retry.
+func TestExtensionExecutionRecordRetryIsIdempotentPostgres(t *testing.T) {
+	s, ctx := inventoryTestStore(t)
+	at := time.Now().Add(-3 * time.Minute).UTC().Truncate(time.Millisecond)
+	x := ExtensionExecution{ID: "xe_" + strings.Repeat("a", 32), Runtime: "javascript", Hook: "code_mode", TeamID: "acme", KeyID: "k", Outcome: "ok", DurationMS: 5, RequestID: "exec-1", CreatedAt: at}
+	for i := 0; i < 2; i++ {
+		if err := s.RecordExtensionExecution(ctx, x); err != nil {
+			t.Fatal(i, err)
+		}
+	}
+	var n int
+	var created time.Time
+	if err := s.pool.QueryRow(ctx, `SELECT count(*),max(created_at) FROM gateway_extension_executions WHERE request_id='exec-1'`).Scan(&n, &created); err != nil || n != 1 || !created.Equal(at) {
+		t.Fatalf("rows %d at %v (%v); want one row at %v", n, created, err, at)
+	}
+	first := x
+	first.ID, first.RequestID, first.CreatedAt = "xe_"+strings.Repeat("b", 32), "exec-2", time.Time{}
+	if err := s.RecordExtensionExecution(ctx, first); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM gateway_extension_executions WHERE request_id='exec-2' AND created_at > now() - interval '1 minute'`).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("a first write is stamped by the database: %d %v", n, err)
+	}
+}

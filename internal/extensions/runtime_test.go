@@ -11,7 +11,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -37,7 +36,7 @@ func module(t testing.TB, name string) []byte {
 		defer os.RemoveAll(dir)
 		for name, pkg := range map[string]string{"adversary": "./testdata/adversary", "guardrail": "../../extensions/examples/go-guardrail"} {
 			out := filepath.Join(dir, name+".wasm")
-			cmd := exec.Command(filepath.Join(runtime.GOROOT(), "bin", "go"), "build", "-o", out, pkg)
+			cmd := exec.Command("go", "build", "-o", out, pkg)
 			cmd.Env = append(os.Environ(), "GOOS=wasip1", "GOARCH=wasm", "CGO_ENABLED=0")
 			if b, err := cmd.CombinedOutput(); err != nil {
 				buildErr = fmt.Errorf("build %s: %v\n%s", name, err, b)

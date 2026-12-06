@@ -264,7 +264,7 @@ func TestOrganizationAdminsReviewPostgres(t *testing.T) {
 
 // The organization administration's database steps under a held lock on the
 // organizations and their model aliases. Each step keeps its own bound (3 s
-// or 5 s) or takes storage.database.admission_timeout when that is larger,
+// or 5 s) or takes storage.database.admin_timeout when that is larger,
 // like every administrative step: the test fixtures' 30 s had not reached
 // them, and creating an organization answered 503 storage_unavailable after
 // 3 s on a loaded machine. The timings only assert lower bounds, so a slow
@@ -275,7 +275,7 @@ func TestOrganizationAdminStepsFollowTheDatabaseBoundsPostgres(t *testing.T) {
 		c.Features["organization_model_aliases"] = true
 		c.Features["console_users"] = true
 	})
-	generous := l.s.databaseAdmission
+	generous := l.s.adminBound()
 	if generous < 10*time.Second {
 		t.Fatal("the fixture's admission bound", generous)
 	}
@@ -316,8 +316,8 @@ func TestOrganizationAdminStepsFollowTheDatabaseBoundsPostgres(t *testing.T) {
 	}
 	aliases := "/api/admin/organizations/" + l.acme + "/model-aliases"
 
-	// The fixture's generous bound admits every step held 5.6 s; the fixed
-	// 3 s and 5 s bounds refused them.
+	// The fixture's generous admin_timeout admits every step held 5.6 s; the
+	// fixed 3 s and 5 s bounds refused them.
 	steps := map[string]step{
 		"create an organization":               {"POST", "/api/admin/organizations", `{"name":"Initech"}`, 201},
 		"list the organizations":               {"GET", "/api/admin/organizations", "", 200},
@@ -338,9 +338,15 @@ func TestOrganizationAdminStepsFollowTheDatabaseBoundsPostgres(t *testing.T) {
 		t.FailNow()
 	}
 
-	// With the shipped 2 s, a step held 3 s keeps its own 5 s.
-	l.s.databaseAdmission = 2 * time.Second
-	defer func() { l.s.databaseAdmission = generous }()
+	// With the shipped bounds (admission 2 s, admin 5 s), a step held 3 s
+	// keeps its 5 s.
+	generousAdmission := l.s.admissionBound()
+	l.s.databaseBounds.admission.Store(int64(2 * time.Second))
+	l.s.databaseBounds.admin.Store(int64(5 * time.Second))
+	defer func() {
+		l.s.databaseBounds.admission.Store(int64(generousAdmission))
+		l.s.databaseBounds.admin.Store(int64(generous))
+	}()
 	released = hold(3 * time.Second)
 	if a := <-run(map[string]step{"list": {"GET", aliases, "", 200}}); a.w.Code != 200 {
 		t.Error("a step held 3 s lost its own 5 s budget to a 2 s admission bound", a.w.Code, a.w.Body.String(), a.took)

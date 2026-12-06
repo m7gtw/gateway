@@ -1,7 +1,6 @@
 package gateway
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"github.com/m7gtw/gateway/internal/config"
@@ -50,7 +49,7 @@ func (s *Server) getRetention(w http.ResponseWriter, r *http.Request) {
 	if !s.retentionEnabled(w, r, false) {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	result, err := s.store.Retention(ctx, s.current(r).MetadataRetention)
 	if err != nil {
@@ -68,7 +67,7 @@ func (s *Server) previewRetention(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "invalid_query", "Preview uses only the current policy, without caller-selected filters")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	result, err := s.store.PreviewRetention(ctx, s.current(r).MetadataRetention)
 	if err != nil {
@@ -111,7 +110,7 @@ func (s *Server) changeRetention(w http.ResponseWriter, r *http.Request, revert 
 		}
 	}
 	session, _ := s.readSession(r)
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	_, err := s.store.SetRetention(ctx, base, input.Policy, *input.Version, input.Confirm, session.UserID, requestIDOf(r))
 	if err != nil {

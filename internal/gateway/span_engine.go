@@ -372,7 +372,7 @@ func (s *Server) applyEngineErasures(ctx context.Context) {
 	if s.store == nil || s.analyticsStore == nil {
 		return
 	}
-	ectx, cancel := context.WithTimeout(ctx, time.Minute)
+	ectx, cancel := s.backgroundStoreContext(ctx, time.Minute)
 	defer cancel()
 	pending, err := s.store.PendingSpanCopyErasures(ectx, 100)
 	if err != nil {

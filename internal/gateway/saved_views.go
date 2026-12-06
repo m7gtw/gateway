@@ -2,7 +2,6 @@ package gateway
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -361,7 +360,7 @@ func (s *Server) savedViewList(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "invalid_request", "surface must be traces or logs")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	page, err := s.store.SavedViews(ctx, access, surface)
 	if err != nil {
@@ -384,7 +383,7 @@ func (s *Server) savedViewGet(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	v, err := s.store.SavedViewByID(ctx, access, id)
 	if err != nil {
@@ -404,7 +403,7 @@ func (s *Server) savedViewCreate(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(store.WithAuditActor(r.Context(), access.Actor), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(store.WithAuditActor(r.Context(), access.Actor), 5*time.Second)
 	defer cancel()
 	v, err := s.store.CreateSavedView(ctx, access, in, telemetry.FromContext(r.Context()).RequestID)
 	if err != nil {
@@ -430,7 +429,7 @@ func (s *Server) savedViewUpdate(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(store.WithAuditActor(r.Context(), access.Actor), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(store.WithAuditActor(r.Context(), access.Actor), 5*time.Second)
 	defer cancel()
 	v, err := s.store.UpdateSavedView(ctx, access, id, version, in, telemetry.FromContext(r.Context()).RequestID)
 	if err != nil {
@@ -457,7 +456,7 @@ func (s *Server) savedViewDelete(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "invalid_request", "Delete takes exactly one positive version query parameter")
 		return
 	}
-	ctx, cancel := context.WithTimeout(store.WithAuditActor(r.Context(), access.Actor), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(store.WithAuditActor(r.Context(), access.Actor), 5*time.Second)
 	defer cancel()
 	if err = s.store.DeleteSavedView(ctx, access, id, version, telemetry.FromContext(r.Context()).RequestID); err != nil {
 		s.savedViewFailure(w, r, err)
@@ -496,7 +495,7 @@ func (s *Server) savedViewDefault(w http.ResponseWriter, r *http.Request) {
 	if in.ID != nil {
 		id = *in.ID
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	if err := s.store.SetSavedViewDefault(ctx, access, in.Surface, id); err != nil {
 		s.savedViewFailure(w, r, err)

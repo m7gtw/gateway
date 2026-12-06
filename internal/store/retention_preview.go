@@ -21,7 +21,7 @@ type RetentionPreview struct {
 }
 
 func (s *Store) PreviewRetention(ctx context.Context, base config.MetadataRetentionConfig) (RetentionPreview, error) {
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	ctx, cancel := callerBound(ctx)
 	defer cancel()
 	out := RetentionPreview{SampleLimit: 1000}
 	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
@@ -29,7 +29,7 @@ func (s *Store) PreviewRetention(ctx context.Context, base config.MetadataRetent
 		return out, err
 	}
 	defer tx.Rollback(ctx)
-	if _, err = tx.Exec(ctx, `SET LOCAL statement_timeout='5s'`); err != nil {
+	if err = setLocalStepBounds(ctx, tx, 0); err != nil {
 		return out, err
 	}
 	v, err := readRetention(tx.QueryRow(ctx, `SELECT `+retentionColumns+` FROM gateway_metadata_retention WHERE id=1`))

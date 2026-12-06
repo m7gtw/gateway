@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 // End to end: a request is attributed from its authenticated key,
@@ -191,5 +192,52 @@ func TestAttributionInternalCallInheritsParentCapture(t *testing.T) {
 	w = httptest.NewRecorder()
 	if s.captureAttribution(w, request(&config.Key{ID: "test", Team: "platform"}, nil, batch)) || w.Code != 503 {
 		t.Fatal("a batch line must resolve rules like a direct request", w.Code)
+	}
+}
+
+// TestAttributionFollowsARaisedAdmissionBoundPostgres: with
+// storage.database.admission_timeout raised for a far or busy database,
+// the attribution rules read before the provider call gets that bound like
+// the other admission steps; its fixed 1.5 s refused the request with 503
+// attribution_unavailable while the database was still answering.
+func TestAttributionFollowsARaisedAdmissionBoundPostgres(t *testing.T) {
+	db, url := isolatedPostgresStore(t)
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"model":"upstream-model","choices":[{"index":0,"finish_reason":"stop","message":{"role":"assistant","content":"ok"}}],"usage":{"prompt_tokens":2,"completion_tokens":1}}`))
+	}))
+	defer upstream.Close()
+	s, _ := adminFixture(t)
+	s.base.Providers[0].BaseURL = upstream.URL + "/v1"
+	for _, flag := range []string{"usage_analytics", "attribution_groups"} {
+		s.base.Features[flag] = true
+	}
+	s.base.Storage.DatabaseURLEnv = "TEST_ATTRIBUTION_DB"
+	t.Setenv("TEST_ATTRIBUTION_DB", url)
+	s.base.AttributionGroups = config.AttributionGroupPolicy{
+		Groups: []config.AttributionGroup{{ID: "platform-app", Kind: "application", TeamID: "platform"}},
+		Rules:  []config.AttributionRule{{ID: "test-key", Group: "platform-app", Precedence: 10, KeyIDs: []string{"test"}}},
+		Teams:  []config.AttributionTeam{{TeamID: "platform", Unmatched: "deny"}},
+	}
+	if err := s.base.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	s.SetStore(db, 0)
+	if err := db.EnsureDeclaredTeams(context.Background(), s.base.Keys); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RefreshControl(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	request := `{"model":"public","messages":[{"role":"user","content":"hi"}],"max_completion_tokens":8}`
+	if got := call(s, "POST", "/v1/chat/completions", testToken, request); got.Code != 200 {
+		t.Fatal("before the stall", got.Code, got.Body.String())
+	}
+	s.databaseBounds.admission.Store(int64(6 * time.Second))
+	release := lockTables(t, url, "gateway_attribution_rule_sets")
+	time.AfterFunc(2500*time.Millisecond, release)
+	started := time.Now()
+	if got := call(s, "POST", "/v1/chat/completions", testToken, request); got.Code != 200 || time.Since(started) < 2*time.Second {
+		t.Fatalf("attribution within the raised admission bound = %d after %v: %s", got.Code, time.Since(started), got.Body.String())
 	}
 }

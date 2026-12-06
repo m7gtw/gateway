@@ -95,12 +95,14 @@ func TestQuotaCalendarMutationRefreshIsBounded(t *testing.T) {
 		repository := &providerDeadlineRepository{}
 		s.SetControlRepository(repository)
 		r := httptest.NewRequest("PUT", "/api/v1/admin/quota-policies/p", nil)
+		// The console step's own 5 s, or admin_timeout when larger.
+		want := max(5*time.Second, s.adminBound())
 		start := time.Now()
 		snapshot, ok := s.quotaCalendarWriteContext(httptest.NewRecorder(), r)
 		if ok {
 			snapshot.Cancel()
 		}
-		if ok || repository.deadline != 5*time.Second || time.Since(start) != 5*time.Second {
+		if ok || repository.deadline != want || time.Since(start) != want {
 			t.Fatal("unbounded context", ok, repository.deadline, time.Since(start))
 		}
 	})

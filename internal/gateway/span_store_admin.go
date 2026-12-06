@@ -227,7 +227,7 @@ func (s *Server) getTrace(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "invalid_trace_id", "Invalid trace ID")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	c := s.current(r)
 	trace, source, err := s.readStoredTrace(ctx, id, teams)
@@ -357,7 +357,7 @@ func (s *Server) getTraceSpan(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "invalid_span_id", "Invalid trace or span ID")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	sp, err := s.readStoredSpan(ctx, traceID, spanID, teams)
 	if cerr := (*copyReadError)(nil); errors.As(err, &cerr) {
@@ -423,7 +423,7 @@ func (s *Server) getRequestTrace(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "invalid_request_id", "Invalid request ID")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	traceID, spanID, source, err := s.traceOfRequest(ctx, id, teams)
 	if cerr := (*copyReadError)(nil); errors.As(err, &cerr) {
@@ -469,7 +469,7 @@ func (s *Server) spanStoreStatus(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, 503, "storage_unavailable", "Span storage unavailable", errNoStorage)
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	var state store.SpanStoreStatus
 	var err error
@@ -531,7 +531,7 @@ func (s *Server) rebuildTraceSummaries(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "invalid_range", "from and to must be YYYY-MM-DD, at most 31 days apart")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Minute)
+	ctx, cancel := s.adminStoreContext(r.Context(), 2*time.Minute)
 	defer cancel()
 	var res store.SpanRebuildResult
 	var err error
@@ -575,7 +575,7 @@ func (s *Server) getSpanStoreSettings(w http.ResponseWriter, r *http.Request) {
 	if !s.spanSettingsReady(w, r, false) {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	if err := s.RefreshControl(ctx); err != nil {
 		s.fail(w, r, 503, "configuration_unavailable", "Configuration refresh failed", err)
@@ -626,7 +626,7 @@ func (s *Server) writeSpanStoreSettings(w http.ResponseWriter, r *http.Request, 
 		problem(w, 400, "invalid_span_store_settings", "Version required; PUT requires the whole spans policy; DELETE accepts version only")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	if err := s.RefreshControl(ctx); err != nil {
 		s.fail(w, r, 503, "configuration_unavailable", "Configuration refresh failed", err)
@@ -745,7 +745,7 @@ func (s *Server) StartSpanStore(ctx context.Context) <-chan struct{} {
 func (s *Server) runSpanMaintenance(ctx context.Context, c *config.Config) {
 	now := time.Now().UTC()
 	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
-	mctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	mctx, cancel := s.backgroundStoreContext(ctx, 30*time.Second)
 	defer cancel()
 	if s.base.Spans.AnalyticsStoreEngine() {
 		s.runEngineSpanMaintenance(mctx, c, now)

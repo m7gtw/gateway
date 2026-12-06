@@ -5,6 +5,7 @@ import (
 	"errors"
 	"github.com/m7gtw/gateway/internal/controlrepo"
 	"github.com/m7gtw/gateway/internal/identityrepo"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -69,17 +70,56 @@ func duplicate(err error) error {
 
 // EnsureDeclaredTeams reconciles YAML identities into the shared team directory.
 // UI-created teams are never overwritten by a config reload.
+// It is one statement whatever the number of keys: against a database a
+// few round trips away, one insert per key ran out of the boot's time
+// with a few dozen keys.
 func (s *Store) EnsureDeclaredTeams(ctx context.Context, keys []config.Key) error {
+	teams := make([]string, 0, len(keys))
 	for _, k := range keys {
-		if k.Team == "" {
-			continue
-		}
-		_, err := s.pool.Exec(ctx, `INSERT INTO gateway_teams (id,name,source) VALUES ($1,$1,'yaml') ON CONFLICT (id) DO NOTHING`, k.Team)
-		if err != nil {
-			return err
+		teams = append(teams, k.Team)
+	}
+	return insertDeclaredTeams(ctx, s.pool, teams)
+}
+
+// insertDeclaredTeams creates the named teams that do not exist yet, in one
+// statement, in id order so concurrent boots lock rows in the same order.
+// An empty name is skipped; an existing team is left as it is.
+func insertDeclaredTeams(ctx context.Context, db interface {
+	Exec(context.Context, string, ...any) (pgconn.CommandTag, error)
+}, teams []string) error {
+	ids := sortedDistinct(teams)
+	if len(ids) == 0 {
+		return nil
+	}
+	_, err := db.Exec(ctx, `INSERT INTO gateway_teams (id,name,source) SELECT id,id,'yaml' FROM unnest($1::text[]) AS declared(id) ORDER BY id ON CONFLICT (id) DO NOTHING`, ids)
+	return err
+}
+
+// declaredSeedingLock serializes the boot's declared-configuration
+// transactions across replicas that start together. Two of them inserting
+// the same new organization, vector store or workload could otherwise
+// collide on a unique index other than the one ON CONFLICT names (an
+// organization's name) and stop one boot; a replica waits for the other's
+// short transaction instead, bounded by its startup_timeout.
+const declaredSeedingLock int64 = 714662109
+
+func lockDeclaredSeeding(ctx context.Context, tx pgx.Tx) error {
+	_, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, declaredSeedingLock)
+	return err
+}
+
+// sortedDistinct returns the non-empty values once each, sorted.
+func sortedDistinct(values []string) []string {
+	seen := make(map[string]bool, len(values))
+	out := make([]string, 0, len(values))
+	for _, v := range values {
+		if v != "" && !seen[v] {
+			seen[v] = true
+			out = append(out, v)
 		}
 	}
-	return nil
+	slices.Sort(out)
+	return out
 }
 
 func (s *Store) ListTeams(ctx context.Context) ([]Team, error) {

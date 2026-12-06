@@ -24,6 +24,7 @@ import (
 	"github.com/m7gtw/gateway/internal/extensions"
 	"github.com/m7gtw/gateway/internal/mcpclient"
 	"github.com/m7gtw/gateway/internal/store"
+	"github.com/m7gtw/gateway/internal/telemetry"
 )
 
 // Sandboxed extension runtime.
@@ -44,14 +45,48 @@ type extensionRuntime struct {
 	js     *extensions.JSEngine
 	jsErr  error
 	// code mode admission per team, separate from plugin calls.
-	codeMu    sync.Mutex
-	codeTeams map[string]int
-	codeTotal int
-	codeRefused,
-	auditFailures int64
+	codeMu      sync.Mutex
+	codeTeams   map[string]int
+	codeTotal   int
+	codeRefused int64
 	// lastPrune is the unix time of this replica's last retention pass.
 	lastPrune atomic.Int64
 	pruning   atomic.Bool
+}
+
+// executionRecordTimeout bounds the first write of an execution audit
+// record. It runs on the request path (a guardrail plugin, a code-mode
+// program), so it stays short: a slow database must not hold the answer,
+// and no configured bound raises it, nor does it take a slot from the
+// background share the sweeps use. A write it cuts off is not lost: the
+// deferred writer retries it.
+const executionRecordTimeout = 2 * time.Second
+
+// recordExecution writes the audit record of one plugin or code-mode
+// execution. A write that fails for a reason that can pass goes to the
+// deferred writer (usage_retry.go), which retries it in the background,
+// keyed on the execution's ID, and counts and logs any record it has to
+// give up (gateway_deferred_writes_dropped_total); a record the database
+// refuses for good is counted as rejected. record is its class.
+func (s *Server) recordExecution(parent context.Context, record string, x store.ExtensionExecution) {
+	// timeout-policy:fixed the audit write on the request path stays short whatever the configured bounds; a write it cuts off goes to the deferred writer, so a longer bound only delays the answer
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(parent), executionRecordTimeout)
+	cancel = s.watchStep(ctx, "execution_record", cancel)
+	err := s.store.RecordExtensionExecution(ctx, x)
+	cancel()
+	if err == nil {
+		return
+	}
+	s.log.WarnContext(parent, "extension_audit_failed", "execution_id", x.ID, "error", err)
+	if !retryableUsageWrite(err) {
+		s.usageRetries().drop(usageRetryJob{record: record, id: x.ID}, telemetry.DropRejected)
+		return
+	}
+	// The retry keeps the execution's time, not its own.
+	x.CreatedAt = time.Now()
+	s.usageRetries().addAudit(record, x.ID, func(ctx context.Context) error {
+		return s.store.RecordExtensionExecution(ctx, x)
+	})
 }
 
 // pruneExecutions runs one bounded retention pass at most every ten
@@ -65,7 +100,7 @@ func (s *Server) pruneExecutions() {
 	go func() {
 		defer s.ext.pruning.Store(false)
 		defer corekit.RecoverWorker(s.log, "extension_audit_prune")
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		ctx, cancel := s.backgroundStoreContext(context.Background(), 30*time.Second)
 		defer cancel()
 		if _, err := s.store.PruneExtensionExecutions(ctx, s.base.Extensions.Effective().AuditRetentionDays, 5000); err != nil {
 			s.log.Warn("extension_audit_prune_failed", "error", err)
@@ -179,7 +214,7 @@ func (s *Server) listExtensions(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	items, err := s.store.ListExtensions(ctx, s.extensionTeams(r, session, false), "")
 	if err != nil {
@@ -308,7 +343,7 @@ func (s *Server) uploadExtension(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "invalid_request", "team_id belongs to submissions")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 30*time.Second)
 	defer cancel()
 	if _, err := s.extensionEngine().Load(ctx, s.extensionKeys(), m, module, in.Signature); err != nil {
 		s.extensionProblem(w, r, err)
@@ -361,7 +396,7 @@ func (s *Server) submitExtension(w http.ResponseWriter, r *http.Request) {
 		problem(w, 403, "team_forbidden", "Submit an unsigned version only for a team you administer")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	v, err := s.store.CreateExtensionVersion(ctx, store.ExtensionVersionInput{ExtensionID: m.ID, Version: m.Version, Kind: m.Kind, Manifest: m.Canonical(), Module: module,
 		ModuleSHA256: extensions.ModuleDigest(module), SubmittedTeam: in.TeamID, SubmittedBy: corekit.ConsoleActor(session), Notes: in.Notes}, requestIDOf(r))
@@ -393,7 +428,7 @@ func (s *Server) reviewExtension(w http.ResponseWriter, r *http.Request, approve
 		return
 	}
 	id, version := r.PathValue("id"), r.PathValue("version")
-	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 30*time.Second)
 	defer cancel()
 	meta, err := s.store.ExtensionVersionMeta(ctx, id, version)
 	if err != nil {
@@ -458,7 +493,7 @@ func (s *Server) activateExtension(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "invalid_request", "version must be MAJOR.MINOR.PATCH, or empty to deactivate")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	e, err := s.store.ActivateExtensionVersion(ctx, r.PathValue("id"), in.Version, corekit.ConsoleActor(session), requestIDOf(r))
 	if err != nil {
@@ -474,7 +509,7 @@ func (s *Server) rollbackExtension(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	items, err := s.store.ListExtensions(ctx, nil, r.PathValue("id"))
 	if err == nil && len(items) == 0 {
@@ -506,7 +541,7 @@ func (s *Server) bindingScope(w http.ResponseWriter, r *http.Request, session ad
 		problem(w, 403, "team_forbidden", "Manage bindings only for a team you administer")
 		return store.Extension{}, false
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	items, err := s.store.ListExtensions(ctx, []string{team}, r.PathValue("id"))
 	if err == nil && len(items) == 0 {
@@ -564,7 +599,7 @@ func (s *Server) bindExtension(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	enabled := in.Enabled == nil || *in.Enabled
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	if err := s.store.UpsertExtensionBinding(ctx, e.ID, r.PathValue("team"), enabled, in.Egress, corekit.ConsoleActor(session), requestIDOf(r)); err != nil {
 		s.extensionProblem(w, r, err)
@@ -582,7 +617,7 @@ func (s *Server) unbindExtension(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	if err := s.store.DeleteExtensionBinding(ctx, e.ID, r.PathValue("team"), corekit.ConsoleActor(session), requestIDOf(r)); err != nil {
 		s.extensionProblem(w, r, err)
@@ -625,7 +660,7 @@ func (s *Server) setExtensionSecret(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, 503, "secret_encryption_unavailable", "Secrets cannot be encrypted", err)
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	if err := s.store.SetExtensionSecret(ctx, e.ID, r.PathValue("team"), name, ct, corekit.ConsoleActor(session), requestIDOf(r)); err != nil {
 		s.extensionProblem(w, r, err)
@@ -643,7 +678,7 @@ func (s *Server) deleteExtensionSecret(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	if err := s.store.DeleteExtensionSecret(ctx, e.ID, r.PathValue("team"), r.PathValue("name"), corekit.ConsoleActor(session), requestIDOf(r)); err != nil {
 		s.extensionProblem(w, r, err)
@@ -662,7 +697,7 @@ func (s *Server) listExtensionExecutions(w http.ResponseWriter, r *http.Request)
 		problem(w, 400, "invalid_filter", "hook must be guardrail_input, guardrail_output or code_mode")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	items, err := s.store.ListExtensionExecutions(ctx, s.extensionTeams(r, session, false), hook, 200)
 	if err != nil {
@@ -712,14 +747,7 @@ func (s *Server) runExtension(ctx context.Context, c *config.Config, call extens
 		}
 		record.DurationMS = int(out.Duration / time.Millisecond)
 		record.HTTPCalls, record.HTTPDenied, record.OutputBytes = out.HTTPCalls, out.HTTPDenied, len(out.Output)
-		actx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
-		defer cancel()
-		if aerr := s.store.RecordExtensionExecution(actx, record); aerr != nil {
-			s.ext.codeMu.Lock()
-			s.ext.auditFailures++
-			s.ext.codeMu.Unlock()
-			s.log.WarnContext(ctx, "extension_audit_failed", "execution_id", record.ID, "error", aerr)
-		}
+		s.recordExecution(ctx, telemetry.DeferredExtensionAudit, record)
 		s.pruneExecutions()
 	}()
 	m, err := extensions.DecodeManifest(target.Manifest)

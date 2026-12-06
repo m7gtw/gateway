@@ -1,7 +1,6 @@
 package scim
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -101,7 +100,7 @@ func (m *module) scimListGroups(w http.ResponseWriter, r *http.Request) {
 		count = scimMaxResults
 	}
 	withMembers := !strings.Contains(strings.ToLower(q.Get("excludedAttributes")), "members")
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := m.h.AdminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	groups, total, err := m.h.Store().ListSCIMGroups(ctx, displayName, externalID, start-1, count)
 	if err != nil {

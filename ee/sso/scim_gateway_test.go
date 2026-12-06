@@ -32,14 +32,18 @@ func TestSCIMLinkedUserKeepsFederatedSessionPostgres(t *testing.T) {
 	if got := moduleOf(s).oidcSubjectUser(ctx, c, "static-sub"); got != "usr_00000000000000000000000000000000" {
 		t.Fatalf("static fallback lost: %q", got)
 	}
-	if !moduleOf(s).oidcFederatedUser(ctx, c, user.ID) || !moduleOf(s).oidcFederatedUser(ctx, c, "usr_00000000000000000000000000000000") {
+	federated := func(id string) bool {
+		ok, _ := moduleOf(s).oidcFederatedUser(ctx, c, id)
+		return ok
+	}
+	if !federated(user.ID) || !federated("usr_00000000000000000000000000000000") {
 		t.Fatal("linked and mapped users must both hold federated sessions")
 	}
-	if moduleOf(s).oidcFederatedUser(ctx, c, "usr_ffffffffffffffffffffffffffffffff") {
+	if federated("usr_ffffffffffffffffffffffffffffffff") {
 		t.Fatal("unlinked user accepted")
 	}
 	c.Features["scim"] = false
-	if moduleOf(s).oidcFederatedUser(ctx, c, user.ID) || moduleOf(s).oidcSubjectUser(ctx, c, "idp-sub-lia") != "" {
+	if federated(user.ID) || moduleOf(s).oidcSubjectUser(ctx, c, "idp-sub-lia") != "" {
 		t.Fatal("SCIM links must not apply with the flag off")
 	}
 }

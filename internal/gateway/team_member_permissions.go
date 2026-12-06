@@ -1,7 +1,6 @@
 package gateway
 
 import (
-	"context"
 	"errors"
 	"net/http"
 	"time"
@@ -42,7 +41,7 @@ func (s *Server) getTeamMemberPermissions(w http.ResponseWriter, r *http.Request
 		problem(w, 404, "identity_not_found", "Identity not found")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	actions, err := s.store.TeamMemberPermissions(ctx, id)
 	if errors.Is(err, store.ErrIdentityNotFound) {
@@ -77,7 +76,7 @@ func (s *Server) putTeamMemberPermissions(w http.ResponseWriter, r *http.Request
 		actions = append(actions, a)
 	}
 	session, _ := s.readSession(r)
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	id := r.PathValue("id")
 	err := s.store.SetTeamMemberPermissions(ctx, id, actions, requestIDOf(r), session.UserID)
@@ -99,7 +98,7 @@ func (s *Server) memberKeyActions(r *http.Request, session adminSession) map[str
 	if s.store == nil || session.UserID == "" || !s.current(r).Features["team_management"] {
 		return out
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 2*time.Second)
 	defer cancel()
 	if got, err := s.store.MemberKeyActions(ctx, session.UserID); err == nil {
 		out = got

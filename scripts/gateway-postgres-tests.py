@@ -51,7 +51,10 @@ import deny_network
 
 ROOT = Path(__file__).resolve().parent.parent
 PACKAGE = "./internal/gateway"
-MODULE_PACKAGES = ["./ee/sso", "./ee/evals", "./ee/topicsapi"]
+MODULE_PACKAGES = ["./ee/sso", "./ee/evals", "./ee/topicsapi", "./ee/auditchain", "./ee/auditretention", "./ee/customroles",
+                   "./ee/evalcomments", "./ee/evaluationmetrics", "./ee/guardrailpolicies", "./ee/mcpaudit",
+                   "./ee/promptdelegations", "./ee/promptlabels", "./ee/requestreplay", "./ee/routeexperiments",
+                   "./ee/scim", "./ee/teamconsole"]
 MONEY_PACKAGE = "./internal/store"
 MONEY_TESTS = (
     "TestQuotaLedgerConservedUnderRandomOperationsPostgres",
@@ -64,6 +67,8 @@ MONEY_TESTS = (
     "TestQuotaBackfillOffPeriodPostgres",
     "TestCustomerCeilingsConcurrentPostgres",
     "TestUsageRecordRetryIsIdempotentPostgres",
+    # The deferred writer retries execution audit records as it does usage.
+    "TestExtensionExecutionRecordRetryIsIdempotentPostgres",
     "TestUsageWriteWideProducerAndNonfinitePostgres",
     "TestTokenCoverageNeverAboveAllCallsPostgres",
     "TestUsagePromptTokensSameOnEveryRoutePostgres",

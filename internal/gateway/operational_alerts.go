@@ -338,16 +338,18 @@ func splitOpsKey(k string) (string, string) {
 	return k, ""
 }
 
-// flush writes the queued events in order, each bounded by opsWriteTimeout.
+// flush writes the queued events in order, each a background database step
+// (step is the server's backgroundStoreContext) with opsWriteTimeout as its
+// own budget.
 // It stops at the first failure and keeps the rest for the next evaluation;
 // events no channel subscribes to are dropped unwritten.
-func (m *operationalMonitor) flush(ctx context.Context, st opsStore, subscribed func(string) bool) error {
+func (m *operationalMonitor) flush(ctx context.Context, st opsStore, step func(context.Context, time.Duration) (context.Context, context.CancelFunc), subscribed func(string) bool) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for len(m.pending) > 0 {
 		p := m.pending[0]
 		if subscribed(p.event) {
-			bounded, cancel := context.WithTimeout(ctx, opsWriteTimeout)
+			bounded, cancel := step(ctx, opsWriteTimeout)
 			err := st.RecordAlertEvent(bounded, p.event, p.subject, p.detail, p.dedupe)
 			cancel()
 			if err != nil {
@@ -440,7 +442,7 @@ func (s *Server) runOperationalAlerts(ctx context.Context, now time.Time) {
 	}
 	in.dbChecked, in.dbUp = true, err == nil
 	s.opsAlerts.evaluate(now, c.Alerting.Operational.Applied(), in)
-	if err := s.opsAlerts.flush(ctx, st, func(e string) bool { return alertSubscribed(c, e) }); err != nil && ctx.Err() == nil {
+	if err := s.opsAlerts.flush(ctx, st, s.backgroundStoreContext, func(e string) bool { return alertSubscribed(c, e) }); err != nil && ctx.Err() == nil {
 		s.log.WarnContext(ctx, "operational_alert_write_deferred", "error", err)
 	}
 	s.opsAlerts.mu.Lock()

@@ -84,16 +84,26 @@ type Metrics struct {
 	// failed, the inputs of the provider error-rate and usage alerts.
 	providerErrors     map[string]uint64
 	usageWriteFailures uint64
-	breakers           func() []BreakerSample
-	metricsExport      *MetricsExporter
-	admission          func() (int, int64, map[string]uint64)
-	streamAdmission    func() (int, int64, uint64)
-	logs               *Exporter
-	traces             *Tracer
+	// deferredDrops counts the records the deferred writer gave up on, by
+	// record class and reason (DeferredRecords x DeferredDropReasons, every
+	// series present from the start at 0).
+	deferredDrops   map[string]uint64
+	breakers        func() []BreakerSample
+	metricsExport   *MetricsExporter
+	admission       func() (int, int64, map[string]uint64)
+	streamAdmission func() (int, int64, uint64)
+	logs            *Exporter
+	traces          *Tracer
 }
 
 func NewMetrics() *Metrics {
-	return &Metrics{requests: map[string]*requestSeries{}, attempts: map[string]uint64{}, guardrails: map[string]uint64{}, alerts: map[string]uint64{}, mcpHealth: map[string]uint64{}, mcpProtocol: map[string]uint64{}, mcpScheduled: map[string]uint64{}, alertRules: map[string]uint64{}, alertScans: map[string]uint64{}, topicUnits: map[string]uint64{}, wouldLimit: map[string]uint64{}, topicFits: map[string]uint64{}, semanticCache: map[string]uint64{}, exactLookups: map[string]uint64{}, exactStores: map[string]uint64{}, cacheBackendOp: map[string]*cacheOpSeries{}, adminBearer: map[string]uint64{}, consoleLogin: map[string]uint64{}, tokens: map[string]uint64{}, costUSD: map[string]float64{}, inference: map[string]*requestSeries{}, pricingCoverage: map[string]uint64{}, firstToken: map[string]*requestSeries{}, providerLatency: map[string]*requestSeries{}, fallbacks: map[string]uint64{}, providerErrors: map[string]uint64{}}
+	deferredDrops := make(map[string]uint64, len(DeferredRecords)*len(DeferredDropReasons))
+	for _, record := range DeferredRecords {
+		for _, reason := range DeferredDropReasons {
+			deferredDrops[record+"\x00"+reason] = 0
+		}
+	}
+	return &Metrics{deferredDrops: deferredDrops, requests: map[string]*requestSeries{}, attempts: map[string]uint64{}, guardrails: map[string]uint64{}, alerts: map[string]uint64{}, mcpHealth: map[string]uint64{}, mcpProtocol: map[string]uint64{}, mcpScheduled: map[string]uint64{}, alertRules: map[string]uint64{}, alertScans: map[string]uint64{}, topicUnits: map[string]uint64{}, wouldLimit: map[string]uint64{}, topicFits: map[string]uint64{}, semanticCache: map[string]uint64{}, exactLookups: map[string]uint64{}, exactStores: map[string]uint64{}, cacheBackendOp: map[string]*cacheOpSeries{}, adminBearer: map[string]uint64{}, consoleLogin: map[string]uint64{}, tokens: map[string]uint64{}, costUSD: map[string]float64{}, inference: map[string]*requestSeries{}, pricingCoverage: map[string]uint64{}, firstToken: map[string]*requestSeries{}, providerLatency: map[string]*requestSeries{}, fallbacks: map[string]uint64{}, providerErrors: map[string]uint64{}}
 }
 
 // MaxSeriesPerFamily caps the label sets of each family. Past it, a new
@@ -460,6 +470,48 @@ func (m *Metrics) UsageWriteFailure() {
 	m.mu.Unlock()
 }
 
+// The record classes of the deferred writer, which retries the usage
+// records and execution audit records whose first write failed.
+const (
+	DeferredUsage          = "usage"
+	DeferredCodeModeAudit  = "code_mode_audit"
+	DeferredExtensionAudit = "extension_audit"
+)
+
+// Why the deferred writer gave a record up: its queue was full (a record
+// without a charge, the oldest first), it kept failing past the retry
+// window (a record without a charge), the database refused it for good
+// and nothing of it could be kept (rejected), the database refused the
+// full usage record for good and the request was kept with an unknown
+// cost (refused_kept: an accounting-only row, or its durable receipt), or
+// the gateway stopped before the database took it.
+const (
+	DropQueueFull   = "queue_full"
+	DropRetryWindow = "retry_window"
+	DropRejected    = "rejected"
+	DropRefusedKept = "refused_kept"
+	DropShutdown    = "shutdown"
+)
+
+// DeferredRecords and DeferredDropReasons are the label values of
+// gateway_deferred_writes_dropped_total, every pair exported from the
+// start so a rate or an alert reads 0 rather than no data.
+var (
+	DeferredRecords     = []string{DeferredUsage, DeferredCodeModeAudit, DeferredExtensionAudit}
+	DeferredDropReasons = []string{DropQueueFull, DropRetryWindow, DropRejected, DropRefusedKept, DropShutdown}
+)
+
+// DeferredWriteDropped counts one record the deferred writer gave up on.
+// record and reason are the fixed words above; any other pair is ignored.
+func (m *Metrics) DeferredWriteDropped(record, reason string) {
+	key := record + "\x00" + reason
+	m.mu.Lock()
+	if _, ok := m.deferredDrops[key]; ok {
+		m.deferredDrops[key]++
+	}
+	m.mu.Unlock()
+}
+
 // ProviderTotals are the cumulative attempt counters of one provider, summed
 // over its models. Attempts leaves out client cancellations and
 // administrator stops, which say nothing about the provider. Latency holds
@@ -672,6 +724,12 @@ func (m *Metrics) Write(w io.Writer) {
 	fmt.Fprintln(w, "# HELP gateway_usage_write_failures_total Usage records the gateway could not persist: the request was served, its usage row is missing.")
 	fmt.Fprintln(w, "# TYPE gateway_usage_write_failures_total counter")
 	fmt.Fprintf(w, "gateway_usage_write_failures_total %d\n", m.usageWriteFailures)
+	fmt.Fprintln(w, "# HELP gateway_deferred_writes_dropped_total Records the gateway gave up writing after their first write failed, by record (usage, code_mode_audit, extension_audit) and reason (queue_full, retry_window, rejected, refused_kept, shutdown). A usage record that carries a charge is never dropped for queue_full or retry_window; one the database refuses for good is kept with an unknown cost (refused_kept) when it can be.")
+	fmt.Fprintln(w, "# TYPE gateway_deferred_writes_dropped_total counter")
+	for _, key := range sortedKeys(m.deferredDrops) {
+		p := strings.Split(key, "\x00")
+		fmt.Fprintf(w, "gateway_deferred_writes_dropped_total{record=%q,reason=%q} %d\n", p[0], p[1], m.deferredDrops[key])
+	}
 	fmt.Fprintln(w, "# HELP gateway_tokens_total Provider-reported tokens by configured provider, configured model and type (input, output, cached, cache_write, reasoning).")
 	fmt.Fprintln(w, "# TYPE gateway_tokens_total counter")
 	for _, key := range sortedKeys(m.tokens) {

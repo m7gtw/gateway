@@ -473,6 +473,7 @@ func (s *Server) StartAlertRules(ctx context.Context) <-chan struct{} {
 				tick = c.Alerting.Rules.AppliedTick()
 				s.runAlertRules(ctx, c)
 			}
+			// timeout-policy:local the scheduler's tick between scans, not a bound on any step
 			timer := time.NewTimer(tick)
 			select {
 			case <-ctx.Done():
@@ -501,7 +502,7 @@ func (s *Server) runAlertRules(ctx context.Context, c *config.Config) {
 		s.alertRules.realtime.Store(nil)
 		return
 	}
-	lctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	lctx, cancel := s.backgroundStoreContext(ctx, 5*time.Second)
 	rules, err := s.effectiveAlertRules(lctx, c)
 	if err != nil {
 		cancel()
@@ -605,7 +606,7 @@ func (s *Server) runAlertRules(ctx context.Context, c *config.Config) {
 		if applied.Cron != nil && st.NextDueAt == nil {
 			// A cron rule first runs at its next slot, not when it is
 			// created or edited.
-			sctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+			sctx, cancel := s.backgroundStoreContext(ctx, 2*time.Second)
 			_ = s.store.ScheduleAlertRule(sctx, r.ID, applied.NextRun(time.Now()))
 			cancel()
 			continue
@@ -625,7 +626,7 @@ func (s *Server) alertRuleMaintenance(ctx context.Context, c *config.Config, rul
 	if now := time.Now().UnixNano(); now-last < int64(alertMaintenanceEvery) || !s.alertRules.maintenance.CompareAndSwap(last, now) {
 		return
 	}
-	mctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	mctx, cancel := s.backgroundStoreContext(ctx, 5*time.Second)
 	defer cancel()
 	keep := []string{}
 	for _, r := range rules {
@@ -676,7 +677,7 @@ type alertFinding struct {
 // whether this replica held the lease.
 func (s *Server) scanAlertRule(ctx context.Context, c *config.Config, r config.AppliedAlertRule, st store.AlertRuleState, stored bool) bool {
 	token := alertLeaseToken()
-	cctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	cctx, cancel := s.backgroundStoreContext(ctx, 3*time.Second)
 	now, err := s.store.ClaimAlertRule(cctx, r.ID, token, alertRuleLease)
 	cancel()
 	if err != nil {
@@ -686,7 +687,7 @@ func (s *Server) scanAlertRule(ctx context.Context, c *config.Config, r config.A
 		return false
 	}
 	started := time.Now()
-	sctx, cancel := context.WithTimeout(ctx, alertRuleScanTimeout)
+	sctx, cancel := s.backgroundStoreContext(ctx, alertRuleScanTimeout)
 	result, err := s.evaluateAlertRule(sctx, c, r, now)
 	cancel()
 	scan := store.AlertRuleScan{Outcome: "ok", ReadStore: result.readStore, Value: result.value, Duration: time.Since(started), NextDue: r.NextRun(now)}
@@ -701,7 +702,7 @@ func (s *Server) scanAlertRule(ctx context.Context, c *config.Config, r config.A
 	case result.value == nil:
 		scan.Outcome = "no_data"
 	}
-	wctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), alertScanWriteLimit)
+	wctx, cancel := s.backgroundStoreContext(context.WithoutCancel(ctx), alertScanWriteLimit)
 	defer cancel()
 	if err == nil {
 		// A scan that outlived its lease writes nothing: another replica
@@ -761,6 +762,7 @@ var errAlertSpanStore = errors.New("the span store is off")
 // PostgreSQL, as analytics does.
 func (s *Server) alertScan(ctx context.Context, c *config.Config, q store.AlertScan) ([]store.AlertScanRow, string, error) {
 	if q.Timeout == 0 {
+		// timeout-policy:fixed the cost cap of one scan statement, which also ends on the server; the step's configured bound clips it (store.queryTimeout)
 		q.Timeout = store.AlertScanTimeout
 	}
 	if q.Signal == config.AlertSignalSpans {
@@ -1306,7 +1308,7 @@ func (s *Server) runAlertMatchWriter(ctx context.Context) {
 				detail["group_by"], detail["group"] = r.GroupBy, f.group
 				title += " (" + r.GroupBy + " " + f.group + ")"
 			}
-			wctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), alertMatchWriteLimit)
+			wctx, cancel := s.backgroundStoreContext(context.WithoutCancel(ctx), alertMatchWriteLimit)
 			s.raiseAlert(wctx, c, r.AlertRule, alertFinding{group: f.group, value: float64(f.count), rows: f.count, detail: detail, title: title + ": matched a " + alertSignalNoun(r.Signal),
 				summary: map[string]string{"metric": "count", "value": strconv.FormatInt(f.count, 10), "request_id": f.samples[len(f.samples)-1].RequestID, "trace_id": f.samples[len(f.samples)-1].TraceID}},
 				f.count, time.Now().Before(f.rule.mutedUntil), r.CooldownD, f.rule.stored)

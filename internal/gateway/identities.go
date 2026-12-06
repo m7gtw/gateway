@@ -89,7 +89,7 @@ func (s *Server) listTeams(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	session, ok := s.readSession(r)
 	if !ok {
-		problem(w, 401, "unauthorized", "Admin session required")
+		s.refuseSession(w, r, "Admin session required")
 		return
 	}
 	var items []store.Team
@@ -375,7 +375,7 @@ func (s *Server) createKey(w http.ResponseWriter, r *http.Request) {
 	}
 	session, ok := s.readSession(r)
 	if !ok {
-		problem(w, 401, "unauthorized", "Admin session required")
+		s.refuseSession(w, r, "Admin session required")
 		return
 	}
 	if session.Role == "team_admin" && seen["model:*"] {
@@ -520,7 +520,7 @@ func (s *Server) deleteKey(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	session, ok := s.readSession(r)
 	if !ok {
-		problem(w, 401, "unauthorized", "Admin session required")
+		s.refuseSession(w, r, "Admin session required")
 		return
 	}
 	scopedUser := session.UserID
@@ -554,7 +554,7 @@ func (s *Server) revokeKey(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	session, ok := s.readSession(r)
 	if !ok {
-		problem(w, 401, "unauthorized", "Admin session required")
+		s.refuseSession(w, r, "Admin session required")
 		return
 	}
 	scopedUser := session.UserID

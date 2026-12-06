@@ -67,6 +67,7 @@ func (s *Server) buildCacheManager(ctx context.Context, c *config.Config) (*exac
 		return nil, errors.New("cache backend configuration invalid")
 	}
 	if m.remote != nil {
+		// timeout-policy:outbound the cache server's connectivity, read, write and CAS check
 		validateCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
 		defer cancel()
 		if err := s.cacheBackendCall("validate", func() error { return m.remote.Validate(validateCtx, m.snapshotIdentity(c)) }); err != nil {

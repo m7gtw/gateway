@@ -31,6 +31,7 @@ func TestEndUserAndTimingCapturePostgres(t *testing.T) {
 		}
 		w := httptest.NewRecorder()
 		s.Handler().ServeHTTP(w, req)
+		s.awaitAfterResponse(context.Background())
 		return w
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -117,6 +118,7 @@ func TestSessionTrackingPostgres(t *testing.T) {
 		}
 		w := httptest.NewRecorder()
 		s.Handler().ServeHTTP(w, req)
+		s.awaitAfterResponse(context.Background())
 		return w
 	}
 	// Flag off: header ignored, filter refused.
@@ -192,6 +194,7 @@ func TestEndUserRateLimitsPostgres(t *testing.T) {
 		}
 		w := httptest.NewRecorder()
 		s.Handler().ServeHTTP(w, req)
+		s.awaitAfterResponse(context.Background())
 		return w.Code
 	}
 	if a, b := chat("alice"), chat("alice"); a != 200 || b != 200 {
@@ -239,6 +242,7 @@ func TestRequestAttemptsPostgres(t *testing.T) {
 		req.Header.Set("Content-Type", "application/json")
 		w := httptest.NewRecorder()
 		s.Handler().ServeHTTP(w, req)
+		s.awaitAfterResponse(context.Background())
 		if w.Code != 200 {
 			t.Fatal(w.Code, w.Body.String())
 		}

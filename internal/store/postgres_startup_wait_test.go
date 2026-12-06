@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/url"
@@ -30,6 +31,40 @@ func TestRetryableStartupClassification(t *testing.T) {
 	}
 	for _, c := range cases {
 		if got := retryableStartup(context.Background(), c.err); got != c.want {
+			t.Fatalf("%v: %v", c.err, got)
+		}
+	}
+}
+
+// The boot's database steps after the schema step are retried within
+// startup_timeout when the database was unreachable, restarting, cut the
+// connection or was too slow or busy; a definite answer ends the boot at once.
+func TestStartupRetryableClassification(t *testing.T) {
+	cases := []struct {
+		err  error
+		want bool
+	}{
+		{nil, false},
+		{context.Canceled, false},
+		{fmt.Errorf("content key usage could not be checked: %w", context.DeadlineExceeded), true},
+		{&net.OpError{Op: "read", Err: errors.New("connection reset by peer")}, true},
+		{fmt.Errorf("query: %w", io.ErrUnexpectedEOF), true},
+		{pgconn.ErrConnClosed, true},
+		{&pgconn.PgError{Code: "57P01"}, true}, // terminating connection due to administrator command
+		{&pgconn.PgError{Code: "57P03"}, true},
+		{&pgconn.PgError{Code: "08006"}, true},
+		{&pgconn.PgError{Code: "40P01"}, true},
+		{&pgconn.PgError{Code: "55P03"}, true},
+		{&pgconn.PgError{Code: "57014"}, true},
+		{&pgconn.PgError{Code: "53300"}, true},
+		{&pgconn.PgError{Code: "23505"}, false},
+		{&pgconn.PgError{Code: "28P01"}, false},
+		{&pgconn.PgError{Code: "42P01"}, false},
+		{ErrPromptDelegationInvalid, false},
+		{errors.New("YAML references 1 unknown console user(s); create them before declaring ownership"), false},
+	}
+	for _, c := range cases {
+		if got := StartupRetryable(c.err); got != c.want {
 			t.Fatalf("%v: %v", c.err, got)
 		}
 	}

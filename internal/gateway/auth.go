@@ -429,13 +429,34 @@ type teamOrganizationReader interface {
 	TeamOrganizationCeiling(ctx context.Context, teamID string) (string, []string, bool, error)
 }
 
+// callerFor authenticates a key for scope and admits the request. A
+// request to a route that can reach a provider is refused while the usage
+// backlog is full (refuseForUsageBacklog).
 func (s *Server) callerFor(w http.ResponseWriter, r *http.Request, scope string) *config.Key {
+	return s.admitCaller(w, r, scope, true)
+}
+
+// callerForStored is callerFor for a read the gateway answers from its own
+// records, whose only provider call is an optional refresh it skips while
+// the usage backlog is full (a list of fine-tuning jobs or containers): the
+// backlog does not refuse it.
+func (s *Server) callerForStored(w http.ResponseWriter, r *http.Request, scope string) *config.Key {
+	return s.admitCaller(w, r, scope, false)
+}
+
+func (s *Server) admitCaller(w http.ResponseWriter, r *http.Request, scope string, provider bool) *config.Key {
 	k := s.caller(w, r)
 	if k == nil {
 		return nil
 	}
 	if !hasScope(k, scope) && !(strings.HasPrefix(scope, "route:") && hasScope(k, "route:*")) {
 		problem(w, 403, "scope_forbidden", "Key does not allow this route")
+		return nil
+	}
+	// Every route that can reach a provider, before anything is reserved
+	// or counted: while charged usage records of earlier requests wait for
+	// the database, a new request is refused (usage_retry.go).
+	if provider && (strings.HasPrefix(scope, "route:") && scope != "route:models" || scope == "agents:invoke") && !guardrailModerationCall(r, strings.TrimPrefix(scope, "route:")) && s.refuseForUsageBacklog(w, r) {
 		return nil
 	}
 	if !s.admitFeaturePlan(w, r, k, scope) {

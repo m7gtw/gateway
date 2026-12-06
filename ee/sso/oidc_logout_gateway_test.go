@@ -435,3 +435,67 @@ func TestOIDCLogoutSlowBodyDeadlineAndSaturatedConnectionClose(t *testing.T) {
 		t.Fatal("body read/cleanup outside operation bound", elapsed)
 	}
 }
+
+// TestFederatedSessionStorageStallAnswers503Postgres: a federated console
+// session whose lookup outlasts its bound (the OIDC session table, or the
+// control state the federated MFA epoch is read from, locked) answers 503
+// storage_unavailable on every console request, never the 401 that sends
+// the person back to the sign-in page; a session the identity provider
+// logged out stays a 401.
+func TestFederatedSessionStorageStallAnswers503Postgres(t *testing.T) {
+	s, f, db, databaseURL, userID := oidcLogoutFixture(t)
+	started, e := db.OIDCSessionClock(context.Background())
+	if e != nil {
+		t.Fatal(e)
+	}
+	cookie := storedOIDCCookie(t, s, f, "subject-one", "sid-one", userID, started)
+	if w := gatewaytest.OIDCSessionRequest(s, cookie); w.Code != 200 {
+		t.Fatal("session before the stall", w.Code, w.Body.String())
+	}
+	for _, table := range []string{"gateway_oidc_sessions", "gateway_control_state"} {
+		release := lockTable(t, databaseURL, table)
+		w := gatewaytest.OIDCSessionRequest(s, cookie)
+		release()
+		if w.Code != 503 || !strings.Contains(w.Body.String(), `"storage_unavailable"`) {
+			t.Fatalf("%s locked: session = %d %s, want 503 storage_unavailable", table, w.Code, w.Body.String())
+		}
+		if w := gatewaytest.OIDCSessionRequest(s, cookie); w.Code != 200 {
+			t.Fatal("session after the stall", table, w.Code, w.Body.String())
+		}
+	}
+	claims := gatewaytest.LogoutClaims(f)
+	claims["sid"] = "sid-one"
+	if w := gatewaytest.SendOIDCLogout(s, f.Sign(t, claims)); w.Code != 200 {
+		t.Fatal("logout", w.Code, w.Body.String())
+	}
+	if w := gatewaytest.OIDCSessionRequest(s, cookie); w.Code != 401 {
+		t.Fatal("a logged-out session must stay a 401", w.Code, w.Body.String())
+	}
+}
+
+// lockTable holds an ACCESS EXCLUSIVE lock on table until the returned
+// function (or the test's end) releases it.
+func lockTable(t *testing.T, databaseURL, table string) func() {
+	t.Helper()
+	ctx := context.Background()
+	conn, e := pgx.Connect(ctx, databaseURL)
+	if e != nil {
+		t.Fatal(e)
+	}
+	tx, e := conn.Begin(ctx)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if _, e := tx.Exec(ctx, `LOCK TABLE `+table+` IN ACCESS EXCLUSIVE MODE`); e != nil {
+		t.Fatal(e)
+	}
+	var once sync.Once
+	release := func() {
+		once.Do(func() {
+			_ = tx.Rollback(ctx)
+			_ = conn.Close(ctx)
+		})
+	}
+	t.Cleanup(release)
+	return release
+}

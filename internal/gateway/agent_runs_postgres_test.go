@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -149,6 +150,15 @@ func (l *ladderLab) agentCall(token, fixture, requestID string, headers ...strin
 // agentPost sends one request with a client's headers and answers whatever
 // the gateway did.
 func (l *ladderLab) agentPost(token, path, requestID string, h http.Header, body any) *httptest.ResponseRecorder {
+	l.t.Helper()
+	w := l.agentPostAnswered(token, path, requestID, h, body)
+	l.s.awaitAfterResponse(context.Background())
+	return w
+}
+
+// agentPostAnswered is agentPost returning once the answer is complete,
+// before the request's records written after it.
+func (l *ladderLab) agentPostAnswered(token, path, requestID string, h http.Header, body any) *httptest.ResponseRecorder {
 	l.t.Helper()
 	raw, _ := json.Marshal(body)
 	r := httptest.NewRequest("POST", path, strings.NewReader(string(raw)))
@@ -598,6 +608,7 @@ func runAgentRuns(t *testing.T, analyticsStore bool) {
 		r.Header.Set("Content-Type", contentType)
 		w := httptest.NewRecorder()
 		l.s.Handler().ServeHTTP(w, r)
+		l.s.awaitAfterResponse(context.Background())
 		return w
 	}
 	// The caller is checked before the flag: with the ingest off or on, no
@@ -1079,4 +1090,76 @@ func canceledContext() context.Context {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	return ctx
+}
+
+// TestAgentRunToolStepsCountOnceWhateverTheTimingPostgres: a run's tool
+// steps are counted once whatever the order of the folds. With the runs
+// table held, two calls of a run are answered before either fold is
+// written and before either can read what the run counted (the second
+// call repeats the first call's steps and adds one); once the table is
+// free both folds land, and each step counts once. Before, a call whose
+// read of the counted steps did not answer in time added no step at all,
+// and the count depended on a read made before the previous fold was
+// written.
+func TestAgentRunToolStepsCountOnceWhateverTheTimingPostgres(t *testing.T) {
+	l := newLadderLab(t, false)
+	editLiveConfig(l.s, func(c *config.Config) {
+		for _, f := range []string{"agent_sessions", "openai_responses", agentRecognitionFlag} {
+			c.Features[f] = true
+		}
+		for i := range c.Models {
+			if c.Models[i].ID == "public" {
+				c.Models[i].Capabilities = append(c.Models[i].Capabilities, "responses")
+			}
+		}
+		for i := range c.Keys {
+			c.Keys[i].Scopes = append(c.Keys[i].Scopes, "route:responses")
+		}
+	})
+	const run = "ses-timing-0001"
+	headers, _, body := loadAgentFixture(t, "pi-responses-first-request")
+	headers.Set("session_id", run)
+	headers.Set("x-client-request-id", run)
+	var base []json.RawMessage
+	if err := json.Unmarshal(body["input"], &base); err != nil {
+		t.Fatal(err)
+	}
+	pair := func(id string) []json.RawMessage {
+		return []json.RawMessage{json.RawMessage(`{"type":"function_call","call_id":"` + id + `","name":"read","arguments":"{}"}`), json.RawMessage(`{"type":"function_call_output","call_id":"` + id + `","output":"ok"}`)}
+	}
+	respond := func(requestID string, ids ...string) {
+		t.Helper()
+		input := append([]json.RawMessage{}, base...)
+		for _, id := range ids {
+			input = append(input, pair(id)...)
+		}
+		if w := l.agentPostAnswered(testToken, "/v1/responses", requestID, headers, map[string]any{"model": "public", "input": input}); w.Code != 200 {
+			t.Fatal(requestID, w.Code, w.Body.String())
+		}
+	}
+	state := func() int {
+		return l.count(`SELECT coalesce(sum(model_calls*1000000+tool_steps*1000+cardinality(counted_call_ids)),0) FROM gateway_agent_runs WHERE run_id=$1 AND team_id=$2`, run, l.acmeTeam)
+	}
+	respond("timing-1")
+	l.s.awaitAfterResponse(context.Background())
+	if got := state(); got != 1000000 {
+		t.Fatal("the run's first call", got)
+	}
+	release := lockTables(t, os.Getenv("TEST_OWNERSHIP_DATABASE_URL"), "gateway_agent_runs")
+	respond("timing-2", "call_t1", "call_t2", "call_t3")
+	respond("timing-3", "call_t1", "call_t2", "call_t3", "call_t4")
+	release()
+	if !l.s.awaitAfterResponse(context.Background()) {
+		t.Fatal("the folds did not finish")
+	}
+	if got := state(); got != 3004004 {
+		t.Fatal("three calls and four tool steps, each counted once", got)
+	}
+	// A repeat of the last call (a client retry) adds its model call and
+	// no tool step.
+	respond("timing-4", "call_t1", "call_t2", "call_t3", "call_t4")
+	l.s.awaitAfterResponse(context.Background())
+	if got := state(); got != 4004004 {
+		t.Fatal("after a repeat", got)
+	}
 }

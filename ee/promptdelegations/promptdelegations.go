@@ -73,7 +73,7 @@ func (m *module) promptDelegationsGet(w http.ResponseWriter, r *http.Request) {
 	if !m.promptDelegationReady(w, r, false) {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := m.h.AdminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	if e := m.h.RefreshPromptControl(ctx); e != nil {
 		m.h.Fail(w, r, 503, "configuration_unavailable", "Current prompt policy unavailable", e)
@@ -181,7 +181,7 @@ func (m *module) promptDelegationsWrite(w http.ResponseWriter, r *http.Request, 
 	w.WriteHeader(http.StatusNoContent)
 }
 func (m *module) promptDelegationWriteContext(w http.ResponseWriter, r *http.Request, expected int64, base string) (context.Context, context.CancelFunc, bool) {
-	budget, cancelBudget := context.WithTimeout(r.Context(), 5*time.Second)
+	budget, cancelBudget := m.h.AdminStoreContext(r.Context(), 5*time.Second)
 	if e := m.h.RefreshPromptControl(budget); e != nil {
 		cancelBudget()
 		m.h.Fail(w, r, 503, "configuration_unavailable", "Current prompt policy unavailable", e)

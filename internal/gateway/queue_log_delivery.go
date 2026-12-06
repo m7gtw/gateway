@@ -45,7 +45,7 @@ func (s *Server) spillLogBatch(destination string, batch [][]byte) bool {
 	sum := sha256.Sum256(append([]byte(destination+"\x00"), payload...))
 	// Bounded: the sink worker waits on this write, and records offered
 	// meanwhile queue in memory (dropped when that queue is full).
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	ctx, cancel := s.backgroundStoreContext(context.Background(), 2*time.Second)
 	defer cancel()
 	job, duplicate, err := s.enqueueDurable(ctx, logDeliveryQueue, destination, "log:"+hex.EncodeToString(sum[:]), payload)
 	if err == nil && duplicate && job.State == "done" {

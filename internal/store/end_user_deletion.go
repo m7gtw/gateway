@@ -169,7 +169,7 @@ const endUserAnnotationGuard = `NOT EXISTS(SELECT 1 FROM gateway_usage_events o 
 
 // CountEndUserData is the dry run: what a deletion would touch now.
 func (s *Store) CountEndUserData(ctx context.Context, team, endUser string) (EndUserDeletionCounts, error) {
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	ctx, cancel := callerBound(ctx)
 	defer cancel()
 	var c EndUserDeletionCounts
 	err := s.pool.QueryRow(ctx, `WITH ev AS (SELECT request_id,trace_id,key_id FROM gateway_usage_events WHERE team=$1 AND end_user=$2)
@@ -281,12 +281,12 @@ func (s *Store) ProcessEndUserDeletion(ctx context.Context, id string, batch int
 		settle = EndUserMinSettle
 	}
 	outer := ctx
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	ctx, cancel := callerBound(ctx)
 	defer cancel()
 	j, more, err := s.processEndUserBatch(ctx, id, batch, settle)
-	// A batch that hit its own 5 s bound is recorded too, so the job moves
+	// A batch that ran out of its bound is recorded too, so the job moves
 	// to the back of the queue; only a cancelled caller skips the record.
-	if err != nil && j.ID != "" && outer.Err() == nil {
+	if err != nil && j.ID != "" && !errors.Is(outer.Err(), context.Canceled) {
 		// Recorded outside the rolled-back batch; the error class only.
 		_, _ = s.pool.Exec(context.WithoutCancel(ctx), `UPDATE gateway_end_user_deletions SET attempts=attempts+1,last_error='batch_failed',updated_at=clock_timestamp() WHERE id=$1 AND state<>'completed'`, j.ID)
 	}
@@ -299,7 +299,7 @@ func (s *Store) processEndUserBatch(ctx context.Context, id string, batch int, s
 		return EndUserDeletionJob{}, false, err
 	}
 	defer tx.Rollback(ctx)
-	if _, err = tx.Exec(ctx, `SET LOCAL statement_timeout='5s'; SET LOCAL lock_timeout='200ms'`); err != nil {
+	if err = setLocalStepBounds(ctx, tx, backgroundLockWait); err != nil {
 		return EndUserDeletionJob{}, false, err
 	}
 	var endUser string

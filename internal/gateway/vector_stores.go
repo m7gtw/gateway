@@ -175,7 +175,7 @@ func (s *Server) createVectorStoreKey(w http.ResponseWriter, r *http.Request) {
 		modelForbidden(w, k, in.EmbeddingModel)
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.admissionStepContext(r.Context(), "vector_store", 3*time.Second)
 	defer cancel()
 	v, err := s.store.CreateVectorStore(ctx, store.VectorStore{ID: "vs_" + corekit.RandomHex(16), TeamID: k.Team, Name: in.Name, EmbeddingModel: in.EmbeddingModel, Source: "api", CreatedBy: "key:" + k.ID}, s.current(r).VectorStoreLimits().MaxStoresPerTeam, requestIDOf(r))
 	if err != nil {
@@ -203,7 +203,7 @@ func (s *Server) listVectorStoresKey(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.admissionStepContext(r.Context(), "vector_store", 3*time.Second)
 	defer cancel()
 	items, err := s.store.ListVectorStores(ctx, scope)
 	if err != nil {
@@ -222,7 +222,7 @@ func (s *Server) getVectorStoreKey(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.admissionStepContext(r.Context(), "vector_store", 3*time.Second)
 	defer cancel()
 	v, err := s.store.GetVectorStore(ctx, r.PathValue("id"), scope)
 	if err != nil {
@@ -237,7 +237,7 @@ func (s *Server) deleteVectorStoreKey(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.admissionStepContext(r.Context(), "vector_store", 5*time.Second)
 	defer cancel()
 	if err := s.store.DeleteVectorStore(ctx, r.PathValue("id"), scope, nil, "key:"+k.ID, requestIDOf(r)); err != nil {
 		s.vectorProblem(w, r, err)
@@ -305,7 +305,7 @@ func (s *Server) addVectorDocumentKey(w http.ResponseWriter, r *http.Request) {
 // ingestVectorDocument chunks, embeds as the caller and stores one document
 // in the store named by the path. It writes the problem on failure.
 func (s *Server) ingestVectorDocument(w http.ResponseWriter, r *http.Request, k *config.Key, scope store.VectorScope, doc store.VectorDocument, text string, chunkChars, overlap int) (store.VectorDocument, bool) {
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.admissionStepContext(r.Context(), "vector_store", 3*time.Second)
 	v, err := s.store.GetVectorStore(ctx, r.PathValue("id"), store.VectorScope{Teams: scope.Teams})
 	cancel()
 	if err == nil && v.TeamID != k.Team {
@@ -331,7 +331,7 @@ func (s *Server) ingestVectorDocument(w http.ResponseWriter, r *http.Request, k 
 	for i := range chunks {
 		stored[i] = store.VectorChunk{Content: chunks[i], Embedding: vectors[i]}
 	}
-	ctx, cancel = context.WithTimeout(r.Context(), 10*time.Second)
+	ctx, cancel = s.admissionStepContext(r.Context(), "vector_store_ingest", 10*time.Second)
 	defer cancel()
 	doc.Bytes, doc.CreatedBy, doc.ChunkChars, doc.ChunkOverlap = len(text), "key:"+k.ID, chunkChars, overlap
 	doc, err = s.store.AddVectorDocument(ctx, v.ID, scope, doc, stored, limits, requestIDOf(r))
@@ -360,7 +360,7 @@ func (s *Server) listVectorDocumentsKey(w http.ResponseWriter, r *http.Request) 
 }
 
 func (s *Server) writeVectorDocuments(w http.ResponseWriter, r *http.Request, scope store.VectorScope) {
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.admissionStepContext(r.Context(), "vector_store", 3*time.Second)
 	defer cancel()
 	docs, err := s.store.ListVectorDocuments(ctx, r.PathValue("id"), scope)
 	if err != nil {
@@ -379,7 +379,7 @@ func (s *Server) deleteVectorDocumentKey(w http.ResponseWriter, r *http.Request)
 	if !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.admissionStepContext(r.Context(), "vector_store", 5*time.Second)
 	defer cancel()
 	if err := s.store.DeleteVectorDocument(ctx, r.PathValue("id"), r.PathValue("doc_id"), scope, "key:"+k.ID, requestIDOf(r)); err != nil {
 		s.vectorProblem(w, r, err)
@@ -439,7 +439,7 @@ func (s *Server) searchVectorStoreKey(w http.ResponseWriter, r *http.Request) {
 			threshold = *t
 		}
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.admissionStepContext(r.Context(), "vector_store", 3*time.Second)
 	v, err := s.store.GetVectorStore(ctx, r.PathValue("id"), scope)
 	cancel()
 	if err != nil {
@@ -452,7 +452,7 @@ func (s *Server) searchVectorStoreKey(w http.ResponseWriter, r *http.Request) {
 		if !ok {
 			return
 		}
-		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		ctx, cancel := s.admissionStepContext(r.Context(), "vector_store_search", 10*time.Second)
 		defer cancel()
 		hits, err := s.store.SearchVectorStore(ctx, v.ID, scope, vectors[0], limit, threshold)
 		if err != nil {
@@ -649,7 +649,7 @@ func (s *Server) listVectorStoresAdmin(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	items, err := s.store.ListVectorStores(ctx, scope)
 	if err != nil {
@@ -684,7 +684,7 @@ func (s *Server) createVectorStoreAdmin(w http.ResponseWriter, r *http.Request) 
 		problem(w, 403, "team_forbidden", "This team is outside the session administration")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	v, err := s.store.CreateVectorStore(ctx, store.VectorStore{ID: "vs_" + corekit.RandomHex(16), TeamID: in.TeamID, Name: in.Name, EmbeddingModel: in.EmbeddingModel, Source: "console", CreatedBy: corekit.ConsoleActor(session)}, s.current(r).VectorStoreLimits().MaxStoresPerTeam, requestIDOf(r))
 	if err != nil {
@@ -718,7 +718,7 @@ func (s *Server) shareVectorStoreAdmin(w http.ResponseWriter, r *http.Request) {
 		}
 		seen[t] = true
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	v, err := s.store.SetVectorStoreSharing(ctx, r.PathValue("id"), scope, in.SharedTeamIDs, *in.Version, corekit.ConsoleActor(session), requestIDOf(r))
 	if err != nil {
@@ -743,7 +743,7 @@ func (s *Server) deleteVectorStoreAdmin(w http.ResponseWriter, r *http.Request) 
 		problem(w, 400, "invalid_request", "version is required")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	if err := s.store.DeleteVectorStore(ctx, r.PathValue("id"), scope, in.Version, corekit.ConsoleActor(session), requestIDOf(r)); err != nil {
 		s.vectorProblem(w, r, err)
@@ -765,7 +765,7 @@ func (s *Server) deleteVectorDocumentAdmin(w http.ResponseWriter, r *http.Reques
 	if !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	if err := s.store.DeleteVectorDocument(ctx, r.PathValue("id"), r.PathValue("doc_id"), scope, corekit.ConsoleActor(session), requestIDOf(r)); err != nil {
 		s.vectorProblem(w, r, err)

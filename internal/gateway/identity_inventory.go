@@ -1,7 +1,6 @@
 package gateway
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
 	"net/url"
@@ -112,7 +111,7 @@ func (s *Server) keyInventory(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	page, err := s.store.ListManagedKeyInventory(ctx, f, scope)
 	s.inventoryResponse(w, r, page, err)
@@ -123,7 +122,7 @@ func (s *Server) teamInventory(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	page, err := s.store.ListTeamInventory(ctx, f, scope)
 	for i := range page.Items {
@@ -163,7 +162,7 @@ func (s *Server) userInventory(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	page, err := s.store.ListConsoleUserInventory(ctx, f)
 	s.inventoryResponse(w, r, page, err)

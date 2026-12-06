@@ -131,7 +131,7 @@ func (s *Server) nativeAccountName(ctx context.Context, principal string) string
 		return "shared-viewer"
 	}
 	if repo := s.identityRepository(); repo != nil {
-		ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+		ctx, cancel := s.adminStoreContext(ctx, 2*time.Second)
 		defer cancel()
 		if u, err := repo.GetActiveConsoleUser(ctx, principal); err == nil && validMFAAccount(u.Name) {
 			return u.Name

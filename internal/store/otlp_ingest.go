@@ -183,14 +183,14 @@ func (s *Store) RunResultRetention(ctx context.Context, retainDays, batch int, r
 	if batch <= 0 || batch > 10000 {
 		batch = 1000
 	}
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	ctx, cancel := callerBound(ctx)
 	defer cancel()
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return out, err
 	}
 	defer tx.Rollback(ctx)
-	if _, err = tx.Exec(ctx, `SET LOCAL statement_timeout='5s'; SET LOCAL lock_timeout='200ms'`); err != nil {
+	if err = setLocalStepBounds(ctx, tx, backgroundLockWait); err != nil {
 		return out, err
 	}
 	gate, err := legalHoldGate(ctx, tx)
@@ -325,6 +325,12 @@ func (s *Store) WithSpanIngestLock(ctx context.Context, team string, traces []st
 	return s.WithTraceLocks(ctx, pairs, fn)
 }
 
+// traceLockWait is how long a span batch or an upload waits for a trace's
+// ingest lock. It is deliberately short and fixed, below the callers' own
+// bounds: the span writer writes the batch without the lock rather than
+// stall behind an upload, and an upload answers 503 and is retried.
+const traceLockWait = 5 * time.Second
+
 // WithTraceLocks runs fn holding the ingest lock of each (team, trace):
 // an upload of application spans and a gateway batch with requests under
 // spans stored apart take them, so either one sees what the
@@ -345,9 +351,9 @@ func (s *Store) WithTraceLocks(ctx context.Context, pairs [][2]string, fn func()
 		return err
 	}
 	defer tx.Rollback(context.Background())
-	// A lock waited on longer than this fails (IsTraceLockTimeout): an
-	// upload answers 503 and retries, the span writer writes on.
-	if _, err = tx.Exec(ctx, `SET LOCAL lock_timeout = '5s'`); err != nil {
+	// A lock waited on longer than traceLockWait fails (IsTraceLockTimeout):
+	// an upload answers 503 and retries, the span writer writes on.
+	if err = setLocalStepBounds(ctx, tx, traceLockWait); err != nil {
 		return err
 	}
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(k) FROM unnest($1::bigint[]) AS k ORDER BY k`, keys); err != nil {

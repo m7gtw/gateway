@@ -3,7 +3,9 @@ package store
 import (
 	"context"
 	"errors"
+	"fmt"
 	"github.com/m7gtw/gateway/internal/identityrepo"
+	"slices"
 	"sort"
 	"time"
 
@@ -255,20 +257,43 @@ func (s *Store) MoveTeam(ctx context.Context, teamID, organizationID string, ver
 // A move to the organization the team is already in changes nothing and
 // records only the first.
 func auditTeamMove(ctx context.Context, tx pgx.Tx, team, from, to, actor, requestID string) error {
-	if _, err := tx.Exec(ctx, `INSERT INTO gateway_identity_audit (action,target_id,actor,request_id,organization_id) VALUES ('team.organization',$1,$2,$3,$4)`, team, actor, requestID, to); err != nil {
-		return err
-	}
+	b := &pgx.Batch{}
+	queueTeamMoveAudit(b, team, from, to, actor, requestID)
+	return sendBatch(ctx, tx, b, nil)
+}
+
+// queueTeamMoveAudit queues auditTeamMove's statements, to run after the
+// move itself in the same transaction.
+func queueTeamMoveAudit(b *pgx.Batch, team, from, to, actor, requestID string) {
+	b.Queue(`INSERT INTO gateway_identity_audit (action,target_id,actor,request_id,organization_id) VALUES ('team.organization',$1,$2,$3,$4)`, team, actor, requestID, to)
 	if from == to {
-		return nil
+		return
 	}
-	if _, err := tx.Exec(ctx, `INSERT INTO gateway_identity_audit (action,target_id,actor,request_id,organization_id) VALUES ('team.organization_leave',$1,$2,$3,$4),('team.organization_move',$1||'/'||$4||'/'||$5,$2,$3,'')`, team, actor, requestID, from, to); err != nil {
-		return err
-	}
+	b.Queue(`INSERT INTO gateway_identity_audit (action,target_id,actor,request_id,organization_id) VALUES ('team.organization_leave',$1,$2,$3,$4),('team.organization_move',$1||'/'||$4||'/'||$5,$2,$3,'')`, team, actor, requestID, from, to)
 	// The former organization keeps a record of the team that left, with
 	// the name it had then: its administrators still read what the team
 	// recorded there, and must be able to name it.
-	_, err := tx.Exec(ctx, `INSERT INTO gateway_team_departures(team_id,organization_id,team_name,left_at) SELECT id,$2,name,clock_timestamp() FROM gateway_teams WHERE id=$1 ON CONFLICT DO NOTHING`, team, from)
-	return err
+	b.Queue(`INSERT INTO gateway_team_departures(team_id,organization_id,team_name,left_at) SELECT id,$2,name,clock_timestamp() FROM gateway_teams WHERE id=$1 ON CONFLICT DO NOTHING`, team, from)
+}
+
+// sendBatch runs the queued statements in one round trip, in order, and
+// returns the first error; mapErr, when not nil, sees it with the index of
+// the statement that raised it. A batch with nothing queued sends nothing.
+func sendBatch(ctx context.Context, tx pgx.Tx, b *pgx.Batch, mapErr func(int, error) error) error {
+	if b.Len() == 0 {
+		return nil
+	}
+	results := tx.SendBatch(ctx, b)
+	for i := range b.Len() {
+		if _, err := results.Exec(); err != nil {
+			results.Close()
+			if mapErr != nil {
+				err = mapErr(i, err)
+			}
+			return err
+		}
+	}
+	return results.Close()
 }
 
 // migrateTeamDepartures (v237): the teams that left an
@@ -377,41 +402,88 @@ func (s *Store) TeamOrganizationCeiling(ctx context.Context, teamID string) (str
 
 // EnsureDeclaredOrganizations applies YAML organizations at boot: they are
 // upserted as read-only rows and their listed teams are moved into them.
+// The statements go in two pipelined batches (the organizations, their
+// aliases and the teams' current organizations; then the moves and their
+// audit), so the round trips do not grow with the declaration.
 func (s *Store) EnsureDeclaredOrganizations(ctx context.Context, orgs []config.Organization) error {
 	if len(orgs) == 0 {
 		return nil
 	}
+	owner := map[string]string{}
+	for _, o := range orgs {
+		for _, team := range o.Teams {
+			if other, dup := owner[team]; dup && other != o.ID {
+				return fmt.Errorf("team %s is declared in organizations %s and %s; a team belongs to one", team, other, o.ID)
+			}
+			owner[team] = o.ID
+		}
+	}
+	teams := make([]string, 0, len(owner))
+	for team := range owner {
+		teams = append(teams, team)
+	}
+	slices.Sort(teams)
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback(ctx)
+	if err = lockDeclaredSeeding(ctx, tx); err != nil {
+		return err
+	}
+	b := &pgx.Batch{}
+	upserts := map[int]bool{}
 	for _, o := range orgs {
 		domains := append([]string{}, o.JITEmailDomains...)
-		if _, err = tx.Exec(ctx, `INSERT INTO gateway_organizations(id,name,source,allowed_models,jit_email_domains) VALUES($1,$2,'yaml',$3,$4)
+		upserts[b.Len()] = true
+		b.Queue(`INSERT INTO gateway_organizations(id,name,source,allowed_models,jit_email_domains) VALUES($1,$2,'yaml',$3,$4)
 			ON CONFLICT(id) DO UPDATE SET name=EXCLUDED.name,allowed_models=EXCLUDED.allowed_models,jit_email_domains=EXCLUDED.jit_email_domains,source='yaml',deleted_at=NULL,version=gateway_organizations.version+1
-			WHERE gateway_organizations.name IS DISTINCT FROM EXCLUDED.name OR gateway_organizations.allowed_models IS DISTINCT FROM EXCLUDED.allowed_models OR gateway_organizations.jit_email_domains IS DISTINCT FROM EXCLUDED.jit_email_domains OR gateway_organizations.deleted_at IS NOT NULL`, o.ID, o.Name, ceiling(o.AllowedModels != nil, o.AllowedModels), domains); err != nil {
+			WHERE gateway_organizations.name IS DISTINCT FROM EXCLUDED.name OR gateway_organizations.allowed_models IS DISTINCT FROM EXCLUDED.allowed_models OR gateway_organizations.jit_email_domains IS DISTINCT FROM EXCLUDED.jit_email_domains OR gateway_organizations.deleted_at IS NOT NULL`, o.ID, o.Name, ceiling(o.AllowedModels != nil, o.AllowedModels), domains)
+		queueDeclaredOrganizationAliases(b, o)
+	}
+	err = sendBatch(ctx, tx, b, func(i int, err error) error {
+		if upserts[i] {
 			return duplicate(err)
 		}
-		if err = ensureDeclaredOrganizationAliases(ctx, tx, o); err != nil {
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	// A team the declaration takes from another organization is a move
+	// like the console's, and is audited like it. Locked in id order.
+	former := map[string]string{}
+	rows, err := tx.Query(ctx, `SELECT id,organization_id FROM gateway_teams WHERE id=ANY($1) ORDER BY id FOR UPDATE`, teams)
+	if err != nil {
+		return err
+	}
+	for rows.Next() {
+		var id, organization string
+		if err = rows.Scan(&id, &organization); err != nil {
+			rows.Close()
 			return err
 		}
-		for _, team := range o.Teams {
-			// A team the declaration takes from another organization is a
-			// move like the console's, and is audited like it.
-			var former string
-			if err = tx.QueryRow(ctx, `SELECT organization_id FROM gateway_teams WHERE id=$1 FOR UPDATE`, team).Scan(&former); err != nil && !errors.Is(err, pgx.ErrNoRows) {
-				return err
-			}
-			if _, err = tx.Exec(ctx, `INSERT INTO gateway_teams (id,name,source,organization_id) VALUES ($1,$1,'yaml',$2) ON CONFLICT (id) DO UPDATE SET organization_id=EXCLUDED.organization_id WHERE gateway_teams.organization_id<>EXCLUDED.organization_id`, team, o.ID); err != nil {
-				return err
-			}
-			if former != "" && former != o.ID {
-				if err = auditTeamMove(ctx, tx, team, former, o.ID, "system:config", "config"); err != nil {
-					return err
-				}
-			}
+		former[id] = organization
+	}
+	rows.Close()
+	if err = rows.Err(); err != nil {
+		return err
+	}
+	b = &pgx.Batch{}
+	if len(teams) > 0 {
+		organizations := make([]string, len(teams))
+		for i, team := range teams {
+			organizations[i] = owner[team]
 		}
+		b.Queue(`INSERT INTO gateway_teams (id,name,source,organization_id) SELECT id,id,'yaml',organization_id FROM unnest($1::text[],$2::text[]) AS declared(id,organization_id) ORDER BY id ON CONFLICT (id) DO UPDATE SET organization_id=EXCLUDED.organization_id WHERE gateway_teams.organization_id<>EXCLUDED.organization_id`, teams, organizations)
+	}
+	for _, team := range teams {
+		if from := former[team]; from != "" && from != owner[team] {
+			queueTeamMoveAudit(b, team, from, owner[team], "system:config", "config")
+		}
+	}
+	if err = sendBatch(ctx, tx, b, nil); err != nil {
+		return err
 	}
 	return tx.Commit(ctx)
 }

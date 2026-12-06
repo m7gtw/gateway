@@ -1,7 +1,6 @@
 package gateway
 
 import (
-	"context"
 	"errors"
 	"net/http"
 	"net/url"
@@ -152,7 +151,7 @@ func (s *Server) clientConnect(w http.ResponseWriter, r *http.Request) {
 		}
 		out.Clients[p.ID] = clientConnectClient{RouteEnabled: route, Connection: len(plans[p.ID]) > 0}
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	scope := readerScope(session)
 	// teamPolicy is the team's ceiling (the console override, else the YAML

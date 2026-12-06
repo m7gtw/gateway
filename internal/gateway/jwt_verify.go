@@ -131,6 +131,7 @@ func (t jwtToken) validAt(c *config.JWTAuthConfig, now time.Time) bool {
 }
 
 func (a *jwtAuthenticator) verify(ctx context.Context, raw string) (string, error) {
+	// timeout-policy:outbound verification may refresh the identity provider's key set; it reads no database
 	ctx, cancel := context.WithTimeout(ctx, 6*time.Second)
 	defer cancel()
 	if ctx.Err() != nil {

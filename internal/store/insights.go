@@ -49,10 +49,8 @@ const MaxWastedSpendGroups = 200
 
 // insightTx opens a read-only snapshot with a statement timeout.
 func (s *Store) insightTx(ctx context.Context, timeout time.Duration) (pgx.Tx, context.CancelFunc, error) {
-	if timeout <= 0 || timeout > 30*time.Second {
-		timeout = 10 * time.Second
-	}
-	ctx, cancel := context.WithTimeout(ctx, timeout+time.Second)
+	timeout = queryTimeout(ctx, timeout, insightQueryFallback)
+	ctx, cancel := context.WithTimeout(ctx, timeout+serverCancelGrace)
 	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
 	if err != nil {
 		cancel()

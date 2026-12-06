@@ -49,7 +49,7 @@ func (s *module) queueTopicEvaluators(ctx context.Context, m store.TopicMap, tea
 	if len(evs) == 0 {
 		return
 	}
-	qctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	qctx, cancel := s.BackgroundStoreContext(ctx, 10*time.Second)
 	defer cancel()
 	facts, err := s.UnitTopicFacts(qctx, m, team, unitID)
 	if err != nil {

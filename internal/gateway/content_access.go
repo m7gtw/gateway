@@ -149,7 +149,7 @@ func (s *Server) contentGrant(ctx context.Context, session adminSession) (*store
 	if s.store == nil || session.UserID == "" || session.Bearer || session.CredentialID != "" || session.CustomRoleID != "" {
 		return nil, nil
 	}
-	lctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	lctx, cancel := s.adminStoreContext(ctx, 2*time.Second)
 	defer cancel()
 	g, err := s.store.ContentReaderGrant(lctx, session.UserID)
 	if errors.Is(err, store.ErrContentReaderNotFound) {

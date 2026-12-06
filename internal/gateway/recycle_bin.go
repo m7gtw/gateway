@@ -1,7 +1,6 @@
 package gateway
 
 import (
-	"context"
 	"errors"
 	"net/http"
 	"strconv"
@@ -44,7 +43,7 @@ func (s *Server) listRecycleBin(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "invalid_page", "limit must be 1-100")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	items, err := s.store.ListDeleted(ctx, q.Get("kind"), limit+1, offset)
 	if errors.Is(err, store.ErrInventoryFilter) {

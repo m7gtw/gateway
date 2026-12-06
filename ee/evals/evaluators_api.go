@@ -1227,7 +1227,7 @@ func (s *module) pendingEvaluationsOf(r *http.Request, session consolesession.Se
 	if !evaltypes.EvaluatorsOn(s.Config(r)) || !s.EffectivePermissions(session)["evals:read"] {
 		return nil
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+	ctx, cancel := s.AdminStoreContext(r.Context(), 2*time.Second)
 	defer cancel()
 	pending, err := s.Store().PendingEvaluations(ctx, teams, traceID, sessionID, 50)
 	if err != nil {

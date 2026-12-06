@@ -48,6 +48,11 @@ gateway:
     # The chart refuses less than drain + shutdown + a 40s cleanup allowance:
     # 180s with the defaults in a Pod (10s drain, 130s shutdown).
     terminationGracePeriodSeconds: 180
+  # Nothing listens until the boot's database work is done, which may take
+  # 2 x storage.database.startup_timeout + migration_timeout of the gateway
+  # YAML. The chart raises failureThreshold to cover that plus 30s, in whole
+  # periods (210s with the bundled YAML: 60s, 1m); the value here is the floor,
+  # and the only value with gateway.existingConfigMap, whose YAML it never reads.
   startupProbe:
     periodSeconds: 2
     failureThreshold: 30

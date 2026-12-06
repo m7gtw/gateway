@@ -22,16 +22,23 @@ type OIDCProviderSnapshot struct {
 type FederatedMFASnapshot struct{ Override *[]config.FederatedMFAPolicy }
 
 type Snapshot struct {
-	FederatedMFA         *FederatedMFASnapshot
-	OIDCProviders        *OIDCProviderSnapshot
-	KeySecurity          *config.KeySecurityPolicyOverride
-	ManagedKeyCache      *config.ManagedKeyCacheOverride
-	LocalMFA             *config.LocalMFAOverride
-	SAML                 *config.SAMLSettings
-	BootSettings         *config.HTTPBootPolicy
-	LogDestinationPolicy *config.LogDestinationPolicy
-	ModelRegistry        *config.ModelRegistryPolicy
-	ModelRankings        *config.ModelRankingsPolicy
+	FederatedMFA    *FederatedMFASnapshot
+	OIDCProviders   *OIDCProviderSnapshot
+	KeySecurity     *config.KeySecurityPolicyOverride
+	ManagedKeyCache *config.ManagedKeyCacheOverride
+	LocalMFA        *config.LocalMFAOverride
+	SAML            *config.SAMLSettings
+	BootSettings    *config.HTTPBootPolicy
+	// DatabaseStepBounds is the console override of the database step
+	// bounds, adopted at the next restart. DatabaseStepBoundsIgnored says a
+	// stored override did not validate here (a later release widened a
+	// range, say): it is left out, the YAML applies, and the rest of the
+	// snapshot still applies.
+	DatabaseStepBounds        *config.DatabaseStepBounds
+	DatabaseStepBoundsIgnored bool
+	LogDestinationPolicy      *config.LogDestinationPolicy
+	ModelRegistry             *config.ModelRegistryPolicy
+	ModelRankings             *config.ModelRankingsPolicy
 	// SpanStore is the span store's runtime policy override.
 	SpanStore *config.SpanStorePolicy
 	// OTLPIngest is the OTLP ingest policy override.

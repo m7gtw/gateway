@@ -146,6 +146,13 @@ func (s *Store) renameRetiredFeatureIDs(ctx context.Context) ([]RenamedFeatureID
 		return nil, err
 	}
 	defer tx.Rollback(ctx)
+	// A boot step, bounded by migration_timeout (ctx) like the schema step:
+	// the pool's session ceilings are for request traffic, and its derived
+	// lock_timeout would fail the boot with 55P03 while a console write
+	// holds the control row.
+	if err := relaxStatementTimeout(ctx, tx); err != nil {
+		return nil, err
+	}
 	if err := entitlementLock(ctx, tx); err != nil {
 		return nil, err
 	}

@@ -1,7 +1,6 @@
 package gateway
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -42,7 +41,7 @@ func (s *Server) localMFAPolicyGet(w http.ResponseWriter, r *http.Request) {
 	if _, ok := s.nativeMFAAdminReady(w, r, false); !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	if err := s.RefreshControl(ctx); err != nil {
 		s.fail(w, r, 503, "configuration_unavailable", "Native MFA policy refresh unavailable", err)
@@ -135,7 +134,7 @@ func (s *Server) writeLocalMFAPolicy(w http.ResponseWriter, r *http.Request, rev
 		p = p.Effective()
 		policy = &p
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	if err = s.RefreshControl(ctx); err != nil {
 		s.fail(w, r, 503, "configuration_unavailable", "Native MFA policy refresh unavailable", err)
@@ -208,7 +207,7 @@ func (s *Server) nativeMFATarget(w http.ResponseWriter, r *http.Request) (*userT
 		s.fail(w, r, 503, "storage_unavailable", "Console user storage unavailable", errNoStorage)
 		return nil, false
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 2*time.Second)
 	defer cancel()
 	u, err := repo.GetActiveConsoleUser(s.customRoleContext(ctx), id)
 	if err != nil {

@@ -40,7 +40,7 @@ func (s *Server) withPromptActions(ctx context.Context, r *http.Request, entries
 }
 
 func (s *Server) promptWriteContext(w http.ResponseWriter, r *http.Request) (context.Context, context.CancelFunc, bool) {
-	budget, cancelBudget := context.WithTimeout(r.Context(), 5*time.Second)
+	budget, cancelBudget := s.adminStoreContext(r.Context(), 5*time.Second)
 	session, _ := s.readSession(r)
 	if session.Role == "admin" {
 		return budget, cancelBudget, true

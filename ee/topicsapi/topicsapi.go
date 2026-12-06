@@ -59,6 +59,9 @@ type topicsState struct {
 	mu       sync.Mutex
 	loadedAt time.Time
 	view     topicSettingsView
+	// generation moves with each forgetTopicSettings: a read that started
+	// before a forget does not store its older view.
+	generation uint64
 	// steps is the width of the selection window each map last read
 	// without reaching its page bound.
 	steps map[string]time.Duration
@@ -85,25 +88,50 @@ type topicSettingsView struct {
 
 const topicSettingsTTL = 3 * time.Second
 
-// topicSettings returns the effective settings: the settings API's stored
-// replacement when there is one, else the YAML block. A failed read keeps
-// the last view (the YAML block on a first failure), so a database blip
-// never stops the worker on stale-but-valid bounds.
+// topicSettings returns the effective settings for a console request:
+// the settings API's stored replacement when there is one, else the YAML
+// block. A failed read keeps the last view (the YAML block on a first
+// failure), so a database blip never stops the worker on stale-but-valid
+// bounds.
 func (s *module) topicSettings(ctx context.Context) topicSettingsView {
+	return s.loadTopicSettings(ctx, false)
+}
+
+// workerTopicSettings is topicSettings for the background worker: its read
+// is a background step (background_timeout, the background share), never a
+// console one.
+func (s *module) workerTopicSettings(ctx context.Context) topicSettingsView {
+	return s.loadTopicSettings(ctx, true)
+}
+
+// loadTopicSettings reads the settings at most every topicSettingsTTL. The
+// state lock is never held across the database read: the console's
+// handlers and the worker's other steps wait on it, and a read waits up to
+// its bound when the database is slow.
+func (s *module) loadTopicSettings(ctx context.Context, background bool) topicSettingsView {
 	st := s.st()
 	st.mu.Lock()
-	defer st.mu.Unlock()
 	if !st.loadedAt.IsZero() && time.Since(st.loadedAt) < topicSettingsTTL {
-		return st.view
+		view := st.view
+		st.mu.Unlock()
+		return view
 	}
+	last, loaded, generation := st.view, !st.loadedAt.IsZero(), st.generation
+	st.mu.Unlock()
 	view := topicSettingsView{Raw: s.Base().Topics, Source: "yaml"}
 	if s.Store() != nil {
-		lctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+		var lctx context.Context
+		var cancel context.CancelFunc
+		if background {
+			lctx, cancel = s.BackgroundStoreContext(ctx, 2*time.Second)
+		} else {
+			lctx, cancel = s.AdminStoreContext(ctx, 2*time.Second)
+		}
 		stored, version, err := s.Store().TopicSettings(lctx)
 		cancel()
 		switch {
-		case err != nil && !st.loadedAt.IsZero():
-			return st.view
+		case err != nil && loaded:
+			return last
 		case err == nil && stored != nil:
 			view = topicSettingsView{Raw: *stored, Source: "api", Version: version}
 		case err == nil:
@@ -112,13 +140,18 @@ func (s *module) topicSettings(ctx context.Context) topicSettingsView {
 		}
 	}
 	view.Applied = view.Raw.Applied()
-	st.view, st.loadedAt = view, time.Now()
+	st.mu.Lock()
+	if st.generation == generation {
+		st.view, st.loadedAt = view, time.Now()
+	}
+	st.mu.Unlock()
 	return view
 }
 
 func (s *module) forgetTopicSettings() {
 	s.st().mu.Lock()
 	s.st().loadedAt = time.Time{}
+	s.st().generation++
 	s.st().mu.Unlock()
 }
 

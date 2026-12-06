@@ -95,10 +95,16 @@ var recordedOrganizationTime = map[string]string{
 // could still become the nearest one.
 const recordedOrganizationSettle = 6 * time.Hour
 
-// recordedOrganizationStepTimeout bounds one step on the server, so a step
+// recordedOrganizationStepBound bounds one step on the server, so a step
 // that would run long is stopped there (and its locks released) instead of
-// being abandoned by a cancelled client.
-const recordedOrganizationStepTimeout = "4s"
+// being abandoned by a cancelled client, and the next one reads fewer
+// pages; recordedOrganizationLockWait is its lock wait. Both are kept short
+// on purpose, below the caller's background bound: the step's size adapts
+// to them, and history never holds a lock a request waits for.
+const (
+	recordedOrganizationStepBound = 4 * time.Second
+	recordedOrganizationLockWait  = time.Second
+)
 
 // BackfillRecordedOrganizations is the page sweep: in one short transaction
 // it tries the rows of the next pages of one table that existed at
@@ -142,7 +148,7 @@ func (s *Store) BackfillRecordedOrganizations(ctx context.Context) (placed int64
 	if !ok {
 		return 0, false, false, fmt.Errorf("store: no backfill for %s", table)
 	}
-	if _, err = tx.Exec(ctx, `SAVEPOINT step;SET LOCAL statement_timeout='`+recordedOrganizationStepTimeout+`';SET LOCAL lock_timeout='1s'`); err != nil {
+	if _, err = tx.Exec(ctx, `SAVEPOINT step;`+stepBoundsSQL(ctx, recordedOrganizationStepBound, recordedOrganizationLockWait)); err != nil {
 		return 0, false, false, err
 	}
 	var p, u int64
@@ -270,14 +276,14 @@ func (s *Store) EnsureRecordedOrganizationIndexes(ctx context.Context) (ready bo
 			continue
 		}
 		if valid, err = state(name); err == nil && (valid == nil || !*valid) {
-			if _, err = conn.Exec(ctx, `SET statement_timeout=0`); err == nil {
+			if _, err = conn.Exec(ctx, `SET statement_timeout=0; SET lock_timeout=0`); err == nil {
 				if valid != nil {
 					_, err = conn.Exec(ctx, `DROP INDEX CONCURRENTLY IF EXISTS `+name)
 				}
 				if err == nil {
 					_, err = conn.Exec(ctx, `CREATE INDEX CONCURRENTLY IF NOT EXISTS `+name+` ON `+table+`(`+recordedOrganizationTime[table]+`) WHERE organization_id IS NULL AND organization_unplaced IS NULL`)
 				}
-				_, _ = conn.Exec(context.WithoutCancel(ctx), `RESET statement_timeout`)
+				_, _ = conn.Exec(context.WithoutCancel(ctx), `RESET statement_timeout; RESET lock_timeout`)
 			}
 		}
 		_, _ = conn.Exec(context.WithoutCancel(ctx), `SELECT pg_advisory_unlock(hashtext(current_schema()||'.'||$1))`, key)

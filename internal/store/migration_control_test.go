@@ -195,6 +195,62 @@ func TestMigrationLockTimeoutNamesTheLock(t *testing.T) {
 	}
 }
 
+// A replica that boots while another one migrates waits for the migration
+// lock within migration_timeout, even when its sessions carry a short
+// lock_timeout (from the URL here; the application pool's policy in a
+// deployment): before, the wait failed with SQLSTATE 55P03 after that
+// lock_timeout and the replica restarted in a loop for the whole migration.
+func TestMigrationLockWaitIgnoresTheSessionLockTimeoutPostgres(t *testing.T) {
+	clone := testdatabase.Clone(t, testservices.Database(t), migrateTestDatabase)
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	holder, err := pgx.Connect(ctx, clone)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer holder.Close(context.Background())
+	if _, err = holder.Exec(ctx, `SELECT pg_advisory_lock($1)`, migrationLockID); err != nil {
+		t.Fatal(err)
+	}
+	u, err := url.Parse(clone)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := u.Query()
+	q.Set("lock_timeout", "100")
+	u.RawQuery = q.Encode()
+	storage := manualMigrations("30s")
+	storage.Database.AutoMigrate = nil
+	done := make(chan error, 1)
+	go func() {
+		s, err := OpenConfigured(ctx, u.String(), storage)
+		if err == nil {
+			s.Close()
+		}
+		done <- err
+	}()
+	// Released only once the booting replica has been waiting for it for
+	// several times the session's lock_timeout.
+	for waited := false; !waited; {
+		select {
+		case err := <-done:
+			t.Fatalf("the boot did not wait for the migration lock: %v", err)
+		case <-ctx.Done():
+			t.Fatal("the boot never waited for the migration lock")
+		case <-time.After(20 * time.Millisecond):
+		}
+		if err = holder.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM pg_locks WHERE locktype='advisory' AND NOT granted AND objid=$1::bigint::oid AND database=(SELECT oid FROM pg_database WHERE datname=current_database()) AND clock_timestamp()-waitstart > interval '500 milliseconds')`, migrationLockID).Scan(&waited); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err = holder.Exec(ctx, `SELECT pg_advisory_unlock($1)`, migrationLockID); err != nil {
+		t.Fatal(err)
+	}
+	if err = <-done; err != nil {
+		t.Fatal("the boot after the lock was released", err)
+	}
+}
+
 // A step that fails after others committed names itself and the version
 // reached, and the progress callback has already heard every committed step.
 func TestMigrateReportsCommittedStepsAndTheFailedOne(t *testing.T) {

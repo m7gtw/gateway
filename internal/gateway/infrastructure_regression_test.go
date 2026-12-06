@@ -104,3 +104,19 @@ func TestInfrastructureAdmissionReportsOnlyAppliedBootSnapshot(t *testing.T) {
 		}
 	}
 }
+
+// The infrastructure view shows the step bounds the process applies: with
+// admission_timeout raised to 10 s and admin_timeout left out, console
+// steps get 10 s (derived), and the view says so. Before, it showed the
+// 5 s default that Normalized writes for an omitted admin_timeout.
+func TestInfrastructureShowsTheDerivedAdminTimeout(t *testing.T) {
+	c := &config.Config{Storage: config.Storage{Database: config.DatabaseConfig{AdmissionTimeout: "10s", BackgroundTimeout: "1500ms"}}}
+	limits, err := c.Network.Admission(0, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	database := infrastructureView(c, limits)["database"].(map[string]any)
+	if database["admission_timeout"] != "10s" || database["admin_timeout"] != "10s" || database["background_timeout"] != "1.5s" {
+		t.Fatal("step bounds shown", database["admission_timeout"], database["admin_timeout"], database["background_timeout"])
+	}
+}

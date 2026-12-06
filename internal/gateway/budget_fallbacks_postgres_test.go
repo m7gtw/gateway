@@ -152,6 +152,7 @@ func TestBudgetFallbacksPostgres(t *testing.T) {
 	}
 	c.Storage.DatabaseURLEnv = "TEST_BUDGET_FALLBACK_DB"
 	c.Storage.Database.AdmissionTimeout = gatewaytest.AdmissionTimeout
+	c.Storage.Database.AdminTimeout, c.Storage.Database.BackgroundTimeout = gatewaytest.AdmissionTimeout, gatewaytest.AdmissionTimeout
 	t.Setenv("TEST_ADMIN_HASH", sha256Hex("fallback-admin-token-with-enough-length-0001"))
 	t.Setenv("TEST_SESSION_KEY", strings.Repeat("k", 32))
 	bearer := true

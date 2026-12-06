@@ -219,6 +219,7 @@ INSERT INTO gateway_schema_migrations(version) VALUES(90)`)
 // (timeout, 5xx, network, discovery) leaves the stored grant untouched and
 // is returned as is, so the next call can retry.
 func (s *Store) RefreshMCPUserToken(ctx context.Context, userID, serverID string, still func(MCPUserToken) bool, refresh func(context.Context, MCPUserToken) (MCPUserToken, error)) (MCPUserToken, error) {
+	budget := stepBudget(ctx)
 	t, err := s.MCPUserToken(ctx, userID, serverID)
 	if err != nil || !still(t) {
 		return t, err
@@ -246,9 +247,10 @@ func (s *Store) RefreshMCPUserToken(ctx context.Context, userID, serverID string
 		return t, err
 	}
 	// The release must happen even when the caller's context is gone, or the
-	// grant stays claimed until the lease runs out.
+	// grant stays claimed until the lease runs out; it gets the bound the
+	// caller gave the whole refresh.
 	release := func(query string, args ...any) (int64, error) {
-		rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		rctx, cancel := detachedStep(ctx, budget)
 		defer cancel()
 		tag, err := s.pool.Exec(rctx, query, append([]any{userID, serverID, claim}, args...)...)
 		return tag.RowsAffected(), err

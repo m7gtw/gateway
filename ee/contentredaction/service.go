@@ -26,7 +26,8 @@ var serviceClient = &http.Client{
 	// No redirects: the URL is the operator's, and a redirect could send
 	// personal data elsewhere.
 	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-	Transport:     &http.Transport{Proxy: nil, MaxIdleConnsPerHost: 8, IdleConnTimeout: time.Minute},
+	// timeout-policy:outbound idle connections to the operator's redaction service, not a database step
+	Transport: &http.Transport{Proxy: nil, MaxIdleConnsPerHost: 8, IdleConnTimeout: time.Minute},
 }
 
 type analyzeRequest struct {

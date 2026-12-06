@@ -154,12 +154,13 @@ func TestCustomerAllowanceFallbackTranslatedMessagesPostgres(t *testing.T) {
 // customer resolution of an inference request is a step of its admission:
 // it follows storage.database.admission_timeout both ways, refusing before
 // the provider when the bound runs out. An administrative write keeps its
-// own 5 s budget, or takes the admission bound when that is larger. The
-// timings only assert lower bounds, so a slow machine cannot fail them.
+// own 5 s budget, or takes storage.database.admin_timeout when that is
+// larger. The timings only assert lower bounds, so a slow machine cannot
+// fail them.
 func TestCustomerStepsFollowTheDatabaseBoundsPostgres(t *testing.T) {
 	f := newCustomerFixture(t)
-	generous := f.s.databaseAdmission
-	if generous < 10*time.Second {
+	generous := f.s.admissionBound()
+	if generous < 10*time.Second || f.s.adminBound() < 10*time.Second {
 		t.Fatal("the fixture's admission bound", generous)
 	}
 	for path, body := range map[string]string{"/trusted-keys/" + f.s.base.Keys[0].ID: `{}`, "/organizations/" + f.team + "/acme": `{}`} {
@@ -219,8 +220,8 @@ func TestCustomerStepsFollowTheDatabaseBoundsPostgres(t *testing.T) {
 		return out
 	}
 
-	// The fixture's generous bound admits a resolution held 5.6 s (a fixed
-	// 1.5 s refused it) and raises a write's own 5 s (a fixed 5 s refused it).
+	// The fixture's generous bounds admit a resolution held 5.6 s (a fixed
+	// 1.5 s refused it) and raise a write's own 5 s (a fixed 5 s refused it).
 	released := hold(5600 * time.Millisecond)
 	resolved, written := chat(), write("bob")
 	if a := <-resolved; a.w.Code != 200 || f.calls.Load() != 1 {
@@ -234,10 +235,12 @@ func TestCustomerStepsFollowTheDatabaseBoundsPostgres(t *testing.T) {
 		t.FailNow()
 	}
 
-	// With the shipped 2 s, a resolution held 3 s is refused before the
-	// provider once 2 s are spent (a fixed 1.5 s refused sooner), while a
-	// write held as long keeps its own 5 s.
-	f.s.databaseAdmission = 2 * time.Second
+	// With the shipped 2 s and 5 s, a resolution held 3 s is refused before
+	// the provider once 2 s are spent (a fixed 1.5 s refused sooner), while
+	// a write held as long keeps its 5 s.
+	generousAdmin := f.s.adminBound()
+	f.s.databaseBounds.admission.Store(int64(2 * time.Second))
+	f.s.databaseBounds.admin.Store(int64(5 * time.Second))
 	released = hold(3 * time.Second)
 	resolved, written = chat(), write("carol")
 	if a := <-resolved; a.w.Code != 503 || !strings.Contains(a.w.Body.String(), "customer_unavailable") || a.took < 2*time.Second || f.calls.Load() != 1 {
@@ -247,5 +250,6 @@ func TestCustomerStepsFollowTheDatabaseBoundsPostgres(t *testing.T) {
 		t.Error("a write held 3 s lost its own 5 s budget to a 2 s admission bound", a.w.Code, a.w.Body.String(), a.took)
 	}
 	<-released
-	f.s.databaseAdmission = generous
+	f.s.databaseBounds.admission.Store(int64(generous))
+	f.s.databaseBounds.admin.Store(int64(generousAdmin))
 }

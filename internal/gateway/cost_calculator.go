@@ -207,6 +207,7 @@ func (s *Server) estimateAdvisoryCost(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	// timeout-policy:outbound the price catalog fetches; the estimate reads no database
 	ctx, cancel := context.WithTimeout(r.Context(), 6*time.Second)
 	defer cancel()
 	quote := newAdvisoryQuote(input)

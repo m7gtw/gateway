@@ -181,9 +181,9 @@ func (s *Server) syncUsageConnector(w http.ResponseWriter, r *http.Request) {
 	}
 	from, okFrom := parseUTCDay(in.From)
 	to, okTo := parseUTCDay(in.To)
-	ctx, cancel := context.WithTimeout(r.Context(), 120*time.Second)
-	defer cancel()
-	now, err := s.store.DatabaseNow(ctx)
+	clock, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
+	now, err := s.store.DatabaseNow(clock)
+	cancel()
 	if err != nil {
 		s.fail(w, r, 503, "storage_unavailable", "Database clock unavailable", err)
 		return
@@ -199,6 +199,9 @@ func (s *Server) syncUsageConnector(w http.ResponseWriter, r *http.Request) {
 		problem(w, 503, "connector_credential_missing", "The connector's administrative credential is not set in its environment variable")
 		return
 	}
+	// timeout-policy:outbound every page of the provider's usage report; the database steps around it have their own bounds
+	fetch, cancelFetch := context.WithTimeout(r.Context(), 120*time.Second)
+	defer cancelFetch()
 	pages := 0
 	var records []config.ExternalUsageRecord
 	days := []time.Time{from}
@@ -209,7 +212,7 @@ func (s *Server) syncUsageConnector(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	for _, d := range days {
-		got, err := s.fetchUsagePages(ctx, *c, key, d, from, to, &pages)
+		got, err := s.fetchUsagePages(fetch, *c, key, d, from, to, &pages)
 		var ce *connectorError
 		if errors.As(err, &ce) {
 			s.log.WarnContext(r.Context(), "usage_connector_fetch_failed", "connector", c.ID, "source", c.Source, "code", ce.code)
@@ -234,6 +237,8 @@ func (s *Server) syncUsageConnector(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	final := now.UTC().Add(-time.Duration(c.EffectiveFinalizationHours()) * time.Hour).Truncate(24 * time.Hour)
+	ctx, cancel := s.adminStoreContext(r.Context(), 30*time.Second)
+	defer cancel()
 	run, err := s.store.SyncExternalUsage(ctx, store.ExternalUsageSync{Connector: *c, PeriodStart: from, PeriodEnd: to, FinalThrough: final, FetchedAt: now, Pages: pages, Records: distinct}, requestIDOf(r))
 	if errors.Is(err, store.ErrConflict) {
 		problem(w, 409, "sync_superseded", "A newer synchronization of an overlapping period committed while this one was fetching; retry")
@@ -261,7 +266,7 @@ func (s *Server) externalUsageReport(w http.ResponseWriter, r *http.Request) {
 	for _, c := range s.base.UsageConnectors {
 		providers[c.ID] = c.ProviderID
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 15*time.Second)
 	defer cancel()
 	ids := []string{}
 	for _, c := range s.base.UsageConnectors {

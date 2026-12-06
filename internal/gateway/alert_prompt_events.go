@@ -184,7 +184,7 @@ func (s *Server) reconcileYAMLPrompts(ctx context.Context, c *config.Config) boo
 			}
 		}
 	}
-	rctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	rctx, cancel := s.backgroundStoreContext(ctx, 10*time.Second)
 	defer cancel()
 	rctx = store.WithPromptEvents(rctx, store.PromptEventContext{Stored: stored, Path: store.PromptPathYAML})
 	events, err := s.store.ReconcileYAMLPrompts(rctx, c.Prompts)
@@ -229,7 +229,7 @@ func promptEventText(name, event, prompt string, d map[string]string) string {
 // (https://m7gtw.com/docs/performance/prompt-traffic/). It reports whether the build is
 // done; a failed one is logged and tried again on the next tick.
 func (s *Server) ensurePromptIndexes(ctx context.Context) bool {
-	ictx, cancel := context.WithTimeout(ctx, 30*time.Minute)
+	ictx, cancel := s.backgroundStoreContext(ctx, 30*time.Minute)
 	defer cancel()
 	ready, err := s.store.EnsurePromptIndexes(ictx)
 	if err != nil {

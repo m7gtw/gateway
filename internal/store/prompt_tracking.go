@@ -303,10 +303,12 @@ func (s *Store) EnsurePromptIndexes(ctx context.Context) (ready bool, err error)
 	defer func() {
 		_, _ = conn.Exec(context.WithoutCancel(ctx), `SELECT pg_advisory_unlock(hashtext(current_schema())::bigint*1000000+$1)`, promptIndexLock)
 	}()
-	if _, err = conn.Exec(ctx, `SET statement_timeout=0`); err != nil {
+	// An index built CONCURRENTLY waits for every older transaction: the
+	// pool's statement and lock ceilings would end it half built.
+	if _, err = conn.Exec(ctx, `SET statement_timeout=0; SET lock_timeout=0`); err != nil {
 		return false, err
 	}
-	defer func() { _, _ = conn.Exec(context.WithoutCancel(ctx), `RESET statement_timeout`) }()
+	defer func() { _, _ = conn.Exec(context.WithoutCancel(ctx), `RESET statement_timeout; RESET lock_timeout`) }()
 	for _, ix := range promptIndexes {
 		var valid *bool
 		if err = conn.QueryRow(ctx, `SELECT (SELECT i.indisvalid FROM pg_index i WHERE i.indexrelid=to_regclass($1))`, ix.name).Scan(&valid); err != nil {

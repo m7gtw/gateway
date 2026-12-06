@@ -226,7 +226,7 @@ func (s *Server) traceTools(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 10*time.Second)
 	defer cancel()
 	// The rows and totals over the whole range, apart from the series, so
 	// a range with more cells than one read holds still has exact rows.

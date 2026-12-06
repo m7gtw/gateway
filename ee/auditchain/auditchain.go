@@ -21,8 +21,14 @@ var auditChainHash = lazyregexp.New(`^[a-f0-9]{64}$`)
 // global administrators read the chain state or run a full verification.
 
 const (
-	auditChainSealBatch  = 1000
+	auditChainSealBatch = 1000
+	// auditChainSealBudget is how long one tick keeps sealing batches; the
+	// rest of a large backlog waits for the next tick. It is a schedule,
+	// not a database bound: each batch is one background step.
 	auditChainSealBudget = 20 * time.Second
+	// auditChainSealStep is one batch's own budget; storage.database.
+	// background_timeout applies when larger.
+	auditChainSealStep = 10 * time.Second
 )
 
 type module struct{ h eehooks.Host }
@@ -51,7 +57,7 @@ func (m *module) getAuditChain(w http.ResponseWriter, r *http.Request) {
 	if !m.h.Governance(w, r, false, "audit_tamper_evidence", "Audit tamper evidence") {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := m.h.AdminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	v, err := m.h.Store().AuditChainStatus(ctx)
 	if err != nil {
@@ -83,7 +89,7 @@ func (m *module) verifyAuditChain(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
+	ctx, cancel := m.h.AdminStoreContext(r.Context(), 60*time.Second)
 	defer cancel()
 	report, err := m.h.Store().VerifyAuditChain(ctx, store.AuditChainVerifyOptions{Record: true, RequestID: m.h.RequestID(r), Expect: in.Expect, ExpectAnchor: in.ExpectAnchor})
 	if err != nil {
@@ -121,13 +127,14 @@ func (m *module) runAuditChainSeal(ctx context.Context) {
 	if !c.Features["audit_tamper_evidence"] || m.h.Store() == nil {
 		return
 	}
-	bounded, cancel := context.WithTimeout(ctx, auditChainSealBudget)
-	defer cancel()
+	stop := time.Now().Add(auditChainSealBudget)
 	requestID := "audit-chain-" + randomHex(16)
 	sealed := 0
 	var last store.AuditChainSeal
-	for bounded.Err() == nil {
-		run, err := m.h.Store().SealAuditChain(bounded, auditChainSealBatch, requestID)
+	for ctx.Err() == nil && time.Now().Before(stop) {
+		step, cancel := m.h.BackgroundStoreContext(ctx, auditChainSealStep)
+		run, err := m.h.Store().SealAuditChain(step, auditChainSealBatch, requestID)
+		cancel()
 		if err != nil {
 			if ctx.Err() == nil {
 				m.h.Log().ErrorContext(ctx, "audit_chain_seal_failed", "request_id", requestID, "error", err)
@@ -159,13 +166,14 @@ func (m *module) runMCPExecutionChainSeal(ctx context.Context) {
 	if !c.Features["mcp_execution_chain"] || !c.Features["mcp_execution_audit"] || m.h.Store() == nil {
 		return
 	}
-	bounded, cancel := context.WithTimeout(ctx, auditChainSealBudget)
-	defer cancel()
+	stop := time.Now().Add(auditChainSealBudget)
 	requestID := "mcp-chain-" + randomHex(16)
 	sealed := 0
 	var last store.AuditChainSeal
-	for bounded.Err() == nil {
-		run, err := m.h.Store().SealMCPExecutionChain(bounded, auditChainSealBatch, requestID)
+	for ctx.Err() == nil && time.Now().Before(stop) {
+		step, cancel := m.h.BackgroundStoreContext(ctx, auditChainSealStep)
+		run, err := m.h.Store().SealMCPExecutionChain(step, auditChainSealBatch, requestID)
+		cancel()
 		if err != nil {
 			if ctx.Err() == nil {
 				m.h.Log().ErrorContext(ctx, "mcp_execution_chain_seal_failed", "request_id", requestID, "error", err)

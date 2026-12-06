@@ -568,6 +568,7 @@ func (s *module) testTarget(ctx context.Context, r *http.Request, c *config.Conf
 		row.Status = "ok"
 		return row
 	}
+	// timeout-policy:outbound a test run waits for the judge model's answer; its database steps take their own bounds
 	jctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
 	principal := "evaltest:" + corekit.RandomHex(6)
@@ -706,6 +707,7 @@ func (s *module) testEvaluatorOnTraffic(w http.ResponseWriter, r *http.Request) 
 		s.Problem(w, 403, "content_read_forbidden", "Testing an evaluator that reads the model's reasoning or the images of the input needs content_reasoning:read or content_media:read of the team")
 		return
 	}
+	// timeout-policy:outbound the test pane waits for the judge model on each target; its database steps take their own bounds
 	ctx, cancel := context.WithTimeout(context.WithValue(r.Context(), quotaRefusesKey{}, true), testTimeout)
 	defer cancel()
 	var targets []matchedTarget
@@ -881,7 +883,7 @@ func (s *module) backfillEvaluator(w http.ResponseWriter, r *http.Request) {
 		s.previewProblem(w, r, err)
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+	ctx, cancel := s.AdminStoreContext(r.Context(), 30*time.Second)
 	defer cancel()
 	targets, _, err := s.matchingTargets(ctx, def, in.Since, in.Until, in.Limit)
 	if err != nil {

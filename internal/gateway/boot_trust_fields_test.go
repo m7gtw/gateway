@@ -13,7 +13,7 @@ import (
 func TestClonePostgresPrivateSettings(t *testing.T) {
 	c := poolLoadedFixture(t, 512)
 	var err error
-	c.Storage.Database, err = c.Storage.Database.CaptureSettings(config.PostgresApplied{MaxConnectionLifetime: 30 * time.Minute, MaxConnectionIdleTime: 5 * time.Minute, HealthCheckPeriod: time.Minute, ConnectTimeout: 5 * time.Second, AcquireTimeout: 2 * time.Second, StartupTimeout: 10 * time.Second, MigrationTimeout: time.Minute, StatementTimeout: time.Minute, IdleInTransactionTimeout: time.Minute, AdmissionTimeout: 2 * time.Second, TLSMode: "dsn", AutoMigrate: true, SessionDefaults: [2]config.PostgresSessionSelection{{Value: 0, Source: "connection"}, {Value: time.Minute, Source: "policy"}}})
+	c.Storage.Database, err = c.Storage.Database.CaptureSettings(config.PostgresApplied{MaxConnectionLifetime: 30 * time.Minute, MaxConnectionIdleTime: 5 * time.Minute, HealthCheckPeriod: time.Minute, ConnectTimeout: 5 * time.Second, AcquireTimeout: 2 * time.Second, StartupTimeout: 10 * time.Second, MigrationTimeout: time.Minute, StatementTimeout: time.Minute, IdleInTransactionTimeout: time.Minute, AdmissionTimeout: 2 * time.Second, LockTimeout: time.Minute, TLSMode: "dsn", AutoMigrate: true, SessionDefaults: [2]config.PostgresSessionSelection{{Value: 0, Source: "connection"}, {Value: time.Minute, Source: "policy"}}})
 	if err != nil {
 		t.Fatal(err)
 	}

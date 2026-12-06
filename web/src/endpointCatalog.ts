@@ -1835,6 +1835,36 @@ export const endpoints: Endpoint[] = [
   },
   {
     method: "GET",
+    path: "/api/v1/admin/database-settings",
+    title: "Inspect database step bounds and pool shares",
+    category: "Control plane",
+    feature: "boot_settings_management",
+  },
+  {
+    method: "PUT",
+    path: "/api/v1/admin/database-settings",
+    title: "Save database step bounds for the next restart",
+    category: "Control plane",
+    feature: "boot_settings_management",
+    body: {
+      version: 0,
+      database: {
+        admission_timeout: "2s",
+        admin_timeout: "5s",
+        background_timeout: "5s",
+      },
+    },
+  },
+  {
+    method: "DELETE",
+    path: "/api/v1/admin/database-settings",
+    title: "Revert database step bounds to YAML",
+    category: "Control plane",
+    feature: "boot_settings_management",
+    body: { version: 0 },
+  },
+  {
+    method: "GET",
     path: "/api/v1/admin/log-destination-policy",
     title: "Current metadata destination policy and operator templates",
     category: "Control plane",
@@ -8716,6 +8746,21 @@ export function endpointState(
   if (endpoint.path === "/api/v1/admin/boot-settings") {
     if (!config?.features.boot_settings_management) return "Disabled by flag";
     const read = endpoint.method === "GET";
+    if (
+      !(read ? ["admin", "viewer"] : ["admin"]).includes(config.admin_role) ||
+      !config.permissions?.includes(
+        read ? "boot_settings:read" : "boot_settings:manage",
+      )
+    )
+      return "Unavailable for role";
+  }
+  if (endpoint.path === "/api/v1/admin/database-settings") {
+    const read = endpoint.method === "GET";
+    if (
+      !config?.features.boot_settings_management &&
+      !(read && config?.features.boot_settings_view)
+    )
+      return "Disabled by flag";
     if (
       !(read ? ["admin", "viewer"] : ["admin"]).includes(config.admin_role) ||
       !config.permissions?.includes(

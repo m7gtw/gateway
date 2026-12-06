@@ -61,7 +61,7 @@ func (s *Server) promptImproveSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	session, _ := s.readSession(r)
 	all, read, manage := promptImproveTeams(s.current(r), session)
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	items, err := s.store.PromptImproveSettings(ctx, all, read)
 	if err != nil {
@@ -107,7 +107,7 @@ func (s *Server) setPromptImproveModel(w http.ResponseWriter, r *http.Request) {
 		}
 		model = m.ID
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	err := s.store.SetPromptImproveModel(store.WithAuditActor(ctx, corekit.ConsoleActor(session)), team, model, requestIDOf(r))
 	if errors.Is(err, store.ErrIdentityNotFound) {
@@ -164,7 +164,7 @@ func (s *Server) improvePrompt(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	session, _ := s.readSession(r)
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	team, err := s.promptReadableTeam(ctx, r, id)
 	if err != nil {
 		cancel()
@@ -243,6 +243,7 @@ func (s *Server) improvePrompt(w http.ResponseWriter, r *http.Request) {
 		user += "\n\nNote from the author:\n" + in.Note
 	}
 	caller := &config.Key{ID: "console-prompt-improve", Principal: "console-prompt-improve:" + corekit.ConsoleActor(session), Kind: "service_account", Team: team, AllowedModels: []string{model}, Scopes: []string{"route:chat"}}
+	// timeout-policy:outbound the improvement model's chat call (promptImproveCallTimeout), not a database step
 	cctx, ccancel := context.WithTimeout(r.Context(), promptImproveCallTimeout)
 	defer ccancel()
 	callID := "improve" + corekit.RandomHex(14)

@@ -270,6 +270,7 @@ func (m *module) oidcBackchannelLogout(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(map[string]string{"error": "temporarily_unavailable"})
 		return
 	}
+	// timeout-policy:outbound the identity provider's callback: reading its body and verifying its token against the provider's keys
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 	defer cancel()
 	controller := http.NewResponseController(w)
@@ -333,7 +334,7 @@ func (m *module) oidcBackchannelLogout(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(map[string]string{"error": "temporarily_unavailable"})
 		return
 	}
-	dbctx, dbcancel := context.WithTimeout(ctx, 2*time.Second)
+	dbctx, dbcancel := m.h.AdminStoreContext(ctx, 2*time.Second)
 	e = m.h.IdentityRepository().ApplyOIDCLogout(dbctx, event)
 	dbcancel()
 	if e != nil {
@@ -366,15 +367,18 @@ func (m *module) oidcLogoutSessionUserID(r *http.Request, marker string) (string
 	if _, e := hex.DecodeString(parts[2]); e != nil {
 		return "", false
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+	ctx, cancel := m.h.AdminStoreContext(r.Context(), 2*time.Second)
 	defer cancel()
 	id, e := m.h.IdentityRepository().OIDCFederatedSessionUser(ctx, oidcHash(parts[2]), oidcIssuerKey(c.Admin.OIDC), parts[1])
 	if e != nil {
+		m.h.SessionLookupFailed(r, e)
 		return "", false
 	}
-	if m.oidcFederatedUser(ctx, c, id) {
+	ok, e := m.oidcFederatedUser(ctx, c, id)
+	if ok {
 		return id, true
 	}
+	m.h.SessionLookupFailed(r, e)
 	return "", false
 }
 

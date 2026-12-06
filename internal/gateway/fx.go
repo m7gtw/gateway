@@ -160,7 +160,9 @@ func (s *Server) refreshFXRates(parent context.Context) (pending bool) {
 	if s.store == nil || !s.config.Load().FeatureOn("fx_display") {
 		return false
 	}
-	ctx, cancel := context.WithTimeout(parent, 20*time.Second)
+	// Each database step has the background bound; the fetch from the ECB
+	// has its own.
+	ctx, cancel := s.backgroundStoreContext(parent, 5*time.Second)
 	defer cancel()
 	// With durable queues one replica fetches per slot (fx_refresh);
 	// this replica only reloads what is stored.
@@ -168,14 +170,24 @@ func (s *Server) refreshFXRates(parent context.Context) (pending bool) {
 		s.reloadFXRates(ctx)
 		return !done
 	}
-	if rates, err := s.fetchECBDaily(ctx); err != nil {
-		if ctx.Err() == nil {
-			s.log.WarnContext(ctx, "fx_rates_fetch_failed", "source", ecbSource, "error", upstreamCause(err))
+	// timeout-policy:outbound the ECB's daily reference rates file
+	fetch, cancelFetch := context.WithTimeout(parent, 20*time.Second)
+	rates, err := s.fetchECBDaily(fetch)
+	cancelFetch()
+	if err != nil {
+		if parent.Err() == nil {
+			s.log.WarnContext(parent, "fx_rates_fetch_failed", "source", ecbSource, "error", upstreamCause(err))
 		}
-	} else if err := s.store.StoreFXRates(ctx, rates); err != nil {
-		s.log.WarnContext(ctx, "fx_rates_store_failed", "source", ecbSource, "error", err)
+	} else {
+		write, cancelWrite := s.backgroundStoreContext(parent, 5*time.Second)
+		if err := s.store.StoreFXRates(write, rates); err != nil {
+			s.log.WarnContext(parent, "fx_rates_store_failed", "source", ecbSource, "error", err)
+		}
+		cancelWrite()
 	}
-	s.reloadFXRates(ctx)
+	reload, cancelReload := s.backgroundStoreContext(parent, 5*time.Second)
+	defer cancelReload()
+	s.reloadFXRates(reload)
 	return false
 }
 
@@ -326,7 +338,7 @@ func (s *Server) fxStatus(w http.ResponseWriter, r *http.Request) {
 	if !s.fxReady(w, r, false) {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	session, _ := s.readSession(r)
 	org := session.OrganizationID
@@ -409,7 +421,7 @@ func (s *Server) putFXPreference(w http.ResponseWriter, r *http.Request) {
 			problem(w, 403, "organization_forbidden", "Only a global admin, or an organization admin for its own organization, sets an organization display currency")
 			return
 		}
-		ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+		ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 		_, err := s.store.GetOrganization(ctx, id)
 		cancel()
 		if err != nil {
@@ -421,7 +433,7 @@ func (s *Server) putFXPreference(w http.ResponseWriter, r *http.Request) {
 		problem(w, 422, "invalid_scope", "scope is user or organization")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	if err := s.store.SetFXPreference(ctx, kind, id, input.Currency, requestIDOf(r)); err != nil {
 		s.fail(w, r, 503, "storage_unavailable", "Display currency could not be saved", err)
@@ -439,7 +451,7 @@ func (s *Server) listFXBudgetConversions(w http.ResponseWriter, r *http.Request)
 		problem(w, 400, "invalid_policy", "policy_id is required")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	items, err := s.store.FXBudgetConversions(ctx, policy, 50)
 	if err != nil {
@@ -536,7 +548,7 @@ func (s *Server) quotaPolicySaved(w http.ResponseWriter, r *http.Request, versio
 	out := map[string]any{"version": version, "policy": policy}
 	if conversion != nil {
 		conversion.PolicyID, conversion.QuotaVersion = policy.ID, version
-		ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+		ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 		recorded, err := s.store.RecordFXBudgetConversion(ctx, *conversion, requestIDOf(r))
 		cancel()
 		if err != nil {

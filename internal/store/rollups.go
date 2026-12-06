@@ -275,6 +275,7 @@ func (s *Store) BuildRollups(ctx context.Context, from, to time.Time) error {
 // statements (zero: only ctx bounds them), which tests use to make a range
 // that does not fit without depending on the clock.
 func (s *Store) buildRollupRange(ctx context.Context, from, to time.Time, bound time.Duration) error {
+	budget := stepBudget(ctx)
 	from, to, err := rollupBounds(from, to)
 	if err != nil {
 		return err
@@ -301,8 +302,9 @@ func (s *Store) buildRollupRange(ctx context.Context, from, to time.Time, bound 
 		return err
 	}
 	tx.Rollback(ctx)
-	// ctx is spent; the queue write gets a short bound of its own.
-	queue, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	// ctx is spent; the queue write gets the bound the caller gave the
+	// build.
+	queue, cancel := detachedStep(ctx, budget)
 	defer cancel()
 	// A single day that used the whole bound goes straight to slices, now
 	// and at every later build; in a longer range any one day may still

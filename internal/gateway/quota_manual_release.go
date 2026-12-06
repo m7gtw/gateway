@@ -98,7 +98,7 @@ func (s *Server) quotaUnknownReservations(w http.ResponseWriter, r *http.Request
 		problem(w, 400, "invalid_filter", "created_after and created_before are RFC 3339 timestamps")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 8*time.Second)
 	defer cancel()
 	wider, e := s.quotaWiderBudgets(ctx, r)
 	if e != nil {
@@ -121,7 +121,7 @@ func (s *Server) quotaManualReleases(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 8*time.Second)
 	defer cancel()
 	items, e := s.store.QuotaManualReleases(ctx, r.URL.Query().Get("organization_id"), limit, offset)
 	if e != nil {
@@ -143,7 +143,7 @@ func (s *Server) quotaReleaseUnknown(w http.ResponseWriter, r *http.Request) {
 		problem(w, 422, "confirmation_required", "Repeat the confirmation "+store.QuotaManualReleaseConfirmation+": the provider may still have charged for a released reservation")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 15*time.Second)
 	defer cancel()
 	wider, e := s.quotaWiderBudgets(ctx, r)
 	if e != nil {

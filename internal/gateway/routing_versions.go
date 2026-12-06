@@ -56,7 +56,7 @@ func (s *Server) listRoutingVersions(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "invalid_model", "Invalid model ID")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	items, err := s.store.ListRoutingVersions(ctx, id)
 	if err != nil {
@@ -88,7 +88,7 @@ func (s *Server) rollbackRoutingVersion(w http.ResponseWriter, r *http.Request) 
 		problem(w, 400, "invalid_request", "version (the configuration version you saw) is required")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 	model, err := s.store.RoutingVersionBody(ctx, id, version)
 	cancel()
 	if errors.Is(err, store.ErrRoutingVersionNotFound) {

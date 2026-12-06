@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/m7gtw/gateway/internal/config"
 	"github.com/m7gtw/gateway/internal/store"
@@ -278,5 +279,29 @@ func TestCustomerTeamScopedAdministrationPostgres(t *testing.T) {
 	}
 	if w := ta("GET", "/credentials", ``); w.Code != 404 {
 		t.Fatal("flag off must hide credentials", w.Code)
+	}
+}
+
+// TestCustomerCredentialStorageStallAnswers503Postgres: a scoped customer
+// credential whose lookup outlasts its bound answers 503, never the 401 a
+// backend reads as a revoked credential; an unknown credential stays 401.
+func TestCustomerCredentialStorageStallAnswers503Postgres(t *testing.T) {
+	f := newCustomerFixture(t)
+	_, secret := f.credential(t, f.cookie, f.csrf, f.team, "read")
+	path := "/api/v1/admin/customer-portal/organizations/" + f.team + "/own-co"
+	if w := credentialCall(f.s, "GET", path, secret, ``); w.Code != 200 && w.Code != 404 {
+		t.Fatal("credential before the stall", w.Code, w.Body.String())
+	}
+	f.s.databaseBounds.admission.Store(int64(250 * time.Millisecond))
+	release := lockTables(t, f.url, "gateway_customer_credentials")
+	if w := credentialCall(f.s, "GET", path, secret, ``); w.Code != 503 || !strings.Contains(w.Body.String(), `"storage_unavailable"`) {
+		t.Fatalf("stalled credential = %d %s, want 503 storage_unavailable", w.Code, w.Body.String())
+	}
+	release()
+	if w := credentialCall(f.s, "GET", path, "gwcp_"+strings.Repeat("0", 48), ``); w.Code != 401 {
+		t.Fatal("unknown credential", w.Code)
+	}
+	if w := credentialCall(f.s, "GET", path, secret, ``); w.Code != 200 && w.Code != 404 {
+		t.Fatal("credential after the stall", w.Code, w.Body.String())
 	}
 }

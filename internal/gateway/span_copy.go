@@ -72,7 +72,7 @@ func (s *Server) startSpanCopy(ctx context.Context) <-chan struct{} {
 				return
 			}
 			for {
-				c, cancel := context.WithTimeout(ctx, 30*time.Second)
+				c, cancel := s.backgroundStoreContext(ctx, 30*time.Second)
 				if changed, err := s.store.DisableSpanCopy(c, copyAbandonedAfter); err == nil && changed {
 					s.log.Info("span_copy_disabled", "reason", "not_configured")
 				}
@@ -134,7 +134,7 @@ func (s *Server) startSpanCopy(ctx context.Context) <-chan struct{} {
 				if strings.HasPrefix(class, "clickhouse_") {
 					s.noteReadStoreFailure()
 				}
-				rctx, rdone := context.WithTimeout(ctx, 5*time.Second)
+				rctx, rdone := s.backgroundStoreContext(ctx, 5*time.Second)
 				_ = s.store.RecordSpanCopyError(rctx, class)
 				rdone()
 				if class != failing {

@@ -238,7 +238,7 @@ func (s *Server) sourceOfTruthPlan(w http.ResponseWriter, r *http.Request) {
 	if !s.gitopsReady(w, r, false) {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	plan, err := s.PlanSourceOfTruth(ctx)
 	if err != nil {
@@ -291,7 +291,7 @@ func (s *Server) applySourceOfTruth(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "invalid_request", "Send the digest of the dry run you reviewed")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 15*time.Second)
 	defer cancel()
 	plan, version, err := s.ApplySourceOfTruth(ctx, input.Digest, requestIDOf(r))
 	var invalid *sourceOfTruthInvalid

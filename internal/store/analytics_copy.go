@@ -784,7 +784,7 @@ func (c *copyPool) get(ctx context.Context, shared *pgxpool.Pool) (*pgxpool.Pool
 	if c.pool != nil {
 		return c.pool, nil
 	}
-	cfg := shared.Config().Copy()
+	cfg := sidePoolConfig(shared)
 	cfg.MaxConns, cfg.MinConns = 1, 0
 	cfg.ConnConfig.RuntimeParams["application_name"] = "m7gtw-analytics-copy"
 	p, err := pgxpool.NewWithConfig(ctx, cfg)

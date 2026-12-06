@@ -2,7 +2,6 @@ package gateway
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"errors"
 	"github.com/m7gtw/gateway/internal/config"
@@ -75,7 +74,7 @@ func (s *Server) quotaFinanceReport(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 8*time.Second)
 	defer cancel()
 	v, e := s.store.QuotaFinanceReport(ctx, r.URL.Query().Get("import_id"), limit, offset)
 	if e != nil {
@@ -103,7 +102,7 @@ func (s *Server) quotaFinanceImport(w http.ResponseWriter, r *http.Request) {
 		problem(w, 422, "invalid_billing_import", e.Error())
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 15*time.Second)
 	defer cancel()
 	v, e := s.store.ImportQuotaBilling(ctx, in.Statement, *in.Version, telemetry.FromContext(r.Context()).RequestID)
 	if e != nil {
@@ -120,7 +119,7 @@ func (s *Server) quotaFinanceReconcile(w http.ResponseWriter, r *http.Request) {
 	if !decodeFinanceVersioned(w, r, &in, 4096) {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 8*time.Second)
 	defer cancel()
 	v, e := s.store.ReconcileQuotaReservation(ctx, in, telemetry.FromContext(r.Context()).RequestID)
 	if e != nil {
@@ -149,7 +148,7 @@ func (s *Server) quotaFinanceRetentionPreview(w http.ResponseWriter, r *http.Req
 			return
 		}
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 8*time.Second)
 	defer cancel()
 	v, e := s.store.QuotaLedgerRetention(ctx, days, limit)
 	if e != nil {
@@ -181,7 +180,7 @@ func (s *Server) quotaFinanceRetentionApply(w http.ResponseWriter, r *http.Reque
 	if !decodeAdminJSONBytes(w, raw, &in) {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 15*time.Second)
 	defer cancel()
 	v, e := s.store.ArchiveQuotaLedger(ctx, in.Preview, in.Confirmation, telemetry.FromContext(r.Context()).RequestID)
 	if e != nil {
@@ -198,7 +197,7 @@ func (s *Server) quotaFinanceArchive(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 8*time.Second)
 	defer cancel()
 	items, e := s.store.QuotaLedgerArchive(ctx, limit, offset)
 	if e != nil {
@@ -216,7 +215,7 @@ func (s *Server) quotaFinanceReconcileCharge(w http.ResponseWriter, r *http.Requ
 	if !decodeFinanceVersioned(w, r, &in, 4096) {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 8*time.Second)
 	defer cancel()
 	v, e := s.store.ReconcileQuotaCharge(ctx, in, telemetry.FromContext(r.Context()).RequestID)
 	if e != nil {
@@ -230,7 +229,7 @@ func (s *Server) quotaFinanceEvidence(w http.ResponseWriter, r *http.Request) {
 	if !s.quotaFinanceReady(w, r, false) {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	v, e := s.store.QuotaFinanceEvidence(ctx, r.URL.Query().Get("reservation_id"))
 	if e != nil {

@@ -544,10 +544,27 @@ func (rs *rtSession) settle(resp *rtResponse, o rtOutcome) {
 	c := rs.cfg
 	s.logs.offer(c, e, telemetry.FromContext(rs.r.Context()))
 	if s.usageRepository() != nil && (resp.durable != nil || c.Features["usage_analytics"]) {
+		// The usage write has its own bound: the quota settlement above
+		// may have spent the admission context's.
 		ru := &usageState{durable: resp.durable, internalEventID: resp.internalID}
-		if err := s.recordUsage(ctx, e, ru, c); err != nil {
+		wctx, wcancel := s.usageWriteContext(context.Background())
+		wcancel = s.watchStep(wctx, "usage_write", wcancel)
+		err := s.recordUsage(wctx, e, ru, c)
+		wcancel()
+		if err != nil {
 			s.metrics.UsageWriteFailure()
 			s.log.ErrorContext(rs.r.Context(), "usage_record_failed", "realtime_session_id", rs.id, "error", err)
+			if !errors.Is(err, errNoStorage) {
+				// A measured response is not lost to a slow database: the
+				// deferred writer writes it later, keyed on the response's
+				// internal ID, or keeps it with an unknown cost.
+				charge := resp.sent || o.usage != nil || resp.reservation != nil || resp.durable != nil
+				s.usageRetries().addUsage(e.RequestID, charge, func(ctx context.Context) error {
+					wctx, wcancel := s.usageWriteContext(ctx)
+					defer wcancel()
+					return s.writeUsage(wctx, e, ru, c)
+				}, s.keepRefusedUsage(e, ru, c), err)
+			}
 		}
 	}
 	attrs := []any{"realtime_session_id", rs.id, "response_seq", resp.seq, "response_id", resp.id, "outcome", o.reason, "status", o.status, "duration_ms", e.DurationMS}

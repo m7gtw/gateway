@@ -123,7 +123,7 @@ func (s *module) capturePolicy(ctx context.Context, team string) (store.CaptureP
 			return s.Store().CapturePolicies(ctx, true, nil)
 		}
 	}
-	lctx, cancel := context.WithTimeout(ctx, evaltypes.CapturePolicyTimeout)
+	lctx, cancel := s.AdmissionStepContext(ctx, "capture_policy", evaltypes.CapturePolicyTimeout)
 	items, err := load(lctx)
 	cancel()
 	c.mu.Lock()
@@ -236,7 +236,7 @@ func (s *module) saveCapture(team, organization, alias, requestID string, policy
 		s.Log().Warn("capture_encryption_unavailable", "request_id", requestID, "error", err)
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := s.BackgroundStoreContext(context.Background(), 5*time.Second)
 	defer cancel()
 	if err := s.Store().StoreCapture(ctx, store.Capture{RequestID: requestID, TeamID: team, Organization: organization, Model: alias, Content: ciphertext, ExpiresAt: time.Now().Add(time.Duration(policy.RetentionDays) * 24 * time.Hour)}, nil); err != nil {
 		s.Log().Warn("capture_store_failed", "request_id", requestID, "error", err)

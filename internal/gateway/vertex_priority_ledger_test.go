@@ -105,15 +105,12 @@ func TestVertexPriorityPayGoLedger(t *testing.T) {
 		if mock != nil {
 			target, _ = url.Parse(mock.URL)
 		}
-		proxy := httputil.NewSingleHostReverseProxy(target)
-		proxy.Transport = rc
-		base := proxy.Director
-		proxy.Director = func(r *http.Request) {
-			base(r)
-			r.Host = target.Host
+		proxy := &httputil.ReverseProxy{Transport: rc, Rewrite: func(pr *httputil.ProxyRequest) {
+			pr.SetURL(target)
+			pr.Out.Host = target.Host
 			// Plain bytes, so the trafficType of a JSON answer is readable.
-			r.Header.Set("Accept-Encoding", "identity")
-		}
+			pr.Out.Header.Set("Accept-Encoding", "identity")
+		}}
 		proxy.ModifyResponse = func(resp *http.Response) error {
 			raw, err := io.ReadAll(resp.Body)
 			resp.Body.Close()

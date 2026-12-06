@@ -116,6 +116,7 @@ func (s *Server) checkMCPHealth(w http.ResponseWriter, r *http.Request) {
 		problem(w, 503, "mcp_busy", "MCP operation capacity is exhausted")
 		return
 	}
+	// timeout-policy:outbound the console's manual check of an MCP server (initialize, discovery, listing); the snapshot it records is its own database step
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 	defer cancel()
 	policy := s.base.MCPExecution

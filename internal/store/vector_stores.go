@@ -484,6 +484,9 @@ func (s *Store) EnsureDeclaredVectorStores(ctx context.Context, stores []config.
 		return err
 	}
 	defer tx.Rollback(ctx)
+	if err = lockDeclaredSeeding(ctx, tx); err != nil {
+		return err
+	}
 	declared := make([]string, 0, len(stores))
 	for _, d := range stores {
 		declared = append(declared, d.ID)
@@ -492,29 +495,50 @@ func (s *Store) EnsureDeclaredVectorStores(ctx context.Context, stores []config.
 	if _, err = tx.Exec(ctx, `UPDATE gateway_vector_stores SET source='console',version=version+1 WHERE source='config' AND NOT (id = ANY($1))`, declared); err != nil {
 		return err
 	}
+	// One read of every declared store and one pipelined batch of writes, so
+	// the round trips do not grow with the number of stores.
+	type current struct {
+		model  string
+		chunks int
+	}
+	existing := map[string]current{}
+	rows, err := tx.Query(ctx, `SELECT id,embedding_model,chunk_count FROM gateway_vector_stores WHERE id=ANY($1) ORDER BY id FOR UPDATE`, declared)
+	if err != nil {
+		return err
+	}
+	for rows.Next() {
+		var id string
+		var c current
+		if err = rows.Scan(&id, &c.model, &c.chunks); err != nil {
+			rows.Close()
+			return err
+		}
+		existing[id] = c
+	}
+	rows.Close()
+	if err = rows.Err(); err != nil {
+		return err
+	}
+	b := &pgx.Batch{}
 	for _, d := range stores {
 		shared := d.SharedWith
 		if shared == nil {
 			shared = []string{}
 		}
-		var model, source string
-		var chunks int
-		err := tx.QueryRow(ctx, `SELECT embedding_model,source,chunk_count FROM gateway_vector_stores WHERE id=$1 FOR UPDATE`, d.ID).Scan(&model, &source, &chunks)
-		if errors.Is(err, pgx.ErrNoRows) {
-			if _, err = tx.Exec(ctx, `INSERT INTO gateway_vector_stores(id,team_id,name,embedding_model,shared_team_ids,source,created_by) VALUES($1,$2,$3,$4,$5,'config','config')`, d.ID, d.Team, d.Name, d.EmbeddingModel, shared); err != nil {
-				return err
-			}
-			continue
+		c, found := existing[d.ID]
+		if !found {
+			// Replicas that boot together may both find it missing: the
+			// second insert yields, and the update below makes the row
+			// this declaration (a new store holds no vectors yet).
+			b.Queue(`INSERT INTO gateway_vector_stores(id,team_id,name,embedding_model,shared_team_ids,source,created_by) VALUES($1,$2,$3,$4,$5,'config','config') ON CONFLICT (id) DO NOTHING`, d.ID, d.Team, d.Name, d.EmbeddingModel, shared)
+		} else if c.model != d.EmbeddingModel && c.chunks > 0 {
+			return fmt.Errorf("vector store %q holds vectors of %q; empty it before changing embedding_model", d.ID, c.model)
 		}
-		if err != nil {
-			return err
-		}
-		if model != d.EmbeddingModel && chunks > 0 {
-			return fmt.Errorf("vector store %q holds vectors of %q; empty it before changing embedding_model", d.ID, model)
-		}
-		if _, err = tx.Exec(ctx, `UPDATE gateway_vector_stores SET team_id=$2,name=$3,embedding_model=$4,shared_team_ids=$5,source='config',version=version+1 WHERE id=$1`, d.ID, d.Team, d.Name, d.EmbeddingModel, shared); err != nil {
-			return err
-		}
+		// An unchanged declaration writes nothing (its version stays).
+		b.Queue(`UPDATE gateway_vector_stores SET team_id=$2,name=$3,embedding_model=$4,shared_team_ids=$5,source='config',version=version+1 WHERE id=$1 AND (team_id,name,embedding_model,shared_team_ids,source) IS DISTINCT FROM ($2,$3,$4,$5::text[],'config')`, d.ID, d.Team, d.Name, d.EmbeddingModel, shared)
+	}
+	if err = sendBatch(ctx, tx, b, nil); err != nil {
+		return err
 	}
 	return tx.Commit(ctx)
 }

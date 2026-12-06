@@ -82,7 +82,7 @@ func (s *Server) resolveCeilingSubject(w http.ResponseWriter, r *http.Request, s
 		problem(w, 404, "not_found", "Not found")
 		return sub, false
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	global := corekit.ConsoleRoleGlobal(session.Role) && session.OrganizationID == ""
 	if sub.scope == config.CeilingKey {
@@ -233,7 +233,7 @@ func (s *Server) serveRequestCeiling(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	switch r.Method {
 	case http.MethodPut:

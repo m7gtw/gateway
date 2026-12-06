@@ -65,7 +65,9 @@ func (s *Server) fineTuningRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/admin/fine-tuning/jobs/{id}/cancel", s.cancelFineTuningJobAdmin)
 }
 
-func (s *Server) fineTuningKey(w http.ResponseWriter, r *http.Request) *config.Key {
+// fineTuningKey authenticates a fine-tuning request; stored marks the job
+// list, answered from the ownership table (callerForStored).
+func (s *Server) fineTuningKey(w http.ResponseWriter, r *http.Request, stored bool) *config.Key {
 	if !config.InferenceEnabled(s.current(r).Features, "fine_tuning") {
 		problem(w, 404, "feature_disabled", "Fine-tuning is disabled")
 		return nil
@@ -74,7 +76,11 @@ func (s *Server) fineTuningKey(w http.ResponseWriter, r *http.Request) *config.K
 		s.fail(w, r, 503, "storage_unavailable", "Fine-tuning storage unavailable", errNoStorage)
 		return nil
 	}
-	k := s.callerFor(w, r, "route:fine_tuning")
+	admit := s.callerFor
+	if stored {
+		admit = s.callerForStored
+	}
+	k := admit(w, r, "route:fine_tuning")
 	if k == nil {
 		return nil
 	}
@@ -153,6 +159,7 @@ func (s *Server) uploadFineTuningFile(ctx context.Context, p *config.Provider, f
 func (s *Server) deleteProviderFiles(ctx context.Context, p *config.Provider, ids []string) bool {
 	ok := true
 	for _, id := range ids {
+		// timeout-policy:outbound best-effort delete of a provider copy, kept short so a dead provider does not hold the caller
 		call, cancel := context.WithTimeout(ctx, 15*time.Second)
 		resp, err := s.forwardMethod(call, http.MethodDelete, p, "/files/"+url.PathEscape(id), "", nil)
 		if err == nil {
@@ -173,7 +180,7 @@ func (s *Server) deleteProviderFiles(ctx context.Context, p *config.Provider, id
 }
 
 func (s *Server) createFineTuningJob(w http.ResponseWriter, r *http.Request) {
-	k := s.fineTuningKey(w, r)
+	k := s.fineTuningKey(w, r, false)
 	if k == nil {
 		return
 	}
@@ -416,7 +423,7 @@ func writeFineTuningJob(w http.ResponseWriter, job store.FineTuningJob, raw []by
 // was created on. Another team's job, an unknown ID and a forged one are
 // the same 404, and none reaches the provider.
 func (s *Server) fineTuningJobFor(w http.ResponseWriter, r *http.Request) (store.FineTuningJob, *config.Provider, bool) {
-	k := s.fineTuningKey(w, r)
+	k := s.fineTuningKey(w, r, false)
 	if k == nil {
 		return store.FineTuningJob{}, nil, false
 	}
@@ -535,7 +542,9 @@ func (s *Server) recordFineTuningJob(ctx context.Context, job store.FineTuningJo
 // on any failure the stored snapshot stands.
 func (s *Server) refreshFineTuningJob(ctx context.Context, c *config.Config, job store.FineTuningJob) (store.FineTuningJob, []byte) {
 	p := s.providerByID(c, job.ProviderID)
-	if p == nil || (fineTuningTerminal[job.Status] && job.ProviderFilesGone) {
+	// While charged usage records wait for the database, no provider is
+	// called for a refresh: the stored state is shown (callerForStored).
+	if p == nil || (fineTuningTerminal[job.Status] && job.ProviderFilesGone) || s.usageBacklogFull() {
 		return job, job.Snapshot
 	}
 	call, cancel := context.WithTimeout(ctx, c.Network.TotalTimeout())
@@ -560,7 +569,7 @@ func (s *Server) refreshFineTuningJob(ctx context.Context, c *config.Config, job
 // never from the provider list, which holds every team's jobs. Jobs that
 // may still change are refreshed from the provider, a few at a time.
 func (s *Server) listFineTuningJobs(w http.ResponseWriter, r *http.Request) {
-	k := s.fineTuningKey(w, r)
+	k := s.fineTuningKey(w, r, true)
 	if k == nil {
 		return
 	}

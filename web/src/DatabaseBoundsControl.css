@@ -1,0 +1,4 @@
+/* The settings' full YAML keys are long (storage.database.admission_reserved_connections): they wrap inside their card instead of spilling out of it. */
+.database-bounds .boot-policy-control__values code {
+  overflow-wrap: anywhere;
+}

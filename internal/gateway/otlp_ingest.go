@@ -247,7 +247,9 @@ func (s *Server) ingestApplicationSpans(w http.ResponseWriter, r *http.Request, 
 		problem(w, 413, "too_many_traces", "The upload touches "+strconv.Itoa(len(traces))+" traces; otlp_ingest.max_traces_per_request is "+strconv.Itoa(p.MaxTracesPerRequest))
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	// A key-authenticated upload: the unreserved share, never the
+	// console's, and the content inserts inside it reuse its slot.
+	ctx, cancel := s.requestStoreContext(r.Context(), 10*time.Second)
 	defer cancel()
 	traceList := make([]string, 0, len(traces))
 	for t := range traces {
@@ -1746,7 +1748,7 @@ func (s *Server) storeAppSpanContent(ctx context.Context, c *config.Config, key 
 	if rec.WrappedKey, rec.Ciphertext, err = sealContent(key, rec, plain); err != nil {
 		return "", err
 	}
-	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	ctx, cancel := s.requestStoreContext(ctx, 3*time.Second)
 	defer cancel()
 	if err := s.store.InsertContentCapture(ctx, rec); err != nil {
 		return "", err

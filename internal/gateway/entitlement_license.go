@@ -34,12 +34,15 @@ func (s *Server) entitlementWriteContext(w http.ResponseWriter, r *http.Request)
 		return nil, func() {}, false
 	}
 	if len(catalog.Features) > 0 && !bounded {
-		if err = s.RefreshControl(r.Context()); err != nil {
+		refresh, cancelRefresh := s.adminStoreContext(r.Context(), 5*time.Second)
+		err = s.RefreshControl(refresh)
+		cancelRefresh()
+		if err != nil {
 			s.fail(w, r, 503, "license_unavailable", "Enterprise activation unavailable", err)
 			return nil, func() {}, false
 		}
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	var current *config.Config
 	var version int64
 	if bounded {

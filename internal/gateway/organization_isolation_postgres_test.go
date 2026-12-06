@@ -68,6 +68,7 @@ func (l *tenantLab) send(token, method, path, requestID, body string) *httptest.
 	}
 	w := httptest.NewRecorder()
 	l.s.Handler().ServeHTTP(w, r)
+	l.s.awaitAfterResponse(context.Background())
 	return w
 }
 

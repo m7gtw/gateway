@@ -340,7 +340,7 @@ func (s *Server) libraryList(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	items, truncated, err := s.store.LibraryWidgets(ctx, access)
 	if err != nil {
@@ -360,7 +360,7 @@ func (s *Server) libraryGet(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	entry, err := s.store.LibraryWidgetByID(ctx, access, id)
 	if err != nil {
@@ -380,7 +380,7 @@ func (s *Server) libraryCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	d := s.current(r).Dashboards
-	ctx, cancel := context.WithTimeout(store.WithAuditActor(r.Context(), access.Actor), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(store.WithAuditActor(r.Context(), access.Actor), 5*time.Second)
 	defer cancel()
 	entry, err := s.store.CreateLibraryWidget(ctx, access, in, d.LibraryOwnerLimit(), d.LibraryTotalLimit(), telemetry.FromContext(r.Context()).RequestID)
 	if err != nil {
@@ -405,7 +405,7 @@ func (s *Server) libraryUpdate(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(store.WithAuditActor(r.Context(), access.Actor), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(store.WithAuditActor(r.Context(), access.Actor), 5*time.Second)
 	defer cancel()
 	entry, err := s.store.UpdateLibraryWidget(ctx, access, id, version, in, telemetry.FromContext(r.Context()).RequestID)
 	if err != nil {
@@ -431,7 +431,7 @@ func (s *Server) libraryDelete(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "invalid_request", "Delete takes exactly one positive version query parameter")
 		return
 	}
-	ctx, cancel := context.WithTimeout(store.WithAuditActor(r.Context(), access.Actor), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(store.WithAuditActor(r.Context(), access.Actor), 5*time.Second)
 	defer cancel()
 	if err = s.store.DeleteLibraryWidget(ctx, access, id, version, telemetry.FromContext(r.Context()).RequestID); err != nil {
 		s.libraryFailure(w, r, err)
@@ -470,7 +470,7 @@ func (s *Server) dashboardCopy(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "invalid_request", "Copy fields are name, description, visibility, team and organization")
 		return
 	}
-	ctx, cancel := context.WithTimeout(store.WithAuditActor(r.Context(), access.Actor), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(store.WithAuditActor(r.Context(), access.Actor), 5*time.Second)
 	defer cancel()
 	source, ok := s.readableDashboard(ctx, w, r, access, id)
 	if !ok {

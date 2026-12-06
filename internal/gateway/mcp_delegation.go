@@ -1,7 +1,6 @@
 package gateway
 
 import (
-	"context"
 	"errors"
 	"net/http"
 	"slices"
@@ -72,7 +71,7 @@ func (s *Server) listMCPSubmissions(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	items, err := s.store.ListMCPSubmissions(ctx, s.submissionTeams(r, session))
 	if err != nil {
@@ -111,7 +110,7 @@ func (s *Server) submitMCPServer(w http.ResponseWriter, r *http.Request) {
 	if !s.validManaged(w, in.ID, in.Name, in.EndpointURL, "none") {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	m, err := s.store.SubmitMCPServer(ctx, in.ID, in.Name, in.EndpointURL, in.TeamID, corekit.ConsoleActor(session), in.Notes, requestIDOf(r))
 	if err != nil {
@@ -130,7 +129,7 @@ func (s *Server) withdrawMCPSubmission(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	if err := s.store.WithdrawMCPSubmission(ctx, r.PathValue("id"), s.submissionTeams(r, session), version, corekit.ConsoleActor(session), requestIDOf(r)); err != nil {
 		s.managedProblem(w, r, err)
@@ -189,7 +188,7 @@ func (s *Server) listMCPSessions(w http.ResponseWriter, r *http.Request) {
 		}
 		f.Limit = n
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	items, next, err := s.store.ListMCPIngressSessions(ctx, f)
 	if errors.Is(err, store.ErrInvalidCursor) {
@@ -221,7 +220,7 @@ func (s *Server) terminateMCPSession(w http.ResponseWriter, r *http.Request) {
 	if session.Role == "admin" || session.Role == "operator" {
 		reason = "administrator"
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	ended, err := s.store.TerminateMCPIngressSessionAudited(ctx, id, s.sessionTeams(r, session, true), corekit.ConsoleActor(session), reason, requestIDOf(r))
 	if errors.Is(err, store.ErrIdentityNotFound) {

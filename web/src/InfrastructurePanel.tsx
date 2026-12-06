@@ -8,6 +8,7 @@ import { InferenceHttpSettings } from "./InferenceHttpSettings";
 import { SourceIPStartupPanel } from "./SourceIPStartupPanel";
 import { KeyRotationStatus } from "./KeyRotationStatus";
 import { DatabaseSettingsDetails } from "./DatabaseSettingsDetails";
+import { ControlSyncStatus } from "./ControlSyncStatus";
 
 function limitSource(source: unknown): string {
   switch (source) {
@@ -173,6 +174,12 @@ export function InfrastructurePanel({
                     {database.admission_timeout
                       ? ` · admission ${database.admission_timeout}`
                       : null}
+                    {database.admin_timeout
+                      ? ` · console steps ${database.admin_timeout} · background steps ${database.background_timeout} · lock wait ${database.lock_timeout}`
+                      : null}
+                    {database.admission_reserved_connections !== undefined
+                      ? ` · ${database.admission_reserved_connections} reserved for admission, at most ${database.admin_max_connections} console and ${database.background_max_connections} background`
+                      : null}
                   </>
                 ) : (
                   // A replica older than answers without this object:
@@ -197,6 +204,7 @@ export function InfrastructurePanel({
               ) : null}
             </div>
           </div>
+          <ControlSyncStatus value={snapshot.control_sync} />
           <div className="setting-row">
             <div>
               <strong>

@@ -52,6 +52,9 @@ type Store struct {
 	// (spans.engine analytics_store), so a completed end-user erasure is
 	// logged for it as it is for the span copy.
 	spanEngineAnalytics atomic.Bool
+	// snapshotPrefetch is the argument-free queries the last control
+	// snapshot read fetched; the next read sends them in its first batch.
+	snapshotPrefetch atomic.Pointer[[]snapshotQuery]
 }
 
 // Boot is what opening the database took, for the startup log: the first
@@ -415,318 +418,27 @@ func (s *Store) RequestInTeams(ctx context.Context, requestID string, teamIDs []
 
 type ControlSnapshot = controlrepo.Snapshot
 
+// ControlSnapshot reads the whole control state in one repeatable-read
+// transaction, in a few pipelined batches (readControlSnapshot).
 func (s *Store) ControlSnapshot(ctx context.Context) (ControlSnapshot, error) {
 	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
 	if err != nil {
 		return ControlSnapshot{}, err
 	}
 	defer tx.Rollback(ctx)
-	var version int64
-	if err := tx.QueryRow(ctx, `SELECT version FROM gateway_control_state WHERE id=1`).Scan(&version); err != nil {
-		return ControlSnapshot{}, err
+	var prefetch []snapshotQuery
+	if p := s.snapshotPrefetch.Load(); p != nil {
+		prefetch = *p
 	}
-	rows, err := tx.Query(ctx, `SELECT id, body FROM gateway_model_overrides`)
-	if err != nil {
-		return ControlSnapshot{}, err
-	}
-	defer rows.Close()
-	models := map[string]config.Model{}
-	for rows.Next() {
-		var id string
-		var raw []byte
-		var model config.Model
-		if err := rows.Scan(&id, &raw); err != nil {
-			return ControlSnapshot{}, err
-		}
-		if err := json.Unmarshal(raw, &model); err != nil {
-			return ControlSnapshot{}, err
-		}
-		if model.ID != id {
-			return ControlSnapshot{}, fmt.Errorf("model override ID mismatch: %s", id)
-		}
-		models[id] = model
-	}
-	if err := rows.Err(); err != nil {
-		return ControlSnapshot{}, err
-	}
-	rows.Close()
-	rows, err = tx.Query(ctx, `SELECT id,body,secret FROM gateway_provider_overrides`)
-	if err != nil {
-		return ControlSnapshot{}, err
-	}
-	providers := map[string]ProviderOverride{}
-	for rows.Next() {
-		var id string
-		var raw, secret []byte
-		var p config.Provider
-		if err := rows.Scan(&id, &raw, &secret); err != nil {
-			rows.Close()
-			return ControlSnapshot{}, err
-		}
-		if err := json.Unmarshal(raw, &p); err != nil {
-			rows.Close()
-			return ControlSnapshot{}, err
-		}
-		if p.ID != id {
-			rows.Close()
-			return ControlSnapshot{}, fmt.Errorf("provider override ID mismatch: %s", id)
-		}
-		providers[id] = ProviderOverride{Provider: p, Secret: secret}
-	}
-	if err := rows.Err(); err != nil {
-		rows.Close()
-		return ControlSnapshot{}, err
-	}
-	rows.Close()
-	rows, err = tx.Query(ctx, `SELECT provider_id,credential_id,secret FROM gateway_provider_credentials ORDER BY provider_id,credential_id`)
-	if err != nil {
-		return ControlSnapshot{}, err
-	}
-	for rows.Next() {
-		var providerID, credentialID string
-		var cipher []byte
-		if err = rows.Scan(&providerID, &credentialID, &cipher); err != nil {
-			rows.Close()
-			return ControlSnapshot{}, err
-		}
-		item, ok := providers[providerID]
-		if !ok || !item.Provider.HasCredentialPool() || len(item.CredentialSecrets) >= config.MaxProviderCredentials {
-			rows.Close()
-			return ControlSnapshot{}, fmt.Errorf("invalid provider credential rows")
-		}
-		known := false
-		for _, entry := range item.Provider.Credentials {
-			if entry.ID == credentialID {
-				known = true
-				break
-			}
-		}
-		if !known || len(cipher) == 0 {
-			rows.Close()
-			return ControlSnapshot{}, fmt.Errorf("invalid provider credential row")
-		}
-		if item.CredentialSecrets == nil {
-			item.CredentialSecrets = map[string][]byte{}
-		}
-		item.CredentialSecrets[credentialID] = cipher
-		providers[providerID] = item
-	}
-	if err = rows.Err(); err != nil {
-		rows.Close()
-		return ControlSnapshot{}, err
-	}
-	rows.Close()
-	rows, err = tx.Query(ctx, `SELECT id,body FROM gateway_mcp_overrides`)
-	if err != nil {
-		return ControlSnapshot{}, err
-	}
-	mcp := map[string]config.MCPServer{}
-	for rows.Next() {
-		var id string
-		var raw []byte
-		var server config.MCPServer
-		if err := rows.Scan(&id, &raw); err != nil {
-			rows.Close()
-			return ControlSnapshot{}, err
-		}
-		if err := json.Unmarshal(raw, &server); err != nil {
-			rows.Close()
-			return ControlSnapshot{}, err
-		}
-		if server.ID != id {
-			rows.Close()
-			return ControlSnapshot{}, fmt.Errorf("MCP override ID mismatch: %s", id)
-		}
-		mcp[id] = server
-	}
-	if err := rows.Err(); err != nil {
-		rows.Close()
-		return ControlSnapshot{}, err
-	}
-	rows.Close()
-	rows, err = tx.Query(ctx, `SELECT id,enabled FROM gateway_feature_overrides`)
-	if err != nil {
-		return ControlSnapshot{}, err
-	}
-	features := map[string]bool{}
-	for rows.Next() {
-		var id string
-		var enabled bool
-		if err := rows.Scan(&id, &enabled); err != nil {
-			rows.Close()
-			return ControlSnapshot{}, err
-		}
-		if !config.RuntimeMutableFeature(id) {
-			rows.Close()
-			return ControlSnapshot{}, unsupportedFeatureOverrideError(id)
-		}
-		features[id] = enabled
-	}
-	if err := rows.Err(); err != nil {
-		rows.Close()
-		return ControlSnapshot{}, err
-	}
-	rows.Close()
-	rows, err = tx.Query(ctx, `SELECT id,body FROM gateway_rate_policy_overrides`)
-	if err != nil {
-		return ControlSnapshot{}, err
-	}
-	ratePolicies := map[string]config.RatePolicy{}
-	for rows.Next() {
-		var id string
-		var raw []byte
-		var policy config.RatePolicy
-		if err := rows.Scan(&id, &raw); err != nil {
-			rows.Close()
-			return ControlSnapshot{}, err
-		}
-		if err := json.Unmarshal(raw, &policy); err != nil {
-			rows.Close()
-			return ControlSnapshot{}, err
-		}
-		if policy.ID != id {
-			rows.Close()
-			return ControlSnapshot{}, fmt.Errorf("rate policy override ID mismatch: %s", id)
-		}
-		ratePolicies[id] = policy
-	}
-	if err := rows.Err(); err != nil {
-		rows.Close()
-		return ControlSnapshot{}, err
-	}
-	rows.Close()
-	priceBook, err := priceBookOverride(ctx, tx)
-	if err != nil {
-		return ControlSnapshot{}, err
-	}
-	usageTags, err := usageTagPolicyOverride(ctx, tx)
-	if err != nil {
-		return ControlSnapshot{}, err
-	}
-	catalogArchive, err := catalogArchiveSnapshot(ctx, tx)
-	if err != nil {
-		return ControlSnapshot{}, err
-	}
-	bootSettings, err := bootSettingsOverride(ctx, tx)
-	if err != nil {
-		return ControlSnapshot{}, err
-	}
-	logDestinationPolicy, err := logDestinationPolicyOverride(ctx, tx)
-	if err != nil {
-		return ControlSnapshot{}, err
-	}
-	realtimePolicy, err := realtimePolicyOverride(ctx, tx)
-	if err != nil {
-		return ControlSnapshot{}, err
-	}
-	askAI, err := askAISettingsOverride(ctx, tx)
-	if err != nil {
-		return ControlSnapshot{}, err
-	}
-	loggingLevel, err := loggingOverride(ctx, tx)
-	if err != nil {
-		return ControlSnapshot{}, err
-	}
-	streamClocks, err := streamClocksOverride(ctx, tx)
-	if err != nil {
-		return ControlSnapshot{}, err
-	}
-	resiliency, err := resiliencyOverride(ctx, tx)
-	if err != nil {
-		return ControlSnapshot{}, err
-	}
-	licenseCipher, err := licenseOverride(ctx, tx)
-	if err != nil {
-		return ControlSnapshot{}, err
-	}
-	costAdjustments, err := costAdjustmentsOverride(ctx, tx)
-	if err != nil {
-		return ControlSnapshot{}, err
-	}
-	cacheBackend, err := cacheBackendOverride(ctx, tx)
-	if err != nil {
-		return ControlSnapshot{}, err
-	}
-	accessGroups, err := accessGroupOverrides(ctx, tx)
-	if err != nil {
-		return ControlSnapshot{}, err
-	}
-	branding, err := brandingOverride(ctx, tx)
-	if err != nil {
-		return ControlSnapshot{}, err
-	}
-	localInference, err := localInferenceOverride(ctx, tx)
-	if err != nil {
-		return ControlSnapshot{}, err
-	}
-	alertChannels, err := alertChannelOverrides(ctx, tx)
-	if err != nil {
-		return ControlSnapshot{}, err
-	}
-	guardrails, err := guardrailOverrides(ctx, tx)
-	if err != nil {
-		return ControlSnapshot{}, err
-	}
-	agents, err := agentOverrides(ctx, tx)
-	if err != nil {
-		return ControlSnapshot{}, err
-	}
-	policies, err := guardrailPolicyOverrides(ctx, tx)
-	if err != nil {
-		return ControlSnapshot{}, err
-	}
-	panicked, err := panicState(ctx, tx)
-	if err != nil {
-		return ControlSnapshot{}, err
-	}
-	modelRegistry, err := modelRegistryOverride(ctx, tx)
-	if err != nil {
-		return ControlSnapshot{}, err
-	}
-	modelRankings, err := modelRankingsOverride(ctx, tx)
-	if err != nil {
-		return ControlSnapshot{}, err
-	}
-	spanStore, err := spanStoreOverride(ctx, tx)
-	if err != nil {
-		return ControlSnapshot{}, err
-	}
-	otlpIngest, err := otlpIngestOverride(ctx, tx)
-	if err != nil {
-		return ControlSnapshot{}, err
-	}
-	samlSettings, err := samlSettingsOverride(ctx, tx)
-	if err != nil {
-		return ControlSnapshot{}, err
-	}
-	federatedMFA, err := federatedMFASnapshot(ctx, tx)
-	if err != nil {
-		return ControlSnapshot{}, err
-	}
-	namedOIDC, err := oidcProviderSnapshot(ctx, tx)
-	if err != nil {
-		return ControlSnapshot{}, err
-	}
-	keySecurity, err := keySecurityOverride(ctx, tx)
-	if err != nil {
-		return ControlSnapshot{}, err
-	}
-	managedKeyCache, err := managedKeyCacheOverride(ctx, tx)
-	if err != nil {
-		return ControlSnapshot{}, err
-	}
-	localMFA, err := localMFAOverride(ctx, tx)
-	if err != nil {
-		return ControlSnapshot{}, err
-	}
-	publicHub, err := publicHubOverride(ctx, tx)
+	snap, fetched, err := readControlSnapshot(ctx, tx, prefetch)
 	if err != nil {
 		return ControlSnapshot{}, err
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return ControlSnapshot{}, err
 	}
-	return ControlSnapshot{FederatedMFA: federatedMFA, OIDCProviders: namedOIDC, KeySecurity: keySecurity, ManagedKeyCache: managedKeyCache, LocalMFA: localMFA, PublicHub: publicHub, SAML: samlSettings, ModelRegistry: modelRegistry, ModelRankings: modelRankings, SpanStore: spanStore, OTLPIngest: otlpIngest, BootSettings: bootSettings, LogDestinationPolicy: logDestinationPolicy, RealtimePolicy: realtimePolicy, AskAI: askAI, LoggingLevel: loggingLevel, LicenseCiphertext: licenseCipher, CostAdjustments: costAdjustments, Version: version, Models: models, Providers: providers, MCP: mcp, Features: features, RatePolicies: ratePolicies, PriceBook: priceBook, CatalogArchive: catalogArchive, Resiliency: resiliency, StreamClocks: streamClocks, UsageTags: usageTags, CacheBackend: cacheBackend, AccessGroups: accessGroups, Branding: branding, LocalInference: localInference, AlertChannels: alertChannels, Guardrails: guardrails, Policies: policies, Agents: agents, Panic: panicked}, nil
+	s.snapshotPrefetch.Store(&fetched)
+	return snap, nil
 }
 
 func (s *Store) SetFeatureOverride(ctx context.Context, id string, enabled *bool, expectedVersion int64, requestID string) (int64, error) {

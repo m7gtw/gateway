@@ -265,7 +265,7 @@ func (s *Server) promptsRender(w http.ResponseWriter, r *http.Request) {
 	if !decodePromptInputProfile(w, r, &input, true) {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	team, ok := s.promptMutationTeam(ctx, w, r, id)
 	if !ok {

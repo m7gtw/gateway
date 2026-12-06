@@ -1,0 +1,10 @@
+# Deprecated Go API accepted on purpose (scripts/deprecated-api.py).
+# One line per exception: <file from the repository root> <deprecated
+# symbol, as staticcheck names it> -- <why there is no successor>.
+# Only a deprecation with no successor, or one a dependency forces, belongs
+# here; an entry no finding matches fails the check.
+
+# The test proves the gateway refuses rsa-1_5 key transport with a genuine
+# rsa-1_5 ciphertext, so the refusal is by algorithm and not by a failed
+# decryption; the gateway itself never encrypts or decrypts with it.
+ee/sso/saml_encryption_gateway_test.go crypto/rsa.EncryptPKCS1v15 -- Go has no non-deprecated PKCS #1 v1.5 encryption, and only a genuine ciphertext proves the refusal

@@ -1,7 +1,6 @@
 package gateway
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -41,7 +40,7 @@ func (s *Server) getPriceBook(w http.ResponseWriter, r *http.Request) {
 	if !s.priceBookReady(w, r, false) {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	if err := s.RefreshControl(ctx); err != nil {
 		s.fail(w, r, 503, "configuration_unavailable", "Configuration refresh failed", err)
@@ -80,7 +79,7 @@ func (s *Server) writePriceBook(w http.ResponseWriter, r *http.Request, override
 		problem(w, 400, "invalid_price_book", "Version is required; PUT also requires prices, DELETE accepts version only")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	if err := s.RefreshControl(ctx); err != nil {
 		s.fail(w, r, 503, "configuration_unavailable", "Configuration refresh failed", err)
@@ -144,7 +143,7 @@ func (s *Server) priceBookHistory(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	items, err := s.store.PriceBookHistory(ctx, before, limit+1)
 	if err != nil {
@@ -172,7 +171,7 @@ func (s *Server) priceBookRevision(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "invalid_version", "Positive revision required")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	revision, err := s.store.PriceBookRevision(ctx, v)
 	if errors.Is(err, store.ErrPriceRevisionNotFound) {

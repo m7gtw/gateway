@@ -474,6 +474,7 @@ func (s *Server) mcpToolSearch(w http.ResponseWriter, r *http.Request) {
 	}
 	// Search shares the bounded MCP operation slots: each request reads every
 	// approval and may embed, so it must not run unbounded beside calls.
+	// timeout-policy:local waits for one of the process's MCP operation slots, with no I/O
 	admit := time.NewTimer(mcpAdmissionWait)
 	defer admit.Stop()
 	select {
@@ -486,7 +487,7 @@ func (s *Server) mcpToolSearch(w http.ResponseWriter, r *http.Request) {
 	case <-r.Context().Done():
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+	ctx, cancel := s.admissionStepContext(r.Context(), "mcp_tool_search", 20*time.Second)
 	defer cancel()
 	started := time.Now()
 	docs, err := s.authorizedMCPTools(ctx, r, k)

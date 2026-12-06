@@ -51,7 +51,7 @@ func (m *module) threadReaders(ctx context.Context, c *config.Config, team, targ
 	if !c.Features["console_users"] {
 		return []store.ConsoleUser{}, nil
 	}
-	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	ctx, cancel := m.h.AdminStoreContext(ctx, 3*time.Second)
 	defer cancel()
 	users, err := m.h.Store().ListConsoleUsers(ctx)
 	if err != nil {

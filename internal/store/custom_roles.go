@@ -334,14 +334,43 @@ func validateCustomRoleCatalog(ctx context.Context, tx pgx.Tx, base adoptedCusto
 	// Declared references remain protected even when a console NULL or another
 	// assignment masks them. Revert must never expose a dangling/base-mismatched role.
 	allBindings := []map[string]string{base.Bindings, bindings}
+	users := []string{}
+	for _, refs := range allBindings {
+		for u := range refs {
+			users = append(users, u)
+		}
+	}
+	// One read of every bound user's built-in role: the round trips do not
+	// grow with the bindings (the boot seeds up to 500 of them).
+	// A database that does not answer is not an invalid catalog: its error
+	// is returned as it is, so the boot retries it and the API answers 503.
+	builtins := map[string]string{}
+	if users = sortedDistinct(users); len(users) > 0 {
+		rows, e := tx.Query(ctx, `SELECT id,role FROM gateway_console_users WHERE id=ANY($1)`, users)
+		if e != nil {
+			return e
+		}
+		for rows.Next() {
+			var u, builtin string
+			if e = rows.Scan(&u, &builtin); e != nil {
+				rows.Close()
+				return e
+			}
+			builtins[u] = builtin
+		}
+		rows.Close()
+		if e = rows.Err(); e != nil {
+			return e
+		}
+	}
 	for _, refs := range allBindings {
 		for u, id := range refs {
 			r, ok := roles[id]
 			if !ok || r.Validate() != nil {
 				return ErrCustomRoleInvalid
 			}
-			var builtin string
-			if e = tx.QueryRow(ctx, `SELECT role FROM gateway_console_users WHERE id=$1`, u).Scan(&builtin); e != nil || builtin != r.BaseRole || builtin == "admin" {
+			builtin, found := builtins[u]
+			if !found || builtin != r.BaseRole || builtin == "admin" {
 				return ErrCustomRoleInvalid
 			}
 		}

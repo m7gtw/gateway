@@ -74,7 +74,7 @@ func (s *Server) traceChart(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "invalid_request", "cost is not a metric you can read here; metric is one of count, errors, duration, tokens")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 10*time.Second)
 	defer cancel()
 	cells, err := s.explorerChart(ctx, eq.query, metric, by)
 	if err != nil {
@@ -103,7 +103,7 @@ func (s *Server) rowComments(r *http.Request, session adminSession, teams []stri
 	if !ok || len(requests) == 0 {
 		return nil
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	counts, err := s.store.RequestCommentCounts(ctx, teams, uniqueStrings(requests))
 	if err != nil {
@@ -129,7 +129,7 @@ func (s *Server) traceQueues(r *http.Request, session adminSession, teams []stri
 			requests = append(requests, sp.RequestID)
 		}
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	// Only the teams of the trace's own spans, within the reader's.
 	ownTeams := []string{}

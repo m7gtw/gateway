@@ -206,6 +206,9 @@ ROOT_READERS = {
     # The paid-call guard finds the root by its go.mod and scans every Go
     # file for provider calls outside the session.
     "internal/realcall": GO_CODE,
+    # The dead-key test scans every Go file for what reads a documented
+    # timeout key (config/ and docs/ it names as literals).
+    "internal/timeoutcheck": GO_CODE,
 }
 
 LITERAL = re.compile(r'"((?:\.\./)+[^"\n]*|\.\.)"')

@@ -2,7 +2,6 @@ package gateway
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -56,7 +55,7 @@ func (s *Server) getKeySourceCIDRs(w http.ResponseWriter, r *http.Request) {
 	if corekit.ScopedConsoleRole(session.Role) {
 		scope = append([]string{}, session.TeamIDs...)
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	k, err := s.store.ManagedKeySourceCIDRs(ctx, id, scope)
 	if errors.Is(err, store.ErrIdentityNotFound) {
@@ -106,7 +105,7 @@ func (s *Server) putKeySourceCIDRs(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	session, ok := s.readSession(r)
 	if !ok {
-		problem(w, 401, "unauthorized", "Administrative session required")
+		s.refuseSession(w, r, "Administrative session required")
 		return
 	}
 	if session.Role != "admin" && session.Role != "team_admin" {
@@ -136,7 +135,7 @@ func (s *Server) putKeySourceCIDRs(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "invalid_source_cidrs", "Send a current version and up to 64 valid unique CIDRs")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	k, err := s.store.SetManagedKeySourceCIDRs(ctx, id, values, version, requestIDOf(r), session.UserID)
 	// A response timeout can follow a committed tightening. Fence all local fills.

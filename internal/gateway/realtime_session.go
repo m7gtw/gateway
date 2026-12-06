@@ -325,6 +325,7 @@ func (rs *rtSession) stop(end rtEnd, code uint16, message string) {
 		}()
 		select {
 		case <-sent:
+		// timeout-policy:outbound the close frames written to the client and to the provider
 		case <-time.After(realtimeCloseWait):
 		}
 		_ = rs.clientConn.Close()
@@ -499,6 +500,13 @@ func (rs *rtSession) onClientMessage(m wsMessage) error {
 // the provider. A refused request is dropped, the client gets an error
 // event, and the session stays open.
 func (rs *rtSession) onResponseCreate(m wsMessage, e rtClientEvent) error {
+	// Each response is new inference: while charged usage records of
+	// earlier requests wait for the database, it is refused like a new
+	// request (refuseForUsageBacklog), and the session stays open.
+	if rs.s.usageBacklogFull() {
+		rs.clientError(&rtRefusal{code: "storage_unavailable", message: "Usage records of earlier requests are waiting for the database; the response was not sent", server: true}, e.EventID)
+		return nil
+	}
 	var fields rtSessionFields
 	_ = json.Unmarshal(e.Response, &fields)
 	override, set := fields.outputLimit()
@@ -735,6 +743,7 @@ func (rs *rtSession) renewLease() {
 		return
 	}
 	ttl := rs.s.realtimeState.lease()
+	// timeout-policy:fixed the renewal runs in the session loop and is capped short on purpose (realtimeLeaseWriteTimeout); a missed renewal is retried at the next one
 	ctx, cancel := context.WithTimeout(context.Background(), realtimeLeaseWriteTimeout)
 	defer cancel()
 	ok, err := rs.s.store.RenewRealtimeLease(ctx, rs.id, ttl)

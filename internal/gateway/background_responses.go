@@ -145,7 +145,7 @@ func (s *Server) trackBackgroundResponse(r *http.Request, status int, raw []byte
 	}
 	settings := c.ChargeAccounting.Effective()
 	b := store.BackgroundResponse{ReservationID: res.ID, KeyID: res.KeyID, TeamID: res.TeamID, ProviderID: providerID, Connection: config.QuotaConnection(*provider), UpstreamID: upstream, Images: u.quota.images, RequestedTier: u.quota.requestedTier, RequestID: res.RequestID, TraceID: res.TraceID, LastStatus: doc.Status}
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 2*time.Second)
+	ctx, cancel := s.admissionStepContext(context.WithoutCancel(r.Context()), "background_response_track", 2*time.Second)
 	err := st.TrackBackgroundResponse(ctx, b, time.Duration(settings.BackgroundPollSeconds)*time.Second, time.Duration(settings.BackgroundMaxAgeSeconds)*time.Second)
 	cancel()
 	if err != nil {
@@ -212,14 +212,24 @@ func backgroundOutcome(b store.BackgroundResponse, raw []byte) (store.Background
 
 // settleBackground records an observation of a tracked response. It
 // answers the state the row ended in ("pending" while not terminal).
-func (s *Server) settleBackground(ctx context.Context, st backgroundResponseStore, b store.BackgroundResponse, raw []byte) (string, error) {
+// worker says who observed it: the background worker's writes follow
+// storage.database.background_timeout; a client's lifecycle call settles
+// before the answer is relayed, so its writes follow admission_timeout
+// like any settlement on the request path, never below their own budget.
+func (s *Server) settleBackground(ctx context.Context, st backgroundResponseStore, b store.BackgroundResponse, raw []byte, worker bool) (string, error) {
+	step := func(name string, own time.Duration) (context.Context, context.CancelFunc) {
+		if worker {
+			return s.backgroundStoreContext(context.WithoutCancel(ctx), own)
+		}
+		return s.admissionStepContext(context.WithoutCancel(ctx), name, own)
+	}
 	outcome, terminal := backgroundOutcome(b, raw)
 	if !terminal {
 		var doc struct {
 			Status string `json:"status"`
 		}
 		if json.Unmarshal(raw, &doc) == nil && doc.Status == "in_progress" && b.LastStatus != "in_progress" {
-			noteCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+			noteCtx, cancel := step("background_response_note", 2*time.Second)
 			err := st.NoteBackgroundStatus(noteCtx, b.ReservationID, doc.Status)
 			cancel()
 			return "pending", err
@@ -229,7 +239,7 @@ func (s *Server) settleBackground(ctx context.Context, st backgroundResponseStor
 	if outcome.Kind == "settle" && outcome.Tokens != nil && outcome.Tokens.Input+outcome.Tokens.Output > b.ReservedTokens {
 		s.log.WarnContext(ctx, "quota_reservation_overrun", "reservation_id", b.ReservationID, "reserved_tokens", b.ReservedTokens, "measured_tokens", outcome.Tokens.Input+outcome.Tokens.Output, "source", "background_response")
 	}
-	settleCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
+	settleCtx, cancel := step("background_response_settle", 3*time.Second)
 	defer cancel()
 	return st.SettleBackgroundResponse(settleCtx, b.ReservationID, outcome)
 }
@@ -245,7 +255,7 @@ func (s *Server) backgroundPending(r *http.Request, k *config.Key, provider *con
 	if st == nil {
 		return store.BackgroundResponse{}, nil, false, nil
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+	ctx, cancel := s.admissionStepContext(r.Context(), "background_response_lookup", 2*time.Second)
 	b, err := st.BackgroundResponseFor(ctx, k.ID, provider.ID, upstream)
 	cancel()
 	if err != nil {
@@ -280,7 +290,7 @@ func (s *Server) observeBackgroundLifecycle(r *http.Request, upstream *http.Resp
 	if err != nil || len(raw) > backgroundObservationLimit {
 		return
 	}
-	state, err := s.settleBackground(r.Context(), st, b, raw)
+	state, err := s.settleBackground(r.Context(), st, b, raw, false)
 	if err != nil {
 		s.log.ErrorContext(r.Context(), "background_response_settle_failed", "reservation_id", b.ReservationID, "error", err)
 		return
@@ -327,7 +337,7 @@ func (s *Server) backgroundResponsePass(ctx context.Context) {
 	if c == nil || st == nil {
 		return
 	}
-	expireCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	expireCtx, cancel := s.backgroundStoreContext(ctx, 20*time.Second)
 	n, err := st.ExpireBackgroundResponses(expireCtx, backgroundWorkerBatch)
 	cancel()
 	if err != nil && ctx.Err() == nil {
@@ -342,7 +352,7 @@ func (s *Server) backgroundResponsePass(ctx context.Context) {
 	}
 	settings := c.ChargeAccounting.Effective()
 	poll := time.Duration(settings.BackgroundPollSeconds) * time.Second
-	claimCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	claimCtx, cancel := s.backgroundStoreContext(ctx, 5*time.Second)
 	due, err := st.ClaimBackgroundResponses(claimCtx, backgroundWorkerBatch, poll, time.Minute)
 	cancel()
 	if err != nil {
@@ -363,7 +373,7 @@ func (s *Server) backgroundResponsePass(ctx context.Context) {
 // it, on the connection it was created on, and settles a terminal one.
 func (s *Server) pollBackgroundResponse(ctx context.Context, c *config.Config, st backgroundResponseStore, b store.BackgroundResponse) {
 	release := func() {
-		releaseCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+		releaseCtx, cancel := s.backgroundStoreContext(context.WithoutCancel(ctx), 2*time.Second)
 		_ = st.ReleaseBackgroundLease(releaseCtx, b.ReservationID, b.Lease)
 		cancel()
 	}
@@ -402,7 +412,7 @@ func (s *Server) pollBackgroundResponse(ctx context.Context, c *config.Config, s
 		release()
 		return
 	}
-	state, err := s.settleBackground(ctx, st, b, raw)
+	state, err := s.settleBackground(ctx, st, b, raw, true)
 	if err != nil {
 		release()
 		s.log.ErrorContext(ctx, "background_response_settle_failed", "reservation_id", b.ReservationID, "error", err)

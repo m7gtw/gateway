@@ -1,7 +1,6 @@
 package gateway
 
 import (
-	"context"
 	"crypto/sha256"
 	"errors"
 	"net/http"
@@ -39,7 +38,7 @@ func (s *Server) disableKey(disabled bool) http.HandlerFunc {
 			return
 		}
 		session, _ := s.readSession(r)
-		ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+		ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 		defer cancel()
 		err := s.store.SetManagedKeyDisabled(ctx, id, disabled, requestIDOf(r), session.UserID)
 		// The key's authentication changes at once on this replica.
@@ -82,7 +81,7 @@ func (s *Server) disableTeam(disabled bool) http.HandlerFunc {
 			return
 		}
 		session, _ := s.readSession(r)
-		ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+		ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 		defer cancel()
 		err := s.store.SetTeamDisabled(ctx, id, disabled, requestIDOf(r), session.UserID)
 		s.forgetUnknownKeys()
@@ -125,7 +124,7 @@ func (s *Server) enableUser(w http.ResponseWriter, r *http.Request, window time.
 		problem(w, 403, "own_role", "An organization admin cannot change its own user")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	err := s.store.EnableConsoleUser(ctx, id, window, requestIDOf(r))
 	switch {
@@ -157,7 +156,7 @@ func (s *Server) restoreFromBin(w http.ResponseWriter, r *http.Request) {
 	}
 	window := c.Trash.Window()
 	id := r.PathValue("id")
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	switch r.PathValue("kind") {
 	case "key":

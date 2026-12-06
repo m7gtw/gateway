@@ -33,7 +33,16 @@ func (s *Server) observeQuotaProviderReceipt(r *http.Request, response *http.Res
 	if !quotaNativeRequestID.MatchString(native) {
 		return
 	}
+	// This write runs after the provider answered and before its headers
+	// are relayed (observeDurableResponse), so it sits inside the time to
+	// the first byte or token of every response with quota_finance on. Its
+	// bound stays a short, fixed latency cap on purpose, below the
+	// admission bound: a slow database delays the answer by at most this
+	// second, and a receipt it does not take is only logged, since the
+	// reservation still settles from the measured usage.
+	// timeout-policy:fixed a latency cap on the relay path, below the admission bound on purpose (see above)
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	cancel = s.watchStep(ctx, "quota_provider_receipt", cancel)
 	defer cancel()
 	if err := s.quotaRepository().RecordQuotaProviderReceipt(ctx, u.quota.reservation.ID, native); err != nil {
 		s.log.ErrorContext(r.Context(), "quota_provider_receipt_failed", "request_id", telemetry.FromContext(r.Context()).RequestID, "error", err)

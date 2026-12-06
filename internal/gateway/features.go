@@ -1,7 +1,6 @@
 package gateway
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -89,7 +88,7 @@ func (s *Server) revertFeature(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) writeFeature(w http.ResponseWriter, r *http.Request, expectedVersion int64, enabled *bool) {
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	if err := s.RefreshControl(ctx); err != nil {
 		s.failAs(w, r, "feature_refresh_failed", 503, "configuration_unavailable", "Configuration refresh failed", err)

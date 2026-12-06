@@ -580,6 +580,13 @@ storage:
     connect_timeout: 5s # with several hosts in the URL (failover) keep it below acquire_timeout and admission_timeout, e.g. 1s; boot warns otherwise
     acquire_timeout: 2s
     admission_timeout: 2s # 250ms..30s; bounds each database step of a request's admission (fail-closed 503); raise it for a far-away database
+    # admin_timeout: 5s # 250ms..30s; the least time each console and admin API database step gets (503 storage_unavailable when it runs out); left out it is 5s or admission_timeout when larger
+    background_timeout: 5s # 250ms..30s; the least time each background job's database step gets; the other bounds never raise it
+    # The three step bounds above can also be saved from the console or the API (boot_settings_management) and apply at the next restart; a saved value beats this file.
+    # lock_timeout: "" # the pool's lock_timeout; empty derives 60s (twice the largest a step bound may be), 0 disables it, a value in the URL wins
+    # admission_reserved_connections: 2 # pool connections only request admission may take; empty derives max_connections/5 (at least 1)
+    # admin_max_connections: 4 # most connections console steps hold at once; empty derives half of the unreserved ones
+    # background_max_connections: 2 # most connections background steps hold at once; empty derives a quarter of the unreserved ones
     startup_timeout: 60s # retries a refused or starting database; a wrong password fails at once
     migration_timeout: 1m
     migration_lock_timeout: 2s # 10ms..1m; each schema step waits at most this for a table lock, then rolls back and tries again

@@ -71,10 +71,12 @@ func TestProviderPoolMutationRefreshHasBoundedContext(t *testing.T) {
 		repository := &providerDeadlineRepository{}
 		s.SetControlRepository(repository)
 		r := httptest.NewRequest("PUT", "/api/v1/admin/providers/p", nil)
+		// The console step's own 5 s, or admin_timeout when larger.
+		want := max(5*time.Second, s.adminBound())
 		start := time.Now()
 		_, cancel, ok := s.providerPoolWriteContext(httptest.NewRecorder(), r, "p")
 		cancel()
-		if ok || repository.deadline != 5*time.Second || time.Since(start) != 5*time.Second {
+		if ok || repository.deadline != want || time.Since(start) != want {
 			t.Fatal("refresh deadline", ok, repository.deadline, time.Since(start))
 		}
 	})

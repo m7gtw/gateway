@@ -62,6 +62,7 @@ func TestClientSourceMetadataPostgres(t *testing.T) {
 		req.Header.Set("Content-Type", "application/json")
 		w := httptest.NewRecorder()
 		s.Handler().ServeHTTP(w, req)
+		s.awaitAfterResponse(context.Background())
 		if w.Code != 200 {
 			t.Fatal(w.Code, w.Body.String())
 		}

@@ -1,6 +1,7 @@
 package gateway
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -64,6 +65,7 @@ func runMovedTeamReads(t *testing.T, analyticsStore bool) {
 		r.Header.Set("Content-Type", "application/json")
 		w := httptest.NewRecorder()
 		l.s.Handler().ServeHTTP(w, r)
+		l.s.awaitAfterResponse(context.Background())
 		return w
 	}
 	// record makes, with the team's key, one request in its own session
@@ -81,6 +83,7 @@ func runMovedTeamReads(t *testing.T, analyticsStore bool) {
 		r.Header.Set("traceparent", "00-"+trace+"-00f067aa0ba902b7-01")
 		w := httptest.NewRecorder()
 		l.s.Handler().ServeHTTP(w, r)
+		l.s.awaitAfterResponse(context.Background())
 		if w.Code != 200 {
 			t.Fatal(when, w.Code, w.Body.String())
 		}
@@ -564,6 +567,7 @@ func runMovedTeamReads(t *testing.T, analyticsStore bool) {
 	r.Header.Set("X-Request-Id", before.request)
 	w := httptest.NewRecorder()
 	l.s.Handler().ServeHTTP(w, r)
+	l.s.awaitAfterResponse(context.Background())
 	if w.Code != 200 {
 		t.Fatal("the reused request ID", w.Code, w.Body.String())
 	}
@@ -620,6 +624,7 @@ func TestRecordedOrganizationFollowsTheFlagPostgres(t *testing.T) {
 		}
 		w := httptest.NewRecorder()
 		l.s.Handler().ServeHTTP(w, r)
+		l.s.awaitAfterResponse(context.Background())
 		if w.Code != 200 && w.Code != 201 {
 			t.Fatal(path, w.Code, w.Body.String())
 		}

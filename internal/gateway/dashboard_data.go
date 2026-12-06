@@ -651,7 +651,7 @@ func (s *Server) dashboardWidgetData(w http.ResponseWriter, r *http.Request) {
 		}
 		kept = n
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), dashboardReadTimeout)
+	ctx, cancel := s.adminStoreContext(r.Context(), dashboardReadTimeout)
 	defer cancel()
 	d, ok := s.readableDashboard(ctx, w, r, access, id)
 	if !ok {
@@ -786,7 +786,7 @@ func (s *Server) dashboardPreview(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "invalid_timezone", "timezone must be an IANA time zone such as UTC or America/Sao_Paulo")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), dashboardReadTimeout)
+	ctx, cancel := s.adminStoreContext(r.Context(), dashboardReadTimeout)
 	defer cancel()
 	out, failure := s.widgetData(ctx, r, session, in.Widget, dashboardScope{Visibility: visibility, Team: team, Organization: organization}, from, to, in.TimeZone)
 	if failure != nil {

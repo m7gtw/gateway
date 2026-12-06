@@ -642,7 +642,7 @@ func (s *Server) dashboardList(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	page, err := s.store.Dashboards(ctx, access)
 	if err != nil {
@@ -749,7 +749,7 @@ func (s *Server) dashboardGet(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	d, ok := s.readableDashboard(ctx, w, r, access, id)
 	if !ok {
@@ -787,7 +787,7 @@ func (s *Server) dashboardCreate(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(store.WithAuditActor(r.Context(), access.Actor), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(store.WithAuditActor(r.Context(), access.Actor), 5*time.Second)
 	defer cancel()
 	if !s.checkLibraryLinks(ctx, w, r, access, in) {
 		return
@@ -816,7 +816,7 @@ func (s *Server) dashboardUpdate(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(store.WithAuditActor(r.Context(), access.Actor), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(store.WithAuditActor(r.Context(), access.Actor), 5*time.Second)
 	defer cancel()
 	if !s.checkLibraryLinks(ctx, w, r, access, in) {
 		return
@@ -846,7 +846,7 @@ func (s *Server) dashboardDelete(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "invalid_request", "Delete takes exactly one positive version query parameter")
 		return
 	}
-	ctx, cancel := context.WithTimeout(store.WithAuditActor(r.Context(), access.Actor), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(store.WithAuditActor(r.Context(), access.Actor), 5*time.Second)
 	defer cancel()
 	if err = s.store.DeleteDashboard(ctx, access, id, version, telemetry.FromContext(r.Context()).RequestID); err != nil {
 		s.dashboardFailure(w, r, err)
@@ -864,7 +864,7 @@ func (s *Server) dashboardVersions(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	versions, err := s.store.DashboardVersions(ctx, access, id)
 	if err != nil {
@@ -887,7 +887,7 @@ func (s *Server) dashboardVersionGet(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	v, err := s.store.DashboardVersionByNumber(ctx, access, id, version)
 	if err != nil {
@@ -942,7 +942,7 @@ func (s *Server) dashboardRestore(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "invalid_request", "The body is {version: the dashboard's current version}")
 		return
 	}
-	ctx, cancel := context.WithTimeout(store.WithAuditActor(r.Context(), access.Actor), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(store.WithAuditActor(r.Context(), access.Actor), 5*time.Second)
 	defer cancel()
 	// A kept version was valid when it was saved; the widget bound may
 	// have been lowered since, and a restore is a save like any other.

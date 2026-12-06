@@ -1,7 +1,6 @@
 package gateway
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"github.com/m7gtw/gateway/internal/config"
@@ -76,7 +75,7 @@ func (s *Server) quotaCatalog(w http.ResponseWriter, r *http.Request) {
 	s.controlMu.Lock()
 	c, configurationVersion := s.config.Load(), s.version.Load()
 	s.controlMu.Unlock()
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	v, e := s.store.QuotaCatalog(ctx, c.Quotas)
 	if e != nil {
@@ -121,7 +120,7 @@ func (s *Server) quotaStatus(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "invalid_request", "status_version must be 1, 2, 3 or 4 and appear once")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	c := s.current(r)
 	if version == 5 {
@@ -187,7 +186,7 @@ func (s *Server) quotaChildren(w http.ResponseWriter, r *http.Request) {
 		}
 		limit = v
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	v, e := s.store.QuotaChildStatus(ctx, s.current(r).Quotas, r.PathValue("id"), limit)
 	if errors.Is(e, store.ErrQuotaPolicyNotFound) {
@@ -224,7 +223,7 @@ func (s *Server) quotaLedger(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "invalid_page", "Limit must be 1–100 and offset 0–10000")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	items, e := s.store.QuotaLedger(ctx, limit, offset)
 	if e != nil {
@@ -467,7 +466,7 @@ func (s *Server) quotaRatesReplace(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	v, e := s.store.ReplaceQuotaRates(ctx, s.current(r).Quotas, rates, *input.Version, input.BaseFingerprint, telemetry.FromContext(r.Context()).RequestID)
 	if e != nil {
@@ -500,7 +499,7 @@ func (s *Server) quotaSettingsReplace(w http.ResponseWriter, r *http.Request) {
 		problem(w, 422, "invalid_quota_settings", e.Error())
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	v, e := s.store.ReplaceQuotaSettings(ctx, s.current(r).Quotas, *input.Settings, *input.Version, input.BaseFingerprint, telemetry.FromContext(r.Context()).RequestID)
 	if e != nil {
@@ -519,7 +518,7 @@ func (s *Server) quotaSettingsRevert(w http.ResponseWriter, r *http.Request) {
 	if !decodeAdminJSON(w, r, &input, 4096) || !quotaVersionValid(w, input) {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	v, e := s.store.RevertQuotaSettings(ctx, s.current(r).Quotas, *input.Version, input.BaseFingerprint, telemetry.FromContext(r.Context()).RequestID)
 	if e != nil {
@@ -562,7 +561,7 @@ func (s *Server) quotaRatesRevert(w http.ResponseWriter, r *http.Request) {
 	if !decodeAdminJSON(w, r, &input, 4096) || !quotaVersionValid(w, input) {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	v, e := s.store.RevertQuotaRates(ctx, s.current(r).Quotas, *input.Version, input.BaseFingerprint, telemetry.FromContext(r.Context()).RequestID)
 	if e != nil {

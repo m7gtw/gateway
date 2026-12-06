@@ -14,7 +14,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -158,7 +157,7 @@ func TestPythonGuardrailExampleOverGenericAPI(t *testing.T) {
 	defer provider.Close()
 	dir := t.TempDir()
 	binary := filepath.Join(dir, "gateway")
-	build := exec.Command(filepath.Join(runtime.GOROOT(), "bin", "go"), "build", "-o", binary, "./cmd/gateway")
+	build := exec.Command("go", "build", "-o", binary, "./cmd/gateway")
 	build.Dir = root
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("build gateway: %v\n%s", err, out)

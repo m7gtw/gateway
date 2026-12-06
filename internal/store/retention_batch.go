@@ -22,7 +22,7 @@ const legacyRetentionCandidates = `SELECT u.id FROM gateway_usage_events u WHERE
 // One batch deletes at most policy.BatchSize usage events, their one-to-one
 // valuations and finalized receipts. Rate snapshots and every audit row survive.
 func (s *Store) RunRetentionBatch(ctx context.Context, base config.MetadataRetentionConfig, enabled bool, requestID string) (RetentionRun, error) {
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	ctx, cancel := callerBound(ctx)
 	defer cancel()
 	out := RetentionRun{}
 	if !enabled {
@@ -37,7 +37,7 @@ func (s *Store) RunRetentionBatch(ctx context.Context, base config.MetadataReten
 		return out, err
 	}
 	defer tx.Rollback(ctx)
-	if _, err = tx.Exec(ctx, `SET LOCAL statement_timeout='5s'; SET LOCAL lock_timeout='200ms'`); err != nil {
+	if err = setLocalStepBounds(ctx, tx, backgroundLockWait); err != nil {
 		return out, err
 	}
 	locked, err := retentionLock(ctx, tx, true)

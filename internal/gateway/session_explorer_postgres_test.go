@@ -114,6 +114,7 @@ func runSessionExplorer(t *testing.T, analyticsStore bool) {
 		}
 		w := httptest.NewRecorder()
 		l.s.Handler().ServeHTTP(w, r)
+		l.s.awaitAfterResponse(context.Background())
 		if w.Code != 200 {
 			t.Fatal(id, w.Code, w.Body.String())
 		}
@@ -144,6 +145,7 @@ func runSessionExplorer(t *testing.T, analyticsStore bool) {
 		r.Header.Set("Content-Type", "application/json")
 		w := httptest.NewRecorder()
 		l.s.Handler().ServeHTTP(w, r)
+		l.s.awaitAfterResponse(context.Background())
 		if w.Code != 201 {
 			t.Fatal("score", w.Code, w.Body.String())
 		}
@@ -459,6 +461,7 @@ func runSessionExplorer(t *testing.T, analyticsStore bool) {
 		r.Header.Set("Authorization", "Bearer "+token)
 		w := httptest.NewRecorder()
 		l.s.Handler().ServeHTTP(w, r)
+		l.s.awaitAfterResponse(context.Background())
 		return w.Code, w.Body.String()
 	}
 	if code, body := closeAs(testToken, "sess-bob"); code != 404 {

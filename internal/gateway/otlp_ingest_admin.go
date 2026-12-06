@@ -1,7 +1,6 @@
 package gateway
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -44,7 +43,7 @@ func (s *Server) getOTLPIngestSettings(w http.ResponseWriter, r *http.Request) {
 	if !s.otlpSettingsReady(w, r, false) {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	if err := s.RefreshControl(ctx); err != nil {
 		s.fail(w, r, 503, "configuration_unavailable", "Configuration refresh failed", err)
@@ -94,7 +93,7 @@ func (s *Server) writeOTLPIngestSettings(w http.ResponseWriter, r *http.Request,
 		problem(w, 400, "invalid_otlp_ingest_settings", "Version required; PUT requires the whole otlp_ingest policy; DELETE accepts version only")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	if err := s.RefreshControl(ctx); err != nil {
 		s.fail(w, r, 503, "configuration_unavailable", "Configuration refresh failed", err)
@@ -166,7 +165,7 @@ func (s *Server) resultRetentionStatus(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, 503, "storage_unavailable", "Evaluation storage unavailable", errNoStorage)
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	st, err := s.store.ResultRetentionStatus(ctx)
 	if err != nil {

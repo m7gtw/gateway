@@ -105,7 +105,7 @@ func (s *Server) renderPromptRevision(w http.ResponseWriter, r *http.Request) {
 		problem(w, 503, "overloaded", "Too many concurrent render operations")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	team, err := s.promptReadableTeam(ctx, r, id)
 	if err != nil {
@@ -157,7 +157,7 @@ func (s *Server) requestPromptVariables(w http.ResponseWriter, r *http.Request) 
 		problem(w, 400, "invalid_request", "Invalid request ID")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	session, _ := s.readSession(r)
 	var e store.UsageEvent
@@ -217,7 +217,7 @@ func (s *Server) requestPromptVariables(w http.ResponseWriter, r *http.Request) 
 	if capture.Record == nil {
 		// A capture of before has no audit of its own on the evaluation
 		// surfaces; this read is audited all the same.
-		wctx, wcancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
+		wctx, wcancel := s.adminStoreContext(context.WithoutCancel(ctx), 3*time.Second)
 		err := s.store.AuditCaptureOfBeforeRead(store.WithAuditActor(wctx, corekit.ConsoleActor(session)), capture, requestIDOf(r), "sent")
 		wcancel()
 		if err != nil {

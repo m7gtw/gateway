@@ -45,7 +45,7 @@ func TestQuotaMeasurementWriteFailureLeavesTheReservationUnknownPostgres(t *test
 	if err := s.RefreshControl(ctx); err != nil {
 		t.Fatal(err)
 	}
-	s.databaseAdmission = 400 * time.Millisecond
+	s.databaseBounds.admission.Store(int64(400 * time.Millisecond))
 
 	lock, err := pgx.Connect(ctx, url)
 	if err != nil {

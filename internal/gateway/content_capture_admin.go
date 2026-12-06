@@ -725,7 +725,7 @@ func (s *Server) inlineCaptureMedia(ctx context.Context, c store.Capture, input 
 	if err != nil {
 		return input
 	}
-	lctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	lctx, cancel := s.backgroundStoreContext(ctx, 5*time.Second)
 	defer cancel()
 	media, err := s.store.ContentMediaOf(lctx, c.CaptureID, c.TeamID)
 	if err != nil {

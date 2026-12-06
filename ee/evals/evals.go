@@ -1038,6 +1038,7 @@ func (s *module) testEvaluator(w http.ResponseWriter, r *http.Request) {
 		s.Problem(w, 400, "invalid_evaluator", err.Error())
 		return
 	}
+	// timeout-policy:outbound the evaluator test waits for the judge model's answer; its database steps take their own bounds
 	ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
 	defer cancel()
 	verdict, err := s.judge(ctx, in.Evaluator, out, judgeSources{Input: in.Input, Output: in.Output, Expected: in.Expected, Metadata: in.Metadata}, "evaltest:"+corekit.RandomHex(6), s.RequestID(r)+".judge")

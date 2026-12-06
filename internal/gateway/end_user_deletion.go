@@ -19,6 +19,10 @@ import (
 
 const endUserDeletionBatch = 500
 
+// endUserBatchBound is one worker batch's own database bound; a raised
+// storage.database.background_timeout gives it more.
+const endUserBatchBound = 5 * time.Second
+
 var endUserDeletionID = lazyregexp.New(`^eud_[a-f0-9]{32}$`)
 
 // endUserSettle is the longest a request admitted before a job's cutoff
@@ -88,7 +92,7 @@ func (s *Server) requestEndUserDeletion(w http.ResponseWriter, r *http.Request) 
 		problem(w, 400, "invalid_end_user", "end_user must be the exact recorded value (1-128 printable characters)")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 8*time.Second)
 	defer cancel()
 	if in.DryRun {
 		counts, err := s.store.CountEndUserData(ctx, team, in.EndUser)
@@ -157,7 +161,7 @@ func (s *Server) listEndUserDeletions(w http.ResponseWriter, r *http.Request) {
 	if !s.governanceEnabled(w, r, false, "end_user_deletion", "End-user deletion") {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	jobs, err := s.store.EndUserDeletions(ctx, 100)
 	if err != nil {
@@ -176,7 +180,7 @@ func (s *Server) getEndUserDeletion(w http.ResponseWriter, r *http.Request) {
 		problem(w, 404, "not_found", "End-user deletion not found")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	job, err := s.store.EndUserDeletion(ctx, id)
 	if err != nil {
@@ -196,7 +200,9 @@ func (s *Server) runEndUserDeletions(ctx context.Context) {
 	worked := map[string]bool{}
 	failures := 0
 	for time.Now().Before(deadline) && ctx.Err() == nil {
-		job, more, err := s.store.ProcessEndUserDeletion(store.WithAuditActor(ctx, "system:end-user-deletion"), "", endUserDeletionBatch, endUserSettle(s.config.Load()))
+		batch, cancel := s.backgroundStoreContext(store.WithAuditActor(ctx, "system:end-user-deletion"), endUserBatchBound)
+		job, more, err := s.store.ProcessEndUserDeletion(batch, "", endUserDeletionBatch, endUserSettle(s.config.Load()))
+		cancel()
 		if err != nil {
 			if ctx.Err() != nil {
 				return

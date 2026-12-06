@@ -445,7 +445,7 @@ func (s *Server) releaseHold(id string) {
 	if id == "" || s.quotaRepository() == nil {
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := s.backgroundStoreContext(context.Background(), 5*time.Second)
 	defer cancel()
 	if err := s.quotaRepository().SettleQuotaTokens(ctx, id, nil, false, true); err != nil {
 		s.log.Error("provider_batch_hold_release_failed", "reservation_id", id, "error", err)
@@ -457,7 +457,7 @@ func (s *Server) holdUnknown(id string) {
 	if id == "" || s.quotaRepository() == nil {
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := s.backgroundStoreContext(context.Background(), 5*time.Second)
 	defer cancel()
 	if err := s.quotaRepository().SettleQuotaTokens(ctx, id, nil, false, false); err != nil {
 		s.log.Error("provider_batch_hold_unknown_failed", "reservation_id", id, "error", err)

@@ -201,7 +201,7 @@ func (s *Server) promptsList(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "invalid_offset", "Offset must be 0–1000")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	entries, err := s.promptEntries(ctx, r)
 	if err != nil {

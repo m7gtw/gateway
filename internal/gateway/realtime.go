@@ -103,6 +103,9 @@ func (s *Server) realtime(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u.operation, u.model, u.provider = "realtime", servedName(r, alias, model), p.ID
+	// The session was refused at admission while charged usage records
+	// of earlier requests wait for the database (callerFor); each
+	// response.create is checked again (onResponseCreate).
 	if !s.captureUsageTags(w, r) || !s.captureAttribution(w, r) {
 		return
 	}
@@ -426,6 +429,7 @@ func (s *Server) acquireRealtimeLease(w http.ResponseWriter, r *http.Request, se
 		return nil, false
 	}
 	return func() {
+		// timeout-policy:fixed the lease release is capped short on purpose (realtimeLeaseWriteTimeout) so a slow database never stalls a session's close; the lease expires on its own
 		ctx, cancel := context.WithTimeout(context.Background(), realtimeLeaseWriteTimeout)
 		defer cancel()
 		if err := s.store.ReleaseRealtimeLease(ctx, sessionID); err != nil {

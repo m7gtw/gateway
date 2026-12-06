@@ -172,7 +172,7 @@ func (s *Server) explorerRequestIn(w http.ResponseWriter, r *http.Request, sessi
 		}
 		out.query.After = c
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 8*time.Second)
 	defer cancel()
 	out.query.Expr, out.resolved, err = s.resolveQuery(ctx, scope, parsed, queryReader{request: r, session: session, teams: teams, resultTeams: resultTeams}, from, to)
 	if err != nil {
@@ -343,7 +343,7 @@ func (s *Server) listTraces(w http.ResponseWriter, r *http.Request) {
 	}
 	limit := q.Limit
 	q.Limit = limit + 1
-	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 10*time.Second)
 	defer cancel()
 	c := s.current(r)
 	_, sessionShown, endUser, valuation := s.spanVisibility(r, session)
@@ -650,7 +650,7 @@ func (s *Server) traceFacets(w http.ResponseWriter, r *http.Request) {
 		}
 		custom = true
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 10*time.Second)
 	defer cancel()
 	out := store.TraceFacets{Facets: map[string][]store.FacetCount{}, Max: map[string]int64{}}
 	if field != "evaluation" {
@@ -785,7 +785,7 @@ func (s *Server) contentTexts(r *http.Request, session adminSession, grant *stor
 		// Not even the record's existence is this reader's to know.
 		return nil
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	records, err := s.store.ListContentCaptures(ctx, store.ContentCaptureFilter{Teams: recordScope(session, team), Team: team, RequestID: requestID, Limit: 1})
 	if err != nil || len(records) == 0 {
@@ -889,7 +889,7 @@ func (s *Server) traceRecords(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "invalid_request", "scope must be span (with span_id) or trace")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	c := s.current(r)
 	trace, _, err := s.readStoredTrace(ctx, traceID, teams)

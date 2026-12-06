@@ -1,7 +1,6 @@
 package sso
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -44,7 +43,7 @@ func (m *module) federatedMFAGet(w http.ResponseWriter, r *http.Request) {
 	if !m.federatedMFAReady(w, r, false) {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := m.h.AdminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	current := m.h.Running()
 	version, proof := m.h.ControlVersion(current)
@@ -171,7 +170,7 @@ func (m *module) federatedMFAWrite(w http.ResponseWriter, r *http.Request, actio
 	if !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := m.h.AdminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	if e := m.h.RefreshPromptControl(ctx); e != nil {
 		m.h.Fail(w, r, 503, "configuration_unavailable", "Current federated MFA policy unavailable", e)

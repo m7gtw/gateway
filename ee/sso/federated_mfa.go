@@ -237,10 +237,15 @@ func (m *module) unwrapFederatedMFAMarker(r *http.Request, marker string) (strin
 	if provider == "" {
 		return marker, !wrapped
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+	ctx, cancel := m.h.AdminStoreContext(r.Context(), 2*time.Second)
 	defer cancel()
 	a, _, e := m.federatedMFAControl(ctx, provider)
-	if e != nil || a.Epoch != epoch || !wrapped && a.Epoch != 0 {
+	if e != nil {
+		// A database that did not answer is a 503, not a signed-out session.
+		m.h.SessionLookupFailed(r, e)
+		return "", false
+	}
+	if a.Epoch != epoch || !wrapped && a.Epoch != 0 {
 		return "", false
 	}
 	return inner, true

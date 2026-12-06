@@ -33,8 +33,10 @@ func (s *Server) clientSourceReadable(r *http.Request, session adminSession) boo
 
 // recordClientSource stores the canonical address captured once by the
 // source policy. It runs after the usage write and never alters it; a
-// failure is logged and leaves the request and its usage unaffected.
-func (s *Server) recordClientSource(r *http.Request, c *config.Config, event store.UsageEvent) {
+// failure is logged and leaves the request and its usage unaffected. ctx
+// bounds it with the rest of the job it belongs to (afterResponse, or a
+// deferred usage write).
+func (s *Server) recordClientSource(ctx context.Context, r *http.Request, c *config.Config, event store.UsageEvent) {
 	if !c.Features["client_source_metadata"] || s.store == nil || event.KeyID == "" {
 		return
 	}
@@ -42,7 +44,7 @@ func (s *Server) recordClientSource(r *http.Request, c *config.Config, event sto
 	if !ok || p.invalid || p.internal || !p.addr.IsValid() {
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 1500*time.Millisecond)
+	ctx, cancel := s.backgroundStoreContext(ctx, 1500*time.Millisecond)
 	defer cancel()
 	err := s.store.RecordClientSource(ctx, store.ClientSource{RequestID: event.RequestID, TraceID: event.TraceID, KeyID: event.KeyID, Team: event.Team, ClientIP: p.addr, ObservedAt: event.At}, c.ClientSourceMetadata.EffectiveRetentionDays())
 	if err != nil {
@@ -129,7 +131,7 @@ func (s *Server) eraseClientSources(w http.ResponseWriter, r *http.Request) {
 		}
 		erasure.Prefix = prefix
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 10*time.Second)
 	defer cancel()
 	n, err := s.store.EraseClientSources(ctx, erasure, requestIDOf(r))
 	if err != nil {
@@ -159,7 +161,7 @@ func (s *Server) runClientSourceRetention(ctx context.Context) {
 			s.log.WarnContext(ctx, "client_source_retention_backlog", "deleted", total)
 			return
 		}
-		bounded, cancel := context.WithTimeout(ctx, 5*time.Second)
+		bounded, cancel := s.backgroundStoreContext(ctx, 5*time.Second)
 		n, err := s.store.PurgeExpiredClientSources(bounded, 1000)
 		cancel()
 		if err != nil {

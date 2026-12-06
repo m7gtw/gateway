@@ -449,6 +449,7 @@ func (s *module) sweepAutomations(ctx context.Context, c *config.Config, every t
 			break
 		}
 		done = append(done, a.ID)
+		// timeout-policy:fixed the sweep ends before its lease (automationLease) runs out, so no other replica sweeps the automation at the same time
 		sctx, cancel := context.WithTimeout(ctx, automationLease-automationLeaseMargin)
 		result := s.sweepAutomation(sctx, c, a)
 		cancel()

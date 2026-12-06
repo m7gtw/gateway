@@ -38,7 +38,7 @@ func (s *Server) runRollups(ctx context.Context) {
 	if !c.Features["analytics_rollups"] || s.store == nil {
 		return
 	}
-	bounded, cancel := context.WithTimeout(ctx, time.Minute)
+	bounded, cancel := s.backgroundStoreContext(ctx, time.Minute)
 	defer cancel()
 	now := time.Now().UTC()
 	// A build that handed days to the queue (a day built in slices, or a
@@ -63,7 +63,7 @@ func (s *Server) runRollups(ctx context.Context) {
 	// marker from the request log meanwhile. The order, and how today
 	// and yesterday share a run with older days, is the store's
 	// (RebuildPendingRollups).
-	rebuild, done := context.WithTimeout(ctx, rollupRebuildBudget)
+	rebuild, done := s.backgroundStoreContext(ctx, rollupRebuildBudget)
 	defer done()
 	rebuilt, slices, remaining, err := s.store.RebuildPendingRollups(rebuild, rollupRebuildDaysPerRun)
 	if rebuilt > 0 || slices > 0 || remaining > 0 {
@@ -143,7 +143,7 @@ func (s *Server) listRollups(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "invalid_range", "from and to must be YYYY-MM-DD")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	report, err := s.store.Rollups(ctx, from, to, team)
 	if errors.Is(err, store.ErrRollupRange) {
@@ -185,7 +185,7 @@ func (s *Server) rebuildRollups(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "invalid_range", "from and to must be YYYY-MM-DD")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), rollupRebuildTimeout)
+	ctx, cancel := s.adminStoreContext(r.Context(), rollupRebuildTimeout)
 	defer cancel()
 	err := s.store.BuildRollups(ctx, from, to)
 	if errors.Is(err, store.ErrRollupRange) {

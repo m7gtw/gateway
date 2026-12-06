@@ -270,6 +270,13 @@ GOOS=linux GOARCH=386 go vet ./internal/netlisten/
 go run ./cmd/parameters -check
 # Reviewed error ownership: no new silent server failure or nil-cause helper.
 go run ./cmd/loggingcheck
+# Fixed timeouts: no literal-duration timeout or deadline in
+# internal/gateway, internal/store or ee/ outside a named helper or a
+# reviewed timeout-policy annotation, against a baseline of the debt
+# (scripts/timeout-baseline.txt) that only shrinks: a new fixed bound fails,
+# and so does an entry no longer found. A Go change under those trees or a
+# change to the baseline can break it; syntactic, about half a second.
+go run ./cmd/timeoutcheck
 # Test hygiene, static and about a second: a time.Sleep budget per test file
 # that only shrinks (scripts/test-sleep-budget.json), no skip on an unset
 # service of the owned fixture outside internal/testservices, no Test
@@ -328,6 +335,25 @@ if in_group security && section 'dead code' go tooling; then
 python3 scripts/test_dead_code.py
 python3 scripts/check-security-inputs.py --tools "${SECURITY_TOOLS:-$HOME/.cache/m7gtw-tooling/bin}" --only deadcode --only staticcheck
 scripts/dead-code.sh
+fi
+# No deprecated API: staticcheck SA1019 over every Go module, tests
+# included, each file analysed by a build that compiles it (windows, the
+# other unix and wasip1 for the files the host leaves out), exceptions only
+# in scripts/deprecated-api-allow.txt with their reason. A Go change or a
+# change to the scripts can break it. After the dead code section, whose
+# staticcheck run warms the cache it shares: about four seconds warm, forty
+# more with an empty staticcheck cache. The race build (one constant file of
+# internal/gateway, half a minute cold) runs in full and release only; the
+# fast gate names the file it leaves. The tool is the pinned one; it never
+# skips.
+if in_group security && section 'deprecated API' go tooling; then
+python3 scripts/test_deprecated_api.py
+python3 scripts/check-security-inputs.py --tools "${SECURITY_TOOLS:-$HOME/.cache/m7gtw-tooling/bin}" --only staticcheck
+if [ "$mode" = fast ]; then
+python3 scripts/deprecated-api.py --fast
+else
+python3 scripts/deprecated-api.py
+fi
 fi
 
 stage unit

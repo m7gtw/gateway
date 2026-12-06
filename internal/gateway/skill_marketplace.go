@@ -3,7 +3,6 @@ package gateway
 import (
 	"archive/zip"
 	"bytes"
-	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -149,7 +148,7 @@ func (s *Server) grantedArchives(w http.ResponseWriter, r *http.Request, k *conf
 		p := c.EntitlementPolicy()
 		policy = &p
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 10*time.Second)
 	defer cancel()
 	granted, err := s.store.GrantedSkillsForTeam(ctx, c.Skills, k.Team, policy)
 	if err != nil {

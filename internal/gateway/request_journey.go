@@ -1,7 +1,6 @@
 package gateway
 
 import (
-	"context"
 	"errors"
 	"net/http"
 	"sort"
@@ -42,7 +41,7 @@ func (s *Server) requestJourney(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	teams := readerScope(session)
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	// Per-send detail needs both its own flag and the lines' source.
 	sends := c.Features["journey_attempt_lines"] && c.Features["attempt_charge_lines"]

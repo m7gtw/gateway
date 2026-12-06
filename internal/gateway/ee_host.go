@@ -119,6 +119,15 @@ func (h serverHost) OrganizationJSON(w http.ResponseWriter, status int, body any
 func (h serverHost) AdminStoreContext(parent context.Context, own time.Duration) (context.Context, context.CancelFunc) {
 	return h.s.adminStoreContext(parent, own)
 }
+func (h serverHost) BackgroundStoreContext(parent context.Context, own time.Duration) (context.Context, context.CancelFunc) {
+	return h.s.backgroundStoreContext(parent, own)
+}
+func (h serverHost) RequestStoreContext(parent context.Context, own time.Duration) (context.Context, context.CancelFunc) {
+	return h.s.requestStoreContext(parent, own)
+}
+func (h serverHost) AdmissionStepContext(parent context.Context, step string, own time.Duration) (context.Context, context.CancelFunc) {
+	return h.s.admissionStepContext(parent, step, own)
+}
 
 var _ eehooks.AttributionHost = serverHost{}
 
@@ -219,6 +228,8 @@ func (h serverHost) Interrupted(ctx context.Context) (error, bool) {
 }
 
 var _ eehooks.SSOHost = serverHost{}
+
+func (h serverHost) SessionLookupFailed(r *http.Request, err error) { h.s.noteSessionStorage(r, err) }
 
 func (h serverHost) IdentityRepository() identityrepo.Repository { return h.s.identityRepository() }
 func (h serverHost) RefreshPromptControl(ctx context.Context) error {

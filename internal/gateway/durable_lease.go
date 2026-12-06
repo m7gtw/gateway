@@ -56,7 +56,7 @@ func (s *Server) renewDurableLeases(ctx context.Context) {
 	for len(ids) > 0 {
 		batch := ids[:min(len(ids), 1000)]
 		ids = ids[len(batch):]
-		queryCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		queryCtx, cancel := s.backgroundStoreContext(ctx, 5*time.Second)
 		_, err := s.usageRepository().RenewDurableUsage(queryCtx, batch)
 		cancel()
 		if err != nil {

@@ -2,7 +2,6 @@ package gateway
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -33,7 +32,7 @@ func (s *Server) getManagedKeyCachePolicy(w http.ResponseWriter, r *http.Request
 	if !s.managedKeyCacheReady(w, r, false) {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	if err := s.RefreshControl(ctx); err != nil {
 		s.fail(w, r, 503, "configuration_unavailable", "Security policy refresh unavailable", err)
@@ -102,7 +101,7 @@ func (s *Server) writeManagedKeyCachePolicy(w http.ResponseWriter, r *http.Reque
 			return
 		}
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	if err := s.RefreshControl(ctx); err != nil {
 		s.fail(w, r, 503, "configuration_unavailable", "Security policy refresh unavailable", err)

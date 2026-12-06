@@ -153,16 +153,24 @@ export function Login({
     shared: boolean;
     personal: boolean;
   }>({ shared: true, personal: true });
+  // Single sign-on providers the gateway could not read (its database did
+  // not answer): the page says so instead of silently showing fewer buttons.
+  const [ssoUnavailable, setSSOUnavailable] = useState(false);
   useEffect(() => {
     let active = true;
     api<{
       providers: Array<{ id: string; label: string; login_url: string }>;
       token_login?: boolean;
       personal_tokens?: boolean;
+      sso_unavailable?: number;
     }>("/auth/providers")
       .then((result) => {
         if (!active) return;
         setProviders(readLoginProviders(result.providers) ?? []);
+        setSSOUnavailable(
+          typeof result.sso_unavailable === "number" &&
+            result.sso_unavailable > 0,
+        );
         // Older gateways omit both fields; only an explicit false hides.
         setTokenFields({
           shared: result.token_login !== false,
@@ -370,6 +378,13 @@ export function Login({
             >
               Open console <ArrowRight size={17} />
             </button>
+          </div>
+        )}
+        {!invite && ssoUnavailable && (
+          <div className="form-error" role="status">
+            {providers.length
+              ? "Some single sign-on options could not be loaded: the gateway cannot reach its database right now. Reload the page in a moment."
+              : "Single sign-on could not be loaded: the gateway cannot reach its database right now. Reload the page in a moment."}
           </div>
         )}
         {!invite &&

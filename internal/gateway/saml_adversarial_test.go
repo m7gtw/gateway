@@ -426,6 +426,11 @@ func TestSAMLAdversarialBackoffBlocksLegitimateLoginWithPostgres(t *testing.T) {
 func TestSAMLAdversarialSharedRefreshDeadlineWithPostgres(t *testing.T) {
 	f := newSAMLFixture(t)
 	session := f.Login(t)
+	// The session check's bound is its own 2 s or admin_timeout, the larger;
+	// the fixture raises admin_timeout to 30 s for slow machines, so
+	// the check waited the whole 4 s refresh and answered 200. The deadline
+	// under test is set back to the 2 s this test names.
+	f.Server.databaseBounds.admin.Store(int64(2 * time.Second))
 	gate := make(chan struct{})
 	counter := &advCountingRepo{Store: f.DB, gate: gate}
 	f.Server.SetControlRepository(counter)
@@ -439,8 +444,10 @@ func TestSAMLAdversarialSharedRefreshDeadlineWithPostgres(t *testing.T) {
 	if time.Since(start) > 3*time.Second {
 		t.Errorf("a signed session read waited %v on the shared refresh, beyond its 2s budget", time.Since(start))
 	}
-	if code != http.StatusUnauthorized {
-		t.Errorf("session read that timed out on the refresh was accepted: %d", code)
+	// Not accepted, and not a 401 either: a session the database could not
+	// check in time answers 503, so the console keeps the person signed in.
+	if code != http.StatusServiceUnavailable {
+		t.Errorf("session read that timed out on the refresh = %d, want 503", code)
 	}
 }
 

@@ -271,6 +271,7 @@ func (s *Server) evaluateGuardrail(w http.ResponseWriter, r *http.Request) {
 	session, _ := s.readSession(r)
 	requestID := "ge" + corekit.RandomHex(15)
 	call := s.complianceCall(r, session, requestID)
+	// timeout-policy:outbound the guardrails' own checks over every case; the result is saved under the admin bound
 	ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
 	defer cancel()
 	type result struct {
@@ -320,7 +321,9 @@ func (s *Server) evaluateGuardrail(w http.ResponseWriter, r *http.Request) {
 	if len(frameworks) == 0 {
 		frameworks = []string{"all"}
 	}
-	saved, err := s.store.RecordGuardrailEval(r.Context(), store.GuardrailEval{GuardrailID: g.ID, Frameworks: frameworks, Cases: sc.Cases, TP: tp, FP: fp, TN: tn, FN: fn, Errors: errs, Precision: sc.Precision, Recall: sc.Recall, F1: sc.F1, P50MS: sc.P50MS, P95MS: sc.P95MS, Actor: corekit.ConsoleActor(session)})
+	save, cancelSave := s.adminStoreContext(r.Context(), 5*time.Second)
+	defer cancelSave()
+	saved, err := s.store.RecordGuardrailEval(save, store.GuardrailEval{GuardrailID: g.ID, Frameworks: frameworks, Cases: sc.Cases, TP: tp, FP: fp, TN: tn, FN: fn, Errors: errs, Precision: sc.Precision, Recall: sc.Recall, F1: sc.F1, P50MS: sc.P50MS, P95MS: sc.P95MS, Actor: corekit.ConsoleActor(session)})
 	if err != nil {
 		s.fail(w, r, 503, "storage_unavailable", "The evaluation ran but could not be saved", err)
 		return

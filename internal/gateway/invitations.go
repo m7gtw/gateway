@@ -102,7 +102,7 @@ func (s *Server) createInvitation(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), invitationEmailTimeout+5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), invitationEmailTimeout+5*time.Second)
 	defer cancel()
 	if c.Features["invitation_email"] && (in.ExpiresInHour == 0 || email != "") {
 		settings, _, source, _, err := s.invitationDelivery(ctx)
@@ -189,7 +189,7 @@ func (s *Server) listInvitations(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "invalid_filter", "status must be pending or all")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	items, err := s.store.ListInvitations(ctx, status == "all")
 	if err != nil {
@@ -209,7 +209,7 @@ func (s *Server) revokeInvitation(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "invalid_invitation", "Invalid invitation ID")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	if err := s.store.RevokeInvitation(ctx, id, corekit.ConsoleActor(session), requestIDOf(r)); errors.Is(err, store.ErrIdentityNotFound) {
 		problem(w, 404, "invitation_not_found", "Pending invitation not found")
@@ -253,7 +253,7 @@ func (s *Server) acceptInvitation(w http.ResponseWriter, r *http.Request) {
 	roleEnabled := func(role string) bool {
 		return roleAvailable(c, role)
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	if corekit.OrganizationAdminsEnabled(s.current(r)) {
 		// An organization admin's invitation is accepted only while the mode is on.

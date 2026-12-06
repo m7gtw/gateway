@@ -345,6 +345,9 @@ func (s *Server) adminRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/admin/boot-settings", s.getBootSettings)
 	mux.HandleFunc("PUT /api/admin/boot-settings", s.putBootSettings)
 	mux.HandleFunc("DELETE /api/admin/boot-settings", s.revertBootSettings)
+	mux.HandleFunc("GET /api/admin/database-settings", s.getDatabaseSettings)
+	mux.HandleFunc("PUT /api/admin/database-settings", s.putDatabaseSettings)
+	mux.HandleFunc("DELETE /api/admin/database-settings", s.revertDatabaseSettings)
 	mux.HandleFunc("GET /api/admin/log-destination-policy", s.getLogDestinationPolicy)
 	mux.HandleFunc("PUT /api/admin/log-destination-policy", s.putLogDestinationPolicy)
 	mux.HandleFunc("DELETE /api/admin/log-destination-policy", s.revertLogDestinationPolicy)
@@ -487,10 +490,17 @@ func (s *Server) readSession(r *http.Request) (adminSession, bool) {
 			if !s.current(r).Features["console_users"] || s.identityRepository() == nil {
 				return adminSession{}, false
 			}
-			ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+			ctx, cancel := s.adminStoreContext(r.Context(), 2*time.Second)
+			cancel = s.watchStep(ctx, "console_session_user", cancel)
 			user, err := s.identityRepository().GetActiveConsoleUser(s.customRoleContext(ctx), userID)
 			cancel()
-			if err != nil || !corekit.CustomRoleUserAllowed(s.current(r), user) {
+			if err != nil {
+				// A database that did not answer is a 503, not a
+				// signed-out session (requireSession, refuseSession).
+				s.noteSessionStorage(r, err)
+				return adminSession{}, false
+			}
+			if !corekit.CustomRoleUserAllowed(s.current(r), user) {
 				return adminSession{}, false
 			}
 			// Every console session lasts 8h, so its issue time is the expiry
@@ -581,11 +591,7 @@ func (s *Server) requireSession(w http.ResponseWriter, r *http.Request, write bo
 		if s.bearerRateLimited(w, r) {
 			return false
 		}
-		if u := usageFor(r); u != nil && u.mfaStateUnavailable != nil {
-			s.fail(w, r, 503, "authentication_state_unavailable", "Console authentication state unavailable", u.mfaStateUnavailable)
-			return false
-		}
-		problem(w, 401, "unauthorized", "Admin session required")
+		s.refuseSession(w, r, "Admin session required")
 		return false
 	}
 	if write && (!s.sameOrigin(r) || (!session.Bearer && !csrfValid(session, r))) {
@@ -608,7 +614,7 @@ func (s *Server) requireSession(w http.ResponseWriter, r *http.Request, write bo
 	if session.OrganizationReads && !session.OrganizationWhole && s.store != nil {
 		// A failed read leaves them out: the lists then show the session's
 		// teams alone, and a team that left is still read by its name.
-		fctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		fctx, cancel := s.adminStoreContext(r.Context(), 2*time.Second)
 		if former, err := s.store.FormerTeams(fctx, session.OrganizationID); err == nil {
 			for _, team := range former {
 				if !corekit.ContainsString(session.PlanDroppedTeams, team.ID) && !corekit.ContainsString(session.TeamIDs, team.ID) {
@@ -690,7 +696,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 			s.fail(w, r, 503, "storage_unavailable", "Console user storage unavailable", errNoStorage)
 			return
 		}
-		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		ctx, cancel := s.adminStoreContext(r.Context(), 2*time.Second)
 		user, err := s.identityRepository().LookupConsoleUserByToken(s.customRoleContext(ctx), actual[:])
 		cancel()
 		if err == nil && corekit.CustomRoleUserAllowed(s.current(r), user) {
@@ -731,7 +737,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		if userID != "" {
 			inner = userID
 		}
-		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+		ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 		need, err := s.beginNativeMFA(ctx, s.current(r), nativeLoginStart{principal: principal, subject: subject, inner: inner, expiry: expiry, secure: !s.current(r).Admin.AllowInsecureHTTP})
 		cancel()
 		if err != nil {
@@ -1003,7 +1009,7 @@ func (s *Server) adminConfig(w http.ResponseWriter, r *http.Request) {
 		// for the screens where it picks a team to read what was recorded
 		// there. A failed read leaves them out: the screens work without.
 		if session.OrganizationReads {
-			fctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+			fctx, cancel := s.adminStoreContext(r.Context(), 2*time.Second)
 			if former, err := s.store.FormerTeams(fctx, session.OrganizationID); err == nil && len(former) > 0 {
 				scopedView["former_teams"] = former
 			}
@@ -1212,14 +1218,16 @@ func (s *Server) adminConfig(w http.ResponseWriter, r *http.Request) {
 		infrastructure["settings"] = c.Server.SettingsForCatalog(catalogVersion)
 	}
 	// admission_timeout is the twelfth database row only from V26,
-	// and the database summary's admission_timeout and failover_warning too:
+	// and the database summary's admission_timeout and failover_warning too,
+	// with the other step bounds and the pool shares that came after them:
 	// a client built for an earlier catalog keeps its exact shape.
 	if _, visible := infrastructure["database_settings"]; visible {
 		infrastructure["database_settings"] = c.Storage.Database.SettingsForCatalog(catalogVersion)
 	}
 	if database, ok := infrastructure["database"].(map[string]any); ok && catalogVersion < config.DatabaseAdmissionCatalogVersion {
-		delete(database, "admission_timeout")
-		delete(database, "failover_warning")
+		for _, key := range []string{"admission_timeout", "failover_warning", "admin_timeout", "background_timeout", "lock_timeout", "admission_reserved_connections", "admin_max_connections", "background_max_connections"} {
+			delete(database, key)
+		}
 	}
 	if _, visible := infrastructure["parameter_catalog"]; visible && catalogVersion == 2 {
 		infrastructure["parameter_catalog"] = config.ParameterDefinitionsV2()
@@ -1412,8 +1420,11 @@ func (s *Server) loadAnalytics(w http.ResponseWriter, r *http.Request) (*store.R
 	}
 	filter.RollupReads = s.current(r).Features["analytics_rollup_reads"] && s.current(r).Features["analytics_rollups"]
 	source := s.readSource(r.Context(), s.current(r), "analytics_store_usage")
-	// One deadline for both stores: a fallback gets what is left.
-	deadline := time.Now().Add(5 * time.Second)
+	// One deadline for both stores: a fallback gets what is left. It is a
+	// console step's bound (5 s, or admin_timeout when larger).
+	budget, cancelBudget := s.adminStoreContext(r.Context(), 5*time.Second)
+	defer cancelBudget()
+	deadline, _ := budget.Deadline()
 	var report store.Report
 	var err error
 	if source != nil && source.Source == "clickhouse" {
@@ -1421,7 +1432,7 @@ func (s *Server) loadAnalytics(w http.ResponseWriter, r *http.Request) (*store.R
 		// rollups are not needed. Any failure answers from PostgreSQL.
 		// ClickHouse gets half the budget, so a hung server still leaves
 		// PostgreSQL time to answer.
-		ctx, cancel := context.WithDeadline(r.Context(), time.Now().Add(2500*time.Millisecond))
+		ctx, cancel := context.WithDeadline(budget, time.Now().Add(time.Until(deadline)/2))
 		reader, rerr := s.clickhouseAnalytics(ctx, filter)
 		if rerr == nil {
 			report, err = s.analyticsFrom(ctx, r, reader, filter, false)
@@ -1442,9 +1453,7 @@ func (s *Server) loadAnalytics(w http.ResponseWriter, r *http.Request) (*store.R
 		}
 	}
 	if source == nil || source.Source != "clickhouse" {
-		ctx, cancel := context.WithDeadline(r.Context(), deadline)
-		report, err = s.analyticsFrom(ctx, r, s.store, filter, true)
-		cancel()
+		report, err = s.analyticsFrom(budget, r, s.store, filter, true)
 		if err != nil {
 			var failure analyticsFailure
 			if errors.As(err, &failure) {
@@ -1690,7 +1699,7 @@ func (s *Server) adminRequest(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "invalid_request_id", "Invalid request ID")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	var event store.UsageEvent
 	var err error
@@ -1834,14 +1843,10 @@ func cloneConfig(c *config.Config) (*config.Config, error) {
 // bounded network I/O and must not delay other control-plane writers.
 func (s *Server) RefreshControl(ctx context.Context) error {
 	err := s.finishControlRefresh(ctx, s.refreshControlSnapshot(ctx))
-	if s.controlRepository() != nil {
-		// A refresh cut short by its own request's cancellation or
-		// deadline says nothing about the replica's snapshot.
-		if err == nil {
-			s.controlRefreshOK.Store(time.Now().UnixNano())
-		} else if ctx.Err() == nil {
-			s.controlRefreshFailures.Add(1)
-		}
+	// A refresh cut short by its own request's cancellation or deadline
+	// says nothing about the replica's snapshot.
+	if s.controlRepository() != nil && (err == nil || ctx.Err() == nil) {
+		s.controlRefreshDone(err)
 	}
 	return err
 }
@@ -1857,18 +1862,75 @@ func (s *Server) finishControlRefresh(ctx context.Context, err error) error {
 	return err
 }
 
+// refreshControlSnapshot reads the control state outside the control lock
+// and takes the lock only to apply what it read. The read is a read-only
+// snapshot that may take the refresh's whole budget against a slow or far
+// database (startup_timeout on a sync tick); console writes wait on the
+// lock without a deadline of their own, so holding it for the read made
+// each of them wait that long. Under the lock, the application (the
+// federated sign-in reconciliation and the candidate's checks) is bounded
+// by admin_timeout, the bound of the console steps that wait for it, and a
+// snapshot older than the one a console write applied meanwhile is not
+// applied.
 func (s *Server) refreshControlSnapshot(ctx context.Context) error {
-	if s.controlRepository() == nil {
+	repo := s.controlRepository()
+	if repo == nil {
 		return nil
+	}
+	if head, ok := repo.(controlHeadReader); ok && controlSyncTick(ctx) {
+		version, state, err := head.ControlHead(ctx)
+		if err != nil {
+			return err
+		}
+		s.controlMu.Lock()
+		unchanged := s.controlUnchangedLocked(version)
+		if unchanged {
+			s.applyPanicAt(state, version)
+			s.applyLoggingLevelLocked(s.config.Load())
+		}
+		s.controlMu.Unlock()
+		if unchanged {
+			return nil
+		}
+	}
+	snapshot, err := repo.ControlSnapshot(ctx)
+	if err != nil {
+		return err
 	}
 	s.controlMu.Lock()
 	defer s.controlMu.Unlock()
-	return s.refreshControlSnapshotLocked(ctx)
+	if snapshot.Version < s.version.Load() {
+		s.applyPanicAt(snapshot.Panic, snapshot.Version)
+		return nil
+	}
+	apply, cancel := context.WithTimeout(ctx, s.adminBound())
+	defer cancel()
+	return s.applyControlSnapshotLocked(apply, snapshot)
 }
 
-// federatedControlSnapshot reads the control snapshot and reconciles the
-// federated sign-in state (SAML baseline, MFA authority, named OIDC
-// generations) at exactly that version. Each reconciliation waits for the
+// controlUnchangedLocked reports whether a sync tick can skip reading the
+// snapshot (about fifty statements): the control version has not moved
+// since the snapshot this process applies (every control write moves it,
+// the emergency stop included) and the federated sign-in state was
+// reconciled at that version. Every other caller (a console write, a
+// sign-in that finds its authority behind) reads the snapshot in full.
+// Requires controlMu.
+func (s *Server) controlUnchangedLocked(version int64) bool {
+	return s.nativeMFABootReady && s.samlBootReady && s.snapshotCurrentLocked(version)
+}
+
+// snapshotCurrentLocked reports whether the configuration published at
+// version is still current: a key or trial that expired since the last
+// publication switches the Enterprise features off without waiting for
+// another change. Requires controlMu.
+func (s *Server) snapshotCurrentLocked(version int64) bool {
+	trialActive := s.config.Load().Features["enterprise_trial"] || s.base.Features["enterprise_trial"]
+	return !trialActive && version == s.version.Load() && s.config.Load() != s.base && !config.EnterpriseSuspensionDue(s.config.Load(), time.Now())
+}
+
+// reconcileFederatedSnapshot reconciles the federated sign-in state (SAML
+// baseline, MFA authority, named OIDC generations) at exactly the version of
+// the snapshot read. Requires controlMu. Each reconciliation waits for the
 // control row and refuses a version that moved since the read, which is what
 // a write committed on another replica in between does. That refusal is not a
 // refresh failure: the snapshot is only older than the committed version, as
@@ -1878,19 +1940,16 @@ func (s *Server) refreshControlSnapshot(ctx context.Context) error {
 // replica into a 503 for this replica's caller instead of its 409; adopting
 // the newer version instead would admit a request that guessed it while
 // waiting for the other writer.
-func (s *Server) federatedControlSnapshot(ctx context.Context) (store.ControlSnapshot, error) {
-	snapshot, err := s.controlRepository().ControlSnapshot(ctx)
-	if err != nil {
-		return snapshot, err
-	}
+func (s *Server) reconcileFederatedSnapshot(ctx context.Context, snapshot store.ControlSnapshot) error {
 	// GitOps: overrides the file owns are set aside here too.
-	if err = s.reconcileFederatedControl(ctx, s.withoutFileOwnedOverrides(snapshot)); errors.Is(err, store.ErrConflict) {
+	err := s.reconcileFederatedControl(ctx, s.withoutFileOwnedOverrides(snapshot))
+	if errors.Is(err, store.ErrConflict) {
 		// Federated sign-in fails closed until a later refresh reconciles;
 		// leave a trace so a persistent race is visible.
 		s.log.DebugContext(ctx, "federated_reconcile_deferred", "version", snapshot.Version)
-		return snapshot, nil
+		return nil
 	}
-	return snapshot, err
+	return err
 }
 
 // reconcileFederatedControl requires controlMu.
@@ -1933,18 +1992,24 @@ func (s *Server) reconcileFederatedControl(ctx context.Context, snapshot store.C
 
 // refreshControlSnapshotLocked requires controlMu and preserves the existing publication path.
 func (s *Server) refreshControlSnapshotLocked(ctx context.Context) error {
-	snapshot, err := s.federatedControlSnapshot(ctx)
+	snapshot, err := s.controlRepository().ControlSnapshot(ctx)
 	if err != nil {
+		return err
+	}
+	return s.applyControlSnapshotLocked(ctx, snapshot)
+}
+
+// applyControlSnapshotLocked reconciles and publishes a snapshot read.
+// Requires controlMu.
+func (s *Server) applyControlSnapshotLocked(ctx context.Context, snapshot store.ControlSnapshot) error {
+	if err := s.reconcileFederatedSnapshot(ctx, snapshot); err != nil {
 		return err
 	}
 	version, featureOverrides := snapshot.Version, s.withoutFileOwnedOverrides(snapshot).Features
 	// Applied on every sync, before the version shortcut: another replica's
 	// emergency stop must take effect here even if nothing else changed.
-	s.applyPanic(snapshot.Panic)
-	trialActive := s.config.Load().Features["enterprise_trial"] || s.base.Features["enterprise_trial"]
-	// A key or trial that expired since the last publication switches the
-	// Enterprise features off without waiting for another change.
-	if !trialActive && version == s.version.Load() && s.config.Load() != s.base && !config.EnterpriseSuspensionDue(s.config.Load(), time.Now()) {
+	s.applyPanicAt(snapshot.Panic, version)
+	if s.snapshotCurrentLocked(version) {
 		// An owned controller may have been changed by its trusted factory.
 		// Reconcile the already accepted snapshot without publishing a new one.
 		s.applyLoggingLevelLocked(s.config.Load())
@@ -1976,6 +2041,11 @@ func (s *Server) refreshControlSnapshotLocked(ctx context.Context) error {
 	s.applyManagedKeyCache(c, version)
 	s.featureOverrides = featureOverrides
 	s.bootSettingsDesired = config.CloneHTTPBootPolicy(snapshot.BootSettings)
+	s.databaseBoundsDesired = snapshot.DatabaseStepBounds
+	if snapshot.DatabaseStepBoundsIgnored && !s.databaseBoundsIgnored {
+		s.log.Warn("database_settings_override_ignored", "reason", "stored value does not validate in this release", "applies", "yaml", "version", version)
+	}
+	s.databaseBoundsIgnored = snapshot.DatabaseStepBoundsIgnored
 	s.version.Store(version)
 	s.primeConfigPrint(c, version)
 	return nil

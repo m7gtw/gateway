@@ -1,7 +1,6 @@
 package gateway
 
 import (
-	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -73,7 +72,7 @@ func (s *Server) createCatalogDraft(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c := s.current(r)
-	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 20*time.Second)
 	defer cancel()
 	latest, err := s.store.LatestCatalogApprovals(ctx)
 	if err != nil {
@@ -283,7 +282,7 @@ func (s *Server) listCatalogDrafts(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "invalid_cursor", "Invalid cursor")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	items, err := s.store.ListCatalogDrafts(ctx, before, limit)
 	if err != nil {
@@ -297,7 +296,7 @@ func (s *Server) getCatalogDraft(w http.ResponseWriter, r *http.Request) {
 	if !s.catalogReviewReady(w, r, false) {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	draft, err := s.store.GetCatalogDraft(ctx, r.PathValue("id"))
 	if errors.Is(err, store.ErrCatalogDraftNotFound) {
@@ -342,7 +341,7 @@ func (s *Server) decideCatalogDraft(w http.ResponseWriter, r *http.Request) {
 		}
 		decision.EffectiveFrom = at
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 10*time.Second)
 	defer cancel()
 	id := r.PathValue("id")
 	if input.ApproveAll || input.RejectAll {
@@ -439,7 +438,7 @@ func (s *Server) catalogArchive(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "invalid_filter", "Invalid filter")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	rows, err := s.store.CatalogArchiveHistory(ctx, provider, model, before, limit)
 	if err != nil {

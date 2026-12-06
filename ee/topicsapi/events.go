@@ -51,7 +51,7 @@ func (s *module) noteTopicAssignments(ctx context.Context, c *config.Config, m s
 	if len(rows) == 0 {
 		return
 	}
-	set := s.topicSettings(ctx).Applied
+	set := s.workerTopicSettings(ctx).Applied
 	names := map[string]string{}
 	for _, t := range published {
 		names[t.ID] = t.Name
@@ -115,7 +115,7 @@ func (s *module) topicMapAlert(ctx context.Context, m store.TopicMap, status, re
 	if m.Scope == store.TopicScopeOrganization {
 		team, organization = "", m.OrganizationID
 	}
-	set := s.topicSettings(ctx).Applied
+	set := s.workerTopicSettings(ctx).Applied
 	title, monitor := "Topics map paused: "+m.Name, "map_paused"
 	if status == store.TopicMapPausedBudget {
 		title, monitor = "Topics budget reached", "budget"

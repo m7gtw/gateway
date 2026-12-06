@@ -211,7 +211,10 @@ func (s *Store) SealAuditChain(ctx context.Context, batch int, requestID string)
 		return out, err
 	}
 	defer tx.Rollback(ctx)
-	if _, err = tx.Exec(ctx, `SET LOCAL statement_timeout='10s'; SET LOCAL lock_timeout='200ms'`); err != nil {
+	// The database ends the batch with the caller's bound (the sealer's
+	// background step); a sealer that cannot take its row locks at once
+	// gives way and seals on its next tick.
+	if err = setLocalStepBounds(ctx, tx, backgroundLockWait); err != nil {
 		return out, err
 	}
 	var locked bool

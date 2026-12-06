@@ -1,7 +1,6 @@
 package gateway
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"github.com/m7gtw/gateway/internal/config"
@@ -34,7 +33,7 @@ func (s *Server) listEntitlements(w http.ResponseWriter, r *http.Request) {
 	if !s.entitlementsEnabled(w, r, false) {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	catalog, err := s.store.Entitlements(ctx, s.current(r).EntitlementPolicy())
 	if err != nil {

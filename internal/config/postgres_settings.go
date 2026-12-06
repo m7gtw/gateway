@@ -17,7 +17,13 @@ type PostgresApplied struct {
 	// AdmissionTimeout is not a pool option: the gateway bounds each
 	// request's database admission with it (storage.database.admission_timeout).
 	AdmissionTimeout time.Duration
-	TLSMode          string
+	// LockTimeout is the lock_timeout policy sent in the startup packet
+	// (storage.database.lock_timeout, derived when left out), and
+	// LockSession the selection the connection URL may override, like
+	// SessionDefaults for the other two session timeouts.
+	LockTimeout time.Duration
+	LockSession PostgresSessionSelection
+	TLSMode     string
 	// AutoMigrate records whether the opened store was allowed to apply
 	// migrations (true) or only verified that the schema was current.
 	AutoMigrate     bool
@@ -43,6 +49,11 @@ type postgresBoot struct {
 	// engineExplicit: storage.database.engine was written in the YAML.
 	engineExplicit bool
 	values         PostgresApplied
+	// yamlStep keeps the step bounds the YAML wrote once a console override
+	// replaced them at boot (yamlKept); lockDerived marks a lock_timeout
+	// pinned at adoption that the YAML left out.
+	yamlStep              [stepBoundCount]string
+	yamlKept, lockDerived bool
 }
 
 // postgresAutoMigrateKey is the eleventh configured row, after the nine
@@ -99,7 +110,7 @@ func markDatabaseOrigins(doc *yaml.Node, c *Config) error {
 
 func postgresAppliedPolicy(p DatabaseConfig) PostgresApplied {
 	p = p.Normalized()
-	return PostgresApplied{MaxConnectionLifetime: p.Duration(p.MaxConnLifetime), MaxConnectionIdleTime: p.Duration(p.MaxConnIdleTime), HealthCheckPeriod: p.Duration(p.HealthCheckPeriod), ConnectTimeout: p.Duration(p.ConnectTimeout), AcquireTimeout: p.Duration(p.AcquireTimeout), StartupTimeout: p.Duration(p.StartupTimeout), MigrationTimeout: p.Duration(p.MigrationTimeout), StatementTimeout: p.Duration(p.StatementTimeout), IdleInTransactionTimeout: p.Duration(p.IdleInTransactionTimeout), AdmissionTimeout: p.Duration(p.AdmissionTimeout), TLSMode: p.TLS.Mode, AutoMigrate: p.AutoMigrateEnabled()}
+	return PostgresApplied{MaxConnectionLifetime: p.Duration(p.MaxConnLifetime), MaxConnectionIdleTime: p.Duration(p.MaxConnIdleTime), HealthCheckPeriod: p.Duration(p.HealthCheckPeriod), ConnectTimeout: p.Duration(p.ConnectTimeout), AcquireTimeout: p.Duration(p.AcquireTimeout), StartupTimeout: p.Duration(p.StartupTimeout), MigrationTimeout: p.Duration(p.MigrationTimeout), StatementTimeout: p.Duration(p.StatementTimeout), IdleInTransactionTimeout: p.Duration(p.IdleInTransactionTimeout), AdmissionTimeout: p.Duration(p.AdmissionTimeout), LockTimeout: p.Duration(p.LockTimeout), TLSMode: p.TLS.Mode, AutoMigrate: p.AutoMigrateEnabled()}
 }
 
 // CaptureSettings runs only after the real pool opened and migrations completed.
@@ -111,6 +122,7 @@ func (p DatabaseConfig) CaptureSettings(actual PostgresApplied) (DatabaseConfig,
 	}
 	policy := actual
 	policy.SessionDefaults = [2]PostgresSessionSelection{}
+	policy.LockSession = PostgresSessionSelection{}
 	policy.Hosts = 0
 	if actual.Hosts < 0 || actual.Hosts > 64 {
 		return DatabaseConfig{}, errors.New("postgres startup endpoint metadata is invalid")
@@ -118,7 +130,8 @@ func (p DatabaseConfig) CaptureSettings(actual PostgresApplied) (DatabaseConfig,
 	if policy != postgresAppliedPolicy(p) {
 		return DatabaseConfig{}, errors.New("postgres startup settings differ from applied configuration")
 	}
-	for i, selection := range actual.SessionDefaults {
+	selections := [3]PostgresSessionSelection{actual.SessionDefaults[0], actual.SessionDefaults[1], actual.LockSession}
+	for i, selection := range selections {
 		if selection.Source == "" {
 			if selection.Value != 0 {
 				return DatabaseConfig{}, errors.New("postgres startup parameter metadata is invalid")
@@ -129,10 +142,7 @@ func (p DatabaseConfig) CaptureSettings(actual PostgresApplied) (DatabaseConfig,
 			return DatabaseConfig{}, errors.New("postgres startup parameter metadata is invalid")
 		}
 		if selection.Source == "policy" {
-			want := actual.StatementTimeout
-			if i == 1 {
-				want = actual.IdleInTransactionTimeout
-			}
+			want := [3]time.Duration{actual.StatementTimeout, actual.IdleInTransactionTimeout, actual.LockTimeout}[i]
 			if selection.Value != want.Truncate(time.Millisecond) {
 				return DatabaseConfig{}, errors.New("postgres startup parameter differs from fallback policy")
 			}
@@ -177,7 +187,12 @@ func (p DatabaseConfig) Settings() PostgresBootSummary {
 			if i == 10 && p.settings.autoMigrateEnvironment {
 				source = "environment"
 			}
-			row.Value, row.Source = &value, &source
+			// A console override is a source these rows cannot name:
+			// the row is unavailable (paired null) and the database
+			// settings view, which names it, is authoritative.
+			if i != 11 || !p.StepBoundsConsole() {
+				row.Value, row.Source = &value, &source
+			}
 		}
 		out.Configured[i] = row
 	}

@@ -263,7 +263,7 @@ func (s *Server) listMonitors(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c := s.current(r)
-	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 10*time.Second)
 	defer cancel()
 	monitors, err := s.effectiveMonitors(ctx, c, access.read)
 	if err != nil {
@@ -367,7 +367,7 @@ func (s *Server) listMonitorChannels(w http.ResponseWriter, r *http.Request) {
 	c := s.current(r)
 	out := []monitorChannelChoice{}
 	if corekit.SafeIdentityID.MatchString(team) && access.read.Allows(team) {
-		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+		ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 		defer cancel()
 		out = s.monitorChannelChoices(ctx, c, team)
 	}
@@ -480,7 +480,7 @@ func (s *Server) createMonitor(w http.ResponseWriter, r *http.Request) {
 	}
 	m.ID = id
 	cleanMonitor(&m)
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	if !s.checkMonitorWrite(ctx, w, r, access, m, nil) {
 		return
@@ -588,7 +588,7 @@ func (s *Server) getMonitor(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c := s.current(r)
-	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 10*time.Second)
 	defer cancel()
 	m, err := s.findMonitor(ctx, c, r.PathValue("id"), access.read)
 	if err != nil {
@@ -659,7 +659,7 @@ func (s *Server) updateMonitor(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "invalid_request", "The monitor ID cannot change")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	current, err := s.store.StoredMonitorByID(ctx, id, access.manage)
 	if err != nil {
@@ -721,7 +721,7 @@ func (s *Server) deleteMonitor(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	current, err := s.store.StoredMonitorByID(ctx, id, access.manage)
 	if err == nil && current.Version != version {
@@ -765,7 +765,7 @@ func (s *Server) muteMonitor(w http.ResponseWriter, r *http.Request) {
 		at := time.Now().Add(d)
 		until = &at
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	m, err := s.findMonitor(ctx, s.current(r), r.PathValue("id"), access.manage)
 	if err != nil {
@@ -793,7 +793,7 @@ func (s *Server) testMonitor(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c := s.current(r)
-	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 10*time.Second)
 	defer cancel()
 	m, err := s.findMonitor(ctx, c, r.PathValue("id"), access.manage)
 	if err != nil {
@@ -847,7 +847,7 @@ func (s *Server) backtestMonitorDraft(w http.ResponseWriter, r *http.Request) {
 	}
 	m := in.Monitor
 	c := s.current(r)
-	ctx, cancel := context.WithTimeout(r.Context(), monitorReadTimeout+10*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), monitorReadTimeout+10*time.Second)
 	defer cancel()
 	var previous []string
 	if m.ID != "" {

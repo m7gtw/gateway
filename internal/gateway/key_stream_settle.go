@@ -2,7 +2,6 @@ package gateway
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -68,7 +67,7 @@ func (s *Server) getKeyStreamSettle(w http.ResponseWriter, r *http.Request) {
 	if corekit.ScopedConsoleRole(session.Role) {
 		scope = append([]string{}, session.TeamIDs...)
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	k, err := s.store.ManagedKeyStreamSettle(ctx, id, scope)
 	if errors.Is(err, store.ErrIdentityNotFound) {
@@ -112,7 +111,7 @@ func (s *Server) putKeyStreamSettle(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	session, ok := s.readSession(r)
 	if !ok {
-		problem(w, 401, "unauthorized", "Administrative session required")
+		s.refuseSession(w, r, "Administrative session required")
 		return
 	}
 	if session.Role != "admin" && session.Role != "team_admin" {
@@ -142,7 +141,7 @@ func (s *Server) putKeyStreamSettle(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "invalid_stream_settle", "Send the current version and stream_settle_on_disconnect inherit, on or off")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	k, err := s.store.SetManagedKeyStreamSettle(ctx, id, value, version, requestIDOf(r), session.UserID)
 	// Cached lookups carry the key's previous value; drop them here, and

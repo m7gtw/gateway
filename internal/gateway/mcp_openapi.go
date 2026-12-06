@@ -128,7 +128,7 @@ func (s *Server) createOpenAPISource(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	m, snapshotID, err := s.store.CreateMCPOpenAPISource(ctx, store.MCPManagedServer{ID: in.ID, Name: in.Name, Auth: in.Auth, SubmittedBy: corekit.ConsoleActor(session)}, spec, tools, requestIDOf(r))
 	if err != nil {
@@ -160,7 +160,7 @@ func (s *Server) updateOpenAPISource(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	m, snapshotID, err := s.store.UpdateMCPOpenAPISource(ctx, in.ID, in.Name, in.Auth, *in.Version, spec, tools, corekit.ConsoleActor(session), requestIDOf(r))
 	if err != nil {
@@ -180,7 +180,7 @@ func (s *Server) openAPISnapshot(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "invalid_request", "snapshot must be a positive integer")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	spec, err := s.store.GetMCPOpenAPISpec(ctx, r.PathValue("id"), snapshot)
 	if err != nil {
@@ -206,7 +206,7 @@ func (s *Server) openAPIOperations(ctx context.Context, trust *config.MCPExecuti
 // openAPIApprovalChecked refuses approving a side-effecting generated tool
 // without the explicit acknowledgement, and anything outside the snapshot.
 func (s *Server) openAPIApprovalChecked(w http.ResponseWriter, r *http.Request, id string, snapshot int64, tools []store.MCPToolApproval, acknowledged bool) bool {
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	spec, err := s.store.GetMCPOpenAPISpec(ctx, id, snapshot)
 	if err != nil {

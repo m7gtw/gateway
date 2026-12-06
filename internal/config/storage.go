@@ -30,10 +30,15 @@ type Storage struct {
 	Database DatabaseConfig `yaml:"database"`
 }
 
-// DatabaseConfig is boot infrastructure configuration, never a UI override.
+// DatabaseConfig is boot infrastructure configuration. Only the three step
+// bounds (admission_timeout, admin_timeout, background_timeout) also accept a
+// console override, saved in the database and adopted at the next restart
+// (AdoptStepBounds); everything else is read from the YAML at startup.
 type DatabaseConfig struct {
 	pool     poolBoot
 	settings postgresBoot
+	// console marks the step bounds a stored console override set at boot.
+	console [stepBoundCount]bool
 	// Engine selects the database engine; empty means postgres, the only one
 	// today. Keys only one engine supports stay in this block and are refused
 	// for an engine that does not list them (databaseEngineKeys).
@@ -68,6 +73,35 @@ type DatabaseConfig struct {
 	// database is far away (a replica region several round trips from the
 	// primary), never to hide an overloaded pool.
 	AdmissionTimeout string `yaml:"admission_timeout"`
+	// AdminTimeout bounds each database step of a console or admin API
+	// request: a step gets its own budget or this bound, whichever is
+	// larger (storage.database.admin_timeout). Left out, it is 5 s or
+	// admission_timeout when larger (AdminBound). A step that does not
+	// finish in time answers 503, never 401 or 403.
+	AdminTimeout string `yaml:"admin_timeout"`
+	// BackgroundTimeout bounds each database step of a background job
+	// (workers, sweeps, alert evaluation, retention, flushes) the same way.
+	// Neither admission_timeout nor admin_timeout ever raises it: background
+	// work gives way first when the database is slow, and the job yields and
+	// tries again on its next tick.
+	BackgroundTimeout string `yaml:"background_timeout"`
+	// LockTimeout becomes the application pool's lock_timeout, like
+	// statement_timeout: an empty value derives it as twice the largest
+	// value a step bound may take (2 × 30 s), "0" disables it, and a
+	// lock_timeout the connection URL already sets is kept. Migrations and
+	// the boot's rename of retired flag ids never inherit it.
+	LockTimeout string `yaml:"lock_timeout"`
+	// AdmissionReservedConnections are pool connections only request
+	// admission may take; console, background and every other step share
+	// the rest, so they can never take the last connection inference needs.
+	// nil derives it from max_connections (one fifth, at least one).
+	AdmissionReservedConnections *int32 `yaml:"admission_reserved_connections,omitempty"`
+	// AdminMaxConnections and BackgroundMaxConnections cap how many pool
+	// connections console steps and background steps may hold at once,
+	// inside the unreserved share. nil derives them from that share (half
+	// for the console, a quarter for background work, at least one each).
+	AdminMaxConnections      *int32 `yaml:"admin_max_connections,omitempty"`
+	BackgroundMaxConnections *int32 `yaml:"background_max_connections,omitempty"`
 	// StatementTimeout and IdleInTransactionTimeout become the session's
 	// statement_timeout and idle_in_transaction_session_timeout, so neither a
 	// runaway query nor a forgotten transaction holds a connection and its
@@ -152,12 +186,15 @@ func (p DatabaseConfig) Normalized() DatabaseConfig {
 		{&p.MaxConnLifetime, postgresLifetimeParameter}, {&p.MaxConnIdleTime, postgresIdleParameter}, {&p.HealthCheckPeriod, postgresHealthParameter},
 		{&p.ConnectTimeout, postgresConnectParameter}, {&p.AcquireTimeout, postgresAcquireParameter}, {&p.StartupTimeout, postgresStartupParameter}, {&p.MigrationTimeout, postgresMigrationParameter},
 		{&p.StatementTimeout, postgresStatementParameter}, {&p.IdleInTransactionTimeout, postgresIdleTransactionParameter},
-		{&p.AdmissionTimeout, postgresAdmissionParameter},
+		{&p.AdmissionTimeout, postgresAdmissionParameter}, {&p.AdminTimeout, postgresAdminParameter}, {&p.BackgroundTimeout, postgresBackgroundParameter},
 	}
 	for _, d := range defaults {
 		if *d.value == "" {
 			*d.value = durationDefaultText(d.id)
 		}
+	}
+	if p.LockTimeout == "" {
+		p.LockTimeout = httpDurationString(p.derivedLockTimeout())
 	}
 	if p.MigrationLockTimeout == "" {
 		p.MigrationLockTimeout = DefaultMigrationLockTimeout.String()
@@ -222,9 +259,14 @@ func (s Storage) Validate() error {
 			return fmt.Errorf("storage.database.%s must be a duration from 1ms to 24h", name)
 		}
 	}
-	if d, err := time.ParseDuration(p.AdmissionTimeout); err != nil || !validDurationApplied(postgresAdmissionParameter, d) {
-		spec := durationParameters[postgresAdmissionParameter]
-		return fmt.Errorf("storage.database.admission_timeout must be a duration from %s to %s", httpDurationString(spec.minimum), httpDurationString(spec.maximum))
+	if err := validateStepBounds(p.AdmissionTimeout, p.AdminTimeout, p.BackgroundTimeout); err != nil {
+		return err
+	}
+	if d, err := time.ParseDuration(p.LockTimeout); err != nil || !validDurationApplied(postgresLockParameter, d) {
+		return errors.New("storage.database.lock_timeout must be 0 or a duration from 1ms to 24h")
+	}
+	if err := p.validateConnectionShares(); err != nil {
+		return err
 	}
 	// Zero is a separate accepted value; positive durations still start at1ms.
 	for name, field := range map[string]struct {

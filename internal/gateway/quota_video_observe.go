@@ -156,6 +156,7 @@ func (s *Server) quotaVideoObserve(w http.ResponseWriter, r *http.Request, remov
 	if remove {
 		method = http.MethodDelete
 	}
+	// timeout-policy:outbound the provider's task status call; the reservation update after it has its admission bound
 	ctx, cancel = context.WithTimeout(r.Context(), 20*time.Second)
 	attempt := telemetry.FromContext(ctx).Child()
 	started := time.Now()
@@ -228,7 +229,7 @@ func (s *Server) quotaVideoObserve(w http.ResponseWriter, r *http.Request, remov
 		proof = hex.EncodeToString(digest[:])
 		if j.ReservationID != "" {
 			zero, count := int64(0), int64(j.Seconds)*1000000
-			ctx, cancel = context.WithTimeout(context.Background(), 3*time.Second)
+			ctx, cancel = s.admissionStepContext(context.Background(), "video_zero_measurement", 3*time.Second)
 			e = s.quotaRepository().RecordQuotaMeasurement(ctx, j.ReservationID, &zero, &zero, "video_second", &count)
 			if e == nil {
 				e = s.quotaRepository().SettleQuotaUnits(ctx, j.ReservationID, "video_second", &count, true, false)

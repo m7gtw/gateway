@@ -102,7 +102,7 @@ func (s *module) fitTopicMap(ctx context.Context, c *config.Config, set config.A
 	if status == "succeeded" && published == 0 {
 		status, message = "skipped", "no facet had enough applicable summaries"
 	}
-	wctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	wctx, cancel := s.BackgroundStoreContext(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
 	if err := s.Store().FinishTopicRun(wctx, runID, m.ID, status, map[string]any{"facets": detail}, message); err != nil {
 		s.Log().ErrorContext(ctx, "topics_fit_finish_failed", "map", m.ID, "run", runID, "error", err)

@@ -42,7 +42,9 @@ type Server struct {
 	// capture policies (content_capture_evaluation.go).
 	contentFold contentFoldState
 	// usageRetry writes later the usage events whose first write failed.
-	usageRetry     *usageRetrier
+	usageRetry *usageRetrier
+	// slowSteps rate-limits the report of slow database steps (watchStep).
+	slowSteps      slowStepLog
 	usageRetryOnce sync.Once
 	// ceilings is the snapshot of the stored request ceilings.
 	ceilings ceilingCache
@@ -63,6 +65,8 @@ type Server struct {
 	// counts failed refreshes (control_snapshot_metrics).
 	controlRefreshOK       atomic.Int64
 	controlRefreshFailures atomic.Int64
+	// controlSync is the cross-replica sync's state (control_sync.go).
+	controlSync controlSync
 	// attributionAdopted records that this process already considered
 	// adopting its YAML attribution base.
 	attributionAdopted atomic.Bool
@@ -156,14 +160,20 @@ type Server struct {
 	// baseView is base for the Enterprise modules' workers, which read it
 	// from their own goroutines (serverHost.Base); setBase keeps the two equal.
 	baseView atomic.Pointer[config.Config]
-	// databaseAdmission is storage.database.admission_timeout, captured at
-	// boot like every storage.database setting (admissionContext).
-	databaseAdmission time.Duration
-	controlMu         sync.Mutex
-	featureOverrides  map[string]bool // guarded by controlMu
-	store             *store.Store
-	opsAlerts         *operationalMonitor // Operational alert state
-	alertRules        *alertRuleEngine    // Realtime rules and match queue
+	// databaseBounds are the database step bounds (admissionContext,
+	// adminStoreContext, backgroundStoreContext), captured at boot like every
+	// storage.database setting; databaseBoundsDesired is the stored console
+	// override the next restart adopts (guarded by controlMu);
+	// databaseBoundsIgnored says a stored override did not validate and is
+	// left out (guarded by controlMu).
+	databaseBounds        databaseBounds
+	databaseBoundsDesired *config.DatabaseStepBounds
+	databaseBoundsIgnored bool
+	controlMu             sync.Mutex
+	featureOverrides      map[string]bool // guarded by controlMu
+	store                 *store.Store
+	opsAlerts             *operationalMonitor // Operational alert state
+	alertRules            *alertRuleEngine    // Realtime rules and match queue
 	// The evaluation series, what they remember of each
 	// evaluator, the cached pending count and the monitor scheduler.
 	evaluations *telemetry.EvaluationMetrics
@@ -446,8 +456,10 @@ func NewWithMemoryLimit(c *config.Config, log *slog.Logger, memoryLimit int64) (
 }
 
 func newServer(c *config.Config, log *slog.Logger, limits config.AdmissionLimits, admissionErr error) *Server {
-	s := &Server{latency: newLatencyRouter(), adaptive: newAdaptiveRouter(), affinity: newAffinityRouter(), canary: newCanaryRouter(), routingState: newSharedRoutingState(), providerMetrics: telemetry.NewProviderMetrics(), routing: newRoutingManager(), admission: newDestinationAdmission(), breakers: newCircuitBreakers(), base: c, databaseAdmission: c.Storage.Database.AdmissionBound(), log: telemetry.WithContextLogger(log), client: &http.Client{Transport: &http.Transport{MaxIdleConns: 100, MaxIdleConnsPerHost: 20, ResponseHeaderTimeout: 30 * time.Second}}, catalogCache: map[string]catalogSnapshot{}, catalogClient: &http.Client{Timeout: 5 * time.Second}, inference: newInferenceGate(c.Network.InflightLimit(), limits.BufferedRequestBytes, c.Network.AdmissionWait()), heavyLimit: make(chan struct{}, 4), logs: &logSinks{}, loginBodyLimit: make(chan struct{}, 4), metrics: telemetry.NewMetrics(), opsAlerts: newOperationalMonitor(), alertRules: newAlertRuleEngine(), evaluations: telemetry.NewEvaluationMetrics(), monitors: newMonitorEngine()}
+	// timeout-policy:outbound catalogClient fetches the public model and pricing catalogs, one GET each; network.* configures the provider clients, not these fetches
+	s := &Server{latency: newLatencyRouter(), adaptive: newAdaptiveRouter(), affinity: newAffinityRouter(), canary: newCanaryRouter(), routingState: newSharedRoutingState(), providerMetrics: telemetry.NewProviderMetrics(), routing: newRoutingManager(), admission: newDestinationAdmission(), breakers: newCircuitBreakers(), base: c, log: telemetry.WithContextLogger(log), client: &http.Client{Transport: &http.Transport{MaxIdleConns: 100, MaxIdleConnsPerHost: 20, ResponseHeaderTimeout: c.Network.HeaderTimeout()}}, catalogCache: map[string]catalogSnapshot{}, catalogClient: &http.Client{Timeout: 5 * time.Second}, inference: newInferenceGate(c.Network.InflightLimit(), limits.BufferedRequestBytes, c.Network.AdmissionWait()), heavyLimit: make(chan struct{}, 4), logs: &logSinks{}, loginBodyLimit: make(chan struct{}, 4), metrics: telemetry.NewMetrics(), opsAlerts: newOperationalMonitor(), alertRules: newAlertRuleEngine(), evaluations: telemetry.NewEvaluationMetrics(), monitors: newMonitorEngine()}
 	s.baseView.Store(c)
+	s.databaseBounds.set(c.Storage.Database)
 	s.providerErrorFieldNames = c.Security.ProviderErrorPolicy().FieldNames()
 	s.providerErrorNames = newNameMatcher(s.providerErrorFieldNames)
 	s.affinity.publish = s.queuePin
@@ -647,6 +659,10 @@ type usageState struct {
 	// because native MFA state was unreadable: answer 503, not a
 	// misleading 401 that would send the console to its sign-in page.
 	mfaStateUnavailable error
+	// sessionStorageUnavailable records that a console session lookup
+	// (named user, federated session, customer credential) failed because
+	// the database did not answer: 503 storage_unavailable, never 401.
+	sessionStorageUnavailable error
 	// requestedModel is the alias the client sent when it named a model
 	// alias; model then holds the canonical model that served it.
 	requestedModel string
@@ -796,6 +812,12 @@ func (s *Server) Handler() http.Handler {
 			w.WriteHeader(http.StatusServiceUnavailable)
 			return
 		}
+		// Readiness never depends on the database or on the configuration's
+		// age: a replica that cannot hear from the database refuses its data
+		// plane itself (503 stale_config, control_sync.go), so during a
+		// shared outage the load balancer keeps answering with the gateway's
+		// 503 and Retry-After instead of connection errors, and the replica
+		// serves again as soon as its sync recovers.
 		w.WriteHeader(http.StatusOK)
 	})
 	// The documentation site lives at /docs/ and the Swagger UI of the
@@ -1036,6 +1058,12 @@ func (s *Server) Handler() http.Handler {
 				route = "unmatched"
 			}
 			s.metrics.EndRequest(r.Method, route, status, time.Since(started))
+			// retryUsage writes the usage event later when its first
+			// write failed (usage_retry.go); keepUsage keeps the request
+			// if the database refuses the record for good.
+			var retryUsage func(context.Context) error
+			var keepUsage func(context.Context, error) error
+			var firstErr error
 			// A provider batch line being staged was not sent: its
 			// usage event is the one its replay records.
 			if usage.keyID != "" && usage.operation != "" && !providerBatchQuiet(r) {
@@ -1053,7 +1081,8 @@ func (s *Server) Handler() http.Handler {
 				// Log destinations need no database.
 				s.logs.offer(s.current(r), event, span)
 				if s.usageRepository() != nil && s.current(r).Features["usage_analytics"] {
-					ctx, cancel := context.WithTimeout(context.Background(), s.usageWriteTimeout(usage.pendingCharge != nil))
+					ctx, cancel := s.usageWriteContext(context.Background())
+					cancel = s.watchStep(ctx, "usage_write", cancel)
 					// With the span store on, the store reports the row it
 					// wrote, so the spans need no read-back.
 					if usage.spans != nil {
@@ -1062,24 +1091,36 @@ func (s *Server) Handler() http.Handler {
 					writeCfg := s.current(r)
 					err := s.recordUsage(ctx, event, usage, writeCfg)
 					cancel()
-					if err != nil && retryableUsageWrite(err) {
+					if err != nil && !errors.Is(err, errNoStorage) {
 						// The answer was served: its usage is written later
 						// rather than lost. Every write path is keyed
 						// on the internal ID, so a first write that did
-						// commit makes the retry a no-op.
+						// commit makes the retry a no-op. A record the
+						// database refused for good is kept as an
+						// accounting-only row (keepRefusedUsage).
 						// The request's own writes that follow a recorded
-						// usage row run once, after the retry records it.
-						later := r.WithContext(context.WithoutCancel(r.Context()))
+						// usage row run once, after the retry records it,
+						// within the retry's bound. The realtime alert rules
+						// saw the request once, above (writeUsage).
+						// Queued below, once a single charge that did not
+						// commit has settled on its own.
 						retryStatus := status
-						s.usageRetries().add(event.RequestID, func(ctx context.Context) error {
-							if err := s.recordUsage(ctx, event, usage, writeCfg); err != nil {
+						later := r.WithContext(context.WithoutCancel(r.Context()))
+						retryUsage = func(ctx context.Context) error {
+							// The retried write has the first write's bound
+							// and class, within the attempt's.
+							wctx, wcancel := s.usageWriteContext(ctx)
+							err := s.writeUsage(wctx, event, usage, writeCfg)
+							wcancel()
+							if err != nil {
 								return err
 							}
-							s.recordClientSource(later, writeCfg, event)
-							s.recordAgentStep(later, writeCfg, event, usage, span)
-							s.recordAgentRun(later, writeCfg, event, usage, retryStatus)
+							s.recordClientSource(ctx, later, writeCfg, event)
+							s.recordAgentStep(ctx, later, writeCfg, event, usage, span)
+							s.recordAgentRun(ctx, later, writeCfg, event, usage, retryStatus)
 							return nil
-						})
+						}
+						keepUsage, firstErr = s.keepRefusedUsage(event, usage, writeCfg), err
 					}
 					if usage.spans != nil {
 						usage.spans.ledgerDone(err)
@@ -1095,10 +1136,20 @@ func (s *Server) Handler() http.Handler {
 						persisted = true
 						valued = s.current(r).Features["usage_valuation"] && usage.valuation != nil && usage.valuation.reason == "" && usage.valuation.rate != nil
 						// A separate, short-lived table; the usage
-						// event above never carries the address.
-						s.recordClientSource(r, s.current(r), event)
-						s.recordAgentStep(r, s.current(r), event, usage, span)
-						s.recordAgentRun(r, s.current(r), event, usage, status)
+						// event above never carries the address. The tool
+						// steps are counted here, before the spans are
+						// sealed; the rows are written off the handler.
+						postCfg, postStatus := s.current(r), status
+						s.countAgentRunTools(r, postCfg, event, usage, postStatus)
+						if postCfg.Features["client_source_metadata"] || postCfg.Features["agent_sessions"] || usage.agentRun != nil {
+							// Logged with a context that outlives the handler.
+							later := r.WithContext(context.WithoutCancel(r.Context()))
+							s.afterResponse(func(ctx context.Context) {
+								s.recordClientSource(ctx, later, postCfg, event)
+								s.recordAgentStep(ctx, later, postCfg, event, usage, span)
+								s.recordAgentRun(ctx, later, postCfg, event, usage, postStatus)
+							})
+						}
 					}
 				}
 				s.offerRequestEvent(r, s.current(r), usage, rec, event, span, r.Method, route, finished)
@@ -1111,11 +1162,15 @@ func (s *Server) Handler() http.Handler {
 				usage.pendingCharge = nil
 				s.settleQuotaSeparately(r, *charge)
 			}
+			if retryUsage != nil {
+				s.usageRetries().addUsage(id, usage.carriesCharge(), retryUsage, keepUsage, firstErr)
+			}
 			if countStages {
 				s.countStages(usage, stageOutcome{status: status, persisted: persisted, valued: valued, settled: usage.quotaProven})
 			}
 			if usage.pendingToolStep != nil {
-				s.writeAgentStep(r, *usage.pendingToolStep)
+				step, later := *usage.pendingToolStep, r.WithContext(context.WithoutCancel(r.Context()))
+				s.afterResponse(func(ctx context.Context) { s.writeAgentStep(ctx, later, step) })
 			}
 			if tap != nil {
 				s.finishContentCapture(r, usage, tap, status, id, started)
@@ -1451,7 +1506,7 @@ func (s *Server) visibleMCPServers(r *http.Request, k *config.Key) ([]visibleSer
 	// Approved console servers are listed only to keys an approval grants,
 	// so their existence does not leak to other teams.
 	if s.current(r).Features["mcp_connect"] && s.store != nil {
-		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		ctx, cancel := s.admissionStepContext(r.Context(), "mcp_managed_servers", 2*time.Second)
 		managed, err := s.store.ListMCPManaged(ctx)
 		cancel()
 		if err != nil {

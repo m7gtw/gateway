@@ -542,12 +542,17 @@ func (m *module) samlSessionUserID(r *http.Request, marker string) (string, time
 		return "", time.Time{}, false
 	}
 	created := time.Unix(0, issued)
-	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+	ctx, cancel := m.h.AdminStoreContext(r.Context(), 2*time.Second)
 	defer cancel()
 	// One row read per request; a full control refresh runs only when this
 	// replica's snapshot is behind the committed control version.
 	c, current, e := m.samlControl(ctx, false)
-	if e != nil || gen != current || !c.Features["saml_login"] || c.Admin.SAML == nil || subtle.ConstantTimeCompare([]byte(parts[2]), []byte(c.Admin.SAML.Fingerprint())) != 1 {
+	if e != nil {
+		// A database that did not answer is a 503, not a signed-out session.
+		m.h.SessionLookupFailed(r, e)
+		return "", time.Time{}, false
+	}
+	if gen != current || !c.Features["saml_login"] || c.Admin.SAML == nil || subtle.ConstantTimeCompare([]byte(parts[2]), []byte(c.Admin.SAML.Fingerprint())) != 1 {
 		return "", time.Time{}, false
 	}
 	for _, user := range c.Admin.SAML.SubjectUsers {
@@ -555,8 +560,10 @@ func (m *module) samlSessionUserID(r *http.Request, marker string) (string, time
 			return user, created, true
 		}
 	}
-	if m.federatedJITSession(ctx, c, "saml", parts[4]) {
+	ok, e := m.federatedJITSession(ctx, c, "saml", parts[4])
+	if ok {
 		return parts[4], created, true
 	}
+	m.h.SessionLookupFailed(r, e)
 	return "", time.Time{}, false
 }

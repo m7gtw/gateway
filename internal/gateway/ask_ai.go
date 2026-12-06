@@ -165,6 +165,7 @@ func (s *Server) askAI(w http.ResponseWriter, r *http.Request) {
 			caller.Team = team
 		}
 	}
+	// timeout-policy:outbound the whole question, model calls included; each tool's database steps carry their own admin bound
 	ctx, cancel := context.WithTimeout(r.Context(), askMaxDuration)
 	defer cancel()
 	tools := askCaller{s: s, r: r.WithContext(ctx), config: c, tools: defs, actions: actions}
@@ -309,6 +310,7 @@ func (s *Server) runAskCall(ctx context.Context, tools askCaller, call askToolCa
 			step.Arguments["to"] = args["to"]
 		}
 	}
+	// timeout-policy:fixed one tool call of a question, derived from the tool and search budgets; the console handler it runs bounds its own database steps
 	callCtx, cancel := context.WithTimeout(ctx, askToolTimeout+askSearchTimeBudget)
 	defer cancel()
 	res := def.run(callCtx, tools, args)

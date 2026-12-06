@@ -1,7 +1,6 @@
 package gateway
 
 import (
-	"context"
 	"fmt"
 	"github.com/m7gtw/gateway/internal/config"
 	"net/http"
@@ -34,7 +33,7 @@ func (s *Server) requireLicenseCatalogWrite(w http.ResponseWriter, r *http.Reque
 	if !promptFieldScopedCatalog(keyFieldScopedCatalog(resilienceFieldScopedCatalog(targetConditionScopedCatalog(quotaCalendarScopedCatalog(rateFieldScopedCatalog(providerFieldScopedCatalog(catalog, r.Pattern), r.Pattern), r.Pattern), r.Pattern), r.Pattern), r.Pattern), r.Pattern).Protects(permission) {
 		return true
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	refresh := s.RefreshControl
 	if namedOIDCMutationRoute(r.Pattern) || federatedMFAMutationRoute(r.Pattern) {

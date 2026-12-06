@@ -200,7 +200,7 @@ func (s *Server) keyReport(w http.ResponseWriter, r *http.Request) (id, team str
 		return "", "", time.Time{}, time.Time{}, false
 	}
 	scope := readerScope(session)
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	// A key outside the reader's teams reads as missing, as in the detail.
 	snap, err := s.store.IdentityDetail(ctx, store.IdentityDetailRead{Kind: "keys", ID: id, TeamIDs: scope, From: from, To: to})
@@ -230,14 +230,14 @@ func (s *Server) keySavings(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	rows, err := s.store.KeySavings(ctx, id, team, from, to)
 	if err != nil {
 		s.fail(w, r, 503, "storage_unavailable", "Key report unavailable", err)
 		return
 	}
-	prices, cancelPrices := context.WithTimeout(r.Context(), 6*time.Second)
+	prices, cancelPrices := s.adminStoreContext(r.Context(), 6*time.Second)
 	defer cancelPrices()
 	c := s.current(r)
 	corekit.WriteJSON(w, 200, s.buildSavings(c, s.reportPrices(prices, c), id, from, to, rows))
@@ -248,14 +248,14 @@ func (s *Server) keyAutoRouteUsage(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	turns, truncated, err := s.store.KeyRoutedTurns(ctx, id, team, from, to)
 	if err != nil {
 		s.fail(w, r, 503, "storage_unavailable", "Key report unavailable", err)
 		return
 	}
-	prices, cancelPrices := context.WithTimeout(r.Context(), 6*time.Second)
+	prices, cancelPrices := s.adminStoreContext(r.Context(), 6*time.Second)
 	defer cancelPrices()
 	c := s.current(r)
 	corekit.WriteJSON(w, 200, map[string]any{"key_id": id, "from": from, "to": to, "truncated": truncated, "routers": s.buildRouterUsage(c, s.reportPrices(prices, c), turns), "note": "Baseline is the most expensive model the key could use for each turn, at today's automatic price. Cache buckets count only turns whose provider reported prompt-cache counters."})
@@ -418,14 +418,14 @@ func (s *Server) gatewaySavings(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "invalid_range", "Use from and to together within 90 days")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	report, err := s.store.GatewaySavings(ctx, team, from, to)
 	if err != nil {
 		s.fail(w, r, 503, "storage_unavailable", "Savings unavailable", err)
 		return
 	}
-	prices, cancelPrices := context.WithTimeout(r.Context(), 6*time.Second)
+	prices, cancelPrices := s.adminStoreContext(r.Context(), 6*time.Second)
 	defer cancelPrices()
 	items := s.reportPrices(prices, c)
 	total := s.buildSavings(c, items, "", from, to, report.Days)

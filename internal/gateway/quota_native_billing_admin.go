@@ -1,7 +1,6 @@
 package gateway
 
 import (
-	"context"
 	"github.com/m7gtw/gateway/internal/config"
 	"github.com/m7gtw/gateway/internal/telemetry"
 	"net/http"
@@ -28,7 +27,7 @@ func (s *Server) quotaFinanceImportNative(w http.ResponseWriter, r *http.Request
 		problem(w, 422, "invalid_native_billing_import", e.Error())
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 15*time.Second)
 	defer cancel()
 	v, e := s.store.ImportQuotaBilling(ctx, normalized, *in.Version, telemetry.FromContext(r.Context()).RequestID)
 	if e != nil {

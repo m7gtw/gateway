@@ -28,6 +28,7 @@ func (s *Server) pingCache(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c := s.current(r)
+	// timeout-policy:outbound the cache server's probe; the database ping below has its own bound
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
 	out := cachePing{Status: "healthy", Backend: "memory", Checks: []cachebackend.ProbeStep{}, CheckedAt: time.Now().UTC()}
@@ -40,7 +41,9 @@ func (s *Server) pingCache(w http.ResponseWriter, r *http.Request) {
 	}
 	if c.Features["semantic_cache"] && s.store != nil {
 		start := time.Now()
-		err := s.store.Ping(ctx)
+		pctx, pcancel := s.adminStoreContext(r.Context(), 5*time.Second)
+		err := s.store.Ping(pctx)
+		pcancel()
 		out.Checks = append(out.Checks, cachebackend.ProbeStep{Name: "semantic_store", OK: err == nil, LatencyMS: cachebackend.ProbeMS(time.Since(start))})
 	}
 	for _, step := range out.Checks {

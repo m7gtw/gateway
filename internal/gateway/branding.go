@@ -1,7 +1,6 @@
 package gateway
 
 import (
-	"context"
 	"errors"
 	"net/http"
 	"time"
@@ -122,7 +121,7 @@ func (s *Server) deleteBranding(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) saveBranding(w http.ResponseWriter, r *http.Request, b *config.Branding, expected int64) {
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	version, err := s.store.SetBranding(ctx, b, expected, requestIDOf(r))
 	switch {

@@ -276,7 +276,7 @@ func (s *Server) mcpIngressPost(w http.ResponseWriter, r *http.Request, serverID
 		return
 	}
 	ttl := time.Duration(s.base.MCPExecution.Ingress.Effective().SessionTTLSeconds) * time.Second
-	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+	ctx, cancel := s.admissionStepContext(r.Context(), "mcp_ingress_session", 2*time.Second)
 	session, err := s.store.UseMCPIngressSession(ctx, token, k.ID, serverID, ttl)
 	cancel()
 	if errors.Is(err, store.ErrIdentityNotFound) {
@@ -330,7 +330,7 @@ func (s *Server) mcpIngressPost(w http.ResponseWriter, r *http.Request, serverID
 		// A termination between the session check and the registration
 		// above would miss this call: check the session again now that a
 		// later termination is sure to cancel it.
-		recheck, cancelRecheck := context.WithTimeout(r.Context(), 2*time.Second)
+		recheck, cancelRecheck := s.admissionStepContext(r.Context(), "mcp_ingress_session", 2*time.Second)
 		_, err = s.store.UseMCPIngressSession(recheck, token, k.ID, serverID, ttl)
 		cancelRecheck()
 		if err != nil {
@@ -408,7 +408,7 @@ func (s *Server) mcpIngressInitialize(w http.ResponseWriter, r *http.Request, k 
 	if k.Owner != nil && k.Owner.Kind == config.OwnerKindUser {
 		session.UserID = k.Owner.ID
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.admissionStepContext(r.Context(), "mcp_ingress_initialize", 3*time.Second)
 	defer cancel()
 	opened, token, err := s.store.CreateMCPIngressSession(ctx, session, time.Duration(cfg.SessionTTLSeconds)*time.Second, cfg.MaxSessionsPerKey)
 	if errors.Is(err, store.ErrMCPSessionLimit) {
@@ -630,7 +630,7 @@ func (s *Server) mcpIngressDelete(w http.ResponseWriter, r *http.Request, server
 		problem(w, 400, "invalid_request", "Mcp-Session-Id is required")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+	ctx, cancel := s.admissionStepContext(r.Context(), "mcp_ingress_delete", 2*time.Second)
 	defer cancel()
 	ended, err := s.store.TerminateMCPIngressSessionByToken(ctx, token, k.ID, serverID)
 	if errors.Is(err, store.ErrIdentityNotFound) {
@@ -688,7 +688,7 @@ func (s *Server) pruneMCPIngressSessions() {
 	days := s.base.MCPExecution.Ingress.Effective().SessionRetentionDays
 	db := s.store
 	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		ctx, cancel := s.backgroundStoreContext(context.Background(), 2*time.Second)
 		defer cancel()
 		if _, err := db.PruneMCPIngressSessions(ctx, time.Duration(days)*24*time.Hour, 1000); err != nil {
 			s.log.Warn("mcp_session_prune_failed", "error", "retention batch could not be deleted")

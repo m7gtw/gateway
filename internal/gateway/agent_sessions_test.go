@@ -108,6 +108,7 @@ func TestAgentContextHeaders(t *testing.T) {
 		r.Header.Add(header, value)
 		w := httptest.NewRecorder()
 		s.Handler().ServeHTTP(w, r)
+		s.awaitAfterResponse(context.Background())
 		return w
 	}
 	// With the flag off the headers are ignored, even invalid ones.
@@ -126,6 +127,7 @@ func TestAgentContextHeaders(t *testing.T) {
 	r.Header.Add(agentIDHeader, "b")
 	w := httptest.NewRecorder()
 	s.Handler().ServeHTTP(w, r)
+	s.awaitAfterResponse(context.Background())
 	if w.Code != 400 {
 		t.Fatalf("repeated header: %d", w.Code)
 	}
@@ -169,6 +171,7 @@ func TestAgentSessionGraphPostgres(t *testing.T) {
 		}
 		w := httptest.NewRecorder()
 		s.Handler().ServeHTTP(w, r)
+		s.awaitAfterResponse(context.Background())
 		if w.Code != 200 {
 			t.Fatalf("chat: %d %s", w.Code, w.Body.String())
 		}
@@ -358,6 +361,7 @@ func TestAgentToolStepThroughMCPPostgres(t *testing.T) {
 	r.Header.Set("X-Request-Id", "tool-step-1")
 	w := httptest.NewRecorder()
 	s.Handler().ServeHTTP(mcpExecutionRecorder{w}, r)
+	s.awaitAfterResponse(context.Background())
 	if w.Code != 200 {
 		t.Fatalf("tool call: %d %s", w.Code, w.Body.String())
 	}

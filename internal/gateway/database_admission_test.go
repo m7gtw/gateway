@@ -68,8 +68,8 @@ func within(got, want time.Duration) bool {
 // (fail-closed), and a bound raised above the store's latency admits it.
 func TestDatabaseAdmissionTimeoutBoundsRPMAndQuota(t *testing.T) {
 	s := fixture(t, "http://localhost:12345/v1")
-	if s.databaseAdmission != 30*time.Second {
-		t.Fatal("the fixture's admission bound", s.databaseAdmission)
+	if s.admissionBound() != 30*time.Second {
+		t.Fatal("the fixture's admission bound", s.admissionBound())
 	}
 	slow := &slowAdmissionStore{delay: 600 * time.Millisecond}
 	s.SetQuotaRepository(slow)
@@ -78,7 +78,7 @@ func TestDatabaseAdmissionTimeoutBoundsRPMAndQuota(t *testing.T) {
 		cfg.RatePolicies = []config.RatePolicy{{ID: "rpm", Subject: "key", SubjectID: s.config.Load().Keys[0].ID, RPM: 1}}
 	})
 
-	s.databaseAdmission = 300 * time.Millisecond
+	s.databaseBounds.admission.Store(int64(300 * time.Millisecond))
 	w := httptest.NewRecorder()
 	start := time.Now()
 	if s.enforceRPM(w, httptest.NewRequest("POST", "/v1/chat/completions", nil), &s.config.Load().Keys[0]) || w.Code != 503 {
@@ -88,7 +88,7 @@ func TestDatabaseAdmissionTimeoutBoundsRPMAndQuota(t *testing.T) {
 		t.Fatal("RPM admission was not bounded by admission_timeout", elapsed, slow.lastBound(t))
 	}
 
-	s.databaseAdmission = 5 * time.Second
+	s.databaseBounds.admission.Store(int64(5 * time.Second))
 	w = httptest.NewRecorder()
 	if !s.enforceRPM(w, httptest.NewRequest("POST", "/v1/chat/completions", nil), &s.config.Load().Keys[0]) || !within(slow.lastBound(t), 5*time.Second) {
 		t.Fatal("a raised admission_timeout did not admit a slow store", w.Code, slow.lastBound(t))
@@ -97,7 +97,7 @@ func TestDatabaseAdmissionTimeoutBoundsRPMAndQuota(t *testing.T) {
 	// The budget reservation of the same request uses the same bound.
 	editLiveConfig(s, func(cfg *liveConfig) { cfg.Features["rate_limits"] = false })
 	editLiveConfig(s, func(cfg *liveConfig) { cfg.Features["budget_limits"] = true })
-	s.databaseAdmission = 300 * time.Millisecond
+	s.databaseBounds.admission.Store(int64(300 * time.Millisecond))
 	if got := call(s, "POST", "/v1/chat/completions", testToken, `{"model":"public","messages":[{"role":"user","content":"hi"}],"max_tokens":1}`); got.Code != 503 || !within(slow.lastBound(t), 300*time.Millisecond) {
 		t.Fatal("quota reservation was not bounded by admission_timeout", got.Code, slow.lastBound(t))
 	}
@@ -107,7 +107,7 @@ func TestDatabaseAdmissionTimeoutBoundsRPMAndQuota(t *testing.T) {
 // not finish within admission_timeout answers 503 auth_unavailable.
 func TestDatabaseAdmissionTimeoutBoundsManagedKeyLookup(t *testing.T) {
 	s := fixture(t)
-	s.databaseAdmission = 400 * time.Millisecond
+	s.databaseBounds.admission.Store(int64(400 * time.Millisecond))
 	var bound time.Duration
 	s.keyReader = keyReaderFunc(func(ctx context.Context, _ []byte) (*config.Key, error) {
 		deadline, _ := ctx.Deadline()
@@ -151,7 +151,7 @@ func TestDatabaseAdmissionTimeoutBoundsTheDurableReceipt(t *testing.T) {
 	s.clientHTTP1 = s.client
 	body := `{"model":"public","messages":[{"role":"user","content":"hello"}]}`
 
-	s.databaseAdmission = 300 * time.Millisecond
+	s.databaseBounds.admission.Store(int64(300 * time.Millisecond))
 	start := time.Now()
 	got := call(s, http.MethodPost, "/v1/chat/completions", testToken, body)
 	if got.Code != 503 || !strings.Contains(got.Body.String(), "durable_usage_unavailable") || requests != 0 {
@@ -161,7 +161,7 @@ func TestDatabaseAdmissionTimeoutBoundsTheDurableReceipt(t *testing.T) {
 		t.Fatal("the durable receipt was not bounded by admission_timeout", elapsed, w.slow.lastBound(t))
 	}
 
-	s.databaseAdmission = 5 * time.Second
+	s.databaseBounds.admission.Store(int64(5 * time.Second))
 	got = call(s, http.MethodPost, "/v1/chat/completions", testToken, body)
 	if requests == 0 || !within(w.slow.lastBound(t), 5*time.Second) {
 		t.Fatal("a raised admission_timeout did not admit a slow receipt", got.Code, got.Body.String(), w.slow.lastBound(t))
@@ -172,12 +172,12 @@ func TestDatabaseAdmissionTimeoutBoundsTheDurableReceipt(t *testing.T) {
 // setting; a Server built in code keeps the default.
 func TestDatabaseAdmissionTimeoutCapturedAtBoot(t *testing.T) {
 	c := &config.Config{Version: 1, Features: map[string]bool{}, Storage: config.Storage{Database: config.DatabaseConfig{AdmissionTimeout: "750ms"}}}
-	if s := New(c, slog.New(slog.NewTextHandler(io.Discard, nil))); s.databaseAdmission != 750*time.Millisecond {
-		t.Fatal("configured admission_timeout not captured", s.databaseAdmission)
+	if s := New(c, slog.New(slog.NewTextHandler(io.Discard, nil))); s.admissionBound() != 750*time.Millisecond {
+		t.Fatal("configured admission_timeout not captured", s.admissionBound())
 	}
 	c.Storage.Database.AdmissionTimeout = ""
-	if s := New(c, slog.New(slog.NewTextHandler(io.Discard, nil))); s.databaseAdmission != 2*time.Second {
-		t.Fatal("default admission bound", s.databaseAdmission)
+	if s := New(c, slog.New(slog.NewTextHandler(io.Discard, nil))); s.admissionBound() != 2*time.Second {
+		t.Fatal("default admission bound", s.admissionBound())
 	}
 	ctx, cancel := (&Server{}).admissionContext(context.Background())
 	defer cancel()
@@ -186,16 +186,22 @@ func TestDatabaseAdmissionTimeoutCapturedAtBoot(t *testing.T) {
 	}
 }
 
-// A single charge settles the quota in the usage write, so that
-// write gets the settlement's bound, admission_timeout; a plain usage write
-// keeps its own 1.5s.
+// Every usage write gets at least the admission bound the request's own
+// admission steps had (a single charge also settles the quota in it), and
+// never less than its own 1.5 s when the admission bound is lower.
 func TestUsageWriteTimeoutFollowsTheAdmissionBound(t *testing.T) {
-	s := &Server{databaseAdmission: 7 * time.Second}
-	if s.usageWriteTimeout(true) != 7*time.Second || s.usageWriteTimeout(false) != 1500*time.Millisecond {
-		t.Fatal("usage write bounds", s.usageWriteTimeout(true), s.usageWriteTimeout(false))
+	s := &Server{}
+	s.databaseBounds.admission.Store(int64(7 * time.Second))
+	if got := s.usageWriteTimeout(); got != 7*time.Second {
+		t.Fatal("usage write bound below a raised admission bound", got)
 	}
-	if (&Server{}).usageWriteTimeout(true) != 2*time.Second {
-		t.Fatal("a Server without New lost the default settlement bound")
+	low := &Server{}
+	low.databaseBounds.admission.Store(int64(250 * time.Millisecond))
+	if got := low.usageWriteTimeout(); got != 1500*time.Millisecond {
+		t.Fatal("usage write bound below its own", got)
+	}
+	if got := (&Server{}).usageWriteTimeout(); got != 2*time.Second {
+		t.Fatal("a Server without New lost the default bound", got)
 	}
 }
 

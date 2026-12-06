@@ -103,6 +103,7 @@ func (s *Server) mcpExecute(w http.ResponseWriter, r *http.Request, call bool) {
 	// limit alone does not bound the number or duration of slow body readers.
 	// A burst waits briefly for a slot instead of failing at once:
 	// ten parallel agent calls used to turn six into 503s.
+	// timeout-policy:local waits for one of the process's MCP operation slots, with no I/O
 	admit := time.NewTimer(mcpAdmissionWait)
 	defer admit.Stop()
 	select {
@@ -118,6 +119,7 @@ func (s *Server) mcpExecute(w http.ResponseWriter, r *http.Request, call bool) {
 	case <-r.Context().Done():
 		return
 	}
+	// timeout-policy:outbound bounds the whole MCP operation: the body read and the upstream MCP server's initialize, listing or call
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
 	r = r.WithContext(ctx)

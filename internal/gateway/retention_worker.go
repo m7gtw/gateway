@@ -50,7 +50,7 @@ func (s *Server) runMetadataRetention(ctx context.Context) {
 	if !c.Features["metadata_retention"] || s.store == nil {
 		return
 	}
-	bounded, cancel := context.WithTimeout(store.WithAuditActor(ctx, "system:metadata-retention"), 5*time.Second)
+	bounded, cancel := s.backgroundStoreContext(store.WithAuditActor(ctx, "system:metadata-retention"), 5*time.Second)
 	defer cancel()
 	requestID := "retention-" + corekit.RandomHex(16)
 	run, err := s.store.RunRetentionBatch(bounded, c.MetadataRetention, true, requestID)
@@ -91,7 +91,7 @@ func (s *Server) runResultRetention(ctx context.Context, c *config.Config) {
 	if !c.Features[resultRetentionFlag] || !c.Features["evals"] {
 		return
 	}
-	bounded, cancel := context.WithTimeout(store.WithAuditActor(ctx, "system:result-retention"), 10*time.Second)
+	bounded, cancel := s.backgroundStoreContext(store.WithAuditActor(ctx, "system:result-retention"), 10*time.Second)
 	defer cancel()
 	requestID := "result-retention-" + corekit.RandomHex(16)
 	days, _ := s.resultRetentionDays(bounded, c)
@@ -154,7 +154,7 @@ func (s *Server) runRecordedOrganizationBackfill(ctx context.Context) {
 		}
 	}
 	for !s.recordedOrganizationsPlaced.Load() && time.Now().Before(deadline) {
-		bounded, cancel := context.WithTimeout(ctx, 10*time.Second)
+		bounded, cancel := s.backgroundStoreContext(ctx, 10*time.Second)
 		n, worked, done, err := s.store.BackfillRecordedOrganizations(bounded)
 		cancel()
 		if err != nil {
@@ -175,7 +175,7 @@ func (s *Server) runRecordedOrganizationBackfill(ctx context.Context) {
 	if !s.recordedOrganizationIndexes.Load() {
 		// A concurrent build reads each table twice without blocking
 		// writes; it gets its own, longer bound.
-		bounded, cancel := context.WithTimeout(ctx, 10*time.Minute)
+		bounded, cancel := s.backgroundStoreContext(ctx, 10*time.Minute)
 		ready, err := s.store.EnsureRecordedOrganizationIndexes(bounded)
 		cancel()
 		if err != nil {
@@ -188,7 +188,7 @@ func (s *Server) runRecordedOrganizationBackfill(ctx context.Context) {
 		}
 	}
 	for time.Now().Before(deadline) {
-		bounded, cancel := context.WithTimeout(ctx, 5*time.Second)
+		bounded, cancel := s.backgroundStoreContext(ctx, 5*time.Second)
 		p, u, err := s.store.SweepRecordedOrganizations(bounded, 1000)
 		cancel()
 		if err != nil {

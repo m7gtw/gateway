@@ -52,7 +52,9 @@ func TestReviewPostgresCertificateFIFOIsBoundedBeforeStartup(t *testing.T) {
 func TestReviewPostgresConcurrentExhaustionAndRecovery(t *testing.T) {
 	dsn := testservices.Database(t)
 	zero := int32(0)
-	storage := config.Storage{Database: config.DatabaseConfig{MaxConns: 2, MinConns: &zero, AcquireTimeout: "30ms", MigrationTimeout: "30s", TLS: config.DatabaseTLS{Mode: "disable"}}}
+	// No admission reservation: the two ordinary acquisitions below take the
+	// whole pool, as admission steps could.
+	storage := config.Storage{Database: config.DatabaseConfig{MaxConns: 2, MinConns: &zero, AdmissionReservedConnections: &zero, AcquireTimeout: "30ms", MigrationTimeout: "30s", TLS: config.DatabaseTLS{Mode: "disable"}}}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	s, err := OpenConfigured(ctx, dsn, storage)

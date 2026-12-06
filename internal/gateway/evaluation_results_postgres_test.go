@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -75,6 +76,7 @@ func (l *resultsLab) score(token, body string) *httptest.ResponseRecorder {
 	r.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
 	l.s.Handler().ServeHTTP(w, r)
+	l.s.awaitAfterResponse(context.Background())
 	return w
 }
 
@@ -584,6 +586,7 @@ func (l *resultsLab) sendWithFeedbackKey(token, requestID, key string) *httptest
 	r.Header.Set("traceparent", sharedParent)
 	w := httptest.NewRecorder()
 	l.s.Handler().ServeHTTP(w, r)
+	l.s.awaitAfterResponse(context.Background())
 	return w
 }
 

@@ -1,7 +1,6 @@
 package gateway
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"mime"
@@ -284,7 +283,7 @@ func (s *Server) ingestAgentTranscript(w http.ResponseWriter, r *http.Request, k
 		problem(w, 400, "invalid_request", "One upload may carry at most "+strconv.Itoa(agentIngestMaxTraces)+" traces")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	ctx, cancel := s.admissionStepContext(r.Context(), "agent_transcript_ingest", 10*time.Second)
 	defer cancel()
 	// A plugin uploads the whole session after every turn: only the spans
 	// not stored yet are written, and only they count.

@@ -403,7 +403,11 @@ func (s *Server) prepareSemanticCache(r *http.Request, k *config.Key, alias stri
 	if c.Features["exact_chat_cache"] {
 		sess.ttl = controls.ttl
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	// The cache step runs before the provider is called: its own 5 s, or
+	// admission_timeout when that is larger. It fails open (a miss), and
+	// the shared backend and the question's embedding share its budget, so
+	// the cache never holds a request longer than its database step could.
+	ctx, cancel := s.admissionStepContext(r.Context(), "semantic_cache", 5*time.Second)
 	defer cancel()
 	finish := func() *semanticSession {
 		if controls.noCache {
@@ -650,6 +654,7 @@ func (s *Server) completeSemanticCache(sess *semanticSession, provider string, b
 	}
 	if sess.shared != nil {
 		started := s.semanticWrites.goWrite(func() {
+			// timeout-policy:outbound the shared semantic cache backend (Redis), written off the request path
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
 			err := sess.shared.Store(ctx, sess.gen, cachebackend.SemanticEntry{Bucket: sess.bucket, TextHash: sess.textHash, Vector: sess.vector, Body: body, Provider: provider, TTL: sess.cacheTTL()})
@@ -679,7 +684,7 @@ func (s *Server) completeSemanticCache(sess *semanticSession, provider string, b
 		return
 	}
 	started := s.semanticWrites.goWrite(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		ctx, cancel := s.backgroundStoreContext(context.Background(), 5*time.Second)
 		defer cancel()
 		err := s.store.StoreSemanticCache(ctx, store.SemanticCacheEntry{Model: sess.alias, Bucket: sess.bucket[:], TextHash: sess.textHash[:], Vector: sess.vector, Sealed: s.sealSemantic(sess.bucket, body), Provider: provider, Expires: expires})
 		if err != nil {

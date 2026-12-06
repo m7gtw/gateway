@@ -53,5 +53,8 @@ func (s *Server) infrastructureView(c *config.Config) map[string]any {
 	if c.Features["boot_settings_view"] {
 		view["cache_settings"] = s.cacheSettingsSnapshot(c)
 	}
+	// The configuration sync of the replica that answered: how old its
+	// configuration is and how long an emergency stop takes to reach it.
+	view["control_sync"] = s.controlSyncView()
 	return view
 }

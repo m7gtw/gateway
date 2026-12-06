@@ -1,0 +1,9 @@
+# Fixed timeouts and deadlines the timeout check still allows.
+# AGENTS.md: every database step has a named, configurable bound, never a
+# literal duration. This is the debt recorded when the check was born; it
+# only shrinks. Move a bound to a named helper (internal/timeoutcheck
+# Helpers) or annotate the reviewed exception (// timeout-policy:<class>
+# <reason>), then drop its line:
+#   go run ./cmd/timeoutcheck -write-baseline
+# A new fixed bound is never added here: the command refuses growth.
+# file	function	rule	expression

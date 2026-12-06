@@ -147,7 +147,7 @@ func (s *Server) attachVectorFile(w http.ResponseWriter, r *http.Request) {
 // attachOneFile indexes one file into the store of the path. w may be a
 // recorder: a batch keeps the problem as that file's error.
 func (s *Server) attachOneFile(w http.ResponseWriter, r *http.Request, k *config.Key, scope store.VectorScope, fileID string, attributes map[string]any, chars, overlap int) (store.VectorDocument, bool) {
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.admissionStepContext(r.Context(), "vector_store_file", 5*time.Second)
 	f, err := s.store.GetFile(ctx, fileID, k.Team, true)
 	cancel()
 	if err != nil || (f.Purpose != "assistants" && f.Purpose != "user_data") || time.Now().After(f.ExpiresAt) {
@@ -340,7 +340,7 @@ func (s *Server) listVectorFiles(w http.ResponseWriter, r *http.Request) {
 	if !ok || !s.filesEnabled(w, r) {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.admissionStepContext(r.Context(), "vector_store_file", 3*time.Second)
 	defer cancel()
 	docs, err := s.store.ListVectorDocuments(ctx, r.PathValue("id"), scope)
 	if err != nil {
@@ -370,7 +370,7 @@ func (s *Server) vectorFileDocument(w http.ResponseWriter, r *http.Request, writ
 	if !ok || !s.filesEnabled(w, r) {
 		return nil, scope, store.VectorDocument{}, false
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.admissionStepContext(r.Context(), "vector_store_file", 3*time.Second)
 	defer cancel()
 	d, err := s.store.VectorDocumentByFile(ctx, r.PathValue("id"), r.PathValue("file_id"), scope)
 	if err != nil {
@@ -392,7 +392,7 @@ func (s *Server) deleteVectorFile(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.admissionStepContext(r.Context(), "vector_store_file", 5*time.Second)
 	defer cancel()
 	// The write predicate is in the delete itself: a shared reader finds the
 	// file but cannot remove it.
@@ -425,6 +425,7 @@ func (s *Server) ocrText(w http.ResponseWriter, r *http.Request, mime string, co
 		documentType, field = "image_url", "image_url"
 	}
 	body, _ := json.Marshal(map[string]any{"model": s.current(r).VectorStores.OCRModel, "document": map[string]string{"type": documentType, field: "data:" + mime + ";base64," + base64.StdEncoding.EncodeToString(content)}})
+	// timeout-policy:outbound OCR of an uploaded file through the gateway's OCR route and its provider
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	stop := context.AfterFunc(r.Context(), cancel)

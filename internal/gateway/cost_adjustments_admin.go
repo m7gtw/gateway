@@ -1,7 +1,6 @@
 package gateway
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -45,7 +44,7 @@ func (s *Server) getCostAdjustments(w http.ResponseWriter, r *http.Request) {
 	if !s.costAdjustmentsReady(w, r, false) {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	if s.store != nil {
 		if err := s.RefreshControl(ctx); err != nil {
@@ -115,7 +114,7 @@ func (s *Server) writeCostAdjustments(w http.ResponseWriter, r *http.Request, re
 		}
 		value = &decoded
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	if err := s.RefreshControl(ctx); err != nil {
 		s.fail(w, r, 503, "configuration_unavailable", "Configuration refresh failed", err)

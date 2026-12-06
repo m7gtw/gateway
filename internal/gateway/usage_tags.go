@@ -2,7 +2,6 @@ package gateway
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"errors"
 	"github.com/m7gtw/gateway/internal/config"
@@ -147,7 +146,7 @@ func (s *Server) getUsageTags(w http.ResponseWriter, r *http.Request) {
 	if !s.usageTagPolicyReady(w, r, false) {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	if err := s.RefreshControl(ctx); err != nil {
 		s.fail(w, r, 503, "configuration_unavailable", "Usage tag policy refresh failed", err)
@@ -186,7 +185,7 @@ func (s *Server) writeUsageTags(w http.ResponseWriter, r *http.Request, override
 		problem(w, 409, "base_changed", "YAML tag policy changed; review before saving")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	if err = s.RefreshControl(ctx); err != nil {
 		s.fail(w, r, 503, "configuration_unavailable", "Configuration refresh failed", err)

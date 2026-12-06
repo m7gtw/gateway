@@ -307,12 +307,8 @@ func (s *Store) EvaluationQuery(ctx context.Context, q EvaluationQuery) ([]Evalu
 		sql += " GROUP BY " + strings.Join(groups, ",")
 	}
 	sql += " ORDER BY 1 DESC, " + strconv.Itoa(nKeys+2) + " DESC LIMIT " + param(q.Limit)
-	timeout := q.Timeout
-	if timeout <= 0 || timeout > 30*time.Second {
-		timeout = 5 * time.Second
-	}
-	timeout = max(timeout, 100*time.Millisecond)
-	ctx, cancel := context.WithTimeout(ctx, timeout+time.Second)
+	timeout := queryTimeout(ctx, q.Timeout, usageQueryFallback)
+	ctx, cancel := context.WithTimeout(ctx, timeout+serverCancelGrace)
 	defer cancel()
 	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
 	if err != nil {

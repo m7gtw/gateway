@@ -160,7 +160,7 @@ func (s *Server) listMCPReuse(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	consents, err := s.store.ListMCPReuseConsents(ctx, session.UserID)
 	if err != nil {
@@ -200,9 +200,11 @@ func (s *Server) consentMCPReuse(w http.ResponseWriter, r *http.Request) {
 		problem(w, 404, "not_found", "No MCP server declares reuse of another grant under this ID")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
-	defer cancel()
+	// The database steps follow admin_timeout; the authorization server's
+	// discovery in between keeps its own outbound bound.
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	grant, err := s.store.MCPUserToken(ctx, session.UserID, source.ID)
+	cancel()
 	if errors.Is(err, store.ErrIdentityNotFound) || err == nil && grant.Status != "active" {
 		problem(w, 409, "mcp_reuse_source_not_connected", "Connect your account on "+source.ID+" first")
 		return
@@ -219,7 +221,10 @@ func (s *Server) consentMCPReuse(w http.ResponseWriter, r *http.Request) {
 		problem(w, 409, "mcp_reuse_scope_not_granted", "Your grant on "+source.ID+" does not include every scope this server needs; connect it directly")
 		return
 	}
-	resolved, err := s.mcpOAuthResolve(ctx, target, false)
+	// timeout-policy:outbound the authorization server's metadata discovery
+	octx, ocancel := context.WithTimeout(r.Context(), 15*time.Second)
+	resolved, err := s.mcpOAuthResolve(octx, target, false)
+	ocancel()
 	if err != nil {
 		s.fail(w, r, 503, "mcp_oauth_unavailable", "The server's authorization metadata is unavailable", err)
 		return
@@ -228,6 +233,8 @@ func (s *Server) consentMCPReuse(w http.ResponseWriter, r *http.Request) {
 		problem(w, 409, "mcp_reuse_issuer_mismatch", "This server trusts another authorization server than the one that issued your grant; connect it directly")
 		return
 	}
+	ctx, cancel = s.adminStoreContext(r.Context(), 5*time.Second)
+	defer cancel()
 	consent, err := s.store.ConsentMCPReuse(ctx, store.MCPReuseConsent{UserID: session.UserID, TargetServerID: target.ID, SourceServerID: source.ID, Issuer: grant.Issuer, ClientID: target.OAuth.ClientID, Audience: target.OAuth.Audience, TargetEndpoint: mcpclient.CanonicalResource(target.EndpointURL), Scopes: append([]string{}, target.OAuth.Scopes...)}, requestIDOf(r))
 	if errors.Is(err, store.ErrIdentityNotFound) {
 		problem(w, 409, "mcp_reuse_source_not_connected", "Connect your account on "+source.ID+" first")
@@ -245,7 +252,7 @@ func (s *Server) revokeMCPReuse(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	err := s.store.RevokeMCPReuse(ctx, session.UserID, r.PathValue("id"), requestIDOf(r))
 	if errors.Is(err, store.ErrIdentityNotFound) {

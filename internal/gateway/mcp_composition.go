@@ -85,6 +85,7 @@ func (s *Server) mcpComposedList(r *http.Request, k *config.Key, session store.M
 	// request's state and takes one bounded MCP slot, so a composed listing
 	// never holds more than one slot. The whole discovery is bounded too; a
 	// server not reached within it is reported unavailable.
+	// timeout-policy:outbound the composed listing discovers each MCP server in turn, each within composition.discovery_timeout_seconds; its trust read has its own admission bound
 	overall, stop := context.WithTimeout(r.Context(), mcpComposedDiscoveryBudget)
 	defer stop()
 	for i, id := range servers {
@@ -118,7 +119,7 @@ func (s *Server) mcpComposedList(r *http.Request, k *config.Key, session store.M
 		// under; boot servers have none and carry no field.
 		var snapshot int64
 		if snapshotMeta {
-			ctx, cancel := context.WithTimeout(overall, 2*time.Second)
+			ctx, cancel := s.admissionStepContext(overall, "mcp_composition_trust", 2*time.Second)
 			if trust := s.activeManagedTrust(ctx, r, id); trust != nil {
 				snapshot = trust.Snapshot
 			}

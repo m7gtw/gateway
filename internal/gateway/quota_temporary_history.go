@@ -1,7 +1,6 @@
 package gateway
 
 import (
-	"context"
 	"github.com/m7gtw/gateway/internal/store"
 	"net/http"
 	"net/url"
@@ -45,7 +44,7 @@ func (s *Server) quotaTemporaryHistory(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "invalid_page", "History limit must be 1–100, offset 0–10000 and policy ID canonical")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	page, e := s.store.QuotaTemporaryHistory(ctx, policyID, limit, offset)
 	if e != nil {

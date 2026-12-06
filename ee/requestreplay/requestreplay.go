@@ -202,7 +202,7 @@ func (m *module) replayRequest(w http.ResponseWriter, r *http.Request) {
 	organization, _ := m.h.RecordedOrganization(r.Context(), meta.TeamID)
 	link := store.RequestReplay{ReplayRequestID: replayID, TeamID: meta.TeamID, OrganizationID: organization, OriginalRequestID: id, OriginalTraceID: originalTrace, ReplayTraceID: replayTrace, Actor: m.h.ConsoleActor(r), Status: out.Status}
 	if replayID != "" {
-		actx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 3*time.Second)
+		actx, cancel := m.h.AdminStoreContext(context.WithoutCancel(r.Context()), 3*time.Second)
 		if err := db.InsertReplay(actx, link, m.h.RequestID(r)); err != nil {
 			m.h.Log().ErrorContext(r.Context(), "request_replay_not_recorded", "request_id", m.h.RequestID(r), "replay_request_id", replayID, "error", err)
 		}
@@ -250,7 +250,7 @@ func (m *module) traceReplays(r *http.Request, spans []store.SpanRow) []store.Re
 			own[[2]string{sp.TeamID, sp.RequestID}] = true
 		}
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := m.h.AdminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	// The spans were read under the reader's team filter: their teams
 	// bound the read, so same-ID requests of other teams take no place.

@@ -149,7 +149,14 @@ func (s *Server) resolveOrganizationTerm(ctx context.Context, t querylang.Term) 
 	if s.store == nil {
 		return nil, errNoStorage
 	}
-	rctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	// The term is resolved inside its caller's step and bound (a console or
+	// API read on admin_timeout, a monitor or an alert rule on
+	// background_timeout); a caller without a deadline gets the background
+	// bound.
+	rctx, cancel := ctx, context.CancelFunc(func() {})
+	if _, bounded := ctx.Deadline(); !bounded {
+		rctx, cancel = s.backgroundStoreContext(ctx, 3*time.Second)
+	}
 	defer cancel()
 	teams, err := s.store.OrganizationTeamIDs(rctx, t.Value, organizationTermTeams)
 	if err != nil {

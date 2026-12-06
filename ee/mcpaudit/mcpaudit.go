@@ -70,7 +70,7 @@ func (a *record) Dispatch(ctx context.Context, schemaSHA256 string) error {
 	if !a.call {
 		return nil
 	}
-	write, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+	write, cancel := a.m.h.AdmissionStepContext(context.WithoutCancel(ctx), "mcp_audit_dispatch", 2*time.Second)
 	defer cancel()
 	if err := a.m.h.Store().DispatchMCPExecution(write, a.id, schemaSHA256); err != nil {
 		a.dispatchErr = err
@@ -154,7 +154,7 @@ func (m *module) begin(w http.ResponseWriter, r *http.Request, start eehooks.MCP
 	if k.Owner != nil && k.Owner.Kind == config.OwnerKindUser {
 		e.UserID = k.Owner.ID
 	}
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 2*time.Second)
+	ctx, cancel := m.h.AdmissionStepContext(context.WithoutCancel(r.Context()), "mcp_audit_begin", 2*time.Second)
 	defer cancel()
 	opened, err := m.h.Store().BeginMCPExecution(ctx, e, idempotency)
 	switch {
@@ -204,7 +204,7 @@ func (a *record) Finish(ctx context.Context, status, bytes int, code string) {
 	default:
 		o.State = "failed"
 	}
-	write, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+	write, cancel := a.m.h.AdmissionStepContext(context.WithoutCancel(ctx), "mcp_audit_finish", 2*time.Second)
 	defer cancel()
 	if err := a.m.h.Store().FinishMCPExecutionWith(write, a.id, o, a.credential); err != nil {
 		// The record stays open; readers see a dispatched call as uncertain.
@@ -229,7 +229,7 @@ func (m *module) prune() {
 	// One bounded batch in the background: the answer and its admission
 	// slot never wait for retention.
 	go func() {
-		prune, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		prune, cancel := m.h.BackgroundStoreContext(context.Background(), 5*time.Second)
 		defer cancel()
 		var err error
 		if chained {
@@ -296,7 +296,7 @@ func (m *module) listExecutions(w http.ResponseWriter, r *http.Request) {
 			*target = &t
 		}
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := m.h.AdminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	items, next, err := m.h.Store().ListMCPExecutions(ctx, f, eehooks.MCPAuditOpenAfter)
 	if errors.Is(err, store.ErrInvalidCursor) {

@@ -436,7 +436,7 @@ const auditPurgeSQL = `WITH d AS (DELETE FROM %s WHERE id IN (SELECT id FROM %s 
 // next one at once (the worker tick), so a backlog drains without waiting a
 // whole interval; an active legal hold skips the batch.
 func (s *Store) RunAuditRetentionBatch(ctx context.Context, base config.AuditRetentionConfig, enabled bool, requestID string) (AuditRetentionRun, error) {
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	ctx, cancel := callerBound(ctx)
 	defer cancel()
 	out := AuditRetentionRun{}
 	if !enabled {
@@ -451,7 +451,7 @@ func (s *Store) RunAuditRetentionBatch(ctx context.Context, base config.AuditRet
 		return out, err
 	}
 	defer tx.Rollback(ctx)
-	if _, err = tx.Exec(ctx, `SET LOCAL statement_timeout='5s'; SET LOCAL lock_timeout='200ms'`); err != nil {
+	if err = setLocalStepBounds(ctx, tx, backgroundLockWait); err != nil {
 		return out, err
 	}
 	var locked bool
@@ -606,7 +606,7 @@ type AuditRetentionPreview struct {
 }
 
 func (s *Store) PreviewAuditRetention(ctx context.Context, base config.AuditRetentionConfig) (AuditRetentionPreview, error) {
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	ctx, cancel := callerBound(ctx)
 	defer cancel()
 	out := AuditRetentionPreview{SampleLimit: 10000}
 	v, err := s.AuditRetention(ctx, base)

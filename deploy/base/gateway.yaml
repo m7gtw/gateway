@@ -39,10 +39,14 @@ spec:
           resources:
             requests: {cpu: 100m, memory: 96Mi}
             limits: {cpu: "1", memory: 384Mi}
+          # Nothing listens until the boot's database work is done: up to
+          # 2 x storage.database.startup_timeout + migration_timeout of the
+          # gateway YAML, plus 30 s (210 s with config/gateway.yaml's 60s and
+          # 1m). Raise it with those settings; the chart derives it.
           startupProbe:
             httpGet: {path: /health/live, port: http}
             periodSeconds: 2
-            failureThreshold: 30
+            failureThreshold: 105
           readinessProbe:
             httpGet: {path: /health/ready, port: http}
             initialDelaySeconds: 2

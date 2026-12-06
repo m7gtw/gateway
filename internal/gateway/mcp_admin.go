@@ -1,7 +1,6 @@
 package gateway
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -82,7 +81,7 @@ func (s *Server) upsertMCP(w http.ResponseWriter, r *http.Request) {
 		problem(w, 422, "invalid_mcp_server", err.Error())
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	version, err := s.store.UpsertMCP(ctx, input.Server, input.Version, requestIDOf(r))
 	if errors.Is(err, store.ErrConflict) {
@@ -139,7 +138,7 @@ func (s *Server) deleteMCP(w http.ResponseWriter, r *http.Request) {
 		problem(w, 409, "yaml_owned", "MCP server is controlled by YAML")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	_, err = s.store.DeleteMCPOverride(ctx, id, input.Version, requestIDOf(r))
 	if errors.Is(err, store.ErrConflict) {

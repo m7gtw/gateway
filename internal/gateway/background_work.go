@@ -194,7 +194,7 @@ func (s *Server) startWork(w leasedWork, id string, claimed bool) {
 		if !claimed {
 			return
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		ctx, cancel := s.backgroundStoreContext(context.Background(), 5*time.Second)
 		defer cancel()
 		if err := w.Release(ctx, id, owner); err != nil {
 			s.log.Warn(w.Kind+"_lease_release_failed", w.Kind, id, "error", err)
@@ -250,7 +250,7 @@ func (s *Server) startWork(w leasedWork, id string, claimed bool) {
 		<-heartbeat
 		// The lease is released whatever happened: a finished item is closed
 		// anyway, and an interrupted one resumes at once elsewhere.
-		rctx, rcancel := context.WithTimeout(context.Background(), 5*time.Second)
+		rctx, rcancel := s.backgroundStoreContext(context.Background(), 5*time.Second)
 		defer rcancel()
 		switch {
 		case err == nil:
@@ -295,7 +295,7 @@ func (s *Server) holdLease(ctx context.Context, stop context.CancelFunc, w lease
 				return
 			case <-tick.C:
 			}
-			rctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+			rctx, cancel := s.backgroundStoreContext(ctx, 5*time.Second)
 			ok, err := w.Renew(rctx, id, owner, timing.leaseTTL)
 			cancel()
 			switch {
@@ -349,7 +349,7 @@ func (s *Server) persistResult(ctx context.Context, write func(context.Context) 
 		if wait > 0 {
 			time.Sleep(wait)
 		}
-		wctx, cancel := context.WithTimeout(base, 5*time.Second)
+		wctx, cancel := s.backgroundStoreContext(base, 5*time.Second)
 		err = write(wctx)
 		cancel()
 		if err == nil {

@@ -190,6 +190,7 @@ func (s *Server) fetchCard(ctx context.Context, a *config.Agent) (map[string]any
 	if card, ok := s.agentCards.get(key); ok {
 		return card, nil
 	}
+	// timeout-policy:outbound the remote agent's card is a short metadata read; no gateway setting governs it
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	resp, err := s.agentRequest(ctx, a, http.MethodGet, agentCardURL(a), nil, "")

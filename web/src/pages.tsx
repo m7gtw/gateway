@@ -6,6 +6,7 @@ import { LicenseEditor } from "./LicenseEditor";
 import { DomainSettingsDetails } from "./DomainSettingsDetails";
 import { InfrastructurePanel } from "./InfrastructurePanel";
 import { BootPolicyControl } from "./BootPolicyControl";
+import { DatabaseBoundsControl } from "./DatabaseBoundsControl";
 import { DestinationPolicyControl } from "./DestinationPolicyControl";
 import { RealtimePolicyControl } from "./RealtimePolicyControl";
 import { AskAISettingsControl } from "./AskAISettingsControl";
@@ -573,6 +574,13 @@ export function ConfigurationPage({
       )}
       {config && (
         <BootPolicyControl
+          config={config}
+          csrf={csrf}
+          onChanged={refreshConfiguration}
+        />
+      )}
+      {config && (
+        <DatabaseBoundsControl
           config={config}
           csrf={csrf}
           onChanged={refreshConfiguration}

@@ -11,6 +11,7 @@ var (
 	ErrAlertNoSecretToRotate        = errors.New("alert channel has no signing secret to rotate")
 	ErrAuthorityUnavailable         = errors.New("native reference authority unavailable")
 	ErrBootSettingsNotFound         = errors.New("boot_settings override not found")
+	ErrDatabaseSettingsNotFound     = errors.New("database_settings override not found")
 	ErrBrandingNotFound             = errors.New("branding override not found")
 	ErrCacheBackendNotFound         = errors.New("cache backend override not found")
 	ErrConflict                     = errors.New("configuration version changed")

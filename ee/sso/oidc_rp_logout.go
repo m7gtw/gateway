@@ -1,7 +1,6 @@
 package sso
 
 import (
-	"context"
 	"net/url"
 	"strings"
 	"time"
@@ -44,7 +43,7 @@ func (m *module) rpLogoutURL(r *http.Request) string {
 	if c.Admin.OIDC == nil {
 		return ""
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
+	ctx, cancel := m.h.AdminStoreContext(r.Context(), 8*time.Second)
 	defer cancel()
 	runtime, err := m.getOIDC(ctx, c)
 	if err != nil || runtime.endSession == "" {

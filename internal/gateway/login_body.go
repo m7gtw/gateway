@@ -42,8 +42,10 @@ func (s *Server) boundedPublicBody(w http.ResponseWriter, r *http.Request, limit
 		problem(w, 503, "login_busy", "Login capacity is exhausted")
 		return
 	}
+	// timeout-policy:local the socket read deadline of an unauthenticated body; the handler's database steps run after it with their own bounds
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 	defer cancel()
+	parent := r.Context()
 	r = r.WithContext(ctx)
 	deadline, _ := ctx.Deadline()
 	if err := controller.SetReadDeadline(deadline); err != nil {
@@ -61,5 +63,7 @@ func (s *Server) boundedPublicBody(w http.ResponseWriter, r *http.Request, limit
 	// partial input keeps its immediate deadline through net/http cleanup.
 	defer func() { _ = controller.SetReadDeadline(time.Time{}) }()
 	r.Body = io.NopCloser(bytes.NewReader(body))
-	next(w, r)
+	// The read deadline covered the body; the handler's database steps
+	// take their configured bounds from the request's own context.
+	next(w, r.WithContext(parent))
 }

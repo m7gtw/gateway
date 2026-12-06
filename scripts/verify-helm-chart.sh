@@ -641,6 +641,40 @@ if helm template gateway "$chart" --set "gateway.lifecycle.terminationGracePerio
   echo 'Grace below the cleanup allowance accepted' >&2
   exit 1
 fi
+# Startup probe: nothing listens until the boot's database work is done, up to
+# 2 x startup_timeout + migration_timeout of the gateway YAML (cmd/gateway/main.go).
+# The probe must outlast that plus the chart's allowance, follow the YAML when
+# it changes, keep the values' floor, and leave an operator ConfigMap's at the
+# value set. probe_budget <render>: periodSeconds x failureThreshold.
+probe_budget() { awk '/startupProbe:/{p=1} p&&/periodSeconds:/{period=$2} p&&/failureThreshold:/{print period*$2; exit}' "$1"; }
+probe_allowance=$(sed -n 's/.*define "gateway.startupProbeAllowance" -}}\([0-9][0-9]*\){{- end.*/\1/p' "$chart/templates/_helpers.tpl")
+[ -n "$probe_allowance" ] || { echo 'Chart startup probe allowance missing' >&2; exit 1; }
+probe_config=$(mktemp)
+probe_case() { # probe_case <label> <startup seconds> <migration seconds> <helm arguments...>
+  label=$1 want=$((2 * $2 + $3 + probe_allowance))
+  shift 3
+  helm template gateway "$chart" --namespace m7gtw "$@" >"$custom_render"
+  got=$(probe_budget "$custom_render")
+  [ "${got:-0}" -ge "$want" ] && [ "$got" -lt "$((want + 2))" ] || { rm -f "$probe_config"; echo "startupProbe allows ${got}s, the boot needs ${want}s ($label)" >&2; exit 1; }
+}
+grep -Fq '    startup_timeout: 60s ' "$chart/files/gateway.yaml" && grep -Fq '    migration_timeout: 1m' "$chart/files/gateway.yaml" || { echo 'The bundled YAML changed its boot budget: update this test' >&2; exit 1; }
+probe_case 'bundled YAML' 60 60
+# The Kustomize base mounts the same YAML: its fixed probe matches the chart's.
+base_probe=$(probe_budget deploy/base/gateway.yaml)
+[ "$base_probe" = "$(probe_budget "$custom_render")" ] || { rm -f "$probe_config"; echo "Base startupProbe allows ${base_probe}s, the chart's $(probe_budget "$custom_render")s" >&2; exit 1; }
+sed -e 's/^    startup_timeout: 60s /    startup_timeout: 5m /' -e 's/^    migration_timeout: 1m$/    migration_timeout: 10m/' "$chart/files/gateway.yaml" >"$probe_config"
+probe_case 'raised timeouts' 300 600 --set-file gateway.config="$probe_config"
+sed -e 's/^    startup_timeout: 60s /    startup_timeout: 1m30s /' -e 's/^    migration_timeout: 1m$/    migration_timeout: 1500ms/' "$chart/files/gateway.yaml" >"$probe_config"
+probe_case 'compound and fractional durations' 90 2 --set-file gateway.config="$probe_config"
+sed -e '/^    startup_timeout: /d' -e '/^    migration_timeout: /d' "$chart/files/gateway.yaml" >"$probe_config"
+probe_case 'binary defaults' 10 60 --set-file gateway.config="$probe_config"
+helm template gateway "$chart" --namespace m7gtw --set gateway.startupProbe.failureThreshold=300 >"$custom_render"
+[ "$(probe_budget "$custom_render")" = 600 ] || { rm -f "$probe_config"; echo 'A failureThreshold above the derived one was lowered' >&2; exit 1; }
+helm template gateway "$chart" --namespace m7gtw --set gateway.existingConfigMap=operator-config >"$custom_render"
+[ "$(probe_budget "$custom_render")" = 60 ] || { rm -f "$probe_config"; echo 'An operator ConfigMap changed the startupProbe the values set' >&2; exit 1; }
+sed 's/^    startup_timeout: 60s /    startup_timeout: soon /' "$chart/files/gateway.yaml" >"$probe_config"
+fails 'storage.database.startup_timeout must be a duration' --set-file gateway.config="$probe_config"
+rm -f "$probe_config"
 # The security gate scans the chart with every optional template on, through
 # the two profiles of deploy/helm/security-scan (the chart refuses some
 # combinations in one file). Both must keep rendering, and together they must

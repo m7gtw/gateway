@@ -155,6 +155,12 @@ func (s *Store) EnsureEvaluationIndexes(ctx context.Context) error {
 	defer func() {
 		_, _ = conn.Exec(context.WithoutCancel(ctx), `SELECT pg_advisory_unlock($1)`, evaluationIndexLock)
 	}()
+	// A build CONCURRENTLY waits for every older transaction: the pool's
+	// lock_timeout would end it half built.
+	if _, err := conn.Exec(ctx, `SET lock_timeout=0`); err != nil {
+		return err
+	}
+	defer func() { _, _ = conn.Exec(context.WithoutCancel(ctx), `RESET lock_timeout`) }()
 	for _, ix := range evaluationIndexes {
 		var valid *bool
 		if err := conn.QueryRow(ctx, `SELECT i.indisvalid FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid WHERE c.relname=$1 AND pg_table_is_visible(c.oid)`, ix.name).Scan(&valid); err != nil && !errors.Is(err, pgx.ErrNoRows) {

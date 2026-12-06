@@ -87,7 +87,7 @@ func (s *Server) billingConnectorRequest(ctx context.Context, c config.BillingCo
 }
 
 var billingConnectorClient = &http.Client{
-	Timeout: 30 * time.Second,
+	Timeout: 30 * time.Second, // timeout-policy:outbound one page of the provider's cost report
 	// A redirect would leave the fixed official origin.
 	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 }
@@ -191,7 +191,7 @@ func (s *Server) listBillingConnectors(w http.ResponseWriter, r *http.Request) {
 	if !s.billingConnectorsReady(w, r, false) {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	items := []map[string]any{}
 	for _, c := range s.base.BillingConnectors {
@@ -229,9 +229,9 @@ func (s *Server) syncBillingConnector(w http.ResponseWriter, r *http.Request) {
 	}
 	from, okFrom := parseUTCDay(in.From)
 	to, okTo := parseUTCDay(in.To)
-	ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
-	defer cancel()
-	now, err := s.store.DatabaseNow(ctx)
+	clock, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
+	now, err := s.store.DatabaseNow(clock)
+	cancel()
 	if err != nil {
 		s.fail(w, r, 503, "storage_unavailable", "Database clock unavailable", err)
 		return
@@ -252,7 +252,10 @@ func (s *Server) syncBillingConnector(w http.ResponseWriter, r *http.Request) {
 		problem(w, 422, "connector_provider_missing", "The connector's provider is not configured")
 		return
 	}
-	pages, rows, err := s.fetchBillingConnector(ctx, c, from, to)
+	// timeout-policy:outbound every page of the provider's cost report; the database steps around it have their own bounds
+	fetch, cancelFetch := context.WithTimeout(r.Context(), 90*time.Second)
+	defer cancelFetch()
+	pages, rows, err := s.fetchBillingConnector(fetch, c, from, to)
 	var ce *connectorError
 	if errors.As(err, &ce) {
 		s.log.WarnContext(r.Context(), "billing_connector_fetch_failed", "connector", c.ID, "source", c.Source, "code", ce.code)
@@ -268,6 +271,8 @@ func (s *Server) syncBillingConnector(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	finalThrough := now.UTC().Add(-time.Duration(c.EffectiveFinalizationHours()) * time.Hour).Truncate(24 * time.Hour)
+	ctx, cancel := s.adminStoreContext(r.Context(), 30*time.Second)
+	defer cancel()
 	run, err := s.store.SyncBillingConnector(ctx, store.ConnectorSync{Connector: c, Connection: config.QuotaConnection(*provider), PeriodStart: from, PeriodEnd: to, FinalThrough: finalThrough, Pages: len(pages), SourceSHA256: store.ConnectorPagesSHA256(pages), Rows: rows}, *in.Version, requestIDOf(r))
 	switch {
 	case errors.Is(err, store.ErrConnectorTooManyLines):
@@ -292,7 +297,7 @@ func (s *Server) financeReconciliation(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "invalid_period", "provider_id, and from/to as UTC dates spanning at most 92 days, are required")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 15*time.Second)
 	defer cancel()
 	out, err := s.store.FinanceReconciliation(ctx, provider, from, to)
 	if err != nil {

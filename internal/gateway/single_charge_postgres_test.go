@@ -166,6 +166,10 @@ func TestSingleChargeFailureAtEachStepPostgres(t *testing.T) {
 	} {
 		t.Run(step.name, func(t *testing.T) {
 			s, db, conn := singleChargeServer(t, true)
+			// The owner never retries its usage write (its process
+			// stops): what follows is the recovery worker's alone, not a
+			// race with the deferred writer.
+			stopDeferredWriter(s)
 			inject(t, conn, step.table, step.when, step.cond)
 			if got := sendIngress(s, "POST", "/v1/chat/completions", singleChargeBody); got.Code != 200 {
 				t.Fatal(got.Code, got.Body.String())
@@ -257,6 +261,7 @@ func TestSingleChargeAfterCommitIsNeverChargedTwicePostgres(t *testing.T) {
 // worker's decision and records its event.
 func TestSingleChargeCrashRestartPostgres(t *testing.T) {
 	s, db, conn := singleChargeServer(t, true)
+	stopDeferredWriter(s)
 	inject(t, conn, "gateway_quota_measurements", "BEFORE INSERT", "true")
 	inject(t, conn, "gateway_usage_events", "BEFORE INSERT", "true")
 	if got := sendIngress(s, "POST", "/v1/chat/completions", singleChargeBody); got.Code != 200 {
@@ -296,6 +301,11 @@ func TestSingleChargeCrashRestartPostgres(t *testing.T) {
 		t.Fatalf("late owner: %+v", after)
 	}
 }
+
+// stopDeferredWriter keeps the deferred writer from starting, as for a
+// process that stopped after its first usage write failed: what it queues
+// is never written.
+func stopDeferredWriter(s *Server) { s.usageRetries().once.Do(func() {}) }
 
 func receiptID(t *testing.T, conn *pgx.Conn) string {
 	t.Helper()

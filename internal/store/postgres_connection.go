@@ -136,7 +136,10 @@ func openConfigured(ctx context.Context, databaseURL string, storage config.Stor
 		// every boot of the server, in both migration modes, and by
 		// `gateway migrate`: it is data, not schema.
 		stage = "renamed feature ids"
-		s.boot.RenamedFeatureIDs, err = s.renameRetiredFeatureIDs(migration)
+		err = retryStartupStep(migration, func(ctx context.Context) (err error) {
+			s.boot.RenamedFeatureIDs, err = s.renameRetiredFeatureIDs(ctx)
+			return err
+		})
 	}
 	stop()
 	s.progress = nil
@@ -148,6 +151,31 @@ func openConfigured(ctx context.Context, databaseURL string, storage config.Stor
 		tracer.boot.migrated = true
 	}
 	return s, nil
+}
+
+// retryStartupStep runs a boot step of the store's own (the rename of
+// retired flag ids) until it succeeds, fails with a definite answer or ctx
+// (migration_timeout) ends: a step the database did not answer, or one
+// that lost a lock wait to a replica booting beside it
+// (StartupRetryable), is tried again with backoff from 100 ms doubling to
+// 2 s, like the boot's steps after the schema (cmd/gateway bootBudget).
+// The step must be idempotent.
+func retryStartupStep(ctx context.Context, step func(context.Context) error) error {
+	pause := 100 * time.Millisecond
+	for {
+		err := step(ctx)
+		if err == nil || !StartupRetryable(err) || ctx.Err() != nil {
+			return err
+		}
+		t := time.NewTimer(pause)
+		select {
+		case <-ctx.Done():
+			t.Stop()
+			return err
+		case <-t.C:
+		}
+		pause = min(2*pause, 2*time.Second)
+	}
 }
 
 // verifySchema is the boot of a process that must not migrate: an up-to-date
@@ -220,16 +248,19 @@ func postgresPoolConfig(databaseURL string, storage config.Storage) (*pgxpool.Co
 	settings.HealthCheckPeriod = p.Duration(p.HealthCheckPeriod)
 	settings.ConnConfig.ConnectTimeout = p.Duration(p.ConnectTimeout)
 	settings.ConnConfig.DialFunc = (&net.Dialer{Timeout: p.Duration(p.ConnectTimeout), KeepAlive: 30 * time.Second}).DialContext
-	tracer := &acquireDeadlineTracer{timeout: p.Duration(p.AcquireTimeout)}
+	tracer := &acquireDeadlineTracer{timeout: p.Duration(p.AcquireTimeout), shares: newPoolShares(storage.Database.ConnectionShares())}
 	settings.ConnConfig.Tracer = tracer
 	// Session-wide ceilings, sent in the startup packet so they hold on every
 	// connection without a round trip. A value the DSN already sets is the
-	// operator's explicit choice and is kept.
+	// operator's explicit choice and is kept. They sit above every step
+	// bound (lock_timeout is derived as twice the largest): the client's
+	// deadline ends a step first, and these end what a vanished client left
+	// running or waiting. Migrations lift them (relaxStatementTimeout).
 	if settings.ConnConfig.RuntimeParams == nil {
 		settings.ConnConfig.RuntimeParams = map[string]string{}
 	}
-	var selections [2]config.PostgresSessionSelection
-	for i, parameter := range []struct{ name, value string }{{"statement_timeout", p.StatementTimeout}, {"idle_in_transaction_session_timeout", p.IdleInTransactionTimeout}} {
+	var selections [3]config.PostgresSessionSelection
+	for i, parameter := range []struct{ name, value string }{{"statement_timeout", p.StatementTimeout}, {"idle_in_transaction_session_timeout", p.IdleInTransactionTimeout}, {"lock_timeout", p.LockTimeout}} {
 		name, value := parameter.name, parameter.value
 		source := "connection"
 		if _, set := settings.ConnConfig.RuntimeParams[name]; !set {
@@ -279,7 +310,7 @@ func postgresPoolConfig(databaseURL string, storage config.Storage) (*pgxpool.Co
 			settings.ConnConfig.TLSConfig = t
 		}
 	}
-	tracer.boot.values = config.PostgresApplied{MaxConnectionLifetime: settings.MaxConnLifetime, MaxConnectionIdleTime: settings.MaxConnIdleTime, HealthCheckPeriod: settings.HealthCheckPeriod, ConnectTimeout: settings.ConnConfig.ConnectTimeout, AcquireTimeout: tracer.timeout, StartupTimeout: p.Duration(p.StartupTimeout), MigrationTimeout: p.Duration(p.MigrationTimeout), StatementTimeout: p.Duration(p.StatementTimeout), IdleInTransactionTimeout: p.Duration(p.IdleInTransactionTimeout), AdmissionTimeout: p.Duration(p.AdmissionTimeout), TLSMode: p.TLS.Mode, AutoMigrate: p.AutoMigrateEnabled(), SessionDefaults: selections, Hosts: hosts}
+	tracer.boot.values = config.PostgresApplied{MaxConnectionLifetime: settings.MaxConnLifetime, MaxConnectionIdleTime: settings.MaxConnIdleTime, HealthCheckPeriod: settings.HealthCheckPeriod, ConnectTimeout: settings.ConnConfig.ConnectTimeout, AcquireTimeout: tracer.timeout, StartupTimeout: p.Duration(p.StartupTimeout), MigrationTimeout: p.Duration(p.MigrationTimeout), StatementTimeout: p.Duration(p.StatementTimeout), IdleInTransactionTimeout: p.Duration(p.IdleInTransactionTimeout), AdmissionTimeout: p.Duration(p.AdmissionTimeout), LockTimeout: p.Duration(p.LockTimeout), TLSMode: p.TLS.Mode, AutoMigrate: p.AutoMigrateEnabled(), SessionDefaults: [2]config.PostgresSessionSelection{selections[0], selections[1]}, LockSession: selections[2], Hosts: hosts}
 	return settings, nil
 }
 
@@ -410,8 +441,6 @@ func safePostgresError(stage string, err error) error {
 	return fmt.Errorf("postgres %s failed; check connectivity, TLS and credentials", stage)
 }
 
-type acquireCancelKey struct{}
-
 // bootAcquireKey marks the boot steps (connectivity check, schema check,
 // migrations), whose acquisitions the caller already bounds by
 // startup_timeout or migration_timeout.
@@ -424,29 +453,61 @@ func bootAcquisition(ctx context.Context) context.Context {
 type acquireDeadlineTracer struct {
 	timeout time.Duration
 	boot    postgresBootFacts
+	// shares enforces the connection shares of the application pool; nil
+	// on a side pool, which has its own connections.
+	shares *poolShares
 }
 
+type acquisitionKey struct{}
+
+// TraceAcquireStart bounds every acquisition but the boot's by
+// acquire_timeout, and waits within that bound for the share the step's
+// class may use (pool_shares.go): a step that cannot get a connection in
+// time fails like one the pool could not serve, and the wait counts
+// inside the step's own bound.
 func (t *acquireDeadlineTracer) TraceAcquireStart(ctx context.Context, _ *pgxpool.Pool, _ pgxpool.TraceAcquireStartData) context.Context {
 	if ctx.Value(bootAcquireKey{}) != nil {
 		return ctx
 	}
-	ctx, cancel := context.WithTimeout(ctx, t.timeout)
-	return context.WithValue(ctx, acquireCancelKey{}, cancel)
+	a := &acquisition{}
+	ctx, a.cancel = context.WithTimeout(ctx, t.timeout)
+	ctx = context.WithValue(ctx, acquisitionKey{}, a)
+	// When the share does not come in time ctx has ended, and the pool
+	// fails the acquisition with its error.
+	t.shares.take(ctx, a)
+	return ctx
 }
-func (*acquireDeadlineTracer) TraceAcquireEnd(ctx context.Context, _ *pgxpool.Pool, _ pgxpool.TraceAcquireEndData) {
-	if cancel, ok := ctx.Value(acquireCancelKey{}).(context.CancelFunc); ok {
-		cancel()
+
+// TraceAcquireEnd ends the acquisition bound and keeps what it took on the
+// connection until TraceRelease; a failed acquisition gives it back now.
+func (t *acquireDeadlineTracer) TraceAcquireEnd(ctx context.Context, _ *pgxpool.Pool, data pgxpool.TraceAcquireEndData) {
+	a, ok := ctx.Value(acquisitionKey{}).(*acquisition)
+	if !ok {
+		return
 	}
+	a.cancel()
+	if !a.shared && a.step == nil {
+		return
+	}
+	if data.Err != nil || data.Conn == nil {
+		t.shares.give(a)
+		return
+	}
+	data.Conn.PgConn().CustomData()[connectionShareKey] = a
 }
 func (*acquireDeadlineTracer) TraceQueryStart(ctx context.Context, _ *pgx.Conn, _ pgx.TraceQueryStartData) context.Context {
 	return ctx
 }
 func (*acquireDeadlineTracer) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
 
-// relaxStatementTimeout lifts the pool's statement_timeout for the rest of a
-// transaction whose caller owns a longer deadline (migrations, rollup
-// rebuilds). The caller's context still cancels the statement.
+// relaxStatementTimeout lifts the pool's database-side ceilings
+// (statement_timeout, lock_timeout, idle_in_transaction_session_timeout) for
+// the rest of a transaction whose caller owns a longer deadline: every
+// migration transaction, rollup rebuilds and chain verification. The
+// application pool's ceilings never reach a migration; a step sets its own
+// lock_timeout after this call when it wants one. The caller's context
+// still cancels the statement.
 func relaxStatementTimeout(ctx context.Context, tx pgx.Tx) error {
-	_, err := tx.Exec(ctx, `SET LOCAL statement_timeout=0`)
+	_, err := tx.Exec(ctx, `SET LOCAL statement_timeout=0; SET LOCAL lock_timeout=0; SET LOCAL idle_in_transaction_session_timeout=0`)
 	return err
 }

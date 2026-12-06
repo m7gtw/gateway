@@ -78,7 +78,7 @@ func (m *module) getCustomRoles(w http.ResponseWriter, r *http.Request) {
 		m.h.Problem(w, 400, "invalid_request", "Custom role catalog accepts no query")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := m.h.AdminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	if err := m.h.RefreshControl(ctx); err != nil {
 		m.h.Fail(w, r, 503, "configuration_unavailable", "Current custom role configuration unavailable", err)
@@ -167,7 +167,7 @@ func (m *module) decodeCustomRoleWrite(w http.ResponseWriter, r *http.Request, k
 	return in, true
 }
 func (m *module) customRoleWriteContext(w http.ResponseWriter, r *http.Request, base string, version int64) (context.Context, context.CancelFunc, bool) {
-	budget, cancelBudget := context.WithTimeout(r.Context(), 5*time.Second)
+	budget, cancelBudget := m.h.AdminStoreContext(r.Context(), 5*time.Second)
 	if err := m.h.RefreshControl(budget); err != nil {
 		cancelBudget()
 		m.h.Fail(w, r, 503, "configuration_unavailable", "Current custom role configuration unavailable", err)

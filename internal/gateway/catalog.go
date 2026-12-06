@@ -216,6 +216,7 @@ const catalogCacheLimit = 256
 func (s *Server) cachedCatalog(ctx context.Context, source, cacheKey, digest, endpoint string, auth catalogAuth) (catalogSnapshot, bool, error) {
 	// Bound the complete operation, including waiting for another connection's
 	// source refresh, rather than starting the timeout only after admission.
+	// timeout-policy:outbound the catalog fetch, waiting for another refresh of the same source included
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	client := s.catalogClient
@@ -226,7 +227,7 @@ func (s *Server) cachedCatalog(ctx context.Context, source, cacheKey, digest, en
 		}
 		defer release()
 		copy := *selected
-		copy.Timeout = 5 * time.Second
+		copy.Timeout = 5 * time.Second // timeout-policy:outbound one model listing from the provider
 		client = &copy
 		// Captured network generations are part of private account-catalog identity.
 		if auth.Provider.Network != nil {

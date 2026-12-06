@@ -371,3 +371,51 @@ func TestChunkTextBoundaries(t *testing.T) {
 		t.Fatal("unbroken text", len(got))
 	}
 }
+
+// TestVectorStoreStepsFollowARaisedAdmissionBoundPostgres: with
+// storage.database.admission_timeout raised for a far or busy database, a
+// vector store API step held longer than its own 3 s budget but within
+// the admission bound is answered, like the admission steps before it;
+// the fixed 3 s refused it with 503 while the database was still
+// answering. A step held past the admission bound still fails closed.
+func TestVectorStoreStepsFollowARaisedAdmissionBoundPostgres(t *testing.T) {
+	var calls, dims atomic.Int32
+	dims.Store(64)
+	embed := fakeEmbeddings(t, &calls, &dims)
+	s, _, admin := ownershipFixture(t, embed.URL)
+	csrf := strings.Split(admin, ".")[1]
+	var docs store.Team
+	json.Unmarshal(adminProviderRequest(s, "POST", "/api/admin/teams", admin, csrf, `{"name":"Docs"}`).Body.Bytes(), &docs)
+	created := adminProviderRequest(s, "POST", "/api/admin/keys", admin, csrf, `{"alias":"vs","kind":"service_account","principal":"svc","team":"`+docs.ID+`","allowed_models":["public"],"scopes":["vector_store:read"]}`)
+	var k struct{ Secret string }
+	if json.Unmarshal(created.Body.Bytes(), &k); k.Secret == "" {
+		t.Fatal("key", created.Code, created.Body.String())
+	}
+	editLiveConfig(s, func(c *config.Config) { c.Features["vector_stores"] = true })
+	list := func() *httptest.ResponseRecorder {
+		r := httptest.NewRequest("GET", "/v1/vector_stores", nil)
+		r.Header.Set("Authorization", "Bearer "+k.Secret)
+		w := httptest.NewRecorder()
+		s.Handler().ServeHTTP(w, r)
+		return w
+	}
+	if got := list(); got.Code != 200 {
+		t.Fatal("before the stall", got.Code, got.Body.String())
+	}
+	url := os.Getenv("TEST_OWNERSHIP_DATABASE_URL")
+	s.databaseBounds.admission.Store(int64(8 * time.Second))
+	release := lockTables(t, url, "gateway_vector_stores")
+	time.AfterFunc(4*time.Second, release)
+	started := time.Now()
+	if got := list(); got.Code != 200 || time.Since(started) < 3500*time.Millisecond {
+		t.Fatalf("a step within the raised admission bound = %d after %v: %s", got.Code, time.Since(started), got.Body.String())
+	}
+	s.databaseBounds.admission.Store(int64(250 * time.Millisecond))
+	release = lockTables(t, url, "gateway_vector_stores")
+	started = time.Now()
+	got := list()
+	release()
+	if got.Code != 503 || time.Since(started) > 8*time.Second {
+		t.Fatalf("a step past its bound = %d after %v, want a bounded 503", got.Code, time.Since(started))
+	}
+}

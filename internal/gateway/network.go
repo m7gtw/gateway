@@ -97,6 +97,7 @@ func constructUpstreamClientTLS(n config.Network, http1 bool, tlsConfig *tls.Con
 	// HTTP/1.1, one stream per connection, so max_connections_per_host was
 	// a hidden cap on concurrent streams and connections beyond the idle
 	// pool paid a new TLS handshake on the time to first token.
+	// timeout-policy:outbound ExpectContinueTimeout is the wait for a provider's 100 Continue; network.* has no such setting and one second is net/http's usual value
 	transport := &http.Transport{DialContext: dial, TLSClientConfig: tlsConfig, ForceAttemptHTTP2: true, TLSHandshakeTimeout: n.HandshakeTimeout(), MaxIdleConns: n.IdleConnections(), MaxIdleConnsPerHost: n.IdlePerHost(), MaxConnsPerHost: n.MaxConnectionsPerHost, IdleConnTimeout: n.IdleTimeout(), ResponseHeaderTimeout: n.HeaderTimeout(), ExpectContinueTimeout: time.Second}
 	if http1 {
 		transport.ForceAttemptHTTP2 = false

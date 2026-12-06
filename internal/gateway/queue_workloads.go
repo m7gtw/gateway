@@ -54,7 +54,7 @@ func (s *Server) spillAlertDelivery(d store.AlertDelivery) {
 		return
 	}
 	payload, _ := json.Marshal(alertDeliveryJob{ChannelID: d.ChannelID, AlertID: d.AlertID, Event: d.Event})
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	ctx, cancel := s.backgroundStoreContext(context.Background(), 2*time.Second)
 	defer cancel()
 	// Keyed by the delivery, so a delivery is queued once; a manual retry
 	// that fails again finds its existing job.
@@ -144,7 +144,7 @@ func (s *Server) enqueueFXRefresh(ctx context.Context, now time.Time) (queued, d
 	}
 	slot := now.UTC().Truncate(s.config.Load().FX.RefreshEvery()).Unix()
 	payload, _ := json.Marshal(map[string]any{"source": ecbSource, "slot": slot})
-	bounded, cancel := context.WithTimeout(ctx, 2*time.Second)
+	bounded, cancel := s.backgroundStoreContext(ctx, 2*time.Second)
 	defer cancel()
 	job, _, err := s.enqueueDurable(bounded, fxRefreshQueue, ecbSource, "fx:"+ecbSource+":"+strconv.FormatInt(slot, 10), payload)
 	if err != nil {

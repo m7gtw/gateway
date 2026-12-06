@@ -170,7 +170,7 @@ func (s *Server) invitationEmailReady(w http.ResponseWriter, r *http.Request, wr
 }
 
 func (s *Server) writeInvitationEmail(w http.ResponseWriter, r *http.Request) {
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	e, password, source, rec, err := s.invitationDelivery(ctx)
 	if rec == nil {
@@ -263,7 +263,7 @@ func (s *Server) putInvitationEmail(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	keep := body.Password == "" && !body.ClearPassword
 	if keep {
@@ -309,7 +309,7 @@ func (s *Server) deleteInvitationEmail(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "invalid_invitation_email", "Send the current version")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	if _, err := s.store.SetInvitationEmailSettings(ctx, nil, nil, false, *body.Version, corekit.ConsoleActor(session), requestIDOf(r)); err != nil {
 		s.invitationEmailProblem(w, r, err)
@@ -347,7 +347,7 @@ func (s *Server) testInvitationEmail(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "invalid_invitation_email", "Send one e-mail address in to")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), invitationEmailTimeout)
+	ctx, cancel := s.adminStoreContext(r.Context(), invitationEmailTimeout)
 	defer cancel()
 	text := "This is a test message from the m7gtw console. Invitation e-mail delivery works with the saved settings.\r\n\r\nNo action is needed."
 	class, err := s.sendInvitationMessage(ctx, to, "m7gtw: invitation e-mail test", text, "test")
@@ -456,7 +456,7 @@ func (s *Server) emailInvitation(ctx context.Context, inv store.Invitation, toke
 		class = "settings_invalid"
 	}
 	// Record with a fresh deadline: the send may have used most of ctx.
-	recordCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
+	recordCtx, cancel := s.adminStoreContext(context.WithoutCancel(ctx), 3*time.Second)
 	defer cancel()
 	if recErr := s.store.RecordInvitationEmail(recordCtx, inv.ID, class == "", actor, requestID); recErr != nil {
 		return class, recErr
@@ -494,7 +494,7 @@ func (s *Server) runInvitationExpiry(parent context.Context) {
 	if s.store == nil || !s.config.Load().Features["invitation_email"] {
 		return
 	}
-	ctx, cancel := context.WithTimeout(parent, 10*time.Second)
+	ctx, cancel := s.backgroundStoreContext(parent, 10*time.Second)
 	defer cancel()
 	requestID := "invitation-expiry-" + corekit.RandomHex(8)
 	for range 10 {

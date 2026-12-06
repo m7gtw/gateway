@@ -67,7 +67,7 @@ func (s *Server) setTeamPolicy(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "invalid_team_policy", "Policy "+err.Error())
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	version, err := s.store.SetTeamPolicy(ctx, p, *input.Version, requestIDOf(r))
 	switch {
@@ -102,7 +102,7 @@ func (s *Server) revertTeamPolicy(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "invalid_team_policy", "Current team version is required")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	version, err := s.store.DeleteTeamPolicyOverride(ctx, id, *input.Version, requestIDOf(r))
 	switch {

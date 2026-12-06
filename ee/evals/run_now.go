@@ -47,6 +47,7 @@ func (s *module) runAutomation(w http.ResponseWriter, r *http.Request) {
 	// The sweep outlives a caller that gives up: its lease would hold the
 	// automation until it ran out.
 	ctx := context.WithoutCancel(r.Context())
+	// timeout-policy:fixed the sweep ends before its lease (automationLease) runs out, so no other replica sweeps the automation at the same time
 	sctx, cancel := context.WithTimeout(ctx, automationLease-automationLeaseMargin)
 	result := s.sweepAutomation(sctx, s.Config(r), leased)
 	cancel()

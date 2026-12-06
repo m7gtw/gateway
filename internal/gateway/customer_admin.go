@@ -56,7 +56,9 @@ func (s *Server) customerCredentialSession(r *http.Request, token string) (admin
 	// The right credential is always admitted, as for the shared token: the
 	// failure limit only slows wrong guesses, so nobody sharing the client
 	// address can lock the backend out.
-	ctx, cancel := s.adminStoreContext(r.Context(), 2*time.Second)
+	// A customer backend's lookup, before any console session exists:
+	// the unreserved share, not the console's.
+	ctx, cancel := s.requestStoreContext(r.Context(), 2*time.Second)
 	if corekit.OrganizationAdminsEnabled(c) {
 		ctx = store.WithOrganizationAdmins(ctx)
 	}
@@ -70,9 +72,15 @@ func (s *Server) customerCredentialSession(r *http.Request, token string) (admin
 		if errors.Is(err, store.ErrCustomerNotFound) {
 			s.bearerFailures.fail(client, now)
 			s.bearerRejected(r, client, "invalid")
-		} else if s.log != nil {
-			// gateway:problem-logged the caller answers 401; the storage cause is logged here once
-			s.log.WarnContext(r.Context(), "customer_credential_lookup_failed", "request_id", requestIDOf(r), "error", err.Error())
+		} else {
+			// A database that did not answer makes the caller answer 503
+			// (refuseSession), never a 401 the backend would read as a
+			// revoked credential.
+			s.noteSessionStorage(r, err)
+			if s.log != nil {
+				// gateway:problem-logged the caller answers 503 or 401; the storage cause is logged here once
+				s.log.WarnContext(r.Context(), "customer_credential_lookup_failed", "request_id", requestIDOf(r), "error", err.Error())
+			}
 		}
 		return adminSession{}, false
 	}
@@ -92,7 +100,7 @@ func (s *Server) runCustomerCredentialSweep(ctx context.Context) {
 	if s.store == nil {
 		return
 	}
-	bounded, cancel := context.WithTimeout(ctx, 5*time.Second)
+	bounded, cancel := s.backgroundStoreContext(ctx, 5*time.Second)
 	defer cancel()
 	if corekit.OrganizationAdminsEnabled(s.config.Load()) {
 		bounded = store.WithOrganizationAdmins(bounded)

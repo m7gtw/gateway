@@ -94,6 +94,7 @@ func TestToolModelBudgetsPostgres(t *testing.T) {
 	}
 	c.Storage.DatabaseURLEnv = "TEST_TOOL_MODEL_DB"
 	c.Storage.Database.AdmissionTimeout = gatewaytest.AdmissionTimeout
+	c.Storage.Database.AdminTimeout, c.Storage.Database.BackgroundTimeout = gatewaytest.AdmissionTimeout, gatewaytest.AdmissionTimeout
 	t.Setenv("TEST_ADMIN_HASH", sha256Hex("admin-token"))
 	t.Setenv("TEST_SESSION_KEY", strings.Repeat("k", 32))
 	c.Admin = config.Admin{TokenSHA256Env: "TEST_ADMIN_HASH", SessionKeyEnv: "TEST_SESSION_KEY", AllowInsecureHTTP: true}

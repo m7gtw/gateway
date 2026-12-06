@@ -131,7 +131,7 @@ func (s *Server) runMCPScheduledHealth(ctx context.Context) {
 		return
 	}
 	cfg := s.base.MCPExecution.ScheduledHealthDefaults.Effective()
-	listCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	listCtx, cancel := s.backgroundStoreContext(ctx, 5*time.Second)
 	rows, err := s.store.ListMCPScheduledHealth(listCtx)
 	targets := s.mcpScheduledTargets(listCtx, c)
 	cancel()
@@ -153,7 +153,7 @@ func (s *Server) runMCPScheduledHealth(ctx context.Context) {
 		}
 		token := corekit.RandomHex(16)
 		lease := time.Duration(cfg.TimeoutSeconds)*time.Second + 15*time.Second
-		claimCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+		claimCtx, cancel := s.backgroundStoreContext(ctx, 3*time.Second)
 		prev, err := s.store.ClaimMCPScheduledHealth(claimCtx, t.trust.ID, token, lease)
 		cancel()
 		if errors.Is(err, store.ErrMCPHealthNotDue) {
@@ -199,7 +199,7 @@ func (s *Server) runMCPScheduledCheck(ctx context.Context, c *config.Config, t m
 	}
 	// A check that outlived its lease writes nothing: another replica may
 	// have recorded a newer listing meanwhile.
-	leaseCtx, cancelLease := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+	leaseCtx, cancelLease := s.backgroundStoreContext(context.WithoutCancel(ctx), 2*time.Second)
 	held := s.store.HoldsMCPScheduledLease(leaseCtx, t.trust.ID, token)
 	cancelLease()
 	switch {
@@ -228,7 +228,7 @@ func (s *Server) runMCPScheduledCheck(ctx context.Context, c *config.Config, t m
 		outcome = "drift"
 	}
 	raw, _ := json.Marshal(stored)
-	finishCtx, cancelFinish := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
+	finishCtx, cancelFinish := s.backgroundStoreContext(context.WithoutCancel(ctx), 3*time.Second)
 	defer cancelFinish()
 	next := time.Duration(cfg.IntervalSeconds)*time.Second + jitter(cfg.JitterSeconds)
 	if err := s.store.FinishMCPScheduledHealth(finishCtx, t.trust.ID, token, raw, next); err != nil {
@@ -270,7 +270,7 @@ func driftSummary(r mcpHealthResult) string {
 // review is raised (its calls of that tool are already quarantined by the
 // execution path). Nothing is approved.
 func (s *Server) mcpScheduledManagedDrift(ctx context.Context, trust *config.MCPExecutionServer, listed []store.MCPSnapshotTool, stored *mcpScheduledResult, requestID string) {
-	readCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
+	readCtx, cancel := s.backgroundStoreContext(context.WithoutCancel(ctx), 3*time.Second)
 	defer cancel()
 	var reviewed []store.MCPSnapshotTool
 	if trust.Snapshot != 0 {
@@ -343,7 +343,7 @@ func (s *Server) putMCPScheduledHealth(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "invalid_request", "Expected {\"enabled\": true, false or null}")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	if !s.mcpScheduledKnown(ctx, r, id) {
 		problem(w, 404, "not_found", "Background checks run only for trusted servers that need no user credential")
@@ -381,7 +381,7 @@ func (s *Server) listMCPScheduledHealth(w http.ResponseWriter, r *http.Request) 
 		s.fail(w, r, 503, "storage_unavailable", "Scheduled checks need control storage", errNoStorage)
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	rows, err := s.store.ListMCPScheduledHealth(ctx)
 	if err != nil {

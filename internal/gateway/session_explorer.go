@@ -269,7 +269,7 @@ func (s *Server) listSessions(w http.ResponseWriter, r *http.Request) {
 	}
 	limit := q.Limit
 	q.Limit = limit + 1
-	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 10*time.Second)
 	defer cancel()
 	rows, err := s.explorerSessions(ctx, q)
 	if err != nil {
@@ -422,7 +422,7 @@ func (s *Server) sessionOverview(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 8*time.Second)
 	defer cancel()
 	rows, err := s.sessionsByID(ctx, teams, id, false)
 	if err != nil {
@@ -633,7 +633,7 @@ func (s *Server) sessionTranscript(w http.ResponseWriter, r *http.Request) {
 		}
 		limit = n
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 10*time.Second)
 	defer cancel()
 	rows, err := s.sessionsByID(ctx, teams, id, false)
 	if err != nil {
@@ -794,7 +794,7 @@ func (s *Server) answerEndUsers(w http.ResponseWriter, r *http.Request, session 
 	q := eq.query
 	limit := q.Limit
 	q.Limit = limit + 1
-	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 10*time.Second)
 	defer cancel()
 	rows, err := s.explorerEndUsers(ctx, q)
 	if err != nil {

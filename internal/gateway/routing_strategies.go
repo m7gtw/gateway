@@ -109,6 +109,7 @@ func (s *Server) routePrices(c *config.Config) map[string]float64 {
 
 func (s *Server) refreshRoutePrices(c *config.Config) {
 	defer corekit.RecoverWorker(s.log, "refreshRoutePrices")
+	// timeout-policy:outbound the provider pricing catalogs read for cost routing (each fetch bounded at 5 s by cachedCatalog)
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	feeds := map[string]pricingFeed{}

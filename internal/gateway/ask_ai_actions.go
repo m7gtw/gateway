@@ -644,7 +644,7 @@ func (s *Server) confirmAskProposal(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	p, err := s.store.ClaimAskProposal(ctx, id, corekit.ConsoleActor(session), askSessionBinding(session), requestIDOf(r))
 	cancel()
 	if !s.askProposalDecision(w, r, p, err) {
@@ -658,7 +658,7 @@ func (s *Server) confirmAskProposal(w http.ResponseWriter, r *http.Request) {
 	}
 	rec := s.askExecute(r, p)
 	// The change has happened or not: record it even if the browser left.
-	finishCtx, finishCancel := context.WithTimeout(context.WithoutCancel(r.Context()), 5*time.Second)
+	finishCtx, finishCancel := s.adminStoreContext(context.WithoutCancel(r.Context()), 5*time.Second)
 	if err := s.store.FinishAskProposal(finishCtx, id, rec.Code); err != nil {
 		s.log.ErrorContext(r.Context(), "ask_ai_proposal_finish_failed", "request_id", requestIDOf(r), "proposal_id", id, "status", rec.Code, "error", err)
 	}
@@ -686,7 +686,7 @@ func (s *Server) cancelAskProposal(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	p, err := s.store.CancelAskProposal(ctx, id, corekit.ConsoleActor(session), askSessionBinding(session), requestIDOf(r))
 	cancel()
 	if !s.askProposalDecision(w, r, p, err) {
@@ -745,7 +745,7 @@ func askActionRequestID(id string) string {
 // dropAskProposals cancels the proposals of a question that failed before
 // its answer reached the user: nobody saw their cards, so none may wait.
 func (s *Server) dropAskProposals(r *http.Request, a *askActions) {
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(context.WithoutCancel(r.Context()), 5*time.Second)
 	defer cancel()
 	for _, p := range a.proposals {
 		if _, err := s.store.CancelAskProposal(ctx, p.ID, a.actor, a.binding, a.requestID); err != nil {
@@ -767,6 +767,7 @@ func (s *Server) askExecute(r *http.Request, p store.AskProposal) *httptest.Resp
 		_, _ = rec.WriteString(`{"error":{"code":"unavailable","message":"Gateway handler unavailable"}}`)
 		return rec
 	}
+	// timeout-policy:fixed caps the replayed console request as a whole; the admin handler it runs bounds its own database steps
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), askActionTimeout)
 	defer cancel()
 	req := httptest.NewRequest(p.Method, p.Path, bytes.NewReader(p.Body)).WithContext(ctx)

@@ -130,6 +130,7 @@ func TestQuotaEmbeddingsOnTranslatedProvidersWithPostgres(t *testing.T) {
 	}
 	c.Storage.DatabaseURLEnv = "TEST_QUOTA_EMBED_DB"
 	c.Storage.Database.AdmissionTimeout = gatewaytest.AdmissionTimeout
+	c.Storage.Database.AdminTimeout, c.Storage.Database.BackgroundTimeout = gatewaytest.AdmissionTimeout, gatewaytest.AdmissionTimeout
 	c.Quotas = config.QuotaConfig{Policies: []config.QuotaPolicy{{ID: "embed", Subject: "key", SubjectID: "test", TPM: 1_000_000, BudgetUSD: "10", BudgetPeriod: "month"}}}
 	for i, p := range providers {
 		c.Quotas.Rates = append(c.Quotas.Rates, config.QuotaRate{ProviderID: p.ID, Model: c.Models[i].Targets[0].Model, Connection: config.QuotaConnection(p), InputUSDPerMillion: "0.02", OutputUSDPerMillion: "0", Revision: "embed_v1"})

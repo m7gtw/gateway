@@ -1,7 +1,6 @@
 package gateway
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -39,7 +38,7 @@ func (s *Server) listJWTBindings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	trust := s.current(r).JWTAuth
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	items, err := s.store.JWTBindings(ctx, trust.TrustFingerprint(), trust.Bindings)
 	if err != nil {
@@ -79,7 +78,7 @@ func (s *Server) changeJWTBinding(w http.ResponseWriter, r *http.Request, revert
 		return
 	}
 	session, _ := s.readSession(r)
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	_, err := s.store.SetJWTBinding(ctx, trust.TrustFingerprint(), store.JWTBinding{Subject: input.Subject, KeyID: input.KeyID, Disabled: input.Disabled, Version: *input.Version}, revert, session.UserID, requestIDOf(r), trust.Bindings)
 	if errors.Is(err, store.ErrConflict) {

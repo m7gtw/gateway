@@ -1,7 +1,6 @@
 package gateway
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -137,7 +136,7 @@ func (s *Server) skillsList(w http.ResponseWriter, r *http.Request) {
 		s.skillFailure(w, r, e)
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	v, e := s.store.SkillInventory(ctx, s.current(r).Skills, scope, f, s.skillEntitlementPolicy(r))
 	if e != nil {
@@ -161,7 +160,7 @@ func (s *Server) skillRead(w http.ResponseWriter, r *http.Request, bundle bool) 
 		s.skillFailure(w, r, e)
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	v, e := s.store.SkillDetail(ctx, s.current(r).Skills, scope, id, -1, s.skillEntitlementPolicy(r))
 	if e != nil {
@@ -211,7 +210,7 @@ func (s *Server) skillVersions(w http.ResponseWriter, r *http.Request) {
 		s.skillFailure(w, r, e)
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	v, e := s.store.SkillVersions(ctx, s.current(r).Skills, scope, id, s.skillEntitlementPolicy(r))
 	if e != nil {
@@ -249,7 +248,7 @@ func (s *Server) skillVersion(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "invalid_revision", "Revision must be 0–100")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	v, e := s.store.SkillVersion(ctx, s.current(r).Skills, scope, id, revision, s.skillEntitlementPolicy(r))
 	if e != nil {
@@ -303,7 +302,7 @@ func (s *Server) skillSave(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	v, e := s.store.SaveSkill(ctx, s.current(r).Skills, *in.Skill, *in.Version, *in.BaseFingerprint, telemetry.FromContext(r.Context()).RequestID)
 	if e != nil {
@@ -339,7 +338,7 @@ func (s *Server) skillPublish(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "invalid_request", "Version, base fingerprint and revision 0–100 are required")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	v, e := s.store.PublishSkillChecked(ctx, s.current(r).Skills, id, *in.Version, *in.BaseFingerprint, *in.Revision, telemetry.FromContext(r.Context()).RequestID, s.skillScanGate(r))
 	if e != nil {
@@ -375,7 +374,7 @@ func (s *Server) skillRemove(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "invalid_request", "Version, base fingerprint and mode disable|revert are required")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	v, e := s.store.RemoveSkill(ctx, s.current(r).Skills, id, *in.Version, *in.BaseFingerprint, in.Mode, telemetry.FromContext(r.Context()).RequestID)
 	if e != nil {

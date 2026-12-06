@@ -542,7 +542,8 @@ func (s *Server) leaveRoutingState() {
 	if !shared {
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	// The same backend and bound as each sync (routing_state.timeout).
+	ctx, cancel := context.WithTimeout(context.Background(), s.config.Load().RoutingState.TimeoutDuration())
 	defer cancel()
 	if err := backend.DeleteRoutingReplica(ctx, s.breakers.instanceID); err != nil {
 		s.log.Warn("routing_state_leave_failed", "error", err)

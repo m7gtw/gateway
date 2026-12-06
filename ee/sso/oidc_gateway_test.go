@@ -188,3 +188,50 @@ func TestOIDCExchangeAdmissionHasNoQueue(t *testing.T) {
 		t.Fatal("excess login was queued or exchanged", response.Code)
 	}
 }
+
+// TestLoginPageReportsUnreadableSSOProvidersPostgres: when a named OIDC
+// provider's state cannot be read (its table locked past the bound), the
+// public sign-in metadata says so (sso_unavailable) instead of silently
+// dropping the provider's button; a provider that is turned off is left
+// out without being counted, and the legacy provider, which needs no
+// database, stays listed.
+func TestLoginPageReportsUnreadableSSOProvidersPostgres(t *testing.T) {
+	f := gatewaytest.NewFakeOIDC(t)
+	s := gatewayOIDC(t, f)
+	db, databaseURL := isolatedPostgresStore(t)
+	s.SetStore(db, 0)
+	named := config.NamedOIDCProvider{ID: "work", OIDC: *gatewaytest.Running(s).Admin.OIDC}
+	named.Label = "Work account"
+	named.RedirectURL = "http://localhost:8080/api/v1/admin/auth/oidc/work/callback"
+	off := named
+	off.ID, off.Label, off.Disabled = "retired", "Retired account", true
+	for _, c := range []*config.Config{gatewaytest.Base(s), gatewaytest.Running(s)} {
+		c.Features["oidc_providers"] = true
+		c.Admin.OIDCProviders = []config.NamedOIDCProvider{named, off}
+	}
+	providers := func() string {
+		t.Helper()
+		w := httptest.NewRecorder()
+		s.Handler().ServeHTTP(w, httptest.NewRequest("GET", "http://localhost:8080/api/v1/admin/auth/providers", nil))
+		if w.Code != 200 {
+			t.Fatal(w.Code, w.Body.String())
+		}
+		return w.Body.String()
+	}
+	// The named providers' base is recorded once, as a boot does.
+	if e := db.EnsureOIDCProviderBase(context.Background(), gatewaytest.Base(s).Admin.OIDCProviders, 0, gatewaytest.Base(s).Features); e != nil {
+		t.Fatal(e)
+	}
+	if body := providers(); !strings.Contains(body, "Work account") || strings.Contains(body, "sso_unavailable") || strings.Contains(body, "Retired account") {
+		t.Fatal("before the stall", body)
+	}
+	release := lockTable(t, databaseURL, "gateway_named_oidc_generations")
+	body := providers()
+	release()
+	if !strings.Contains(body, `"sso_unavailable":1`) || strings.Contains(body, "Work account") || !strings.Contains(body, "Corporate login") {
+		t.Fatal("unreadable provider not reported", body)
+	}
+	if body := providers(); !strings.Contains(body, "Work account") || strings.Contains(body, "sso_unavailable") {
+		t.Fatal("after the stall", body)
+	}
+}

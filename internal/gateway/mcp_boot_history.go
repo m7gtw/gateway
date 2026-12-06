@@ -38,7 +38,13 @@ func (s *Server) recordBootSnapshot(ctx context.Context, c *config.Config, trust
 			tools[i].DescriptionSHA256 = hex.EncodeToString(sum[:])
 		}
 	}
-	write, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
+	// A console test (source "test") writes as the console's step, a
+	// scheduled check as background work.
+	step := s.adminStoreContext
+	if source == "scheduled" {
+		step = s.backgroundStoreContext
+	}
+	write, cancel := step(context.WithoutCancel(ctx), 3*time.Second)
 	defer cancel()
 	if _, _, err := s.store.RecordMCPBootSnapshot(write, trust.ID, trust.EndpointURL, tools, source, protocol, requestID); err != nil {
 		s.log.WarnContext(ctx, "mcp_boot_snapshot_failed", "request_id", requestID, "server_id", trust.ID, "error", "snapshot could not be recorded")
@@ -83,7 +89,7 @@ func (s *Server) listMCPBootSnapshots(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "invalid_filter", "before must be a snapshot ID and limit 1-100")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	items, err := s.store.ListMCPBootSnapshots(ctx, trust.ID, before, int(limit))
 	if err != nil {
@@ -107,7 +113,7 @@ func (s *Server) diffMCPBootSnapshots(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "invalid_filter", "from and to must be snapshot IDs")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	after, parent, err := s.store.GetMCPBootSnapshot(ctx, trust.ID, to)
 	if errors.Is(err, store.ErrIdentityNotFound) {

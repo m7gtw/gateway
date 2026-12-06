@@ -214,7 +214,7 @@ func (s *Server) a2aAdmit(ctx context.Context, w http.ResponseWriter, r *http.Re
 	for _, c := range call.contexts {
 		refs = append(refs, store.A2ARef{Kind: "context", ID: c})
 	}
-	bctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	bctx, cancel := s.admissionStepContext(ctx, "a2a_owners", 3*time.Second)
 	defer cancel()
 	owners, err := s.store.A2AOwners(bctx, a.ID, refs)
 	if err != nil {
@@ -265,7 +265,7 @@ func (s *Server) a2aBind(ctx context.Context, k *config.Key, a *config.Agent, re
 	if s.store == nil || k.Team == "" || len(refs) == 0 {
 		return
 	}
-	bctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
+	bctx, cancel := s.admissionStepContext(context.WithoutCancel(ctx), "a2a_bind", 3*time.Second)
 	defer cancel()
 	if err := s.store.BindA2A(bctx, a.ID, k.Team, k.ID, refs); err != nil {
 		s.log.WarnContext(ctx, "a2a_binding_failed", "agent", a.ID, "error", err)
@@ -306,7 +306,7 @@ func (s *Server) a2aJSONAnswer(ctx context.Context, r *http.Request, k *config.K
 			}
 		}
 	}
-	bctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	bctx, cancel := s.admissionStepContext(ctx, "a2a_owners", 3*time.Second)
 	defer cancel()
 	owners, err := s.store.A2AOwners(bctx, a.ID, refs)
 	if err != nil {
@@ -425,7 +425,7 @@ func (s *Server) runA2ABindingRetention(ctx context.Context) {
 	if s.store == nil || !s.config.Load().Features["a2a_agents"] {
 		return
 	}
-	bounded, cancel := context.WithTimeout(ctx, 5*time.Second)
+	bounded, cancel := s.backgroundStoreContext(ctx, 5*time.Second)
 	defer cancel()
 	n, err := s.store.PurgeA2ABindings(bounded, 1000, store.A2ABindingRetentionDays)
 	if err != nil {

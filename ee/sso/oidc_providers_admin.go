@@ -1,7 +1,6 @@
 package sso
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -48,7 +47,7 @@ func (m *module) oidcProvidersGet(w http.ResponseWriter, r *http.Request) {
 	if !m.oidcProviderReady(w, r, false) {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := m.h.AdminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	// Read an already published immutable policy without contending with the
 	// background refresher. The database version is the independent freshness
@@ -181,7 +180,7 @@ func (m *module) oidcProvidersWrite(w http.ResponseWriter, r *http.Request, acti
 	if !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := m.h.AdminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	if e := m.h.RefreshPromptControl(ctx); e != nil {
 		m.h.Fail(w, r, 503, "configuration_unavailable", "Current named OIDC policy unavailable", e)

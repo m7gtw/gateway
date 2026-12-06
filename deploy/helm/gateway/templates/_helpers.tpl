@@ -239,6 +239,47 @@ whose test reads this value) plus 7s for scheduling and process exit. */}}
 {{- add $seconds (int (include "gateway.lifecycleCleanupAllowance" .)) -}}
 {{- end -}}
 
+{{/* Seconds a Pod may take, beyond its database budget, before anything
+listens: the process's own start (configuration decode and checks, the
+console bundle's validation) and the first probes. */}}
+{{- define "gateway.startupProbeAllowance" -}}30{{- end -}}
+
+{{/* The startupProbe's failureThreshold. Nothing listens until the boot's
+database work is done (cmd/gateway/main.go): opening the database and the
+schema step share startup_timeout + migration_timeout, and the steps after it
+(declared-configuration sync, the first configuration read) share another
+startup_timeout, retrying a slow or lost database meanwhile. A probe shorter
+than 2 x startup_timeout + migration_timeout restarts a replica the boot would
+still have brought up. The threshold covers that plus the allowance, rounded
+up to whole periods; gateway.startupProbe.failureThreshold is the floor. An
+operator ConfigMap is never read: its threshold is the value as set. Omitted
+keys are the binary's defaults (10s, 1m). */}}
+{{- define "gateway.startupProbeFailureThreshold" -}}
+{{- $probe := .Values.gateway.startupProbe -}}
+{{- $threshold := int64 $probe.failureThreshold -}}
+{{- if not .Values.gateway.existingConfigMap -}}
+  {{- $behavior := fromYaml (.Values.gateway.config | default (.Files.Get "files/gateway.yaml")) -}}
+  {{- if hasKey $behavior "Error" -}}{{- fail "gateway.config must be valid YAML" -}}{{- end -}}
+  {{- $database := dict -}}
+  {{- if and (kindIs "map" $behavior.storage) (kindIs "map" $behavior.storage.database) -}}{{- $database = $behavior.storage.database -}}{{- end -}}
+  {{- $startup := "10s" -}}
+  {{- $migration := "1m" -}}
+  {{- if and (hasKey $database "startup_timeout") (ne (toString $database.startup_timeout) "") (ne $database.startup_timeout nil) -}}{{- $startup = $database.startup_timeout -}}{{- end -}}
+  {{- if and (hasKey $database "migration_timeout") (ne (toString $database.migration_timeout) "") (ne $database.migration_timeout nil) -}}{{- $migration = $database.migration_timeout -}}{{- end -}}
+  {{- $_ := include "gateway.lifecycleDuration" (dict "key" "storage.database.startup_timeout" "value" $startup "min" 0 "max" 86400) -}}
+  {{- $_ := include "gateway.lifecycleDuration" (dict "key" "storage.database.migration_timeout" "value" $migration "min" 0 "max" 86400) -}}
+  {{- $epoch := mustToDate "2006-01-02T15:04:05Z07:00" "1970-01-01T00:00:00Z" -}}
+  {{- $end := dateModify $startup (dateModify $migration (dateModify $startup $epoch)) -}}
+  {{- $seconds := int64 (unixEpoch $end) -}}
+  {{- if ne (dateInZone ".000000000" $end "UTC") ".000000000" -}}{{- $seconds = add $seconds 1 -}}{{- end -}}
+  {{- $seconds = add $seconds (int (include "gateway.startupProbeAllowance" .)) -}}
+  {{- $period := int64 $probe.periodSeconds -}}
+  {{- $derived := div (add $seconds (sub $period 1)) $period -}}
+  {{- if gt $derived $threshold -}}{{- $threshold = $derived -}}{{- end -}}
+{{- end -}}
+{{- $threshold -}}
+{{- end -}}
+
 {{/* The variable the gateway reads its database URL from (storage.database_url_env).
 An external ConfigMap is never read, so it keeps the documented default name. */}}
 {{- define "gateway.databaseURLEnv" -}}

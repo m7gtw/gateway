@@ -173,7 +173,8 @@ spec:
           startupProbe:
             httpGet: {path: /health/live, port: http}
             periodSeconds: {{ .Values.gateway.startupProbe.periodSeconds }}
-            failureThreshold: {{ .Values.gateway.startupProbe.failureThreshold }}
+            # Covers 2 x startup_timeout + migration_timeout of the gateway YAML (gateway.startupProbeFailureThreshold).
+            failureThreshold: {{ include "gateway.startupProbeFailureThreshold" . }}
           readinessProbe:
             httpGet: {path: /health/ready, port: http}
             initialDelaySeconds: 2

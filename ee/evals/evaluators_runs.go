@@ -97,7 +97,7 @@ func (s *module) runEvaluator(w http.ResponseWriter, r *http.Request) {
 		s.Problem(w, 400, "invalid_evaluator", "The published version cannot run: "+err.Error())
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+	ctx, cancel := s.AdminStoreContext(r.Context(), 30*time.Second)
 	defer cancel()
 	source, query := "selection", ""
 	var targets []matchedTarget

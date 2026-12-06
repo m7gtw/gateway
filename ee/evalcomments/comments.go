@@ -5,7 +5,6 @@
 package evalcomments
 
 import (
-	"context"
 	"errors"
 	"net/http"
 	"slices"
@@ -58,7 +57,7 @@ func (m *module) checkCommentTarget(r *http.Request, team, targetType, targetID 
 	if !c.Features["prompt_registry"] || role != "admin" && !c.Features["prompt_scoped_read"] {
 		return invalid("the prompt registry is disabled")
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := m.h.AdminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	if _, err := m.h.PromptTeam(ctx, r, targetID, team); err != nil {
 		return invalid("target prompt not found for this team")

@@ -194,7 +194,7 @@ func (s *module) refreshLiveEvaluators(ctx context.Context) {
 		st.live.Store(nil)
 		return
 	}
-	rctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	rctx, cancel := s.BackgroundStoreContext(ctx, 5*time.Second)
 	defer cancel()
 	rows, err := s.Store().LiveEvaluators(rctx)
 	if err != nil {
@@ -342,7 +342,7 @@ func (s *module) evaluatorQueueLoop(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case q := <-st.queue:
-			wctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+			wctx, cancel := s.BackgroundStoreContext(context.WithoutCancel(ctx), 5*time.Second)
 			if _, err := s.Store().QueueEvaluatorJobs(wctx, q.jobs); err != nil {
 				s.Log().WarnContext(ctx, "evaluator_runs_not_queued", "runs", len(q.jobs), "error", err)
 			}
@@ -588,7 +588,7 @@ func evaluatorJobMayRun(head store.EvalEvaluator, job store.EvaluatorJob) bool {
 // attempt.
 func (s *module) runEvaluatorJob(ctx context.Context, job store.EvaluatorJob) {
 	write := func() (context.Context, context.CancelFunc) {
-		return context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		return s.BackgroundStoreContext(context.WithoutCancel(ctx), 5*time.Second)
 	}
 	finish := func(status, outcome, msg, resultID string, retry time.Duration) {
 		wctx, cancel := write()
@@ -837,6 +837,7 @@ func (s *module) runEvaluatorJob(ctx context.Context, job store.EvaluatorJob) {
 			return
 		}
 	}
+	// timeout-policy:outbound one evaluator run waits for the judge model's answer; its database steps take their own bounds
 	jctx, cancel := context.WithTimeout(context.WithValue(ctx, quotaRefusesKey{}, true), 2*time.Minute)
 	defer cancel()
 	principal := evaluatorPrincipal(def.ID)
@@ -974,7 +975,7 @@ func foldedRuleFilter(rule store.EvalRule) string {
 // the oldest once it reached the end. So every rule is reached however
 // many rules before it cannot be folded yet.
 func (s *module) foldRules(ctx context.Context) int {
-	rctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	rctx, cancel := s.BackgroundStoreContext(ctx, 20*time.Second)
 	defer cancel()
 	st := s.evaluatorState()
 	st.foldMu.Lock()

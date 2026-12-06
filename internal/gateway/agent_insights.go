@@ -208,7 +208,7 @@ func (s *Server) recordAgentVersions(rows []store.SpanRow) {
 	}
 	for _, r := range rows {
 		if r.AgentVersion != nil {
-			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+			ctx, cancel := s.backgroundStoreContext(context.Background(), 3*time.Second)
 			defer cancel()
 			if err := s.store.UpsertAgentVersions(ctx, rows); err != nil {
 				s.log.Warn("agent_versions_write_failed", "error", err)
@@ -300,7 +300,7 @@ func (s *Server) agentUsage(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 10*time.Second)
 	defer cancel()
 	list, err := s.agentFigures(ctx, q, "")
 	if err != nil {
@@ -429,7 +429,7 @@ func (s *Server) agentVersionViews(w http.ResponseWriter, r *http.Request, sessi
 		return q, nil, nil, false
 	}
 	team := r.URL.Query().Get("team")
-	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 10*time.Second)
 	defer cancel()
 	figs, err := s.agentFigures(ctx, q, agent)
 	if err != nil {
@@ -560,7 +560,7 @@ func setDiff(a, b []string) []string {
 // view (audited read), cut to 8,000 characters; "" when not captured.
 func (s *Server) requestInstructions(r *http.Request, session adminSession, grant *store.ContentReader, team, requestID string) string {
 	c := s.current(r)
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	records, err := s.store.ListContentCaptures(ctx, store.ContentCaptureFilter{Teams: recordScope(session, team), Team: team, RequestID: requestID, Limit: 1})
 	if err != nil || len(records) == 0 {

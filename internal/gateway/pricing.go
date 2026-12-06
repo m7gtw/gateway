@@ -91,6 +91,7 @@ func (s *Server) adminPricing(w http.ResponseWriter, r *http.Request) {
 		problem(w, 404, "feature_disabled", "Automatic price catalog is disabled")
 		return
 	}
+	// timeout-policy:outbound the public pricing catalogs the page compares (each fetch bounded at 5 s by cachedCatalog)
 	ctx, cancel := context.WithTimeout(r.Context(), 6*time.Second)
 	defer cancel()
 	items := resolvePrices(c, s.pricingFeeds(ctx, c), time.Now())

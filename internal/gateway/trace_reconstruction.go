@@ -218,7 +218,7 @@ func (s *Server) storeConfigPrint(p *configPrint) {
 	}
 	go func() {
 		defer corekit.RecoverWorker(s.log, "configFingerprint")
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		ctx, cancel := s.backgroundStoreContext(context.Background(), 5*time.Second)
 		defer cancel()
 		if err := s.store.PutConfigFingerprint(ctx, p.fingerprint, p.version, p.sections); err != nil {
 			s.log.Warn("config_fingerprint_not_stored", "fingerprint", p.fingerprint, "error", err)
@@ -320,7 +320,7 @@ func (s *Server) traceConfiguration(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "invalid_span_id", "Invalid trace or span ID")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	sp, err := s.readStoredSpan(ctx, traceID, spanID, teams)
 	if errors.Is(err, pgx.ErrNoRows) {

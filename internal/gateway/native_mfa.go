@@ -116,7 +116,7 @@ func (s *Server) nativeMFAState(ctx context.Context, principal, subject string) 
 	if s.store == nil {
 		return store.NativeMFAState{}, errNoStorage
 	}
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	ctx, cancel := s.adminStoreContext(ctx, 2*time.Second)
 	defer cancel()
 	return s.store.NativeMFAState(ctx, principal, subject)
 }
@@ -370,7 +370,7 @@ func (s *Server) pendingLogin(r *http.Request, needChallenge bool) (store.Native
 	if needChallenge && (challenge == "" || subtle.ConstantTimeCompare([]byte(challenge), []byte(r.Header.Get(mfaChallengeHeader))) != 1) {
 		return store.NativeMFAFlow{}, "", false
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 2*time.Second)
 	defer cancel()
 	flow, err := s.store.NativeMFAFlow(ctx, pendingBinding(cookie.Value))
 	if err != nil || flow.Kind != "login" || subtle.ConstantTimeCompare(flow.ChallengeHash, oneTimeHash("challenge", challenge)) != 1 {

@@ -14,7 +14,6 @@
 package attribution
 
 import (
-	"context"
 	"errors"
 	"net/http"
 	"slices"
@@ -220,7 +219,7 @@ func (m *module) setKeyRequire(w http.ResponseWriter, r *http.Request) {
 		m.h.Problem(w, 401, "unauthorized", "Admin session required")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := m.h.AdminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	k, err := m.h.Store().SetManagedKeyRequire(ctx, id, require, version, m.h.RequestID(r), userID)
 	switch {
@@ -251,7 +250,7 @@ func (m *module) setTeamRequire(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := m.h.AdminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	t, err := m.h.Store().SetTeamRequire(ctx, id, require, version, m.h.RequestID(r))
 	switch {

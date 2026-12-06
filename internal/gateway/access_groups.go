@@ -1,7 +1,6 @@
 package gateway
 
 import (
-	"context"
 	"errors"
 	"net/http"
 	"strings"
@@ -46,7 +45,7 @@ func (s *Server) listAccessGroups(w http.ResponseWriter, r *http.Request) {
 	s.controlMu.Lock()
 	c, version := s.config.Load(), s.version.Load()
 	s.controlMu.Unlock()
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	items := make([]accessGroupView, 0, len(c.AccessGroups))
 	for _, g := range c.AccessGroups {
@@ -104,7 +103,7 @@ func (s *Server) upsertAccessGroup(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "invalid_access_group", "Version and matching group ID are required")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	if err := s.RefreshControl(ctx); err != nil {
 		s.fail(w, r, 503, "configuration_unavailable", "Configuration refresh failed", err)
@@ -164,7 +163,7 @@ func (s *Server) deleteAccessGroup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := r.PathValue("id")
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	if err := s.RefreshControl(ctx); err != nil {
 		s.fail(w, r, 503, "configuration_unavailable", "Configuration refresh failed", err)

@@ -429,6 +429,12 @@ function ConsoleApp() {
     () => window.location.hash === "#login=failed",
   );
   const [loading, setLoading] = useState(true);
+  // The bootstrap read answered 503: the session could not be checked
+  // because the gateway's database did not answer. The person is not
+  // signed out; the console says so and offers to retry.
+  const [sessionUnavailable, setSessionUnavailable] = useState<string | null>(
+    null,
+  );
   const [loggingOut, setLoggingOut] = useState(false);
   const [logoutNotice, setLogoutNotice] = useState("");
   const authRequest = useRef(0);
@@ -737,15 +743,18 @@ function ConsoleApp() {
   useEffect(() => {
     window.scrollTo({ top: 0, left: 0 });
   }, [page]);
-  useEffect(() => {
+  function bootstrapSession() {
+    setLoading(true);
     // 202 resumes a pending MFA sign-in (reload, SSO callback).
     readSession()
       .then((s) => {
+        setSessionUnavailable(s.kind === "unavailable" ? s.message : null);
         if (s.kind === "session") setCsrf(s.csrf);
         else if (s.kind === "pending") setPending(readPendingView(s.view));
       })
       .finally(() => setLoading(false));
-  }, []);
+  }
+  useEffect(bootstrapSession, []);
   useEffect(() => {
     const request = ++authRequest.current;
     if (!csrf || loggingOut) return;
@@ -1095,6 +1104,36 @@ function ConsoleApp() {
           setLogoutNotice(message);
         }}
       />
+    );
+  if (!csrf && sessionUnavailable !== null)
+    return (
+      <div className="login-shell">
+        <BackgroundField variant="entry" />
+        <div className="login-card">
+          <div className="login-brand">
+            <BrandMark branding={branding} size={25} large />
+            <div className="login-brand-name">
+              <span>{branding?.product_name || "m7gtw"}</span>
+              <strong>Control plane</strong>
+            </div>
+          </div>
+          <div className="login-copy">
+            <h1>Storage unavailable</h1>
+            <p>
+              The gateway could not reach its database to check your session.
+              You are still signed in; try again in a moment.
+            </p>
+          </div>
+          {sessionUnavailable && (
+            <div className="form-error" role="alert">
+              {sessionUnavailable}
+            </div>
+          )}
+          <button className="primary full" onClick={bootstrapSession}>
+            Try again
+          </button>
+        </div>
+      </div>
     );
   if (!csrf)
     return (

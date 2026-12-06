@@ -214,19 +214,17 @@ func (s *Store) TeamOrganizationCeilingAliases(ctx context.Context, teamID strin
 	return organization, models, restricted, aliases, nil
 }
 
-// ensureDeclaredOrganizationAliases applies one YAML organization's
-// model_aliases at boot: declared rows become read-only YAML rows (a console
-// row of the same name is replaced) and YAML rows no longer declared go.
-func ensureDeclaredOrganizationAliases(ctx context.Context, tx pgx.Tx, o config.Organization) error {
+// queueDeclaredOrganizationAliases queues one YAML organization's
+// model_aliases for the boot's batch: declared rows become read-only YAML
+// rows (a console row of the same name is replaced) and YAML rows no longer
+// declared go.
+func queueDeclaredOrganizationAliases(b *pgx.Batch, o config.Organization) {
 	names := []string{}
 	for _, a := range o.ModelAliases {
 		names = append(names, a.ID)
-		if _, err := tx.Exec(ctx, `INSERT INTO gateway_organization_model_aliases(organization_id,alias,alias_of,disabled,source) VALUES($1,$2,$3,$4,'yaml')
+		b.Queue(`INSERT INTO gateway_organization_model_aliases(organization_id,alias,alias_of,disabled,source) VALUES($1,$2,$3,$4,'yaml')
  ON CONFLICT(organization_id,alias) DO UPDATE SET alias_of=EXCLUDED.alias_of,disabled=EXCLUDED.disabled,source='yaml',version=gateway_organization_model_aliases.version+1,updated_at=now()
- WHERE gateway_organization_model_aliases.alias_of IS DISTINCT FROM EXCLUDED.alias_of OR gateway_organization_model_aliases.disabled IS DISTINCT FROM EXCLUDED.disabled OR gateway_organization_model_aliases.source<>'yaml'`, o.ID, a.ID, a.AliasOf, a.Disabled); err != nil {
-			return err
-		}
+ WHERE gateway_organization_model_aliases.alias_of IS DISTINCT FROM EXCLUDED.alias_of OR gateway_organization_model_aliases.disabled IS DISTINCT FROM EXCLUDED.disabled OR gateway_organization_model_aliases.source<>'yaml'`, o.ID, a.ID, a.AliasOf, a.Disabled)
 	}
-	_, err := tx.Exec(ctx, `DELETE FROM gateway_organization_model_aliases WHERE organization_id=$1 AND source='yaml' AND NOT (alias=ANY($2))`, o.ID, names)
-	return err
+	b.Queue(`DELETE FROM gateway_organization_model_aliases WHERE organization_id=$1 AND source='yaml' AND NOT (alias=ANY($2))`, o.ID, names)
 }

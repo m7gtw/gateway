@@ -106,7 +106,7 @@ func (s *Server) StartAnalyticsCopy(ctx context.Context) <-chan struct{} {
 			// No block here: turn the change log off once no replica has
 			// copied for a while, so it cannot grow unread.
 			for {
-				c, cancel := context.WithTimeout(ctx, 30*time.Second)
+				c, cancel := s.backgroundStoreContext(ctx, 30*time.Second)
 				if changed, err := s.store.DisableAnalyticsCopy(c, copyAbandonedAfter); err != nil && ctx.Err() == nil {
 					s.log.Warn("analytics_copy_disable_failed", "error_class", copyErrorClass(err))
 				} else if changed {
@@ -196,7 +196,7 @@ func (s *Server) StartAnalyticsCopy(ctx context.Context) <-chan struct{} {
 					// cooldown instead of each waiting on it.
 					s.noteReadStoreFailure()
 				}
-				rctx, done := context.WithTimeout(ctx, 5*time.Second)
+				rctx, done := s.backgroundStoreContext(ctx, 5*time.Second)
 				_ = s.store.RecordAnalyticsCopyError(rctx, class)
 				done()
 				// One warning per failure class, not one per pass.
@@ -261,7 +261,7 @@ func (s *Server) analyticsStoreStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	session, _ := s.readSession(r)
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	status, err := s.store.AnalyticsCopyStatus(ctx)
 	if err != nil {
@@ -271,7 +271,11 @@ func (s *Server) analyticsStoreStatus(w http.ResponseWriter, r *http.Request) {
 	e := s.base.AnalyticsStore.Effective()
 	reachable, class := false, s.analyticsStoreErr
 	if s.analyticsStore != nil {
-		if err := s.analyticsStore.Ping(ctx); err == nil {
+		// timeout-policy:outbound the analytics store's ping, apart from the database read above
+		pctx, pcancel := context.WithTimeout(r.Context(), 3*time.Second)
+		err := s.analyticsStore.Ping(pctx)
+		pcancel()
+		if err == nil {
 			reachable = true
 		} else {
 			class = clickhousestore.ErrorClass(err)
@@ -314,6 +318,7 @@ func (s *Server) readSource(ctx context.Context, c *config.Config, flag string) 
 	if s.readStoreCooling() {
 		return &store.ReadSource{Source: "postgresql", FallbackReason: "unavailable"}
 	}
+	// timeout-policy:fixed a probe that only picks the engine, under the caller's step bound; when it trips the read stays on PostgreSQL
 	fctx, cancel := context.WithTimeout(ctx, time.Second)
 	defer cancel()
 	e := s.base.AnalyticsStore.Effective()

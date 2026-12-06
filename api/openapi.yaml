@@ -2503,7 +2503,7 @@ paths:
       security: []
       responses:
         '200': {description: "Configuration loaded and HTTP server is ready"}
-        '503': {description: "Replica is shutting down: readiness is withdrawn at once, requests are still served until the drain delay ends, then new operations are refused"}
+        '503': {description: "Replica is shutting down (empty body: readiness is withdrawn at once, requests are still served until the drain delay ends, then new operations are refused). Readiness never depends on the database: a replica that has not heard from it for 30 s stays ready and answers its data plane (/v1, /v1beta, /a2a) with 503 stale_config and Retry-After (it may be missing an emergency stop or a revocation) until one refresh succeeds, so during a database outage clients get the gateway's 503 instead of load-balancer errors. While the boot retries a slow or lost database nothing listens yet."}
   /metrics:
     get:
       tags: [System]
@@ -2572,7 +2572,7 @@ paths:
       tags: [Console session]
       operationId: consoleLoginProviders
       security: []
-      description: Public same-origin login metadata. Returns only configured provider labels and canonical start links, never issuer/client/subject mappings or secrets. Empty providers means token login only. token_login is admin.token_login (whether the shared admin and viewer tokens may open a console session) and personal_tokens is console_users (whether named users sign in with their own token); older gateways omit both.
+      description: Public same-origin login metadata. Returns only configured provider labels and canonical start links, never issuer/client/subject mappings or secrets. Empty providers means token login only. token_login is admin.token_login (whether the shared admin and viewer tokens may open a console session) and personal_tokens is console_users (whether named users sign in with their own token); older gateways omit both. sso_unavailable counts the enabled named OIDC providers whose state the gateway could not read (its database did not answer within the bound), which are therefore missing from providers; it is omitted when every provider was read.
       responses:
         '200':
           description: Available federated login methods; no-store
@@ -2584,6 +2584,7 @@ paths:
                 properties:
                   token_login: {type: boolean, description: "admin.token_login: false refuses the shared admin and viewer tokens at console login."}
                   personal_tokens: {type: boolean, description: "console_users: named users sign in with their personal token."}
+                  sso_unavailable: {type: integer, minimum: 1, description: "Enabled named OIDC providers left out of providers because their state could not be read; the sign-in page says single sign-on is unavailable. Omitted when none."}
                   providers:
                     type: array
                     maxItems: 10
@@ -4039,7 +4040,7 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/NativeMFAPending'}
         '401': {$ref: '#/components/responses/Unauthorized'}
-        '503': {description: "authentication_state_unavailable: native MFA state could not be read; the session is not admitted"}
+        '503': {description: "authentication_state_unavailable: native MFA state could not be read; storage_unavailable: the database did not answer a lookup of the session (named user, federated session, customer credential) within its bound. The session is not admitted but not revoked either: every console and admin request answers this 503, never 401, while the database does not answer, and the console keeps the person signed in and offers to retry."}
   /api/v1/admin/logout:
     post:
       tags: [Console session]
@@ -24320,6 +24321,81 @@ paths:
         '409': {description: Configuration version conflict}
         '413': {description: Request body too large}
         '503': {description: 'Capture, storage or synchronization unavailable'}
+  /api/v1/admin/database-settings:
+    get:
+      tags: [Infrastructure]
+      operationId: getDatabaseSettings
+      security: [{adminSession: []}]
+      description: 'Requires boot_settings_view or boot_settings_management, and boot_settings:read (global admin/viewer). The database settings of this process: the three step bounds (admission_timeout, admin_timeout, background_timeout), editable with boot_settings_management, and the pool''s lock_timeout and connection shares, read-only. Each row gives the value applied now and its source (default, derived, yaml, console or connection), the YAML value, the value the next restart applies and its source, and reload_to_apply: every database setting applies at a restart. Precedence for a step bound at a restart: a saved console override (with boot_settings_management on), then the YAML, then the default. warnings are the cross-checks of the values applied now, desired_warnings those of the next restart''s. Values are process-local; compare process_instance_id across replicas.'
+      responses:
+        '200':
+          description: Applied and desired database settings
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DatabaseSettingsSnapshot'}
+        '401': {description: Authentication required}
+        '403': {description: Global read permission required}
+        '404': {description: boot_settings_view and boot_settings_management both off}
+        '503': {description: Storage or configuration refresh unavailable}
+    put:
+      tags: [Infrastructure]
+      operationId: replaceDatabaseSettings
+      security: [{adminSession: []}]
+      parameters: [{$ref: '#/components/parameters/CSRFToken'}]
+      description: 'Requires global admin boot_settings:manage, boot_settings_management and same-origin CSRF. Saves the three step bounds together under the configuration version read (409 when it moved), with an audit row. Nothing changes in a running process: each replica adopts the saved bounds at its next restart, before it serves. The response is the GET view, with pending_restart.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [version, database]
+              properties:
+                version: {type: integer, minimum: 0}
+                database: {$ref: '#/components/schemas/DatabaseStepBounds'}
+      responses:
+        '200':
+          description: Saved for the next restart
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DatabaseSettingsSnapshot'}
+        '400': {description: 'A missing, unknown or out-of-range field'}
+        '401': {description: Authentication required}
+        '403': {description: Administrator or CSRF required}
+        '404': {description: Management flag disabled}
+        '409': {description: Configuration version conflict}
+        '413': {description: Request body too large}
+        '503': {description: 'Storage unavailable or committed configuration synchronization pending'}
+    delete:
+      tags: [Infrastructure]
+      operationId: revertDatabaseSettings
+      security: [{adminSession: []}]
+      parameters: [{$ref: '#/components/parameters/CSRFToken'}]
+      description: 'Exact version-only body removes the saved step bounds: the next restart applies the YAML (or the defaults) again. Requires global administrator boot_settings:manage, the flag and CSRF.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [version]
+              properties:
+                version: {type: integer, minimum: 0}
+      responses:
+        '200':
+          description: Override removed
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DatabaseSettingsSnapshot'}
+        '400': {description: Invalid version-only payload}
+        '401': {description: Authentication required}
+        '403': {description: Administrator or CSRF required}
+        '404': {description: Flag disabled or no override saved}
+        '409': {description: Configuration version conflict}
+        '413': {description: Request body too large}
+        '503': {description: Storage or synchronization unavailable}
   /api/v1/admin/log-destination-policy:
     get:
       tags: [Infrastructure]
@@ -30891,6 +30967,65 @@ components:
         read_header_timeout: {type: string, enum: [default, yaml, console, environment]}
         idle_timeout: {type: string, enum: [default, yaml, console, environment]}
         listen_backlog: {type: string, enum: [default, yaml, console], description: 'Present only when GET /boot-settings selects parameter_catalog_version 25 or later. No environment override exists for the backlog'}
+    DatabaseStepBounds:
+      type: object
+      additionalProperties: false
+      required: [admission_timeout, admin_timeout, background_timeout]
+      description: 'The three database step bounds, each a duration from 250ms to 30s. A stored body with members a later release added stays readable.'
+      properties:
+        admission_timeout: {type: string, description: 'Bound of each database step of a request''s admission and quota settlement (fail-closed 503).'}
+        admin_timeout: {type: string, description: 'Least time each console and admin API database step gets. A saved value always states it; left out of the YAML (and with no saved value), it is 5s or admission_timeout when that is larger. A save from the console writes the value shown, so it no longer follows admission_timeout.'}
+        background_timeout: {type: string, description: 'Least time each background job''s database step gets; the other bounds never raise it.'}
+    DatabaseSetting:
+      type: object
+      additionalProperties: false
+      required: [key, kind, value, source, default, minimum, maximum, yaml, desired, desired_source, editable, reload_to_apply, derived_from]
+      properties:
+        key: {type: string, enum: [storage.database.admission_timeout, storage.database.admin_timeout, storage.database.background_timeout, storage.database.lock_timeout, storage.database.admission_reserved_connections, storage.database.admin_max_connections, storage.database.background_max_connections]}
+        kind: {type: string, enum: [duration, integer]}
+        value: {type: string, description: Applied by this process.}
+        source: {type: string, enum: [default, derived, yaml, console, connection]}
+        default: {type: string, description: 'The compiled default, or derived for a value computed from other settings.'}
+        minimum: {type: string}
+        maximum: {type: string}
+        yaml: {type: [string, 'null'], description: The value written in the YAML; null when left out.}
+        desired: {type: string, description: What the next restart applies.}
+        desired_source: {type: string, enum: [default, derived, yaml, console, connection]}
+        editable: {type: boolean, description: True for the three step bounds.}
+        reload_to_apply: {type: boolean, const: true, description: A database setting applies at the next restart.}
+        derived_from: {type: [string, 'null'], description: 'The setting a derived value (source or desired_source derived) comes from: storage.database.admission_timeout for an admin_timeout left out (5s, or admission_timeout when larger), storage.database.max_connections for the shares; null otherwise, and for a derived lock_timeout (twice the largest value a step bound may take, 1m).'}
+    DatabaseBoundWarning:
+      type: object
+      additionalProperties: false
+      required: [check, setting, value, bound, bound_value]
+      description: 'A cross-check of the database settings: only key names, durations and counts.'
+      properties:
+        check: {type: string, enum: [statement_timeout_below_step_bound, idle_in_transaction_timeout_below_step_bound, lock_timeout_below_step_bound, acquire_timeout_above_step_bound, admin_timeout_below_admission_timeout, step_connection_caps_fill_shared_pool, shared_pool_single_connection, step_connection_cap_single, stored_override_invalid], description: 'shared_pool_single_connection, step_connection_caps_fill_shared_pool and step_connection_cap_single (a derived cap of 1) describe the connection shares of a small pool, derived or written; their bound is the unreserved share, storage.database.max_connections - admission_reserved_connections, or max_connections. stored_override_invalid (desired_warnings only): a saved override this release refuses is left out and the YAML applies at the next restart.'}
+        setting: {type: string}
+        value: {type: string}
+        bound: {type: string}
+        bound_value: {type: string}
+    DatabaseSettingsSnapshot:
+      type: object
+      additionalProperties: false
+      required: [version, process_instance_id, manageable, override, settings, warnings, desired_warnings, pending_restart, restart_required]
+      properties:
+        version: {type: integer, minimum: 0}
+        process_instance_id: {type: string}
+        manageable: {type: boolean, description: boot_settings_management is on; the step bounds can be saved.}
+        override:
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/DatabaseStepBounds'
+        settings:
+          type: array
+          minItems: 7
+          maxItems: 7
+          items: {$ref: '#/components/schemas/DatabaseSetting'}
+        warnings: {type: array, items: {$ref: '#/components/schemas/DatabaseBoundWarning'}}
+        desired_warnings: {type: array, items: {$ref: '#/components/schemas/DatabaseBoundWarning'}}
+        pending_restart: {type: boolean}
+        restart_required: {type: boolean, const: true}
     HTTPBootSettingsSnapshot:
       type: object
       additionalProperties: false
@@ -35738,7 +35873,13 @@ components:
             min_connections: {type: integer, minimum: 0, maximum: 1000}
             connect_timeout: {type: string}
             acquire_timeout: {type: string}
-            admission_timeout: {type: string, description: 'storage.database.admission_timeout, 250ms to 30s (default 2s). Present only when the request selects parameter_catalog_version 26 or later.'}
+            admission_timeout: {type: string, description: 'storage.database.admission_timeout in effect, 250ms to 30s (default 2s). Present only when the request selects parameter_catalog_version 26 or later.'}
+            admin_timeout: {type: string, description: 'storage.database.admin_timeout in effect, 250ms to 30s: the least time each console and admin API database step gets. Left out of the YAML, it is the value derived, 5s or admission_timeout when that is larger. Present only with parameter_catalog_version 26 or later; GET /database-settings gives its source.'}
+            background_timeout: {type: string, description: 'storage.database.background_timeout in effect, 250ms to 30s (default 5s): the least time each background job''s database step gets. Present only with parameter_catalog_version 26 or later.'}
+            lock_timeout: {type: string, description: 'The application pool''s lock_timeout: storage.database.lock_timeout, derived when left out as twice the largest value a step bound may take (1m), or the value the connection URL pins; "0" means none. Present only with parameter_catalog_version 26 or later.'}
+            admission_reserved_connections: {type: integer, minimum: 0, maximum: 999, description: 'Pool connections only request admission may take (storage.database.admission_reserved_connections, derived from max_connections when left out). Present only with parameter_catalog_version 26 or later.'}
+            admin_max_connections: {type: integer, minimum: 1, maximum: 1000, description: 'Most pool connections console steps hold at once (storage.database.admin_max_connections). Present only with parameter_catalog_version 26 or later.'}
+            background_max_connections: {type: integer, minimum: 1, maximum: 1000, description: 'Most pool connections background steps hold at once (storage.database.background_max_connections). Present only with parameter_catalog_version 26 or later.'}
             failover_warning:
               description: "Present (object or null) only with parameter_catalog_version 26 or later. Not null when the connection URL lists several hosts and connect_timeout is not below the request bound (the smaller of acquire_timeout and admission_timeout): after a failover, requests that need a fresh connection fail until the pool refills in the background. The host count and durations only, never the URL."
               oneOf:
@@ -35787,6 +35928,33 @@ components:
           items: {$ref: '#/components/schemas/PoolBootSetting'}
         cache_settings:
           $ref: '#/components/schemas/CacheSettingsSummary'
+        control_sync:
+          type: object
+          additionalProperties: false
+          description: "The configuration sync of the replica that answered (one process; another request may reach another replica). Every interval the replica reads the emergency stop and the control version; a changed configuration is read in full, outside the control lock. On failure it keeps the configuration it applies. Past stale_after without hearing from the database (no refresh applied or refused), its data plane (/v1, /v1beta, /a2a) answers 503 stale_config with Retry-After until one refresh succeeds; readiness stays 200. A refresh the database answered but the replica refused (refresh_rejected) keeps it serving the last valid configuration. Nulls mean not yet known."
+          required: [process_instance_id, interval, bound, stale_after, shared, last_success, age_seconds, stale, refresh_rejected, failures, trips, emergency_stop, stop_check_age_seconds, propagation_bound_seconds]
+          properties:
+            process_instance_id: {type: string, pattern: '^[a-f0-9]{32}$'}
+            interval: {type: string, const: 5s, description: Time between two syncs.}
+            bound: {type: string, description: "Bound of one sync tick, its emergency-stop read and its wait for the refresh together (4s); a full read of a changed configuration may continue within storage.database.startup_timeout."}
+            stale_after: {type: string, const: 30s, description: Time without hearing from the database past which the replica's data plane answers 503 stale_config.}
+            shared: {type: boolean, description: false when this process has no database to sync from.}
+            last_success: {type: [string, 'null'], format: date-time}
+            age_seconds: {type: [number, 'null'], description: "Seconds since the last successful refresh of the configuration, on the monotonic clock."}
+            stale: {type: boolean, description: true while the replica's data plane answers 503 stale_config (readiness stays 200).}
+            refresh_rejected: {type: boolean, description: "true while the last refresh the database answered was refused by this replica (for example a value a newer release saved): it keeps serving the last valid configuration, keeps reading the emergency stop, and logs configuration_refresh_rejected."}
+            failures: {type: integer, description: Refreshes that failed on this replica since it started.}
+            trips: {type: integer, description: Syncs that did not finish within their bound since it started.}
+            stop_check_age_seconds: {type: [number, 'null'], description: Seconds since this replica last read the emergency stop.}
+            propagation_bound_seconds: {type: [number, 'null'], description: An emergency stop engaged on another replica now reaches this one within this many seconds if its next sync succeeds.}
+            emergency_stop:
+              type: [object, 'null']
+              additionalProperties: false
+              required: [applied_at, delay_seconds]
+              description: The last emergency stop this replica applied after it started, and how long it took to arrive from the moment it was recorded.
+              properties:
+                applied_at: {type: string, format: date-time}
+                delay_seconds: {type: number}
         realtime_settings:
           allOf:
             - $ref: '#/components/schemas/DomainPolicySettings'

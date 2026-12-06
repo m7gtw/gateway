@@ -573,13 +573,21 @@ INSERT INTO gateway_schema_migrations(version) VALUES(158)`)
 }
 
 // RecordExtensionExecution writes one audit row.
+//
+// The write is idempotent on the execution's ID: a retry of a write that did
+// commit (its answer timed out) records nothing more. A non-zero CreatedAt
+// (a retried record) keeps the time of the execution rather than of the
+// retry.
 func (s *Store) RecordExtensionExecution(ctx context.Context, x ExtensionExecution) error {
-	var steps any
+	var steps, created any
 	if len(x.Steps) > 0 {
 		steps = x.Steps
 	}
-	_, err := s.pool.Exec(ctx, `INSERT INTO gateway_extension_executions(id,runtime,hook,extension_id,version,module_sha256,team_id,key_id,outcome,verdict,duration_ms,http_calls,http_denied,output_bytes,steps,request_id)
-VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`, x.ID, x.Runtime, x.Hook, x.ExtensionID, x.Version, x.ModuleSHA256, x.TeamID, x.KeyID, x.Outcome, x.Verdict, x.DurationMS, x.HTTPCalls, x.HTTPDenied, x.OutputBytes, steps, x.RequestID)
+	if !x.CreatedAt.IsZero() {
+		created = x.CreatedAt
+	}
+	_, err := s.pool.Exec(ctx, `INSERT INTO gateway_extension_executions(id,runtime,hook,extension_id,version,module_sha256,team_id,key_id,outcome,verdict,duration_ms,http_calls,http_denied,output_bytes,steps,request_id,created_at)
+VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,COALESCE($17::timestamptz,now())) ON CONFLICT (id) DO NOTHING`, x.ID, x.Runtime, x.Hook, x.ExtensionID, x.Version, x.ModuleSHA256, x.TeamID, x.KeyID, x.Outcome, x.Verdict, x.DurationMS, x.HTTPCalls, x.HTTPDenied, x.OutputBytes, steps, x.RequestID, created)
 	return err
 }
 

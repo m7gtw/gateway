@@ -178,3 +178,67 @@ func featureRows(t *testing.T, ctx context.Context, conn *pgx.Conn, schema strin
 	}
 	return out
 }
+
+// The boot's rename of retired flag ids waits for the control row like the
+// migration lock wait does, within migration_timeout, not the pool's
+// lock_timeout: a replica that boots while a console write holds the
+// control row moves the rows once it is free. Before, the pass ran on a
+// pool connection that carried the derived lock_timeout, failed with
+// SQLSTATE 55P03 and the boot exited "database unavailable".
+func TestBootRenameWaitsPastThePoolLockTimeoutPostgres(t *testing.T) {
+	dsn, conn, schema := emptySchemaDSN(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	defer cancel()
+	storage := manualMigrations("120s")
+	storage.Database.LockTimeout = "300ms"
+	migrated, err := MigrateConfigured(ctx, dsn, storage, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	migrated.Close()
+	if _, err = conn.Exec(ctx, `INSERT INTO `+schema+`.gateway_feature_overrides(id, enabled, updated_at) VALUES ('clickhouse_request_logs', true, now())`); err != nil {
+		t.Fatal(err)
+	}
+	holder, err := pgx.Connect(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer holder.Close(context.Background())
+	tx, err := holder.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(context.Background())
+	if _, err = tx.Exec(ctx, `SELECT version FROM `+schema+`.gateway_control_state WHERE id=1 FOR UPDATE`); err != nil {
+		t.Fatal(err)
+	}
+	type opened struct {
+		s   *Store
+		err error
+	}
+	boot := make(chan opened, 1)
+	go func() {
+		s, err := OpenConfigured(ctx, dsn, storage)
+		boot <- opened{s, err}
+	}()
+	// Held ten times the pool's lock_timeout: the boot must still be waiting.
+	select {
+	case o := <-boot:
+		if o.s != nil {
+			o.s.Close()
+		}
+		t.Fatal("the boot did not wait for the control row", o.err)
+	case <-time.After(3 * time.Second):
+	}
+	if err = tx.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+	o := <-boot
+	if o.err != nil {
+		t.Fatal("the boot after the control row was released", o.err)
+	}
+	defer o.s.Close()
+	if got := o.s.Boot().RenamedFeatureIDs; len(got) != 1 || got[0].Old != "clickhouse_request_logs" {
+		t.Fatalf("renamed %v", got)
+	}
+}

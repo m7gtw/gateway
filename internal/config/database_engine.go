@@ -53,8 +53,9 @@ type databaseEngineSupport struct {
 // sets it is refused with the key named (checkDatabaseEngineKeys). With
 // postgres alone every key is listed; these are the PostgreSQL-only ones a
 // future engine must leave out unless it implements them:
-//   - statement_timeout and idle_in_transaction_timeout: PostgreSQL session
-//     parameters (statement_timeout, idle_in_transaction_session_timeout);
+//   - statement_timeout, idle_in_transaction_timeout and lock_timeout:
+//     PostgreSQL session parameters (statement_timeout,
+//     idle_in_transaction_session_timeout, lock_timeout);
 //   - tls.mode dsn: keeps the sslmode of the PostgreSQL connection URL.
 //
 // A test fails when a DatabaseConfig field is missing from the postgres row,
@@ -64,7 +65,8 @@ var databaseEngines = map[DatabaseEngine]databaseEngineSupport{
 		keys: []string{
 			"max_connections", "min_connections", "max_connection_lifetime", "max_connection_idle_time", "health_check_period",
 			"connect_timeout", "acquire_timeout", "startup_timeout", "migration_timeout", "migration_lock_timeout", "migration_lock_attempts", "admission_timeout",
-			"statement_timeout", "idle_in_transaction_timeout",
+			"admin_timeout", "background_timeout", "admission_reserved_connections", "admin_max_connections", "background_max_connections",
+			"statement_timeout", "idle_in_transaction_timeout", "lock_timeout",
 			"tls", "tls.mode", "tls.root_cert_file_env", "tls.client_cert_file_env", "tls.client_key_file_env",
 			"auto_migrate",
 		},

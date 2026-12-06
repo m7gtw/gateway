@@ -39,7 +39,8 @@ func nativeRelyingParty(c *config.Config) (*webauthn.WebAuthn, error) {
 	}
 	return webauthn.New(&webauthn.Config{RPID: trust.RPID, RPDisplayName: trust.Name(), RPOrigins: trust.Origins,
 		AuthenticatorSelection: protocol.AuthenticatorSelection{ResidentKey: protocol.ResidentKeyRequirementDiscouraged, UserVerification: protocol.VerificationRequired},
-		Timeouts:               webauthn.TimeoutsConfig{Login: webauthn.TimeoutConfig{Enforce: true, Timeout: 5 * time.Minute, TimeoutUVD: 5 * time.Minute}, Registration: webauthn.TimeoutConfig{Enforce: true, Timeout: 5 * time.Minute, TimeoutUVD: 5 * time.Minute}}})
+		// timeout-policy:fixed WebAuthn ceremony validity windows handed to the library (the W3C recommended 5 minutes), not a bound on any step
+		Timeouts: webauthn.TimeoutsConfig{Login: webauthn.TimeoutConfig{Enforce: true, Timeout: 5 * time.Minute, TimeoutUVD: 5 * time.Minute}, Registration: webauthn.TimeoutConfig{Enforce: true, Timeout: 5 * time.Minute, TimeoutUVD: 5 * time.Minute}}})
 }
 
 type passkeyRecord struct {

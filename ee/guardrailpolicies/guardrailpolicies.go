@@ -7,7 +7,6 @@
 package guardrailpolicies
 
 import (
-	"context"
 	"errors"
 	"net/http"
 	"slices"
@@ -126,7 +125,7 @@ func (m *module) savePolicies(w http.ResponseWriter, r *http.Request, version in
 		m.h.Problem(w, 422, "invalid_policy", err.Error())
 		return false
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := m.h.AdminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	next, err := m.h.Store().UpsertGuardrailPolicies(ctx, policies, guardrails, version, m.h.RequestID(r))
 	if !m.h.GuardrailMutation(w, ctx, err) {
@@ -182,7 +181,7 @@ func (m *module) deleteGuardrailPolicy(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := m.h.AdminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	next, err := m.h.Store().DeleteGuardrailPolicyOverride(ctx, id, *input.Version, m.h.RequestID(r))
 	if errors.Is(err, store.ErrGuardrailPolicyNotFound) {

@@ -1,7 +1,6 @@
 package gateway
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -119,7 +118,7 @@ func (s *Server) skillSubmissionCreate(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	scan := config.ScanSkill(skill)
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	v, err := s.store.CreateSkillSubmission(ctx, s.current(r).Skills, skill, scan, telemetry.FromContext(r.Context()).RequestID)
 	if err != nil {
@@ -139,7 +138,7 @@ func (s *Server) skillSubmissionList(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "invalid_filter", "Filters are status (pending|scan_failed|approved|rejected), limit 1-100 and offset 0-10000")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	page, err := s.store.SkillSubmissions(ctx, status, limit, offset)
 	if err != nil {
@@ -199,7 +198,7 @@ func (s *Server) skillSubmissionGet(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	v, err := s.store.SkillSubmission(ctx, id)
 	if err != nil {
@@ -254,7 +253,7 @@ func (s *Server) skillSubmissionApprove(w http.ResponseWriter, r *http.Request) 
 	if !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	v, err := s.store.ApproveSkillSubmission(ctx, s.current(r).Skills, id, version, telemetry.FromContext(r.Context()).RequestID, s.skillScanGate(r))
 	if err != nil {
@@ -277,7 +276,7 @@ func (s *Server) skillSubmissionReject(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	v, err := s.store.RejectSkillSubmission(ctx, id, version, reason, telemetry.FromContext(r.Context()).RequestID)
 	if err != nil {

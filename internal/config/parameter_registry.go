@@ -34,6 +34,9 @@ const (
 	postgresStatementParameter
 	postgresIdleTransactionParameter
 	postgresAdmissionParameter
+	postgresAdminParameter
+	postgresBackgroundParameter
+	postgresLockParameter
 )
 
 type durationParameter struct {
@@ -69,6 +72,12 @@ var durationParameters = [...]durationParameter{
 	// The bound of one request's database admission: 250ms leaves
 	// room for a few round trips, 30s stays below every client timeout.
 	{"storage.database.admission_timeout", "database", 2 * time.Second, 250 * time.Millisecond, 30 * time.Second, "", "", false},
+	// The console/admin and background step bounds share admission's range.
+	{"storage.database.admin_timeout", "database", 5 * time.Second, 250 * time.Millisecond, 30 * time.Second, "", "", false},
+	{"storage.database.background_timeout", "database", 5 * time.Second, 250 * time.Millisecond, 30 * time.Second, "", "", false},
+	// lock_timeout's fallback is unused: an empty value is derived from the
+	// step bounds' range (DatabaseConfig.derivedLockTimeout).
+	{"storage.database.lock_timeout", "database", 0, time.Millisecond, 24 * time.Hour, "", "", true},
 }
 var httpParameterIDs = [...]durationParameterID{serverReadParameter, serverHeaderParameter, serverIdleParameter}
 var lifecycleParameterIDs = [...]durationParameterID{lifecycleDrainParameter, lifecycleShutdownParameter}

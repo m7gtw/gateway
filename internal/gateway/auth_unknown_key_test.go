@@ -42,7 +42,7 @@ func TestUnknownBearerIsNotLookedUpAgainPostgres(t *testing.T) {
 	if _, err := tx.Exec(ctx, `LOCK TABLE gateway_key_credentials IN ACCESS EXCLUSIVE MODE`); err != nil {
 		t.Fatal(err)
 	}
-	s.databaseAdmission = 2 * time.Second // the shipped bound, which the stall outlasts
+	s.databaseBounds.admission.Store(int64(2 * time.Second)) // the shipped bound, which the stall outlasts
 	started := time.Now()
 	if got := call(s, "GET", "/v1/models", bad, ""); got.Code != 401 || time.Since(started) > time.Second {
 		t.Fatalf("repeated unknown key went to the database: %d after %v", got.Code, time.Since(started))

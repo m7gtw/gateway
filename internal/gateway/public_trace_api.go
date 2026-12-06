@@ -205,7 +205,7 @@ func (s *Server) publicListTraces(w http.ResponseWriter, r *http.Request) {
 		}
 		q.After = cur
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	ctx, cancel := s.requestStoreContext(r.Context(), 10*time.Second)
 	defer cancel()
 	var resultTeams []string
 	if vis.Results {
@@ -406,7 +406,7 @@ func (s *Server) publicGetTrace(w http.ResponseWriter, r *http.Request) {
 		problem(w, 403, "scope_forbidden", "fields=evaluations needs a key that also holds evaluations:read")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.requestStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	teams := []string{k.Team}
 	trace, _, err := s.readStoredTrace(ctx, id, teams)
@@ -617,7 +617,7 @@ func (s *Server) publicListEvaluations(w http.ResponseWriter, r *http.Request) {
 		}
 		f.AfterAt, f.AfterID = at, id
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	ctx, cancel := s.requestStoreContext(r.Context(), 10*time.Second)
 	defer cancel()
 	rows, err := s.listResults(ctx, f)
 	if err != nil {

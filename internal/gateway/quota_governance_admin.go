@@ -2,7 +2,6 @@ package gateway
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"errors"
 	"github.com/m7gtw/gateway/internal/store"
@@ -51,7 +50,7 @@ func (s *Server) quotaAccounts(w http.ResponseWriter, r *http.Request) {
 	if !s.quotaReady(w, r, false) {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	v, e := s.store.QuotaAccounts(ctx)
 	if e != nil {
@@ -82,7 +81,7 @@ func (s *Server) quotaAccountWrite(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodPut {
 		v.ID = r.PathValue("id")
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	v, e := s.store.WriteQuotaAccount(ctx, v, telemetry.FromContext(r.Context()).RequestID)
 	if e != nil {
@@ -95,7 +94,7 @@ func (s *Server) quotaAttributions(w http.ResponseWriter, r *http.Request) {
 	if !s.quotaReady(w, r, false) {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	v, e := s.store.QuotaAttributions(ctx)
 	if e != nil {
@@ -128,7 +127,7 @@ func (s *Server) quotaAttributionWrite(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v := store.QuotaAttribution{KeyID: r.PathValue("key_id"), UserID: input.UserID, ProjectID: input.ProjectID, OrganizationID: input.OrganizationID, Version: *input.Version, Disabled: input.Disabled}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	v, e := s.store.WriteQuotaAttribution(ctx, v, telemetry.FromContext(r.Context()).RequestID)
 	if e != nil {
@@ -161,7 +160,7 @@ func (s *Server) quotaAlerts(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "invalid_page", "Invalid alert page")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	v, e := s.store.QuotaAlerts(ctx, limit, offset)
 	if e != nil {
@@ -178,7 +177,7 @@ func (s *Server) quotaAlertAck(w http.ResponseWriter, r *http.Request) {
 	if !decodeAdminJSON(w, r, &body, 1024) {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	if e := s.store.AcknowledgeQuotaAlert(ctx, r.PathValue("id"), telemetry.FromContext(r.Context()).RequestID); e != nil {
 		s.quotaGovernanceError(w, r, e)

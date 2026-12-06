@@ -61,7 +61,7 @@ func (m *module) samlControl(ctx context.Context, backoff bool) (*config.Config,
 		return nil, 0, errSAMLRefreshBackoff
 	}
 	result := m.st().samlRefresh.DoChan("control", func() (any, error) {
-		shared, stop := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		shared, stop := m.h.AdminStoreContext(context.WithoutCancel(ctx), 5*time.Second)
 		defer stop()
 		c, generation, _, e := m.freshSAMLControl(shared)
 		if e != nil {
@@ -125,7 +125,7 @@ func (m *module) samlSettings(w http.ResponseWriter, r *http.Request) {
 	if !m.samlSettingsReady(w, r, false) {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := m.h.AdminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	c, _, version, e := m.freshSAMLControl(ctx)
 	if e != nil {
@@ -193,7 +193,7 @@ func (m *module) writeSAMLSettings(w http.ResponseWriter, r *http.Request, rever
 		m.h.Problem(w, 400, "invalid_saml_settings", "Version and complete SAML trust required")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := m.h.AdminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	c, _, version, e := m.freshSAMLControl(ctx)
 	if e != nil {

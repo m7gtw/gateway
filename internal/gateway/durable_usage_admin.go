@@ -1,7 +1,6 @@
 package gateway
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
 	"strconv"
@@ -64,7 +63,7 @@ func (s *Server) adminDurableUsage(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "invalid_offset", "Offset must be 0–10000")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	singleCharge := s.current(r).Features["single_charge_settlement"]
 	report, err := s.store.DurableUsage(ctx, store.DurableUsageFilter{Filter: f, Scope: scope, State: state, RequestID: q.Get("request_id"), InternalEventID: q.Get("internal_event_id"), Offset: offset, Limit: 50, Charges: singleCharge})

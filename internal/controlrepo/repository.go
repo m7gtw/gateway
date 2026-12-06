@@ -21,6 +21,7 @@ type Repository interface {
 	UpsertModel(ctx context.Context, model config.Model, expectedVersion int64, requestID string) (int64, error)
 	DeleteModelOverride(ctx context.Context, id string, expectedVersion int64, removeAlias bool, requestID string) (int64, error)
 	SetBootSettings(ctx context.Context, value *config.HTTPBootPolicy, expected int64, requestID string) (int64, error)
+	SetDatabaseSettings(ctx context.Context, value *config.DatabaseStepBounds, expected int64, requestID string) (int64, error)
 	SetLogDestinationPolicy(ctx context.Context, value *config.LogDestinationPolicy, expected int64, requestID string) (int64, error)
 	SetRealtimePolicy(ctx context.Context, value *config.RealtimePolicy, expected int64, requestID string) (int64, error)
 	SetAskAISettings(ctx context.Context, value *config.AskAISettings, expected int64, requestID string) (int64, error)

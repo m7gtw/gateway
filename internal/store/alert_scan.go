@@ -432,10 +432,8 @@ var alertScanPostgres = AlertScanDialect{
 }
 
 func (s *Store) alertScanTx(ctx context.Context, timeout time.Duration, run func(pgx.Tx) error) error {
-	if timeout <= 0 || timeout > 30*time.Second {
-		timeout = AlertScanTimeout
-	}
-	ctx, cancel := context.WithTimeout(ctx, timeout+time.Second)
+	timeout = queryTimeout(ctx, timeout, AlertScanTimeout)
+	ctx, cancel := context.WithTimeout(ctx, timeout+serverCancelGrace)
 	defer cancel()
 	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
 	if err != nil {

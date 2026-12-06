@@ -40,7 +40,7 @@ type modelWriteSnapshot struct {
 }
 
 func (s *Server) conditionalModelWriteContext(w http.ResponseWriter, r *http.Request, expected int64) (modelWriteSnapshot, bool) {
-	budget, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	budget, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	bounded := r.WithContext(budget)
 	if e := s.RefreshControl(budget); e != nil {
 		cancel()

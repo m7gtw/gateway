@@ -88,7 +88,7 @@ func (s *Server) saveAgent(w http.ResponseWriter, r *http.Request, a config.Agen
 		problem(w, 422, "invalid_agent", err.Error())
 		return false
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	saved, err := s.store.UpsertAgent(ctx, a, version, requestIDOf(r))
 	if !s.agentMutation(w, ctx, err) {
@@ -154,7 +154,7 @@ func (s *Server) deleteAgent(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "invalid_request", "version is required")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	version, err := s.store.DeleteAgentOverride(ctx, r.PathValue("agent_id"), *input.Version, requestIDOf(r))
 	if !s.agentMutation(w, ctx, err) {

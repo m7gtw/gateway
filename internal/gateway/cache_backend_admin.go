@@ -2,7 +2,6 @@ package gateway
 
 import (
 	"bytes"
-	"context"
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
@@ -217,7 +216,7 @@ func (s *Server) putCacheBackend(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "invalid_cache_backend", "url is accepted only for the redis backend")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 8*time.Second)
 	defer cancel()
 	current, err := s.store.CacheBackendCurrent(ctx)
 	if err != nil {
@@ -322,7 +321,7 @@ func (s *Server) deleteCacheBackend(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "invalid_cache_backend", err.Error())
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 8*time.Second)
 	defer cancel()
 	if _, err = s.store.SetCacheBackend(ctx, nil, *body.Version, requestIDOf(r)); err != nil {
 		s.cacheBackendProblem(w, r, err)

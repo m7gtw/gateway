@@ -9,7 +9,7 @@ import (
 )
 
 func postgresDefaultFacts() PostgresApplied {
-	return PostgresApplied{MaxConnectionLifetime: 30 * time.Minute, MaxConnectionIdleTime: 5 * time.Minute, HealthCheckPeriod: time.Minute, ConnectTimeout: 5 * time.Second, AcquireTimeout: 2 * time.Second, StartupTimeout: 10 * time.Second, MigrationTimeout: time.Minute, StatementTimeout: time.Minute, IdleInTransactionTimeout: time.Minute, AdmissionTimeout: 2 * time.Second, TLSMode: "dsn", AutoMigrate: true, SessionDefaults: [2]PostgresSessionSelection{{time.Minute, "policy"}, {time.Minute, "policy"}}}
+	return PostgresApplied{MaxConnectionLifetime: 30 * time.Minute, MaxConnectionIdleTime: 5 * time.Minute, HealthCheckPeriod: time.Minute, ConnectTimeout: 5 * time.Second, AcquireTimeout: 2 * time.Second, StartupTimeout: 10 * time.Second, MigrationTimeout: time.Minute, StatementTimeout: time.Minute, IdleInTransactionTimeout: time.Minute, AdmissionTimeout: 2 * time.Second, LockTimeout: time.Minute, TLSMode: "dsn", AutoMigrate: true, SessionDefaults: [2]PostgresSessionSelection{{time.Minute, "policy"}, {time.Minute, "policy"}}, LockSession: PostgresSessionSelection{time.Minute, "policy"}}
 }
 
 func TestPostgresSettingsOriginsAndImmutableCapture(t *testing.T) {

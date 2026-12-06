@@ -80,7 +80,7 @@ func TestOperationalAlertsRecordTransitionsOnly(t *testing.T) {
 	a := opsApplied(5 * time.Minute)
 	step := func(at time.Duration, up bool) []opsRecord {
 		m.evaluate(t0.Add(at), a, opsInputs{dbChecked: true, dbUp: up})
-		if err := m.flush(context.Background(), st, allSubscribed); err != nil {
+		if err := m.flush(context.Background(), st, (&Server{}).backgroundStoreContext, allSubscribed); err != nil {
 			t.Fatal(err)
 		}
 		return st.take()
@@ -118,7 +118,7 @@ func TestOperationalAlertsRateLimitFlapping(t *testing.T) {
 			state = "open"
 		}
 		m.evaluate(t0.Add(at), a, opsInputs{breakers: []telemetry.BreakerSample{{Provider: "p", Model: "m", State: state, Destinations: 1}}})
-		if err := m.flush(context.Background(), st, allSubscribed); err != nil {
+		if err := m.flush(context.Background(), st, (&Server{}).backgroundStoreContext, allSubscribed); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -137,13 +137,13 @@ func TestOperationalAlertsRateLimitFlapping(t *testing.T) {
 	}
 	// half_open is a failing destination awaiting its trial: still firing.
 	m.evaluate(t0.Add(12*time.Minute), a, opsInputs{breakers: []telemetry.BreakerSample{{Provider: "p", Model: "m", State: "half_open", Destinations: 1}}})
-	_ = m.flush(context.Background(), st, allSubscribed)
+	_ = m.flush(context.Background(), st, (&Server{}).backgroundStoreContext, allSubscribed)
 	if got := st.take(); len(got) != 0 {
 		t.Fatal("half_open resolved a failing circuit", got)
 	}
 	// A destination that leaves the snapshot (configuration change) is closed.
 	m.evaluate(t0.Add(33*time.Minute), a, opsInputs{})
-	_ = m.flush(context.Background(), st, allSubscribed)
+	_ = m.flush(context.Background(), st, (&Server{}).backgroundStoreContext, allSubscribed)
 	if got := st.take(); len(got) != 1 || got[0].detail["state"] != "resolved" {
 		t.Fatal("vanished destination not resolved", got)
 	}
@@ -157,7 +157,7 @@ func TestOperationalAlertsRetryWithStableDedupe(t *testing.T) {
 	t0 := time.Date(2026, 11, 9, 10, 0, 0, 0, time.UTC)
 	a := opsApplied(5 * time.Minute)
 	m.evaluate(t0, a, opsInputs{dbChecked: true, dbUp: false})
-	if m.flush(context.Background(), st, allSubscribed) == nil || len(m.pending) != 1 {
+	if m.flush(context.Background(), st, (&Server{}).backgroundStoreContext, allSubscribed) == nil || len(m.pending) != 1 {
 		t.Fatal("a failed write was not kept")
 	}
 	key := m.pending[0].dedupe
@@ -165,7 +165,7 @@ func TestOperationalAlertsRetryWithStableDedupe(t *testing.T) {
 	st.failErr = nil
 	st.mu.Unlock()
 	m.evaluate(t0.Add(time.Minute), a, opsInputs{dbChecked: true, dbUp: false})
-	if err := m.flush(context.Background(), st, allSubscribed); err != nil {
+	if err := m.flush(context.Background(), st, (&Server{}).backgroundStoreContext, allSubscribed); err != nil {
 		t.Fatal(err)
 	}
 	got := st.take()
@@ -199,7 +199,7 @@ func TestOperationalAlertsProviderErrorRateAndLatency(t *testing.T) {
 	}
 	run := func(at time.Duration, s telemetry.OperationalSnapshot) []opsRecord {
 		m.evaluate(t0.Add(at), a, opsInputs{snapshot: s})
-		_ = m.flush(context.Background(), st, allSubscribed)
+		_ = m.flush(context.Background(), st, (&Server{}).backgroundStoreContext, allSubscribed)
 		return st.take()
 	}
 	run(0, snap(0, 0, 0, false))

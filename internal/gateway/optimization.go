@@ -274,7 +274,7 @@ func (s *Server) createOptimizationBaseline(w http.ResponseWriter, r *http.Reque
 		problem(w, 400, "invalid_baseline", "name (1-120), from before to within 92 days, and an optional team id are required")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 15*time.Second)
 	defer cancel()
 	rows, truncated, rates, err := s.optimizationRows(ctx, s.current(r), in.Team, in.From, in.To, nil)
 	if err != nil {
@@ -491,7 +491,7 @@ func (s *Server) optimizationReport(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 15*time.Second)
 	defer cancel()
 	var baseline *store.OptimizationBaseline
 	if id := r.URL.Query().Get("baseline_id"); id != "" {

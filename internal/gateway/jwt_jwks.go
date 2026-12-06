@@ -39,7 +39,7 @@ func newJWTAuthenticator(c *config.Config) *jwtAuthenticator {
 	if err != nil {
 		return nil
 	}
-	client.Timeout = 5 * time.Second
+	client.Timeout = 5 * time.Second // timeout-policy:outbound the identity provider's key set
 	if transport, ok := client.Transport.(*http.Transport); ok {
 		transport.MaxResponseHeaderBytes = 64 << 10
 	}
@@ -81,6 +81,7 @@ func (a *jwtAuthenticator) key(ctx context.Context, kid, alg string) (jose.JSONW
 		a.flight = flight
 		a.lastRefresh = now
 		a.mu.Unlock()
+		// timeout-policy:outbound one shared refresh of the identity provider's key set
 		refreshCtx, stopRefresh := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		keys, err := a.fetch(refreshCtx)
 		stopRefresh()
@@ -100,6 +101,7 @@ func (a *jwtAuthenticator) key(ctx context.Context, kid, alg string) (jose.JSONW
 }
 
 func (a *jwtAuthenticator) fetch(ctx context.Context) ([]jose.JSONWebKey, error) {
+	// timeout-policy:outbound the identity provider's key set
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, a.trust.JWKSURL, nil)

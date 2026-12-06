@@ -38,7 +38,7 @@ func (s *Server) getLicense(w http.ResponseWriter, r *http.Request) {
 	if !s.licenseReady(w, r, false) {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	if s.store != nil {
 		if e := s.RefreshControl(ctx); e != nil {
@@ -101,7 +101,7 @@ func (s *Server) changeLicense(w http.ResponseWriter, r *http.Request, revert bo
 		}
 		cipher = &encoded
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	actor, _ := s.readSession(r)
 	var version int64

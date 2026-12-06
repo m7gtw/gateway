@@ -283,7 +283,7 @@ func (m *module) watchRouteExperiments(ctx context.Context, c *config.Config, no
 	if !routeExperimentsOn(c) || m.h.Store() == nil {
 		return
 	}
-	lctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	lctx, cancel := m.h.BackgroundStoreContext(ctx, 5*time.Second)
 	list, err := m.h.Store().RunningRouteExperiments(lctx)
 	cancel()
 	if err != nil {
@@ -302,7 +302,7 @@ func (m *module) watchRouteExperiments(ctx context.Context, c *config.Config, no
 
 func (m *module) judgeRouteExperiment(ctx context.Context, c *config.Config, x store.RouteExperiment, now time.Time) {
 	end := func(status, reason string) {
-		wctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		wctx, cancel := m.h.BackgroundStoreContext(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()
 		if _, ended, err := m.h.Store().EndRouteExperiment(store.WithAuditActor(wctx, "system:route_experiment"), x.ID, status, reason, nil, ""); err != nil {
 			m.h.Log().WarnContext(ctx, "route_experiment_end_failed", "experiment", x.ID, "error", err)
@@ -325,7 +325,7 @@ func (m *module) judgeRouteExperiment(ctx context.Context, c *config.Config, x s
 		end(store.RouteExperimentStopped, "canary_at_zero")
 		return
 	}
-	rctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	rctx, cancel := m.h.BackgroundStoreContext(ctx, 20*time.Second)
 	defer cancel()
 	evs, err := m.h.Store().EvaluatorsByID(rctx, []string{x.EvaluatorID})
 	if err != nil {
@@ -446,7 +446,7 @@ func (m *module) getRouteExperiment(w http.ResponseWriter, r *http.Request) {
 	}
 	if ev, ok := evs[x.EvaluatorID]; ok && ev.TeamID == x.TeamID {
 		v.EvaluatorName = ev.Name
-		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+		ctx, cancel := m.h.AdminStoreContext(r.Context(), 20*time.Second)
 		defer cancel()
 		readout, err := m.readRouteExperiment(ctx, m.h.Config(r), x, ev, time.Now())
 		if err != nil {

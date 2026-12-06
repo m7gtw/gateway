@@ -197,6 +197,7 @@ func (k *sseKeepalive) stop() {
 		select {
 		case <-k.finished:
 			return
+		// timeout-policy:local waits for the keepalive goroutine; a write it is blocked on is then aborted with a past deadline
 		case <-time.After(keepaliveStopGrace):
 		}
 		rc := http.NewResponseController(k.ResponseWriter)

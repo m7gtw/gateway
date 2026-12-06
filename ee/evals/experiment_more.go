@@ -1431,6 +1431,7 @@ func (s *module) compareSummary(w http.ResponseWriter, r *http.Request) {
 	}
 	caller := &config.Key{ID: "console-experiment-summary", Principal: "console-experiment-summary:" + corekit.ConsoleActor(session), Kind: "service_account", Team: team, AllowedModels: []string{model}, Scopes: []string{"route:chat"}}
 	callID := "expsum" + corekit.RandomHex(14)
+	// timeout-policy:outbound the summary waits for the team's model to answer through the gateway
 	cctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
 	defer cancel()
 	rec := s.summaryChat(cctx, caller, s.RequestID(r), callID, model, string(user))

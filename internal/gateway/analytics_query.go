@@ -127,7 +127,11 @@ func (s *Server) analyticsQuery(w http.ResponseWriter, r *http.Request) {
 		s.evaluationAnalytics(w, r, req.query, req.Echo)
 		return
 	}
-	result, err := s.store.UsageQuery(r.Context(), req.query)
+	// Each query is a console step: its statement_timeout is what remains
+	// of the step's bound (usageQueryTimeout, or admin_timeout when larger).
+	ctx, cancel := s.adminStoreContext(r.Context(), usageQueryTimeout)
+	result, err := s.store.UsageQuery(ctx, req.query)
+	cancel()
 	if !s.usageQueryAnswered(w, r, err) {
 		return
 	}
@@ -139,7 +143,9 @@ func (s *Server) analyticsQuery(w http.ResponseWriter, r *http.Request) {
 		pq := req.query
 		span := pq.To.Sub(pq.From)
 		pq.From, pq.To = pq.From.Add(-span), pq.From
-		prev, err := s.store.UsageQuery(r.Context(), pq)
+		ctx, cancel := s.adminStoreContext(r.Context(), usageQueryTimeout)
+		prev, err := s.store.UsageQuery(ctx, pq)
+		cancel()
 		if !s.usageQueryAnswered(w, r, err) {
 			return
 		}
@@ -213,7 +219,7 @@ func parseUsageQuery(w http.ResponseWriter, r *http.Request, c *config.Config, s
 	if err != nil {
 		return bad("invalid_range", "Range must be valid and within 90 days")
 	}
-	uq := store.UsageQuery{From: from, To: to, Filters: map[string][]string{}, TagFilters: map[string][]string{}, Limit: usageQueryDefaultLimit, Timeout: usageQueryTimeout}
+	uq := store.UsageQuery{From: from, To: to, Filters: map[string][]string{}, TagFilters: map[string][]string{}, Limit: usageQueryDefaultLimit}
 	echo := map[string]any{"from": from.Format(time.RFC3339), "to": to.Format(time.RFC3339)}
 	flagOn := func(name string) bool { return c.Features[name] }
 	// An evaluation metric or dimension anywhere in the query makes it a

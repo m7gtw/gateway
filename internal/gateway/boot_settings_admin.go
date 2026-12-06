@@ -1,7 +1,6 @@
 package gateway
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"github.com/m7gtw/gateway/internal/config"
@@ -14,6 +13,8 @@ import (
 // AdoptBootSettings is a trusted startup-only boundary, before listeners and
 // control synchronization start. It clones both snapshots, consumes one
 // validated desired/feature snapshot, and never re-reads environment values.
+// Besides the HTTP settings it adopts the stored database step bounds
+// (adoptDatabaseStepBounds).
 func (s *Server) AdoptBootSettings() (config.ServerConfig, error) {
 	s.controlMu.Lock()
 	defer s.controlMu.Unlock()
@@ -38,6 +39,9 @@ func (s *Server) AdoptBootSettings() (config.ServerConfig, error) {
 		return config.ServerConfig{}, err
 	}
 	base.Server, next.Server = selected, selected
+	if err := s.adoptDatabaseStepBounds(current.Features["boot_settings_management"], base, next); err != nil {
+		return config.ServerConfig{}, err
+	}
 	if err := s.publishProviderNetworkSnapshot(next); err != nil {
 		return config.ServerConfig{}, err
 	}
@@ -107,7 +111,7 @@ func (s *Server) getBootSettings(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "invalid_request", "parameter_catalog_version must be a supported version and appear once")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	if err := s.RefreshControl(ctx); err != nil {
 		s.fail(w, r, 503, "configuration_unavailable", "Configuration refresh failed", err)
@@ -185,7 +189,7 @@ func (s *Server) writeBootSettings(w http.ResponseWriter, r *http.Request, rever
 		problem(w, 400, "invalid_boot_settings", "Version required; PUT requires complete server policy, DELETE only version")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	if err := s.RefreshControl(ctx); err != nil {
 		s.fail(w, r, 503, "configuration_unavailable", "Configuration refresh failed", err)

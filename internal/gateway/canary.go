@@ -437,7 +437,7 @@ func (s *Server) persistCanaryRollback(c *config.Config, alias string, owner *ca
 	go func() {
 		defer corekit.RecoverWorker(s.log, "canary_auto_rollback")
 		defer b.done()
-		ctx, cancel := context.WithTimeout(b.ctx, 10*time.Second)
+		ctx, cancel := s.backgroundStoreContext(b.ctx, 10*time.Second)
 		defer cancel()
 		for attempt := 0; attempt < 3; attempt++ {
 			// The version first: a refresh publishes the configuration
@@ -594,6 +594,7 @@ func (q *canaryRequest) dispatchShadow(r *http.Request, k *config.Key, capabilit
 		defer b.done()
 		// internalCall turns shadowNextKey into the shadow marker of this
 		// call only; the gateway's own nested calls of the copy lose it.
+		// timeout-policy:outbound the shadow copy calls a provider: the alias's request_timeout, capped at 10 minutes for a copy nobody waits on
 		ctx, cancel := context.WithTimeout(context.WithValue(parent, shadowNextKey{}, route), timeout)
 		defer cancel()
 		stop := context.AfterFunc(b.ctx, cancel)

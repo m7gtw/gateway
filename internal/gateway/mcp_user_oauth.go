@@ -343,7 +343,7 @@ func (s *Server) mcpOAuthConnections(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	tokens, err := s.store.ListMCPUserTokens(ctx, session.UserID)
 	if err != nil {
@@ -405,9 +405,10 @@ func (s *Server) mcpOAuthConnect(w http.ResponseWriter, r *http.Request) {
 		problem(w, 404, "not_found", "No per-user OAuth MCP server with this ID")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
-	defer cancel()
-	target, err := s.mcpOAuthResolve(ctx, trust, true)
+	// timeout-policy:outbound the authorization server's discovery and client registration
+	octx, ocancel := context.WithTimeout(r.Context(), 15*time.Second)
+	target, err := s.mcpOAuthResolve(octx, trust, true)
+	ocancel()
 	if errors.Is(err, mcpclient.ErrNoS256) {
 		s.fail(w, r, 502, "mcp_oauth_pkce_unsupported", "The authorization server does not advertise PKCE S256; refusing to continue", err)
 		return
@@ -429,6 +430,8 @@ func (s *Server) mcpOAuthConnect(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, 503, "encryption_unavailable", "Control-plane encryption key unavailable", err)
 		return
 	}
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
+	defer cancel()
 	if err = s.store.CreateMCPOAuthFlow(ctx, stateHash[:], store.MCPOAuthFlow{UserID: session.UserID, ServerID: trust.ID, Issuer: target.as.Issuer, VerifierCT: verifierCT}, 10*time.Minute); err != nil {
 		s.fail(w, r, 503, "storage_unavailable", "Could not start the connection", err)
 		return
@@ -459,7 +462,9 @@ func (s *Server) mcpOAuthCallback(w http.ResponseWriter, r *http.Request) {
 		done("failed")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+	// The database steps follow admin_timeout; the authorization server's
+	// discovery and the code exchange keep their own outbound bound.
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	// Consumed even when the provider reports an error, so a state is never
 	// usable twice.
@@ -474,7 +479,10 @@ func (s *Server) mcpOAuthCallback(w http.ResponseWriter, r *http.Request) {
 		done("failed")
 		return
 	}
-	target, err := s.mcpOAuthResolve(ctx, trust, false)
+	// timeout-policy:outbound the authorization server's discovery and the code exchange
+	octx, ocancel := context.WithTimeout(r.Context(), 15*time.Second)
+	defer ocancel()
+	target, err := s.mcpOAuthResolve(octx, trust, false)
 	if err != nil || target.as.Issuer != flow.Issuer {
 		done("failed")
 		return
@@ -489,7 +497,7 @@ func (s *Server) mcpOAuthCallback(w http.ResponseWriter, r *http.Request) {
 		done("failed")
 		return
 	}
-	token, err := mcpclient.ExchangeCode(ctx, target.as, target.client, code, verifier, s.base.MCPExecution.OAuthRedirectURL, target.resource, target.policy)
+	token, err := mcpclient.ExchangeCode(octx, target.as, target.client, code, verifier, s.base.MCPExecution.OAuthRedirectURL, target.resource, target.policy)
 	if err != nil {
 		s.log.WarnContext(r.Context(), "mcp_oauth_exchange_failed", "request_id", requestIDOf(r), "server_id", trust.ID, "error", upstreamCause(err))
 		done("failed")
@@ -498,7 +506,9 @@ func (s *Server) mcpOAuthCallback(w http.ResponseWriter, r *http.Request) {
 	record, err := s.sealMCPToken(flow.UserID, trust.ID, target.as.Issuer, token, nil)
 	record.Resource = target.resource
 	if err == nil {
-		err = s.store.SaveMCPUserToken(ctx, record, requestIDOf(r))
+		wctx, wcancel := s.adminStoreContext(r.Context(), 5*time.Second)
+		err = s.store.SaveMCPUserToken(wctx, record, requestIDOf(r))
+		wcancel()
 	}
 	if err != nil {
 		done("failed")
@@ -537,9 +547,11 @@ func (s *Server) mcpOAuthDisconnect(w http.ResponseWriter, r *http.Request) {
 		problem(w, 404, "not_found", "No per-user OAuth MCP server with this ID")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
-	defer cancel()
+	// The database steps follow admin_timeout; the revocation at the
+	// authorization server keeps its own outbound bound.
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	t, err := s.store.MCPUserToken(ctx, session.UserID, trust.ID)
+	cancel()
 	if errors.Is(err, store.ErrIdentityNotFound) {
 		problem(w, 404, "not_connected", "This account is not connected")
 		return
@@ -552,7 +564,9 @@ func (s *Server) mcpOAuthDisconnect(w http.ResponseWriter, r *http.Request) {
 	// either way so the gateway never uses it again.
 	revoked := false
 	// Only the authorization server that issued the grant may receive it.
-	if target, rerr := s.mcpOAuthResolve(ctx, trust, false); rerr == nil && target.as.Issuer == t.Issuer {
+	// timeout-policy:outbound the authorization server's discovery and the revocation (RFC 7009)
+	octx, ocancel := context.WithTimeout(r.Context(), 15*time.Second)
+	if target, rerr := s.mcpOAuthResolve(octx, trust, false); rerr == nil && target.as.Issuer == t.Issuer {
 		kind, ct := "access", t.AccessCT
 		if len(t.RefreshCT) > 0 {
 			kind, ct = "refresh", t.RefreshCT
@@ -562,9 +576,12 @@ func (s *Server) mcpOAuthDisconnect(w http.ResponseWriter, r *http.Request) {
 			if kind == "refresh" {
 				hint = "refresh_token"
 			}
-			revoked = mcpclient.Revoke(ctx, target.as, target.client, value, hint, target.policy) == nil && target.as.RevocationEndpoint != ""
+			revoked = mcpclient.Revoke(octx, target.as, target.client, value, hint, target.policy) == nil && target.as.RevocationEndpoint != ""
 		}
 	}
+	ocancel()
+	ctx, cancel = s.adminStoreContext(r.Context(), 5*time.Second)
+	defer cancel()
 	if err = s.store.DeleteMCPUserToken(ctx, session.UserID, trust.ID, requestIDOf(r)); err != nil {
 		s.fail(w, r, 503, "storage_unavailable", "Could not disconnect", err)
 		return
@@ -650,6 +667,7 @@ func (s *Server) mcpUserToken(ctx context.Context, trust *config.MCPExecutionSer
 		return t.Status == "active" && (t.ExpiresAt == nil || time.Now().Before(*t.ExpiresAt))
 	}
 	refresh := func(rctx context.Context, old store.MCPUserToken) (store.MCPUserToken, error) {
+		// timeout-policy:outbound the token refresh at the MCP server's authorization server; the stored token's read and write follow their caller's bound
 		rctx, cancel := context.WithTimeout(rctx, mcpRefreshTimeout)
 		defer cancel()
 		refresh, err := decryptProviderSecret(s.base, mcpUserTokenLabel(user, trust.ID, "refresh"), old.RefreshCT)

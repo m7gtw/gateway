@@ -69,16 +69,16 @@ func (m *module) federatedJITUser(ctx context.Context, c *config.Config, protoco
 
 // federatedJITSession keeps the session of an approved JIT user valid after
 // sign-in, as the static map and the SCIM link do for theirs.
-func (m *module) federatedJITSession(ctx context.Context, c *config.Config, protocol, userID string) bool {
+func (m *module) federatedJITSession(ctx context.Context, c *config.Config, protocol, userID string) (bool, error) {
 	if !m.h.FederatedLinks(c) || m.h.IdentityRepository() == nil {
-		return false
+		return false, nil
 	}
 	if m.h.Store() != nil {
 		origin, err := m.h.Store().FederatedSessionOrigin(ctx, protocol, userID)
-		return err == nil && m.h.FederatedOriginEnabled(c, origin)
+		return err == nil && m.h.FederatedOriginEnabled(c, origin), err
 	}
 	ok, err := m.h.IdentityRepository().FederatedSessionUser(ctx, protocol, userID)
-	return err == nil && ok && c.Features["federated_jit"]
+	return err == nil && ok && c.Features["federated_jit"], err
 }
 
 // decideJITUser approves or rejects a pending JIT user. Approval enables it
@@ -98,7 +98,7 @@ func (m *module) decideJITUser(approve bool) http.HandlerFunc {
 			m.h.Problem(w, 400, "invalid_console_user", "Invalid user ID")
 			return
 		}
-		ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+		ctx, cancel := m.h.AdminStoreContext(r.Context(), 3*time.Second)
 		defer cancel()
 		err := m.h.IdentityRepository().DecideFederatedUser(ctx, id, approve, m.h.ConsoleActor(r), m.h.RequestID(r))
 		if errors.Is(err, store.ErrJITNotPending) {

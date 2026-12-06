@@ -71,7 +71,7 @@ func (m *module) getAuditRetention(w http.ResponseWriter, r *http.Request) {
 	if !m.h.Governance(w, r, false, "audit_retention", "Audit retention") {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := m.h.AdminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	v, err := m.h.Store().AuditRetention(ctx, m.h.Config(r).AuditRetention)
 	if err != nil {
@@ -89,7 +89,7 @@ func (m *module) previewAuditRetention(w http.ResponseWriter, r *http.Request) {
 		m.h.Problem(w, 400, "invalid_query", "Preview uses only the current policy, without caller-selected filters")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := m.h.AdminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	v, err := m.h.Store().PreviewAuditRetention(ctx, m.h.Config(r).AuditRetention)
 	if err != nil {
@@ -139,7 +139,7 @@ func (m *module) changeAuditRetention(w http.ResponseWriter, r *http.Request, re
 		}
 	}
 	session := m.session(r)
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := m.h.AdminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	if _, err := m.h.Store().SetAuditRetention(ctx, base, in.Policy, *in.Version, in.Confirm, session.UserID, m.h.RequestID(r)); err != nil {
 		m.auditRetentionProblem(w, r, err)
@@ -169,7 +169,7 @@ func (m *module) listLegalHolds(w http.ResponseWriter, r *http.Request) {
 	if !m.h.Governance(w, r, false, "legal_holds", "Legal holds") {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := m.h.AdminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	holds, err := m.h.Store().LegalHolds(ctx, 200)
 	if err != nil {
@@ -204,7 +204,7 @@ func (m *module) placeLegalHold(w http.ResponseWriter, r *http.Request) {
 	}
 	session := m.session(r)
 	// Placing a hold waits for in-flight purge batches (each bounded to 5 s).
-	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+	ctx, cancel := m.h.AdminStoreContext(r.Context(), 15*time.Second)
 	defer cancel()
 	h, err := m.h.Store().PlaceLegalHold(ctx, session.UserID, reason, reference, m.h.RequestID(r))
 	if err != nil {
@@ -235,7 +235,7 @@ func (m *module) releaseLegalHold(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	session := m.session(r)
-	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+	ctx, cancel := m.h.AdminStoreContext(r.Context(), 15*time.Second)
 	defer cancel()
 	if err := m.h.Store().ReleaseLegalHold(ctx, session.UserID, id, reason, m.h.RequestID(r)); err != nil {
 		m.legalHoldProblem(w, r, err)
@@ -249,7 +249,7 @@ func (m *module) runAuditRetention(ctx context.Context) {
 	if !c.Features["audit_retention"] || m.h.Store() == nil {
 		return
 	}
-	bounded, cancel := context.WithTimeout(store.WithAuditActor(ctx, "system:audit-retention"), 5*time.Second)
+	bounded, cancel := m.h.BackgroundStoreContext(store.WithAuditActor(ctx, "system:audit-retention"), 5*time.Second)
 	defer cancel()
 	requestID := "audit-retention-" + randomHex(16)
 	run, err := m.h.Store().RunAuditRetentionBatch(bounded, c.AuditRetention, true, requestID)

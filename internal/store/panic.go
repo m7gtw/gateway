@@ -33,6 +33,24 @@ func panicState(ctx context.Context, tx pgx.Tx) (PanicState, error) {
 	return p, err
 }
 
+// ControlHead reads the control version and the emergency stop in one
+// round trip, without the snapshot: the cross-replica sync applies the stop
+// from it on every tick, and compares the version with the one it applies to
+// skip reading a snapshot that did not change.
+func (s *Store) ControlHead(ctx context.Context) (int64, PanicState, error) {
+	var version int64
+	var p PanicState
+	err := s.pool.QueryRow(ctx, `SELECT c.version,coalesce(p.engaged,false),coalesce(p.reason,''),coalesce(p.actor,''),coalesce(p.at,'epoch'::timestamptz) FROM gateway_control_state c LEFT JOIN gateway_panic p ON p.id=1 WHERE c.id=1`).Scan(&version, &p.Engaged, &p.Reason, &p.Actor, &p.At)
+	if err != nil {
+		return 0, PanicState{}, err
+	}
+	if !p.Engaged && p.Reason == "" && p.Actor == "" && p.At.Unix() == 0 {
+		// No row: as panicState reads it.
+		p = PanicState{}
+	}
+	return version, p, nil
+}
+
 // SetPanic records the switch and bumps the control version, so every replica
 // applies it on its next sync. It does not compare versions: an emergency
 // stop must never lose to a concurrent edit.

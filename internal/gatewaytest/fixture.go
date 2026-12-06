@@ -27,7 +27,9 @@ const TestToken = "gw_test_token_with_enough_entropy_for_auth"
 // refused with 503 quota_unavailable or durable_usage_unavailable, a
 // failure of the machine, not of the test. It is the parameter's
 // maximum: with two suites on one server a commit was measured to stall up
-// to 15 s. The tests of the bound itself set theirs on the server.
+// to 15 s. The tests of the bound itself set theirs on the server. The
+// console and background step bounds (admin_timeout, background_timeout)
+// get the same value for the same reason.
 const AdmissionTimeout = "30s"
 
 // Fixture is a gateway with one key, one public model and an OpenAI
@@ -45,7 +47,7 @@ func fixture[S Server](t *testing.T, build func(*config.Config, *slog.Logger) S,
 	t.Helper()
 	t.Setenv("TEST_PROVIDER_KEY", "upstream-secret")
 	hash := sha256.Sum256([]byte(TestToken))
-	c := &config.Config{Version: 1, Storage: config.Storage{Database: config.DatabaseConfig{AdmissionTimeout: AdmissionTimeout}}, Features: map[string]bool{"mcp_registry": true, "metrics_endpoint": true}, Keys: []config.Key{{ID: "test", Principal: "app", Kind: "service_account", SHA256: hex.EncodeToString(hash[:]), AllowedModels: []string{"public"}, Scopes: []string{"mcp:read", "route:*"}}}, Models: []config.Model{{ID: "public"}}, MCP: []config.MCPServer{{ID: "open", Name: "Open", Transport: "streamable_http", URL: "https://example.org/mcp"}, {ID: "private", Name: "Private", Transport: "streamable_http", URL: "https://private.example.org/mcp", Scopes: []string{"team:private"}}}}
+	c := &config.Config{Version: 1, Storage: config.Storage{Database: config.DatabaseConfig{AdmissionTimeout: AdmissionTimeout, AdminTimeout: AdmissionTimeout, BackgroundTimeout: AdmissionTimeout}}, Features: map[string]bool{"mcp_registry": true, "metrics_endpoint": true}, Keys: []config.Key{{ID: "test", Principal: "app", Kind: "service_account", SHA256: hex.EncodeToString(hash[:]), AllowedModels: []string{"public"}, Scopes: []string{"mcp:read", "route:*"}}}, Models: []config.Model{{ID: "public"}}, MCP: []config.MCPServer{{ID: "open", Name: "Open", Transport: "streamable_http", URL: "https://example.org/mcp"}, {ID: "private", Name: "Private", Transport: "streamable_http", URL: "https://private.example.org/mcp", Scopes: []string{"team:private"}}}}
 	for i, u := range urls {
 		id := string(rune('a' + i))
 		c.Providers = append(c.Providers, config.Provider{ID: id, Protocol: "openai", BaseURL: u, APIKeyEnv: "TEST_PROVIDER_KEY"})

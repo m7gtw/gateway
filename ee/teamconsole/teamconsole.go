@@ -6,7 +6,6 @@
 package teamconsole
 
 import (
-	"context"
 	"errors"
 	"net/http"
 	"time"
@@ -50,7 +49,7 @@ func teamAdminModels(h eehooks.TeamConsoleHost, w http.ResponseWriter, r *http.R
 	teams := h.SessionTeams(r)
 	allowedModels := map[string]bool{}
 	if base.Features["team_policy_enforcement"] {
-		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		ctx, cancel := h.AdminStoreContext(r.Context(), 2*time.Second)
 		defer cancel()
 		if h.IdentityRepository() == nil {
 			h.Fail(w, r, 503, "storage_unavailable", "Team policies unavailable", errNoStorage)

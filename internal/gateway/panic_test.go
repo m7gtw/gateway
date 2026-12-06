@@ -7,6 +7,10 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/m7gtw/gateway/internal/config"
+	"github.com/m7gtw/gateway/internal/store"
 )
 
 func TestPanicStopsTheDataPlaneAndPropagatesPostgres(t *testing.T) {
@@ -99,5 +103,85 @@ func TestPanicStopsTheDataPlaneAndPropagatesPostgres(t *testing.T) {
 	}
 	if err := replica.RefreshControl(ctx); err != nil || replica.Panicked() {
 		t.Fatal("replica did not release", err)
+	}
+}
+
+// The emergency stop reaches the database while console steps hold every
+// connection of the console's share: its write and the refresh after it
+// take the admission class. Here the pool is the 5 connections a
+// Kubernetes replica is advised to use (console share derived: 2), and two
+// console steps (an export, a dashboard) hold both behind a table lock.
+// Before, the stop's write waited acquire_timeout for a console slot, the
+// answer said propagated: false and no other replica heard the stop.
+func TestEmergencyStopPropagatesWithTheConsoleShareFullPostgres(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	_, databaseURL := isolatedPostgresStore(t)
+	db, err := store.OpenConfigured(ctx, databaseURL, config.Storage{Database: config.DatabaseConfig{MaxConns: 5, StartupTimeout: "30s"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	s, cookie := adminFixture(t)
+	t.Setenv("PANIC_DATABASE_URL", databaseURL)
+	s.base.Storage.DatabaseURLEnv = "PANIC_DATABASE_URL"
+	s.SetStore(db, 0)
+	if err := s.RefreshControl(ctx); err != nil {
+		t.Fatal(err)
+	}
+	s.databaseBounds.admin.Store(int64(20 * time.Second))
+	locker, err := pgx.Connect(ctx, databaseURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer locker.Close(context.Background())
+	tx, err := locker.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(context.Background())
+	if _, err = tx.Exec(ctx, `LOCK TABLE gateway_usage_events IN ACCESS EXCLUSIVE MODE`); err != nil {
+		t.Fatal(err)
+	}
+	held := make(chan error, 2)
+	for range 2 {
+		step, release := s.adminStoreContext(context.Background(), 20*time.Second)
+		defer release()
+		go func() {
+			_, err := db.CountEndUserData(step, "alpha", "alice@example.test")
+			held <- err
+		}()
+	}
+	waitFor(t, "two console steps to hold their connections behind the lock", func() bool {
+		var waiting int
+		if err := locker.QueryRow(ctx, `SELECT count(*) FROM pg_locks WHERE relation='gateway_usage_events'::regclass AND NOT granted`).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+		return waiting == 2
+	})
+	full, stop := s.adminStoreContext(context.Background(), 0)
+	full, stopFull := context.WithTimeout(full, 300*time.Millisecond)
+	if err := db.Ping(full); err == nil {
+		t.Fatal("the console share is not full")
+	}
+	stopFull()
+	stop()
+	csrf := strings.Split(cookie, ".")[1]
+	got := adminProviderRequest(s, "POST", "/api/v1/admin/panic", cookie, csrf, `{"reason":"provider leaking data"}`)
+	if got.Code != 200 || !strings.Contains(got.Body.String(), `"propagated":true`) {
+		t.Fatal("engage with the console share full", got.Code, got.Body.String())
+	}
+	head, cancelHead := context.WithTimeout(ctx, 5*time.Second)
+	defer cancelHead()
+	if _, state, err := db.ControlHead(store.WithStepClass(head, store.StepAdmission)); err != nil || !state.Engaged {
+		t.Fatal("the stop is not recorded for the other replicas", state, err)
+	}
+	if err = tx.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := <-held; err != nil {
+			t.Fatal("a console step", err)
+		}
 	}
 }

@@ -2,7 +2,6 @@ package gateway
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -304,7 +303,7 @@ func (s *Server) analyticsViewList(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "invalid_request", "The view list takes no query parameters")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	page, err := s.store.AnalyticsViews(ctx)
 	if err != nil {
@@ -326,7 +325,7 @@ func (s *Server) analyticsViewGet(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "invalid_request", "A view read takes no query parameters")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	v, err := s.store.AnalyticsView(ctx, id)
 	if err != nil {
@@ -344,7 +343,7 @@ func (s *Server) analyticsViewCreate(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	v, err := s.store.CreateAnalyticsView(ctx, in, telemetry.FromContext(r.Context()).RequestID)
 	if err != nil {
@@ -368,7 +367,7 @@ func (s *Server) analyticsViewUpdate(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	v, err := s.store.UpdateAnalyticsView(ctx, id, version, in, telemetry.FromContext(r.Context()).RequestID)
 	if err != nil {
@@ -393,7 +392,7 @@ func (s *Server) analyticsViewDelete(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "invalid_request", "Delete takes exactly one positive version query parameter")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	if err = s.store.DeleteAnalyticsView(ctx, id, version, telemetry.FromContext(r.Context()).RequestID); err != nil {
 		s.analyticsViewFailure(w, r, err)

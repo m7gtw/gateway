@@ -71,9 +71,14 @@ func (m *module) oidcSessionUserID(r *http.Request, marker string) (string, bool
 	if len(p) != 3 || p[0] != "oidc" || p[1] != oidcConfigFingerprint(c) {
 		return "", false
 	}
-	if m.oidcFederatedUser(r.Context(), c, p[2]) {
+	ctx, cancel := m.h.AdminStoreContext(r.Context(), 2*time.Second)
+	defer cancel()
+	ok, e := m.oidcFederatedUser(ctx, c, p[2])
+	if ok {
 		return p[2], true
 	}
+	// A database that did not answer is a 503, not a signed-out session.
+	m.h.SessionLookupFailed(r, e)
 	return "", false
 }
 
@@ -81,20 +86,24 @@ func (m *module) oidcSessionUserID(r *http.Request, marker string) (string, bool
 // session: mapped in YAML or, with scim, linked by the identity provider.
 // Without the SCIM branch every provisioned user would lose the session on the
 // first request after sign-in.
-func (m *module) oidcFederatedUser(ctx context.Context, c *config.Config, userID string) bool {
+//
+// The error is the lookup's failure, for SessionLookupFailed: a database that
+// did not answer is not a user without a session.
+func (m *module) oidcFederatedUser(ctx context.Context, c *config.Config, userID string) (bool, error) {
 	for _, id := range c.Admin.OIDC.SubjectUsers {
 		if id == userID {
-			return true
+			return true, nil
 		}
 	}
-	if m.federatedJITSession(ctx, c, "oidc", userID) {
-		return true
+	ok, err := m.federatedJITSession(ctx, c, "oidc", userID)
+	if ok || store.Unavailable(err) {
+		return ok, err
 	}
 	if !c.Features["scim"] || m.h.IdentityRepository() == nil {
-		return false
+		return false, nil
 	}
-	_, err := m.h.IdentityRepository().SCIMUserByID(ctx, userID)
-	return err == nil
+	_, err = m.h.IdentityRepository().SCIMUserByID(ctx, userID)
+	return err == nil, err
 }
 
 // oidcSubjectUser resolves a verified subject with the same precedence as
@@ -126,12 +135,27 @@ func (m *module) oidcProviders(w http.ResponseWriter, r *http.Request) {
 		providers = append(providers, map[string]string{"id": "saml", "label": c.Admin.SAML.Effective().Label, "login_url": samlPrefix + "/start"})
 	}
 	c := m.h.Config(r)
+	// unavailable counts the configured providers whose state could not be
+	// read: the page says single sign-on is unavailable instead of quietly
+	// dropping their buttons. A provider that is off or gone
+	// (ErrOIDCProviderNotFound) is left out without a word, as before.
+	unavailable := 0
 	if c.Features["oidc_providers"] {
-		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		// The sign-in page, unauthenticated: the unreserved share, not
+		// the console's.
+		ctx, cancel := m.h.RequestStoreContext(r.Context(), 2*time.Second)
 		defer cancel()
 		for _, p := range c.Admin.OIDCProviders {
-			if _, active, _, _, e := m.namedOIDCControl(ctx, p.ID); e == nil {
+			if p.Disabled || !config.NamedOIDCProviderEnabled(p, c.Features) {
+				continue
+			}
+			_, active, _, _, e := m.namedOIDCControl(ctx, p.ID)
+			switch {
+			case e == nil:
 				providers = append(providers, map[string]string{"id": active.ID, "label": active.Label, "login_url": namedOIDCPrefix + active.ID + "/start"})
+			case !errors.Is(e, store.ErrOIDCProviderNotFound):
+				unavailable++
+				m.h.Log().WarnContext(r.Context(), "oidc_provider_state_unavailable", "request_id", m.h.RequestID(r), "provider", p.ID, "error", e)
 			}
 		}
 	}
@@ -142,7 +166,11 @@ func (m *module) oidcProviders(w http.ResponseWriter, r *http.Request) {
 	// token_login and personal_tokens tell the login screen which token
 	// field to offer. Both are already public: a failed sign-in says
 	// the same, and neither names a user or reveals a secret.
-	_ = json.NewEncoder(w).Encode(map[string]any{"providers": providers, "token_login": c.Admin.TokenLoginEnabled(), "personal_tokens": c.Features["console_users"]})
+	body := map[string]any{"providers": providers, "token_login": c.Admin.TokenLoginEnabled(), "personal_tokens": c.Features["console_users"]}
+	if unavailable > 0 {
+		body["sso_unavailable"] = unavailable
+	}
+	_ = json.NewEncoder(w).Encode(body)
 }
 
 type oidcTransport struct {
@@ -235,6 +263,7 @@ func buildOIDCRuntime(ctx context.Context, o *config.OIDC, fp string, scopes []s
 		origins[u.Scheme+"://"+u.Host] = true
 	}
 	transport := oidcTransport{base: http.DefaultTransport, origins: origins, loopback: o.AllowLoopbackHTTP, named: named}
+	// timeout-policy:outbound each call to the identity provider (discovery, keys, token exchange) has its own bound
 	client := &http.Client{Timeout: 8 * time.Second, Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	provider, err := oidc.NewProvider(oidc.ClientContext(ctx, client), o.IssuerURL)
 	if err != nil {
@@ -337,7 +366,7 @@ func (m *module) oidcStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c := m.h.Config(r)
-	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	ctx, cancel := m.h.AdminStoreContext(r.Context(), 10*time.Second)
 	defer cancel()
 	mfa, ok := m.federatedMFAStart(w, r.WithContext(ctx), "oidc")
 	if !ok {
@@ -409,7 +438,7 @@ func (m *module) oidcCallback(w http.ResponseWriter, r *http.Request) {
 		fail()
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	ctx, cancel := m.h.AdminStoreContext(r.Context(), 10*time.Second)
 	defer cancel()
 	mfa, guarded, mfaErr := m.federatedMFAControl(ctx, "oidc")
 	if mfaErr != nil || !federatedMFAFlowMatches(flow.MFAEpoch, mfa) {

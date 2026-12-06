@@ -147,7 +147,7 @@ func (s *Server) flushStages(ctx context.Context) {
 	if len(counts) == 0 {
 		return
 	}
-	writeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	writeCtx, cancel := s.backgroundStoreContext(context.WithoutCancel(ctx), 5*time.Second)
 	err := st.AddStageCounts(writeCtx, time.Now(), counts)
 	cancel()
 	if err != nil {
@@ -176,7 +176,7 @@ func (s *Server) StartStageCounts(ctx context.Context) <-chan struct{} {
 			}
 			s.flushStages(ctx)
 			if st := s.stageStore(); st != nil && time.Since(pruned) > time.Hour {
-				pruneCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
+				pruneCtx, cancel := s.backgroundStoreContext(ctx, 20*time.Second)
 				if _, err := st.PruneStageCounts(pruneCtx, stageRetention); err != nil && ctx.Err() == nil {
 					s.log.ErrorContext(ctx, "stage_counts_prune_failed", "error", err)
 				}
@@ -226,7 +226,7 @@ func (s *Server) stageCoverage(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	report, err := st.StageCounts(ctx, from.Truncate(time.Minute), to.Truncate(time.Minute))
 	if errors.Is(err, store.ErrStageRange) {

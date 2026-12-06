@@ -514,7 +514,7 @@ func (s *Server) saveLocalInference(w http.ResponseWriter, r *http.Request, pool
 		s.fail(w, r, 503, "storage_unavailable", "Control storage unavailable", errNoStorage)
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	s.controlMu.Lock()
 	current, version := s.config.Load(), s.version.Load()

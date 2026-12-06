@@ -126,6 +126,7 @@ func (s *Server) mcpClientToken(ctx context.Context, trust *config.MCPExecutionS
 	policy := mcpclient.NetworkPolicy{AllowedOrigins: x.AllowedOrigins, AllowedPrivateCIDRs: x.AllowedPrivateCIDRs, AllowLoopbackHTTP: x.AllowLoopbackHTTP}
 	// The token serves every queued caller: one caller leaving must not
 	// cancel the request the others wait for.
+	// timeout-policy:outbound the client credentials grant at the MCP server's token endpoint
 	tctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
 	token, life, err := requestClientToken(tctx, cc, policy)
@@ -149,6 +150,7 @@ func requestClientToken(ctx context.Context, cc *config.MCPClientCredentials, po
 	if err != nil {
 		return "", 0, err
 	}
+	// timeout-policy:outbound the HTTP client of the client credentials grant at the token endpoint
 	client.Timeout = 10 * time.Second
 	defer client.CloseIdleConnections()
 	secret := config.Secret(cc.ClientSecretEnv)

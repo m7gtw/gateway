@@ -1296,6 +1296,8 @@ export type InfrastructureSnapshot = {
   vector_settings?: import("./domainSettings").DomainPolicy;
   integration_settings?: import("./domainSettings").IntegrationPolicy;
   cache_settings?: CacheSettings;
+  // Read through readControlSync (controlSync.ts).
+  control_sync?: unknown;
   source: string;
   settings?: HTTPBootSetting[];
   pool_settings?: PoolBootSetting[];
@@ -1361,6 +1363,14 @@ export type InfrastructureSnapshot = {
     acquire_timeout: string;
     // Absent from a replica older than during a rolling upgrade.
     admission_timeout?: string;
+    // The other step bounds, the pool's lock_timeout and its shares; absent
+    // from an older replica. GET /database-settings gives their sources.
+    admin_timeout?: string;
+    background_timeout?: string;
+    lock_timeout?: string;
+    admission_reserved_connections?: number;
+    admin_max_connections?: number;
+    background_max_connections?: number;
     // A failover URL whose connect_timeout does not fit the request bound.
     failover_warning?: {
       hosts: number;

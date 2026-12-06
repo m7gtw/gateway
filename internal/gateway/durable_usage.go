@@ -115,6 +115,8 @@ func (d *durableReceipt) complete() bool {
 	return ended && !uncertain
 }
 
+// beginDurableUsage runs after the request was admitted, the usage
+// backlog included (callerFor: refuseForUsageBacklog).
 func (s *Server) beginDurableUsage(w http.ResponseWriter, r *http.Request) bool {
 	if !s.captureUsageTags(w, r) || !s.captureAttribution(w, r) {
 		return false
@@ -227,7 +229,11 @@ func (s *Server) recordDurableUsage(ctx context.Context, e store.UsageEvent, u *
 			// recovery worker's.
 			u.pendingCharge = charge
 			s.log.WarnContext(ctx, "single_charge_fallback", "internal_event_id", u.internalEventID, "error", err)
-			fallback, cancel := context.WithTimeout(context.WithoutCancel(ctx), 1500*time.Millisecond)
+			// The fallback gets the usage write's own bound, never less
+			// than the admission bound the single charge just had: a
+			// shorter one would almost surely fail too.
+			fallback, cancel := s.usageWriteContext(context.WithoutCancel(ctx))
+			cancel = s.watchStep(fallback, "single_charge_fallback", cancel)
 			defer cancel()
 			return true, st.FinalizeDurableUsage(fallback, u.internalEventID, e, v, uncertain)
 		}
@@ -261,7 +267,7 @@ func (s *Server) resumeDurableCharges(ctx context.Context) {
 		return
 	}
 	settings := c.ChargeAccounting.Effective()
-	queryCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	queryCtx, cancel := s.backgroundStoreContext(ctx, 20*time.Second)
 	n, err := st.ResumeDurableCharges(queryCtx, settings.RecoveryBatch, time.Duration(settings.RecoveryGraceSeconds)*time.Second)
 	cancel()
 	if err != nil && ctx.Err() == nil {
@@ -286,7 +292,7 @@ func (s *Server) StartDurableUsageRecovery(ctx context.Context) <-chan struct{} 
 			}
 		}, func() {
 			if s.usageRepository() != nil && !s.Panicked() {
-				queryCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+				queryCtx, cancel := s.backgroundStoreContext(ctx, 5*time.Second)
 				n, err := s.usageRepository().ReconcileDurableUsage(queryCtx, 500)
 				cancel()
 				if err != nil && ctx.Err() == nil {

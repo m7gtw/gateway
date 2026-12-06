@@ -473,10 +473,15 @@ func run(args []string, getenv func(string) string, stdout, stderr io.Writer) in
 	if w, risky := c.Storage.Database.FailoverTimeoutRisk(); risky {
 		st.log.Warn("database_failover_timeouts", "hosts", w.Hosts, "connect_timeout", w.ConnectTimeout, "acquire_timeout", w.AcquireTimeout, "admission_timeout", w.AdmissionTimeout, "request_bound", w.RequestBound, "remedy", "set storage.database.connect_timeout below the request bound, for example 1s")
 	}
-	for _, step := range []struct {
-		what string
-		run  func(context.Context) error
-	}{
+	// The declared-configuration steps, the first configuration read and the
+	// OIDC epoch record share one startup_timeout. A slow database, or one
+	// that restarts or drops the connection meanwhile, is retried with
+	// backoff until it ends: the replica is not ready (no listener) and does
+	// not crash-loop. At the end of the budget, or on a definite answer, the
+	// process still exits non-zero: the gateway does not serve without its
+	// database.
+	boot := newBootBudget(storageOptions.Duration(storageOptions.StartupTimeout), log)
+	for _, step := range []bootStep{
 		{"content key check failed", func(ctx context.Context) error { return gateway.CheckContentKeyRetirement(ctx, database, c) }},
 		{"oidc session epoch check failed", func(ctx context.Context) error { return gateway.CheckOIDCSessionEpoch(ctx, database, c) }},
 		{"team sync failed", func(ctx context.Context) error { return database.EnsureDeclaredTeams(ctx, c.Keys) }},
@@ -491,19 +496,18 @@ func run(args []string, getenv func(string) string, stdout, stderr io.Writer) in
 		{"custom role base sync failed", func(ctx context.Context) error { return database.EnsureCustomRoleBase(ctx, c.CustomRoles) }},
 		{"workload sync failed", func(ctx context.Context) error { return database.EnsureDeclaredWorkloads(ctx, c) }},
 	} {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		err := step.run(ctx)
-		cancel()
-		if err != nil {
+		if err := boot.run(step); err != nil {
 			return st.fail(step.what, err)
 		}
 	}
 	gw.SetStore(database, 0)
-	ctx, cancel = context.WithTimeout(context.Background(), 5*time.Second)
-	err = gw.RefreshControl(ctx)
-	cancel()
-	if err != nil {
-		return st.fail("invalid persisted configuration", err)
+	if err = boot.run(bootStep{"invalid persisted configuration", gw.RefreshControl}); err != nil {
+		what := "invalid persisted configuration"
+		if store.StartupRetryable(err) {
+			// Not a verdict on the stored configuration.
+			what = "configuration read failed"
+		}
+		return st.fail(what, err)
 	}
 	if err = adoptHTTP(); err != nil {
 		return st.fail("invalid persisted HTTP settings", err)
@@ -511,7 +515,9 @@ func run(args []string, getenv func(string) string, stdout, stderr io.Writer) in
 	syncDone := make(chan struct{})
 	go func() {
 		defer close(syncDone)
-		ticker := time.NewTicker(5 * time.Second)
+		// A sync still running at shutdown finishes before the database closes.
+		defer gw.WaitControlSync()
+		ticker := time.NewTicker(gateway.ControlSyncInterval)
 		defer ticker.Stop()
 		pruneTicker := time.NewTicker(time.Hour)
 		defer pruneTicker.Stop()
@@ -532,11 +538,9 @@ func run(args []string, getenv func(string) string, stdout, stderr io.Writer) in
 				}
 				cancel()
 			case <-ticker.C:
-				ctx, cancel := context.WithTimeout(syncCtx, 4*time.Second)
-				if err := gw.RefreshControl(ctx); err != nil && ctx.Err() == nil {
-					log.Error("configuration_sync_failed", "error", err)
-				}
-				cancel()
+				// Bounded below the interval; on failure the replica keeps
+				// its last configuration, and logs and exposes its age.
+				gw.SyncControl(syncCtx)
 			}
 		}
 	}()
@@ -657,10 +661,7 @@ func run(args []string, getenv func(string) string, stdout, stderr io.Writer) in
 	log.LogAttrs(context.Background(), slog.LevelInfo, "config_applied", slog.Any("settings", httpOptions.logSettings()), slog.Any("healthcheck_target", c.Server.HealthcheckSummary()), slog.Any("lifecycle_settings", c.Lifecycle.Settings()), slog.Any("runtime_settings", c.Runtime.Summary()), slog.Any("pool_settings", c.PoolSettings()), slog.Any("network_settings", c.Network.Settings()), slog.Any("database_settings", c.Storage.Database.Settings()), slog.Any("logging_settings", c.Logging.Settings()))
 	// The OIDC session epoch is recorded after every other boot step, just before the server is built,
 	// so a failed boot never advances it.
-	epochCtx, epochCancel := context.WithTimeout(context.Background(), 5*time.Second)
-	err = gateway.RecordOIDCSessionEpoch(epochCtx, database, c, log)
-	epochCancel()
-	if err != nil {
+	if err = boot.run(bootStep{"oidc session epoch check failed", func(ctx context.Context) error { return gateway.RecordOIDCSessionEpoch(ctx, database, c, log) }}); err != nil {
 		return st.fail("oidc session epoch check failed", err)
 	}
 	server := newHTTPServer(c.Listen, gw.Handler(), httpOptions, log)

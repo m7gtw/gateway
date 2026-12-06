@@ -1,7 +1,6 @@
 package gateway
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
 	"net/url"
@@ -60,7 +59,7 @@ func (s *Server) ratePolicyStatusV2(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		policies := activeRateStatusPolicies(c)
-		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+		ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 		defer cancel()
 		status, e := s.store.CurrentRatePoliciesV2(ctx, policies)
 		if e != nil {

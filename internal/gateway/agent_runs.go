@@ -76,9 +76,20 @@ func (s *Server) noteAgentRun(r *http.Request, dialect string, body map[string]j
 	}
 }
 
-// agentGenerationTimeout bounds the one read a derived run adds to the
-// request path.
+// agentGenerationTimeout is the whole budget of the reads a derived run
+// adds to the request path, before the provider call. It is not an
+// admission step: the step never refuses a request (the run keeps its
+// base ID when it fails), so waiting longer protects nothing and only adds
+// latency to every agent request. storage.database.admission_timeout does
+// not raise it.
 const agentGenerationTimeout = 150 * time.Millisecond
+
+// agentToolCountTimeout is the budget of the read that tells which of a
+// request's reported tool steps its run has not counted, made in the
+// handler before the request's spans are sealed. It fails open (the
+// request adds no step; a later call offers them again), so it stays
+// short: a slow database must not hold the end of the response.
+const agentToolCountTimeout = 150 * time.Millisecond
 
 // agentRunGeneration tells apart two derived runs that begin with the same
 // bytes. A derived ID is a digest of how the run began, so the second such
@@ -100,7 +111,9 @@ func (s *Server) agentRunGeneration(r *http.Request, u *usageState, run *agentRu
 	if s.store == nil || u.team == "" || base == "" {
 		return base
 	}
+	// timeout-policy:fixed an optional enrichment before the provider call that fails open (the run keeps its base ID); a longer bound only adds latency to every agent request
 	ctx, cancel := context.WithTimeout(r.Context(), agentGenerationTimeout)
+	cancel = s.watchStep(ctx, "agent_run_generation", cancel)
 	defer cancel()
 	newest, answered, err := s.store.NewestAgentRunGeneration(ctx, u.team, u.organization, u.keyID, base)
 	if err != nil {
@@ -369,9 +382,35 @@ func (s *Server) agentTaskFor(ctx context.Context, c *config.Config, u *usageSta
 	return task
 }
 
+// countAgentRunTools reads, in the handler and before the request's spans
+// are sealed, which of the tool steps the request reports its run has not
+// counted yet, for the request's trace: their spans and the run block's
+// tool_steps. It decides no count: recordAgentRun offers every reported
+// step and the store counts each call ID once per run. Unable to read in
+// time (agentToolCountTimeout), the trace shows none.
+func (s *Server) countAgentRunTools(r *http.Request, c *config.Config, event store.UsageEvent, u *usageState, status int) {
+	run := u.agentRun
+	if run == nil || run.runID == "" || s.store == nil || !agentRecognitionOn(c) || event.Team == "" || status >= 400 || len(run.candidates) == 0 || run.toolsCounted {
+		return
+	}
+	run.toolsCounted = true
+	// timeout-policy:fixed a read that fails open (the request adds no tool step; a later call offers them again) and holds the end of the response, so a longer bound buys nothing
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), agentToolCountTimeout)
+	cancel = s.watchStep(ctx, "agent_run_tool_count", cancel)
+	defer cancel()
+	counted, err := s.store.AgentRunCountedCalls(ctx, event.Team, event.Organization, run.runID)
+	if err != nil {
+		s.log.ErrorContext(r.Context(), "agent_run_counted_calls_failed", "request_id", event.RequestID, "error", err)
+		return
+	}
+	run.tools, run.toolsDropped, _ = freshAgentTools(run.candidates, counted, c.AgentRecognition.ToolStepLimit())
+	s.agentToolSpans(r, u, run)
+}
+
 // recordAgentRun folds a recognized request into its run, after the usage
-// row was written. It never affects the request.
-func (s *Server) recordAgentRun(r *http.Request, c *config.Config, event store.UsageEvent, u *usageState, status int) {
+// row was written. It never affects the request. ctx bounds it with the
+// rest of its job (afterResponse, or a deferred usage write).
+func (s *Server) recordAgentRun(ctx context.Context, r *http.Request, c *config.Config, event store.UsageEvent, u *usageState, status int) {
 	run := u.agentRun
 	if run == nil || run.runID == "" || s.store == nil || !agentRecognitionOn(c) || event.Team == "" {
 		// A run belongs to a team; a key without one has no reader.
@@ -380,7 +419,7 @@ func (s *Server) recordAgentRun(r *http.Request, c *config.Config, event store.U
 		}
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 1500*time.Millisecond)
+	ctx, cancel := s.backgroundStoreContext(ctx, 1500*time.Millisecond)
 	defer cancel()
 	o := store.AgentRunObservation{TeamID: event.Team, OrganizationID: event.Organization, RunID: run.runID, KeyID: event.KeyID, Principal: event.Principal, Agent: run.client, AgentType: run.agentType,
 		RunBasis: run.runBasis, ParentRunID: run.parentRunID, ParentBasis: run.parentBasis, TaskHash: run.taskHash, At: event.At, ModelCalls: 1,
@@ -397,20 +436,16 @@ func (s *Server) recordAgentRun(r *http.Request, c *config.Config, event store.U
 		// turn and tool steps count when the call that succeeds brings them.
 		o.Errors, o.Turns = 1, 0
 	} else if len(run.candidates) > 0 {
-		// The steps this request is the first to report: a client may write
+		// Every step the request reports is offered: a client may write
 		// several of one model answer, and a compaction or a retry sends
-		// again what an earlier call reported. Unable to read what the run
-		// counted, the request adds none: a later call offers them again
-		// only when the model's next message holds no text.
-		counted, err := s.store.AgentRunCountedCalls(ctx, o.TeamID, o.OrganizationID, o.RunID)
-		if err != nil {
-			s.log.ErrorContext(r.Context(), "agent_run_counted_calls_failed", "request_id", event.RequestID, "error", err)
-		} else {
-			run.tools, run.toolsDropped, o.CountedCallIDs = freshAgentTools(run.candidates, counted, c.AgentRecognition.ToolStepLimit())
-			o.ToolSteps = len(run.tools) + run.toolsDropped
-			// Before the spans are sealed, which follows in the root handler.
-			s.agentToolSpans(r, u, run)
-		}
+		// again what an earlier call reported, but the store takes the
+		// call IDs the run already holds off the count under the run row's
+		// lock (agentRunUpsert). Each tool step is therefore counted once
+		// whatever the order or timing of the folds: a fold still pending
+		// when the next call is read, two replicas, a retried fold. The
+		// count never depends on a read made before the fold.
+		tools, dropped, ids := freshAgentTools(run.candidates, nil, c.AgentRecognition.ToolStepLimit())
+		o.CountedCallIDs, o.ToolSteps = ids, len(tools)+dropped
 	}
 	// A compaction or a helper call says nothing of how the run began.
 	if run.class == config.AgentClassCompaction || run.class == config.AgentClassAuxiliary {
@@ -454,7 +489,7 @@ func (s *Server) runAgentRunRetention(ctx context.Context) {
 		}
 	}()
 	for time.Now().Before(deadline) {
-		bounded, cancel := context.WithTimeout(ctx, 5*time.Second)
+		bounded, cancel := s.backgroundStoreContext(ctx, 5*time.Second)
 		r, t, err := s.store.PurgeAgentRuns(bounded, cutoff, 1000)
 		cancel()
 		if err != nil {
@@ -560,7 +595,7 @@ func (s *Server) agentTaskViews(r *http.Request, session adminSession, runs []st
 	if err != nil || len(keys) == 0 {
 		return out
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	// Audited first: a read that cannot be recorded shows nothing.
 	if err := s.store.AuditAgentRunTaskReads(store.WithAuditActor(ctx, corekit.ConsoleActor(session)), reads, requestIDOf(r)); err != nil {
@@ -656,7 +691,7 @@ func (s *Server) listAgentRuns(w http.ResponseWriter, r *http.Request) {
 	if f.Limit > 200 {
 		f.Limit = 200
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	runs, err := s.store.ListAgentRuns(ctx, f)
 	if err != nil {
@@ -897,7 +932,7 @@ func (s *Server) readAgentRun(w http.ResponseWriter, r *http.Request) {
 		}
 		teams = named
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 10*time.Second)
 	defer cancel()
 	run, err := s.store.ReadAgentRun(ctx, teams, team, id)
 	if errors.Is(err, pgx.ErrNoRows) {

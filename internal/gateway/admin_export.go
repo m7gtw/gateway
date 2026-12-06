@@ -2,7 +2,6 @@ package gateway
 
 import (
 	"bytes"
-	"context"
 	"encoding/csv"
 	"encoding/json"
 	"net/http"
@@ -97,7 +96,7 @@ func (s *Server) adminLogsExport(w http.ResponseWriter, r *http.Request) {
 	var clientIPs map[store.ClientSourceKey]string
 	if s.clientSourceReadable(r, session) {
 		headers = append(headers, "client_ip")
-		lookup, cancelLookup := context.WithTimeout(r.Context(), 5*time.Second)
+		lookup, cancelLookup := s.adminStoreContext(r.Context(), 5*time.Second)
 		ips, lookupErr := s.clientSourcesOf(lookup, page.Items)
 		cancelLookup()
 		if lookupErr != nil {

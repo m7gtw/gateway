@@ -1,7 +1,6 @@
 package gateway
 
 import (
-	"context"
 	"encoding/json"
 	"github.com/m7gtw/gateway/internal/corekit"
 	"github.com/m7gtw/gateway/internal/evaltypes"
@@ -62,7 +61,7 @@ func (s *Server) adminUsageValuation(w http.ResponseWriter, r *http.Request) {
 			filter.TopRequests = n
 		}
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	filter.BudgetCharges = c.Features["budget_charge_reports"]
 	filter.OriginBreakdown = filter.OriginBreakdown && featureOutputAllowed(r, evaltypes.EvaluationTracingFlag)
@@ -138,7 +137,7 @@ func (s *Server) adminChargeConsistency(w http.ResponseWriter, r *http.Request) 
 	if !s.applyUsageTagFilters(w, r, &filter, false) {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 10*time.Second)
 	defer cancel()
 	report, err := s.store.ChargeConsistency(ctx, filter, c.ChargeAccounting.ConsistencyToleranceUnits())
 	if err != nil {

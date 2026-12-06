@@ -61,7 +61,7 @@ func (s *Server) mcpCredentialsReady(w http.ResponseWriter, r *http.Request, wri
 	if trust == nil && c.Features["mcp_openapi_tools"] {
 		// A generated API source with auth team_credential takes the same
 		// encrypted per-team credential.
-		ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+		ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 		m, err := s.store.GetMCPManaged(ctx, r.PathValue("id"))
 		cancel()
 		if err == nil && m.Kind == "openapi" && m.Auth == "team_credential" && m.Status != "disabled" {
@@ -99,10 +99,10 @@ func (s *Server) listMCPTeamCredentials(w http.ResponseWriter, r *http.Request) 
 	}
 	scope, ok := s.credentialTeams(r)
 	if !ok {
-		problem(w, 401, "unauthorized", "Admin session required")
+		s.refuseSession(w, r, "Admin session required")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	items, err := s.store.ListMCPTeamCredentials(ctx, trust.ID)
 	if err != nil {
@@ -147,7 +147,7 @@ func (s *Server) putMCPTeamCredential(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, 503, "encryption_unavailable", "Control-plane encryption key unavailable", err)
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	err = s.store.SetMCPTeamCredential(ctx, trust.ID, team, ct, requestIDOf(r))
 	if errors.Is(err, store.ErrIdentityNotFound) {
@@ -170,7 +170,7 @@ func (s *Server) deleteMCPTeamCredential(w http.ResponseWriter, r *http.Request)
 		problem(w, 403, "team_forbidden", "This team is outside the teams this session administers")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	err := s.store.DeleteMCPTeamCredential(ctx, trust.ID, r.PathValue("team"), requestIDOf(r))
 	if errors.Is(err, store.ErrMCPCredentialNotFound) {

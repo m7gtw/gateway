@@ -5,11 +5,14 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http/httptest"
+	"os"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/m7gtw/gateway/internal/config"
 )
 
 func TestConsoleUsersLifecycleWithPostgres(t *testing.T) {
@@ -145,5 +148,75 @@ func TestConsoleUsersLifecycleWithPostgres(t *testing.T) {
 	}
 	if got := adminGet(s, "/api/admin/session", bootstrapCookie); got.Code != 200 {
 		t.Fatalf("bootstrap recovery = %d", got.Code)
+	}
+}
+
+// lockTables takes ACCESS EXCLUSIVE locks on tables in a transaction of its
+// own and returns the function that releases them: every statement that
+// reads them waits, as on a database that does not answer in time.
+func lockTables(t *testing.T, databaseURL string, tables string) func() {
+	t.Helper()
+	ctx := context.Background()
+	conn, err := pgx.Connect(ctx, databaseURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tx, err := conn.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, `LOCK TABLE `+tables+` IN ACCESS EXCLUSIVE MODE`); err != nil {
+		t.Fatal(err)
+	}
+	var once sync.Once
+	release := func() {
+		once.Do(func() {
+			_ = tx.Rollback(ctx)
+			_ = conn.Close(ctx)
+		})
+	}
+	t.Cleanup(release)
+	return release
+}
+
+// TestConsoleSessionStorageStallAnswers503Postgres: a named user's session
+// whose lookup outlasts its bound (the users table locked) answers 503
+// storage_unavailable, never the 401 that sends the console back to its
+// sign-in page, and the session works again once the database answers. A
+// user that was really disabled still gets 401.
+func TestConsoleSessionStorageStallAnswers503Postgres(t *testing.T) {
+	l := newOrgAdminLab(t)
+	editLiveConfig(l.s, func(c *config.Config) { c.Features["console_users"] = true })
+	id, secret := l.user(`{"name":"Ana","role":"admin"}`)
+	cookie, _ := l.login(secret)
+	if got := l.do(cookie, "", "GET", "/api/admin/session", ""); got.Code != 200 {
+		t.Fatal("session before the stall", got.Code, got.Body.String())
+	}
+	// The lookup's own 2 s bounds it, not the fixture's 30 s: the admin
+	// bound (which the lookup takes when larger) is lowered with admission.
+	l.s.databaseBounds.admission.Store(int64(250 * time.Millisecond))
+	l.s.databaseBounds.admin.Store(int64(250 * time.Millisecond))
+	release := lockTables(t, os.Getenv("TEST_OWNERSHIP_DATABASE_URL"), "gateway_console_users")
+	started := time.Now()
+	got := l.do(cookie, "", "GET", "/api/admin/session", "")
+	if got.Code != 503 || !strings.Contains(got.Body.String(), `"storage_unavailable"`) {
+		t.Fatalf("stalled session read = %d %s, want 503 storage_unavailable", got.Code, got.Body.String())
+	}
+	if took := time.Since(started); took > 10*time.Second {
+		t.Fatal("the session lookup was not bounded", took)
+	}
+	// Every console request goes through the same session read.
+	if got := l.do(cookie, "", "GET", "/api/admin/teams", ""); got.Code != 503 {
+		t.Fatal("stalled page read", got.Code, got.Body.String())
+	}
+	release()
+	if got := l.do(cookie, "", "GET", "/api/admin/session", ""); got.Code != 200 {
+		t.Fatal("session after the stall", got.Code, got.Body.String())
+	}
+	if got := l.asAdmin("DELETE", "/api/admin/users/"+id, ""); got.Code != 200 && got.Code != 204 {
+		t.Fatal("disable", got.Code, got.Body.String())
+	}
+	if got := l.do(cookie, "", "GET", "/api/admin/session", ""); got.Code != 401 {
+		t.Fatal("a disabled user's session must stay a 401", got.Code, got.Body.String())
 	}
 }

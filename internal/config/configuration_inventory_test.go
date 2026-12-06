@@ -990,6 +990,14 @@ func TestConfigurationInventoryFrozenReachableYAMLContract(t *testing.T) {
 		{Path: "server.listen_backlog", Type: "int", Owner: "ServerConfig", Source: "internal/config/server.go", Shape: "scalar", Terminal: true},
 		// Bound of one request's database admission.
 		{Path: "storage.database.admission_timeout", Type: "string", Owner: "DatabaseConfig", Source: "internal/config/storage.go", Shape: "scalar", Terminal: true},
+		// The console/admin and background step bounds, the pool's
+		// lock_timeout and its connection shares.
+		{Path: "storage.database.admin_timeout", Type: "string", Owner: "DatabaseConfig", Source: "internal/config/storage.go", Shape: "scalar", Terminal: true},
+		{Path: "storage.database.background_timeout", Type: "string", Owner: "DatabaseConfig", Source: "internal/config/storage.go", Shape: "scalar", Terminal: true},
+		{Path: "storage.database.lock_timeout", Type: "string", Owner: "DatabaseConfig", Source: "internal/config/storage.go", Shape: "scalar", Terminal: true},
+		{Path: "storage.database.admission_reserved_connections", Type: "*int32", Owner: "DatabaseConfig", Source: "internal/config/storage.go", Shape: "scalar", Terminal: true},
+		{Path: "storage.database.admin_max_connections", Type: "*int32", Owner: "DatabaseConfig", Source: "internal/config/storage.go", Shape: "scalar", Terminal: true},
+		{Path: "storage.database.background_max_connections", Type: "*int32", Owner: "DatabaseConfig", Source: "internal/config/storage.go", Shape: "scalar", Terminal: true},
 		// Span store: runtime policy, writer capacity and the
 		// analytics store's retention of the copied spans.
 		{Path: "spans", Type: "SpansConfig", Owner: "Config", Source: "internal/config/config.go", Shape: "object"},
@@ -1462,7 +1470,7 @@ func TestConfigurationInventoryFrozenReachableYAMLContract(t *testing.T) {
 		}
 	}
 	expected := map[string]int{"server-lifecycle": 5, "network-connections": 9, "network-storage": 3, "storage": 9, "admission-runtime": 11, "stream-clocks-resilience": 25, "cache": 28, "observability-limits": 84, "bootstrap-trust-providers": 74, "routing-guardrails-finance": 150, "entity-schemas-presentation": 121, "registry-closure": 1}
-	if len(current) != 1583 || len(roots) != 43 || len(terminal) != 439 || containers != 81 || !reflect.DeepEqual(groups, expected) {
+	if len(current) != 1589 || len(roots) != 43 || len(terminal) != 439 || containers != 81 || !reflect.DeepEqual(groups, expected) {
 		t.Fatal("finite registered inventory partition changed")
 	}
 	b, err := json.Marshal(ParameterDefinitionsV11())

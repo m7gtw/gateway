@@ -67,7 +67,7 @@ type quotaWriteSnapshot struct {
 }
 
 func (s *Server) quotaCalendarWriteContext(w http.ResponseWriter, r *http.Request) (quotaWriteSnapshot, bool) {
-	budget, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	budget, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	bounded := r.WithContext(budget)
 	if e := s.RefreshControl(budget); e != nil {
 		cancel()

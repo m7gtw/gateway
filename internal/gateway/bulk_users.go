@@ -1,7 +1,6 @@
 package gateway
 
 import (
-	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -101,7 +100,7 @@ func (s *Server) bulkInviteUsers(w http.ResponseWriter, r *http.Request) {
 		corekit.WriteJSON(w, status, map[string]any{"dry_run": *body.DryRun, "applied": false, "valid": len(body.Rows) - invalid, "invalid": invalid, "rows": results})
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 20*time.Second)
 	defer cancel()
 	created, existing, failed := 0, 0, 0
 	for i, row := range body.Rows {

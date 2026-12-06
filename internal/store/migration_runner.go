@@ -320,6 +320,8 @@ func schemaMigrations() []schemaMigration {
 		{421, migratePromptTeamIdentity},
 		// Holds 425 to 429.
 		{425, migrateMCPOAuthClientKind},
+		// Holds 430 to 434.
+		{430, migrateDatabaseSettings},
 	}
 }
 
@@ -502,6 +504,12 @@ func preflightMigrations(ctx context.Context, conn *pgx.Conn, steps []schemaMigr
 		return nil, err
 	}
 	defer tx.Rollback(ctx)
+	// relaxStatementTimeout also lifts lock_timeout: waiting for another
+	// replica's migration is bounded by migration_timeout (ctx) alone, since
+	// a session lock_timeout (from the URL, or the pool's policy for request
+	// traffic) would make a replica booting during a rolling deploy fail
+	// with 55P03 and restart instead of waiting. The schema steps set their
+	// own short lock_timeout (applyMigrationWith).
 	if err := relaxStatementTimeout(ctx, tx); err != nil {
 		return nil, err
 	}

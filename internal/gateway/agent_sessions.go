@@ -63,7 +63,8 @@ func (s *Server) captureAgentContext(w http.ResponseWriter, r *http.Request) boo
 
 // recordAgentStep stores the agent context of a request that belongs to a
 // session, after its usage event was written. It never affects the request.
-func (s *Server) recordAgentStep(r *http.Request, c *config.Config, event store.UsageEvent, u *usageState, span telemetry.SpanContext) {
+// ctx bounds it with the rest of its job.
+func (s *Server) recordAgentStep(ctx context.Context, r *http.Request, c *config.Config, event store.UsageEvent, u *usageState, span telemetry.SpanContext) {
 	if !c.Features["agent_sessions"] || s.store == nil || u == nil || event.SessionID == "" || event.KeyID == "" {
 		return
 	}
@@ -83,16 +84,16 @@ func (s *Server) recordAgentStep(r *http.Request, c *config.Config, event store.
 	step := store.AgentStep{Kind: store.AgentStepUsage, Organization: event.Organization, RequestID: event.RequestID, TraceID: event.TraceID, KeyID: event.KeyID, Team: event.Team, Principal: event.Principal, SessionID: event.SessionID,
 		ParentSessionID: u.parentSessionID, AgentID: u.agentID, TurnID: u.turnID, SpanID: span.SpanID, ParentSpanID: span.ParentID,
 		FinishReasons: reasons, EventAt: event.At, ObservedAt: time.Now()}
-	s.writeAgentStep(r, step)
+	s.writeAgentStep(ctx, r, step)
 }
 
-// writeAgentStep stores one step; it runs in the root handler after the
-// answer is complete, so a slow database never delays a response.
-func (s *Server) writeAgentStep(r *http.Request, step store.AgentStep) {
+// writeAgentStep stores one step, after the answer is complete and off the
+// handler (afterResponse), so a slow database never delays a response.
+func (s *Server) writeAgentStep(ctx context.Context, r *http.Request, step store.AgentStep) {
 	if step.ParentSessionID == step.SessionID {
 		step.ParentSessionID = "" // a session is never its own parent
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 1500*time.Millisecond)
+	ctx, cancel := s.backgroundStoreContext(ctx, 1500*time.Millisecond)
 	defer cancel()
 	if err := s.store.RecordAgentStep(ctx, step); err != nil {
 		s.log.ErrorContext(r.Context(), "agent_step_record_failed", "request_id", step.RequestID, "error", err)
@@ -141,7 +142,7 @@ func (s *Server) runAgentStepRetention(ctx context.Context) {
 		}
 	}()
 	for time.Now().Before(deadline) {
-		bounded, cancel := context.WithTimeout(ctx, 5*time.Second)
+		bounded, cancel := s.backgroundStoreContext(ctx, 5*time.Second)
 		n, err := s.store.PurgeOrphanAgentSteps(bounded, 1000, toolRetainDays(s.config.Load()))
 		cancel()
 		if err != nil {
@@ -286,7 +287,7 @@ func (s *Server) agentSessionGraph(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	teams := readerScope(session)
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	records, err := s.store.AgentSessionGraph(ctx, id, teams, from, to)
 	if errors.Is(err, pgx.ErrNoRows) {

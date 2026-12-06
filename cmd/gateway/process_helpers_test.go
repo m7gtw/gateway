@@ -16,5 +16,8 @@ func TestMain(m *testing.M) {
 	if os.Getenv("GATEWAY_MIGRATE_BOOT_HELPER") != "" {
 		migrationBootProcessHelper()
 	}
+	if os.Getenv("GATEWAY_BOOT_RETRY_HELPER") != "" {
+		bootRetryProcessHelper()
+	}
 	os.Exit(m.Run())
 }

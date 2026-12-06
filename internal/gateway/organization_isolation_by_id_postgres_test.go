@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -63,6 +64,7 @@ func TestOrganizationIsolationReadsByIDPostgres(t *testing.T) {
 		r.Header.Set("Content-Type", "application/json")
 		w := httptest.NewRecorder()
 		l.s.Handler().ServeHTTP(w, r)
+		l.s.awaitAfterResponse(context.Background())
 		return w
 	}
 
@@ -82,6 +84,7 @@ func TestOrganizationIsolationReadsByIDPostgres(t *testing.T) {
 	r.Header.Set("traceparent", "00-"+trace+"-00f067aa0ba902b7-01")
 	w := httptest.NewRecorder()
 	l.s.Handler().ServeHTTP(w, r)
+	l.s.awaitAfterResponse(context.Background())
 	if w.Code != 200 {
 		t.Fatal("request", w.Code, w.Body.String())
 	}
@@ -311,6 +314,7 @@ func TestOrganizationIsolationResourcesByIDPostgres(t *testing.T) {
 		}
 		w := httptest.NewRecorder()
 		l.s.Handler().ServeHTTP(w, r)
+		l.s.awaitAfterResponse(context.Background())
 		return w
 	}
 	idOf := func(what string, w *httptest.ResponseRecorder) string {

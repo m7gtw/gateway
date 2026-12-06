@@ -50,7 +50,7 @@ func (s *module) topicsWorkerLoop(ctx context.Context) {
 	for {
 		interval := config.TopicsDefaultWorkerInterval
 		if c := s.Running(); !s.Idle() && s.Store() != nil && (s.topicsOn(c) || c.Features[topicsFindingsFlag]) {
-			set := s.topicSettings(ctx)
+			set := s.workerTopicSettings(ctx)
 			interval = set.Applied.WorkerInterval
 			st := s.st()
 			st.passMu.Lock()
@@ -92,7 +92,7 @@ func (s *module) topicsTick(ctx context.Context, c *config.Config, set config.Ap
 			if more {
 				rest = 0
 			}
-			rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+			rctx, cancel := s.BackgroundStoreContext(context.WithoutCancel(ctx), 5*time.Second)
 			defer cancel()
 			if err := s.Store().ReleaseTopicMap(rctx, m.ID, s.WorkOwner(), rest); err != nil {
 				s.Log().WarnContext(ctx, "topics_release_failed", "map", m.ID, "error", err)
@@ -208,7 +208,7 @@ func (s *module) purgeTopicMirror(ctx context.Context, retention time.Duration) 
 
 // pauseTopicMap pauses one map for a reason a person must clear.
 func (s *module) pauseTopicMap(ctx context.Context, m store.TopicMap, status, reason string) {
-	wctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	wctx, cancel := s.BackgroundStoreContext(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
 	changed, err := s.Store().SetTopicMapStatus(wctx, m.ID, status, reason)
 	if err != nil {
@@ -243,7 +243,7 @@ func (s *module) topicBudgetOK(ctx context.Context, set config.AppliedTopics, m 
 	spent, _ := strconv.ParseFloat(spend.KnownUSD, 64)
 	if spent >= set.BudgetUSDPerDay {
 		reason := "the daily budget of " + strconv.FormatFloat(set.BudgetUSDPerDay, 'f', -1, 64) + " US dollars was reached"
-		wctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		wctx, cancel := s.BackgroundStoreContext(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()
 		paused, err := s.Store().PauseTopicMaps(wctx, m.OrganizationID, m.TeamID, store.TopicMapPausedBudget, reason)
 		if err != nil {
@@ -660,7 +660,7 @@ func (r *topicUnitRun) stopped() bool {
 }
 
 func (r *topicUnitRun) finish(ctx context.Context, u store.TopicUnit, state, reason string, retry time.Duration) {
-	wctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	wctx, cancel := r.s.BackgroundStoreContext(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
 	if err := r.s.Store().FinishTopicUnit(wctx, u.MapID, u.TeamID, u.UnitID, state, reason, retry); err != nil {
 		r.s.Log().ErrorContext(ctx, "topics_unit_finish_failed", "map", u.MapID, "unit", u.UnitID, "error", err)
@@ -682,6 +682,7 @@ func (r *topicUnitRun) retry(ctx context.Context, u store.TopicUnit, reason stri
 // assigns it to the published topics.
 func (r *topicUnitRun) summarise(ctx context.Context, u store.TopicUnit) {
 	s, m := r.s, r.m
+	// timeout-policy:outbound one unit attempt waits for its summary calls to the provider; its lease (topicUnitTimeout plus a minute) is sized to it
 	uctx, cancel := context.WithTimeout(ctx, topicUnitTimeout)
 	defer cancel()
 	// The attempt is counted before anything is paid for: one whose end

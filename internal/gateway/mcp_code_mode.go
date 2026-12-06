@@ -18,6 +18,7 @@ import (
 	"github.com/m7gtw/gateway/internal/extensions"
 	"github.com/m7gtw/gateway/internal/lazyregexp"
 	"github.com/m7gtw/gateway/internal/store"
+	"github.com/m7gtw/gateway/internal/telemetry"
 )
 
 // MCP code mode (mcp_code_mode). Instead of every tool definition
@@ -93,6 +94,7 @@ var codeServerID = lazyregexp.New(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$`)
 // heavySlot takes one of the bounded MCP operation slots, as tool search
 // does: each search reads every approval.
 func (s *Server) heavySlot(w http.ResponseWriter, r *http.Request) (func(), bool) {
+	// timeout-policy:local waits for one of the process's MCP operation slots, with no I/O
 	admit := time.NewTimer(mcpAdmissionWait)
 	defer admit.Stop()
 	select {
@@ -169,7 +171,7 @@ func (s *Server) codeModeSearch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer release()
-	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	ctx, cancel := s.admissionStepContext(r.Context(), "mcp_code_mode_search", 10*time.Second)
 	defer cancel()
 	tools, total, err := s.searchTools(ctx, r, k, in.Query, in.Limit)
 	if err != nil {
@@ -530,14 +532,7 @@ func (s *Server) codeModeExecute(w http.ResponseWriter, r *http.Request) {
 	record := store.ExtensionExecution{ID: runID, Runtime: "javascript", Hook: "code_mode", TeamID: k.Team, KeyID: k.ID, Outcome: status, DurationMS: int(out.Duration / time.Millisecond),
 		OutputBytes: len(out.Result), Steps: stepsJSON, RequestID: requestIDOf(r)}
 	if s.store != nil {
-		actx, acancel := context.WithTimeout(context.WithoutCancel(r.Context()), 2*time.Second)
-		if err := s.store.RecordExtensionExecution(actx, record); err != nil {
-			s.ext.codeMu.Lock()
-			s.ext.auditFailures++
-			s.ext.codeMu.Unlock()
-			s.log.WarnContext(r.Context(), "extension_audit_failed", "execution_id", runID, "error", err)
-		}
-		acancel()
+		s.recordExecution(r.Context(), telemetry.DeferredCodeModeAudit, record)
 		s.pruneExecutions()
 	}
 	s.log.InfoContext(r.Context(), "mcp_code_mode", "request_id", requestIDOf(r), "run_id", runID, "key_id", k.ID, "team_id", k.Team, "outcome", status, "steps", len(trail), "tool_calls", calls, "duration_ms", out.Duration.Milliseconds())

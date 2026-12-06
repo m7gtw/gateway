@@ -421,14 +421,12 @@ func (p *spanPool) get(ctx context.Context, shared *pgxpool.Pool, size int) (*pg
 	if p.pool != nil {
 		return p.pool, nil
 	}
-	cfg := shared.Config().Copy()
+	cfg := sidePoolConfig(shared)
 	if size < 1 {
 		size = 1
 	}
 	cfg.MaxConns, cfg.MinConns = int32(size), 0 // #nosec G115 -- bounded by spans.max_connections (1-16)
 	cfg.ConnConfig.RuntimeParams["application_name"] = "m7gtw-span-writer"
-	// A span write is bounded: past it the batch is dropped and counted.
-	cfg.ConnConfig.RuntimeParams["statement_timeout"] = "5000"
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		return nil, err
@@ -939,7 +937,13 @@ func (s *Store) writeSpans(ctx context.Context, rows []SpanRow, maxPerTrace, con
 	// behind (or delay) the synchronous usage and ledger commits. A database
 	// crash can lose the last few hundred milliseconds of spans, never a
 	// charge line (https://m7gtw.com/docs/performance/method/).
-	if _, err = tx.Exec(ctx, `SET LOCAL synchronous_commit = off`); err != nil {
+	// A span write is bounded by its caller (past it the batch is dropped
+	// and counted), on the database too, so it never runs on abandoned.
+	settings := `SET LOCAL synchronous_commit = off`
+	if bounds := stepBoundsSQL(ctx, 0, 0); bounds != "" {
+		settings += "; " + bounds
+	}
+	if _, err = tx.Exec(ctx, settings); err != nil {
 		return out, err
 	}
 	if out.LedgerReads, err = resolveSpanCosts(ctx, tx, rows); err != nil {

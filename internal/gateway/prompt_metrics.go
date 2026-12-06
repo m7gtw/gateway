@@ -123,7 +123,7 @@ func (s *Server) promptMetrics(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "invalid_range", "Range must be valid and within 90 days")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), promptMetricsTimeout)
+	ctx, cancel := s.adminStoreContext(r.Context(), promptMetricsTimeout)
 	defer cancel()
 	team, err := s.promptReadableTeam(ctx, r, id)
 	if err != nil {
@@ -140,7 +140,7 @@ func (s *Server) promptMetrics(w http.ResponseWriter, r *http.Request) {
 		problem(w, 403, "entitlement_forbidden", "The team's plan does not include prompt tracking")
 		return
 	}
-	base := store.UsageQuery{From: from, To: to, Filters: map[string][]string{"prompt_id": {id}}, TagFilters: map[string][]string{}, ScopeTeams: teams, Limit: 1000, Timeout: usageQueryTimeout}
+	base := store.UsageQuery{From: from, To: to, Filters: map[string][]string{"prompt_id": {id}}, TagFilters: map[string][]string{}, ScopeTeams: teams, Limit: 1000, Timeout: max(usageQueryTimeout, s.adminBound())}
 	byRevision := base
 	byRevision.GroupBy = []string{"prompt_revision"}
 	byRevision.Metrics = []string{"requests", "errors", "error_rate", "avg_latency_ms", "p50_latency_ms", "p95_latency_ms", "input_tokens", "output_tokens"}
@@ -224,7 +224,7 @@ func (s *Server) promptMetrics(w http.ResponseWriter, r *http.Request) {
 	// reader of evaluation results (production results: experiments are
 	// listed apart).
 	if evaltypes.ResultsOn(c) && effectiveConsolePermissions(session)["evals:read"] {
-		q := store.EvaluationQuery{From: from, To: to, GroupBy: []string{"prompt_revision", "evaluation", "evaluator_id"}, Filters: map[string][]string{"prompt_id": {id}}, TagFilters: map[string][]string{}, ScopeTeams: teams, Limit: 500, Timeout: usageQueryTimeout}
+		q := store.EvaluationQuery{From: from, To: to, GroupBy: []string{"prompt_revision", "evaluation", "evaluator_id"}, Filters: map[string][]string{"prompt_id": {id}}, TagFilters: map[string][]string{}, ScopeTeams: teams, Limit: 500, Timeout: max(usageQueryTimeout, s.adminBound())}
 		groups, _, err := s.evaluationGroups(ctx, q)
 		switch {
 		case err == nil:
@@ -293,7 +293,7 @@ func (s *Server) promptTrafficCounts(ctx context.Context, r *http.Request, entri
 		return
 	}
 	to := time.Now().UTC()
-	q := store.UsageQuery{From: to.Add(-7 * 24 * time.Hour), To: to, GroupBy: []string{"team", "prompt_id"}, NonEmpty: []string{"prompt_id"}, Metrics: []string{"requests"}, Filters: map[string][]string{}, TagFilters: map[string][]string{}, ScopeTeams: teams, Limit: 1000, Timeout: usageQueryTimeout}
+	q := store.UsageQuery{From: to.Add(-7 * 24 * time.Hour), To: to, GroupBy: []string{"team", "prompt_id"}, NonEmpty: []string{"prompt_id"}, Metrics: []string{"requests"}, Filters: map[string][]string{}, TagFilters: map[string][]string{}, ScopeTeams: teams, Limit: 1000, Timeout: max(usageQueryTimeout, s.adminBound())}
 	result, err := s.store.UsageQuery(ctx, q)
 	if err != nil {
 		s.log.WarnContext(r.Context(), "prompt_traffic_counts_unavailable", "error", err)

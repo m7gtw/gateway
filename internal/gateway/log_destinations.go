@@ -146,6 +146,7 @@ type logSinks struct {
 func newSpillingLogSink(d config.LogDestination, spill func(string, [][]byte) bool, tracers ...*atomic.Pointer[telemetry.Tracer]) *logSink {
 	ctx, cancel := context.WithCancel(context.Background())
 	s := &logSink{ctx: ctx, cancel: cancel, cfg: d, spill: spill, queue: make(chan []byte, logQueueSize), flushes: make(chan chan error), stop: make(chan struct{}), done: make(chan struct{}),
+		// timeout-policy:outbound one upload to the log destination
 		client: &http.Client{Timeout: 15 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
 	if len(tracers) > 0 {
 		s.tracer = tracers[0]
@@ -514,6 +515,7 @@ func (s *logSink) deliver(batch [][]byte) error {
 				break
 			}
 		}
+		// timeout-policy:outbound one batch delivered to the log destination
 		ctx, cancel := context.WithTimeout(s.ctx, 20*time.Second)
 		var object string
 		object, err = s.send(ctx, batch)
@@ -1017,6 +1019,7 @@ func (s *Server) testLogDestination(w http.ResponseWriter, r *http.Request) {
 		}
 		break
 	}
+	// timeout-policy:outbound the test flush to the destination, retries included
 	ctx, cancel := context.WithTimeout(r.Context(), 70*time.Second)
 	defer cancel()
 	err := sink.flushNow(ctx)

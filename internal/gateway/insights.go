@@ -238,7 +238,7 @@ func (s *Server) insightFailures(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "invalid_request", "status is open, acknowledged, resolved or ignored")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 10*time.Second)
 	defer cancel()
 	cells, err := s.explorerFailureCells(ctx, eq.query)
 	if err != nil {

@@ -1,7 +1,6 @@
 package gateway
 
 import (
-	"context"
 	"net/http"
 	"time"
 
@@ -40,7 +39,7 @@ func (s *Server) sessionSummary(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "invalid_range", "Range must be valid and within 90 days")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	summary, err := s.store.SessionSummary(ctx, id, team, from, to)
 	if err != nil {

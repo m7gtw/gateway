@@ -41,6 +41,11 @@ var hostExecAllowed = map[string]bool{
 	"internal/localinference/proc_other.go": true,
 	"cmd/denynet/deny_darwin.go":            true,
 	"cmd/denynet/deny_linux.go":             true,
+	// The quality gate's timeout check runs `go list -export` with fixed
+	// arguments over the repository it checks, to type-check the sources
+	// against the compiler's export data. Only cmd/timeoutcheck links it;
+	// no binary that ships does, and it reads no configuration.
+	"internal/timeoutcheck/load.go": true,
 }
 
 // rawExecAllowed may also start a process below os/exec (hostExecCalls).

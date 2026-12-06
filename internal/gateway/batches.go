@@ -690,6 +690,12 @@ func (s *Server) executeBatch(ctx context.Context, id string) error {
 		if !s.waitWhilePanicked(ctx) {
 			break
 		}
+		// Usage records wait for the database: the lines left stay
+		// pending, and the batch resumes on its next pass.
+		if s.usageBacklogFull() {
+			interrupted.Store(true)
+			break
+		}
 		if i > 0 && i%batchKeyCheckStep == 0 && !s.keyStillActive(ctx, b.KeyID) {
 			stopped.Do(func() { close(stop) })
 			break
@@ -729,9 +735,16 @@ func (s *Server) executeBatchItem(ctx context.Context, b store.Batch, caller *co
 	// creating key stays trusted.
 	ctx = withInternalCustomer(ctx, b.TeamID, store.CustomerIdentity{Org: b.CustomerOrg, Team: b.CustomerTeam, Member: b.CustomerMember}, b.KeyID)
 	// A batch line is the submitter's own request.
-	rec := s.internalCall(asBatchLine(ctx, b.ID), "POST", b.Endpoint, body, caller, requestID)
+	var backlog atomic.Bool
+	rec := s.internalCall(context.WithValue(asBatchLine(ctx, b.ID), backlogRefusalKey{}, &backlog), "POST", b.Endpoint, body, caller, requestID)
 	if ctx.Err() != nil {
 		return nil
+	}
+	if backlog.Load() {
+		// Refused before its provider for the usage backlog: the line
+		// is not a failure. It stays pending, and the batch resumes.
+		s.log.WarnContext(ctx, "batch_item_deferred", "batch", b.ID, "line", it.Line, "request_id", requestID, "reason", "usage_backlog")
+		return errUsageBacklog
 	}
 	result := store.BatchItem{BatchID: b.ID, Line: it.Line, Code: rec.Code, Request: requestID, Status: "completed"}
 	if json.Valid(rec.Body.Bytes()) {
@@ -753,7 +766,7 @@ func (s *Server) finalizeBatch(b store.Batch) error { return s.finalizeBatchAs(b
 // finalizeBatchAs is finalizeBatch ending in status: completed, or the
 // cancelled, expired or failed end of a provider batch.
 func (s *Server) finalizeBatchAs(b store.Batch, status string) error {
-	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	ctx, cancel := s.backgroundStoreContext(context.Background(), time.Minute)
 	defer cancel()
 	// CompleteBatch accepts an in_progress batch too, so a failed status
 	// write only loses the intermediate state.

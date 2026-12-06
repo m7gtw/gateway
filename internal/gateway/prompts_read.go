@@ -1,7 +1,6 @@
 package gateway
 
 import (
-	"context"
 	"net/http"
 	"strconv"
 	"time"
@@ -17,7 +16,7 @@ func (s *Server) promptsDetail(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	if session, _ := s.readSession(r); session.Role != "admin" {
 		s.scopedPromptDetail(w, r, ctx, id, 0, false)
@@ -53,7 +52,7 @@ func (s *Server) promptsVersions(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	if session, _ := s.readSession(r); session.Role != "admin" {
 		s.scopedPromptHistory(w, r, ctx, id)
@@ -88,7 +87,7 @@ func (s *Server) promptsVersion(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "invalid_revision", "Revision must be 1–100")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	if session, _ := s.readSession(r); session.Role != "admin" {
 		s.scopedPromptDetail(w, r, ctx, id, revision, true)

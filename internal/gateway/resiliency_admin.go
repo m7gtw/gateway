@@ -1,7 +1,6 @@
 package gateway
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"github.com/m7gtw/gateway/internal/store"
@@ -34,7 +33,7 @@ func (s *Server) getResiliency(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	if err := s.RefreshControl(ctx); err != nil {
 		s.fail(w, r, 503, "configuration_unavailable", "Configuration refresh failed", err)
@@ -76,7 +75,7 @@ func (s *Server) writeResiliency(w http.ResponseWriter, r *http.Request, revert 
 	if !ok {
 		return
 	}
-	budget, budgetCancel := context.WithTimeout(r.Context(), 5*time.Second)
+	budget, budgetCancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer budgetCancel()
 	bounded := r.WithContext(budget)
 	if err := s.RefreshControl(budget); err != nil {

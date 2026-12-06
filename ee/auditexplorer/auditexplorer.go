@@ -6,7 +6,6 @@ package auditexplorer
 
 import (
 	"bytes"
-	"context"
 	"encoding/csv"
 	"encoding/json"
 	"errors"
@@ -71,7 +70,7 @@ func (m *module) adminAudit(w http.ResponseWriter, r *http.Request) {
 		// An organization admin sees only its organization's events.
 		filter.OrganizationID = own
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := m.h.AdminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	page, err := m.h.Store().ListAudit(ctx, filter)
 	if err != nil {
@@ -132,7 +131,7 @@ func (m *module) adminAuditExport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	filter.Limit = maxAuditExportRows
-	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+	ctx, cancel := m.h.AdminStoreContext(r.Context(), 15*time.Second)
 	defer cancel()
 	page, err := m.h.Store().ListAudit(ctx, filter)
 	if err != nil {

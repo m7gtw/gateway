@@ -149,7 +149,7 @@ func (s *Server) assetPlan(ctx context.Context, c *config.Config, k *config.Key)
 		if repo == nil || k.Team == "" {
 			return func(right string) bool { return right != "mcp_execution" }, nil
 		}
-		lookup, cancel := context.WithTimeout(ctx, 2*time.Second)
+		lookup, cancel := s.admissionStepContext(ctx, "mcp_asset_plan", 2*time.Second)
 		execution, err := repo.TeamEntitled(lookup, c.EntitlementPolicy(), k.Team, "mcp_execution")
 		cancel()
 		if err != nil {
@@ -258,6 +258,7 @@ func (s *Server) assetDiscovery(w http.ResponseWriter, r *http.Request) {
 	}
 	// Each listing reads several registries: it shares the bounded slots of
 	// MCP operations and tool search.
+	// timeout-policy:local the wait for a heavy-operation slot, an in-process semaphore
 	admit := time.NewTimer(mcpAdmissionWait)
 	defer admit.Stop()
 	select {
@@ -270,7 +271,7 @@ func (s *Server) assetDiscovery(w http.ResponseWriter, r *http.Request) {
 	case <-r.Context().Done():
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	ctx, cancel := s.admissionStepContext(r.Context(), "mcp_asset_discovery", 10*time.Second)
 	defer cancel()
 	items, err := s.authorizedAssets(ctx, r, k, selected)
 	if err != nil {

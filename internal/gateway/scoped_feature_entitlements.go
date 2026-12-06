@@ -129,7 +129,7 @@ func (s *Server) admitScopedFeaturePlan(w http.ResponseWriter, r *http.Request, 
 		s.fail(w, r, 503, "entitlement_unavailable", "Scoped feature plans unavailable", errNoStorage)
 		return session, false
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 2*time.Second)
 	defer cancel()
 	rows, err := reader.TeamFeatureAccess(ctx, s.current(r).EntitlementPolicy(), session.TeamIDs)
 	if err != nil {
@@ -293,7 +293,7 @@ func (s *Server) scopeWithFeature(r *http.Request, scope []string, feature strin
 		case organization == session.OrganizationID && s.store != nil:
 			// A failed read leaves the teams that left out of the list;
 			// each is still read by its name.
-			ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+			ctx, cancel := s.adminStoreContext(r.Context(), 2*time.Second)
 			former, err := s.store.FormerTeams(ctx, organization)
 			cancel()
 			if err != nil {

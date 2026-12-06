@@ -549,7 +549,7 @@ func (s *Server) upsertGuardrail(w http.ResponseWriter, r *http.Request) {
 		problem(w, 422, "invalid_guardrail", err.Error())
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	version, err := s.store.UpsertGuardrail(ctx, input.Guardrail, *input.Version, requestIDOf(r))
 	if !s.guardrailMutation(w, ctx, err) {
@@ -591,7 +591,7 @@ func (s *Server) deleteGuardrail(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "invalid_version", "Version is required")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	version, err := s.store.DeleteGuardrailOverride(ctx, r.PathValue("id"), *input.Version, requestIDOf(r))
 	if !s.guardrailMutation(w, ctx, err) {

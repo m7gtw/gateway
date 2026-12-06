@@ -85,11 +85,15 @@ type agentRun struct {
 	// candidates are the tool results of the conversation's trailing block,
 	// oldest first: the ones this request may be the first to report.
 	candidates []agentToolStep
-	// tools are the candidates the run had not counted, set when the run is
-	// folded (recordAgentRun); toolsDropped counts those past
-	// agent_recognition.max_tool_steps.
+	// tools are the candidates the run had not counted when the request
+	// was read, for its trace (countAgentRunTools); toolsDropped counts
+	// those past agent_recognition.max_tool_steps. The run's count does
+	// not depend on them (recordAgentRun).
 	tools        []agentToolStep
 	toolsDropped int
+	// toolsCounted is set once the run's counted calls were read for the
+	// request's trace (countAgentRunTools).
+	toolsCounted bool
 	spawnHashes  []string
 	// notedAt is when the request was read: the time of its tool spans.
 	notedAt time.Time

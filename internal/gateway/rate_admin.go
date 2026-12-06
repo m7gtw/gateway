@@ -1,7 +1,6 @@
 package gateway
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -42,7 +41,7 @@ func (s *Server) ratePolicyStatus(w http.ResponseWriter, r *http.Request) {
 			s.fail(w, r, 503, "storage_unavailable", "Rate policy storage unavailable", errNoStorage)
 			return
 		}
-		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+		ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 		defer cancel()
 		policies := make([]config.RatePolicy, 0, len(c.RatePolicies))
 		for _, p := range c.RatePolicies {

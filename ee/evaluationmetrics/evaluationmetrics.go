@@ -117,7 +117,7 @@ func (m *module) evaluationMetaOf(ctx context.Context, r store.EvalScore) evalua
 		return v
 	}
 	meta := evaluationMeta{at: now}
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+	ctx, cancel := m.h.BackgroundStoreContext(context.WithoutCancel(ctx), 2*time.Second)
 	defer cancel()
 	found, failed := false, false
 	if r.EvaluatorID != "" {

@@ -91,6 +91,7 @@ func (s *Server) mcpCatalog(w http.ResponseWriter, r *http.Request) {
 	page, ok := mcpCatalogs.pages[key]
 	mcpCatalogs.mu.Unlock()
 	if !ok || time.Since(page.FetchedAt) > mcpCatalogTTL {
+		// timeout-policy:outbound the public MCP Registry answers one catalog page; a stale cached page is served when it does not
 		ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
 		defer cancel()
 		fresh, err := s.fetchMCPCatalog(ctx, search, cursor, limit)

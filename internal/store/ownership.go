@@ -422,6 +422,9 @@ func (s *Store) EnsureDeclaredWorkloads(ctx context.Context, c *config.Config) e
 		return err
 	}
 	defer tx.Rollback(ctx)
+	if err = lockDeclaredSeeding(ctx, tx); err != nil {
+		return err
+	}
 	if len(refs) > 0 {
 		var found int
 		if err = tx.QueryRow(ctx, `SELECT count(*) FROM gateway_console_users WHERE id=ANY($1)`, refs).Scan(&found); err != nil {
@@ -431,31 +434,52 @@ func (s *Store) EnsureDeclaredWorkloads(ctx context.Context, c *config.Config) e
 			return fmt.Errorf("YAML references %d unknown console user(s); create them before declaring ownership", len(refs)-found)
 		}
 	}
+	// The teams, one read of every declared workload and one pipelined batch
+	// of writes, so the round trips do not grow with the declaration.
 	ids := make([]string, 0, len(c.Workloads))
+	teams := make([]string, 0, len(c.Workloads))
 	for _, w := range c.Workloads {
 		ids = append(ids, w.ID)
-		if _, err = tx.Exec(ctx, `INSERT INTO gateway_teams (id,name,source) VALUES ($1,$1,'yaml') ON CONFLICT (id) DO NOTHING`, w.Team); err != nil {
+		teams = append(teams, w.Team)
+	}
+	if err = insertDeclaredTeams(ctx, tx, teams); err != nil {
+		return err
+	}
+	type current struct{ team, source string }
+	existing := map[string]current{}
+	rows, err := tx.Query(ctx, `SELECT id,team_id,source FROM gateway_workloads WHERE id=ANY($1) ORDER BY id FOR UPDATE`, ids)
+	if err != nil {
+		return err
+	}
+	for rows.Next() {
+		var id string
+		var w current
+		if err = rows.Scan(&id, &w.team, &w.source); err != nil {
+			rows.Close()
 			return err
 		}
-		var team, source string
-		err = tx.QueryRow(ctx, `SELECT team_id,source FROM gateway_workloads WHERE id=$1 FOR UPDATE`, w.ID).Scan(&team, &source)
-		if err == nil && (source != "yaml" || team != w.Team) {
+		existing[id] = w
+	}
+	rows.Close()
+	if err = rows.Err(); err != nil {
+		return err
+	}
+	b := &pgx.Batch{}
+	now := time.Now().UTC()
+	for _, w := range c.Workloads {
+		if found, ok := existing[w.ID]; ok && (found.source != "yaml" || found.team != w.Team) {
 			return fmt.Errorf("workload %q conflicts with an existing workload or changed team", w.ID)
-		}
-		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-			return err
 		}
 		var disabled any
 		if w.Disabled {
-			disabled = time.Now().UTC()
+			disabled = now
 		}
-		if _, err = tx.Exec(ctx, `INSERT INTO gateway_workloads(id,team_id,name,description,responsible_user_id,source,disabled_at) VALUES($1,$2,$3,$4,NULLIF($5,''),'yaml',$6)
+		b.Queue(`INSERT INTO gateway_workloads(id,team_id,name,description,responsible_user_id,source,disabled_at) VALUES($1,$2,$3,$4,NULLIF($5,''),'yaml',$6)
 ON CONFLICT(id) DO UPDATE SET name=EXCLUDED.name,description=EXCLUDED.description,responsible_user_id=EXCLUDED.responsible_user_id,disabled_at=CASE WHEN $7 THEN coalesce(gateway_workloads.disabled_at,EXCLUDED.disabled_at) ELSE NULL END,deleted_at=NULL,
-version=CASE WHEN (gateway_workloads.name,gateway_workloads.description,coalesce(gateway_workloads.responsible_user_id,''),gateway_workloads.disabled_at IS NOT NULL,gateway_workloads.deleted_at IS NOT NULL) IS DISTINCT FROM (EXCLUDED.name,EXCLUDED.description,coalesce(EXCLUDED.responsible_user_id,''),$7,false) THEN gateway_workloads.version+1 ELSE gateway_workloads.version END,updated_at=now()`, w.ID, w.Team, w.Name, w.Description, w.Responsible, disabled, w.Disabled); err != nil {
-			return err
-		}
+version=CASE WHEN (gateway_workloads.name,gateway_workloads.description,coalesce(gateway_workloads.responsible_user_id,''),gateway_workloads.disabled_at IS NOT NULL,gateway_workloads.deleted_at IS NOT NULL) IS DISTINCT FROM (EXCLUDED.name,EXCLUDED.description,coalesce(EXCLUDED.responsible_user_id,''),$7,false) THEN gateway_workloads.version+1 ELSE gateway_workloads.version END,updated_at=now()`, w.ID, w.Team, w.Name, w.Description, w.Responsible, disabled, w.Disabled)
 	}
-	if _, err = tx.Exec(ctx, `UPDATE gateway_workloads SET deleted_at=now(),version=version+1,updated_at=now() WHERE source='yaml' AND deleted_at IS NULL AND NOT (id=ANY($1))`, ids); err != nil {
+	b.Queue(`UPDATE gateway_workloads SET deleted_at=now(),version=version+1,updated_at=now() WHERE source='yaml' AND deleted_at IS NULL AND NOT (id=ANY($1))`, ids)
+	if err = sendBatch(ctx, tx, b, nil); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)

@@ -62,6 +62,25 @@ type Host interface {
 	JSON(w http.ResponseWriter, status int, body any)
 	// GovernanceText trims and bounds an operator text field.
 	GovernanceText(v string, max int, required bool) (string, bool)
+	// AdminStoreContext bounds one database step of an administrative
+	// request by its own budget, or by storage.database.admin_timeout when
+	// that is larger; the step draws on the console's share of the pool.
+	AdminStoreContext(parent context.Context, own time.Duration) (context.Context, context.CancelFunc)
+	// BackgroundStoreContext bounds one database step of a background job
+	// by its own budget, or by storage.database.background_timeout when
+	// that is larger; the step draws on the background share of the pool.
+	BackgroundStoreContext(parent context.Context, own time.Duration) (context.Context, context.CancelFunc)
+	// AdmissionStepContext bounds one database step an inference request
+	// takes before (or on the way to) its provider call by its own budget,
+	// or by storage.database.admission_timeout when that is larger; a step
+	// that takes more than half of its bound is logged under step.
+	AdmissionStepContext(parent context.Context, step string, own time.Duration) (context.Context, context.CancelFunc)
+	// RequestStoreContext bounds one database step of a request that is
+	// neither an inference admission nor the console (an unauthenticated
+	// sign-in page read, a key-authenticated read) by its own budget, or by
+	// storage.database.admin_timeout when that is larger; the step draws on
+	// the unreserved share of the pool with no class cap.
+	RequestStoreContext(parent context.Context, own time.Duration) (context.Context, context.CancelFunc)
 }
 
 // AdminRoute is an administrative route an Enterprise module serves.
@@ -117,10 +136,6 @@ type OrganizationHost interface {
 	DecodeAdminJSON(w http.ResponseWriter, r *http.Request, dst any, maxBytes int64) bool
 	OrganizationProblem(w http.ResponseWriter, r *http.Request, err error)
 	OrganizationJSON(w http.ResponseWriter, status int, body any)
-	// AdminStoreContext bounds one database step of an administrative
-	// request by its own budget, or by storage.database.admission_timeout
-	// when that is larger.
-	AdminStoreContext(parent context.Context, own time.Duration) (context.Context, context.CancelFunc)
 }
 
 // OrganizationRoute is an admin route that needs the organization facet.
@@ -318,6 +333,12 @@ type SSOLogin struct {
 type SSOHost interface {
 	SCIMHost
 	RequireSession(w http.ResponseWriter, r *http.Request, write bool) bool
+	// SessionLookupFailed hands the gateway a federated session lookup's
+	// error: when the database did not answer, the request is refused with
+	// 503 storage_unavailable instead of 401, so a slow database never
+	// signs a person out. An answer (a revoked session, no such user)
+	// keeps its 401.
+	SessionLookupFailed(r *http.Request, err error)
 	IdentityRepository() identityrepo.Repository
 	RefreshControl(ctx context.Context) error
 	// RefreshPromptControl refreshes the control snapshot without waiting

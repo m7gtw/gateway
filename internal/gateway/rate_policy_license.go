@@ -53,7 +53,7 @@ type rateWriteSnapshot struct {
 }
 
 func (s *Server) ratePolicyWriteContext(w http.ResponseWriter, r *http.Request, id string) (rateWriteSnapshot, bool) {
-	budget, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	budget, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	bounded := r.WithContext(budget)
 	if e := s.RefreshControl(budget); e != nil {
 		cancel()

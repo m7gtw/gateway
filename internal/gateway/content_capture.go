@@ -804,11 +804,14 @@ func (s *Server) storeContentCapture(r *http.Request, usage *usageState, tap *co
 		for i := range rows {
 			rows[i].Ciphertext = sealed[i]
 		}
-		deadline := 3 * time.Second
+		// The capture is written after the request, off its path: a
+		// background step (storage.database.background_timeout), with more
+		// of its own budget when attachments ride along.
+		own := 3 * time.Second
 		if len(rows) > 0 {
-			deadline = 5 * time.Second
+			own = 5 * time.Second
 		}
-		ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), deadline)
+		ctx, cancel := s.backgroundStoreContext(context.WithoutCancel(r.Context()), own)
 		err = s.store.InsertContentCaptureMedia(ctx, rec, rows, p.Media.Normalized().MaxTeamBytes)
 		cancel()
 		if early && err == nil {
@@ -1145,7 +1148,7 @@ func (s *Server) contentOverrides(ctx context.Context) (map[string]store.Content
 	c.loading = done
 	gen := c.gen
 	c.mu.Unlock()
-	lctx, cancel := context.WithTimeout(ctx, evaltypes.CapturePolicyTimeout)
+	lctx, cancel := s.admissionStepContext(ctx, "content_policy_overrides", evaltypes.CapturePolicyTimeout)
 	items, err := s.store.ContentPolicyOverrides(lctx)
 	cancel()
 	c.mu.Lock()

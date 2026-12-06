@@ -753,7 +753,7 @@ func (w *spanWriter) flush(pending []*spanRecorder, whole []store.SpanRow) {
 	}
 	// Realtime alert rules see each span the writer keeps.
 	w.s.observeAlertSpans(rows)
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := w.s.backgroundStoreContext(context.Background(), 5*time.Second)
 	defer cancel()
 	started := time.Now()
 	var missing []time.Time

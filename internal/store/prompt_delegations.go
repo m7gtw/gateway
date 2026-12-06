@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"sort"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/m7gtw/gateway/internal/config"
@@ -130,15 +129,23 @@ func validatePromptDelegationOwners(ctx context.Context, tx pgx.Tx, value config
 	for _, v := range value {
 		teams = append(teams, v.Team)
 	}
-	sort.Strings(teams)
-	// Policy writers already hold global control. Do not lock named users here.
-	for _, team := range teams {
-		if e := lockPromptOwner(ctx, tx, team); e != nil {
-			if errors.Is(e, ErrIdentityNotFound) {
-				return ErrPromptDelegationInvalid
-			}
-			return e
-		}
+	teams = sortedDistinct(teams)
+	if len(teams) == 0 {
+		return nil
+	}
+	// Policy writers already hold global control. Do not lock named users
+	// here. Every owner is locked by one statement, in id order, like
+	// lockPromptOwner one at a time: the round trips do not grow with the
+	// policy.
+	var found int
+	if e := tx.QueryRow(ctx, `SELECT count(*) FROM (SELECT id FROM gateway_teams WHERE id=ANY($1) AND deleted_at IS NULL ORDER BY id FOR SHARE) owners`, teams).Scan(&found); errors.Is(e, pgx.ErrNoRows) {
+		return ErrPromptDelegationInvalid
+	} else if e != nil {
+		// A storage failure is not an invalid policy.
+		return e
+	}
+	if found != len(teams) {
+		return ErrPromptDelegationInvalid
 	}
 	return nil
 }

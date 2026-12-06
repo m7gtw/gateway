@@ -100,7 +100,7 @@ func (s *Server) captureAttribution(w http.ResponseWriter, r *http.Request) bool
 			return true
 		}
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 1500*time.Millisecond)
+	ctx, cancel := s.admissionStepContext(r.Context(), "attribution_rules", 1500*time.Millisecond)
 	set, err := s.attributionRuleSet(ctx)
 	cancel()
 	if err != nil {
@@ -161,7 +161,7 @@ func (s *Server) attributionResponse(w http.ResponseWriter, r *http.Request, set
 	// Enabled group budgets whose group this version does not define never
 	// match a request; they are listed so an operator can fix them.
 	orphaned := []string{}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	catalog, err := s.store.QuotaCatalog(ctx, s.current(r).Quotas)
 	if err == nil {
@@ -191,7 +191,7 @@ func (s *Server) getAttributionGroups(w http.ResponseWriter, r *http.Request) {
 	if !s.attributionReady(w, r, false) {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	set, err := s.attributionRuleSet(ctx)
 	if err != nil {
@@ -244,7 +244,7 @@ func (s *Server) writeAttributionGroups(w http.ResponseWriter, r *http.Request, 
 		problem(w, 422, "invalid_policy", err.Error())
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	if _, err := s.attributionRuleSet(ctx); err != nil {
 		s.fail(w, r, 503, "storage_unavailable", "Attribution rules unavailable", err)
@@ -290,7 +290,7 @@ func (s *Server) attributionGroupVersions(w http.ResponseWriter, r *http.Request
 		}
 		limit = n
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	if v := r.URL.Query().Get("version"); v != "" {
 		n, err := strconv.ParseInt(v, 10, 64)
@@ -351,7 +351,7 @@ func (s *Server) attributionGroupReport(w http.ResponseWriter, r *http.Request) 
 	if !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 10*time.Second)
 	defer cancel()
 	f.BudgetCharges = s.current(r).Features["budget_charge_reports"]
 	report, err := s.store.AttributionGroupReport(ctx, f)

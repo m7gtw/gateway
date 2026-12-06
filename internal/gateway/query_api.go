@@ -343,7 +343,7 @@ func (s *Server) logQuery(w http.ResponseWriter, r *http.Request, filter *store.
 		return false
 	}
 	session, _ := s.readSession(r)
-	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 8*time.Second)
 	defer cancel()
 	teams, err := s.logQueryTeams(ctx, filter.Team)
 	if err != nil {

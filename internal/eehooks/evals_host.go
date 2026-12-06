@@ -141,6 +141,10 @@ type EvalsHost interface {
 	ExperimentTracesOn(c *config.Config) bool
 	Governance(w http.ResponseWriter, r *http.Request, write bool, feature string, label string) bool
 	GovernanceText(v string, max int, required bool) (string, bool)
+	AdminStoreContext(parent context.Context, own time.Duration) (context.Context, context.CancelFunc)
+	BackgroundStoreContext(parent context.Context, own time.Duration) (context.Context, context.CancelFunc)
+	AdmissionStepContext(parent context.Context, step string, own time.Duration) (context.Context, context.CancelFunc)
+	RequestStoreContext(parent context.Context, own time.Duration) (context.Context, context.CancelFunc)
 	InternalCall(ctx context.Context, method string, path string, body []byte, caller *config.Key, requestID string, headers ...string) (status int, header http.Header, response []byte)
 	JSON(w http.ResponseWriter, status int, body any)
 	NewEvalID(prefix string) string

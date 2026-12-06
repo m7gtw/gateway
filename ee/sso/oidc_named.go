@@ -211,7 +211,7 @@ func (m *module) namedOIDCStart(w http.ResponseWriter, r *http.Request) {
 		m.h.Problem(w, 403, "forbidden", "Cross-site login initiation rejected")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	ctx, cancel := m.h.AdminStoreContext(r.Context(), 10*time.Second)
 	defer cancel()
 	// Resolve declared availability before the separate assurance authority;
 	// missing/disabled named IDs retain their established indistinguishable 404.
@@ -261,7 +261,7 @@ func (m *module) namedOIDCCallback(w http.ResponseWriter, r *http.Request) {
 			m.h.Problem(w, 401, "oidc_login_failed", "Federated login failed; restart sign-in")
 		}
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	ctx, cancel := m.h.AdminStoreContext(r.Context(), 10*time.Second)
 	defer cancel()
 	c, p, g, _, e := m.namedOIDCControl(ctx, r.PathValue("id"))
 	if e != nil {
@@ -430,10 +430,16 @@ func (m *module) namedOIDCSessionUserID(r *http.Request, marker string) (string,
 	if _, e := hex.DecodeString(parts[4]); e != nil {
 		return "", false
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+	ctx, cancel := m.h.AdminStoreContext(r.Context(), 2*time.Second)
 	defer cancel()
 	c, p, g, _, e := m.namedOIDCControl(ctx, parts[1])
-	if e != nil || strconv.FormatInt(g, 10) != parts[2] {
+	if e != nil {
+		// A database that did not answer is a 503, not a signed-out
+		// session; a provider that is gone keeps its 401.
+		m.h.SessionLookupFailed(r, e)
+		return "", false
+	}
+	if strconv.FormatInt(g, 10) != parts[2] {
 		return "", false
 	}
 	capture, _, e := m.namedOIDCIdentity(p, g, c.Features["oidc_group_policy"])
@@ -442,6 +448,7 @@ func (m *module) namedOIDCSessionUserID(r *http.Request, marker string) (string,
 	}
 	uid, e := m.h.Store().OIDCFederatedSessionUser(ctx, oidcHash(parts[4]), namedOIDCIssuerKey(p, g), parts[3])
 	if e != nil {
+		m.h.SessionLookupFailed(r, e)
 		return "", false
 	}
 	for _, user := range p.SubjectUsers {
@@ -459,7 +466,7 @@ func (m *module) namedOIDCRPLogout(r *http.Request, marker string) string {
 		return ""
 	}
 	parts := strings.Split(marker, ":")
-	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
+	ctx, cancel := m.h.AdminStoreContext(r.Context(), 8*time.Second)
 	defer cancel()
 	a, e := m.getNamedOIDC(ctx, parts[1])
 	if e != nil || a.runtime.endSession == "" {
@@ -484,6 +491,7 @@ func (m *module) namedOIDCBackchannel(w http.ResponseWriter, r *http.Request) {
 		m.h.Problem(w, 404, "feature_disabled", "Backchannel logout disabled")
 		return
 	}
+	// timeout-policy:outbound the identity provider's callback: reading its body and verifying its token against the provider's keys
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 	defer cancel()
 	select {

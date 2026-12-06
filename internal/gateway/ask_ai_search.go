@@ -186,6 +186,7 @@ func (s *Server) runAskSearch(ctx context.Context, caller askCaller, a askSearch
 		}
 		extract = a.Extract
 	}
+	// timeout-policy:fixed the search tool's time budget across pages, answered as partial when spent; each page is a console handler with its own admin bound
 	ctx, cancel := context.WithTimeout(ctx, askSearchTimeBudget)
 	defer cancel()
 	switch a.Source {

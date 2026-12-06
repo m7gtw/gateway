@@ -363,7 +363,7 @@ func (s *module) evaluationViews(r *http.Request, session consolesession.Session
 			for team, n := range shown {
 				ok := s.ContentAccessFor(c, session, grant, team).Sent
 				if ok {
-					actx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 3*time.Second)
+					actx, cancel := s.AdminStoreContext(context.WithoutCancel(r.Context()), 3*time.Second)
 					if err := s.Store().AuditReasoningRead(store.WithAuditActor(actx, corekit.ConsoleActor(session)), team, n, s.RequestID(r)); err != nil {
 						s.Log().ErrorContext(r.Context(), "evaluation_reasoning_read_not_audited", "request_id", s.RequestID(r), "team", team, "error", err)
 						ok = false
@@ -442,7 +442,7 @@ func (s *module) listEvaluations(w http.ResponseWriter, r *http.Request) {
 		}
 		f.EndUsers = []string{eu}
 		// And the results recorded on the end user's sessions.
-		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+		ctx, cancel := s.AdminStoreContext(r.Context(), 5*time.Second)
 		owned, err := s.SessionsOfEndUsers(ctx, scopedTeams(scope.All, scope.Teams), f.EndUsers)
 		cancel()
 		if err != nil {

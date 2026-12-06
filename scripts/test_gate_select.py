@@ -100,15 +100,16 @@ class RealTreeSelection(unittest.TestCase):
 
     @unittest.skipUnless(PRIVATE, "the tests that read the documentation stay private")
     def test_docs_a_go_test_reads_select_that_package_only(self):
-        # internal/config's feature-integrity test reads docs/*.md: that
-        # package's unit tests only, no Go static check, no database.
+        # internal/config's feature-integrity test and internal/timeoutcheck's
+        # documented-timeout-key test read docs/*.md: those packages' unit
+        # tests only, no Go static check, no database.
         result = self.plan("docs/quality.md")
         self.assertEqual(result["areas"], ["always", "docs", "go-unit"])
-        self.assertEqual(result["go_unit"], [M + "/internal/config"])
+        self.assertEqual(result["go_unit"], [M + "/internal/config", M + "/internal/timeoutcheck"])
         self.assertEqual(result["go_postgres"], [])
         # internal/gateway/otlp_ingest_docs_test.go opens this page.
         result = self.plan("docs/otlp-ingest.md")
-        self.assertEqual(result["go_unit"], [M + "/internal/config", GATEWAY])
+        self.assertEqual(result["go_unit"], [M + "/internal/config", GATEWAY, M + "/internal/timeoutcheck"])
         self.assertEqual(result["go_postgres"], [])
 
     def test_one_go_package_selects_it_and_its_importers(self):

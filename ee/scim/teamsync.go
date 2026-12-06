@@ -69,7 +69,7 @@ func (m *module) idpTeamSyncReady(w http.ResponseWriter, r *http.Request, write 
 }
 
 func (m *module) writeIdPTeamSync(w http.ResponseWriter, r *http.Request) {
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := m.h.AdminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	policy, source, rec, err := m.idpTeamMapping(ctx)
 	if rec == nil {
@@ -137,7 +137,7 @@ func (m *module) putIdPTeamSync(w http.ResponseWriter, r *http.Request) {
 	for t := range teams {
 		list = append(list, t)
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := m.h.AdminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	if _, err := m.h.Store().SetIdPTeamSyncSettings(ctx, raw, list, *body.Version, m.h.ConsoleActor(r), m.h.RequestID(r)); err != nil {
 		m.idpTeamSyncProblem(w, r, err)
@@ -160,7 +160,7 @@ func (m *module) deleteIdPTeamSync(w http.ResponseWriter, r *http.Request) {
 		m.h.Problem(w, 400, "invalid_idp_team_sync", "Send the current version")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := m.h.AdminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	if _, err := m.h.Store().SetIdPTeamSyncSettings(ctx, nil, nil, *body.Version, m.h.ConsoleActor(r), m.h.RequestID(r)); err != nil {
 		m.idpTeamSyncProblem(w, r, err)

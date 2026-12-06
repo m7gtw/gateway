@@ -156,6 +156,7 @@ func (s *Server) speechVoices(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	voices, gaps := []speechVoice{}, []speechVoiceGap{}
+	// timeout-policy:outbound the providers' voice listings, one wait for all targets
 	ctx, cancel := context.WithTimeout(r.Context(), speechVoiceDeadline)
 	defer cancel()
 	// The provider's model of a target is shown only where the operator

@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"strings"
 	"time"
 
@@ -499,10 +500,19 @@ func (v *valuationAttempt) useMeter(m *providerMeter) {
 	}
 }
 
+// recordUsage writes a request's usage event, once its realtime alert
+// rules have seen it. A retry of the write (the deferred writer) calls
+// writeUsage: the rules see each request once, not once per attempt.
 func (s *Server) recordUsage(ctx context.Context, e store.UsageEvent, u *usageState, c *config.Config) error {
 	// Realtime alert rules see the request as it is recorded,
 	// whatever becomes of the write: memory only, never a wait.
 	s.observeAlertUsage(&e)
+	return s.writeUsage(ctx, e, u, c)
+}
+
+// writeUsage is the usage write itself, idempotent on the event's
+// internal ID.
+func (s *Server) writeUsage(ctx context.Context, e store.UsageEvent, u *usageState, c *config.Config) error {
 	if handled, err := s.recordDurableUsage(ctx, e, u, c); handled {
 		return err
 	}
@@ -519,6 +529,53 @@ func (s *Server) recordUsage(ctx context.Context, e store.UsageEvent, u *usageSt
 	e.Tokens = tokens
 	return s.usageRepository().RecordValuedUsage(ctx, u.internalEventID, e, u.requestValuation(e, rate, reason))
 }
+
+// usageRecordRefused is the error code and the valuation reason of the
+// accounting-only row that keeps a usage record the database refused for
+// good.
+const usageRecordRefused = "usage_record_refused"
+
+// keepRefusedUsage returns the write that keeps a request whose usage
+// record the database refused for good (a constraint, a receipt that
+// retention removed): unknown usage or cost is not zero, and a record
+// that carries a charge is never dropped silently. It writes an
+// accounting-only row: the request's identity, operation, model,
+// provider, status and tokens, error code usage_record_refused and, with
+// usage_valuation, an unknown cost of the same reason; the fields that
+// can be refused (tags, attribution, links, the rate and charge lines) are
+// left out. The row is keyed on the event's internal ID (one derived from
+// the request when that ID is itself what was refused), so a repeat adds
+// nothing and a request already recorded is never recorded twice. A
+// durable record whose receipt still exists needs no row: recovery
+// records the receipt as unknown, and its reservation stays held.
+func (s *Server) keepRefusedUsage(e store.UsageEvent, u *usageState, c *config.Config) func(context.Context, error) error {
+	id := u.internalEventID
+	if !internalUsageID.MatchString(id) {
+		sum := sha256.Sum256([]byte("usage_record_refused\x00" + e.RequestID + "\x00" + e.TraceID + "\x00" + e.At.UTC().Format(time.RFC3339Nano)))
+		id = hex.EncodeToString(sum[:16])
+	}
+	kept := store.UsageEvent{At: e.At, RequestID: e.RequestID, TraceID: e.TraceID, Principal: e.Principal, KeyID: e.KeyID, Team: e.Team, Organization: e.Organization, Operation: e.Operation, Model: e.Model, Provider: e.Provider, Status: e.Status, DurationMS: e.DurationMS, InputTokens: e.InputTokens, OutputTokens: e.OutputTokens, ErrorCode: usageRecordRefused, InternalID: id}
+	valued := c.Features["usage_valuation"] && !mcpOperationName(e.Operation)
+	durable := u.durable != nil
+	return func(ctx context.Context, cause error) error {
+		if durable && !errors.Is(cause, store.ErrDurableReceiptNotFound) {
+			return nil
+		}
+		repo := s.usageRepository()
+		if repo == nil {
+			return errNoStorage
+		}
+		ctx, cancel := s.usageWriteContext(ctx)
+		defer cancel()
+		if !valued {
+			return repo.Record(ctx, kept)
+		}
+		return repo.RecordValuedUsage(ctx, id, kept, store.UsageValuation{State: "unknown", Reason: usageRecordRefused})
+	}
+}
+
+// internalUsageID is the shape of a usage event's internal ID.
+var internalUsageID = lazyregexp.New(`^[a-f0-9]{32}$`)
 
 // noteAttemptOutcome records what came back from the latest send, for its
 // charge line: no answer, an answer the gateway could not

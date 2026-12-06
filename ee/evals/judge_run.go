@@ -118,7 +118,7 @@ func (s *module) finishJudgeRun(ctx context.Context, run *judgeRun) {
 		return
 	}
 	read := func() (store.JudgeRunCost, error) {
-		rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		rctx, cancel := s.BackgroundStoreContext(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()
 		if run.nested {
 			return s.Store().JudgeRequestsLedgerCost(rctx, run.team, run.root.TraceID, requests, run.started)
@@ -126,6 +126,7 @@ func (s *module) finishJudgeRun(ctx context.Context, run *judgeRun) {
 		return s.Store().JudgeRunLedgerCost(rctx, run.team, run.root.TraceID)
 	}
 	cost, err := read()
+	// timeout-policy:local an in-process wait for the usage retry queue; each retry has its own database bound
 	if err == nil && cost.Requests < calls && s.awaitJudgeUsage(ctx, requests, judgeCostWait) {
 		cost, err = read()
 	}

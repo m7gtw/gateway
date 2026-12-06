@@ -80,7 +80,7 @@ func (s *Server) listMCPUserCredentials(w http.ResponseWriter, r *http.Request) 
 	if !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	stored, err := s.store.ListMCPUserCredentials(ctx, session.UserID)
 	if err != nil {
@@ -139,7 +139,7 @@ func (s *Server) putMCPUserCredential(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, 503, "encryption_unavailable", "Control-plane encryption key unavailable", err)
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	if err = s.store.SetMCPUserCredential(ctx, session.UserID, trust.ID, ct, requestIDOf(r)); err != nil {
 		s.fail(w, r, 503, "storage_unavailable", "Credential could not be saved", err)
@@ -159,7 +159,7 @@ func (s *Server) deleteMCPUserCredential(w http.ResponseWriter, r *http.Request)
 		problem(w, 404, "not_found", "No MCP server with this ID takes a user credential")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	err := s.store.DeleteMCPUserCredential(ctx, session.UserID, trust.ID, requestIDOf(r))
 	if errors.Is(err, store.ErrIdentityNotFound) {
@@ -193,7 +193,7 @@ func (s *Server) mcpUserStaticCredential(ctx context.Context, w http.ResponseWri
 		mcpAuthRequired(w, trust.ID, "This MCP server uses each user's own credential: call it with a key owned by a console user who stored one")
 		return "", false
 	}
-	read, cancel := context.WithTimeout(ctx, 2*time.Second)
+	read, cancel := s.admissionStepContext(ctx, "mcp_user_credential", 2*time.Second)
 	defer cancel()
 	ct, err := s.store.MCPUserCredentialCiphertext(read, k.Owner.ID, trust.ID)
 	if errors.Is(err, store.ErrMCPUserDisabled) {

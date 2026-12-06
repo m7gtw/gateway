@@ -112,7 +112,7 @@ func (s *Server) identityDetail(w http.ResponseWriter, r *http.Request, kind, fe
 	summary := c.Features["usage_analytics"] && permissions["analytics:read"]
 	recent := c.Features["request_logs"] && permissions["logs:read"]
 	audit := c.Features["audit_explorer"] && permissions["audit:read"] && scope == nil
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	ownerUsage := kind == "users" && c.Features["identity_ownership"]
 	snap, e := s.store.IdentityDetail(ctx, store.IdentityDetailRead{Kind: kind, ID: id, TeamIDs: scope, From: from, To: to, Summary: summary, Recent: recent, Audit: audit, OwnerUsage: ownerUsage})

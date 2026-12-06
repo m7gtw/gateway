@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	neturl "net/url"
 	"runtime"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -917,5 +918,125 @@ func TestProviderBatchResumesCutResultsWithPostgres(t *testing.T) {
 	}
 	if h := l.holds(id); h["settled"] != 8 || len(h) != 1 {
 		t.Fatalf("holds %v", h)
+	}
+}
+
+// driveStatus is drive reading the batch's status from the database, for
+// a test in which the API itself is refused (the usage backlog).
+func (l *providerBatchLab) driveStatus(id string, want ...string) string {
+	l.t.Helper()
+	tick := time.NewTicker(40 * time.Millisecond)
+	defer tick.Stop()
+	deadline := time.Now().Add(batchProgressDeadline)
+	for time.Now().Before(deadline) {
+		var status string
+		if err := l.conn.QueryRow(context.Background(), `SELECT status FROM gateway_batches WHERE id=$1`, id).Scan(&status); err != nil {
+			l.t.Fatal(err)
+		}
+		if slices.Contains(want, status) {
+			return status
+		}
+		if _, err := l.conn.Exec(context.Background(), `UPDATE gateway_batches SET next_poll_at=now() WHERE id=$1 AND next_poll_at>now()`, id); err != nil {
+			l.t.Fatal(err)
+		}
+		l.s.ResumeBatches(context.Background())
+		<-tick.C
+	}
+	l.t.Fatalf("batch %s never reached %v", id, want)
+	return ""
+}
+
+// TestProviderBatchReplaysWhileUsageBacklogIsFullWithPostgres: the
+// provider ran and billed a batch's lines; while charged usage records of
+// earlier requests fill the deferred writer, their replay is not refused
+// (it calls no provider): every line keeps the provider's answer and its
+// tokens are recorded at the batch tier. Before, each replay answered 503
+// before reaching the stored answer: the line was stored as failed, its
+// answer thrown away and its tokens never recorded.
+func TestProviderBatchReplaysWhileUsageBacklogIsFullWithPostgres(t *testing.T) {
+	l := newProviderBatchLab(t, "openai")
+	id := l.createBatch(providerBatchFile(3))
+	l.waitPhase(id, "submitted")
+	answer := fillUsageBacklog(l.s)
+	defer answer()
+	if status := l.driveStatus(id, "completed", "failed"); status != "completed" {
+		t.Fatal("batch", status)
+	}
+	ctx := context.Background()
+	var completed, recorded int
+	if err := l.conn.QueryRow(ctx, `SELECT count(*) FROM gateway_batch_items WHERE batch_id=$1 AND status='completed' AND status_code=200`, id).Scan(&completed); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.conn.QueryRow(ctx, `SELECT count(*) FROM gateway_usage_events WHERE left(request_id,length($1))=$1 AND service_tier='batch' AND input_tokens>0 AND output_tokens>0`, "batch."+id+".").Scan(&recorded); err != nil {
+		t.Fatal(err)
+	}
+	if completed != 3 || recorded != 3 {
+		t.Fatalf("%d lines completed and %d recorded of 3", completed, recorded)
+	}
+	if h := l.holds(id); h["settled"] != 3 || len(h) != 1 {
+		t.Fatalf("holds %v", h)
+	}
+	if syncCalls, _, _, _ := l.stand.counts(); syncCalls != 0 {
+		t.Fatal("lines sent one by one", syncCalls)
+	}
+}
+
+// TestGatewayBatchLinesWaitForTheUsageBacklogWithPostgres: a batch run
+// line by line does not fail its lines while the usage backlog refuses
+// inference: they stay pending, no provider is called, and the batch
+// completes once the backlog drains. Before, every line refused with 503
+// was stored as a failed line of a completed batch.
+func TestGatewayBatchLinesWaitForTheUsageBacklogWithPostgres(t *testing.T) {
+	l := newProviderBatchLab(t, "openai")
+	l.setBatchMode(config.BatchModeGateway)
+	// Creating a batch is not inference: it is accepted with the backlog
+	// full, and its lines wait.
+	answer := fillUsageBacklog(l.s)
+	id := l.createBatch(providerBatchFile(3))
+	ctx := context.Background()
+	for range 5 {
+		if _, err := l.conn.Exec(ctx, `UPDATE gateway_batches SET next_poll_at=now() WHERE id=$1 AND next_poll_at>now()`, id); err != nil {
+			t.Fatal(err)
+		}
+		l.s.ResumeBatches(ctx)
+		waitUntil(t, "the batch pass", batchProgressDeadline, func() bool { return l.s.localWork() == 0 })
+	}
+	var failed, pending int
+	if err := l.conn.QueryRow(ctx, `SELECT count(*) FILTER (WHERE status='failed'),count(*) FILTER (WHERE status='pending') FROM gateway_batch_items WHERE batch_id=$1`, id).Scan(&failed, &pending); err != nil {
+		t.Fatal(err)
+	}
+	if syncCalls, _, _, _ := l.stand.counts(); failed != 0 || pending != 3 || syncCalls != 0 {
+		t.Fatalf("while the backlog is full: %d failed, %d pending, %d provider calls", failed, pending, syncCalls)
+	}
+	answer()
+	r := l.s.usageRetries()
+	waitUntil(t, "the backlog to drain", time.Minute, func() bool { return r.charged.Load() == 0 })
+	if status := l.driveStatus(id, "completed", "failed"); status != "completed" {
+		t.Fatal("batch", status)
+	}
+	var completed int
+	if err := l.conn.QueryRow(ctx, `SELECT count(*) FROM gateway_batch_items WHERE batch_id=$1 AND status='completed' AND status_code=200`, id).Scan(&completed); err != nil || completed != 3 {
+		t.Fatal("completed lines", completed, err)
+	}
+}
+
+// TestUsageBacklogRefusesBeforeTheQuotaReservationWithPostgres: the
+// backlog's refusal comes before anything is reserved or counted, so a
+// refused request costs the struggling database nothing. Before, the
+// request reserved its budget and released it again.
+func TestUsageBacklogRefusesBeforeTheQuotaReservationWithPostgres(t *testing.T) {
+	l := newProviderBatchLab(t, "openai")
+	answer := fillUsageBacklog(l.s)
+	defer answer()
+	got := l.do("POST", "/v1/chat/completions", []byte(`{"model":"public","max_tokens":16,"messages":[{"role":"user","content":"hi"}]}`), "application/json")
+	if got.Code != 503 || !strings.Contains(got.Body.String(), "storage_unavailable") {
+		t.Fatal(got.Code, got.Body.String())
+	}
+	var reservations int
+	if err := l.conn.QueryRow(context.Background(), `SELECT count(*) FROM gateway_quota_reservations`).Scan(&reservations); err != nil {
+		t.Fatal(err)
+	}
+	if syncCalls, _, _, _ := l.stand.counts(); reservations != 0 || syncCalls != 0 {
+		t.Fatalf("a refused request reserved %d and called the provider %d times", reservations, syncCalls)
 	}
 }

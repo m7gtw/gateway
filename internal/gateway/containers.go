@@ -81,6 +81,12 @@ func (s *Server) containerRoutes(mux *http.ServeMux) {
 // Responses scope: containers only exist to serve Responses tools, and the
 // owner check, not a new scope, is what isolates them.
 func (s *Server) containerCaller(w http.ResponseWriter, r *http.Request) *config.Key {
+	return s.containerCallerFor(w, r, s.callerFor)
+}
+
+// containerCallerFor is containerCaller with the admission to use: the
+// container list is answered from the gateway's records (callerForStored).
+func (s *Server) containerCallerFor(w http.ResponseWriter, r *http.Request, admit func(http.ResponseWriter, *http.Request, string) *config.Key) *config.Key {
 	if !s.containersEnabled(r) {
 		problem(w, 404, "feature_disabled", "Containers are disabled")
 		return nil
@@ -89,7 +95,7 @@ func (s *Server) containerCaller(w http.ResponseWriter, r *http.Request) *config
 		s.fail(w, r, 503, "storage_unavailable", "Container storage unavailable", errNoStorage)
 		return nil
 	}
-	k := s.callerFor(w, r, "route:responses")
+	k := admit(w, r, "route:responses")
 	if k != nil {
 		if u := usageFor(r); u != nil {
 			u.operation = "containers"
@@ -298,6 +304,7 @@ func (s *Server) createContainer(w http.ResponseWriter, r *http.Request) {
 // dropContainer deletes a container the caller will not get, and records
 // it gone. Best effort: a failure is logged, never shown to the caller.
 func (s *Server) dropContainer(ctx context.Context, p *config.Provider, id string) {
+	// timeout-policy:outbound best-effort delete at the provider, kept short so a dead provider does not hold the caller
 	call, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	resp, err := s.containerCall(call, p, http.MethodDelete, "/containers/"+url.PathEscape(id), "", nil)
@@ -644,7 +651,9 @@ func containerView(row store.Container) json.RawMessage {
 // once. On any other failure the stored snapshot stands.
 func (s *Server) refreshContainer(ctx context.Context, c *config.Config, row store.Container) store.Container {
 	p := openAIProvider(c, row.ProviderID)
-	if p == nil || containerTerminal[row.Status] {
+	// While charged usage records wait for the database, no provider is
+	// called for a refresh: the stored state is shown (callerForStored).
+	if p == nil || containerTerminal[row.Status] || s.usageBacklogFull() {
 		return row
 	}
 	call, cancel := context.WithTimeout(ctx, c.Network.TotalTimeout())
@@ -674,7 +683,7 @@ func (s *Server) refreshContainer(ctx context.Context, c *config.Config, row sto
 // table, never from the provider list, which holds every team's. Rows
 // that may still change are refreshed from the provider, a few at a time.
 func (s *Server) listContainers(w http.ResponseWriter, r *http.Request) {
-	k := s.containerCaller(w, r)
+	k := s.containerCallerFor(w, r, s.callerForStored)
 	if k == nil {
 		return
 	}
@@ -920,7 +929,7 @@ func (c *containerClaim) claim(id string) {
 	c.seen[id] = true
 	// The claim runs before the event that names the container reaches the
 	// client, so a follow-up call never races it; it outlives the client.
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := c.s.admissionStepContext(context.Background(), "container_claim", 5*time.Second)
 	defer cancel()
 	mine, err := c.s.store.ClaimContainer(ctx, store.Container{ID: id, Owner: c.owner, TeamID: c.team, KeyID: c.key, ProviderID: c.provider, RequestID: c.requestID})
 	if err != nil {

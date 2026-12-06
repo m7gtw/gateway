@@ -149,7 +149,7 @@ func (s *Server) listAlerts(w http.ResponseWriter, r *http.Request) {
 		}
 		f.BeforeAt, f.BeforeID = time.UnixMicro(micros).UTC(), id
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	page, err := s.store.ListAlerts(ctx, f, access.read)
 	if err != nil {
@@ -173,7 +173,7 @@ func (s *Server) getAlert(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	a, err := s.store.AlertByID(ctx, r.PathValue("id"), access.read)
 	if err != nil {
@@ -227,7 +227,7 @@ func (s *Server) changeAlert(w http.ResponseWriter, r *http.Request) {
 		problem(w, 404, "not_found", "Unknown alert action")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	id := r.PathValue("id")
 	if action == "resolve" {
@@ -371,7 +371,7 @@ func (s *Server) listAlertRules(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c := s.current(r)
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	rules, err := s.effectiveAlertRules(ctx, c)
 	if err != nil {
@@ -511,7 +511,7 @@ func (s *Server) createAlertRule(w http.ResponseWriter, r *http.Request) {
 	}
 	rule.ID = id
 	rule.Name, rule.Description = strings.TrimSpace(rule.Name), strings.TrimSpace(rule.Description)
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	if !s.checkAlertRuleWrite(ctx, w, r, access, rule, nil) {
 		return
@@ -552,7 +552,7 @@ func (s *Server) updateAlertRule(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "invalid_request", "Version and a matching rule ID are required")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	// Read inside the session's scope first: a rule of another tenant, or a
 	// YAML rule the session cannot see, is simply not found.
@@ -595,7 +595,7 @@ func (s *Server) deleteAlertRule(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "invalid_request", "version is required")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	if err := s.store.DeleteAlertRule(ctx, r.PathValue("id"), version, access.manage, requestIDOf(r)); err != nil {
 		s.alertProblem(w, r, err)
@@ -628,7 +628,7 @@ func (s *Server) muteAlertRule(w http.ResponseWriter, r *http.Request) {
 		at := time.Now().Add(d)
 		until = &at
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	id := r.PathValue("id")
 	rules, err := s.effectiveAlertRules(ctx, s.current(r))
@@ -722,7 +722,7 @@ func (s *Server) previewAlertRule(w http.ResponseWriter, r *http.Request) {
 		problem(w, 409, "backtest_unavailable", "A rule over finished experiments matches each run as it finishes and has no backtest")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 2*alertRuleScanTimeout)
+	ctx, cancel := s.adminStoreContext(r.Context(), 2*alertRuleScanTimeout)
 	defer cancel()
 	if !s.checkAlertRuleWrite(ctx, w, r, access, rule, nil) {
 		return

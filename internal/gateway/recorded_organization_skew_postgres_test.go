@@ -71,6 +71,7 @@ func TestRecordedOrganizationUnderClockSkewPostgres(t *testing.T) {
 		r.Header.Set("traceparent", "00-"+trace+"-00f067aa0ba902b7-01")
 		w := httptest.NewRecorder()
 		l.s.Handler().ServeHTTP(w, r)
+		l.s.awaitAfterResponse(context.Background())
 		if w.Code != 200 {
 			t.Fatal(when, w.Code, w.Body.String())
 		}

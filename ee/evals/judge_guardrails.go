@@ -403,11 +403,12 @@ func (s *module) recordJudgeGuardResult(ctx context.Context, g config.Guardrail,
 		base := context.WithoutCancel(ctx)
 		if judgeRequest != "" {
 			read := func() (store.JudgeRunCost, error) {
-				rctx, cancel := context.WithTimeout(base, 5*time.Second)
+				rctx, cancel := s.BackgroundStoreContext(base, 5*time.Second)
 				defer cancel()
 				return s.Store().RequestLedgerCost(rctx, call.Team, judgeRequest)
 			}
 			cost, err := read()
+			// timeout-policy:local an in-process wait for the usage retry queue; each retry has its own database bound
 			if err == nil && cost.Requests == 0 && s.awaitJudgeUsage(base, []string{judgeRequest}, judgeGuardCostWait) {
 				// The row a slow database left to the retry.
 				cost, err = read()

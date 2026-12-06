@@ -54,6 +54,7 @@ func (s *Server) exchangeVerifier(trust *config.MCPExecutionServer, policy mcpcl
 	if err != nil {
 		return nil, err
 	}
+	// timeout-policy:outbound the HTTP client of the token exchange at the identity provider
 	client.Timeout = 10 * time.Second
 	keys := oidc.NewRemoteKeySet(oidc.ClientContext(context.Background(), client), te.JWKSURL)
 	v := oidc.NewVerifier(te.Issuer, keys, &oidc.Config{SkipClientIDCheck: true, SupportedSigningAlgs: []string{"RS256", "ES256", "PS256"}})
@@ -135,6 +136,7 @@ func (s *Server) mcpExchangedCredential(ctx context.Context, w http.ResponseWrit
 		s.exchangeProblem(w, r, 503, "mcp_token_exchange_unavailable", "The token exchange trust is unavailable", err)
 		return "", false
 	}
+	// timeout-policy:outbound the subject token's verification (the identity provider's keys) and the exchange itself
 	vctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	subject, err := verifier.Verify(vctx, subjectToken)
@@ -207,6 +209,7 @@ func (s *Server) exchangeToken(ctx context.Context, te *config.MCPTokenExchange,
 	if err != nil {
 		return "", 503, err
 	}
+	// timeout-policy:outbound the HTTP client of the token exchange at the identity provider
 	client.Timeout = 10 * time.Second
 	defer client.CloseIdleConnections()
 	form := url.Values{

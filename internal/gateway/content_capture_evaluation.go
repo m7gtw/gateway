@@ -200,7 +200,7 @@ func (s *Server) auditEvaluationRead(ctx context.Context, actor, requestID strin
 	if c.Record == nil {
 		return nil
 	}
-	wctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
+	wctx, cancel := s.adminStoreContext(context.WithoutCancel(ctx), 3*time.Second)
 	defer cancel()
 	if err := s.store.AuditEvaluationRead(store.WithAuditActor(wctx, actor), c, requestID, view); err != nil {
 		s.log.ErrorContext(ctx, "content_capture_read_not_audited", "request_id", requestID, "capture", c.CaptureID, "team", c.TeamID, "error", err)
@@ -269,7 +269,7 @@ func (s *Server) foldContentPolicies(ctx context.Context, c *config.Config) {
 	for _, p := range c.ContentCapture.Policies {
 		yaml[p.Team] = p
 	}
-	fctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	fctx, cancel := s.backgroundStoreContext(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
 	folds, err := s.store.FoldEvalCapturePolicies(fctx, yaml)
 	if err != nil {

@@ -123,6 +123,7 @@ func (s *Server) StartAlertDispatcher(ctx context.Context) <-chan struct{} {
 			case <-ctx.Done():
 				// Shutdown waits on done after the HTTP drain, so operational
 				// events recorded by the last requests are written first.
+				// timeout-policy:local shutdown waits on the in-flight event writers, each bounded by the background bound
 				wait, cancel := context.WithTimeout(context.WithoutCancel(ctx), alertEventWait)
 				if !s.alertEvents.wait(wait) {
 					s.log.WarnContext(ctx, "alert_event_writes_abandoned", "error", wait.Err())
@@ -143,7 +144,7 @@ func (s *Server) runAlertDispatch(ctx context.Context) {
 	}
 	// Retired signing secrets leave storage once their overlap ends;
 	// a failure only delays that, delivery already ignores them.
-	purge, cancelPurge := context.WithTimeout(ctx, 5*time.Second)
+	purge, cancelPurge := s.backgroundStoreContext(ctx, 5*time.Second)
 	if _, err := s.store.PurgeExpiredAlertSigningSecrets(purge); err != nil && ctx.Err() == nil {
 		s.log.WarnContext(ctx, "alert_signing_secret_purge_failed", "error", err)
 	}
@@ -155,7 +156,7 @@ func (s *Server) runAlertDispatch(ctx context.Context) {
 		if ch.Disabled {
 			continue
 		}
-		bounded, cancel := context.WithTimeout(ctx, 5*time.Second)
+		bounded, cancel := s.backgroundStoreContext(ctx, 5*time.Second)
 		_, err := s.store.EnqueueAlertDeliveries(bounded, ch.ID, ch.Events)
 		cancel()
 		if err != nil {
@@ -165,7 +166,7 @@ func (s *Server) runAlertDispatch(ctx context.Context) {
 			continue
 		}
 		if c.Features["alert_digests"] && ch.Digest != nil && ch.Digest.Enabled {
-			bounded, cancel := context.WithTimeout(ctx, 5*time.Second)
+			bounded, cancel := s.backgroundStoreContext(ctx, 5*time.Second)
 			_, err := s.store.EnqueueAlertDigests(bounded, ch.ID, *ch.Digest)
 			cancel()
 			if err != nil && ctx.Err() == nil {
@@ -176,7 +177,7 @@ func (s *Server) runAlertDispatch(ctx context.Context) {
 		channels[ch.ID] = ch
 		ids = append(ids, ch.ID)
 	}
-	bounded, cancel := context.WithTimeout(ctx, 5*time.Second)
+	bounded, cancel := s.backgroundStoreContext(ctx, 5*time.Second)
 	due, err := s.store.ClaimAlertDeliveriesWithDigests(bounded, ids, digestIDs, alertBatch, alertLease)
 	cancel()
 	if err != nil {
@@ -196,7 +197,7 @@ func (s *Server) runAlertDispatch(ctx context.Context) {
 }
 
 func (s *Server) deliverAlert(ctx context.Context, c *config.Config, ch config.AlertChannel, d store.AlertDelivery) {
-	bounded, cancel := context.WithTimeout(ctx, alertSendTimeout+5*time.Second)
+	bounded, cancel := s.backgroundStoreContext(ctx, alertSendTimeout+5*time.Second)
 	defer cancel()
 	payload, ctx, bounded, err := s.alertSource(ctx, bounded, d)
 	if err != nil {
@@ -295,7 +296,7 @@ func (s *Server) traceAlertDelivery(bounded context.Context, payload alertPayloa
 // have reached the channel, and an unrecorded delivery is sent again after
 // the restart (a duplicate), while an unrecorded failure keeps its lease.
 func (s *Server) finishAlertDelivery(ctx context.Context, d store.AlertDelivery, r alertResult) bool {
-	finish, cancel := context.WithTimeout(context.WithoutCancel(ctx), alertFinishTimeout)
+	finish, cancel := s.backgroundStoreContext(context.WithoutCancel(ctx), alertFinishTimeout)
 	defer cancel()
 	if err := s.store.FinishAlertDelivery(finish, d, r.Delivered, r.Permanent, r.HTTPStatus, r.ErrorClass); err != nil {
 		s.log.ErrorContext(ctx, "alert_finish_failed", "channel_id", d.ChannelID, "alert_id", d.AlertID, "delivered", r.Delivered, "error", err)
@@ -555,7 +556,7 @@ func (s *Server) alertHTTPClient(target string) (*http.Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	client.Timeout = alertSendTimeout
+	client.Timeout = alertSendTimeout // timeout-policy:outbound one webhook delivery to the channel's receiver
 	return client, nil
 }
 
@@ -667,7 +668,7 @@ func (s *Server) recordAlertEventKey(c *config.Config, event, subject string, de
 		return false
 	}
 	started := s.alertEvents.start(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		ctx, cancel := s.backgroundStoreContext(context.Background(), 2*time.Second)
 		defer cancel()
 		if err := s.store.RecordAlertEvent(ctx, event, subject, detail, dedupe); err != nil {
 			s.log.Error("alert_event_record_failed", "event", event, "error", err)

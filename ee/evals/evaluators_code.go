@@ -190,6 +190,7 @@ func (s *module) checkCodeSource(src string) error {
 	if len(src) > rt.limits.MaxProgramBytes {
 		return fmt.Errorf("code is up to %d bytes (evaluation.code.max_program_bytes)", rt.limits.MaxProgramBytes)
 	}
+	// timeout-policy:local compiling the source in the in-process code engine does no I/O
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	switch out := rt.engine.CheckEvaluator(ctx, src); out.Status {
@@ -551,7 +552,7 @@ func (s *module) applyDeclaredEvaluators(ctx context.Context) {
 		if status == "" {
 			status = store.EvaluatorActive
 		}
-		wctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		wctx, cancel := s.BackgroundStoreContext(ctx, 10*time.Second)
 		_, changed, err := s.Store().ApplyDeclaredEvaluator(wctx, e, s.evaluatorSpecText(c, e), status)
 		cancel()
 		switch {
@@ -566,7 +567,7 @@ func (s *module) applyDeclaredEvaluators(ctx context.Context) {
 			keep = append(keep, d.ID)
 		}
 	}
-	wctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	wctx, cancel := s.BackgroundStoreContext(ctx, 10*time.Second)
 	defer cancel()
 	if n, err := s.Store().RetireDeclaredEvaluators(wctx, keep); err != nil {
 		s.Log().ErrorContext(ctx, "declared_evaluators_not_retired", "error", err)

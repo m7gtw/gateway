@@ -2,7 +2,6 @@ package gateway
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -139,7 +138,7 @@ func (s *Server) listWorkloads(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "invalid_filter", "Invalid workload filter")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	page, err := s.store.ListWorkloads(ctx, f)
 	if err != nil {
@@ -158,7 +157,7 @@ func (s *Server) getWorkload(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "invalid_workload", "Invalid workload ID")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	workload, keys, err := s.store.Workload(ctx, id, nil)
 	if err != nil {
@@ -187,7 +186,7 @@ func (s *Server) createWorkload(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "invalid_workload", "Workload team, name, description or responsible is invalid")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	workload, err := s.store.CreateWorkload(ctx, "wl_"+corekit.RandomHex(12), body.Team, in, requestIDOf(r))
 	if err != nil {
@@ -215,7 +214,7 @@ func (s *Server) updateWorkload(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "invalid_workload", "Workload name, description, responsible or version is invalid; team cannot change")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	workload, err := s.store.UpdateWorkload(ctx, id, in, *body.Version, requestIDOf(r))
 	if err != nil {
@@ -235,7 +234,7 @@ func (s *Server) deleteWorkload(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "invalid_workload", "Invalid workload ID")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	if err := s.store.DeleteWorkload(ctx, id, requestIDOf(r)); err != nil {
 		s.workloadProblem(w, r, err)
@@ -254,7 +253,7 @@ func (s *Server) revokeWorkloadKeys(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "invalid_workload", "Invalid workload ID")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	revoked, err := s.store.RevokeWorkloadKeys(ctx, id, requestIDOf(r))
 	if err != nil {

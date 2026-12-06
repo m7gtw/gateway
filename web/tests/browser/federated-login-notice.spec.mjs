@@ -164,3 +164,93 @@ test("unauthenticated failed-login text stays unchanged and a successful manual 
     ["/login"],
   );
 });
+// The gateway's database did not answer the session check (503): the
+// console says the storage is unavailable and keeps the person signed in,
+// instead of showing the sign-in form, and a retry opens the console.
+test("a session the database could not check shows storage unavailable, not the sign-in form", async ({
+  page,
+  baseURL,
+}) => {
+  const f = await setup(page, baseURL);
+  let storageDown = true;
+  await page.route("**/api/v1/admin/session", async (route) => {
+    f.calls.push({ path: "/session", method: route.request().method() });
+    if (storageDown)
+      return route.fulfill({
+        status: 503,
+        json: {
+          error: {
+            code: "storage_unavailable",
+            message:
+              "Console session storage unavailable; sign-in is kept, retry shortly",
+          },
+        },
+      });
+    return route.fallback();
+  });
+  await page.goto("/ui/#/analytics");
+  await expect(
+    page.getByRole("heading", { name: "Storage unavailable", exact: true }),
+  ).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveText(
+    "Console session storage unavailable; sign-in is kept, retry shortly",
+  );
+  await expect(page.getByLabel("Console access token")).toHaveCount(0);
+  storageDown = false;
+  await page.getByRole("button", { name: "Try again", exact: true }).click();
+  await expect(page.locator(".app-shell")).toBeVisible();
+  expect(f.calls.filter((r) => r.method !== "GET")).toEqual([]);
+  const retained = (await page.context().cookies()).find(
+    (c) => c.name === "gateway_admin",
+  );
+  expect(retained?.value).toBe("synthetic-prior-google-session");
+});
+// Named OIDC providers the gateway could not read are reported on the
+// sign-in page; a page without the field (older gateways, or every
+// provider read) says nothing.
+for (const [providers, text] of [
+  [
+    [],
+    "Single sign-on could not be loaded: the gateway cannot reach its database right now. Reload the page in a moment.",
+  ],
+  [
+    [
+      {
+        id: "saml",
+        label: "Corporate SAML",
+        login_url: "/api/v1/admin/saml/start",
+      },
+    ],
+    "Some single sign-on options could not be loaded: the gateway cannot reach its database right now. Reload the page in a moment.",
+  ],
+])
+  test(`sign-in page says single sign-on is unavailable with ${providers.length} provider(s) listed`, async ({
+    page,
+    baseURL,
+  }) => {
+    await setup(page, baseURL, { authenticated: false });
+    let unavailable = 1;
+    await page.route("**/api/v1/admin/auth/providers", (route) =>
+      route.fulfill({
+        json: {
+          providers,
+          token_login: true,
+          personal_tokens: true,
+          ...(unavailable ? { sso_unavailable: unavailable } : {}),
+        },
+      }),
+    );
+    await page.goto("/ui/");
+    await expect(
+      page.getByRole("status").filter({ hasText: text }),
+    ).toBeVisible();
+    for (const p of providers)
+      await expect(
+        page.getByRole("link", { name: `Continue with ${p.label}` }),
+      ).toBeVisible();
+    await expect(page.getByLabel("Console access token")).toBeVisible();
+    unavailable = 0;
+    await page.reload();
+    await expect(page.getByLabel("Console access token")).toBeVisible();
+    await expect(page.getByText(text)).toHaveCount(0);
+  });

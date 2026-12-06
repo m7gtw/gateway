@@ -176,7 +176,7 @@ func (s *Server) runDurableQueues(ctx context.Context) {
 	for _, q := range s.durableQueueSet() {
 		p := q.profile(all)
 		if s.queues.dueForPrune(q.name, time.Now()) {
-			pctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+			pctx, cancel := s.backgroundStoreContext(ctx, 10*time.Second)
 			n, err := s.store.PruneQueueJobs(pctx, q.name, time.Duration(p.CompletedRetentionHours)*time.Hour, time.Duration(p.DeadLetterRetentionHours)*time.Hour, 1000)
 			cancel()
 			if err != nil && ctx.Err() == nil {
@@ -195,7 +195,7 @@ func (s *Server) runDurableQueues(ctx context.Context) {
 			continue
 		}
 		owner := s.workOwner() + "/" + corekit.RandomHex(8)
-		cctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		cctx, cancel := s.backgroundStoreContext(ctx, 5*time.Second)
 		jobs, err := s.store.ClaimQueueJobs(cctx, q.name, owner, time.Duration(p.VisibilityTimeoutSeconds)*time.Second, free)
 		cancel()
 		if err != nil {
@@ -218,7 +218,7 @@ func (s *Server) runQueueJob(q durableQueue, p config.QueueProfile, job store.Qu
 	if s.stopping() || b.ctx.Err() != nil {
 		// Claimed while the drain began: give it back at once, refunded,
 		// instead of starting work StopBackgroundWork may no longer wait for.
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		ctx, cancel := s.backgroundStoreContext(context.Background(), 2*time.Second)
 		defer cancel()
 		if err := s.store.ReleaseQueueJob(ctx, job.ID, job.LeaseOwner); err != nil && !errors.Is(err, store.ErrQueueLeaseLost) {
 			s.log.Warn("queue_job_release_failed", "queue", q.name, "job_id", job.ID, "error", err)
@@ -248,13 +248,22 @@ func (s *Server) runQueueJob(q durableQueue, p config.QueueProfile, job store.Qu
 		stopped := ctx.Err() != nil
 		cancel()
 		<-heartbeat
-		// A job cancelled by shutdown has what remains of the cancel grace
-		// (three seconds) to be released before the database closes.
-		finish := 5 * time.Second
+		// Recording the outcome is a background step: its own budget or
+		// storage.database.background_timeout, the larger. A job cancelled
+		// by shutdown has what remains of the cancel grace to be released
+		// before the database closes, so the grace bounds that release too
+		// (a release cut short leaves the job to come back after its
+		// visibility timeout).
+		own, parent := 5*time.Second, context.Background()
 		if stopped {
-			finish = 2 * time.Second
+			own = 2 * time.Second
+			if b.ctx.Err() != nil {
+				var graceCancel context.CancelFunc
+				parent, graceCancel = context.WithTimeout(parent, s.workTiming().cancelGrace)
+				defer graceCancel()
+			}
 		}
-		fctx, fcancel := context.WithTimeout(context.Background(), finish)
+		fctx, fcancel := s.backgroundStoreContext(parent, own)
 		defer fcancel()
 		switch {
 		case err == nil:
@@ -344,7 +353,7 @@ func (s *Server) listDurableQueues(w http.ResponseWriter, r *http.Request) {
 	for _, q := range set {
 		names = append(names, q.name)
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	stats, err := s.store.QueueStatistics(ctx, names)
 	if err != nil {
@@ -387,7 +396,7 @@ func (s *Server) listQueueDeadLetters(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "invalid_cursor", "The cursor is not valid")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	items, next, err := s.store.ListDeadLetters(ctx, queue, class, cursor, limit)
 	if errors.Is(err, store.ErrInvalidCursor) {
@@ -414,7 +423,7 @@ func (s *Server) inspectQueueDeadLetter(w http.ResponseWriter, r *http.Request) 
 	if !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	job, err := s.store.InspectDeadLetter(ctx, queue, r.PathValue("id"), corekit.ConsoleActor(session), requestIDOf(r))
 	if errors.Is(err, store.ErrQueueJobNotFound) {
@@ -470,7 +479,7 @@ func deadLetterResult(reprocess bool, ids []string) map[string]any {
 }
 
 func (s *Server) deadLetterAction(r *http.Request, queue string, sel store.DeadLetterSelection, session adminSession, reprocess bool) ([]string, error) {
-	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 10*time.Second)
 	defer cancel()
 	if reprocess {
 		return s.store.ReprocessDeadLetters(ctx, queue, sel, corekit.ConsoleActor(session), requestIDOf(r))

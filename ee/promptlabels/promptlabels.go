@@ -80,7 +80,7 @@ func (m *module) listPromptLabels(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := m.h.AdminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	team, err := m.h.PromptReadableTeam(ctx, r, id)
 	if err != nil {

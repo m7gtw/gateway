@@ -43,7 +43,7 @@ func providerFieldScopedCatalog(catalog config.EnterpriseCatalog, pattern string
 	return out
 }
 func (s *Server) providerPoolWriteContext(w http.ResponseWriter, r *http.Request, id string) (context.Context, context.CancelFunc, bool) {
-	budget, budgetCancel := context.WithTimeout(r.Context(), 5*time.Second)
+	budget, budgetCancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	bounded := r.WithContext(budget)
 	if err := s.RefreshControl(budget); err != nil {
 		budgetCancel()

@@ -56,7 +56,7 @@ func (s *Store) CountCustomerMemberData(ctx context.Context, team, org, member s
 	if !config.ValidTeamID(team) || !config.ValidCustomerID(org) || !config.ValidCustomerID(member) {
 		return EndUserDeletionCounts{}, ErrCustomerInvalid
 	}
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	ctx, cancel := callerBound(ctx)
 	defer cancel()
 	sub := endUserSubjectOf("customer_member")
 	value := customerMemberSubject(org, member)

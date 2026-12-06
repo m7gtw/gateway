@@ -197,6 +197,7 @@ func (s *Server) quotaVideoCreatePrepared(w http.ResponseWriter, r *http.Request
 		s.quotaVideoAbandon(r.Context(), j)
 		return
 	}
+	// timeout-policy:outbound the video provider's job creation (destination slot, circuit, provider call); the reservation and receipt before it use admission bounds
 	ctx, cancel = context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
 	release, e := s.acquireDestination(ctx, s.current(r), m.Targets[0], p)
@@ -283,7 +284,7 @@ func (s *Server) quotaVideoCreatePrepared(w http.ResponseWriter, r *http.Request
 		return
 	}
 	if j.ReservationID != "" {
-		ctx, cancel = context.WithTimeout(context.Background(), time.Second)
+		ctx, cancel = s.admissionStepContext(context.Background(), "video_provider_receipt", time.Second)
 		if err := s.quotaRepository().RecordQuotaProviderReceipt(ctx, j.ReservationID, providerID); err != nil {
 			s.log.ErrorContext(r.Context(), "video_provider_receipt_write_failed", "job_id", j.ID, "reservation_id", j.ReservationID, "error", err)
 		}

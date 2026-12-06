@@ -148,7 +148,7 @@ func (m *module) keyCredentials(w http.ResponseWriter, r *http.Request) {
 	if m.h.ScopedConsoleRole(role) {
 		teams = m.h.SessionTeams(r)
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := m.h.AdminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	result, err := m.h.Store().ManagedKeyCredentials(ctx, keyID, teams, limit, before)
 	if m.rotationProblem(w, r, err) {
@@ -182,7 +182,7 @@ func (m *module) retireKeyCredential(w http.ResponseWriter, r *http.Request) {
 		m.h.Problem(w, 401, "unauthorized", "Console session required")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := m.h.AdminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	if m.rotationProblem(w, r, m.h.Store().RetireManagedCredential(ctx, keyID, credentialID, *input.Version, userID, m.h.RequestID(r))) {
 		return

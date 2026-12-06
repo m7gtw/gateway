@@ -107,7 +107,7 @@ func (s *Server) listAlertChannels(w http.ResponseWriter, r *http.Request) {
 	s.controlMu.Lock()
 	c, version := s.config.Load(), s.version.Load()
 	s.controlMu.Unlock()
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	stats, err := s.store.AlertChannelStats(ctx)
 	if err != nil {
@@ -241,7 +241,7 @@ func (s *Server) upsertAlertChannel(w http.ResponseWriter, r *http.Request) {
 	}
 	// Switching away from webhook drops a stored signing secret.
 	keepSecret := input.SigningSecret == "" && !input.ClearSigningSecret && input.Channel.Kind == "webhook"
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	c, err := cloneConfig(s.config.Load())
 	if err != nil {
@@ -304,7 +304,7 @@ func (s *Server) deleteAlertChannel(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "invalid_version", "Version is required")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	version, err := s.store.DeleteAlertChannelOverride(ctx, r.PathValue("id"), *input.Version, requestIDOf(r))
 	if !s.alertMutationResult(w, ctx, err) {
@@ -338,7 +338,7 @@ func (s *Server) testAlertChannel(w http.ResponseWriter, r *http.Request) {
 		problem(w, 503, "busy", "Operation capacity is exhausted")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), alertSendTimeout+2*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), alertSendTimeout+2*time.Second)
 	defer cancel()
 	result := s.sendAlert(ctx, c, *channel, alertPayload{Event: "test", DeliveryID: "test:" + channel.ID + ":" + corekit.RandomHex(8)})
 	s.log.InfoContext(r.Context(), "alert_channel_test", "request_id", requestIDOf(r), "channel_id", channel.ID, "delivered", result.Delivered, "http_status", result.HTTPStatus, "error_class", result.ErrorClass)
@@ -375,7 +375,7 @@ func (s *Server) listAlertDeliveries(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	items, err := s.store.ListAlertDeliveries(ctx, channel, status, limit+1, offset)
 	if errors.Is(err, store.ErrInventoryFilter) {
@@ -403,7 +403,7 @@ func (s *Server) retryAlertDelivery(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "invalid_delivery", "Invalid delivery")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
 	err := s.store.RetryAlertDelivery(ctx, channel, alert, requestIDOf(r))
 	if errors.Is(err, store.ErrAlertDeliveryNotFound) {

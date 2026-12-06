@@ -18,6 +18,9 @@ import (
 // when another judge call had landed).
 func TestJudgeCostWaitsForRetriedUsagePostgres(t *testing.T) {
 	l := &evaluatorLab{tracingLab: newTracingLab(t, false, true)}
+	// The usage write gets max(1.5 s, admission_timeout): the fixture's 30 s
+	// would let it wait for the lock instead of going to the retry.
+	l.s.databaseBounds.admission.Store(int64(250 * time.Millisecond))
 	ctx := t.Context()
 	l.sendIn(testToken, "slow-judge-1", l.traceID(), "", "")
 	l.waitJobs(l.acmeEv.ID, 1)
