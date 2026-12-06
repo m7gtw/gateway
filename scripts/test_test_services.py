@@ -45,8 +45,12 @@ class GateEntrypointTests(unittest.TestCase):
                 "sys.exit(int(status))\n"
             )
             shim.chmod(0o700)
+            # The public gate exports GATEWAY_GATE_PROFILE=public to every
+            # test it runs; setting it here proves no other mode inherits the
+            # public budget from it.
             env = dict(os.environ, PATH=str(directory) + os.pathsep + os.environ.get("PATH", ""),
-                       GATE_ENTRYPOINT_RECORD=str(record), GATE_ENTRYPOINT_EXIT=child_exit)
+                       GATE_ENTRYPOINT_RECORD=str(record), GATE_ENTRYPOINT_EXIT=child_exit,
+                       GATEWAY_GATE_PROFILE="public")
             result = subprocess.run(
                 ["sh", str(services.ROOT / "scripts/quality-gate.sh"), *arguments],
                 cwd=directory, env=env, text=True, capture_output=True, timeout=10,
@@ -62,7 +66,7 @@ class GateEntrypointTests(unittest.TestCase):
     def test_supported_profiles_forward_finite_aggregate_budget_and_exact_worker(self):
         for arguments, mode, budget in (([], "fast", "1800"), (["fast"], "fast", "1800"),
                                         (["full"], "full", "14400"), (["release"], "release", "14400"),
-                                        (["changed"], "changed", "1800")):
+                                        (["changed"], "changed", "1800"), (["public"], "fast", "4800")):
             with self.subTest(mode=mode, arguments=arguments):
                 result, forwarded = self.invoke_entrypoint(arguments)
                 self.assertEqual(result.returncode, 0)

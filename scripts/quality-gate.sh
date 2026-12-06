@@ -2,6 +2,7 @@
 set -eu
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 mode="${1:-fast}"
+requested=$mode
 case "$mode" in
   fast|full|release) ;;
   # The fast gate restricted to what the change can affect: the diff
@@ -33,7 +34,9 @@ fi
 # minutes there (static 369 s and unit 946 s before PostgreSQL started, on
 # 2026-12-06). Its budget stays under the CI job's 90-minute limit, which
 # also covers checkout and tool setup.
-if [ "${GATEWAY_GATE_PROFILE:-}" = public ]; then
+# Keyed on the argument, not on GATEWAY_GATE_PROFILE: the public gate exports
+# that variable, so every gate its tests start would inherit the budget.
+if [ "$requested" = public ]; then
   command_timeout=4800
 fi
 exec python3 "$root/scripts/with-test-services.py" --gate-mode "$mode" --command-timeout-seconds "$command_timeout" -- sh "$root/scripts/quality-gate-checks.sh" "$mode"

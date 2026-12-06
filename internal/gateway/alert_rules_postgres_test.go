@@ -995,6 +995,29 @@ func TestAlertRulesRegressionsPostgres(t *testing.T) {
 	}
 }
 
+// The backtest covers the last 24 hours up to the moment it runs: a
+// request recorded earlier in the same second is matched. The clock is
+// fixed 700 ms into a second and the request recorded 400 ms before it,
+// so a range ending on the last whole second would leave it out.
+func TestAlertRulePreviewReadsUpToNowPostgres(t *testing.T) {
+	l := newAlertLab(t)
+	now := time.Now().UTC().Truncate(time.Second).Add(700 * time.Millisecond)
+	l.s.alertRules.now = func() time.Time { return now }
+	recorded := store.UsageEvent{At: now.Add(-400 * time.Millisecond), RequestID: "preview-current-second", TraceID: fmt.Sprintf("%032x", now.UnixNano()), Principal: "seed", KeyID: "seed", Team: l.acmeTeam,
+		Operation: "chat", Model: "public", Provider: "a", Status: 599, DurationMS: 100}
+	if err := l.db.Record(context.Background(), recorded); err != nil {
+		t.Fatal(err)
+	}
+	preview := l.do(l.acmeUser, l.acmeUserCSRF, "POST", "/api/v1/admin/alert-rules/preview", `{"name":"p","scope":"team","team_id":"`+l.acmeTeam+`","mode":"realtime","signal":"requests","filters":[{"field":"status","values":["599"]}]}`)
+	var p alertPreview
+	if preview.Code != 200 || json.Unmarshal(preview.Body.Bytes(), &p) != nil {
+		t.Fatal("preview", preview.Code, preview.Body.String())
+	}
+	if !p.To.Equal(now) || p.Matches != 1 || p.Fired != 1 || len(p.Samples) != 1 || p.Samples[0].RequestID != recorded.RequestID {
+		t.Fatal("a request recorded in the backtest's own second", preview.Body.String())
+	}
+}
+
 // The prompt-cache built-ins: Acme's hit rate falls from 85% to 15%
 // (prompt_cache_hit_drop fires), Globex sits at 5% (prompt_cache_low_hit_rate
 // fires) and each team's rule sees only its own requests.

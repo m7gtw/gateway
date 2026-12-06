@@ -729,7 +729,10 @@ func (s *Server) previewAlertRule(w http.ResponseWriter, r *http.Request) {
 	}
 	c := s.current(r)
 	applied := rule.Applied()
-	now := time.Now().UTC().Truncate(time.Second)
+	// The range ends at this moment, not on the last whole second: the
+	// scans' upper bound is exclusive, so a truncated end left out
+	// everything recorded earlier in the current second.
+	now := s.alertRules.now().UTC()
 	out := alertPreview{Mode: applied.Mode, From: now.Add(-alertPreviewRange), To: now, Windows: []alertPreviewWindow{}, Samples: []store.AlertSample{}}
 	scope, err := s.alertRuleScope(ctx, rule)
 	if err != nil {

@@ -65,10 +65,13 @@ type alertRuleEngine struct {
 	kick        chan struct{}
 	dropped     atomic.Uint64
 	maintenance atomic.Int64
+	// now is the clock a backtest ends its range on; a test sets it to
+	// place a row a fraction of a second before the backtest runs.
+	now func() time.Time
 }
 
 func newAlertRuleEngine() *alertRuleEngine {
-	return &alertRuleEngine{matches: make(chan alertMatch, alertMatchQueue), kick: make(chan struct{}, 1)}
+	return &alertRuleEngine{matches: make(chan alertMatch, alertMatchQueue), kick: make(chan struct{}, 1), now: time.Now}
 }
 
 // alertRuleSet is an immutable snapshot of the realtime rules.

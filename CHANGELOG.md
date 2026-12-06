@@ -19,6 +19,7 @@ Every notable change to m7gtw, in the [Keep a Changelog](https://keepachangelog.
 - A review automation no longer passes over traces recorded right after it is created or resumed when the database's clock runs ahead of the gateway's: its starting point is now taken on the gateway's clock, which stamps the traces.
 - Resolving the customer an inference request names follows `storage.database.admission_timeout` (default 2 s) instead of a fixed 1.5 s, and the customer portal's administrative steps take `admission_timeout` when it is larger than their own bound, so raising it for a far or busy database no longer leaves them refusing with `503 storage_unavailable`. ([docs](https://m7gtw.com/docs/operate/managed-postgres/#a-database-far-from-the-gateway-admission_timeout))
 - Managing organizations and their model aliases, teams, console users and managed keys follows `storage.database.admission_timeout` when it is larger than the step's own bound (2 to 5 s), so raising it for a far or busy database no longer leaves these administrative requests refusing with `503 storage_unavailable`. ([docs](https://m7gtw.com/docs/operate/managed-postgres/#a-database-far-from-the-gateway-admission_timeout))
+- An alert rule's backtest counts the requests and spans recorded in the second it runs: its last 24 hours ended on the last whole second, so a backtest run right after traffic could answer no matches. Its `from` and `to` now carry sub-second precision.
 
 ## [0.0.1] - 2026-12-05
 
