@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 494" width="960" height="494" role="img" aria-labelledby="t d">
+<title id="t">m7gtw request path</title>
+<desc id="d">Request path. Your apps and agents call m7gtw, one Go binary with routing and fallback, cost and budgets, guardrails, built-in evals, multi-tenancy, the console, analytics, the catalog, the API and more. m7gtw routes to AI models, MCP, agents, IDEs, bots and more, with observability across the path over OpenTelemetry: metrics, logs, traces, replay and end-to-end request journeys.</desc>
+<style>.pulse{stroke-dasharray:12 110;animation:pulse 2.6s linear infinite}@keyframes pulse{from{stroke-dashoffset:122}to{stroke-dashoffset:0}}.d1{animation-delay:-.65s}.d2{animation-delay:-1.3s}.d3{animation-delay:-1.95s}.d4{animation-delay:-.33s}.d5{animation-delay:-1.62s}.out{animation-delay:-1.1s}@media (prefers-reduced-motion:reduce){.pulse{animation:none;stroke-dasharray:none;opacity:0}}</style>
+<defs>
+<linearGradient id="m7-fill" x1="0.1" y1="0.05" x2="0.9" y2="0.95"><stop offset="0" stop-color="#8aeef8"/><stop offset="0.42" stop-color="#29bfd4"/><stop offset="1" stop-color="#3f6fe8"/></linearGradient>
+<linearGradient id="slab" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#172936"/><stop offset="0.26" stop-color="#060d14"/><stop offset="0.66" stop-color="#03080d"/><stop offset="1" stop-color="#0c4353"/></linearGradient>
+<linearGradient id="edge" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity="0.75"/><stop offset="0.26" stop-color="#6de2f1" stop-opacity="0.4"/><stop offset="0.6" stop-color="#ffffff" stop-opacity="0.15"/><stop offset="1" stop-color="#3f6fe8" stop-opacity="0.65"/></linearGradient>
+<marker id="head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#066778"/></marker>
+</defs>
+<rect x="0.5" y="0.5" width="959" height="493" rx="24" fill="#e3ecf1" stroke="#0b2a36" stroke-opacity="0.2"/>
+<text x="155.8" y="38" font-family="Manrope, system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="11" font-weight="500" fill="#044a56" letter-spacing="1.6" text-anchor="middle">ONE ENTRY</text>
+<text x="480.8" y="38" font-family="Manrope, system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="11" font-weight="500" fill="#044a56" letter-spacing="1.6" text-anchor="middle">ONE GO BINARY</text>
+<text x="810.8" y="38" font-family="Manrope, system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="11" font-weight="500" fill="#044a56" letter-spacing="1.6" text-anchor="middle">DESTINATIONS</text>
+<rect x="350" y="56" width="260" height="306" rx="28" fill="url(#slab)"/>
+<rect x="350.75" y="56.75" width="258.5" height="304.5" rx="27.25" fill="none" stroke="url(#edge)" stroke-width="1.5"/>
+<g transform="translate(442.2 92) scale(0.3)"><g><path fill="url(#m7-fill)" d="M-34.19 34.73Q-35.78 34.53 -37.33 34.19Q-38.89 33.85 -40.34 33.19Q-41.79 32.53 -43.03 31.53Q-44.27 30.53 -45.21 29.26Q-46.16 27.98 -46.84 26.53Q-47.51 25.09 -48.01 23.57Q-48.51 22.06 -48.87 20.5Q-49.23 18.95 -49.46 17.37Q-49.69 15.79 -49.82 14.2Q-49.94 12.61 -49.97 11.02Q-50 9.42 -49.98 7.83Q-49.95 6.23 -49.9 4.64Q-49.84 3.04 -49.74 1.45Q-49.64 -0.14 -49.51 -1.73Q-49.37 -3.32 -49.18 -4.91Q-49 -6.49 -48.75 -8.07Q-48.5 -9.65 -48.14 -11.2Q-47.78 -12.75 -47.28 -14.27Q-46.77 -15.78 -46.1 -17.22Q-45.42 -18.67 -44.55 -20Q-43.67 -21.33 -42.54 -22.45Q-41.41 -23.57 -40.02 -24.35Q-38.63 -25.12 -37.08 -25.48Q-35.53 -25.84 -33.95 -25.77Q-32.36 -25.71 -30.91 -25.08Q-29.45 -24.45 -28.4 -23.27Q-27.34 -22.08 -26.49 -20.74Q-25.64 -19.4 -24.28 -19.55Q-22.93 -19.7 -22.11 -21.06Q-21.29 -22.43 -20.21 -23.59Q-19.14 -24.76 -17.72 -25.47Q-16.3 -26.18 -14.73 -26.42Q-13.15 -26.66 -11.59 -26.41Q-10.02 -26.17 -8.68 -25.33Q-7.34 -24.49 -6.4 -23.21Q-5.46 -21.93 -4.46 -20.74Q-3.47 -19.55 -2.4 -20.58Q-1.32 -21.6 -0.81 -23.11Q-0.29 -24.62 0.24 -26.12Q0.76 -27.63 1.49 -29.05Q2.22 -30.46 3.26 -31.66Q4.31 -32.86 5.74 -33.54Q7.17 -34.23 8.72 -34.58Q10.28 -34.93 11.86 -35.14Q13.44 -35.36 15.03 -35.5Q16.62 -35.64 18.21 -35.72Q19.8 -35.81 21.4 -35.87Q22.99 -35.93 24.59 -35.98Q26.18 -36.02 27.78 -36.06Q29.37 -36.1 30.97 -36.12Q32.56 -36.15 34.16 -36.16Q35.76 -36.17 37.35 -36.17Q38.95 -36.17 40.54 -36.1Q42.14 -36.04 43.72 -35.85Q45.3 -35.67 46.78 -35.11Q48.25 -34.55 49.02 -33.17Q49.78 -31.8 49.89 -30.22Q50 -28.63 49.57 -27.1Q49.14 -25.57 48.4 -24.16Q47.66 -22.74 46.77 -21.42Q45.89 -20.09 44.93 -18.81Q43.98 -17.53 43.06 -16.23Q42.14 -14.92 41.28 -13.58Q40.41 -12.24 39.59 -10.87Q38.77 -9.5 38 -8.11Q37.23 -6.71 36.51 -5.28Q35.79 -3.86 35.1 -2.42Q34.42 -0.98 33.77 0.48Q33.11 1.93 32.5 3.4Q31.88 4.88 31.3 6.36Q30.72 7.85 30.18 9.35Q29.64 10.85 29.11 12.36Q28.58 13.86 28.04 15.36Q27.51 16.87 26.96 18.37Q26.42 19.87 25.87 21.37Q25.31 22.86 24.72 24.34Q24.13 25.83 23.35 27.21Q22.56 28.6 21.53 29.81Q20.5 31.03 19.22 31.98Q17.95 32.94 16.5 33.59Q15.04 34.24 13.5 34.65Q11.96 35.07 10.39 35.33Q8.82 35.59 7.23 35.74Q5.64 35.89 4.04 35.96Q2.45 36.04 0.86 36.08Q-0.74 36.12 -2.34 36.14Q-3.93 36.17 -5.53 36.17Q-7.12 36.17 -8.72 36.16Q-10.31 36.15 -11.91 36.12Q-13.5 36.09 -15.1 36.04Q-16.69 36 -18.29 35.94Q-19.88 35.88 -21.48 35.8Q-23.07 35.72 -24.66 35.62Q-26.26 35.52 -27.85 35.39Q-29.44 35.26 -31.02 35.1Q-32.61 34.94 -34.19 34.73Z"/><g fill="none" stroke="#07222a" stroke-width="6.4" stroke-linecap="round"><path transform="translate(-25.21 2.5) rotate(0.86) scale(0.84 1)" d="M0 -4.6Q0 0 0 4.6"/><path transform="translate(0.21 2.5) rotate(7.16) scale(0.84 1)" d="M0 -5.9Q0 0 0 5.9"/></g></g></g>
+<text x="466.7" y="99" font-family="'Space Grotesk', system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="22" font-weight="500" fill="#f4f8fb" letter-spacing="-0.4">m7gtw</text>
+<line x1="374" y1="120" x2="586" y2="120" stroke="#c1e2f0" stroke-opacity="0.18"/>
+<circle cx="380" cy="140" r="2.5" fill="#6de2f1"/>
+<text x="392" y="144" font-family="Manrope, system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="14" font-weight="400" fill="#f4f8fb">Routing and fallback</text>
+<circle cx="380" cy="162" r="2.5" fill="#6de2f1"/>
+<text x="392" y="166" font-family="Manrope, system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="14" font-weight="400" fill="#f4f8fb">Cost and budgets</text>
+<circle cx="380" cy="184" r="2.5" fill="#6de2f1"/>
+<text x="392" y="188" font-family="Manrope, system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="14" font-weight="400" fill="#f4f8fb">Guardrails</text>
+<circle cx="380" cy="206" r="2.5" fill="#6de2f1"/>
+<text x="392" y="210" font-family="Manrope, system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="14" font-weight="400" fill="#f4f8fb">Evals built-in</text>
+<circle cx="380" cy="228" r="2.5" fill="#6de2f1"/>
+<text x="392" y="232" font-family="Manrope, system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="14" font-weight="400" fill="#f4f8fb">Multi-tenant</text>
+<circle cx="380" cy="250" r="2.5" fill="#6de2f1"/>
+<text x="392" y="254" font-family="Manrope, system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="14" font-weight="400" fill="#f4f8fb">Console</text>
+<circle cx="380" cy="272" r="2.5" fill="#6de2f1"/>
+<text x="392" y="276" font-family="Manrope, system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="14" font-weight="400" fill="#f4f8fb">Analytics</text>
+<circle cx="380" cy="294" r="2.5" fill="#6de2f1"/>
+<text x="392" y="298" font-family="Manrope, system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="14" font-weight="400" fill="#f4f8fb">Catalog</text>
+<circle cx="380" cy="316" r="2.5" fill="#6de2f1"/>
+<text x="392" y="320" font-family="Manrope, system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="14" font-weight="400" fill="#f4f8fb">API</text>
+<circle cx="380" cy="338" r="2.5" fill="#a7b6c1"/>
+<text x="392" y="342" font-family="Manrope, system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="14" font-weight="400" fill="#a7b6c1">and more…</text>
+<rect x="40" y="159.0" width="230" height="100" rx="16" fill="#ffffff" fill-opacity="0.55" stroke="#ffffff" stroke-opacity="0.85"/>
+<g transform="translate(143.0 181.0)" fill="none" stroke="#066778" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="15" rx="3"/><path d="M3 9h18"/><circle cx="6.2" cy="6.8" r=".6"/><circle cx="8.4" cy="6.8" r=".6"/></g>
+<text x="155.0" y="231.0" font-family="'Space Grotesk', system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="16" font-weight="500" fill="#08171e" text-anchor="middle">Your apps and agents</text>
+<rect x="700" y="52" width="220" height="44" rx="16" fill="#ffffff" fill-opacity="0.55" stroke="#ffffff" stroke-opacity="0.85"/>
+<g transform="translate(758.4 62)" fill="none" stroke="#066778" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2.5"/><rect x="9.5" y="9.5" width="5" height="5" rx="1"/><path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3"/></g>
+<text x="792.4" y="79" font-family="'Space Grotesk', system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="15" font-weight="500" fill="#08171e">AI models</text>
+<rect x="700" y="106" width="220" height="44" rx="16" fill="#ffffff" fill-opacity="0.55" stroke="#ffffff" stroke-opacity="0.85"/>
+<g transform="translate(776.45 116)" fill="none" stroke="#066778" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4.5a4 4 0 0 0-3.9 5.1L4.5 15.7a1.8 1.8 0 0 0 2.5 2.6l6.2-6.1a4 4 0 0 0 5.1-3.9l-2.4 2.4-2.4-.6-.6-2.4z"/></g>
+<text x="810.45" y="133" font-family="'Space Grotesk', system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="15" font-weight="500" fill="#08171e">MCP</text>
+<rect x="700" y="160" width="220" height="44" rx="16" fill="#ffffff" fill-opacity="0.55" stroke="#ffffff" stroke-opacity="0.85"/>
+<g transform="translate(768.4 170)" fill="none" stroke="#066778" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="8" width="15" height="11" rx="3.5"/><path d="M12 8V5"/><circle cx="12" cy="4.2" r="1"/><path d="M9.5 12.5v1.5M14.5 12.5v1.5"/></g>
+<text x="802.4" y="187" font-family="'Space Grotesk', system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="15" font-weight="500" fill="#08171e">Agents</text>
+<rect x="700" y="214" width="220" height="44" rx="16" fill="#ffffff" fill-opacity="0.55" stroke="#ffffff" stroke-opacity="0.85"/>
+<g transform="translate(777.25 224)" fill="none" stroke="#066778" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="15" rx="3"/><path d="M7 10l3 2.5L7 15M12.5 15.5h4.5"/></g>
+<text x="811.25" y="241" font-family="'Space Grotesk', system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="15" font-weight="500" fill="#08171e">IDEs</text>
+<rect x="700" y="268" width="220" height="44" rx="16" fill="#ffffff" fill-opacity="0.55" stroke="#ffffff" stroke-opacity="0.85"/>
+<g transform="translate(777.1 278)" fill="none" stroke="#066778" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v7a2.5 2.5 0 0 1-2.5 2.5H10l-4.5 4v-4h0A1.5 1.5 0 0 1 4 14.5z"/><path d="M8 9h8M8 12h5"/></g>
+<text x="811.1" y="295" font-family="'Space Grotesk', system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="15" font-weight="500" fill="#08171e">Bots</text>
+<rect x="700" y="322" width="220" height="44" rx="16" fill="none" stroke="#3a525d" stroke-opacity="0.6" stroke-dasharray="5 4"/>
+<g transform="translate(753.75 332)" fill="none" stroke="#3a525d" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="18" cy="12" r="1.4"/></g>
+<text x="787.75" y="349" font-family="'Space Grotesk', system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="15" font-weight="500" fill="#3a525d">and more…</text>
+<path d="M274 209.0H346" fill="none" stroke="#066778" stroke-opacity="0.45" stroke-width="1.4" marker-end="url(#head)"/>
+<path class="pulse " d="M274 209.0H346" fill="none" stroke="#29bfd4" stroke-width="2.4" stroke-linecap="round"/>
+<path class="pulse d2" d="M274 209.0H346" fill="none" stroke="#29bfd4" stroke-width="2.4" stroke-linecap="round"/>
+<path d="M614 209.0C655.0 209.0 655.0 74.0 696 74.0" fill="none" stroke="#066778" stroke-opacity="0.45" stroke-width="1.4" marker-end="url(#head)"/>
+<path class="pulse out " d="M614 209.0C655.0 209.0 655.0 74.0 696 74.0" fill="none" stroke="#29bfd4" stroke-width="2.4" stroke-linecap="round"/>
+<path d="M614 209.0C655.0 209.0 655.0 128.0 696 128.0" fill="none" stroke="#066778" stroke-opacity="0.45" stroke-width="1.4" marker-end="url(#head)"/>
+<path class="pulse out d1" d="M614 209.0C655.0 209.0 655.0 128.0 696 128.0" fill="none" stroke="#29bfd4" stroke-width="2.4" stroke-linecap="round"/>
+<path d="M614 209.0C655.0 209.0 655.0 182.0 696 182.0" fill="none" stroke="#066778" stroke-opacity="0.45" stroke-width="1.4" marker-end="url(#head)"/>
+<path class="pulse out d2" d="M614 209.0C655.0 209.0 655.0 182.0 696 182.0" fill="none" stroke="#29bfd4" stroke-width="2.4" stroke-linecap="round"/>
+<path d="M614 209.0C655.0 209.0 655.0 236.0 696 236.0" fill="none" stroke="#066778" stroke-opacity="0.45" stroke-width="1.4" marker-end="url(#head)"/>
+<path class="pulse out d3" d="M614 209.0C655.0 209.0 655.0 236.0 696 236.0" fill="none" stroke="#29bfd4" stroke-width="2.4" stroke-linecap="round"/>
+<path d="M614 209.0C655.0 209.0 655.0 290.0 696 290.0" fill="none" stroke="#066778" stroke-opacity="0.45" stroke-width="1.4" marker-end="url(#head)"/>
+<path class="pulse out d4" d="M614 209.0C655.0 209.0 655.0 290.0 696 290.0" fill="none" stroke="#29bfd4" stroke-width="2.4" stroke-linecap="round"/>
+<path d="M614 209.0C655.0 209.0 655.0 344.0 696 344.0" fill="none" stroke="#066778" stroke-opacity="0.45" stroke-width="1.4" marker-end="url(#head)"/>
+<path class="pulse out d5" d="M614 209.0C655.0 209.0 655.0 344.0 696 344.0" fill="none" stroke="#29bfd4" stroke-width="2.4" stroke-linecap="round"/>
+<line x1="155.0" y1="267.0" x2="155.0" y2="406" stroke="#066778" stroke-opacity="0.35" stroke-width="1.2" stroke-dasharray="2 4" stroke-linecap="round"/>
+<circle cx="155.0" cy="409" r="2.2" fill="#066778" fill-opacity="0.6"/>
+<line x1="480.0" y1="370" x2="480.0" y2="406" stroke="#066778" stroke-opacity="0.35" stroke-width="1.2" stroke-dasharray="2 4" stroke-linecap="round"/>
+<circle cx="480.0" cy="409" r="2.2" fill="#066778" fill-opacity="0.6"/>
+<line x1="810.0" y1="374" x2="810.0" y2="406" stroke="#066778" stroke-opacity="0.35" stroke-width="1.2" stroke-dasharray="2 4" stroke-linecap="round"/>
+<circle cx="810.0" cy="409" r="2.2" fill="#066778" fill-opacity="0.6"/>
+<rect x="40" y="412" width="880" height="64" rx="16" fill="#ffffff" fill-opacity="0.55" stroke="#ffffff" stroke-opacity="0.85"/>
+<g transform="translate(357.65 420)" fill="none" stroke="#066778" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l2.5-5 4 10 2.5-5H21"/></g>
+<text x="391.65" y="438" font-family="'Space Grotesk', system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="15" font-weight="500" fill="#08171e">Observability <tspan fill="#52676f">|</tspan> OpenTelemetry</text>
+<text x="480.0" y="460" font-family="Manrope, system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#3a525d" text-anchor="middle">metrics · logs · traces · replay · end-to-end</text>
+</svg>

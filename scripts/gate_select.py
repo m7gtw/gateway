@@ -103,6 +103,8 @@ RULES = (
     ("**package-lock.json", ALL),
     ("scripts/*.lock", ALL),
     ("scripts/*.lock.json", ALL),
+    # The README's images: read by nothing but the README.
+    (".github/readme/**", ("guides", "docs")),
     (".github/**", ALL),
     (".githooks/**", ALL),
     ("scripts/quality-gate.sh", ALL),

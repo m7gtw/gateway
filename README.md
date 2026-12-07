@@ -1,123 +1,98 @@
 # m7gtw
 
-<p align="center"><a href="https://m7gtw.com"><img src="https://m7gtw.com/docs/images/brand/logo-animated.svg" width="128" alt="m7, the m7gtw mascot"></a></p>
+<p align="center"><a href="https://m7gtw.com"><img src=".github/readme/logo-animated.svg" width="128" alt="m7, the m7gtw mascot"></a></p>
+
+<p align="center"><strong>A self-hosted AI gateway with its own console.</strong></p>
 
 <p align="center"><a href="https://github.com/m7gtw/gateway/actions/workflows/ci.yml"><img src="https://github.com/m7gtw/gateway/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a> <a href="https://github.com/m7gtw/gateway/actions/workflows/codeql.yml"><img src="https://github.com/m7gtw/gateway/actions/workflows/codeql.yml/badge.svg?branch=main" alt="CodeQL"></a> <a href="https://scorecard.dev/viewer/?uri=github.com/m7gtw/gateway"><img src="https://api.scorecard.dev/projects/github.com/m7gtw/gateway/badge" alt="OpenSSF Scorecard"></a></p>
 
-A self-hosted AI gateway written in Go, with its own console. Your apps call one OpenAI-compatible API, and m7gtw routes each request to a provider. It handles cost, budgets, guardrails, evals and traces along the way. No request passes through our servers.
+m7gtw is written in Go and runs on your own infrastructure. Your apps and agents call one gateway, in the OpenAI, Anthropic or Gemini format or over MCP and A2A, and m7gtw routes each call to a model provider, a tool server or an agent. It handles cost, budgets, guardrails, evals and traces along the way, and keeps its records in your PostgreSQL. No request passes through our servers.
 
-| | |
-| --- | --- |
-| **Website** | [m7gtw.com](https://m7gtw.com) |
-| **Documentation** | [m7gtw.com/docs](https://m7gtw.com/docs/) |
-| **Quickstart** | [Running in about ten minutes](https://m7gtw.com/docs/start/quickstart/) |
-| **All features** | [m7gtw.com/docs/features](https://m7gtw.com/docs/features/) |
-| **Benchmarks** | [Measured against other gateways](https://m7gtw.com/docs/benchmarks/reproduction/) |
-| **API reference** | [m7gtw.com/docs/api](https://m7gtw.com/docs/api/), from [api/openapi.yaml](api/openapi.yaml) (OpenAPI 3.1) |
-| **For agents and LLMs** | [llms.txt](https://m7gtw.com/llms.txt); every docs page also has a Markdown twin |
-| **Contact** | `contact@m7gtw.com` · [support](https://m7gtw.com/docs/start/support/) |
-| **Security** | [SECURITY.md](SECURITY.md): supported versions and private vulnerability reporting |
+<p align="center"><a href="https://m7gtw.com">Website</a> · <a href="https://m7gtw.com/docs/">Docs</a> · <a href="https://m7gtw.com/docs/start/quickstart/">Quickstart</a> · <a href="https://m7gtw.com/docs/features/">All features</a> · <a href="https://m7gtw.com/docs/api/">API reference</a> · <a href="https://m7gtw.com/docs/benchmarks/reproduction/">Benchmarks</a> · <a href="https://m7gtw.com/llms.txt">llms.txt</a></p>
 
-The current version is `0.0.1`, the first public release. [RELEASED.md](RELEASED.md) records what it published: the image digests, the chart and the signature to verify.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/readme/request-path-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset=".github/readme/request-path-light.svg">
+  <img src=".github/readme/request-path-light.svg" width="960" alt="The request path. Your apps and agents call m7gtw, one Go binary with routing and fallback, cost and budgets, guardrails, built-in evals, multi-tenancy, the console, analytics, the catalog, the API and more. m7gtw routes to AI models, MCP, agents, IDEs, bots and more, with observability across the path over OpenTelemetry: metrics, logs, traces, replay and end-to-end request journeys.">
+</picture>
 
-## What it does
+<p align="center"><strong>The console at <code>/ui</code>: requests, tokens and their trend over time, read from the gateway's own records.</strong></p>
 
-- **One endpoint for every app:** Chat Completions, Responses, Anthropic Messages and Gemini, plus embeddings, images, audio, video, Realtime, Batches and MCP. Formats are translated explicitly, and anything that cannot be converted is refused before the call. See [capabilities](https://m7gtw.com/docs/features/capabilities/).
-- **134 provider presets:** OpenAI, Anthropic, Gemini, Vertex AI, Bedrock, Azure, Mistral, Groq, Cohere and more. Provider keys stay in the gateway. See [providers](https://m7gtw.com/docs/features/feature-providers/).
-- **Routing and resilience:** fallback, weights, latency, cost, tags, automatic routing, circuit breaker, retries and an emergency stop. See [routing](https://m7gtw.com/docs/features/feature-routing/).
-- **Cost without a manual price table:** prices come from public catalogs. Budgets and token limits per team, key and end user are checked before the provider is called. See [costs](https://m7gtw.com/docs/features/feature-costs/).
-- **Guardrails and privacy:** masking, blocking, enforced system prompts, and logs that keep metadata only, unless you turn on a policy. See [guardrails](https://m7gtw.com/docs/features/feature-guardrails/).
-- **Evals and observability:** datasets, experiments, LLM judges, span trees in the gateway's own PostgreSQL, OTLP and Prometheus. See [evals](https://m7gtw.com/docs/features/feature-evals/) and [observability](https://m7gtw.com/docs/features/feature-observability/).
-- **Teams and organizations:** virtual keys, roles, OIDC, SCIM and secret managers. See [access](https://m7gtw.com/docs/features/feature-access/).
-- **Console** at `/ui`: analytics, logs, Playground, providers, models, budgets, guardrails, evals and administration.
+<p align="center"><img src=".github/readme/console-usage-dark.webp" width="960" alt="The console's Usage page in the dark theme: requests, reported tokens and token coverage for the last seven days, with demand and token charts. Synthetic data."></p>
 
-Every feature is listed with its flag and default in [All features](https://m7gtw.com/docs/features/).
+<p align="center"><sub>The Usage page over seven days, dark theme. Synthetic data.</sub></p>
 
-## Deploy
+## Quickstart
 
-Every mode runs the same binary, configuration and console. They differ in how the configuration, the secrets and **PostgreSQL**, which is mandatory, reach the gateway.
-
-| Mode | When to use it | Quickstart | Deploy guide |
-| --- | --- | --- | --- |
-| [Docker Compose](#docker-compose) | One machine, evaluation, a small team | [Quickstart](https://m7gtw.com/docs/start/quickstart/) | [Docker Compose](https://m7gtw.com/docs/operate/deployment-modes/#docker-compose) |
-| [Local Kubernetes with Terraform](#local-kubernetes-with-terraform) | minikube, k3s, k3d, kind or Docker Desktop on your machine | [Three commands](https://m7gtw.com/docs/start/quickstart/#local-kubernetes-with-terraform) | [Reach the gateway](https://m7gtw.com/docs/start/quickstart/#reach-the-gateway) |
-| [Helm](#helm) | Kubernetes with values, bundled or external PostgreSQL, Ingress | [Installing with Helm](https://m7gtw.com/docs/operate/operations/#installing-with-helm) | [Kubernetes in production](https://m7gtw.com/docs/operate/kubernetes-production/) |
-| [Kustomize](#kustomize) | Kubernetes from plain manifests and your overlays | [Installing with Kustomize](https://m7gtw.com/docs/operate/operations/#installing-with-kustomize) | [Kubernetes in production](https://m7gtw.com/docs/operate/kubernetes-production/) |
-| [Native binary and NPX](#native-binary-and-npx) | A VM or host without containers | [Binary and NPX](https://m7gtw.com/docs/operate/deployment-modes/#binary-and-npx) | [Managed PostgreSQL](https://m7gtw.com/docs/operate/managed-postgres/) |
-| [Offline bundle](#offline-bundle) | An environment without internet access | [Prepare](https://m7gtw.com/docs/operate/offline-bundle/#prepare) | [Offline bundle](https://m7gtw.com/docs/operate/offline-bundle/) |
-
-Before production, read [security and trust](https://m7gtw.com/docs/security/trust/) and [operations](https://m7gtw.com/docs/operate/operations/).
-
-### Docker Compose
-
-This brings up the gateway and PostgreSQL on one machine. No collector starts; telemetry export is off until you [turn it on](https://m7gtw.com/docs/features/observability/#send-telemetry-to-your-collector). The example builds the image from source. To run a published release instead, set `GATEWAY_IMAGE=ghcr.io/m7gtw/gateway:0.0.1` and skip the build.
+This runs the published `0.0.1` image and PostgreSQL on one machine with Docker Compose. You need Docker with the Compose plugin, Git and Python 3. The OpenAI key is for the example model; without it, everything but the call to OpenAI works.
 
 ```sh
 git clone https://github.com/m7gtw/gateway.git m7gtw && cd m7gtw
-export GATEWAY_IMAGE=gateway:local
-scripts/build-image.sh "$GATEWAY_IMAGE"
+git checkout v0.0.1
+export GATEWAY_IMAGE=ghcr.io/m7gtw/gateway:0.0.1
+export OPENAI_API_KEY=sk-...
 python3 scripts/bootstrap-local-secrets.py --target docker
 docker compose --env-file deploy/docker/.env.local \
   -f deploy/docker/compose.yaml up --no-build -d --wait
 ```
 
-**Expected:** every service is healthy, the console answers at `http://localhost:8080/ui/`, and the tokens are in `deploy/docker/`. The [Quickstart](https://m7gtw.com/docs/start/quickstart/) continues with the first call, the console and shutting down. The [Docker Compose](https://m7gtw.com/docs/operate/deployment-modes/#docker-compose) guide covers the variables and [your own infrastructure](https://m7gtw.com/docs/operate/deployment-modes/#external-infrastructure).
+Instead of an API key, you can use your own provider plan: Claude Code signed in with a Claude plan, or Codex signed in with a ChatGPT plan, through [subscription passthrough](https://m7gtw.com/docs/features/subscription-passthrough/) (flag `subscription_passthrough`, off by default). The client keeps its own sign-in and sends your gateway key in `X-Gateway-Key`. A plan serves only the person who owns it, never a team.
 
-### Local Kubernetes with Terraform
-
-This installs into the cluster your current `kubectl` context points at. Terraform creates the namespace, the Secret and the Helm release, then keeps a port-forward running, so the printed URLs work as soon as `apply` ends.
+Then make the first call with the client key the script wrote:
 
 ```sh
-curl -fLO https://m7gtw.com/docs/downloads/m7gtw-terraform-local.zip
-unzip m7gtw-terraform-local.zip && cd m7gtw-terraform-local
-terraform init
-terraform apply
-terraform output -raw admin_token   # sign in to the console with it
+export TOKEN=$(cut -d= -f2- deploy/docker/client-token.env.local)
+curl -s http://localhost:8080/v1/chat/completions \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"model":"chat-default","messages":[{"role":"user","content":"Hello!"}]}'
 ```
 
-**Expected:** `Apply complete!`, then the console at `http://localhost:8080/ui/`. `terraform destroy` removes everything. The steps, the variables and the `nodeport` and `loadbalancer` options are in [local Kubernetes with Terraform](https://m7gtw.com/docs/start/quickstart/#local-kubernetes-with-terraform).
+**Expected:** a Chat Completions object with the model's reply. The console is at `http://localhost:8080/ui/`; sign in with the token in `deploy/docker/admin-token.env.local`. An existing app only changes its base URL to `http://localhost:8080/v1`. The [Quickstart](https://m7gtw.com/docs/start/quickstart/) explains each step, what to do when one fails, and how to shut down.
 
-### Helm
+The same binary also runs with [Terraform on a local Kubernetes](https://m7gtw.com/docs/start/quickstart/#local-kubernetes-with-terraform), [Helm](https://m7gtw.com/docs/operate/operations/#installing-with-helm), [Kustomize](https://m7gtw.com/docs/operate/operations/#installing-with-kustomize), [as a native binary or through NPX](https://m7gtw.com/docs/operate/deployment-modes/#binary-and-npx), and from an [offline bundle](https://m7gtw.com/docs/operate/offline-bundle/). [Deployment modes](https://m7gtw.com/docs/operate/deployment-modes/) compares them. Before production, read [security and trust](https://m7gtw.com/docs/security/trust/) and [operations](https://m7gtw.com/docs/operate/operations/).
 
-The chart installs the gateway and its PostgreSQL. It can also render an Ingress, and an example Collector with `collector.enabled=true`. Create the `gateway-secrets` Secret first (`scripts/bootstrap-local-secrets.py --target kubernetes` writes its values), then install the release:
+## What it does
 
-```sh
-helm upgrade --install gateway oci://ghcr.io/m7gtw/charts/gateway \
-  --version <version> -n m7gtw --create-namespace --atomic --wait
-kubectl -n m7gtw rollout status deployment/gateway-gateway
-```
+- **One endpoint for every app:** Chat Completions, Responses, Anthropic Messages and Gemini, plus embeddings, images, speech, transcription, video, OCR, Realtime, batches, files and vector stores. See [capabilities](https://m7gtw.com/docs/features/capabilities/).
+- **134 provider presets:** provider keys stay in the gateway. See [providers](https://m7gtw.com/docs/features/feature-providers/).
+- **Tools and agents:** MCP servers and A2A agents behind the same keys, team permissions and logs as models; credentials stay in the gateway. See [MCP and agents](https://m7gtw.com/docs/features/feature-mcp-agents/).
+- **Coding agents:** Claude Code and Codex through the gateway; the console gives a ready command for a key whose routes allow them. See [coding tools](https://m7gtw.com/docs/features/providers/#coding-tools-behind-the-gateway).
+- **Routing and resilience:** fallback, weights, latency, cost, tags, circuit breaker and retries. See [routing](https://m7gtw.com/docs/features/feature-routing/).
+- **Cost and budgets:** prices from public catalogs, with budgets and token limits checked before the provider is called. See [costs](https://m7gtw.com/docs/features/feature-costs/).
+- **Guardrails and privacy:** masking, blocking and enforced system prompts; logs keep metadata only unless a policy says otherwise. See [guardrails](https://m7gtw.com/docs/features/feature-guardrails/).
+- **Evals and observability:** datasets, experiments, LLM judges and span trees, with OTLP and Prometheus export. See [evals](https://m7gtw.com/docs/features/feature-evals/) and [observability](https://m7gtw.com/docs/features/feature-observability/).
+- **Teams and access:** virtual keys, roles, OIDC, SCIM and secret managers. See [access](https://m7gtw.com/docs/features/feature-access/).
+- **Console at `/ui`:** analytics, logs, Playground, providers, budgets, guardrails, evals and administration. See [the console](https://m7gtw.com/docs/features/console/).
 
-Install from the checkout with `deploy/helm/gateway` in place of the OCI address. The values table, the external database, Ingress and upgrades are in [installing with Helm](https://m7gtw.com/docs/operate/operations/#installing-with-helm). Several zones and regions are in [Kubernetes in production](https://m7gtw.com/docs/operate/kubernetes-production/).
+Every feature is listed with its flag and default in [All features](https://m7gtw.com/docs/features/).
 
-### Kustomize
+## Performance
 
-This uses plain manifests and your overlays, with PostgreSQL included. Use server-side apply, because the OpenAPI contract in the ConfigMap is larger than the client-side annotation allows. The namespace, the Secret and the field manager to use are in [installing with Kustomize](https://m7gtw.com/docs/operate/operations/#installing-with-kustomize).
+| Measure | m7gtw |
+| --- | --- |
+| Latency added per request, p50, concurrency 1 | +2.5 ms |
+| Throughput, concurrency 32 | 2,300 req/s |
+| CPU per request, concurrency 1 | 0.37 ms |
+| Peak memory, concurrency 1 | 28 MB |
 
-```sh
-kubectl apply --server-side -k .
-kubectl -n m7gtw rollout status statefulset/gateway-postgres
-```
+Production mode (PostgreSQL written on every request) against an instant simulated upstream. A development build before 0.0.1, measured on 2026-11-15 on a 12-core Apple Silicon desktop with the gateway in a container limited to 2 CPUs. The [results](https://m7gtw.com/docs/performance/overview/) list every scenario and the [method](https://m7gtw.com/docs/performance/method/) shows how to reproduce them.
 
-### Native binary and NPX
+## Community and Enterprise
 
-One Go binary with the console built in; NPX launches the same binary through Node. Bring your own PostgreSQL ([managed PostgreSQL](https://m7gtw.com/docs/operate/managed-postgres/)).
+m7gtw is one binary in two editions. The Enterprise features ship in the same binary, configuration and console: they run when their flags are on and a licence key or trial is active, with nothing else to install.
 
-```sh
-python3 scripts/bootstrap-local-secrets.py --target local
-set -a; . deploy/local/.env.local; set +a
-# GATEWAY_DATABASE_URL points at 127.0.0.1:5432 with the generated password;
-# change it for your own PostgreSQL, or start the pinned one from the guide.
-go run ./cmd/gateway validate
-go run ./cmd/gateway
-```
+| | Community | Enterprise |
+| --- | --- | --- |
+| **Licence** | [Apache License, Version 2.0](LICENSE) | [m7gtw Enterprise License](ee/LICENSE), the code under `ee/`; production use needs a licence key |
+| **What it covers** | The whole gateway: providers, routing, fallbacks, retries, caching, budgets and token limits, keys and teams, usage and cost analytics, logs and traces, basic guardrails, MCP, alert rules, the console and the Playground | Single sign-on (OIDC, SAML) and SCIM, organizations and custom roles, key rotation and external secret managers, guardrail policies, evaluations, experiments and agent simulation, audit export and tamper evidence, redaction of stored content, topics, request replay |
+| **Cost** | Free | A fourteen-day trial, then a subscription |
 
-Building from source needs the console assets first ([Development](#development)). The package, PostgreSQL in a container, Windows, and stopping a gateway started through NPX are in [binary and NPX](https://m7gtw.com/docs/operate/deployment-modes/#binary-and-npx). The commands are in the [CLI](https://m7gtw.com/docs/reference/cli/) reference.
+Three promises hold for both: a free feature never becomes paid, security fixes reach both editions at the same time, and an expired key falls back to Community while the gateway keeps serving. A licence key is verified locally, with no network call.
 
-### Offline bundle
+[Editions and licences](https://m7gtw.com/docs/operate/editions/) · [The fourteen-day trial](https://m7gtw.com/docs/operate/licensing/#fourteen-day-trial) · [Contact](https://m7gtw.com/docs/start/support/#contact) (`contact@m7gtw.com`)
 
-This packs the images, the chart and the configuration for a network with no internet access, and proves the install with the network blocked. See [offline bundle](https://m7gtw.com/docs/operate/offline-bundle/).
-
-## Development
+## Contributing
 
 You need Go 1.26+, Node 22+ and PostgreSQL 16+. Build the console before the first `go run` from a fresh checkout, because the binary embeds it:
 
@@ -128,16 +103,12 @@ npm --prefix web ci && npm --prefix web run build
 Then run the checks with `sh scripts/quality-gate.sh public`. It builds the gateway and the console, runs the Go tests (the PostgreSQL ones against a database it starts and removes), the console and client tests, and the static checks. CI runs the same gate on every push and pull request. Never commit a token or a provider key.
 
 
-| Read | For |
-| --- | --- |
-| [AGENTS.md](AGENTS.md) | The standing engineering rules for anyone changing this repository |
-| [CHANGELOG](CHANGELOG.md) · [RELEASED.md](RELEASED.md) | What changed, and what each version published |
-| [Documentation](https://m7gtw.com/docs/) | How every feature works, with its flags and defaults |
+[AGENTS.md](AGENTS.md) holds the engineering rules for anyone changing this repository. Contributions follow the [contributor licence agreement](CLA.md): sign each commit with `git commit -s`. [CHANGELOG](CHANGELOG.md) and [RELEASED.md](RELEASED.md) record what changed and what each version published.
 
-## Editions and licence
+## Security
 
-m7gtw is one binary in two editions. The Community Edition is free under the [Apache License, Version 2.0](LICENSE); the Enterprise Edition, the code under `ee/`, is under the [m7gtw Enterprise License](ee/LICENSE) and needs a licence key in production. Which edition each feature belongs to, and the three promises (a free feature never becomes paid, security fixes reach both editions at once, an expired key falls back to Community), are in [editions and licences](https://m7gtw.com/docs/operate/editions/). Contributions follow the [contributor licence agreement](CLA.md).
+Report a vulnerability by the [disclosure policy](https://m7gtw.com/docs/security/vulnerability-disclosure/), not in a public issue; [SECURITY.md](SECURITY.md) lists the supported versions. Each release image is signed and attested: [verifying a release image](https://m7gtw.com/docs/operate/operations/#verifying-a-release-image) shows how to check it. Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md). Cost estimates are advisory and do not replace a reconciled invoice.
 
-## Security and conduct
+## Licence
 
-Report vulnerabilities by the [disclosure policy](https://m7gtw.com/docs/security/vulnerability-disclosure/), not in a public issue. Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md). Cost estimates are advisory and do not replace a reconciled invoice.
+The Community Edition is under the [Apache License, Version 2.0](LICENSE). The Enterprise Edition, the code under `ee/`, is under the [m7gtw Enterprise License](ee/LICENSE).

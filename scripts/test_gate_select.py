@@ -57,6 +57,7 @@ class Classification(unittest.TestCase):
             "web/package-lock.json": select.ALL,
             "scripts/quality-gate-checks.sh": select.ALL,
             ".github/workflows/ci.yml": select.ALL,
+            ".github/readme/request-path-dark.svg": ("guides", "docs"),
         }
         for path, areas in cases.items():
             with self.subTest(path=path):
