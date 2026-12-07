@@ -662,9 +662,9 @@ probe_case 'bundled YAML' 60 60
 # The Kustomize base mounts the same YAML: its fixed probe matches the chart's.
 base_probe=$(probe_budget deploy/base/gateway.yaml)
 [ "$base_probe" = "$(probe_budget "$custom_render")" ] || { rm -f "$probe_config"; echo "Base startupProbe allows ${base_probe}s, the chart's $(probe_budget "$custom_render")s" >&2; exit 1; }
-sed -e 's/^    startup_timeout: 60s /    startup_timeout: 5m /' -e 's/^    migration_timeout: 1m$/    migration_timeout: 10m/' "$chart/files/gateway.yaml" >"$probe_config"
+sed -e 's/^    startup_timeout: 60s /    startup_timeout: 5m /' -e 's/^    migration_timeout: 1m /    migration_timeout: 10m /' "$chart/files/gateway.yaml" >"$probe_config"
 probe_case 'raised timeouts' 300 600 --set-file gateway.config="$probe_config"
-sed -e 's/^    startup_timeout: 60s /    startup_timeout: 1m30s /' -e 's/^    migration_timeout: 1m$/    migration_timeout: 1500ms/' "$chart/files/gateway.yaml" >"$probe_config"
+sed -e 's/^    startup_timeout: 60s /    startup_timeout: 1m30s /' -e 's/^    migration_timeout: 1m /    migration_timeout: 1500ms /' "$chart/files/gateway.yaml" >"$probe_config"
 probe_case 'compound and fractional durations' 90 2 --set-file gateway.config="$probe_config"
 sed -e '/^    startup_timeout: /d' -e '/^    migration_timeout: /d' "$chart/files/gateway.yaml" >"$probe_config"
 probe_case 'binary defaults' 10 60 --set-file gateway.config="$probe_config"

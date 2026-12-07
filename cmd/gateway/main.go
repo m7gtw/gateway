@@ -211,6 +211,10 @@ func run(args []string, getenv func(string) string, stdout, stderr io.Writer) in
 	if err != nil {
 		return st.fail("invalid storage configuration", err)
 	}
+	c.Storage.Database, err = c.Storage.Database.CaptureMigrationTimeout(getenv)
+	if err != nil {
+		return st.fail("invalid storage configuration", err)
+	}
 	// Checked by validate too, like the other environment values; watched
 	// from the moment the signal handling below starts.
 	lifeline, err := openParentLifeline(lifelineFD)

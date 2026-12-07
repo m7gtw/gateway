@@ -8,7 +8,7 @@ import (
 	"errors"
 	"sort"
 
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v3"
 )
 
 const MaxPromptDelegationTeams = 500

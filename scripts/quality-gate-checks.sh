@@ -259,6 +259,53 @@ python3 scripts/test_check_workflows.py
 python3 scripts/check-security-inputs.py --tools "${SECURITY_TOOLS:-$HOME/.cache/m7gtw-tooling/bin}" --only zizmor
 python3 scripts/check-workflows.py
 fi
+# Known malicious packages, which no vulnerability scan reports: every Go
+# module and npm package the repository locks, matched offline by the pinned
+# osv-scanner against the pinned malicious-packages snapshot
+# (scripts/check-malicious-packages.py). A change to a lockfile, a manifest
+# or the pin can break it; about two seconds, and two more for its tests,
+# which plant a malicious package of each kind. The release also requires a
+# recent snapshot. The tool and the snapshot are the pinned ones or the step
+# fails naming scripts/install-security-tools.sh; it never skips.
+if in_group security && section 'malicious packages' security tooling console docs-site site clients go deploy; then
+python3 scripts/test_check_malicious_packages.py
+python3 scripts/check-security-inputs.py --tools "${SECURITY_TOOLS:-$HOME/.cache/m7gtw-tooling/bin}" --only osvscanner
+if [ "$mode" = release ]; then
+  python3 scripts/check-malicious-packages.py --release
+else
+  python3 scripts/check-malicious-packages.py
+fi
+fi
+# Capabilities of Go dependencies (scripts/check-go-capabilities.py): what
+# each dependency module's own code can do (network, files, running programs,
+# system calls, unsafe pointers), from the pinned capslock, against the
+# record in scripts/go-capabilities.lock.json. Only a change of go.mod or
+# go.sum triggers the analysis: with their digest equal to the record's the
+# check reads two files (a few milliseconds); with another digest it analyses
+# offline (about 10 s) and fails on a capability a module gained without an
+# accepted reason, or on a record left stale. Full and release analyse
+# always and require the record to equal the result (about 6 s).
+if in_group security && section 'dependency capabilities' go security tooling; then
+python3 scripts/check-security-inputs.py --tools "${SECURITY_TOOLS:-$HOME/.cache/m7gtw-tooling/bin}" --only capslock
+if [ "$mode" = full ] || [ "$mode" = release ]; then
+  python3 scripts/check-go-capabilities.py --verify
+else
+  python3 scripts/check-go-capabilities.py
+fi
+fi
+# Its tests plant a dependency that starts running a program and opening a
+# socket, with the real capslock (9 s): only the check itself can break them.
+if in_group security && section 'dependency capability tooling' security tooling; then
+python3 scripts/test_check_go_capabilities.py
+fi
+# The dynamic scan's contracts that need no scanner (scripts/dast-scan.py):
+# its verdict over planted reports, its exceptions format, the three changes
+# it makes to the shipped configuration and the pinned images. Offline, a
+# tenth of a second; the scan itself runs in the last stage of full and
+# release.
+if in_group security && section 'dynamic scan contracts' security tooling api go deploy; then
+python3 scripts/test_dast_scan.py
+fi
 if in_group checks && section 'Go static checks' go console tooling; then
 # The host build never compiles Windows-only files: type-check them and their
 # tests, so the Windows mounted-file reader cannot rot unseen.
@@ -307,7 +354,7 @@ if in_group security && section 'Compose rules' deploy security go tooling; then
 python3 scripts/check-compose.py
 fi
 if [ ! -d web/node_modules ] && section 'console dependencies' always; then
-  npm --prefix web ci --no-audit --no-fund
+  npm --prefix web ci --ignore-scripts --no-audit --no-fund
 fi
 if in_group checks && section 'console format' console; then
 npm --prefix web run format:check
@@ -557,6 +604,20 @@ fi
 # release is a new publication: it captures current advisory data into an
 # immutable bundle, then the offline replay of that bundle is the verdict.
 # Set SECURITY_PUBLICATION to name it.
+# The dynamic scan (scripts/dast-scan.py): the pinned OWASP ZAP image attacks
+# every operation of the contract on the binary built from this tree, with
+# the shipped configuration, a database of its own on the owned PostgreSQL
+# and a stand-in provider; an alert of risk low or higher fails unless
+# scripts/dast-exceptions.yaml accepts it. The self-test first proves the
+# scanner reports a planted SQL injection. The gateway's code, the contract,
+# the shipped configuration or the exceptions can break it. Six to ten
+# minutes when measured (the self-test 16 s), so full and release
+# only. Needs Docker and the owned PostgreSQL; neither is ever skipped.
+if { [ "$mode" = full ] || [ "$mode" = release ]; } && in_group security && section 'dynamic scan' go api security tooling deploy; then
+  python3 scripts/dast-scan.py --self-test
+  python3 scripts/dast-scan.py --profile shipped --report test-results/dast/shipped
+  python3 scripts/dast-scan.py --profile all-flags --report test-results/dast/all-flags
+fi
 if [ "$mode" = release ] && in_group security && section 'security scan' security; then
   scripts/security-scan.sh --publication "${SECURITY_PUBLICATION:-release-$(git rev-parse --short=12 HEAD)-$(date -u +%Y%m%d%H%M%S)}"
 fi

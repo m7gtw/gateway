@@ -71,7 +71,8 @@ const databaseSettings = () => ({
     ["connect_timeout", "5s", "5s", "default"],
     ["acquire_timeout", "2s", "3s", "yaml"],
     ["startup_timeout", "10s", "10s", "default"],
-    ["migration_timeout", "1m", "1m", "default"],
+    // GATEWAY_DATABASE_MIGRATION_TIMEOUT set it.
+    ["migration_timeout", "1m", "3m", "environment"],
     ["statement_timeout", "60s", "1.5ms", "yaml"],
     ["idle_in_transaction_timeout", "60s", "0s", "yaml"],
     ["tls.mode", "dsn", "verify_full", "yaml"],
@@ -1633,7 +1634,7 @@ for (const width of [1440, 390]) {
       ["Connection timeout", "5s", "5s", "Default"],
       ["Acquire timeout", "3s", "2s", "YAML"],
       ["Startup timeout", "10s", "10s", "Default"],
-      ["Migration timeout", "1m", "1m", "Default"],
+      ["Migration timeout", "3m", "1m", "Environment"],
       ["Statement timeout fallback", "1.5ms", "60s", "YAML"],
       ["Idle transaction timeout fallback", "0s", "60s", "YAML"],
       ["TLS policy", "verify_full", "dsn", "YAML"],

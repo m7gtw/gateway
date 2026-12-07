@@ -8,7 +8,7 @@ import (
 
 	"github.com/m7gtw/gateway/internal/config"
 	"github.com/m7gtw/gateway/internal/identityrepo"
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v3"
 )
 
 func keyLifecycleContract(t *testing.T) map[string]any {

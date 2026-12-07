@@ -2,7 +2,7 @@ package config
 
 import (
 	"errors"
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v3"
 )
 
 func validateTargetWhenYAML(doc *yaml.Node) error {

@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"time"
 
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v3"
 )
 
 // PostgresApplied contains safe startup policy/options, not endpoints, health,
@@ -46,6 +46,9 @@ type postgresBoot struct {
 	explicit              [12]bool
 	// autoMigrateEnvironment: GATEWAY_DATABASE_AUTO_MIGRATE set auto_migrate.
 	autoMigrateEnvironment bool
+	// migrationTimeoutEnvironment: GATEWAY_DATABASE_MIGRATION_TIMEOUT set
+	// migration_timeout.
+	migrationTimeoutEnvironment bool
 	// engineExplicit: storage.database.engine was written in the YAML.
 	engineExplicit bool
 	values         PostgresApplied
@@ -184,7 +187,7 @@ func (p DatabaseConfig) Settings() PostgresBootSummary {
 			if p.settings.explicit[i] {
 				source = "yaml"
 			}
-			if i == 10 && p.settings.autoMigrateEnvironment {
+			if i == 10 && p.settings.autoMigrateEnvironment || i == 6 && p.settings.migrationTimeoutEnvironment {
 				source = "environment"
 			}
 			// A console override is a source these rows cannot name:

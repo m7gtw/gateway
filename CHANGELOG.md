@@ -29,6 +29,14 @@ Every notable change to m7gtw, in the [Keep a Changelog](https://keepachangelog.
 
 ### Security
 
+- Guardrails inspect what tools returned in every API shape: besides a Chat Completions `tool` message, Anthropic Messages tool results (client and hosted tools), search results and documents, and the tool output items of Responses (function, shell and MCP calls, code interpreter logs, file search passages). An indirect prompt injection or personal data arriving there is now blocked or masked before the provider. See [guardrails](https://m7gtw.com/docs/features/guardrails/#how-guardrails-behave).
+- Every Go module, npm package and Python package is checked against the OpenSSF malicious-packages records (typosquats, hijacked releases, packages with no CVE) in CI and in every gate, offline, from a pinned snapshot. See [malicious packages](https://m7gtw.com/docs/security/secure-development/#malicious-packages).
+- Every SQL statement the gateway sends is checked in every gate to be built only from constants and reviewed fragments, so a value from a request cannot reach SQL text. See [SQL text is built from constants](https://m7gtw.com/docs/security/secure-development/#sql-text-is-built-from-constants).
+- A Go dependency whose code gains a capability in an upgrade (network, files, running programs, system calls, unsafe pointers) fails the gate until reviewed. See [dependency capabilities](https://m7gtw.com/docs/security/secure-development/#dependency-capabilities).
+- The gateway builds with the maintained YAML parser `go.yaml.in/yaml/v3` in place of the archived `gopkg.in/yaml.v3`.
+- npm install scripts are off in every package of the repository and in the image build, and a check fails without it. See [install scripts stay off](https://m7gtw.com/docs/security/secure-development/#install-scripts-stay-off).
+- The OWASP ZAP API scan attacks the built gateway through its own contract in the full and release gates, authenticated, with the shipped configuration and again with every feature flag on. It fails on any alert of risk low or higher that is not accepted with a reason, and on a coverage floor. See [dynamic scan](https://m7gtw.com/docs/security/secure-development/#dynamic-scan).
+- A new page maps the OWASP Top 10 for LLM applications to the gateway's defenses and the tests that prove them. See [OWASP Top 10 for LLM applications](https://m7gtw.com/docs/security/owasp-llm-top-10/).
 - Every workflow is checked by a GitHub Actions security linter in CI and in the release scan. The push checks, whose result a release requires, no longer read build caches, and the release reads none.
 
 ### Fixed

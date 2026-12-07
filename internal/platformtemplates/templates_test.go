@@ -10,6 +10,8 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -19,7 +21,7 @@ import (
 	"testing"
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v3"
 
 	bundledconfig "github.com/m7gtw/gateway/config"
 	"github.com/m7gtw/gateway/internal/config"
@@ -701,5 +703,365 @@ func TestPagesCarryTheSameLinks(t *testing.T) {
 				t.Fatalf("%s lacks %s", page, link)
 			}
 		}
+		for cloud := range cloudTemplates {
+			if !strings.Contains(body, "deploy/platforms/"+cloud) {
+				t.Fatalf("%s does not say where the %s folder is", page, cloud)
+			}
+		}
+	}
+}
+
+// cloudTemplates are the Terraform folders of the three clouds' managed
+// container services. pieces are the lines each one must keep, compared with
+// runs of spaces collapsed so that terraform fmt's alignment does not matter.
+var cloudTemplates = map[string]struct {
+	image  string
+	pieces []string
+}{
+	"gcp": {
+		// Cloud Run pulls only from Artifact Registry, through a remote
+		// repository that proxies ghcr.io.
+		image: `/m7gtw/gateway:${var.gateway_version}"`,
+		pieces: []string{
+			`uri = "https://ghcr.io"`,
+			`database_version = "POSTGRES_16"`,
+			`deletion_protection = var.deletion_protection`,
+			`ssl_mode = "ENCRYPTED_ONLY"`,
+			`?host=/cloudsql/${google_sql_database_instance.gateway.connection_name}`,
+			`cloud_sql_instance {`,
+			`mount_path = "/cloudsql"`,
+			`secret_key_ref {`,
+			`role = "roles/secretmanager.secretAccessor"`,
+			`role = "roles/cloudsql.client"`,
+			`container_port = 8080`,
+			`max_instance_count = 1`,
+			`startup_cpu_boost = true`,
+			// The smallest Cloud SQL machine needs most of the default minute.
+			"name = \"GATEWAY_DATABASE_MIGRATION_TIMEOUT\"\nvalue = \"180s\"",
+			`failure_threshold = 48`,
+			`deletion_policy = "ABANDON"`,
+			`path = "/health/ready"`,
+			`path = "/health/live"`,
+			`disable_on_destroy = false`,
+		},
+	},
+	"azure": {
+		image: `image = "ghcr.io/m7gtw/gateway:${var.gateway_version}"`,
+		pieces: []string{
+			`version = "16"`,
+			`public_network_access_enabled = false`,
+			`delegated_subnet_id = azurerm_subnet.database.id`,
+			`?sslmode=require"`,
+			`secret_name = lower(replace(env.value, "_", "-"))`,
+			`external_enabled = true`,
+			`allow_insecure_connections = false`,
+			`target_port = 8080`,
+			`max_replicas = 1`,
+			`path = "/health/ready"`,
+			`path = "/health/live"`,
+		},
+	},
+	"aws": {
+		image: `image = "ghcr.io/m7gtw/gateway:${var.gateway_version}"`,
+		pieces: []string{
+			`engine_version = "16"`,
+			`publicly_accessible = false`,
+			`storage_encrypted = true`,
+			`deletion_protection = var.deletion_protection`,
+			`?sslmode=require"`,
+			`type = "SecureString"`,
+			`secrets = [for key in sort(tolist(local.secret_names)) : { name = key, valueFrom = aws_ssm_parameter.gateway[key].arn }]`,
+			`Action = "ssm:GetParameters"`,
+			`requires_compatibilities = ["FARGATE"]`,
+			`readonlyRootFilesystem = true`,
+			`portMappings = [{ containerPort = 8080, protocol = "tcp" }]`,
+			`desired_count = 1`,
+			`assign_public_ip = true`,
+			`idle_timeout = var.idle_timeout_seconds`,
+			`path = "/health/ready"`,
+			`security_groups = [aws_security_group.balancer.id]`,
+			// A rule for the network's own range lets nothing in: CloudFront keeps its addresses.
+			`prefix_list_ids = [data.aws_ec2_managed_prefix_list.cloudfront.id]`,
+			`security_groups = [aws_security_group.gateway.id]`,
+			`origin_protocol_policy = "http-only"`,
+			`viewer_protocol_policy = "redirect-to-https"`,
+			`name = "Managed-CachingDisabled"`,
+			`name = "Managed-AllViewer"`,
+			`compress = false`,
+		},
+	},
+}
+
+// TestAWSCertificateSwitch: with certificate_arn the load balancer is public
+// and serves HTTPS itself, and nothing of CloudFront is created; without it
+// the load balancer stays internal behind CloudFront. Each line below is one
+// side of that switch.
+func TestAWSCertificateSwitch(t *testing.T) {
+	main := hclCode(t, "deploy/platforms/aws/main.tf")
+	for _, piece := range []string{
+		`own_certificate = var.certificate_arn != ""`,
+		`internal = !local.own_certificate`,
+		`subnets = local.own_certificate ? aws_subnet.public[*].id : aws_subnet.private[*].id`,
+		`port = local.own_certificate ? 443 : 80`,
+		`protocol = local.own_certificate ? "HTTPS" : "HTTP"`,
+		`certificate_arn = local.own_certificate ? var.certificate_arn : null`,
+		`ssl_policy = local.own_certificate ? "ELBSecurityPolicy-TLS13-1-2-2021-06" : null`,
+		// Plain HTTP on the public load balancer only redirects.
+		"resource \"aws_lb_listener\" \"redirect\" {\ncount = local.own_certificate ? 1 : 0",
+		"type = \"redirect\"\nredirect {\nport = \"443\"\nprotocol = \"HTTPS\"\nstatus_code = \"HTTP_301\"",
+		// The internal load balancer admits CloudFront only; the public one, anyone.
+		"for_each = local.own_certificate ? [] : [80]",
+		"for_each = local.own_certificate ? [443, 80] : []",
+		"resource \"aws_cloudfront_vpc_origin\" \"gateway\" {\ncount = local.own_certificate ? 0 : 1",
+		"resource \"aws_cloudfront_distribution\" \"gateway\" {\ncount = local.own_certificate ? 0 : 1",
+	} {
+		if !strings.Contains(main, piece) {
+			t.Fatalf("aws/main.tf lacks %q", piece)
+		}
+	}
+	variables := hclCode(t, "deploy/platforms/aws/variables.tf")
+	for name, value := range map[string]string{"certificate_arn": `""`, "domain": `""`, "idle_timeout_seconds": "300", "response_timeout_seconds": "60"} {
+		if !regexp.MustCompile(`variable "` + name + `" \{[^}]*\ndefault = ` + regexp.QuoteMeta(value) + `\n`).MatchString(variables) {
+			t.Fatalf("aws/variables.tf: %s does not default to %s", name, value)
+		}
+	}
+	// A value that is not a certificate ARN is refused at plan time.
+	if !strings.Contains(variables, `condition = var.certificate_arn == "" || can(regex("^arn:aws[a-z-]*:acm:`) {
+		t.Fatal("aws/variables.tf no longer validates certificate_arn")
+	}
+	for _, page := range []string{"deploy/platforms/aws/README.md", "docs/hosted-platforms.md"} {
+		body := string(read(t, page))
+		for _, word := range []string{"certificate_arn", "idle_timeout_seconds", "load_balancer_dns_name"} {
+			if !strings.Contains(body, word) {
+				t.Fatalf("%s does not explain %s", page, word)
+			}
+		}
+	}
+}
+
+var spaces = regexp.MustCompile(`[ \t]+`)
+
+// hclCode is a Terraform file without its comments and with single spaces.
+func hclCode(t *testing.T, path string) string {
+	t.Helper()
+	var out []string
+	for _, line := range strings.Split(string(read(t, path)), "\n") {
+		line = strings.TrimSpace(spaces.ReplaceAllString(line, " "))
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		out = append(out, line)
+	}
+	return strings.Join(out, "\n")
+}
+
+func TestCloudTerraformTemplates(t *testing.T) {
+	version := strings.TrimPrefix(releasedImage(t), "ghcr.io/m7gtw/gateway:")
+	envName := regexp.MustCompile(`\b(GATEWAY_[A-Z0-9_]+|OPENAI_API_KEY)\b`)
+	pinned := regexp.MustCompile(`(?m)^version = "([^"]*)"$`)
+	exact := regexp.MustCompile(`^\d+\.\d+\.\d+$`)
+	defaultVersion := regexp.MustCompile(`variable "gateway_version" \{[^}]*\ndefault = "([^"]*)"`)
+	for cloud, want := range cloudTemplates {
+		dir := "deploy/platforms/" + cloud + "/"
+		main := hclCode(t, dir+"main.tf")
+		if !strings.Contains(main, want.image) {
+			t.Fatalf("%s: main.tf does not run the published image (%s)", cloud, want.image)
+		}
+		got := defaultVersion.FindStringSubmatch(hclCode(t, dir+"variables.tf"))
+		if got == nil || got[1] != version {
+			t.Fatalf("%s: gateway_version defaults to %v, the released version is %s", cloud, got, version)
+		}
+		for _, piece := range want.pieces {
+			if !strings.Contains(main, piece) {
+				t.Fatalf("%s: main.tf lacks %q", cloud, piece)
+			}
+		}
+		// The platform serves HTTPS only: cookies must be Secure.
+		if !regexp.MustCompile(`GATEWAY_ADMIN_ALLOW_INSECURE_HTTP"?(,? value)?\s*(=|\n\s*value =) "false"`).MatchString(main) {
+			t.Fatalf("%s: GATEWAY_ADMIN_ALLOW_INSECURE_HTTP is not \"false\"", cloud)
+		}
+		seen := map[string]bool{}
+		var keys []string
+		for _, name := range envName.FindAllString(main, -1) {
+			// Settings, not secrets: neither is in the required set.
+			if name != "GATEWAY_ADMIN_ALLOW_INSECURE_HTTP" && name != config.MigrationTimeoutEnvironment && !seen[name] {
+				seen[name] = true
+				keys = append(keys, name)
+			}
+		}
+		sameSet(t, dir+"main.tf", keys, requiredEnv(t))
+
+		// Exact provider versions, and the checksums that go with them.
+		versions := pinned.FindAllStringSubmatch(hclCode(t, dir+"versions.tf"), -1)
+		if len(versions) < 2 {
+			t.Fatalf("%s: versions.tf pins %d providers", cloud, len(versions))
+		}
+		lock := string(read(t, dir+".terraform.lock.hcl"))
+		for _, v := range versions {
+			if !exact.MatchString(v[1]) {
+				t.Fatalf("%s: provider version %q is not exact", cloud, v[1])
+			}
+			if !strings.Contains(lock, `version     = "`+v[1]+`"`) {
+				t.Fatalf("%s: .terraform.lock.hcl does not pin %s", cloud, v[1])
+			}
+		}
+		readme := string(read(t, dir+"README.md"))
+		for _, step := range []string{"generate-secrets.sh", "terraform init", "terraform apply", "verify.sh", "terraform destroy", "audit.sh", "terraform.tfstate"} {
+			if !strings.Contains(readme, step) {
+				t.Fatalf("%s: the README lacks %s", cloud, step)
+			}
+		}
+	}
+}
+
+// answering puts one fake command-line tool on PATH per name. It logs its
+// arguments, prints STUB_OUTPUT and exits STUB_EXIT.
+func answering(t *testing.T, names ...string) (dir string) {
+	t.Helper()
+	dir = t.TempDir()
+	body := "#!/bin/sh\necho \"$(basename \"$0\") $*\" >> \"" + dir + "/calls.log\"\n" +
+		"[ -z \"${STUB_OUTPUT:-}\" ] || echo \"$STUB_OUTPUT\"\nexit \"${STUB_EXIT:-0}\"\n"
+	for _, name := range names {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o700); err != nil { // #nosec G306 -- an executable stub
+			t.Fatal(err)
+		}
+	}
+	return dir
+}
+
+// TestCloudAuditScripts: an audit passes only when every listing ran and
+// came back empty. A resource left, or a listing that failed, is an error.
+func TestCloudAuditScripts(t *testing.T) {
+	for cloud, c := range map[string]struct {
+		tool string
+		env  []string
+		asks []string
+	}{
+		"gcp": {"gcloud", []string{"PROJECT=demo-project", "NAME=demo"}, []string{
+			"run services list", "sql instances list", "secrets list", "artifacts repositories list", "iam service-accounts list", "--project demo-project",
+		}},
+		"azure": {"az", []string{"NAME=demo"}, []string{
+			"group list --query [?name=='demo'].name", "ME_demo-environment", "resource list", "postgres flexible-server list",
+		}},
+		"aws": {"aws", []string{"NAME=demo", "REGION=eu-west-1"}, []string{
+			"ecs list-services --cluster demo", "ecs describe-clusters", "elbv2 describe-load-balancers", "elbv2 describe-target-groups",
+			"cloudfront list-distributions", "cloudfront list-vpc-origins", "rds describe-db-instances", "rds describe-db-snapshots",
+			"ec2 describe-nat-gateways", "ec2 describe-addresses", "ec2 describe-network-interfaces", "ec2 describe-security-groups",
+			"ec2 describe-vpcs", "ssm describe-parameters", "iam list-roles", "logs describe-log-groups", "--region eu-west-1",
+		}},
+	} {
+		script := "deploy/platforms/" + cloud + "/audit.sh"
+		dir := answering(t, c.tool)
+		out, err := runScript(t, script, dir, c.env)
+		if err != nil || !strings.Contains(out, "Nothing of demo is left") {
+			t.Fatalf("%s: an empty account did not pass: %v\n%s", cloud, err, out)
+		}
+		calls, _ := os.ReadFile(filepath.Join(dir, "calls.log")) // #nosec G304 -- test directory
+		for _, ask := range c.asks {
+			if !strings.Contains(string(calls), ask) {
+				t.Fatalf("%s: the audit never asked for %q:\n%s", cloud, ask, calls)
+			}
+		}
+		for _, line := range strings.Split(strings.TrimSpace(string(calls)), "\n") {
+			for _, verb := range []string{" delete", " remove", " create", " update", " put-", " set-"} {
+				if strings.Contains(line, verb) {
+					t.Fatalf("%s: the audit must only read, it ran %q", cloud, line)
+				}
+			}
+		}
+		if out, err := runScript(t, script, answering(t, c.tool), append([]string{"STUB_OUTPUT=leftover-1"}, c.env...)); err == nil || !strings.Contains(out, "LEFT") || !strings.Contains(out, "leftover-1") {
+			t.Fatalf("%s: a resource left was not reported: %v\n%s", cloud, err, out)
+		}
+		if out, err := runScript(t, script, answering(t, c.tool), append([]string{"STUB_EXIT=1", "STUB_OUTPUT=AccessDenied"}, c.env...)); err == nil || !strings.Contains(out, "FAIL") {
+			t.Fatalf("%s: a listing that failed passed as empty: %v\n%s", cloud, err, out)
+		}
+	}
+	dir := answering(t, "gcloud")
+	if out, err := runScript(t, "deploy/platforms/gcp/audit.sh", dir, nil); err == nil || !strings.Contains(out, "PROJECT") {
+		t.Fatalf("no project: %v\n%s", err, out)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "calls.log")); err == nil {
+		t.Fatal("gcloud ran without a project")
+	}
+}
+
+// TestVerifyScript runs deploy/platforms/verify.sh against a server that
+// answers like the gateway, then against ones that each break one check.
+func TestVerifyScript(t *testing.T) {
+	if _, err := exec.LookPath("curl"); err != nil {
+		t.Skip("curl is not installed")
+	}
+	secrets := t.TempDir()
+	tokens, _ := generateSecrets(t, secrets)
+	gateway := func(broken string) *httptest.Server {
+		mux := http.NewServeMux()
+		ok := func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) }
+		mux.HandleFunc("GET /health/ready", ok)
+		mux.HandleFunc("GET /health/live", ok)
+		mux.HandleFunc("GET /ui/", ok)
+		mux.HandleFunc("GET /v1/models", func(w http.ResponseWriter, r *http.Request) {
+			if broken != "open-api" && r.Header.Get("Authorization") != "Bearer "+tokens["CLIENT_TOKEN"] {
+				w.WriteHeader(http.StatusUnauthorized)
+			}
+		})
+		mux.HandleFunc("POST /api/admin/login", func(w http.ResponseWriter, r *http.Request) {
+			var in struct {
+				Token string `json:"token"`
+			}
+			if json.NewDecoder(r.Body).Decode(&in) != nil || len(in.Token) < 16 {
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			if in.Token != tokens["ADMIN_TOKEN"] && broken != "any-token" {
+				w.WriteHeader(http.StatusUnauthorized)
+				return
+			}
+			http.SetCookie(w, &http.Cookie{Name: "gateway_admin", Value: "session", Path: "/", HttpOnly: true})
+		})
+		mux.HandleFunc("GET /api/admin/session", func(w http.ResponseWriter, r *http.Request) {
+			_, err := r.Cookie("gateway_admin")
+			_, _ = w.Write([]byte(`{"authenticated":` + map[bool]string{true: "true", false: "false"}[err == nil && broken != "no-session"] + `}`))
+		})
+		server := httptest.NewServer(mux)
+		t.Cleanup(server.Close)
+		return server
+	}
+	run := func(broken string) (string, error) {
+		out, err := runScript(t, "deploy/platforms/verify.sh", t.TempDir(), []string{"VERIFY_WAIT=0"}, gateway(broken).URL+"/", secrets)
+		for name, token := range tokens {
+			if strings.Contains(out, token) {
+				t.Fatalf("%s reached the output", name)
+			}
+		}
+		return out, err
+	}
+	if out, err := run(""); err != nil || strings.Contains(out, "FAIL") || strings.Count(out, "ok ") != 9 {
+		t.Fatalf("a working gateway did not pass its nine checks: %v\n%s", err, out)
+	}
+	// A gateway still starting answers 503 at first: the script waits for it.
+	starting := 1
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /health/ready", func(w http.ResponseWriter, _ *http.Request) {
+		if starting > 0 {
+			starting--
+			w.WriteHeader(http.StatusServiceUnavailable)
+		}
+	})
+	slow := httptest.NewServer(mux)
+	t.Cleanup(slow.Close)
+	if out, _ := runScript(t, "deploy/platforms/verify.sh", t.TempDir(), []string{"VERIFY_WAIT=30"}, slow.URL, secrets); !strings.Contains(out, "ok    /health/ready: 200") {
+		t.Fatalf("the script did not wait for a starting gateway:\n%s", out)
+	}
+	for broken, line := range map[string]string{
+		"open-api":   "FAIL  /v1/models without a key: 200, want 401",
+		"any-token":  "FAIL  console sign-in with a wrong token: 200, want 401",
+		"no-session": "FAIL  the session is not authenticated",
+	} {
+		if out, err := run(broken); err == nil || !strings.Contains(out, line) {
+			t.Fatalf("%s was not caught: %v\n%s", broken, err, out)
+		}
+	}
+	if out, err := runScript(t, "deploy/platforms/verify.sh", t.TempDir(), nil, "http://127.0.0.1:9", t.TempDir()); err == nil || !strings.Contains(out, "tokens.env is missing") {
+		t.Fatalf("a missing tokens.env: %v\n%s", err, out)
 	}
 }

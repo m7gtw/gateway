@@ -160,6 +160,34 @@ func (p DatabaseConfig) CaptureAutoMigrate(getenv func(string) string) (Database
 	return p, nil
 }
 
+// MigrationTimeoutEnvironment overrides storage.database.migration_timeout
+// for one process. An image started with its built-in configuration, as on a
+// hosted platform, has no other way to give a slow database more time for
+// the first migration. The released parameter catalogs are frozen, so the
+// definition's sources stay default and yaml; the settings row reports
+// "environment" when this variable set the value, as auto_migrate's does.
+const MigrationTimeoutEnvironment = "GATEWAY_DATABASE_MIGRATION_TIMEOUT"
+
+// CaptureMigrationTimeout applies the environment override once at boot and
+// records its provenance. The value has the bounds of the YAML field; an
+// empty variable counts as not set.
+func (p DatabaseConfig) CaptureMigrationTimeout(getenv func(string) string) (DatabaseConfig, error) {
+	if getenv == nil {
+		return p, nil
+	}
+	raw := getenv(MigrationTimeoutEnvironment)
+	if raw == "" {
+		return p, nil
+	}
+	d, err := time.ParseDuration(raw)
+	if err != nil || !validDurationApplied(postgresMigrationParameter, d) {
+		return DatabaseConfig{}, fmt.Errorf("%s must be a duration from 1ms to 24h", MigrationTimeoutEnvironment)
+	}
+	p.MigrationTimeout = raw
+	p.settings.migrationTimeoutEnvironment = true
+	return p, nil
+}
+
 type DatabaseTLS struct {
 	// dsn preserves legacy explicit DSN behavior; verify_full forbids downgrade.
 	Mode              string `yaml:"mode"`

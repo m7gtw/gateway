@@ -12,7 +12,7 @@ import (
 	"github.com/m7gtw/gateway/internal/config"
 	"github.com/m7gtw/gateway/internal/corekit"
 	"github.com/m7gtw/gateway/internal/store"
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v3"
 )
 
 // Identity import (gitops_source_of_truth): a one-off command that

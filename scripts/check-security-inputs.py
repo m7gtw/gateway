@@ -20,6 +20,8 @@ them; this check proves, offline and with the standard library alone, that:
   advisories  each advisory source equals the one the capture fetches; the
               data itself is refreshed and pinned per publication by its
               manifest SHA-256, never stored in the lock
+  snapshots   the malicious-packages records are pinned by their source
+              commit and the SHA-256 of each database built from it
 
 With --tools DIR it also proves the installed scanners are the ones the
 installer verified for this lock: each binary's SHA-256 against the
@@ -75,7 +77,10 @@ REQUIRED_POLICIES = (".gitleaks.toml", ".trivyignore.yaml", "scripts/check-licen
                      # cmd/composecheck (with internal/lazyregexp) decides its exit.
                      "scripts/offline_bundle.py", "cmd/composecheck/main.go", "internal/lazyregexp/lazyregexp.go",
                      # The workflow lint: its flags and inputs, and its accepted findings.
-                     "scripts/check-workflows.py", ".zizmor-exceptions.yaml")
+                     "scripts/check-workflows.py", ".zizmor-exceptions.yaml",
+                     # The malicious-packages check: its scanner flags and what it
+                     # accepts as a verdict (its data pin is the lock's snapshots).
+                     "scripts/check-malicious-packages.py")
 # Configuration the scanners load implicitly from where the scan runs them:
 # Trivy from the project root (its working directory), npm audit from the
 # root and the two audited packages, staticcheck from any Go package
@@ -124,8 +129,8 @@ def check(root):
         lock = strict_json((root / LOCK).read_text(encoding="utf-8"))
     except (OSError, ValueError) as error:
         return [f"{LOCK}: unreadable or invalid JSON ({error})"]
-    if lock.get("schema") != 1 or set(lock) - {"schema", "comment", "tools", "policies", "advisories"}:
-        return [f"{LOCK}: schema must be 1 with tools, policies and advisories only"]
+    if lock.get("schema") != 1 or set(lock) - {"schema", "comment", "tools", "policies", "advisories", "snapshots"}:
+        return [f"{LOCK}: schema must be 1 with tools, policies, advisories and snapshots only"]
     tools = lock.get("tools") or {}
     if not isinstance(tools, dict) or not tools:
         return [f"{LOCK}: no tools pinned"]
@@ -240,7 +245,29 @@ def check(root):
         constant = ADVISORY_CONSTANTS.get(name)
         if constant and capture.get(constant) != entry["source"]:
             errors.append(f"scripts/security_capture.py: {constant} is not the lock's {name} source")
+
+    # The one data snapshot pinned here: the malicious-packages records, by
+    # source commit and by the digest of each database built from it. The
+    # check that reads it owns the shape (scripts/check-malicious-packages.py).
+    snapshots = lock.get("snapshots")
+    if not isinstance(snapshots, dict) or set(snapshots) != {"malicious_packages"}:
+        errors.append(f"{LOCK}: snapshots must be exactly malicious_packages")
+    else:
+        try:
+            problems = malicious_packages_check(root).pin_problems(snapshots["malicious_packages"])
+        except (OSError, ImportError, SyntaxError, AttributeError) as error:
+            problems = [f"scripts/check-malicious-packages.py could not be loaded ({error})"]
+        errors.extend(f"{LOCK}: {problem}" for problem in problems)
     return errors
+
+
+def malicious_packages_check(root):
+    """The malicious-packages check as a module: it owns its pin's shape."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("check_malicious_packages", root / "scripts/check-malicious-packages.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 def implicit_configs(root):

@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/m7gtw/gateway/internal/config"
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v3"
 )
 
 // Both plan writes and catalog reads use this vocabulary. A stale enum or a

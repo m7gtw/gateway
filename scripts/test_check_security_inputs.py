@@ -28,7 +28,9 @@ FILES = ("scripts/security-inputs.lock.json", "scripts/security-scan.sh", "scrip
          # The workflow lint and its accepted findings.
          "scripts/check-workflows.py", ".zizmor-exceptions.yaml",
          # The reader of the release archives the binaries check scans.
-         "scripts/release_assets.py")
+         "scripts/release_assets.py",
+         # The malicious-packages check, which owns the shape of its snapshot pin.
+         "scripts/check-malicious-packages.py")
 
 
 class CheckSecurityInputs(unittest.TestCase):

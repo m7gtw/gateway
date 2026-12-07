@@ -194,3 +194,63 @@ func TestDatabaseFailoverTimeoutRisk(t *testing.T) {
 		t.Fatal("invalid endpoint count accepted")
 	}
 }
+
+// GATEWAY_DATABASE_MIGRATION_TIMEOUT replaces migration_timeout within the
+// YAML field's bounds, and the settings row names the environment as its
+// source. An image with its built-in configuration has no other way to give
+// a slow database more time.
+func TestMigrationTimeoutEnvironmentOverridesTheYAMLWithinItsBounds(t *testing.T) {
+	env := func(value string) func(string) string {
+		return func(name string) string {
+			if name == "GATEWAY_DATABASE_MIGRATION_TIMEOUT" {
+				return value
+			}
+			return ""
+		}
+	}
+	for _, bad := range []string{"3", "three minutes", "0s", "-1s", "24h1s", " 3m", "500us"} {
+		if _, err := (DatabaseConfig{}).CaptureMigrationTimeout(env(bad)); err == nil || !strings.Contains(err.Error(), "GATEWAY_DATABASE_MIGRATION_TIMEOUT must be a duration from 1ms to 24h") {
+			t.Fatalf("%q accepted: %v", bad, err)
+		}
+	}
+	for _, raw := range []string{"version: 1", "storage: {database: {migration_timeout: 90s}}"} {
+		c, err := decodeConfig([]byte(raw), true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		yaml := c.Storage.Database.Normalized().MigrationTimeout
+		// Empty and absent leave the YAML or the default in effect.
+		for _, getenv := range []func(string) string{nil, env("")} {
+			kept, err := c.Storage.Database.CaptureMigrationTimeout(getenv)
+			if err != nil || kept.Normalized().MigrationTimeout != yaml || kept.settings.migrationTimeoutEnvironment {
+				t.Fatalf("%s: an unset variable changed the timeout: %v", raw, err)
+			}
+		}
+		database, err := c.Storage.Database.CaptureMigrationTimeout(env("3m"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := (Storage{Database: database}).Validate(); err != nil {
+			t.Fatal(err)
+		}
+		applied := postgresAppliedPolicy(database)
+		if applied.MigrationTimeout != 3*time.Minute {
+			t.Fatalf("%s: the store would migrate with %v", raw, applied.MigrationTimeout)
+		}
+		facts := postgresDefaultFacts()
+		facts.MigrationTimeout = applied.MigrationTimeout
+		database, err = database.CaptureSettings(facts)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i, row := range database.Settings().Configured {
+			if i == 6 {
+				if row.Key != "storage.database.migration_timeout" || *row.Value != "3m" || *row.Source != "environment" || row.Default != "1m" {
+					t.Fatalf("%s: row is %+v value %s source %s", raw, row, *row.Value, *row.Source)
+				}
+			} else if *row.Source == "environment" {
+				t.Fatalf("%s: %s also claims the environment", raw, row.Key)
+			}
+		}
+	}
+}

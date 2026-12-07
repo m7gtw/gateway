@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 
 	"github.com/m7gtw/gateway/internal/config"
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v3"
 )
 
 var chartFiles = []string{"Chart.yaml", "values.yaml", "values-ha.yaml", "values.schema.json", "files/gateway.yaml", "files/collector.yaml", "templates/_helpers.tpl", "templates/gateway.yaml", "templates/collector.yaml", "templates/availability.yaml"}

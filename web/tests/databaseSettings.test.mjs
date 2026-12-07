@@ -290,7 +290,20 @@ test("TLS inspector default and accepted modes come from the fixed schema", () =
   ]);
 });
 
-test("auto_migrate is a true/false row; only it may come from the environment", () => {
+test("migration_timeout may come from the environment, within its bounds", () => {
+  const x = snapshot();
+  Object.assign(x.configured[6], { value: "3m", source: "environment" });
+  assert.deepEqual(readDatabaseBootSettings(x)?.configured[6], x.configured[6]);
+  const beyond = snapshot();
+  Object.assign(beyond.configured[6], { value: "25h", source: "environment" });
+  assert.equal(readDatabaseBootSettings(beyond), null);
+  // No other duration row has that source.
+  const other = snapshot();
+  Object.assign(other.configured[5], { source: "environment" });
+  assert.equal(readDatabaseBootSettings(other), null);
+});
+
+test("auto_migrate is a true/false row; no other non-duration row may come from the environment", () => {
   for (const [value, source] of [
     ["true", "default"],
     ["true", "yaml"],

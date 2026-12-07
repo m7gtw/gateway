@@ -31,7 +31,7 @@ BUILD_ONLY_ROOTS = ("/docs-site/", "/site/landing/")
 # Licenses checked by hand where syft reports none, by exact purl: a new
 # version is not covered and fails until it is checked again.
 VERIFIED = {
-    # BSD-3-Clause (its LICENSE file); a test-only dependency of gopkg.in/yaml.v3.
+    # BSD-3-Clause (its LICENSE file); a test-only dependency of go.yaml.in/yaml/v3.
     "pkg:golang/github.com/rogpeppe/go-internal@v1.16.0": ["BSD-3-Clause"],
     # GitHub Actions of .github/workflows, which run in CI and never ship;
     # syft takes the version from the "# vX.Y.Z" comment beside the pinned

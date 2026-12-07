@@ -341,7 +341,7 @@ func runContentLadder(t *testing.T, analyticsStore bool) {
 	}
 	// The media read API: the bytes, as a download, audited.
 	got := l.media(admin, acmeID, image.ID)
-	if got.Code != 200 || !bytes.Equal(got.Body.Bytes(), ladderImage) || got.Header().Get("Content-Type") != "image/png" || got.Header().Get("Cache-Control") != "no-store" || got.Header().Get("X-Content-Type-Options") != "nosniff" || !strings.HasPrefix(got.Header().Get("Content-Disposition"), "attachment") {
+	if got.Code != 200 || !bytes.Equal(got.Body.Bytes(), ladderImage) || got.Header().Get("Content-Type") != "image/png" || got.Header().Get("Cache-Control") != "no-store" || got.Header().Get("X-Content-Type-Options") != "nosniff" || !strings.HasPrefix(got.Header().Get("Content-Disposition"), "attachment") || got.Header().Get("Content-Security-Policy") != "default-src 'none'; sandbox" {
 		t.Fatal("media read", got.Code, got.Header())
 	}
 	if got := l.media(admin, acmeID, audio.ID); got.Code != 200 || !bytes.Equal(got.Body.Bytes(), ladderAudio) || got.Header().Get("Content-Type") != "application/octet-stream" {

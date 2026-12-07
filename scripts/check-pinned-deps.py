@@ -10,8 +10,9 @@ YAML-ish files are read line by line with regular expressions.
 
 What is checked:
   npm         package.json dependency maps hold exact versions, package-lock.json
-              agrees with them, and an .npmrc with save-exact=true sits next to
-              each package.json, so the next install pins too
+              agrees with them, and an .npmrc with save-exact=true and
+              ignore-scripts=true sits next to each package.json, so the next
+              install pins too and never runs a package's install scripts
   images      Dockerfile and Containerfile FROM, compose/Kubernetes/Helm "image:" values and
               kustomize newTag carry an exact tag (never latest or a bare major)
               and a sha256 digest; the product's own image only needs a fixed tag
@@ -151,7 +152,7 @@ def check_package_json(rel, text, lock_text, has_npmrc):
             if why:
                 problems.append(f"{rel}: {section}.{name} = {spec!r}: {why}")
     if not has_npmrc:
-        problems.append(f"{rel}: missing .npmrc with save-exact=true next to it")
+        problems.append(f"{rel}: missing .npmrc with save-exact=true and ignore-scripts=true next to it")
     if lock_text is not None:
         try:
             root = json.loads(lock_text).get("packages", {}).get("", {})
@@ -437,7 +438,11 @@ def scan(root, files):
         if kind == "npm":
             lock = path.with_name("package-lock.json")
             npmrc = path.with_name(".npmrc")
-            has_npmrc = npmrc.is_file() and re.search(r"(?m)^\s*save-exact\s*=\s*true\s*$", npmrc.read_text(encoding="utf-8")) is not None
+            # Both settings: the next install pins exactly, and no install
+            # runs a package's scripts (a malicious package acts there first).
+            has_npmrc = npmrc.is_file() and all(
+                re.search(r"(?m)^\s*" + key + r"\s*=\s*true\s*$", npmrc.read_text(encoding="utf-8"))
+                for key in ("save-exact", "ignore-scripts"))
             problems += check_package_json(rel, text, lock.read_text(encoding="utf-8") if lock.is_file() else None, has_npmrc)
         elif kind == "dockerfile":
             problems += check_dockerfile(rel, text) + check_commands(rel, text)

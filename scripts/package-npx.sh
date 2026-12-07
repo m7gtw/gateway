@@ -7,7 +7,7 @@ if [ "$mode" != host ] && [ "$mode" != all ]; then
   echo 'usage: scripts/package-npx.sh [host|all]' >&2
   exit 2
 fi
-if [ ! -d web/node_modules ]; then npm --prefix web ci --no-audit --no-fund; fi
+if [ ! -d web/node_modules ]; then npm --prefix web ci --ignore-scripts --no-audit --no-fund; fi
 if [ "${GATEWAY_SKIP_UI_BUILD:-0}" != 1 ]; then npm --prefix web run build; fi
 if [ ! -f web/dist/index.html ]; then echo 'web/dist is missing' >&2; exit 1; fi
 stage=$(mktemp -d)

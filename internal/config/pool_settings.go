@@ -4,7 +4,7 @@ import (
 	"errors"
 	"strconv"
 
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v3"
 )
 
 // poolBoot holds only scalar origin/application facts. Raw configuration and

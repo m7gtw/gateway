@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/m7gtw/gateway/internal/config"
 	"github.com/m7gtw/gateway/internal/store"
 )
@@ -260,5 +261,95 @@ func TestManualMediaPriceBookPostgres(t *testing.T) {
 	}
 	if got := s.config.Load().PriceBook; len(got) != 1 || got[0].UnitPrice != "0.003" {
 		t.Fatalf("live config %+v", got)
+	}
+}
+
+// SQL written into a price book entry is stored and read back as the text it
+// is: the write binds its values as parameters and builds no SQL from them.
+// A dynamic scanner reads the write as injectable because two identical
+// requests answer differently; that difference is the version check, shown
+// here with a harmless value too. Its own payloads hold spaces and are
+// refused by validation before any write.
+func TestPriceBookStoresSQLTextAsDataPostgres(t *testing.T) {
+	db, databaseURL := isolatedPostgresStore(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	s, cookie := adminFixture(t)
+	s.base.Features["manual_price_catalog"] = true
+	s.base.Features["price_book_management"] = true
+	s.base.Storage.DatabaseURLEnv = "PRICE_BOOK_SQL_TEXT_TEST_DATABASE_URL"
+	t.Setenv("PRICE_BOOK_SQL_TEXT_TEST_DATABASE_URL", databaseURL)
+	s.SetStore(db, 0)
+	if err := s.RefreshControl(ctx); err != nil {
+		t.Fatal(err)
+	}
+	conn, err := pgx.Connect(ctx, databaseURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close(context.Background())
+	csrf := strings.Split(cookie, ".")[1]
+	put := func(version int64, modelID string) *httptest.ResponseRecorder {
+		body, _ := json.Marshal(map[string]any{"version": version, "prices": []config.ManualPrice{{
+			ProviderID: "replicate", ModelID: modelID, Unit: "per_image", UnitPrice: "0.003",
+			EffectiveFrom: "2026-01-01T00:00:00Z", SourceURL: "https://replicate.com/x"}}})
+		return adminProviderRequest(s, "PUT", "/api/v1/admin/price-book", cookie, csrf, string(body))
+	}
+	var saved struct {
+		Version int64                `json:"version"`
+		Prices  []config.ManualPrice `json:"prices"`
+	}
+	version := int64(0)
+	// The scanner's own two conditions are refused alike before any write:
+	// a model ID holds no white space. Neither is "true" or "false" here.
+	for _, condition := range []string{"John Doe AND 1=1 -- ", "John Doe AND 1=2 -- "} {
+		if w := put(version, condition); w.Code != 422 || !strings.Contains(w.Body.String(), "invalid_price_book") {
+			t.Fatalf("%q: %d %s", condition, w.Code, w.Body)
+		}
+	}
+	// SQL that needs no white space passes validation and must be stored
+	// as the text it is.
+	payloads := []string{
+		"x'OR'1'='1",
+		"x'AND/**/1=1--",
+		"x'AND/**/1=2--",
+		"x';DROP/**/TABLE/**/gateway_price_book_revisions;--",
+		`x";UPDATE/**/gateway_control_state/**/SET/**/version=0;--`,
+		"x'||(SELECT/**/pg_sleep(5))||'",
+		"$1;SELECT/**/1",
+	}
+	for _, payload := range payloads {
+		started := time.Now()
+		w := put(version, payload)
+		// A true and a false condition are written alike: both are values.
+		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &saved) != nil || saved.Version != version+1 {
+			t.Fatalf("%q: %d %s", payload, w.Code, w.Body)
+		}
+		if took := time.Since(started); took > 3*time.Second {
+			t.Fatalf("%q: the write took %s: the text was executed", payload, took)
+		}
+		version = saved.Version
+		read := adminGet(s, "/api/v1/admin/price-book", cookie)
+		if err := json.Unmarshal(read.Body.Bytes(), &saved); err != nil || len(saved.Prices) != 1 || saved.Prices[0].ModelID != payload {
+			t.Fatalf("%q read back as %s", payload, read.Body)
+		}
+		// The revision holds the same bytes, as one JSON value.
+		var stored string
+		if err := conn.QueryRow(ctx, `SELECT body->0->>'model_id' FROM gateway_price_book_revisions WHERE version=$1`, version).Scan(&stored); err != nil || stored != payload {
+			t.Fatalf("%q stored as %q (%v)", payload, stored, err)
+		}
+	}
+	// Nothing ran: the table is there with one revision per write, and the
+	// configuration version is the last one written.
+	var revisions, state int64
+	if err := conn.QueryRow(ctx, `SELECT (SELECT count(*) FROM gateway_price_book_revisions), (SELECT version FROM gateway_control_state WHERE id=1)`).Scan(&revisions, &state); err != nil || revisions != int64(len(payloads)) || state != version {
+		t.Fatalf("revisions %d, state version %d, want %d and %d (%v)", revisions, state, len(payloads), version, err)
+	}
+	// What a scanner reads as a boolean condition: the same request sent
+	// again answers 409, whatever its text, because the version moved.
+	for _, modelID := range []string{"x'AND/**/1=1--", "plain-model"} {
+		if w := put(version-1, modelID); w.Code != 409 || !strings.Contains(w.Body.String(), "version_conflict") {
+			t.Fatalf("stale write of %q: %d %s", modelID, w.Code, w.Body)
+		}
 	}
 }

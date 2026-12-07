@@ -1,0 +1,34 @@
+# Accepted alerts of the dynamic scan (scripts/dast-scan.py, OWASP ZAP). One
+# entry per ZAP rule: the exact method and path each alert was read on and
+# the statement of why it is a false positive. The same alert on another
+# operation, or another rule on a listed one, still fails. Fix the gateway
+# when the alert is real.
+rules:
+  - id: 2
+    name: Private IP Disclosure
+    paths:
+      - GET /ui
+      - GET /ui/
+      - GET /api/v1/admin/guardrails/datasets
+    statement: In the console it is 10.0.0.0/8 in the placeholder of the provider network form, an example of the format. In the guardrail data sets it is a synthetic test case for the ipv4 detector. Neither is an address of this deployment.
+  - id: 10096
+    name: Timestamp Disclosure - Unix
+    paths:
+      - GET /api/v1/admin/catalog/models
+      - GET /ui
+    statement: In the catalog the numbers are the creation dates the public model catalog publishes for each model, returned as data to an authenticated administrator. In the console's page it is a ten-digit constant of the bundled script, not a time.
+  - id: 10062
+    name: PII Disclosure
+    paths:
+      - GET /api/v1/admin/guardrails/datasets
+    statement: The card number is the public Visa test number 4111 1111 1111 1111, a labelled case of the built-in data sets that measure the guardrail detectors; the endpoint serves those synthetic cases to an authenticated administrator.
+  - id: 40009
+    name: Server Side Include
+    paths:
+      - GET /api/v1/admin/mcp/oauth/callback
+    statement: The callback answers with the console's page whatever the parameters hold; the text ZAP matched is a licence comment inside the console's script, present without any attack, and nothing on the server evaluates include directives.
+  - id: 90022
+    name: Application Error Disclosure
+    paths:
+      - GET /openapi.yaml
+    statement: The matched words are part of an error description in the published API contract, a static document.

@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "comment": "Every input of the security gate. scripts/check-security-inputs.py fails when a scanner, rule set, policy or advisory source is not pinned here, or drifts from it. Advisory databases are refreshed and pinned per publication by scripts/refresh-security-inputs.py (manifest SHA-256), never here.",
+  "comment": "Every input of the security gate. scripts/check-security-inputs.py fails when a scanner, rule set, policy or advisory source is not pinned here, or drifts from it. Advisory databases are refreshed and pinned per publication by scripts/refresh-security-inputs.py (manifest SHA-256), never here. The one data snapshot pinned here is the malicious-packages records, by source commit and by the SHA-256 of each database built from it (scripts/check-malicious-packages.py --refresh).",
   "tools": {
     "govulncheck": {
       "kind": "go",
@@ -44,6 +44,20 @@
       "package": "github.com/zricethezav/gitleaks/v8",
       "sum": "h1:XXeibrt4XbdrYm3FnzXR3uUPs9HbgGduroICjBl6PMw="
     },
+    "osvscanner": {
+      "kind": "go",
+      "version": "v2.7.1",
+      "module": "github.com/google/osv-scanner/v2",
+      "package": "github.com/google/osv-scanner/v2/cmd/osv-scanner",
+      "sum": "h1:U7tpL4Gjajxb/laKd9Is1YswSZVu/mbLhReVlUpi57g="
+    },
+    "capslock": {
+      "kind": "go",
+      "version": "v0.3.4",
+      "module": "github.com/google/capslock",
+      "package": "github.com/google/capslock/cmd/capslock",
+      "sum": "h1:eS3/PLl++R96+Ub8b7uIDgCWzQh8CsY1CzVQbnt+Vhs="
+    },
     "trivy": {
       "kind": "release",
       "version": "0.76.1",
@@ -81,8 +95,8 @@
   "policies": {
     ".gitleaks.toml": "bb1ce3b81fd34b14662114c22e27d700265f6a3b3f3b2524f0a3e801304e5356",
     ".trivyignore.yaml": "b37d0c4566e5f04735391efe1f3fdb486c44d31e92c3a438d3524d093c4599fe",
-    "scripts/check-licenses.py": "135d1f27ef9256d7da12a88c45958fc5a38ff7862130042b05dc4692087a3820",
-    "scripts/security-scan.sh": "81c86d1c3f1d9cb5a65a0dba190d96e1297f2c3a7092bf5780efe3e8bdf30ccb",
+    "scripts/check-licenses.py": "fda528b961d7750974b0a5a4773580101b7bfad13dbee7213fcb043573d25da5",
+    "scripts/security-scan.sh": "e0fd8972dbd18f2ee8b3a763e97c06a20a0a03bbbc3738c2f324a1428b8d11ac",
     "scripts/security_replay.py": "b79a5237b6cb4b4ee9acabe2d8a20dcbf1398d76cd7edf2c5cec66cdadb81405",
     "scripts/replay-security-inputs.py": "a6709980a7c78b028fe24c414cc89b93e64cf5637e52735d4c8dc9f57bbc6661",
     "scripts/release_assets.py": "dcbd53a0b0c88ed37c863ba374a443e110aba336824b7e3cf09e166e0efd5094",
@@ -90,24 +104,41 @@
     "scripts/dead-code-allow.txt": "42be06628add4990a7c6cd5f230ee02bebdd14f90bedbcbeb812b4b72a08f7e5",
     "scripts/test-support-packages.txt": "55bfecdc380354f8611be604da163f6b7aaf030d75d2b5cf41d3969777c21dc0",
     "scripts/security_secrets.py": "89e336f36cf25e75d9433a09a4e048e33f1739ded1be63b2de8f567d42a997b3",
-    "web/.npmrc": "be85cc462e740587626bbcbb1c3ed1c40b26e62ec072e8cbd2768f23915c28e6",
-    "docs-site/.npmrc": "be85cc462e740587626bbcbb1c3ed1c40b26e62ec072e8cbd2768f23915c28e6",
+    "web/.npmrc": "5f1ee59111452caac9a5442f3cb5e67be1014c86fd12f0b0ea0379e6ffb37b88",
+    "docs-site/.npmrc": "5f1ee59111452caac9a5442f3cb5e67be1014c86fd12f0b0ea0379e6ffb37b88",
     ".compose-exceptions.yaml": "b8f9b9d483789a5a0a18caffb96f78ce481b3b8bb8215c5bcd0134030427183e",
     "scripts/check-compose.py": "d6c8e3288cd892a33a25e1764e32f39af1e2d3868d57a460507208ba9ab4e853",
-    "internal/composecheck/check.go": "771002bcdba035efb54f03244daf5eae6f2d10dac9eb415566e272b93fed1730",
-    "internal/composecheck/exceptions.go": "92e16d69dd6573e966ccdef80c059c5dc0f7ef3f28533c78c738ef7e6775d24e",
+    "internal/composecheck/check.go": "1d20e63f7c03fca73f877132d0e21329494ff14da5c8d11d12e21ac2afc27b52",
+    "internal/composecheck/exceptions.go": "f038b08793320661a1180398abf0e01e98f4863d6098f6e0510f0c4e9b98fb06",
     "deploy/helm/security-scan/bundled.yaml": "5e8c19f6b21651b2c92632b5208cd81a551ca5b0a94c22471b12cdbc09311389",
     "deploy/helm/security-scan/external.yaml": "70e55418a4fa4f544393a07a54d598ec79e860680fe9afdbb05063ab91e53539",
     "scripts/offline_bundle.py": "379c6d66b787eb0957a86a361ae44171f1f7500dc923c3c58729261b26cc0a6c",
     "cmd/composecheck/main.go": "830c37075f9a40924e7529488fac256095ed685635b0148640b468959b0d94a7",
     "internal/lazyregexp/lazyregexp.go": "5add76888a4825d8c178df87623d9433a0557c5876041817f9f464cd5bd6e29f",
     "scripts/check-workflows.py": "266e82ba04926477f99975ac359bcbebb98ac4f2cefed0fb719b2a22763fdfa2",
-    ".zizmor-exceptions.yaml": "67972beab314307d71b1c97211054544c4fe0b0063bec3ee58f48313e3f7b77a"
+    ".zizmor-exceptions.yaml": "67972beab314307d71b1c97211054544c4fe0b0063bec3ee58f48313e3f7b77a",
+    "scripts/check-malicious-packages.py": "cb9ecb6feae8a21a301032b3009774d74e69ae4c512ba3030aa281292097bb4b"
   },
   "advisories": {
     "go_vulndb": {"source": "https://vuln.go.dev/vulndb.zip", "pin": "publication_manifest"},
     "trivy_db": {"source": "mirror.gcr.io/aquasec/trivy-db:2", "pin": "publication_manifest"},
     "trivy_checks": {"source": "mirror.gcr.io/aquasec/trivy-checks:2", "pin": "publication_manifest"},
     "npm_registry": {"source": "https://registry.npmjs.org/", "pin": "publication_manifest"}
+  },
+  "snapshots": {
+    "malicious_packages": {
+      "source": "https://github.com/ossf/malicious-packages",
+      "commit": "1063c08733b358ed61b425864b69619f977dea17",
+      "committed": "2026-12-07T01:21:55Z",
+      "npm_sha256": "4c58262099e5ee3bd57e3904b05e08817d98d973a6630d42e0b4fbb02c2a086c",
+      "go_sha256": "52c606777412336d500c3152ee1a1ca866006a25f15fe2ccc3b3e1e1b20a11ac",
+      "pypi_sha256": "25ac09627c2be13b62e1dea2b0f7165da0140ae6179b2af3b6c5a553d7934532",
+      "npm_records": 225065,
+      "go_records": 21,
+      "pypi_records": 12140,
+      "npm_canary": "cxp-jquery@1.0.0#MAL-2021-1",
+      "go_canary": "github.com/belatedplanet/hypert@1.0.0#MAL-2025-2544",
+      "pypi_canary": "ascii2text@1.0.0#MAL-2022-7421"
+    }
   }
 }

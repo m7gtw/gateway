@@ -40,13 +40,17 @@ INPUTS = ("go.mod", "go.sum", "web/package.json", "web/package-lock.json",
           # parser it shares with the Semgrep scan.
           "scripts/check-workflows.py", ".zizmor-exceptions.yaml", "scripts/semgrep-scan.py",
           # The reader of the release archives the binaries check scans.
-          "scripts/release_assets.py")
+          "scripts/release_assets.py",
+          # The malicious-packages check (its data pin is in the lock above).
+          "scripts/check-malicious-packages.py")
 GO_TOOLS = {"govulncheck": ("GOVULNCHECK", "golang.org/x/vuln"),
             "gosec": ("GOSEC", "github.com/securego/gosec/v2"),
             "golangci": ("GOLANGCI", "github.com/golangci/golangci-lint/v2"),
             "deadcode": ("DEADCODE", "golang.org/x/tools"),
             "staticcheck": ("STATICCHECK", "honnef.co/go/tools"),
-            "gitleaks": ("GITLEAKS", "github.com/zricethezav/gitleaks/v8")}
+            "gitleaks": ("GITLEAKS", "github.com/zricethezav/gitleaks/v8"),
+            "osvscanner": ("OSVSCANNER", "github.com/google/osv-scanner/v2"),
+            "capslock": ("CAPSLOCK", "github.com/google/capslock")}
 
 
 def utc():

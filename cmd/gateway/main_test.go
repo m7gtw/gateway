@@ -7,7 +7,7 @@ import (
 	bundledconfig "github.com/m7gtw/gateway/config"
 	"github.com/m7gtw/gateway/internal/config"
 	"github.com/m7gtw/gateway/internal/testservices"
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v3"
 	"io"
 	"log/slog"
 	"net"

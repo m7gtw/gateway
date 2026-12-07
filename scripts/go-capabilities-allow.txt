@@ -1,0 +1,7 @@
+# Accepted new capabilities of Go dependencies (scripts/check-go-capabilities.py).
+#
+#   <module> <CAPABILITY> <reason>
+#
+# One line for each capability a module gained after the record was first
+# written, saying what the module uses it for and why that is acceptable.
+# A line whose module no longer has the capability fails as stale.

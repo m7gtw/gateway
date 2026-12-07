@@ -61,6 +61,7 @@ func TestValidatorOverrunIsDebitedAndBlocksTheWindowPostgres(t *testing.T) {
 	base.Policies[0].BudgetUSD = "100"
 	s := quotaServer(t, u, "chat", "openai", db, url, base)
 	adoptQuotaServerBase(t, db, s)
+	startInOneTokenWindow(t)
 	first := sendIngress(s, "POST", "/v1/chat/completions", body)
 	if first.Code != 200 {
 		t.Fatal(first.Code, first.Body.String())
@@ -194,4 +195,20 @@ func TestValidatorImageCeilingReservedPostgres(t *testing.T) {
 	if got := sendIngress(s, "POST", "/v1/chat/completions", body(0)); got.Code != 200 {
 		t.Fatalf("text under a token ceiling: %d %s", got.Code, got.Body.String())
 	}
+}
+
+// startInOneTokenWindow waits for the next calendar minute when less than
+// twenty seconds of the current one are left. A token window is a calendar
+// minute, so a sequence that crosses the boundary meets an empty window and is
+// rightly admitted again: on a loaded machine that made this test fail.
+func startInOneTokenWindow(t *testing.T) {
+	t.Helper()
+	now := time.Now()
+	left := now.Truncate(time.Minute).Add(time.Minute).Sub(now)
+	if left >= 20*time.Second {
+		return
+	}
+	timer := time.NewTimer(left + 50*time.Millisecond)
+	defer timer.Stop()
+	<-timer.C
 }

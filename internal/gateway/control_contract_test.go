@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/m7gtw/gateway/api"
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v3"
 )
 
 // Registration does not prove that authorization was reviewed. Keep published

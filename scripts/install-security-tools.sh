@@ -20,6 +20,8 @@ GOLANGCI=v2.15.0
 DEADCODE=v0.52.0
 STATICCHECK=v0.8.2
 GITLEAKS=v8.28.0
+OSVSCANNER=v2.7.1
+CAPSLOCK=v0.3.4
 TRIVY=0.76.1
 SYFT=1.55.0
 ZIZMOR=1.33.1
@@ -74,6 +76,14 @@ go_check staticcheck "$STATICCHECK"
 GOBIN="$dir" go install "honnef.co/go/tools/cmd/staticcheck@$STATICCHECK"
 go_check gitleaks "$GITLEAKS"
 GOBIN="$dir" go install "github.com/zricethezav/gitleaks/v8@$GITLEAKS"
+# The matcher of the malicious-packages check (scripts/check-malicious-packages.py):
+# it runs offline against the pinned snapshot built at the end of this script.
+go_check osvscanner "$OSVSCANNER"
+GOBIN="$dir" go install "github.com/google/osv-scanner/v2/cmd/osv-scanner@$OSVSCANNER"
+mv -f "$dir/osv-scanner" "$dir/osvscanner"
+# The capability analysis of Go dependencies (scripts/check-go-capabilities.py).
+go_check capslock "$CAPSLOCK"
+GOBIN="$dir" go install "github.com/google/capslock/cmd/capslock@$CAPSLOCK"
 
 os=$(uname -s); arch=$(uname -m)
 case "$os/$arch" in
@@ -107,6 +117,10 @@ release_tool zizmor "$ZIZMOR"
 "$dir/trivy" --version | head -1
 "$dir/syft" version | grep '^Version'
 "$dir/zizmor" --version
+# The malicious-packages records of the commit the lock pins, reduced to the
+# npm and Go databases the check reads; both digests must equal the lock's.
+# Nothing is downloaded when the pinned snapshot is already in place.
+python3 -I scripts/check-malicious-packages.py --install --tools "$dir"
 # The stamp records what was verified: the tool pins and the SHA-256 of each
 # installed binary. check-security-inputs.py --tools compares against it.
 python3 -I -c 'import hashlib, json, os, sys

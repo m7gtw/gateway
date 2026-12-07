@@ -171,7 +171,12 @@ class RepositoryScan(unittest.TestCase):
             problems = module.scan(root, files)
             self.assertEqual(len(problems), 1)
             self.assertIn(".npmrc", problems[0])
-            (root / "web/.npmrc").write_text("save-exact=true\n", encoding="utf-8")
+            # Either setting alone is not enough: exact versions, and no
+            # install scripts.
+            for partial in ("save-exact=true\n", "ignore-scripts=true\n", "save-exact=true\nignore-scripts=false\n"):
+                (root / "web/.npmrc").write_text(partial, encoding="utf-8")
+                self.assertIn("ignore-scripts=true", "\n".join(module.scan(root, files)), partial)
+            (root / "web/.npmrc").write_text("save-exact=true\nignore-scripts=true\n", encoding="utf-8")
             self.assertEqual(module.scan(root, files), [])
             # Inverse: a range in package.json, then a lock that disagrees.
             package["dependencies"]["react"] = "^18.3.1"

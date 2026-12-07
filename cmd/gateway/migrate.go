@@ -46,6 +46,13 @@ func migrate(check bool, getenv func(string) string, stdout, stderr io.Writer) i
 		log.Error("migration_failed", "error", err)
 		return 1
 	}
+	// The time limit override applies to this command as it does to the server.
+	settings, err := c.Storage.Database.CaptureMigrationTimeout(getenv)
+	if err != nil {
+		log.Error("migration_failed", "error", err)
+		return 1
+	}
+	c.Storage.Database = settings
 	databaseURL := config.Secret(c.Storage.DatabaseURLEnv)
 	if databaseURL == "" {
 		log.Error("migration_failed", "error", c.Storage.DatabaseRequired())

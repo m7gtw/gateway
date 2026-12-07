@@ -1,0 +1,387 @@
+{
+ "schema": 1,
+ "comment": "Capabilities of each Go dependency module's own code (capslock, Linux build), for scripts/check-go-capabilities.py. Written by its --update, never by hand.",
+ "inputs_sha256": "d25cf2c4f33fb5e61f852263c53f2c636c1932a8507238c6a3762174d6a657e8",
+ "modules": {
+  "cloud.google.com/go/compute/metadata": {
+   "version": "v0.10.0",
+   "capabilities": [
+    "FILES",
+    "NETWORK",
+    "READ_SYSTEM_STATE",
+    "REFLECT",
+    "UNANALYZED"
+   ]
+  },
+  "github.com/ClickHouse/ch-go": {
+   "version": "v0.74.0",
+   "capabilities": [
+    "FILES",
+    "NETWORK",
+    "REFLECT",
+    "UNANALYZED",
+    "UNSAFE_POINTER"
+   ]
+  },
+  "github.com/ClickHouse/clickhouse-go/v2": {
+   "version": "v2.50.0",
+   "capabilities": [
+    "FILES",
+    "NETWORK",
+    "OPERATING_SYSTEM",
+    "READ_SYSTEM_STATE",
+    "REFLECT",
+    "RUNTIME",
+    "SYSTEM_CALLS",
+    "UNANALYZED"
+   ]
+  },
+  "github.com/andybalholm/brotli": {
+   "version": "v1.2.7",
+   "capabilities": [
+    "NETWORK",
+    "UNANALYZED"
+   ]
+  },
+  "github.com/beevik/etree": {
+   "version": "v1.7.0",
+   "capabilities": [
+    "FILES",
+    "NETWORK",
+    "REFLECT",
+    "RUNTIME",
+    "UNANALYZED"
+   ]
+  },
+  "github.com/bradfitz/gomemcache": {
+   "version": "v0.0.0-20260422231931-4d751bb6e37c",
+   "capabilities": [
+    "NETWORK",
+    "UNANALYZED"
+   ]
+  },
+  "github.com/cespare/xxhash/v2": {
+   "version": "v2.3.0",
+   "capabilities": [
+    "ARBITRARY_EXECUTION",
+    "UNSAFE_POINTER"
+   ]
+  },
+  "github.com/coreos/go-oidc/v3": {
+   "version": "v3.21.0",
+   "capabilities": [
+    "FILES",
+    "NETWORK",
+    "REFLECT",
+    "UNANALYZED"
+   ]
+  },
+  "github.com/fxamacker/cbor/v2": {
+   "version": "v2.9.4",
+   "capabilities": [
+    "REFLECT",
+    "UNANALYZED"
+   ]
+  },
+  "github.com/go-faster/city": {
+   "version": "v1.0.1",
+   "capabilities": []
+  },
+  "github.com/go-faster/errors": {
+   "version": "v0.7.1",
+   "capabilities": [
+    "UNANALYZED"
+   ]
+  },
+  "github.com/go-jose/go-jose/v4": {
+   "version": "v4.1.6",
+   "capabilities": [
+    "NETWORK",
+    "REFLECT",
+    "RUNTIME",
+    "UNANALYZED"
+   ]
+  },
+  "github.com/go-viper/mapstructure/v2": {
+   "version": "v2.5.0",
+   "capabilities": [
+    "REFLECT",
+    "UNANALYZED"
+   ]
+  },
+  "github.com/go-webauthn/webauthn": {
+   "version": "v0.18.2",
+   "capabilities": [
+    "FILES",
+    "NETWORK",
+    "REFLECT",
+    "RUNTIME",
+    "UNANALYZED"
+   ]
+  },
+  "github.com/go-webauthn/x": {
+   "version": "v0.3.1",
+   "capabilities": [
+    "FILES",
+    "NETWORK",
+    "REFLECT",
+    "UNANALYZED"
+   ]
+  },
+  "github.com/golang-jwt/jwt/v5": {
+   "version": "v5.3.1",
+   "capabilities": [
+    "FILES",
+    "NETWORK",
+    "REFLECT",
+    "UNANALYZED"
+   ]
+  },
+  "github.com/google/go-tpm": {
+   "version": "v0.9.8",
+   "capabilities": [
+    "FILES",
+    "NETWORK",
+    "REFLECT",
+    "RUNTIME",
+    "UNANALYZED"
+   ]
+  },
+  "github.com/google/uuid": {
+   "version": "v1.6.0",
+   "capabilities": [
+    "FILES",
+    "NETWORK",
+    "READ_SYSTEM_STATE",
+    "REFLECT",
+    "UNANALYZED"
+   ]
+  },
+  "github.com/jackc/pgpassfile": {
+   "version": "v1.0.0",
+   "capabilities": [
+    "FILES"
+   ]
+  },
+  "github.com/jackc/pgservicefile": {
+   "version": "v0.0.0-20240606120523-5a60cdf6a761",
+   "capabilities": [
+    "FILES"
+   ]
+  },
+  "github.com/jackc/pgx/v5": {
+   "version": "v5.11.0",
+   "capabilities": [
+    "FILES",
+    "NETWORK",
+    "READ_SYSTEM_STATE",
+    "REFLECT",
+    "RUNTIME",
+    "UNANALYZED"
+   ]
+  },
+  "github.com/jackc/puddle/v2": {
+   "version": "v2.2.3",
+   "capabilities": [
+    "NETWORK"
+   ]
+  },
+  "github.com/jonboulle/clockwork": {
+   "version": "v0.5.0",
+   "capabilities": [
+    "NETWORK"
+   ]
+  },
+  "github.com/klauspost/compress": {
+   "version": "v1.20.2",
+   "capabilities": [
+    "ARBITRARY_EXECUTION",
+    "FILES",
+    "NETWORK",
+    "RUNTIME",
+    "UNANALYZED",
+    "UNSAFE_POINTER"
+   ]
+  },
+  "github.com/mattermost/xml-roundtrip-validator": {
+   "version": "v0.1.0",
+   "capabilities": [
+    "UNANALYZED"
+   ]
+  },
+  "github.com/paulmach/orb": {
+   "version": "v0.13.0",
+   "capabilities": []
+  },
+  "github.com/philhofer/fwd": {
+   "version": "v1.2.0",
+   "capabilities": [
+    "FILES",
+    "NETWORK",
+    "RUNTIME",
+    "UNANALYZED",
+    "UNSAFE_POINTER"
+   ]
+  },
+  "github.com/pierrec/lz4/v4": {
+   "version": "v4.1.27",
+   "capabilities": [
+    "ARBITRARY_EXECUTION",
+    "FILES",
+    "NETWORK",
+    "RUNTIME",
+    "UNANALYZED"
+   ]
+  },
+  "github.com/redis/go-redis/v9": {
+   "version": "v9.23.0",
+   "capabilities": [
+    "EXEC",
+    "FILES",
+    "NETWORK",
+    "OPERATING_SYSTEM",
+    "REFLECT",
+    "RUNTIME",
+    "SYSTEM_CALLS",
+    "UNANALYZED"
+   ]
+  },
+  "github.com/russellhaering/gosaml2": {
+   "version": "v0.12.0",
+   "capabilities": [
+    "NETWORK",
+    "REFLECT",
+    "UNANALYZED"
+   ]
+  },
+  "github.com/russellhaering/goxmldsig": {
+   "version": "v1.6.1",
+   "capabilities": [
+    "REFLECT",
+    "UNANALYZED"
+   ]
+  },
+  "github.com/santhosh-tekuri/jsonschema/v6": {
+   "version": "v6.0.3",
+   "capabilities": [
+    "FILES",
+    "NETWORK",
+    "READ_SYSTEM_STATE",
+    "REFLECT",
+    "UNANALYZED"
+   ]
+  },
+  "github.com/segmentio/asm": {
+   "version": "v1.2.1",
+   "capabilities": []
+  },
+  "github.com/shopspring/decimal": {
+   "version": "v1.5.0",
+   "capabilities": []
+  },
+  "github.com/tetratelabs/wazero": {
+   "version": "v1.12.0",
+   "capabilities": [
+    "ARBITRARY_EXECUTION",
+    "FILES",
+    "NETWORK",
+    "OPERATING_SYSTEM",
+    "READ_SYSTEM_STATE",
+    "REFLECT",
+    "RUNTIME",
+    "SYSTEM_CALLS",
+    "UNANALYZED",
+    "UNSAFE_POINTER"
+   ]
+  },
+  "github.com/tinylib/msgp": {
+   "version": "v1.6.4",
+   "capabilities": [
+    "FILES",
+    "NETWORK",
+    "REFLECT",
+    "SYSTEM_CALLS",
+    "UNANALYZED",
+    "UNSAFE_POINTER"
+   ]
+  },
+  "github.com/x448/float16": {
+   "version": "v0.8.4",
+   "capabilities": []
+  },
+  "go.opentelemetry.io/otel": {
+   "version": "v1.47.0",
+   "capabilities": [
+    "FILES",
+    "NETWORK",
+    "REFLECT",
+    "UNANALYZED"
+   ]
+  },
+  "go.opentelemetry.io/otel/trace": {
+   "version": "v1.47.0",
+   "capabilities": [
+    "FILES",
+    "NETWORK",
+    "READ_SYSTEM_STATE",
+    "REFLECT",
+    "UNANALYZED"
+   ]
+  },
+  "go.uber.org/atomic": {
+   "version": "v1.12.0",
+   "capabilities": [
+    "FILES",
+    "NETWORK",
+    "REFLECT",
+    "UNANALYZED",
+    "UNSAFE_POINTER"
+   ]
+  },
+  "go.yaml.in/yaml/v3": {
+   "version": "v3.0.6",
+   "capabilities": [
+    "REFLECT"
+   ]
+  },
+  "golang.org/x/crypto": {
+   "version": "v0.58.0",
+   "capabilities": []
+  },
+  "golang.org/x/oauth2": {
+   "version": "v0.37.0",
+   "capabilities": [
+    "EXEC",
+    "FILES",
+    "NETWORK",
+    "READ_SYSTEM_STATE",
+    "REFLECT",
+    "UNANALYZED"
+   ]
+  },
+  "golang.org/x/sync": {
+   "version": "v0.24.0",
+   "capabilities": [
+    "RUNTIME"
+   ]
+  },
+  "golang.org/x/sys": {
+   "version": "v0.49.0",
+   "capabilities": [
+    "SYSTEM_CALLS"
+   ]
+  },
+  "golang.org/x/text": {
+   "version": "v0.43.0",
+   "capabilities": [
+    "FILES",
+    "REFLECT",
+    "UNANALYZED"
+   ]
+  },
+  "rsc.io/qr": {
+   "version": "v0.2.0",
+   "capabilities": []
+  }
+ }
+}

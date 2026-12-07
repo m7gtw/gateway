@@ -91,3 +91,7 @@ CHANGELOG.md empty-section
 # The selection map names the private documentation page the hosted-platform
 # templates test reads; the public tree carries no docs/ folder.
 scripts/gate_select.py missing-path
+
+# Module checksums are base64: a review-item shape (an R and digits) can
+# occur inside one by chance.
+scripts/security-inputs.lock.json process-word

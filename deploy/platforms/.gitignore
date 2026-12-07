@@ -1,0 +1,10 @@
+# Terraform's working files and state hold the database password and the
+# values of platform.env in clear text; the lock files are versioned.
+.terraform/
+*.tfstate
+*.tfstate.*
+.terraform.tfstate.lock.info
+*.tfplan
+*.tfvars
+# Written by generate-secrets.sh: the only copy of the tokens.
+m7gtw-secrets/

@@ -2,7 +2,7 @@ package config
 
 import (
 	"errors"
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v3"
 )
 
 func validateQuotaTemporaryYAML(doc *yaml.Node) error {

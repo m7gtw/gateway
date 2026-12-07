@@ -1231,7 +1231,8 @@ export type DatabaseBootSetting = {
   group: "database";
   value: string | null;
   default: string;
-  // environment only for auto_migrate (GATEWAY_DATABASE_AUTO_MIGRATE).
+  // environment only for auto_migrate (GATEWAY_DATABASE_AUTO_MIGRATE) and
+  // migration_timeout (GATEWAY_DATABASE_MIGRATION_TIMEOUT).
   source: "default" | "yaml" | "environment" | null;
   restart_required: true;
 };

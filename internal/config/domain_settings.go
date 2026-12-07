@@ -4,7 +4,7 @@ import (
 	"errors"
 	"strconv"
 
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v3"
 )
 
 // These value-only origins belong to the existing boot blocks. They capture

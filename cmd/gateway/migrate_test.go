@@ -91,6 +91,27 @@ func TestAutoMigrateEnvironmentMustBeABoolean(t *testing.T) {
 	}
 }
 
+// GATEWAY_DATABASE_MIGRATION_TIMEOUT is checked by validate, migrate and the
+// server like the YAML field it replaces.
+func TestMigrationTimeoutEnvironmentMustBeABoundedDuration(t *testing.T) {
+	path := lifecycleBootFixture(t, "")
+	for _, value := range []string{"180", "soon", "0s", "25h"} {
+		for _, args := range [][]string{{"validate"}, {"migrate"}, nil} {
+			var stdout, stderr bytes.Buffer
+			env := envOf(map[string]string{"GATEWAY_CONFIG": path, config.MigrationTimeoutEnvironment: value})
+			if code := run(args, env, &stdout, &stderr); code != 1 || !strings.Contains(stdout.String()+stderr.String(), config.MigrationTimeoutEnvironment+" must be a duration from 1ms to 24h") {
+				t.Fatalf("%v %q: exit %d %q %q", args, value, code, stdout.String(), stderr.String())
+			}
+		}
+	}
+	for _, value := range []string{"180s", "3m", "1ms", "24h"} {
+		var stdout, stderr bytes.Buffer
+		if code := run([]string{"validate"}, envOf(map[string]string{"GATEWAY_CONFIG": path, config.MigrationTimeoutEnvironment: value}), &stdout, &stderr); code != 0 {
+			t.Fatalf("%q refused: %q", value, stderr.String())
+		}
+	}
+}
+
 // The retired names are refused, not aliased: the variable
 // GATEWAY_POSTGRES_AUTO_MIGRATE and the YAML block storage.postgres each stop
 // validate, migrate and the server with a message naming the new name.

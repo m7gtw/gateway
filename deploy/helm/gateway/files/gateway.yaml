@@ -590,7 +590,7 @@ storage:
     # admin_max_connections: 4 # most connections console steps hold at once; empty derives half of the unreserved ones
     # background_max_connections: 2 # most connections background steps hold at once; empty derives a quarter of the unreserved ones
     startup_timeout: 60s # retries a refused or starting database; a wrong password fails at once
-    migration_timeout: 1m
+    migration_timeout: 1m # the whole migration sequence at start (env GATEWAY_DATABASE_MIGRATION_TIMEOUT overrides it)
     migration_lock_timeout: 2s # 10ms..1m; each schema step waits at most this for a table lock, then rolls back and tries again
     migration_lock_attempts: 5 # 1..100 tries per schema step; writes never queue behind an unbounded lock wait
     auto_migrate: true # false: this process only verifies the schema and refuses one behind; run gateway migrate first (env GATEWAY_DATABASE_AUTO_MIGRATE overrides)

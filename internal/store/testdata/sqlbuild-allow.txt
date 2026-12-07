@@ -1,0 +1,47 @@
+# Reviewed fragments of SQL text that the source does not spell as constants
+# (internal/store/sqlbuild_test.go).
+#
+#   package/file.go:Func | expression | reason
+#   package/*            | expression | reason   (every function of the package)
+#
+# The expression is what the check reports. The reason says why the value
+# cannot carry SQL: checked against a fixed set before use, taken from a table
+# of literals, or an identifier validated at boot. A line that matches
+# nothing fails: remove it. Never list a value that comes from a request.
+
+clickhousestore/* | k.s.database | The analytics store's database name, an identifier from the boot configuration that must match ^[A-Za-z_][A-Za-z0-9_]{0,62}$ (internal/config/analytics_store.go); never a request value.
+clickhousestore/* | s.database | The analytics store's database name, an identifier from the boot configuration that must match ^[A-Za-z_][A-Za-z0-9_]{0,62}$ (internal/config/analytics_store.go); never a request value.
+store/* | d.Arg(q.From) | The dialect's Arg appends the value to the argument list and returns only its placeholder ($n in PostgreSQL, ? in the analytics store); the value never enters the text.
+store/* | d.Arg(q.Teams) | The dialect's Arg appends the value to the argument list and returns only its placeholder ($n in PostgreSQL, ? in the analytics store); the value never enters the text.
+store/* | d.Arg(whole) | The dialect's Arg appends the value to the argument list and returns only its placeholder ($n in PostgreSQL, ? in the analytics store); the value never enters the text.
+store/* | f.Origin | originClause writes the origin only after slices.Contains(UsageOrigins, origin): one of a fixed list of literals, else no clause.
+
+clickhousestore/alert_scan.go:AlertScan | s.alertDialect().Statement(q) | Fragments of the alert scan dialect, a struct of constant column expressions defined in the stores and indexed by the signal; an unknown signal reads the map's empty value, which is no text, and values are arguments.
+clickhousestore/alert_scan.go:AlertScanSamples | s.alertDialect().SampleStatement(q, limit) | Fragments of the alert scan dialect, a struct of constant column expressions defined in the stores and indexed by the signal; an unknown signal reads the map's empty value, which is no text, and values are arguments.
+clickhousestore/evaluation_query.go:EvaluationQueryWith | expr (not set by an assignment the check can read) | The dimension expression is a lookup in the package's fixed maps of column expressions (chEvaluationDimension); an unknown name is an error, and values are arguments.
+clickhousestore/logs.go:LogFacet | store.FacetExpr(querylang.ScopeLogs, field, chLogDialect(&args)) | FacetExpr returns the dialect's fixed tag-names expression or the expression of a field looked up in the fixed trace field table (TraceFieldOf); an unknown name is an error, never text.
+clickhousestore/trace_explorer.go:FacetValues | store.FacetExpr(q.Scope, field, chDialect(columns, &args)) | FacetExpr returns the dialect's fixed tag-names expression or the expression of a field looked up in the fixed trace field table (TraceFieldOf); an unknown name is an error, never text.
+clickhousestore/trace_explorer.go:evaluationKeys | store.EvaluationGroupColumn(f) | EvaluationGroupColumn returns f.GroupBy only inside case GroupSessions, GroupEndUsers (two constants), else the literal trace_id.
+store/alert_scan.go:AlertScan | d.Zero | Fragments of the alert scan dialect, a struct of constant column expressions defined in the stores and indexed by the signal; an unknown signal reads the map's empty value, which is no text, and values are arguments.
+store/alert_scan.go:AlertScanSamples | d.Samples | Fragments of the alert scan dialect, a struct of constant column expressions defined in the stores and indexed by the signal; an unknown signal reads the map's empty value, which is no text, and values are arguments.
+store/alert_scan.go:DailyRequestCounts | d.Organization(q.Signal) | Fragments of the alert scan dialect, a struct of constant column expressions defined in the stores and indexed by the signal; an unknown signal reads the map's empty value, which is no text, and values are arguments.
+store/control_snapshot_batch.go:CopyFrom | columns (a parameter of the exported CopyFrom) | snapshotTx implements pgx.Tx by passing a statement on unchanged; the statements it receives are those of this package, each judged at its own call.
+store/control_snapshot_batch.go:CopyFrom | table (a parameter of the exported CopyFrom) | snapshotTx implements pgx.Tx by passing a statement on unchanged; the statements it receives are those of this package, each judged at its own call.
+store/control_snapshot_batch.go:Exec | sql (a parameter of the exported Exec) | snapshotTx implements pgx.Tx by passing a statement on unchanged; the statements it receives are those of this package, each judged at its own call.
+store/control_snapshot_batch.go:QueryRow | sql (a parameter of the exported QueryRow) | snapshotTx implements pgx.Tx by passing a statement on unchanged; the statements it receives are those of this package, each judged at its own call.
+store/control_snapshot_batch.go:fetch | q.sql | Replays the statements queued by this package's own reads through snapshotTx; each was judged where it was written.
+store/evaluation_query.go:EvaluationQuery | q.Bucket | The bucket is refused unless UsageQueryBuckets[q.Bucket] (a fixed set of date_trunc units) before the statement is built.
+store/gitops.go:ApplySourceOfTruth | table (not set by an assignment the check can read) | The table is sourceOverrideTables[removal.Kind], a lookup in a package map of table-name literals; a kind that is not in the map is refused before the statement.
+store/migration_base.go:migrateBase1 | strings.Split(` CREATE TABLE IF NOT EXISTS gateway_usage_events ( id BIGSERIAL PRIMARY KEY, occu... | The first schema: one constant script split on its statement separator; no value is interpolated.
+store/postgres.go:ListUsage | f.HelperKind | helperKindClause writes the kind only after ValidHelperKind(kind): one of a fixed list, else no clause.
+store/postgres.go:LogFacet | d.TagNames | FacetExpr returns the dialect's fixed tag-names expression or the expression of a field looked up in the fixed trace field table (TraceFieldOf); an unknown name is an error, never text.
+store/provider_reencrypt.go:reencryptColumn | func(k []string) string { return "provider-credential:v1:" + k[0] + ":" + k[1] } | Table, column and key names of the encryptedColumn list, a package-level table of literals; the function value in it builds the AAD in Go and is not SQL.
+store/recorded_organization_rows.go:BackfillRecordedOrganizations | statement (not set by an assignment the check can read) | Statements assembled by recordedOrganizationApply and Try from the package's fixed table list and per-table constant expressions; the values are arguments.
+store/recorded_organization_rows.go:SweepRecordedOrganizations | func() map[string]string { request := func(team, requestID, at string) string { return `(SELECT ... | Statements assembled by recordedOrganizationApply and Try from the package's fixed table list and per-table constant expressions; the values are arguments.
+store/spans.go:DropSpanPartitionsBefore | p.Name | A partition name read back from the catalogue for gateway_spans, kept only when it parses as gateway_spans_p plus a date; the DROP also quotes it with pgx.Identifier.Sanitize.
+store/spans.go:DropSpanPartitionsBefore | pgx.Identifier{p.Name}.Sanitize() | A partition name read back from the catalogue for gateway_spans, kept only when it parses as gateway_spans_p plus a date; the DROP also quotes it with pgx.Identifier.Sanitize.
+store/spans.go:EnsureSpanPartitions | day.UTC().Format("20060102") | Eight digits of a date formatted by the time package: the partition name is built from a day, never from input.
+store/trace_explorer.go:evaluationKeys | f.GroupBy | EvaluationGroupColumn returns f.GroupBy only inside case GroupSessions, GroupEndUsers (two constants), else the literal trace_id.
+store/trace_query_compile.go:facetRows | d.TagNames | FacetExpr returns the dialect's fixed tag-names expression or the expression of a field looked up in the fixed trace field table (TraceFieldOf); an unknown name is an error, never text.
+store/usage_query.go:UsageQuery | q.Bucket | The bucket is refused unless UsageQueryBuckets[q.Bucket] (a fixed set of date_trunc units) before the statement is built.
+store/valuation_read.go:valuationSeries | g.column | The column of a local list of struct literals written by position (e.model, e.team, e.provider and two fixed expressions); no request value.

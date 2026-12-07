@@ -13,7 +13,7 @@ import (
 	"github.com/m7gtw/gateway/internal/config"
 
 	"github.com/jackc/pgx/v5"
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v3"
 )
 
 // A moderation answer reports no usage, so there is nothing to settle a

@@ -43,7 +43,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 tools="${SECURITY_TOOLS:-$HOME/.cache/m7gtw-tooling/bin}"
-for tool in govulncheck gosec golangci deadcode staticcheck gitleaks trivy syft zizmor; do
+for tool in govulncheck gosec golangci deadcode staticcheck gitleaks osvscanner capslock trivy syft zizmor; do
   if [ ! -x "$tools/$tool" ]; then
     echo "missing $tool in $tools; run scripts/install-security-tools.sh" >&2
     exit 2

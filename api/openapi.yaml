@@ -36435,7 +36435,7 @@ components:
       type: object
       additionalProperties: false
       required: [key, group, value, default, source, restart_required]
-      description: "Eleven typed constructed policy/options, twelve from catalog V26. Seven durations are 1ms..24h; session fallbacks also allow zero; admission_timeout is 250ms..30s. TLS is dsn, verify_full or disable policy, never proof of negotiated TLS or security. auto_migrate is 'true' or 'false': whether the opened store could apply migrations or only verified the schema; GATEWAY_DATABASE_AUTO_MIGRATE overrides it (source environment)."
+      description: "Eleven typed constructed policy/options, twelve from catalog V26. Seven durations are 1ms..24h; session fallbacks also allow zero; admission_timeout is 250ms..30s. TLS is dsn, verify_full or disable policy, never proof of negotiated TLS or security. auto_migrate is 'true' or 'false': whether the opened store could apply migrations or only verified the schema; GATEWAY_DATABASE_AUTO_MIGRATE overrides it (source environment). GATEWAY_DATABASE_MIGRATION_TIMEOUT, a duration from 1ms to 24h, overrides migration_timeout the same way; no other row has the source environment."
       properties:
         key: {type: string, enum: [storage.database.max_connection_lifetime, storage.database.max_connection_idle_time, storage.database.health_check_period, storage.database.connect_timeout, storage.database.acquire_timeout, storage.database.startup_timeout, storage.database.migration_timeout, storage.database.statement_timeout, storage.database.idle_in_transaction_timeout, storage.database.tls.mode, storage.database.auto_migrate, storage.database.admission_timeout]}
         group: {type: string, const: database}

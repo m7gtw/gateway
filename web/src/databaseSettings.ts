@@ -39,6 +39,9 @@ const durationSetting = (d: DurationParameterDefinition) =>
 // admission_timeout (catalog V26) is the server's twelfth row, after
 // auto_migrate; the console keeps the server's order.
 const admissionKey = "storage.database.admission_timeout";
+// GATEWAY_DATABASE_MIGRATION_TIMEOUT sets this row; like auto_migrate, its
+// source may then be the environment.
+const migrationTimeoutKey = "storage.database.migration_timeout";
 export const databaseBootSettings = Object.freeze([
   ...durationDefinitions
     .filter((d) => d.key !== admissionKey)
@@ -128,7 +131,10 @@ export function readDatabaseBootSettings(
         typeof row.value !== "string" ||
         (row.source !== "default" &&
           row.source !== "yaml" &&
-          !(flag && row.source === "environment"))
+          !(
+            (flag || spec.key === migrationTimeoutKey) &&
+            row.source === "environment"
+          ))
       )
         return null;
       if (flag) {

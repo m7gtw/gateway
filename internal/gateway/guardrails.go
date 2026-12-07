@@ -41,6 +41,11 @@ type guardScan struct {
 	// unreadable says the walk met a value nested deeper than it reads;
 	// the request is then refused rather than sent on unchecked.
 	unreadable bool
+	// thirdParty makes the walk read what tools, searches and files
+	// returned. The request walk sets it; an answer's own tool results stay
+	// values a local guardrail cannot rewrite, so a finding there holds the
+	// answer as before.
+	thirdParty bool
 }
 
 func (g *guardScan) text(in string) string {
@@ -86,7 +91,9 @@ func (g *guardScan) localText(in string) string {
 }
 
 // content handles a string or an array of typed parts whose text lives in
-// "text" (chat "text", Anthropic "text", Responses "input_text").
+// "text" (chat "text", Anthropic "text", Responses "input_text"), and the
+// parts that carry text a third party wrote: a tool's result, a search
+// result, a document. That is where an indirect prompt injection arrives.
 func (g *guardScan) content(raw json.RawMessage) json.RawMessage {
 	// A null content (an assistant turn that only calls tools) carries no
 	// text and stays null: a rewrite must not turn it into "".
@@ -104,7 +111,25 @@ func (g *guardScan) content(raw json.RawMessage) json.RawMessage {
 	}
 	for _, p := range parts {
 		var kind, value string
-		if json.Unmarshal(p["type"], &kind) != nil || (kind != "text" && kind != "input_text" && kind != "output_text") || json.Unmarshal(p["text"], &value) != nil {
+		if json.Unmarshal(p["type"], &kind) != nil {
+			continue
+		}
+		if g.thirdParty && thirdPartyPart(kind) {
+			// The part is walked as the object it is, so its texts are
+			// visited in one fixed order on every pass.
+			whole, _ := json.Marshal(p)
+			var walked map[string]json.RawMessage
+			if json.Unmarshal(g.toolText(whole, 0), &walked) == nil {
+				for name, member := range walked {
+					p[name] = member
+				}
+			}
+			if g.blocked != "" || g.unreadable {
+				return raw
+			}
+			continue
+		}
+		if (kind != "text" && kind != "input_text" && kind != "output_text") || json.Unmarshal(p["text"], &value) != nil {
 			continue
 		}
 		p["text"], _ = json.Marshal(g.text(value))
@@ -116,7 +141,92 @@ func (g *guardScan) content(raw json.RawMessage) json.RawMessage {
 	return out
 }
 
-// messages handles an array of objects that carry "content".
+// thirdPartyPart says whether a content part holds what a tool, a search or
+// a file returned: Anthropic's tool_result and every hosted tool's
+// *_tool_result (MCP, web fetch, web search, code execution), a search
+// result and a document.
+func thirdPartyPart(kind string) bool {
+	return kind == "tool_result" || kind == "search_result" || kind == "document" || strings.HasSuffix(kind, "_tool_result")
+}
+
+// notToolText names the members of a tool's result that are never text to
+// inspect: identifiers, types, addresses, and the carriers of binary or
+// sealed data. Rewriting one would break the request, and none is read by a
+// model as prose.
+var notToolText = map[string]bool{
+	"type": true, "id": true, "tool_use_id": true, "call_id": true, "name": true, "server_label": true, "status": true,
+	"media_type": true, "url": true, "image_url": true, "file_id": true, "file_url": true, "file_data": true, "filename": true,
+	"container_id": true, "encrypted_content": true, "encrypted_index": true, "signature": true, "cache_control": true,
+	// A tool's schema is a contract the model reads as structure: an enum
+	// or default rewritten by a mask would change what the tool accepts.
+	"input_schema": true, "parameters": true, "annotations": true,
+}
+
+// toolResultDepth bounds the walk of a tool's result. No API nests one this
+// deep; a deeper value is refused rather than sent on unread.
+const toolResultDepth = 12
+
+// toolText passes every text of a tool's result through the scan, in the
+// order a decoder with sorted keys visits them: a string, the strings of a
+// list, and the members of an object other than notToolText. An object's
+// "data" is text only when the object says so (a document source of type
+// "text"): otherwise it is base64. Member names never change.
+func (g *guardScan) toolText(raw json.RawMessage, depth int) json.RawMessage {
+	if g.blocked != "" || g.unreadable {
+		return raw
+	}
+	if depth > toolResultDepth {
+		g.unreadable = true
+		return raw
+	}
+	// A null member (no error, no logs, no title) is not an empty text: it
+	// stays null, or a rewrite would send the provider another type.
+	if strings.TrimSpace(string(raw)) == "null" {
+		return raw
+	}
+	var text string
+	if json.Unmarshal(raw, &text) == nil {
+		out, _ := json.Marshal(g.text(text))
+		return out
+	}
+	var list []json.RawMessage
+	if json.Unmarshal(raw, &list) == nil {
+		for i := range list {
+			list[i] = g.toolText(list[i], depth+1)
+		}
+		out, _ := json.Marshal(list)
+		return out
+	}
+	var object map[string]json.RawMessage
+	if json.Unmarshal(raw, &object) != nil || object == nil {
+		return raw
+	}
+	var kind string
+	_ = json.Unmarshal(object["type"], &kind)
+	names := make([]string, 0, len(object))
+	for name := range object {
+		if notToolText[name] || strings.HasPrefix(name, "encrypted_") || (name == "data" && kind != "text") {
+			continue
+		}
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		object[name] = g.toolText(object[name], depth+1)
+	}
+	out, _ := json.Marshal(object)
+	return out
+}
+
+// toolOutputMembers are the members of a Responses item that carry what a
+// tool returned: the output of a function, shell or MCP call, an MCP call's
+// error, the logs of the code interpreter, the passages of a file search and
+// the tool descriptions an MCP server lists.
+var toolOutputMembers = []string{"error", "output", "outputs", "results", "tools"}
+
+// messages handles an array of objects that carry "content", and the
+// Responses items that carry a tool's text in other members. A generated
+// image is base64 in "result" and is not text.
 func (g *guardScan) messages(raw json.RawMessage) (json.RawMessage, bool) {
 	var items []map[string]json.RawMessage
 	if json.Unmarshal(raw, &items) != nil {
@@ -125,8 +235,16 @@ func (g *guardScan) messages(raw json.RawMessage) (json.RawMessage, bool) {
 	for _, m := range items {
 		if c, ok := m["content"]; ok {
 			m["content"] = g.content(c)
-			if g.blocked != "" {
+			if g.blocked != "" || g.unreadable {
 				return raw, true
+			}
+		}
+		for _, name := range toolOutputMembers {
+			if member, ok := m[name]; ok && g.thirdParty {
+				m[name] = g.toolText(member, 1)
+				if g.blocked != "" || g.unreadable {
+					return raw, true
+				}
 			}
 		}
 	}
@@ -212,6 +330,10 @@ func (s *Server) runInputGuardrails(w http.ResponseWriter, r *http.Request, alia
 	spanGuardrailMark(r)
 	rewritten, ok := walkGuardedInput(capability, body, scan)
 	if !ok {
+		if scan.unreadable && capability != "interactions" {
+			problem(w, 400, "invalid_request", "a tool result is nested deeper than the guardrails can read")
+			return false
+		}
 		if capability == "interactions" {
 			problem(w, 400, "invalid_request", "input must be a string or a list of content blocks and turns the guardrails can read")
 			return false
@@ -368,6 +490,8 @@ func (s *Server) runInputGuardrails(w http.ResponseWriter, r *http.Request, alia
 // Chat Completions body whose messages is not an array of objects.
 func walkGuardedInput(capability string, body map[string]json.RawMessage, scan *guardScan) (map[string]json.RawMessage, bool) {
 	rewritten := map[string]json.RawMessage{}
+	scan.thirdParty = true
+	defer func() { scan.thirdParty = false }()
 	switch capability {
 	case "chat":
 		out, ok := scan.messages(body["messages"])
@@ -413,6 +537,9 @@ func walkGuardedInput(capability string, body map[string]json.RawMessage, scan *
 				rewritten["input"] = scan.content(raw)
 			}
 		}
+	}
+	if scan.unreadable {
+		return nil, false
 	}
 	return rewritten, true
 }

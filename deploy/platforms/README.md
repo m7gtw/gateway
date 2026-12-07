@@ -32,7 +32,10 @@ It writes `m7gtw-secrets/tokens.env` (the three tokens: keep it) and `m7gtw-secr
 | DigitalOcean App Platform | `.do/deploy.template.yaml` at the root of the repository | `https://cloud.digitalocean.com/apps/new?repo=https://github.com/m7gtw/gateway/tree/main` |
 | Railway | `railway/variables.env` (the template lives in Railway, see below) | The template's link |
 | Fly.io | `fly/fly.toml`, `fly/deploy.sh` | `FLY_APP=<name> sh deploy/platforms/fly/deploy.sh` |
-| Google Cloud, AWS, Azure | `cloud-shell/install.sh` over `deploy/terraform/local` | In the cloud's shell: `CLUSTER=<name> ... sh deploy/platforms/cloud-shell/install.sh gcp` (or `aws`, `azure`) |
+| Google Cloud Run | `gcp/` (Terraform: Cloud Run, Cloud SQL, Secret Manager) | `terraform apply -var project=<project ID>` in `deploy/platforms/gcp`; see [its README](gcp/README.md) |
+| Azure Container Apps | `azure/` (Terraform: Container Apps, PostgreSQL Flexible Server) | `terraform apply -var subscription_id=<ID>` in `deploy/platforms/azure`; see [its README](azure/README.md) |
+| AWS with ECS on Fargate | `aws/` (Terraform: ECS on Fargate, RDS, CloudFront, Parameter Store) | `terraform apply` in `deploy/platforms/aws`; see [its README](aws/README.md) |
+| A cluster you have on Google Cloud, AWS or Azure | `cloud-shell/install.sh` over `deploy/terraform/local` | In the cloud's shell: `CLUSTER=<name> ... sh deploy/platforms/cloud-shell/install.sh gcp` (or `aws`, `azure`) |
 
 Heroku is not offered yet: its router requires the process to listen on the port it assigns (`PORT`), which the gateway honours only from the version after 0.0.1. Koyeb is not offered: its dashboard no longer gives access to deploys or API tokens.
 
@@ -50,6 +53,12 @@ Railway keeps a template in its dashboard, not in a file. It is composed once, b
 6. Create the template and copy its link.
 
 After each release, edit the template's image tag: Railway does not follow this repository.
+
+## The three cloud folders
+
+`gcp/`, `azure/` and `aws/` are Terraform folders that create the managed container service of each cloud, a managed PostgreSQL 16 and the secrets, then print the HTTPS address. Each one reads `platform.env` from `m7gtw-secrets/` inside the folder, pins its providers to exact versions, and has an `audit.sh` that lists what is left after `terraform destroy` and exits 1 when something is. Their state holds the database password and the values of `platform.env` in clear text; the tokens never leave `tokens.env`.
+
+`verify.sh <address>` checks any deployed gateway from outside: health, the console, the client key and the console sign-in, with the tokens of `tokens.env`. It calls no provider and prints no secret.
 
 ## The Cloud Shell script
 
