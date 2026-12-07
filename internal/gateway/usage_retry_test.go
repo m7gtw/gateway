@@ -65,9 +65,11 @@ func passFakeTime(d time.Duration) {
 	synctest.Wait()
 }
 
-func deferredServer() (*Server, *bytes.Buffer) {
-	var logs bytes.Buffer
-	return &Server{log: slog.New(slog.NewJSONHandler(&logs, nil)), metrics: telemetry.NewMetrics()}, &logs
+// deferredServer logs to a locked buffer: the deferred writers log from
+// their own goroutines while a test reads what they wrote.
+func deferredServer() (*Server, *syncBuffer) {
+	logs := &syncBuffer{}
+	return &Server{log: slog.New(slog.NewJSONHandler(logs, nil)), metrics: telemetry.NewMetrics()}, logs
 }
 
 // dropped reads gateway_deferred_writes_dropped_total for one series.

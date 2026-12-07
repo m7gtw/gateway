@@ -186,7 +186,11 @@ for (const profile of PROFILES)
       expect(gaps.length).toBeGreaterThan(40);
       expect(cv).toBeGreaterThan(0.35);
       expect(doubles).toBeGreaterThan(2);
-      expect(distinct).toBeGreaterThan(gaps.length * 0.7);
+      // Gaps are whole frames (1/60 s) and the seed is random per page, so
+      // about 117 gaps fall on some 240 possible values: about 79% distinct on
+      // average, 81 of 117 (69%) seen once under load. A periodic blink gives
+      // a handful; half is far from both.
+      expect(distinct).toBeGreaterThan(gaps.length * 0.5);
       const before = (await state(page)).blinkCount;
       let lowest = 1;
       await expect

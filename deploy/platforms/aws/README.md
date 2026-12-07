@@ -48,7 +48,7 @@ sh ../verify.sh "$(terraform output -raw url)"
 | --- | --- | --- |
 | `region` | `us-east-1` | The AWS region of the service and the database |
 | `name` | `m7gtw` | The prefix of every resource name |
-| `gateway_version` | `0.0.1` | The released version to run; change it to upgrade |
+| `gateway_version` | `0.1.0` | The released version to run; change it to upgrade |
 | `platform_env_file` | `m7gtw-secrets/platform.env` | The file `generate-secrets.sh` wrote |
 | `openai_api_key` | `unset` | Your OpenAI key (`export TF_VAR_openai_api_key=sk-...`); with the default, add providers in the console |
 | `database_instance_class` | `db.t4g.micro` | The database machine. The default is burstable: choose a larger class for real use |

@@ -240,6 +240,16 @@ class Scan(unittest.TestCase):
         self.write("test-results/bundle/package-lock.json", npm_lock({"left-padz": "1.0.0"}))
         self.assertEqual(self.run_check()[0], 0)
 
+    def test_folders_git_ignores_are_not_this_repositorys_manifests(self):
+        subprocess.run(["git", "init", "-q", str(self.root)], check=True, capture_output=True)
+        self.write(".gitignore", "/research/\n")
+        self.write("research/copy/package-lock.json", npm_lock({"left-padz": "1.0.0"}))
+        self.write("research/copy/tools/package.json", json.dumps({"dependencies": {"x": "^1.0.0"}}))
+        status, text = self.run_check()
+        self.assertEqual(status, 0, text)
+        self.write("docs/public/package-lock.json", npm_lock({"left-padz": "1.0.0"}))
+        self.assertNotEqual(self.run_check()[0], 0)
+
     def test_missing_required_lockfile_or_unread_lockfile_is_never_a_pass(self):
         self.write("site/landing/package-lock.json", npm_lock({}))
         self.assert_fails("site/landing/package-lock.json: the scanner read no package from it")

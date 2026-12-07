@@ -1,13 +1,13 @@
 # Render Blueprint for m7gtw: a web service and a PostgreSQL database that keep running (paid plans).
 # The "Deploy to Render" button reads this file (blueprintPath). Render asks
-# for every variable marked sync: false; take them from platform.env, which
-# deploy/platforms/generate-secrets.sh writes on your machine.
+# only for the optional provider key and generates every secret: nothing is
+# prepared on your machine, and client keys are created in the console.
 services:
   - type: web
     name: m7gtw
     runtime: image
     image:
-      url: ghcr.io/m7gtw/gateway:0.0.1
+      url: ghcr.io/m7gtw/gateway:0.1.0
     plan: starter
     region: oregon
     numInstances: 1
@@ -28,17 +28,15 @@ services:
       # Any 32 bytes or more: Render's generated value fits.
       - key: GATEWAY_UI_SESSION_KEY
         generateValue: true
-      # 64 hexadecimal characters; Render's generated value is base64, which
-      # the gateway refuses, so this one comes from platform.env.
+      # 32 bytes, which the gateway reads in base64 as Render generates them.
+      # Never change it afterwards: it encrypts what the console saves.
       - key: GATEWAY_PROVIDER_ENCRYPTION_KEY
-        sync: false
-      # SHA-256 of tokens that stay on your machine.
-      - key: GATEWAY_UI_ADMIN_SHA256
-        sync: false
-      - key: GATEWAY_UI_VIEWER_SHA256
-        sync: false
-      - key: GATEWAY_CLIENT_KEY_SHA256
-        sync: false
+        generateValue: true
+      # The one-use secret that creates the first administrator: the console's
+      # first visit asks for it (copy it from this service's Environment page),
+      # then it stops working.
+      - key: GATEWAY_SETUP_TOKEN
+        generateValue: true
       # Your OpenAI key, or the word unset to add providers in the console later.
       - key: OPENAI_API_KEY
         sync: false

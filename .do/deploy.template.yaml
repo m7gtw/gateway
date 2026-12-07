@@ -1,7 +1,7 @@
 # DigitalOcean App Platform template for m7gtw, read by the "Deploy to
-# DigitalOcean" button. The form asks for every variable without a value; take
-# them from platform.env, which deploy/platforms/generate-secrets.sh writes on
-# your machine.
+# DigitalOcean" button. The form asks for every variable without a value:
+# random values you type once. The setup token creates the first administrator
+# on the console's first visit.
 spec:
   name: m7gtw
   region: nyc
@@ -11,7 +11,7 @@ spec:
         registry_type: GHCR
         registry: m7gtw
         repository: gateway
-        tag: 0.0.1
+        tag: 0.1.0
       instance_size_slug: apps-s-1vcpu-0.5gb
       instance_count: 1
       http_port: 8080
@@ -30,23 +30,20 @@ spec:
         - key: GATEWAY_ADMIN_ALLOW_INSECURE_HTTP
           scope: RUN_TIME
           value: "false"
-        # 64 hexadecimal characters each.
+        # 32 random bytes each, in hexadecimal or base64 (openssl rand -hex 32).
         - key: GATEWAY_UI_SESSION_KEY
           scope: RUN_TIME
           type: SECRET
         - key: GATEWAY_PROVIDER_ENCRYPTION_KEY
           scope: RUN_TIME
           type: SECRET
-        # SHA-256 of tokens that stay on your machine.
-        - key: GATEWAY_UI_ADMIN_SHA256
+        # The one-use secret that creates the first administrator on the
+        # console's first visit: 32 random characters or more, typed here
+        # (App Platform generates none), then it stops working.
+        - key: GATEWAY_SETUP_TOKEN
           scope: RUN_TIME
           type: SECRET
-        - key: GATEWAY_UI_VIEWER_SHA256
-          scope: RUN_TIME
-          type: SECRET
-        - key: GATEWAY_CLIENT_KEY_SHA256
-          scope: RUN_TIME
-          type: SECRET
+        # Client keys are created in the console after setup.
         # Your OpenAI key, or the word unset to add providers in the console later.
         - key: OPENAI_API_KEY
           scope: RUN_TIME

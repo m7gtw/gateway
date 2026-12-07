@@ -94,7 +94,7 @@
   },
   "policies": {
     ".gitleaks.toml": "bb1ce3b81fd34b14662114c22e27d700265f6a3b3f3b2524f0a3e801304e5356",
-    ".trivyignore.yaml": "b37d0c4566e5f04735391efe1f3fdb486c44d31e92c3a438d3524d093c4599fe",
+    ".trivyignore.yaml": "0f0a683f2e9ce1526afc866b3890c206dde1e31ebc6e8c3d610087e152b1d023",
     "scripts/check-licenses.py": "488af519e9edea50d6d9266ce00ab8cdf7124846e2bc0ef29bd7badfec46daa5",
     "scripts/security-scan.sh": "9c5aa3d1f589ff730e46cb9a913b0980c4c73bfa106b445cc237c06ca4dc5ac8",
     "scripts/security_replay.py": "0391de7897fea3e2f53376281b3e37e9b73893fcf4920eabaea68b126dd55cab",
@@ -116,7 +116,7 @@
     "internal/lazyregexp/lazyregexp.go": "5add76888a4825d8c178df87623d9433a0557c5876041817f9f464cd5bd6e29f",
     "scripts/check-workflows.py": "266e82ba04926477f99975ac359bcbebb98ac4f2cefed0fb719b2a22763fdfa2",
     ".zizmor-exceptions.yaml": "7c0b4fd3975c169053603e23b5283773040d4e0e1deac14af69ddc1a909811ad",
-    "scripts/check-malicious-packages.py": "cb9ecb6feae8a21a301032b3009774d74e69ae4c512ba3030aa281292097bb4b"
+    "scripts/check-malicious-packages.py": "1b1d6ba5bd658dd8974b25faff7830daafd30addcaa6b5562dba9dbbf6af455d"
   },
   "advisories": {
     "go_vulndb": {"source": "https://vuln.go.dev/vulndb.zip", "pin": "publication_manifest"},

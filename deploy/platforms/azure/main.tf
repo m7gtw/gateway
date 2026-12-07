@@ -13,7 +13,6 @@ locals {
     "GATEWAY_UI_SESSION_KEY",
     "GATEWAY_PROVIDER_ENCRYPTION_KEY",
     "GATEWAY_UI_ADMIN_SHA256",
-    "GATEWAY_UI_VIEWER_SHA256",
     "GATEWAY_CLIENT_KEY_SHA256",
   ]
   # Azure requires TLS on every PostgreSQL connection.

@@ -12,7 +12,6 @@ locals {
     "GATEWAY_UI_SESSION_KEY",
     "GATEWAY_PROVIDER_ENCRYPTION_KEY",
     "GATEWAY_UI_ADMIN_SHA256",
-    "GATEWAY_UI_VIEWER_SHA256",
     "GATEWAY_CLIENT_KEY_SHA256",
   ]
   # The gateway reaches the database through the Unix socket Cloud Run mounts
@@ -79,6 +78,29 @@ resource "google_sql_database_instance" "gateway" {
 
     backup_configuration {
       enabled = var.database_backups
+    }
+    # PostgreSQL's own record of connections, lock waits, temporary files and
+    # checkpoints, in Cloud Logging: none of these flags restarts the instance.
+    database_flags {
+      name  = "log_checkpoints"
+      value = "on"
+    }
+    database_flags {
+      name  = "log_connections"
+      value = "on"
+    }
+    database_flags {
+      name  = "log_disconnections"
+      value = "on"
+    }
+    database_flags {
+      name  = "log_lock_waits"
+      value = "on"
+    }
+    # Every temporary file, whatever its size.
+    database_flags {
+      name  = "log_temp_files"
+      value = "0"
     }
     # A public address with no authorized network: nothing connects to it
     # directly, only Cloud Run's authenticated, encrypted Cloud SQL connection.

@@ -15,8 +15,7 @@ rules:
     name: Timestamp Disclosure - Unix
     paths:
       - GET /api/v1/admin/catalog/models
-      - GET /ui
-    statement: In the catalog the numbers are the creation dates the public model catalog publishes for each model, returned as data to an authenticated administrator. In the console's page it is a ten-digit constant of the bundled script, not a time.
+    statement: In the catalog the numbers are the creation dates the public model catalog publishes for each model, returned as data to an authenticated administrator.
   - id: 10062
     name: PII Disclosure
     paths:

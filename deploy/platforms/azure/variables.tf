@@ -23,7 +23,7 @@ variable "name" {
 variable "gateway_version" {
   description = "The released version of ghcr.io/m7gtw/gateway to run. Never a moving tag."
   type        = string
-  default     = "0.0.1"
+  default     = "0.1.0"
 }
 
 variable "platform_env_file" {

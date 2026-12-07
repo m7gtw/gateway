@@ -237,7 +237,15 @@ func TestStoreStepsWorkWithinTheCallersBoundPostgres(t *testing.T) {
 	if _, err = tx.Exec(context.Background(), `LOCK TABLE gateway_usage_events IN ACCESS EXCLUSIVE MODE`); err != nil {
 		t.Fatal(err)
 	}
-	time.AfterFunc(5500*time.Millisecond, func() { _ = tx.Rollback(context.Background()) })
+	// The rollback runs on the timer's goroutine and still reads the
+	// locker's reply after the steps see the lock gone: wait for it before
+	// the deferred Close uses the same connection.
+	rolledBack := make(chan struct{})
+	time.AfterFunc(5500*time.Millisecond, func() {
+		defer close(rolledBack)
+		_ = tx.Rollback(context.Background())
+	})
+	defer func() { <-rolledBack }()
 	now := time.Now()
 	steps := map[string]func(context.Context) error{
 		"CountEndUserData": func(ctx context.Context) error {

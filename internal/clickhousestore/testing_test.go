@@ -125,10 +125,21 @@ func (f *fixture) exec(t *testing.T, sql string, args ...any) {
 // passes with CopyAnalyticsPass instead.
 func (f *fixture) pass(t *testing.T, sink store.AnalyticsSink, o store.AnalyticsCopyOptions) store.AnalyticsCopyPass {
 	t.Helper()
+	return drainPasses(t, func() (store.AnalyticsCopyPass, error) { return f.pg.CopyAnalyticsPass(f.ctx, sink, o) })
+}
+
+// spanPass is pass for the span copy, with the same wait for a Waiting pass.
+func (f *fixture) spanPass(t *testing.T, sink store.SpanCopySink, o store.AnalyticsCopyOptions) store.AnalyticsCopyPass {
+	t.Helper()
+	return drainPasses(t, func() (store.AnalyticsCopyPass, error) { return f.pg.CopySpansPass(f.ctx, sink, o) })
+}
+
+func drainPasses(t *testing.T, next func() (store.AnalyticsCopyPass, error)) store.AnalyticsCopyPass {
+	t.Helper()
 	var total store.AnalyticsCopyPass
 	deadline := time.Now().Add(settleWait)
 	for steps := 0; steps < 50; {
-		p, err := f.pg.CopyAnalyticsPass(f.ctx, sink, o)
+		p, err := next()
 		if err != nil {
 			t.Fatal(err)
 		}

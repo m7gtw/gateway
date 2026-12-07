@@ -1,7 +1,7 @@
 # The API contract of the last public release: the lines
 # TestAPIContractAgainstRelease (api/release_contract_test.go) compares.
 # Refreshed when a release is published (RELEASED.md).
-# release: 0.0.1
+# release: 0.1.0
 DELETE /api/v1/admin/access-groups/{id}
 DELETE /api/v1/admin/access-groups/{id} parameter header:X-CSRF-Token
 DELETE /api/v1/admin/access-groups/{id} parameter path:id
@@ -133,6 +133,10 @@ DELETE /api/v1/admin/dashboards/{id} parameter header:X-CSRF-Token
 DELETE /api/v1/admin/dashboards/{id} parameter path:id
 DELETE /api/v1/admin/dashboards/{id} parameter query:version
 DELETE /api/v1/admin/dashboards/{id} response 401 -> Error
+DELETE /api/v1/admin/database-settings
+DELETE /api/v1/admin/database-settings parameter header:X-CSRF-Token
+DELETE /api/v1/admin/database-settings request .version
+DELETE /api/v1/admin/database-settings response 200 -> DatabaseSettingsSnapshot
 DELETE /api/v1/admin/entitlements/organizations
 DELETE /api/v1/admin/entitlements/organizations request .base_fingerprint
 DELETE /api/v1/admin/entitlements/organizations request .organization_id
@@ -1119,6 +1123,7 @@ GET /api/v1/admin/auth/providers response 200 .providers
 GET /api/v1/admin/auth/providers response 200 .providers[].id
 GET /api/v1/admin/auth/providers response 200 .providers[].label
 GET /api/v1/admin/auth/providers response 200 .providers[].login_url
+GET /api/v1/admin/auth/providers response 200 .sso_unavailable
 GET /api/v1/admin/auth/providers response 200 .token_login
 GET /api/v1/admin/auth/providers response 404 -> Error
 GET /api/v1/admin/automations
@@ -1226,6 +1231,34 @@ GET /api/v1/admin/catalog/models response 200 -> ExternalModelCatalogSnapshot
 GET /api/v1/admin/catalog/models response 400 -> Error
 GET /api/v1/admin/catalog/models response 401 -> Error
 GET /api/v1/admin/catalog/models response 404 -> Error
+GET /api/v1/admin/client-connect
+GET /api/v1/admin/client-connect parameter query:key_id
+GET /api/v1/admin/client-connect parameter query:team_id
+GET /api/v1/admin/client-connect response 200 .clients
+GET /api/v1/admin/client-connect response 200 .clients{}.connection
+GET /api/v1/admin/client-connect response 200 .clients{}.route_enabled
+GET /api/v1/admin/client-connect response 200 .key
+GET /api/v1/admin/client-connect response 200 .key.clients
+GET /api/v1/admin/client-connect response 200 .key.clients{}.aliases
+GET /api/v1/admin/client-connect response 200 .key.clients{}.last
+GET /api/v1/admin/client-connect response 200 .key.clients{}.last.at
+GET /api/v1/admin/client-connect response 200 .key.clients{}.last.model
+GET /api/v1/admin/client-connect response 200 .key.clients{}.last.status
+GET /api/v1/admin/client-connect response 200 .key.clients{}.route
+GET /api/v1/admin/client-connect response 200 .key.id
+GET /api/v1/admin/client-connect response 200 .key.latest
+GET /api/v1/admin/client-connect response 200 .key.latest.at
+GET /api/v1/admin/client-connect response 200 .key.latest.model
+GET /api/v1/admin/client-connect response 200 .key.latest.status
+GET /api/v1/admin/client-connect response 200 .key.requests
+GET /api/v1/admin/client-connect response 200 .key.requests = "available"
+GET /api/v1/admin/client-connect response 200 .key.requests = "unavailable"
+GET /api/v1/admin/client-connect response 200 .key.since
+GET /api/v1/admin/client-connect response 200 .key.status
+GET /api/v1/admin/client-connect response 200 .subscription_passthrough
+GET /api/v1/admin/client-connect response 200 .team
+GET /api/v1/admin/client-connect response 200 .team.aliases
+GET /api/v1/admin/client-connect response 200 .team.id
 GET /api/v1/admin/config
 GET /api/v1/admin/config parameter query:parameter_catalog_version
 GET /api/v1/admin/config parameter query:parameter_catalog_version = 1
@@ -1473,6 +1506,8 @@ GET /api/v1/admin/dashboards/{id}/widgets/{widget}/data parameter query:to
 GET /api/v1/admin/dashboards/{id}/widgets/{widget}/data parameter query:version
 GET /api/v1/admin/dashboards/{id}/widgets/{widget}/data response 200 -> DashboardWidgetData
 GET /api/v1/admin/dashboards/{id}/widgets/{widget}/data response 401 -> Error
+GET /api/v1/admin/database-settings
+GET /api/v1/admin/database-settings response 200 -> DatabaseSettingsSnapshot
 GET /api/v1/admin/durable-usage
 GET /api/v1/admin/durable-usage parameter query:end_user
 GET /api/v1/admin/durable-usage parameter query:from
@@ -3501,6 +3536,9 @@ GET /api/v1/admin/sessions/{id}/transcript response 200 .turns[].trace_id
 GET /api/v1/admin/sessions/{id}/transcript response 200 .valuation_shown
 GET /api/v1/admin/sessions/{id}/transcript response 401 -> Error
 GET /api/v1/admin/sessions/{id}/transcript response 403 -> Error
+GET /api/v1/admin/setup
+GET /api/v1/admin/setup response 200 .required
+GET /api/v1/admin/setup response 404 -> Error
 GET /api/v1/admin/skill-marketplace
 GET /api/v1/admin/skill-marketplace response 200 .enabled
 GET /api/v1/admin/skill-marketplace response 200 .key_scope
@@ -4196,6 +4234,9 @@ GET /api/v1/admin/workloads/{id} parameter path:id
 GET /api/v1/admin/workloads/{id} response 403 -> Error
 GET /health/live
 GET /health/ready
+GET /mcp/oauth/client-metadata.json
+GET /mcp/oauth/client-metadata.json parameter header:If-None-Match
+GET /mcp/oauth/client-metadata.json response 200 -> MCPClientMetadataDocument
 GET /metrics
 GET /metrics response 404 -> Error
 GET /openapi.yaml
@@ -4874,6 +4915,10 @@ POST /a2a/{agent_id} request .jsonrpc
 POST /a2a/{agent_id} request .jsonrpc = "2.0"
 POST /a2a/{agent_id} request .method
 POST /a2a/{agent_id} request .params
+POST /ag-ui/{agent_id}
+POST /ag-ui/{agent_id} parameter path:agent_id
+POST /ag-ui/{agent_id} request .runId
+POST /ag-ui/{agent_id} request .threadId
 POST /api/v1/admin/agents/{agent_id}/kill_switch
 POST /api/v1/admin/agents/{agent_id}/kill_switch parameter header:X-CSRF-Token
 POST /api/v1/admin/agents/{agent_id}/kill_switch parameter path:agent_id
@@ -6243,6 +6288,15 @@ POST /api/v1/admin/security/federated-mfa/adopt-base parameter header:X-CSRF-Tok
 POST /api/v1/admin/security/federated-mfa/adopt-base request -> FederatedMFAGuard
 POST /api/v1/admin/security/federated-mfa/adopt-base response 401 -> Error
 POST /api/v1/admin/security/federated-mfa/adopt-base response 403 -> Error
+POST /api/v1/admin/setup
+POST /api/v1/admin/setup request .name
+POST /api/v1/admin/setup request .setup_token
+POST /api/v1/admin/setup response 201 .secret
+POST /api/v1/admin/setup response 201 .user
+POST /api/v1/admin/setup response 400 -> Error
+POST /api/v1/admin/setup response 401 -> Error
+POST /api/v1/admin/setup response 404 -> Error
+POST /api/v1/admin/setup response 429 -> Error
 POST /api/v1/admin/skill-submissions
 POST /api/v1/admin/skill-submissions parameter header:X-CSRF-Token
 POST /api/v1/admin/skill-submissions request .skill
@@ -7308,6 +7362,7 @@ PUT /api/v1/admin/agents/{agent_id} parameter header:X-CSRF-Token
 PUT /api/v1/admin/agents/{agent_id} parameter path:agent_id
 PUT /api/v1/admin/agents/{agent_id} request .agent
 PUT /api/v1/admin/agents/{agent_id} request .agent -> AgentInput
+PUT /api/v1/admin/agents/{agent_id} request .replace_hidden_url
 PUT /api/v1/admin/agents/{agent_id} request .version
 PUT /api/v1/admin/agents/{agent_id} response 401 -> Error
 PUT /api/v1/admin/agents/{agent_id} response 404 -> Error
@@ -7540,6 +7595,12 @@ PUT /api/v1/admin/dashboards/{id} request -> DashboardInput
 PUT /api/v1/admin/dashboards/{id} request .version
 PUT /api/v1/admin/dashboards/{id} response 200 -> Dashboard
 PUT /api/v1/admin/dashboards/{id} response 401 -> Error
+PUT /api/v1/admin/database-settings
+PUT /api/v1/admin/database-settings parameter header:X-CSRF-Token
+PUT /api/v1/admin/database-settings request .database
+PUT /api/v1/admin/database-settings request .database -> DatabaseStepBounds
+PUT /api/v1/admin/database-settings request .version
+PUT /api/v1/admin/database-settings response 200 -> DatabaseSettingsSnapshot
 PUT /api/v1/admin/entitlements/organizations
 PUT /api/v1/admin/entitlements/organizations request .base_fingerprint
 PUT /api/v1/admin/entitlements/organizations request .binding
@@ -8866,10 +8927,15 @@ schema Agent .description
 schema Agent .disabled
 schema Agent .id
 schema Agent .name
+schema Agent .protocol
+schema Agent .protocol = "a2a"
+schema Agent .protocol = "ag_ui"
+schema Agent .protocol_enabled
 schema Agent .secret_env
 schema Agent .source
 schema Agent .teams
 schema Agent .url
+schema Agent .url_redacted
 schema AgentCheck
 schema AgentCheck .detail
 schema AgentCheck .kind
@@ -8947,11 +9013,13 @@ schema AgentEvalScorecardRead .scorecard.targets
 schema AgentEvalScorecardRead .scorecard.targets[] -> AgentTargetScore
 schema AgentEvalScorecardRead .trials
 schema AgentEvalScorecardRead .trials[].agent
+schema AgentEvalScorecardRead .trials[].agent -> AgentTraceLedger
 schema AgentEvalScorecardRead .trials[].checks
 schema AgentEvalScorecardRead .trials[].checks[] -> AgentCheck
 schema AgentEvalScorecardRead .trials[].error
 schema AgentEvalScorecardRead .trials[].failure_class
 schema AgentEvalScorecardRead .trials[].judge
+schema AgentEvalScorecardRead .trials[].judge -> AgentTraceLedger
 schema AgentEvalScorecardRead .trials[].judge_trace_id
 schema AgentEvalScorecardRead .trials[].latency_ms
 schema AgentEvalScorecardRead .trials[].outcome
@@ -8992,6 +9060,9 @@ schema AgentInput .description
 schema AgentInput .disabled
 schema AgentInput .id
 schema AgentInput .name
+schema AgentInput .protocol
+schema AgentInput .protocol = "a2a"
+schema AgentInput .protocol = "ag_ui"
 schema AgentInput .secret_env
 schema AgentInput .teams
 schema AgentInput .url
@@ -9207,6 +9278,11 @@ schema AgentTargetScore .label
 schema AgentTargetScore .latency
 schema AgentTargetScore .latency -> AgentLatency
 schema AgentTargetScore .metrics_complete
+schema AgentTargetScore .metrics_state
+schema AgentTargetScore .metrics_state = "complete"
+schema AgentTargetScore .metrics_state = "incomplete"
+schema AgentTargetScore .metrics_state = "pending"
+schema AgentTargetScore .metrics_state = "unverified"
 schema AgentTargetScore .missing
 schema AgentTargetScore .model
 schema AgentTargetScore .model_calls
@@ -9217,6 +9293,7 @@ schema AgentTargetScore .pass_all_k
 schema AgentTargetScore .pass_at_k
 schema AgentTargetScore .pass_rate
 schema AgentTargetScore .passed
+schema AgentTargetScore .pending_calls
 schema AgentTargetScore .planned
 schema AgentTargetScore .recorded
 schema AgentTargetScore .run_id
@@ -9228,6 +9305,19 @@ schema AgentTargetScore .tasks[].task_id
 schema AgentTargetScore .tool_calls
 schema AgentTargetScore .total_cost
 schema AgentTargetScore .total_cost -> AgentLedgerCost
+schema AgentTraceLedger
+schema AgentTraceLedger .input_tokens
+schema AgentTraceLedger .known_usd
+schema AgentTraceLedger .model_calls
+schema AgentTraceLedger .model_duration_ms
+schema AgentTraceLedger .output_tokens
+schema AgentTraceLedger .pending_calls
+schema AgentTraceLedger .requests
+schema AgentTraceLedger .state
+schema AgentTraceLedger .state = "known"
+schema AgentTraceLedger .state = "partial"
+schema AgentTraceLedger .state = "unknown"
+schema AgentTraceLedger .unvalued_requests
 schema AgentTranscriptIngestLimits
 schema AgentTranscriptIngestLimits .max_request_bytes
 schema AgentTranscriptIngestLimits .max_spans
@@ -11483,6 +11573,21 @@ schema DatabaseBootSummary .session_defaults.idle_in_transaction_timeout
 schema DatabaseBootSummary .session_defaults.idle_in_transaction_timeout -> DatabaseSessionDefault
 schema DatabaseBootSummary .session_defaults.statement_timeout
 schema DatabaseBootSummary .session_defaults.statement_timeout -> DatabaseSessionDefault
+schema DatabaseBoundWarning
+schema DatabaseBoundWarning .bound
+schema DatabaseBoundWarning .bound_value
+schema DatabaseBoundWarning .check
+schema DatabaseBoundWarning .check = "acquire_timeout_above_step_bound"
+schema DatabaseBoundWarning .check = "admin_timeout_below_admission_timeout"
+schema DatabaseBoundWarning .check = "idle_in_transaction_timeout_below_step_bound"
+schema DatabaseBoundWarning .check = "lock_timeout_below_step_bound"
+schema DatabaseBoundWarning .check = "shared_pool_single_connection"
+schema DatabaseBoundWarning .check = "statement_timeout_below_step_bound"
+schema DatabaseBoundWarning .check = "step_connection_cap_single"
+schema DatabaseBoundWarning .check = "step_connection_caps_fill_shared_pool"
+schema DatabaseBoundWarning .check = "stored_override_invalid"
+schema DatabaseBoundWarning .setting
+schema DatabaseBoundWarning .value
 schema DatabaseDurationParameterDefinition
 schema DatabaseDurationParameterDefinition .default
 schema DatabaseDurationParameterDefinition .default = "10s"
@@ -11552,6 +11657,59 @@ schema DatabaseSessionDefault .source = "connection"
 schema DatabaseSessionDefault .source = "policy"
 schema DatabaseSessionDefault .source = null
 schema DatabaseSessionDefault .value
+schema DatabaseSetting
+schema DatabaseSetting .default
+schema DatabaseSetting .derived_from
+schema DatabaseSetting .desired
+schema DatabaseSetting .desired_source
+schema DatabaseSetting .desired_source = "connection"
+schema DatabaseSetting .desired_source = "console"
+schema DatabaseSetting .desired_source = "default"
+schema DatabaseSetting .desired_source = "derived"
+schema DatabaseSetting .desired_source = "yaml"
+schema DatabaseSetting .editable
+schema DatabaseSetting .key
+schema DatabaseSetting .key = "storage.database.admin_max_connections"
+schema DatabaseSetting .key = "storage.database.admin_timeout"
+schema DatabaseSetting .key = "storage.database.admission_reserved_connections"
+schema DatabaseSetting .key = "storage.database.admission_timeout"
+schema DatabaseSetting .key = "storage.database.background_max_connections"
+schema DatabaseSetting .key = "storage.database.background_timeout"
+schema DatabaseSetting .key = "storage.database.lock_timeout"
+schema DatabaseSetting .kind
+schema DatabaseSetting .kind = "duration"
+schema DatabaseSetting .kind = "integer"
+schema DatabaseSetting .maximum
+schema DatabaseSetting .minimum
+schema DatabaseSetting .reload_to_apply
+schema DatabaseSetting .reload_to_apply = true
+schema DatabaseSetting .source
+schema DatabaseSetting .source = "connection"
+schema DatabaseSetting .source = "console"
+schema DatabaseSetting .source = "default"
+schema DatabaseSetting .source = "derived"
+schema DatabaseSetting .source = "yaml"
+schema DatabaseSetting .value
+schema DatabaseSetting .yaml
+schema DatabaseSettingsSnapshot
+schema DatabaseSettingsSnapshot .desired_warnings
+schema DatabaseSettingsSnapshot .desired_warnings[] -> DatabaseBoundWarning
+schema DatabaseSettingsSnapshot .manageable
+schema DatabaseSettingsSnapshot .override
+schema DatabaseSettingsSnapshot .override -> DatabaseStepBounds
+schema DatabaseSettingsSnapshot .pending_restart
+schema DatabaseSettingsSnapshot .process_instance_id
+schema DatabaseSettingsSnapshot .restart_required
+schema DatabaseSettingsSnapshot .restart_required = true
+schema DatabaseSettingsSnapshot .settings
+schema DatabaseSettingsSnapshot .settings[] -> DatabaseSetting
+schema DatabaseSettingsSnapshot .version
+schema DatabaseSettingsSnapshot .warnings
+schema DatabaseSettingsSnapshot .warnings[] -> DatabaseBoundWarning
+schema DatabaseStepBounds
+schema DatabaseStepBounds .admin_timeout
+schema DatabaseStepBounds .admission_timeout
+schema DatabaseStepBounds .background_timeout
 schema DatabaseUnlimitedDurationParameterDefinition
 schema DatabaseUnlimitedDurationParameterDefinition .default
 schema DatabaseUnlimitedDurationParameterDefinition .default = "60s"
@@ -11894,6 +12052,7 @@ schema EntitlementCatalog .plans[] -> EntitlementPlanView
 schema EntitlementCatalog .rights
 schema EntitlementCatalog .rights[] = "a2a_agents"
 schema EntitlementCatalog .rights[] = "adaptive_routing"
+schema EntitlementCatalog .rights[] = "ag_ui_agents"
 schema EntitlementCatalog .rights[] = "agent_evaluations"
 schema EntitlementCatalog .rights[] = "agent_insights"
 schema EntitlementCatalog .rights[] = "agent_recognition"
@@ -12007,6 +12166,7 @@ schema EntitlementPlan .name
 schema EntitlementPlan .rights
 schema EntitlementPlan .rights[] = "a2a_agents"
 schema EntitlementPlan .rights[] = "adaptive_routing"
+schema EntitlementPlan .rights[] = "ag_ui_agents"
 schema EntitlementPlan .rights[] = "agent_evaluations"
 schema EntitlementPlan .rights[] = "agent_insights"
 schema EntitlementPlan .rights[] = "agent_recognition"
@@ -12118,6 +12278,7 @@ schema EntitlementPlanView .name
 schema EntitlementPlanView .rights
 schema EntitlementPlanView .rights[] = "a2a_agents"
 schema EntitlementPlanView .rights[] = "adaptive_routing"
+schema EntitlementPlanView .rights[] = "ag_ui_agents"
 schema EntitlementPlanView .rights[] = "agent_evaluations"
 schema EntitlementPlanView .rights[] = "agent_insights"
 schema EntitlementPlanView .rights[] = "agent_recognition"
@@ -13270,6 +13431,10 @@ schema ImageInputsSettings .download.timeout
 schema ImageInputsSettings .reference_prefixes
 schema InfrastructureSnapshot
 schema InfrastructureSnapshot .admin
+schema InfrastructureSnapshot .admin.allow_insecure_http
+schema InfrastructureSnapshot .admin.allow_insecure_http_source
+schema InfrastructureSnapshot .admin.allow_insecure_http_source = "environment"
+schema InfrastructureSnapshot .admin.allow_insecure_http_source = "yaml"
 schema InfrastructureSnapshot .admin.default
 schema InfrastructureSnapshot .admin.default = true
 schema InfrastructureSnapshot .admin.login_lockout
@@ -13307,9 +13472,33 @@ schema InfrastructureSnapshot .cache.semantic_shared
 schema InfrastructureSnapshot .cache.shared
 schema InfrastructureSnapshot .cache_settings
 schema InfrastructureSnapshot .cache_settings -> CacheSettingsSummary
+schema InfrastructureSnapshot .control_sync
+schema InfrastructureSnapshot .control_sync.age_seconds
+schema InfrastructureSnapshot .control_sync.bound
+schema InfrastructureSnapshot .control_sync.emergency_stop
+schema InfrastructureSnapshot .control_sync.emergency_stop.applied_at
+schema InfrastructureSnapshot .control_sync.emergency_stop.delay_seconds
+schema InfrastructureSnapshot .control_sync.failures
+schema InfrastructureSnapshot .control_sync.interval
+schema InfrastructureSnapshot .control_sync.interval = "5s"
+schema InfrastructureSnapshot .control_sync.last_success
+schema InfrastructureSnapshot .control_sync.process_instance_id
+schema InfrastructureSnapshot .control_sync.propagation_bound_seconds
+schema InfrastructureSnapshot .control_sync.refresh_rejected
+schema InfrastructureSnapshot .control_sync.shared
+schema InfrastructureSnapshot .control_sync.stale
+schema InfrastructureSnapshot .control_sync.stale_after
+schema InfrastructureSnapshot .control_sync.stale_after = "30s"
+schema InfrastructureSnapshot .control_sync.stop_check_age_seconds
+schema InfrastructureSnapshot .control_sync.trips
 schema InfrastructureSnapshot .database
 schema InfrastructureSnapshot .database.acquire_timeout
+schema InfrastructureSnapshot .database.admin_max_connections
+schema InfrastructureSnapshot .database.admin_timeout
+schema InfrastructureSnapshot .database.admission_reserved_connections
 schema InfrastructureSnapshot .database.admission_timeout
+schema InfrastructureSnapshot .database.background_max_connections
+schema InfrastructureSnapshot .database.background_timeout
 schema InfrastructureSnapshot .database.configured
 schema InfrastructureSnapshot .database.connect_timeout
 schema InfrastructureSnapshot .database.engine
@@ -13323,6 +13512,7 @@ schema InfrastructureSnapshot .database.failover_warning.admission_timeout
 schema InfrastructureSnapshot .database.failover_warning.connect_timeout
 schema InfrastructureSnapshot .database.failover_warning.hosts
 schema InfrastructureSnapshot .database.failover_warning.request_bound
+schema InfrastructureSnapshot .database.lock_timeout
 schema InfrastructureSnapshot .database.max_connections
 schema InfrastructureSnapshot .database.min_connections
 schema InfrastructureSnapshot .database.tls_mode
@@ -13374,6 +13564,16 @@ schema InfrastructureSnapshot .key_rotation
 schema InfrastructureSnapshot .key_rotation -> KeyRotationStatus
 schema InfrastructureSnapshot .lifecycle_settings
 schema InfrastructureSnapshot .lifecycle_settings[] -> LifecycleBootSetting
+schema InfrastructureSnapshot .listen
+schema InfrastructureSnapshot .listen.address
+schema InfrastructureSnapshot .listen.default
+schema InfrastructureSnapshot .listen.default = ":8080"
+schema InfrastructureSnapshot .listen.restart_required
+schema InfrastructureSnapshot .listen.restart_required = true
+schema InfrastructureSnapshot .listen.source
+schema InfrastructureSnapshot .listen.source = "environment"
+schema InfrastructureSnapshot .listen.source = "yaml"
+schema InfrastructureSnapshot .listen.source = null
 schema InfrastructureSnapshot .logging
 schema InfrastructureSnapshot .logging -> LoggingSnapshot
 schema InfrastructureSnapshot .logging_settings
@@ -14247,6 +14447,38 @@ schema LoggingSnapshot .write_mode.source = "yaml"
 schema MCPAuditConfig
 schema MCPAuditConfig .require_record
 schema MCPAuditConfig .retention_days
+schema MCPClientIdentityView
+schema MCPClientIdentityView .logo_uri
+schema MCPClientIdentityView .logo_uri_source
+schema MCPClientIdentityView .logo_uri_source = "none"
+schema MCPClientIdentityView .logo_uri_source = "yaml"
+schema MCPClientIdentityView .metadata_document
+schema MCPClientIdentityView .metadata_document_url
+schema MCPClientIdentityView .name
+schema MCPClientIdentityView .name_source
+schema MCPClientIdentityView .name_source = "branding"
+schema MCPClientIdentityView .name_source = "default"
+schema MCPClientIdentityView .name_source = "yaml"
+schema MCPClientIdentityView .uri
+schema MCPClientIdentityView .uri_source
+schema MCPClientIdentityView .uri_source = "gateway_origin"
+schema MCPClientIdentityView .uri_source = "none"
+schema MCPClientIdentityView .uri_source = "yaml"
+schema MCPClientMetadataDocument
+schema MCPClientMetadataDocument .application_type
+schema MCPClientMetadataDocument .application_type = "web"
+schema MCPClientMetadataDocument .client_id
+schema MCPClientMetadataDocument .client_name
+schema MCPClientMetadataDocument .client_uri
+schema MCPClientMetadataDocument .grant_types
+schema MCPClientMetadataDocument .grant_types[] = "authorization_code"
+schema MCPClientMetadataDocument .grant_types[] = "refresh_token"
+schema MCPClientMetadataDocument .logo_uri
+schema MCPClientMetadataDocument .redirect_uris
+schema MCPClientMetadataDocument .response_types
+schema MCPClientMetadataDocument .response_types[] = "code"
+schema MCPClientMetadataDocument .token_endpoint_auth_method
+schema MCPClientMetadataDocument .token_endpoint_auth_method = "none"
 schema MCPCompositionConfig
 schema MCPCompositionConfig .discovery_timeout_seconds
 schema MCPCompositionConfig .page_size
@@ -14318,6 +14550,8 @@ schema MCPExecutionServerView .scheduled_health
 schema MCPExecutionView
 schema MCPExecutionView .audit
 schema MCPExecutionView .audit -> MCPAuditConfig
+schema MCPExecutionView .client_identity
+schema MCPExecutionView .client_identity -> MCPClientIdentityView
 schema MCPExecutionView .composition
 schema MCPExecutionView .composition -> MCPCompositionConfig
 schema MCPExecutionView .ingress

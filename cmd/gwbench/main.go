@@ -38,6 +38,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
@@ -158,7 +159,7 @@ func runLoad(path, from, samples string, markdown bool, record string, scenario 
 	var reports []bench.LoadReport
 	incomplete := false
 	if from != "" {
-		raw, err := os.ReadFile(from)
+		raw, err := os.ReadFile(filepath.Clean(from))
 		if err == nil {
 			err = json.Unmarshal(raw, &reports)
 		}
@@ -182,7 +183,7 @@ func runLoad(path, from, samples string, markdown bool, record string, scenario 
 			reports[0].ApplyResources(summary)
 		}
 	} else {
-		raw, err := os.ReadFile(path)
+		raw, err := os.ReadFile(filepath.Clean(path))
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "load:", err)
 			return 2

@@ -6,8 +6,8 @@
 #   sh generate-secrets.sh [DIRECTORY]      (default: ./m7gtw-secrets)
 #
 # It writes two files, mode 0600, and prints no secret:
-#   tokens.env    the administrator, read-only and client tokens: keep them
-#   platform.env  the five values to paste into the platform's form
+#   tokens.env    the administrator and client tokens: keep them
+#   platform.env  the four values to paste into the platform's form
 # A second run keeps both files as they are: new tokens would lock out a
 # gateway already deployed with the old hashes.
 set -eu
@@ -41,18 +41,15 @@ fi
 
 mkdir -p "$dir"
 admin=gw_admin_$(random_hex)
-viewer=gw_viewer_$(random_hex)
 client=gw_$(random_hex)
 # Written under temporary names and renamed last, so an interrupted run never
 # leaves a half-written pair behind.
 {
   echo "ADMIN_TOKEN=$admin"
-  echo "VIEWER_TOKEN=$viewer"
   echo "CLIENT_TOKEN=$client"
 } > "$tokens.tmp"
 {
   echo "GATEWAY_UI_ADMIN_SHA256=$(sha256 "$admin")"
-  echo "GATEWAY_UI_VIEWER_SHA256=$(sha256 "$viewer")"
   echo "GATEWAY_CLIENT_KEY_SHA256=$(sha256 "$client")"
   echo "GATEWAY_UI_SESSION_KEY=$(random_hex)"
   echo "GATEWAY_PROVIDER_ENCRYPTION_KEY=$(random_hex)"

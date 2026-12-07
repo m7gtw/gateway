@@ -91,10 +91,13 @@ func NewDeadline(t testing.TB, r *http.Request, what string) *Deadline {
 func newDeadline(t testing.TB, r *http.Request, what string, skip int) *Deadline {
 	_, file, line, _ := runtime.Caller(skip)
 	request := r.Method + " " + r.URL.Path
+	// Read once, here: the watch below may outlive its hold's test, and a
+	// read from it would race with a later test that changes the limit.
+	bound := limit
 	done := make(chan struct{})
 	d := &Deadline{C: done, stop: make(chan struct{})}
 	go func() {
-		timer := time.NewTimer(limit)
+		timer := time.NewTimer(bound)
 		defer timer.Stop()
 		select {
 		case <-d.stop:
@@ -108,22 +111,22 @@ func newDeadline(t testing.TB, r *http.Request, what string, skip int) *Deadline
 				return
 			default:
 			}
-			fail(t, request, what, file, line)
+			fail(t, request, what, file, line, bound)
 		}
 		close(done)
 	}()
 	return d
 }
 
-func fail(t testing.TB, request, what, file string, line int) {
+func fail(t testing.TB, request, what, file string, line int, bound time.Duration) {
 	// A test that ended in the same instant must not be written to.
 	if t.Context().Err() != nil {
 		return
 	}
-	t.Errorf("%s", message(request, what, file, line))
+	t.Errorf("%s", message(request, what, file, line, bound))
 }
 
-func message(request, what, file string, line int) string {
+func message(request, what, file string, line int, bound time.Duration) string {
 	return fmt.Sprintf("fake server held %s for %s waiting on %s (%s:%d): nothing released it; the hold ends here so the test fails now instead of at the package timeout",
-		request, limit, what, file, line)
+		request, bound, what, file, line)
 }

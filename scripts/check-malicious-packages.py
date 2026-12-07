@@ -296,12 +296,29 @@ def python_lock(name):
     return ("requirements" in name and name.endswith(".lock")) or (name.startswith("requirements") and name.endswith(".txt"))
 
 
+def git_ignored(root):
+    """The paths Git ignores under root (ignored directories end with a slash), or none outside a repository.
+
+    Ignored folders can hold other projects' trees copied for local research:
+    they are never built, installed or exported, so their manifests are not this repository's dependencies."""
+    try:
+        out = subprocess.run(["git", "-C", str(root), "ls-files", "--others", "--ignored", "--exclude-standard",
+                              "--directory", "-z"], capture_output=True, check=True).stdout
+    except (OSError, subprocess.CalledProcessError):
+        return set()
+    return {entry.decode().rstrip("/") for entry in out.split(b"\0") if entry}
+
+
 def lockfiles(root):
     """Every go.mod, package-lock.json and pip requirements lock, and each package.json that has no lockfile."""
     found, bare = [], []
+    ignored = git_ignored(root)
     for dirpath, dirnames, filenames in os.walk(root):
-        dirnames[:] = sorted(d for d in dirnames if d not in SKIP_DIRS)
+        rel = Path(dirpath).relative_to(root)
+        dirnames[:] = sorted(d for d in dirnames if d not in SKIP_DIRS and (rel / d).as_posix() not in ignored)
         for name in sorted(filenames):
+            if (rel / name).as_posix() in ignored:
+                continue
             path = Path(dirpath) / name
             if name in ("go.mod", "package-lock.json") or python_lock(name):
                 found.append(path)

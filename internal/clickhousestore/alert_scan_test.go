@@ -150,18 +150,23 @@ func TestAlertSpanScanParityClickHouse(t *testing.T) {
 	if err := sink.EnsureSchema(f.ctx); err != nil {
 		t.Fatal(err)
 	}
-	// The copy settles rows over several passes; wait for all of them.
-	for i := 0; i < 200; i++ {
-		if _, err := f.pg.CopySpansPass(f.ctx, sink, store.AnalyticsCopyOptions{BatchSize: 100, GapSettle: time.Millisecond}); err != nil {
+	// The copy settles rows over several passes; wait for all of them. A
+	// Waiting pass is not one of them: the first copy waits for every older
+	// transaction on the server, which another package's tests may hold for
+	// seconds, so the wait is bounded by time, not by a count of passes.
+	o := store.AnalyticsCopyOptions{BatchSize: 100, GapSettle: time.Millisecond}
+	for deadline := time.Now().Add(settleWait); ; time.Sleep(settlePoll) {
+		f.spanPass(t, sink, o)
+		n, err := sink.Count(f.ctx)
+		if err != nil {
 			t.Fatal(err)
 		}
-		if n, err := sink.Count(f.ctx); err == nil && n == 60 {
+		if n == 60 {
 			break
 		}
-		time.Sleep(20 * time.Millisecond)
-	}
-	if n, err := sink.Count(f.ctx); err != nil || n != 60 {
-		t.Fatal("span copy", n, err)
+		if time.Now().After(deadline) {
+			t.Fatal("span copy", n)
+		}
 	}
 	from, to := now.Add(-2*time.Hour), now.Add(time.Minute)
 	filter := func(field, op string, values ...string) config.AlertRuleFilter {

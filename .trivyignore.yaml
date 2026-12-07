@@ -11,3 +11,36 @@ misconfigurations:
   - id: KSV-0109
     paths: ["deploy/helm/gateway/templates/gateway.yaml", "deploy/helm/gateway/templates/migrations.yaml"]
     statement: False positive. The rule flags any line where "pass", "token" or "secret" is followed by a colon and a value; its only match in the gateway YAML is the commented evaluator example's output.pass (op eq, value 0), the condition under which a score counts as passed, not a password. The chart writes no credential into the ConfigMap, only references to Secrets and environment variables. The migration Job's hook copy (migrations.job.enabled, found by the opt-in profile scan) is the same YAML.
+  # The one-click cloud templates (deploy/platforms): what each leaves out to
+  # stay one apply and no cost beyond the gateway and its database, what
+  # protects it instead, and where an operator turns it on.
+  - id: AWS-0054
+    paths: ["deploy/platforms/aws/main.tf"]
+    statement: Plain HTTP only on the internal load balancer of the default install, which has no public address and admits only CloudFront's origin-facing range through its private VPC origin; CloudFront serves clients HTTPS only (redirect-to-https). An HTTPS listener there would need a certificate for a domain the template's user may not have. With certificate_arn set, the listener is HTTPS (a TLS 1.2 and 1.3 policy) and port 80 only redirects.
+  - id: AWS-0104
+    paths: ["deploy/platforms/aws/main.tf"]
+    statement: The gateway's egress cannot be narrowed to known addresses. It calls the model providers the operator configures, on hosts and ports chosen after the deploy, and pulls its image from ghcr.io. Its ingress is the load balancer's security group only, the task has no AWS permission, and the database admits only the gateway's security group. An operator with a fixed provider list can replace the egress rule of aws_security_group.gateway.
+  - id: AWS-0176
+    paths: ["deploy/platforms/aws/main.tf"]
+    statement: Not applicable. The gateway connects to PostgreSQL with a password in its database URL, not an IAM token. The password is 32 random characters held as a SecureString parameter; the instance is private (publicly_accessible = false), encrypted, takes TLS only and admits only the gateway's security group.
+  - id: AWS-0178
+    paths: ["deploy/platforms/aws/main.tf"]
+    statement: VPC Flow Logs are billed per gigabyte ingested and stored, a cost the one-click template leaves out. The network exposes only the load balancer (to CloudFront's range, or HTTPS when public), and the gateway logs every request with its request ID to the CloudWatch log group. An operator can add an aws_flow_log for the VPC.
+  - id: AWS-0010
+    paths: ["deploy/platforms/aws/main.tf"]
+    statement: CloudFront standard logging needs an S3 bucket the template would have to create and bill. The gateway itself logs every request, with its request ID, status and caller, to the CloudWatch log group. An operator can add a logging_config to aws_cloudfront_distribution.gateway.
+  - id: AWS-0011
+    paths: ["deploy/platforms/aws/main.tf"]
+    statement: AWS WAF is billed per web ACL, rule and million requests, a cost the one-click template leaves out. Every API request must carry a gateway key and is held to the rate, concurrency and budget limits the operator sets, and the console requires a login. An operator can attach a web ACL with web_acl_id on aws_cloudfront_distribution.gateway.
+  - id: AZU-0019
+    paths: ["deploy/platforms/azure/main.tf"]
+    statement: False positive. Azure Database for PostgreSQL flexible server has log_connections on by default (its PostgreSQL 16 server parameters), and the template leaves it there; the scanner sees only parameters a template sets.
+  - id: AZU-0024
+    paths: ["deploy/platforms/azure/main.tf"]
+    statement: False positive. Azure Database for PostgreSQL flexible server has log_checkpoints on by default (its PostgreSQL 16 server parameters), and the template leaves it there; the scanner sees only parameters a template sets.
+  - id: AZU-0021
+    paths: ["deploy/platforms/azure/main.tf"]
+    statement: Connection throttling slows repeated failed logins from one address. The flexible server takes no connection from outside the virtual network (public_network_access_enabled = false, a delegated subnet, private DNS), so only the gateway's own subnet reaches it, with a 32-character random password and TLS required.
+  - id: GCP-0017
+    paths: ["deploy/platforms/gcp/main.tf"]
+    statement: The public address has no authorized network, so no client connects to it directly, and ssl_mode is ENCRYPTED_ONLY. The gateway connects only through the Cloud SQL connection Cloud Run mounts at /cloudsql, authenticated by its service account (roles/cloudsql.client). A private address would need a VPC, private services access and Cloud Run VPC egress, which the one-click template avoids.
