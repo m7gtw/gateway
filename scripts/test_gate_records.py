@@ -205,7 +205,11 @@ class RoundTrip(unittest.TestCase):
                   "env": records.environment("private")}
         cls.patches = [mock.patch.object(records, "file_ids", lambda: cached["ids"]),
                        mock.patch.object(select, "go_packages", lambda *a: cached["packages"]),
-                       mock.patch.object(records, "environment", lambda *a: cached["env"])]
+                       mock.patch.object(records, "environment", lambda *a: cached["env"]),
+                       # These tests record and reuse sections; a release run in
+                       # CI (a push, not a pull request) does neither by design,
+                       # so the class runs as a workstation would.
+                       mock.patch.dict(os.environ, {"GITHUB_ACTIONS": ""})]
         for patch in cls.patches:
             patch.start()
 

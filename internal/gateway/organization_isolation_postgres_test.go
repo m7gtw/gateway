@@ -477,6 +477,14 @@ func TestOrganizationIsolationPostgresClickHouse(t *testing.T) {
 	}
 	now := time.Now().UTC()
 	window := "from=" + now.Add(-time.Hour).Format(time.RFC3339) + "&to=" + now.Add(time.Minute).Format(time.RFC3339)
+	// The log page reads ClickHouse only while the copy is current; on a
+	// loaded runner one drain can leave it behind and the page falls back to
+	// PostgreSQL. Drain again until the page reads ClickHouse, bounded.
+	l.waitFor("the log page to read ClickHouse", func() bool {
+		drainCopy(t, l.s, l.db)
+		page := logPage(t, l.s, "/api/admin/logs?limit=100&trace_id="+sharedTrace+"&"+window, l.orgAdmin)
+		return page.ReadStore != nil && page.ReadStore.Source == "clickhouse"
+	})
 	for name, v := range map[string]struct{ cookie, team string }{"organization admin": {l.orgAdmin, l.acmeTeam}, "Globex team admin": {l.globexUser, l.globTeam}} {
 		page := logPage(t, l.s, "/api/admin/logs?limit=100&trace_id="+sharedTrace+"&"+window, v.cookie)
 		if page.ReadStore == nil || page.ReadStore.Source != "clickhouse" || len(page.Items) != 3 {
