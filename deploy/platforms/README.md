@@ -2,7 +2,7 @@
 
 Templates that run the published image `ghcr.io/m7gtw/gateway` with a PostgreSQL database on a hosted platform. Every one starts the same gateway with the same five variables; they differ only in which of them the platform generates.
 
-These templates are a preview: each file is checked on every change (it parses, names the released image, and its variables start the gateway). The Render template's service, database and variables have run on Render's free plans; the other platforms have not been deployed yet.
+Each file is checked on every change: it parses, names the released image, and its variables start the gateway. Render and DigitalOcean ran the 0.1.0 setup-token flow for real on 2026-12-07, from the image to the first administrator. Railway, Google Cloud Run, Azure Container Apps and AWS ran once with 0.0.1 and the earlier administrator hash. Fly.io has not been deployed by the project: treat it as a trial.
 
 ## What every template sets
 
@@ -58,7 +58,7 @@ After each release, edit the template's image tag: Railway does not follow this 
 
 `gcp/`, `azure/` and `aws/` are Terraform folders that create the managed container service of each cloud, a managed PostgreSQL 16 and the secrets, then print the HTTPS address. Each one reads `platform.env` from `m7gtw-secrets/` inside the folder, pins its providers to exact versions, and has an `audit.sh` that lists what is left after `terraform destroy` and exits 1 when something is. Their state holds the database password and the values of `platform.env` in clear text; the tokens never leave `tokens.env`.
 
-`verify.sh <address>` checks any deployed gateway from outside: health, the console, the client key and the console sign-in, with the tokens of `tokens.env`. It calls no provider and prints no secret.
+`verify.sh <address>` checks any deployed gateway from outside: health, the console, the client key and the console sign-in, with the tokens of `tokens.env`. After a setup-token deploy, write the personal token the console showed as `ADMIN_TOKEN=` in that file; without a `CLIENT_TOKEN` the client-key check is skipped. It calls no provider and prints no secret.
 
 ## The Cloud Shell script
 

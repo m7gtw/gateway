@@ -5,7 +5,9 @@
 #   sh verify.sh https://<your address> [SECRETS DIRECTORY]   (default: ./m7gtw-secrets)
 #
 # It reads ADMIN_TOKEN and CLIENT_TOKEN from tokens.env, which
-# generate-secrets.sh wrote. It first waits until /health/ready answers, for
+# generate-secrets.sh wrote. After a setup-token deploy, write the personal
+# token the console showed at setup as ADMIN_TOKEN; CLIENT_TOKEN is optional
+# there (keys are created in the console), and its check is skipped without it. It first waits until /health/ready answers, for
 # at most VERIFY_WAIT seconds (default 180). Every check prints one line; the
 # exit status is the number of checks that failed.
 set -u
@@ -18,10 +20,12 @@ base=${base%/}
 command -v curl >/dev/null 2>&1 || { echo "curl is required" >&2; exit 64; }
 admin=$(sed -n 's/^ADMIN_TOKEN=//p' "$dir/tokens.env")
 client=$(sed -n 's/^CLIENT_TOKEN=//p' "$dir/tokens.env")
-[ -n "$admin" ] && [ -n "$client" ] || { echo "$dir/tokens.env lacks ADMIN_TOKEN or CLIENT_TOKEN" >&2; exit 64; }
+[ -n "$admin" ] || { echo "$dir/tokens.env lacks ADMIN_TOKEN" >&2; exit 64; }
 
 umask 077
-work=$(mktemp -d)
+# A work directory that cannot be made would turn every check into "no
+# answer", as if the gateway were down: stop and say so instead.
+work=$(mktemp -d "${TMPDIR:-/tmp}/m7gtw-verify.XXXXXX") && [ -d "$work" ] || { echo "cannot create a work directory under ${TMPDIR:-/tmp}" >&2; exit 70; }
 trap 'rm -rf "$work"' EXIT HUP INT TERM
 failed=0
 
@@ -50,8 +54,12 @@ status "/health/ready" 200 "$base/health/ready"
 status "/health/live" 200 "$base/health/live"
 status "/ui/ (the console)" 200 "$base/ui/"
 status "/v1/models without a key" 401 "$base/v1/models"
-printf 'header = "Authorization: Bearer %s"\n' "$client" > "$work/client.curl"
-status "/v1/models with the client token" 200 -K "$work/client.curl" "$base/v1/models"
+if [ -n "$client" ]; then
+  printf 'header = "Authorization: Bearer %s"\n' "$client" > "$work/client.curl"
+  status "/v1/models with the client token" 200 -K "$work/client.curl" "$base/v1/models"
+else
+  echo "skip  /v1/models with a client token: no CLIENT_TOKEN (create a key in the console after setup)"
+fi
 # A well-formed token that is not the administrator's: the comparison path.
 login "gw_admin_$(printf '%064d' 0)"
 status "console sign-in with a wrong token" 401 -H 'Content-Type: application/json' --data-binary "@$work/login.json" "$base/api/admin/login"
@@ -68,6 +76,6 @@ fi
 if awk '$0 ~ /gateway_admin/ && $4 == "TRUE" {found=1} END {exit !found}' "$work/cookies" 2>/dev/null; then
   echo "note  the session cookie carries Secure"
 else
-  echo "note  the session cookie does not carry Secure (image 0.0.1 ignores GATEWAY_ADMIN_ALLOW_INSECURE_HTTP)"
+  echo "note  the session cookie does not carry Secure: set GATEWAY_ADMIN_ALLOW_INSECURE_HTTP=false behind HTTPS (image 0.0.1 ignores it)"
 fi
 exit "$failed"

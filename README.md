@@ -52,6 +52,15 @@ curl -s http://localhost:8080/v1/chat/completions \
 
 The same binary also runs with [Terraform on a local Kubernetes](https://m7gtw.com/docs/start/quickstart/#local-kubernetes-with-terraform), [Helm](https://m7gtw.com/docs/operate/operations/#installing-with-helm), [Kustomize](https://m7gtw.com/docs/operate/operations/#installing-with-kustomize), [as a native binary or through NPX](https://m7gtw.com/docs/operate/deployment-modes/#binary-and-npx), from a [release binary](https://m7gtw.com/docs/start/install-binary/) (releases after 0.0.1), and from an [offline bundle](https://m7gtw.com/docs/operate/offline-bundle/). [Deployment modes](https://m7gtw.com/docs/operate/deployment-modes/) compares them. Before production, read [security and trust](https://m7gtw.com/docs/security/trust/) and [operations](https://m7gtw.com/docs/operate/operations/).
 
+### Deploy on a hosted platform
+
+Each template starts the published image next to a managed PostgreSQL, with no credential in the template; the console's first visit creates the administrator from a one-use setup token the platform generated.
+
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/m7gtw/gateway&blueprintPath=deploy/platforms/render/render.yaml)
+[![Deploy to DigitalOcean](https://www.deploytodo.com/do-btn-blue.svg)](https://cloud.digitalocean.com/apps/new?repo=https://github.com/m7gtw/gateway/tree/main)
+
+Google Cloud Run, Azure Container Apps and AWS have one Terraform folder each. [Deploy on a hosted platform](https://m7gtw.com/docs/operate/hosted-platforms/) covers every option, its cost and the first sign-in.
+
 ## What it does
 
 - **One endpoint for every app:** Chat Completions, Responses, Anthropic Messages and Gemini, plus embeddings, images, speech, transcription, video, OCR, Realtime, batches, files and vector stores. See [capabilities](https://m7gtw.com/docs/features/capabilities/).

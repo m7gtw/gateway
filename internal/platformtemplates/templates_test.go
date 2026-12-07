@@ -1075,6 +1075,20 @@ func TestVerifyScript(t *testing.T) {
 			t.Fatalf("%s was not caught: %v\n%s", broken, err, out)
 		}
 	}
+	// After a setup-token deploy there is no client token yet: its check is
+	// skipped, every other one still runs.
+	setup := t.TempDir()
+	if err := os.WriteFile(filepath.Join(setup, "tokens.env"), []byte("ADMIN_TOKEN="+tokens["ADMIN_TOKEN"]+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := runScript(t, "deploy/platforms/verify.sh", t.TempDir(), []string{"VERIFY_WAIT=0"}, gateway("").URL, setup); err != nil || strings.Contains(out, "FAIL") || strings.Count(out, "ok ") != 8 || !strings.Contains(out, "skip  /v1/models with a client token") {
+		t.Fatalf("a setup-token deploy without a client token: %v\n%s", err, out)
+	}
+	// A work directory that cannot be made stops the script instead of
+	// reporting every check as failed.
+	if out, err := runScript(t, "deploy/platforms/verify.sh", t.TempDir(), []string{"VERIFY_WAIT=0", "TMPDIR=/nonexistent-m7gtw"}, gateway("").URL, secrets); err == nil || !strings.Contains(out, "cannot create a work directory") || strings.Contains(out, "FAIL") {
+		t.Fatalf("an unusable TMPDIR: %v\n%s", err, out)
+	}
 	if out, err := runScript(t, "deploy/platforms/verify.sh", t.TempDir(), nil, "http://127.0.0.1:9", t.TempDir()); err == nil || !strings.Contains(out, "tokens.env is missing") {
 		t.Fatalf("a missing tokens.env: %v\n%s", err, out)
 	}
