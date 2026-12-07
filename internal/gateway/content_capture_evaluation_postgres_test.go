@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -909,9 +910,27 @@ func TestContentCaptureFoldLosslessPostgres(t *testing.T) {
 	}
 	// Ten chat requests, one Responses call: every one is audited; only the
 	// chat requests the evaluation sampling picks are evaluation records.
+	// The sample depends on the request ID and the team, whose ID is new on
+	// every run, so ten fixed IDs fell all on one side about twice in a
+	// thousand runs (seen in an isolated Linux runner). The tenth ID is
+	// chosen to split them when the first nine did not.
+	ids := []string{}
+	for i := 0; i < 9; i++ {
+		ids = append(ids, "lossless-"+string(rune('a'+i)))
+	}
+	first := evaltypes.Sampled(ids[0], "capture:"+l.acmeTeam, 0.5)
+	split := false
+	for _, id := range ids {
+		split = split || evaltypes.Sampled(id, "capture:"+l.acmeTeam, 0.5) != first
+	}
+	for i := 0; len(ids) < 10; i++ {
+		id := "lossless-j" + strconv.Itoa(i)
+		if split || evaltypes.Sampled(id, "capture:"+l.acmeTeam, 0.5) != first {
+			ids = append(ids, id)
+		}
+	}
 	want := map[string]bool{}
-	for i := 0; i < 10; i++ {
-		id := "lossless-" + string(rune('a'+i))
+	for _, id := range ids {
 		want[id] = evaltypes.Sampled(id, "capture:"+l.acmeTeam, 0.5)
 		if got := l.send(testToken, "POST", "/v1/chat/completions", id, `{"model":"public","messages":[{"role":"user","content":"Question `+id+`"}]}`); got.Code != 200 {
 			t.Fatal(got.Code, got.Body.String())

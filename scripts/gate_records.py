@@ -466,7 +466,12 @@ def partial_run(environ=None):
     if stages in ("", "all"):
         return ""
     if stages == "quick":
-        return "pre: only the static checks ahead of the console build"
+        return "pre: only the static checks ahead of the console build and the public export"
+    if stages == "local":
+        if (os.environ if environ is None else environ).get("GATEWAY_GATE_POSTGRES") == "1":
+            return "local: the changed gate in the isolated runner, without the public export (pre) and Semgrep (the launcher)"
+        return ("local: the changed gate in the isolated runner, without the PostgreSQL stage (--postgres), "
+                "the public export (pre) and Semgrep (the launcher)")
     return "only the stage(s) " + stages
 
 

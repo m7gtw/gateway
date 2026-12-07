@@ -46,7 +46,7 @@ WORKFLOW = next(path for path in (ROOT / "scripts/public-export/ci.yml", ROOT / 
 
 
 @functools.lru_cache(maxsize=None)
-def run(profile, stages=None, mode="fast", owed=None, result_wanted=False, marker=True, shard=None):
+def run(profile, stages=None, mode="fast", owed=None, result_wanted=False, marker=True, shard=None, extra=()):
     tmp = Path(tempfile.mkdtemp(prefix="public-gate-"))
     try:
         (tmp / "scripts").mkdir()
@@ -79,6 +79,7 @@ def run(profile, stages=None, mode="fast", owed=None, result_wanted=False, marke
         if shard is not None:
             env["GATEWAY_GATE_SHARD"] = shard
         env["STUB_NO_MARKER"] = "" if marker else "1"
+        env.update(dict(extra))
         result = subprocess.run(["sh", str(tmp / "scripts/quality-gate-checks.sh"), mode], env=env,
                                 capture_output=True, text=True, timeout=60)
         if owed or result_wanted:
@@ -260,6 +261,12 @@ class BeforeDelivery(unittest.TestCase):
                       "gateway-postgres-tests.py", "npm --prefix web test"):
             self.assertNotIn(later, text)
 
+    def test_quick_runs_the_public_export_checks(self):
+        """They failed late seven times on 2026-12-07, at the
+        end of a batch's gate; they need no build, so pre runs them."""
+        calls = "\n".join(run("private", "quick", mode="changed"))
+        self.assertIn("scripts/export-public.py --check", calls)
+
     def test_quick_belongs_to_the_changed_gate(self):
         with self.assertRaises(AssertionError) as raised:
             run("private", "quick", mode="fast")
@@ -270,6 +277,38 @@ class BeforeDelivery(unittest.TestCase):
         block = entry.split("  pre)\n", 1)[1].split(";;", 1)[0]
         self.assertLess(block.index("gate_fix.py"), block.index("GATEWAY_GATE_STAGES=quick"))
         self.assertIn("mode=changed", block)
+
+
+class LocalMode(unittest.TestCase):
+    """scripts/quality-gate.sh local: the changed gate in the
+    isolated runner, every selected section but the PostgreSQL stage (opt
+    in), the public export (pre's) and Semgrep (the launcher's)."""
+
+    def test_local_runs_the_unit_tests_and_private_checks_without_postgres(self):
+        calls = "\n".join(run("private", "local", mode="changed", extra=(("CI_SANDBOX", "1"),)))
+        for expected in ("go-test-shards.py", "npm --prefix web test", "npm --prefix web run build",
+                         "npm --prefix docs-site run build", "check-product-name.py"):
+            self.assertIn(expected, calls)
+        for absent in ("gateway-postgres-tests.py", "export-public.py --check", "semgrep-gate.py"):
+            self.assertNotIn(absent, calls)
+
+    def test_postgres_is_opt_in(self):
+        calls = "\n".join(run("private", "local", mode="changed",
+                               extra=(("CI_SANDBOX", "1"), ("GATEWAY_GATE_POSTGRES", "1"))))
+        self.assertIn("gateway-postgres-tests.py", calls)
+        self.assertNotIn("export-public.py --check", calls)
+
+    def test_local_runs_only_in_the_isolated_runner_and_only_as_changed(self):
+        outside = run("private", "local", mode="changed", result_wanted=True)
+        self.assertEqual(outside.returncode, 2)
+        self.assertIn("isolated runner only", outside.stderr)
+        fast = run("private", "local", mode="fast", result_wanted=True, extra=(("CI_SANDBOX", "1"),))
+        self.assertEqual(fast.returncode, 2)
+
+    def test_the_entry_point_hands_local_to_the_launcher(self):
+        entry = (ROOT / "scripts/quality-gate.sh").read_text(encoding="utf-8")
+        block = entry.split("  local)\n", 1)[1].split(";;", 1)[0]
+        self.assertIn('scripts/sandbox.py" gate', block)
 
 
 class Stages(unittest.TestCase):
