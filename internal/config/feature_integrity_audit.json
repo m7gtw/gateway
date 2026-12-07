@@ -39,6 +39,10 @@
   "class": "free",
   "evidence": "integrity audit, shipped: same data; budget: same data"
  },
+ "ag_ui_agents": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
  "agent_evaluations": {
   "class": "free",
   "evidence": "integrity audit, shipped: origin changed; budget: origin changed (labels whose meaning does not change: origin NULL reads as app, organization defaults, attribution, attempts, reservation link)"
@@ -1812,6 +1816,10 @@
   "evidence": "integrity audit, shipped: same data; budget: same data"
  },
  "user_bulk_management": {
+  "class": "free",
+  "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "setup_token": {
   "class": "free",
   "evidence": "integrity audit, shipped: same data; budget: same data"
  },

@@ -2,10 +2,13 @@
 scanner. Fake tools are small scripts; the real pinned scanners run in the
 documented capture/replay procedure, not here."""
 
+import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import stat
+import subprocess
 import sys
 import tarfile
 import tempfile
@@ -753,7 +756,7 @@ class Scanners(Fixture):
             replay.run_checks([("a", failing("a")), ("t", failing("t", replay.ReplayError("first"))),
                                ("b", failing("b", replay.ReplayError("second")))], 1, serial={"t"})
         self.assertEqual(sorted(ran), ["a", "b", "t"])
-        self.assertEqual(replay.TRIVY_CHECKS, ("trivy-fs", "trivy-config", "trivy-helm", "image"))
+        self.assertEqual(replay.TRIVY_CHECKS, ("trivy-fs", "trivy-config", "trivy-helm", "image", "binaries"))
 
     def test_live_scan_skips_outputs_and_checks_every_template(self):
         # The live root `trivy config .` scanned the previous
@@ -843,6 +846,148 @@ class Scanners(Fixture):
         with self.assertRaisesRegex(replay.ReplayError, "neither"):
             replay.image_reference(other)
         self.assertEqual(len(digest), 64)
+
+
+class ReleaseBinaries(Fixture):
+    """check_binaries with stand-in go, trivy and syft; the real tools ran
+    over the real executables in the rehearsal of the change that added it."""
+    VERSION = "1.2.3"
+
+    def setUp(self):
+        super().setUp()
+        import release_assets
+        self.release_assets = release_assets
+        root = self.dir / "root"
+        for source, _ in release_assets.NOTICES:
+            (root / source).parent.mkdir(parents=True, exist_ok=True)
+            (root / source).write_text("notice\n")
+        (root / "api").mkdir()
+        (root / "api/openapi.yaml").write_text("openapi: 3.1.0\n")
+        (root / "config").mkdir()
+        (root / "config/gateway.yaml").write_text("version: 1\n")
+        (root / "config/edition-defaults.json").write_text("{}\n")
+        for goos, goarch in release_assets.TARGETS:
+            path = self.dir / "built" / f"{goos}-{goarch}" / release_assets.binary_name(goos)
+            path.parent.mkdir(parents=True)
+            path.write_bytes(f"{goos}/{goarch}".encode())
+        self.assets = self.dir / "assets"
+        self.sums = release_assets.pack(root, self.dir / "built", root, self.VERSION, 0, self.assets)
+        # go version -m: the settings of the target named by the directory.
+        self.bin = self.dir / "bin"
+        self.bin.mkdir()
+        self.toolchain = re.search(r"^toolchain (go\S+)$", (ROOT / "go.mod").read_text(), re.M).group(1)
+        self.go('printf "\\tbuild\\tGOOS=%s\\n\\tbuild\\tGOARCH=%s\\n" "${target%-*}" "${target#*-}"')
+        self.trivy(["linux-amd64/gateway", "darwin-amd64/gateway", "windows-amd64/gateway.exe"])
+        sbom = {"bomFormat": "CycloneDX", "components": [{"purl": "pkg:golang/example.invalid/m@v1.0.0"}]}
+        self.syft(sbom)
+
+    def go(self, target_lines, built_with=None):
+        script(self.bin / "go", 'for a; do last=$a; done\ntarget=$(basename "$(dirname "$last")")\n'
+               'printf "%s: ' + (built_with or self.toolchain) + '\\n" "$last"\n'
+               'printf "\\tpath\\tgithub.com/m7gtw/gateway/cmd/gateway\\n'
+               '\\tbuild\\t-trimpath=true\\n\\tbuild\\tCGO_ENABLED=0\\n"\n' + target_lines + "\n")
+
+    def trivy(self, targets, vulnerabilities=()):
+        report = {"SchemaVersion": 2, "Results": [
+            {"Target": t, "Type": "gobinary", "Vulnerabilities": list(vulnerabilities) if i == 0 else []}
+            for i, t in enumerate(targets)]}
+        script(self.tools / "trivy", 'while [ "$#" -gt 0 ]; do [ "$1" = --output ] && out=$2; shift; done\n'
+               "cat > \"$out\" <<'EOF'\n" + json.dumps(report) + "\nEOF\n")
+
+    def syft(self, sbom):
+        script(self.tools / "syft", 'for a; do case "$a" in cyclonedx-json=*) out=${a#cyclonedx-json=};; esac; done\n'
+               "cat > \"$out\" <<'EOF'\n" + json.dumps(sbom) + "\nEOF\n")
+
+    def check(self, sums=None, arch="amd64"):
+        private = Path(tempfile.mkdtemp(dir=self.dir))
+        env = dict(self.env, PATH=str(self.bin) + os.pathsep + self.env["PATH"])
+        runner = replay.Runner(ROOT, env, self.cancel, "allow")
+        return replay.check_binaries(runner, self.tools, self.dir, private, self.assets,
+                                     self.sums if sums is None else sums, arch, self.VERSION, self.cancel)
+
+    def test_three_binaries_of_the_architecture_pass(self):
+        passed, detail = self.check()
+        self.assertTrue(passed)
+        self.assertEqual(sorted(detail["binaries"]), ["darwin/amd64", "linux/amd64", "windows/amd64"])
+        self.assertEqual(detail["binaries"]["windows/amd64"], hashlib.sha256(b"windows/amd64").hexdigest())
+        self.assertEqual(detail["components"], {"linux/amd64": 1, "darwin/amd64": 1, "windows/amd64": 1})
+        self.assertEqual((detail["vulnerabilities"], detail["sums_sha256"]), ([], self.sums))
+
+    def test_a_vulnerability_fails_the_verdict(self):
+        self.trivy(["linux-amd64/gateway", "darwin-amd64/gateway", "windows-amd64/gateway.exe"],
+                   [{"VulnerabilityID": "CVE-0000-0001", "PkgName": "example.invalid/m",
+                     "InstalledVersion": "v1.0.0", "Severity": "HIGH"}])
+        passed, detail = self.check()
+        self.assertFalse(passed)
+        self.assertEqual(detail["vulnerabilities"],
+                         [["linux-amd64/gateway", "CVE-0000-0001", "example.invalid/m", "v1.0.0", "HIGH"]])
+
+    def test_a_binary_no_scanner_read_fails_closed(self):
+        self.trivy(["linux-amd64/gateway", "darwin-amd64/gateway"])
+        with self.assertRaisesRegex(replay.ReplayError, "did not read a release binary as a Go binary"):
+            self.check()
+        self.trivy(["linux-amd64/gateway", "darwin-amd64/gateway", "windows-amd64/gateway.exe"])
+        self.syft({"bomFormat": "CycloneDX", "components": [{"purl": "pkg:npm/x@1.0.0"}]})
+        with self.assertRaisesRegex(replay.ReplayError, "no Go inventory"):
+            self.check()
+        self.syft({"bomFormat": "CycloneDX", "components": []})
+        with self.assertRaisesRegex(replay.ReplayError, "empty"):
+            self.check()
+        script(self.tools / "trivy", "exit 1\n")
+        with self.assertRaisesRegex(replay.ReplayError, "unknown exit status"):
+            self.check()
+
+    def test_a_binary_of_another_target_or_build_fails(self):
+        for lines in ('printf "\\tbuild\\tGOOS=linux\\n\\tbuild\\tGOARCH=%s\\n" "${target#*-}"',
+                      'printf "\\tbuild\\tGOOS=%s\\n\\tbuild\\tGOARCH=arm64\\n" "${target%-*}"',
+                      'printf "\\tbuild\\tGOOS=%s\\n\\tbuild\\tGOARCH=%s\\n\\tbuild\\tCGO_ENABLED=1\\n" '
+                      '"${target%-*}" "${target#*-}"'):
+            self.go(lines)
+            with self.assertRaisesRegex(replay.ReplayError, "not built for its target with the release settings"):
+                self.check()
+        # A go that prints nothing: no toolchain line, no settings.
+        script(self.bin / "go", "exit 0\n")
+        with self.assertRaisesRegex(replay.ReplayError, "not built by the Go toolchain"):
+            self.check()
+
+    def test_a_binary_built_by_another_go_than_the_declared_toolchain_fails(self):
+        # The image is built by the Dockerfile's Go, which a test ties to
+        # go.mod's toolchain: a binary from another Go is not the same build.
+        target = 'printf "\\tbuild\\tGOOS=%s\\n\\tbuild\\tGOARCH=%s\\n" "${target%-*}" "${target#*-}"'
+        for other in ("go1.0.1", self.toolchain + "1", "devel"):
+            self.go(target, built_with=other)
+            with self.assertRaisesRegex(replay.ReplayError, "not built by the Go toolchain go.mod declares"):
+                self.check()
+        self.go(target)
+        self.assertTrue(self.check()[0])
+
+    def test_assets_that_differ_from_the_declared_digest_fail(self):
+        with self.assertRaisesRegex(replay.ReplayError, "need the SHA-256"):
+            self.check(sums="")
+        with self.assertRaisesRegex(replay.ReplayError, "differ from their declared SHA256SUMS"):
+            self.check(sums="0" * 64)
+        with self.assertRaisesRegex(replay.ReplayError, "amd64 or arm64"):
+            self.check(arch="riscv64")
+        archive = self.assets / "m7gtw-1.2.3-darwin-arm64.tar.gz"
+        archive.write_bytes(archive.read_bytes() + b"x")
+        # Another architecture's archive changed: the whole set is refused.
+        with self.assertRaisesRegex(replay.ReplayError, "differ from their declared SHA256SUMS"):
+            self.check()
+
+    def test_the_tree_declares_the_version_and_the_scan_passes_only_its_options(self):
+        self.assertRegex(replay.declared_version(ROOT), r"^[0-9]+\.[0-9]+\.[0-9]+")
+        with self.assertRaisesRegex(replay.ReplayError, "declares no release version"):
+            replay.declared_version(self.dir)
+        text = (ROOT / "scripts/security-scan.sh").read_text()
+        check = text[text.index("image_args() {"):text.index("case \"${1:-}\" in")]
+        body = check + 'image_args "$@"\necho accepted\n'
+        image = ["--image-archive", "a.tar", "--image-sha256", "0" * 64]
+        binaries = ["--release-assets", "d", "--release-assets-sha256", "0" * 64, "--release-arch", "amd64"]
+        for args, accepted in (([], True), (image, True), (binaries, True), (image + binaries, True),
+                               (binaries + image, False), (image[:2], False), (binaries[:4], False),
+                               (image + ["--network", "allow"], False), (["--bundle", "x"], False)):
+            result = subprocess.run(["sh", "-c", body, "sh", *args], capture_output=True, text=True)
+            self.assertEqual(result.returncode == 0 and "accepted" in result.stdout, accepted, args)
 
 
 if __name__ == "__main__":

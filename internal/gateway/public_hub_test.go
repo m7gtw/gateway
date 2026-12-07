@@ -30,10 +30,12 @@ func publicHubFixture(t *testing.T) (*Server, *config.Config) {
 		{ID: "helper", Name: "Helper", Description: "Answers questions", URL: "https://internal.example/a2a?SECRETMARK", CardURL: "https://internal.example/card", AuthHeader: "X-Private-Auth", SecretEnv: "SECRET_ENV", Teams: []string{"secret-team"}},
 		{ID: "hidden", Name: "Hidden", URL: "https://internal.example/hidden"},
 		{ID: "killed", Name: "Killed", URL: "https://internal.example/killed", Disabled: true},
+		// The hub lists A2A agents only: an AG-UI agent has no card.
+		{ID: "chat-ui", Name: "Chat UI", Protocol: "ag_ui", URL: "https://internal.example/run", Teams: []string{"secret-team"}},
 	}
 	c.PublicHub = config.PublicHubListings{
 		MCPServers: []config.HubListing{{ID: "docs", Published: true, Tags: []string{"docs-tag"}}, {ID: "private", Published: false, Title: "Draft title"}, {ID: "off", Published: true}, {ID: "absent", Published: true}, {ID: "registry-only", Published: true}},
-		Agents:     []config.HubListing{{ID: "helper", Published: true, Title: "Public helper"}, {ID: "hidden", Published: true}, {ID: "killed", Published: true}, {ID: "absent", Published: true}},
+		Agents:     []config.HubListing{{ID: "helper", Published: true, Title: "Public helper"}, {ID: "hidden", Published: true}, {ID: "killed", Published: true}, {ID: "absent", Published: true}, {ID: "chat-ui", Published: true}},
 		Skills:     []config.HubListing{},
 	}
 	return s, c

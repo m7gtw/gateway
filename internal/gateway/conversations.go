@@ -125,7 +125,8 @@ func openAIProvider(c *config.Config, id string) *config.Provider {
 func statefulHome(w http.ResponseWriter, c *config.Config, k *config.Key, alias, title, plural, singular string) *config.Provider {
 	if alias != "" {
 		if !allowed(k, alias) {
-			modelForbidden(w, k, alias)
+			// No request here: the callers record their own usage.
+			modelForbidden(w, nil, k, alias)
 			return nil
 		}
 		model, _ := c.ResolveModel(alias)

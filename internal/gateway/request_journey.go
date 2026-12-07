@@ -296,7 +296,9 @@ func buildRequestJourney(id string, records store.RequestJourneyRecords, show jo
 		if !show.Owner {
 			events[i].OwnerKind, events[i].OwnerID = "", ""
 		}
-		if !show.RequestedModel {
+		// A refused model has only the name asked for; it shows whatever
+		// the model_aliases flag says.
+		if !show.RequestedModel && events[i].ErrorCode != "model_forbidden" {
 			events[i].RequestedModel = ""
 		}
 		if !show.Savings {

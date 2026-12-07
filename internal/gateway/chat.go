@@ -93,7 +93,7 @@ func (s *Server) chat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !allowed(k, alias) {
-		modelForbidden(w, k, alias)
+		modelForbidden(w, r, k, alias)
 		return
 	}
 	model, _ := s.current(r).ResolveModel(alias)
@@ -625,6 +625,11 @@ func (s *Server) serveChat(w http.ResponseWriter, r *http.Request, k *config.Key
 		// Z.ai ignores max_completion_tokens; its output limit is max_tokens.
 		if !responsesAPI && zaiConnection(provider) {
 			payload = zaiOutputLimit(payload)
+		}
+		// OpenAI's current chat models refuse max_tokens; its name there
+		// is max_completion_tokens.
+		if !responsesAPI && openaiConnection(provider) {
+			payload = openaiOutputLimit(payload)
 		}
 		parent := telemetry.FromContext(ctx)
 		attempt := parent.Child()

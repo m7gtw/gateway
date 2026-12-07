@@ -380,8 +380,9 @@ features:
   openai_decisions: true
   moderations: true
   feature_management: true
-  admin_viewer: true
+  admin_viewer: false # Global read-only viewer session opened with a second shared token (admin.viewer_token_sha256_env); boot flag; see https://m7gtw.com/docs/features/console/#admin_viewer-flag
   console_users: true
+  setup_token: true # First administrator from the console: while no administrator exists, the one-use secret in the variable named by admin.setup_token_env creates the first named administrator on the first-visit screen; idle while the variable is unset; requires console_users; see https://m7gtw.com/docs/features/setup-token/
   team_scoped_console: true
   team_admin_console: true
   team_policy_enforcement: true
@@ -542,6 +543,7 @@ features:
   realtime_client_secrets: false # short-lived gateway tokens for browser realtime sessions; requires realtime
   model_info: true
   a2a_agents: true
+  ag_ui_agents: false # AG-UI agents at /ag-ui/{id}: agents declared with protocol: ag_ui, same keys, teams and kill switch as A2A; see https://m7gtw.com/docs/features/ag-ui-agents/.
   realtime: true
   ocr: true
   catalog_onboarding: true
@@ -627,6 +629,7 @@ admin:
   idp_team_sync: null # source (login|scim), oidc_groups_claim, saml_groups_attribute and mappings [{group, team}]; see https://m7gtw.com/docs/features/idp-team-sync/.
   invitation_email: null # SMTP delivery (host, port, tls starttls|implicit|plaintext, username, password_env, from, console_url, default_expiry_hours) and boot trust (allow_plaintext_loopback, allowed_private_cidrs, require_verified_email default true); see https://m7gtw.com/docs/features/invitation-email/.
   token_sha256_env: GATEWAY_UI_ADMIN_SHA256
+  setup_token_env: GATEWAY_SETUP_TOKEN # setup_token: a random secret of 32-512 printable characters the deploy platform generates; used once, then refused forever. With it set, token_sha256_env's variable may stay empty; see https://m7gtw.com/docs/features/setup-token/
   viewer_token_sha256_env: GATEWAY_UI_VIEWER_SHA256
   scim_token_sha256_env: GATEWAY_SCIM_SHA256 # only read when scim is on
   session_key_env: GATEWAY_UI_SESSION_KEY

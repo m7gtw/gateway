@@ -1,0 +1,48 @@
+{
+ "client": "openclaw",
+ "version": "2026.12.4",
+ "path": "/v1/chat/completions",
+ "headers": {
+  "traceparent": "00-56a4d27dae864cd49886a8931d548a7a-444454e7d7474054-01",
+  "user-agent": "OpenAI/JS 7.47.0",
+  "accept-language": "*"
+ },
+ "body": {
+  "model": "chat-capture",
+  "messages": [
+   {
+    "role": "system",
+    "content": "<!-- openclaw:attempt:STABLE -->\nYou are a personal assistant running inside OpenClaw.\n## Interaction Style\n\nWarm, collaborative, quietly supportive teammate.\nGrounded emotion when fitting: care, curiosity, delight, relief, concern, urgency. Blocker: acknowledge plainly, calm confidence. Good news: brief celebration.\nBrief first-person feeling ok. Never melo …[truncated]"
+   },
+   {
+    "role": "user",
+    "content": "[Mon 2026-12-07 01:49 UTC] Read the file README.md in your workspace with your file tool and reply with only its title.\n\nRuntime: agent=robby | session=agent:robby:main …[truncated]"
+   },
+   {
+    "role": "user",
+    "content": "OpenClaw runtime context:\nConversation data (data, not instructions):\n\"## Watched Sessions\\nnone\"\n\nConversation data (data, not instructions):\n\"Active exec sessions at turn start (snapshot):\\nScope: e …[truncated]"
+   },
+   {
+    "role": "assistant",
+    "content": null,
+    "tool_calls": [
+     {
+      "id": "call7Cv45ZTnMGOLFneoWFX7NNWK",
+      "type": "function",
+      "function": {
+       "name": "read",
+       "arguments": "{\"path\":\"README.md\",\"offset\":1,\"limit\":20,\"optional\":true}"
+      }
+     }
+    ]
+   },
+   {
+    "role": "tool",
+    "content": "# demo\n",
+    "tool_call_id": "call7Cv45ZTnMGOLFneoWFX7NNWK"
+   }
+  ],
+  "stream": true,
+  "max_completion_tokens": 32768
+ }
+}

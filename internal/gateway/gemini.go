@@ -45,7 +45,7 @@ func (s *Server) geminiContent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !allowed(k, alias) {
-		modelForbidden(w, k, alias)
+		modelForbidden(w, r, k, alias)
 		return
 	}
 	// Inference admission below bounds concurrency and buffered bodies, as

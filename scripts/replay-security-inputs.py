@@ -28,17 +28,25 @@ def main():
     parser.add_argument("--modcache", type=Path, help="module cache to use instead of a fresh private download")
     parser.add_argument("--image-archive", type=Path, help="docker save / OCI archive of the image to scan")
     parser.add_argument("--image-sha256", help="SHA-256 of --image-archive")
+    parser.add_argument("--release-assets", type=Path,
+                        help="directory of release assets (scripts/build-release-binaries.sh) whose binaries to scan")
+    parser.add_argument("--release-assets-sha256", help="SHA-256 of its SHA256SUMS")
+    parser.add_argument("--release-arch", choices=("amd64", "arm64"), help="the architecture whose binaries to scan")
     parser.add_argument("--network", choices=("deny", "allow"), default="deny",
                         help="allow only to compare evidence; a ship verdict is always deny")
     args = parser.parse_args()
     if (args.image_archive is None) != (args.image_sha256 is None):
         parser.error("--image-archive and --image-sha256 go together")
+    if len({args.release_assets is None, args.release_assets_sha256 is None, args.release_arch is None}) != 1:
+        parser.error("--release-assets, --release-assets-sha256 and --release-arch go together")
     cancellation = Cancellation()
     for signum in (signal.SIGINT, signal.SIGTERM):
         signal.signal(signum, cancellation.request)
     try:
         report = replay(args.root, args.bundle, args.tools, args.output, modcache=args.modcache,
                         image=args.image_archive, image_sha256=args.image_sha256,
+                        assets=args.release_assets, assets_sha256=args.release_assets_sha256,
+                        assets_arch=args.release_arch,
                         network=args.network, cancellation=cancellation)
     except RunCancelled as error:
         print("security replay cancelled; no ship verdict", file=sys.stderr)

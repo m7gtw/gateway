@@ -25,7 +25,10 @@ import (
 // credential. Cards are rewritten so every later call returns here, which
 // keeps logging and access on the path.
 
-const a2aMaxBody = 4 << 20
+const (
+	a2aMaxBody = 4 << 20
+	a2aAccept  = "application/json, text/event-stream"
+)
 
 // Methods forwarded as sent: A2A 0.3 names and v1.0 PascalCase names. The
 // client speaks the version the card advertises, so translating would
@@ -115,6 +118,7 @@ func (s *Server) registerA2A(mux *http.ServeMux) {
 	mux.HandleFunc("GET /a2a/{agent_id}/.well-known/agent-card.json", s.agentCard)
 	mux.HandleFunc("GET /a2a/{agent_id}/.well-known/agent.json", s.agentCard)
 	mux.HandleFunc("POST /a2a/{agent_id}", s.invokeAgent)
+	mux.HandleFunc("POST /ag-ui/{agent_id}", s.runAGUIAgent)
 	mux.HandleFunc("GET /api/admin/agents", s.listAgentsAdmin)
 	mux.HandleFunc("POST /api/admin/agents/{agent_id}/test", s.testAgentAdmin)
 	mux.HandleFunc("PUT /api/admin/agents/{agent_id}", s.upsertAgent)
@@ -127,12 +131,27 @@ func agentAllowed(k *config.Key, a *config.Agent) bool {
 	return !a.Disabled && slices.Contains(a.Teams, k.Team)
 }
 
-// agentFor authenticates the caller and finds an agent it may call. An
-// agent outside the caller's teams answers like a missing one.
-func (s *Server) agentFor(w http.ResponseWriter, r *http.Request) (*config.Key, *config.Agent, bool) {
+// agentProtocolLabels names each protocol in messages.
+var agentProtocolLabels = map[string]string{config.AgentProtocolA2A: "A2A", config.AgentProtocolAGUI: "AG-UI"}
+
+// agentRegistryEnabled reports whether any agent protocol is on: the
+// registry (admin routes, the key's agent list) serves them all.
+func agentRegistryEnabled(c *config.Config) bool {
+	for _, flag := range config.AgentProtocolFlags {
+		if c.Features[flag] {
+			return true
+		}
+	}
+	return false
+}
+
+// agentFor authenticates the caller and finds an agent of the route's
+// protocol it may call. An agent outside the caller's teams, or one that
+// speaks another protocol, answers like a missing one.
+func (s *Server) agentFor(w http.ResponseWriter, r *http.Request, protocol string) (*config.Key, *config.Agent, bool) {
 	c := s.current(r)
-	if !c.Features["a2a_agents"] {
-		problem(w, 404, "feature_disabled", "A2A agents are disabled")
+	if !c.Features[config.AgentProtocolFlags[protocol]] {
+		problem(w, 404, "feature_disabled", agentProtocolLabels[protocol]+" agents are disabled")
 		return nil, nil, false
 	}
 	k := s.callerFor(w, r, "agents:invoke")
@@ -140,9 +159,9 @@ func (s *Server) agentFor(w http.ResponseWriter, r *http.Request) (*config.Key, 
 		return nil, nil, false
 	}
 	for i := range c.Agents {
-		if a := &c.Agents[i]; a.ID == r.PathValue("agent_id") && agentAllowed(k, a) {
+		if a := &c.Agents[i]; a.ID == r.PathValue("agent_id") && a.EffectiveProtocol() == protocol && agentAllowed(k, a) {
 			if u := usageFor(r); u != nil {
-				u.operation, u.model = "a2a", "agent:"+a.ID
+				u.operation, u.model = protocol, "agent:"+a.ID
 			}
 			return k, a, true
 		}
@@ -151,7 +170,9 @@ func (s *Server) agentFor(w http.ResponseWriter, r *http.Request) (*config.Key, 
 	return nil, nil, false
 }
 
-func (s *Server) agentRequest(ctx context.Context, a *config.Agent, method, target string, body []byte, version string) (*http.Response, error) {
+// agentRequest calls the agent with its credential. accept is the media
+// types the caller can relay; version, when set, is the A2A-Version header.
+func (s *Server) agentRequest(ctx context.Context, a *config.Agent, method, target string, body []byte, accept, version string) (*http.Response, error) {
 	req, err := http.NewRequestWithContext(ctx, method, target, bytes.NewReader(body))
 	if err != nil {
 		return nil, err
@@ -160,7 +181,7 @@ func (s *Server) agentRequest(ctx context.Context, a *config.Agent, method, targ
 		req.Header.Set("A2A-Version", version)
 	}
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Accept", "application/json, text/event-stream")
+	req.Header.Set("Accept", accept)
 	corekit.PropagateTrace(ctx, req)
 	if a.SecretEnv != "" {
 		value := config.Secret(a.SecretEnv)
@@ -193,7 +214,7 @@ func (s *Server) fetchCard(ctx context.Context, a *config.Agent) (map[string]any
 	// timeout-policy:outbound the remote agent's card is a short metadata read; no gateway setting governs it
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	resp, err := s.agentRequest(ctx, a, http.MethodGet, agentCardURL(a), nil, "")
+	resp, err := s.agentRequest(ctx, a, http.MethodGet, agentCardURL(a), nil, a2aAccept, "")
 	if err != nil {
 		return nil, err
 	}
@@ -212,18 +233,21 @@ type agentError struct{ msg string }
 
 func (e *agentError) Error() string { return e.msg }
 
-func gatewayAgentURL(r *http.Request, id string) string {
+// agentProtocolPaths is where the gateway serves each protocol's agents.
+var agentProtocolPaths = map[string]string{config.AgentProtocolA2A: "/a2a/", config.AgentProtocolAGUI: "/ag-ui/"}
+
+func gatewayAgentURL(r *http.Request, a *config.Agent) string {
 	scheme := "http"
 	if r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https" {
 		scheme = "https"
 	}
-	return scheme + "://" + r.Host + "/a2a/" + id
+	return scheme + "://" + r.Host + agentProtocolPaths[a.EffectiveProtocol()] + a.ID
 }
 
 // agentCard returns the upstream card with every endpoint rewritten to
 // the gateway; security schemes become the gateway key.
 func (s *Server) agentCard(w http.ResponseWriter, r *http.Request) {
-	_, a, ok := s.agentFor(w, r)
+	_, a, ok := s.agentFor(w, r, config.AgentProtocolA2A)
 	if !ok {
 		return
 	}
@@ -236,7 +260,7 @@ func (s *Server) agentCard(w http.ResponseWriter, r *http.Request) {
 	for k, v := range card {
 		out[k] = v
 	}
-	proxy := gatewayAgentURL(r, a.ID)
+	proxy := gatewayAgentURL(r, a)
 	// Only JSON-RPC interfaces survive, each pointing here; gRPC and REST
 	// would bypass the gateway.
 	jsonrpcOnly := func(field, binding string) {
@@ -283,7 +307,7 @@ func jsonRPCError(w http.ResponseWriter, id json.RawMessage, code int, message s
 }
 
 func (s *Server) invokeAgent(w http.ResponseWriter, r *http.Request) {
-	k, a, ok := s.agentFor(w, r)
+	k, a, ok := s.agentFor(w, r, config.AgentProtocolA2A)
 	if !ok {
 		return
 	}
@@ -312,7 +336,7 @@ func (s *Server) invokeAgent(w http.ResponseWriter, r *http.Request) {
 	if !s.a2aAdmit(r.Context(), w, r, k, a, call["id"], named) {
 		return
 	}
-	resp, err := s.agentRequest(r.Context(), a, http.MethodPost, a.URL, raw, r.Header.Get("A2A-Version"))
+	resp, err := s.agentRequest(r.Context(), a, http.MethodPost, a.URL, raw, a2aAccept, r.Header.Get("A2A-Version"))
 	if err != nil {
 		s.log.WarnContext(r.Context(), "a2a_agent_failed", "agent", a.ID, "error", upstreamCause(err))
 		jsonRPCError(w, call["id"], -32603, "Agent unavailable")
@@ -358,21 +382,35 @@ func (s *Server) invokeAgent(w http.ResponseWriter, r *http.Request) {
 }
 
 // listAgentsKey lists the agents the key may call, with gateway URLs.
+// Agents of a protocol whose flag is off, or that the team's plan does not
+// include, are left out.
 func (s *Server) listAgentsKey(w http.ResponseWriter, r *http.Request) {
 	c := s.current(r)
-	if !c.Features["a2a_agents"] {
-		problem(w, 404, "feature_disabled", "A2A agents are disabled")
+	if !agentRegistryEnabled(c) {
+		problem(w, 404, "feature_disabled", "Agents are disabled")
 		return
 	}
 	k := s.callerFor(w, r, "agents:invoke")
 	if k == nil {
 		return
 	}
+	served := map[string]bool{}
+	for protocol, flag := range config.AgentProtocolFlags {
+		served[protocol] = c.Features[flag] && s.hasFeatureRight(r, k, flag)
+	}
+	if !served[config.AgentProtocolA2A] && !served[config.AgentProtocolAGUI] {
+		problem(w, 403, "entitlement_forbidden", "Team and organization plans do not include this feature")
+		return
+	}
 	data := []map[string]any{}
 	for i := range c.Agents {
-		if a := &c.Agents[i]; agentAllowed(k, a) {
-			proxy := gatewayAgentURL(r, a.ID)
-			data = append(data, map[string]any{"id": a.ID, "object": "agent", "name": a.Name, "description": a.Description, "url": proxy, "card_url": proxy + "/.well-known/agent-card.json"})
+		if a := &c.Agents[i]; served[a.EffectiveProtocol()] && agentAllowed(k, a) {
+			proxy := gatewayAgentURL(r, a)
+			item := map[string]any{"id": a.ID, "object": "agent", "name": a.Name, "description": a.Description, "protocol": a.EffectiveProtocol(), "url": proxy}
+			if a.EffectiveProtocol() == config.AgentProtocolA2A {
+				item["card_url"] = proxy + "/.well-known/agent-card.json"
+			}
+			data = append(data, item)
 		}
 	}
 	corekit.WriteManagedJSON(w, 200, map[string]any{"object": "list", "data": data})
@@ -383,8 +421,8 @@ func (s *Server) listAgentsAdmin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c := s.current(r)
-	if !c.Features["a2a_agents"] {
-		problem(w, 404, "feature_disabled", "A2A agents are disabled")
+	if !agentRegistryEnabled(c) {
+		problem(w, 404, "feature_disabled", "Agents are disabled")
 		return
 	}
 	data := []map[string]any{}
@@ -398,34 +436,39 @@ func (s *Server) listAgentsAdmin(w http.ResponseWriter, r *http.Request) {
 		}
 		// The env var name is configuration, shown so an editor can keep it;
 		// the secret itself is never read back.
-		data = append(data, map[string]any{"id": a.ID, "name": a.Name, "description": a.Description, "url": sanitizedURL(a.URL), "card_url": sanitizedURL(a.CardURL), "auth_header": a.AuthHeader, "secret_env": a.SecretEnv, "teams": nonNilStrings(a.Teams), "disabled": a.Disabled, "source": source, "declared": declared, "credential_configured": a.SecretEnv != "" && config.Secret(a.SecretEnv) != ""})
+		data = append(data, map[string]any{"id": a.ID, "name": a.Name, "description": a.Description, "protocol": a.EffectiveProtocol(), "protocol_enabled": c.Features[config.AgentProtocolFlags[a.EffectiveProtocol()]], "url": sanitizedURL(a.URL), "card_url": sanitizedURL(a.CardURL), "url_redacted": urlHidesParts(a.URL) || urlHidesParts(a.CardURL), "auth_header": a.AuthHeader, "secret_env": a.SecretEnv, "teams": nonNilStrings(a.Teams), "disabled": a.Disabled, "source": source, "declared": declared, "credential_configured": a.SecretEnv != "" && config.Secret(a.SecretEnv) != ""})
 	}
 	corekit.WriteManagedJSON(w, 200, map[string]any{"version": s.version.Load(), "data": data})
 }
 
-// testAgentAdmin reads the card now, bypassing the cache.
+// testAgentAdmin checks the connection now: an A2A agent's card is read,
+// bypassing the cache; an AG-UI agent, which has no card, is probed.
 func (s *Server) testAgentAdmin(w http.ResponseWriter, r *http.Request) {
 	if !s.requireSession(w, r, true) {
 		return
 	}
 	c := s.current(r)
-	if !c.Features["a2a_agents"] {
-		problem(w, 404, "feature_disabled", "A2A agents are disabled")
+	if !agentRegistryEnabled(c) {
+		problem(w, 404, "feature_disabled", "Agents are disabled")
 		return
 	}
 	for i := range c.Agents {
 		if a := &c.Agents[i]; a.ID == r.PathValue("agent_id") {
+			if a.EffectiveProtocol() == config.AgentProtocolAGUI {
+				corekit.WriteManagedJSON(w, 200, s.probeAGUIAgent(r.Context(), a))
+				return
+			}
 			s.agentCards.forget(a.ID)
 			card, err := s.fetchCard(r.Context(), a)
 			if err != nil {
-				corekit.WriteManagedJSON(w, 200, map[string]any{"ok": false, "error": "agent card unavailable"})
+				corekit.WriteManagedJSON(w, 200, map[string]any{"ok": false, "protocol": config.AgentProtocolA2A, "error": "agent card unavailable"})
 				return
 			}
 			skills := []any{}
 			if list, ok := card["skills"].([]any); ok {
 				skills = list
 			}
-			corekit.WriteManagedJSON(w, 200, map[string]any{"ok": true, "name": card["name"], "version": card["version"], "protocol_version": card["protocolVersion"], "skills": skills})
+			corekit.WriteManagedJSON(w, 200, map[string]any{"ok": true, "protocol": config.AgentProtocolA2A, "name": card["name"], "version": card["version"], "protocol_version": card["protocolVersion"], "skills": skills})
 			return
 		}
 	}

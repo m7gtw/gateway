@@ -422,7 +422,7 @@ func (b *a2aStreamBinder) Read(p []byte) (int, error) {
 
 // runA2ABindingRetention removes bindings unused for the retention days.
 func (s *Server) runA2ABindingRetention(ctx context.Context) {
-	if s.store == nil || !s.config.Load().Features["a2a_agents"] {
+	if s.store == nil || !agentRegistryEnabled(s.config.Load()) {
 		return
 	}
 	bounded, cancel := s.backgroundStoreContext(ctx, 5*time.Second)

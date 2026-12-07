@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/m7gtw/gateway/internal/config"
+	"github.com/m7gtw/gateway/internal/store"
 	"github.com/m7gtw/gateway/internal/telemetry"
 )
 
@@ -268,7 +269,9 @@ func TestRequestEventErrorsAndGuardrails(t *testing.T) {
 	if g := passed["guardrails"].([]any); len(g) != 1 || g[0].(map[string]any)["outcome"] != "passed" {
 		t.Fatalf("passed guardrail: %v", g)
 	}
-	if denied := events[2]; denied["result"] != "client_error" || denied["error_code"] != "model_forbidden" || denied["model"] != nil {
+	// A refused model serves nothing, so model stays empty; the record keeps
+	// the name the client asked for, which is what the operator has to grant.
+	if denied := events[2]; denied["result"] != "client_error" || denied["error_code"] != "model_forbidden" || denied["model"] != nil || denied["requested_model"] != "missing" {
 		t.Fatalf("denied event: %v", denied)
 	}
 	if calls != 1 {
@@ -669,4 +672,55 @@ func mustFloat(v string) float64 {
 		panic(err)
 	}
 	return float64(n)
+}
+
+// TestRefusedModelNameIsBounded: the name kept for a refused model is the
+// client's own text without control characters, cut to 128 characters.
+func TestRefusedModelNameIsBounded(t *testing.T) {
+	for in, want := range map[string]string{
+		"claude-sonnet-5-5":      "claude-sonnet-5-5",
+		"  spaced name \n":       "spaced name",
+		"a\x00b\x1b[31mc\u202e":  "ab[31mc",
+		strings.Repeat("é", 300): strings.Repeat("é", 128),
+		"\x01\x02":               "",
+		"bad\xffbyte":            "badbyte",
+	} {
+		if got := refusedModelName(in); got != want {
+			t.Errorf("%q: %q, want %q", in, got, want)
+		}
+	}
+}
+
+// TestJourneyShowsTheRefusedModelName: the request detail names the model a
+// refused request asked for whatever the model_aliases flag says (the name
+// is all the record has), and keeps hiding an alias's requested name with
+// the flag off.
+func TestJourneyShowsTheRefusedModelName(t *testing.T) {
+	journey := func(e store.UsageEvent, show journeyVisibility) requestJourneyView {
+		return buildRequestJourney("r1", store.RequestJourneyRecords{Events: []store.JourneyEvent{{UsageEvent: e}}}, show)
+	}
+	routed := func(view requestJourneyView) string {
+		for _, stage := range view.Stages {
+			if stage.ID != "routing" {
+				continue
+			}
+			for _, f := range stage.Facts {
+				if f.Name == "requested_model" {
+					return f.Value
+				}
+			}
+		}
+		return ""
+	}
+	refused := store.UsageEvent{RequestID: "r1", Operation: "messages", Status: 403, ErrorCode: "model_forbidden", RequestedModel: "claude-sonnet-5-5"}
+	if view := journey(refused, journeyVisibility{}); view.Event.RequestedModel != "claude-sonnet-5-5" || routed(view) != "claude-sonnet-5-5" {
+		t.Fatalf("refused name hidden: %+v", view.Event.UsageEvent)
+	}
+	served := store.UsageEvent{RequestID: "r1", Operation: "chat", Status: 200, Model: "public", RequestedModel: "other-name"}
+	if view := journey(served, journeyVisibility{}); view.Event.RequestedModel != "" || routed(view) != "" {
+		t.Fatalf("alias name shown with the flag off: %+v", view.Event.UsageEvent)
+	}
+	if view := journey(served, journeyVisibility{RequestedModel: true}); view.Event.RequestedModel != "other-name" {
+		t.Fatalf("alias name hidden with the flag on: %+v", view.Event.UsageEvent)
+	}
 }

@@ -34,6 +34,10 @@ func healthcheckURL(getenv func(string) string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	// The same PORT the serving process applied to its listen address.
+	if listen, _, err = config.ListenAddress(listen, getenv); err != nil {
+		return "", err
+	}
 	target, _, err := server.SelectHealthcheckURL(listen, "")
 	return target, err
 }

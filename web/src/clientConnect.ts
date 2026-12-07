@@ -242,11 +242,15 @@ M7GTW`;
 // conf.d; else ~/.profile) only reads it, into M7GTW_GATEWAY_KEY, a name no
 // other tool uses.
 // The text holds no single quote: the macOS/Linux command quotes it whole.
+// It holds no empty line either: a PowerShell that reads the command line by
+// line (standard input, a console without PSReadLine) drops an empty line
+// inside the here-string, and the profile it wrote then differed from the one
+// a paste writes, so the next run rewrote the file (seen on Windows Server
+// 2022, Windows PowerShell 5.1 and PowerShell 7.7).
 function codexProfile(url: string, model?: string): string {
   return `# m7gtw: Codex through this gateway, for codex --profile m7gtw.
 # Written by the "Connect a coding client" command of the m7gtw console; running it again rewrites this file.
 model_provider = "m7gtw"${model ? `\nmodel = "${model}"` : ""}
-
 [model_providers.m7gtw]
 name = "m7gtw"
 base_url = "${url}"
@@ -289,6 +293,11 @@ else
   echo "Wrote the key to $keys/gateway-key"
 fi
 chmod 600 "$keys/gateway-key" || exit 1
+# Codex's shared background server (remote control) makes the requests with
+# the environment it started with, not this terminal's.
+if [ -s "$dir/app-server-daemon/app-server.pid" ]; then
+  echo "Note: Codex keeps a shared background server on this machine. One started before this setup has no key: restart it from a new terminal, or start Codex with --no-daemon."
+fi
 newline() { if [ -s "$1" ] && [ -n "$(tail -c 1 "$1")" ]; then echo >> "$1"; fi; }
 case "\${SHELL:-}" in
   */fish)
@@ -376,5 +385,6 @@ ${profile}
     Write-Host 'Saved M7GTW_GATEWAY_KEY for your Windows user'
   } else { Write-Host 'M7GTW_GATEWAY_KEY is already saved; nothing changed.' }
   $env:M7GTW_GATEWAY_KEY = $key
+  if (Test-Path (Join-Path $dir 'app-server-daemon\\app-server.pid')) { Write-Host 'Note: Codex keeps a shared background server on this machine. One started before this setup has no key: restart it from a new terminal, or start Codex with --no-daemon.' }
 }`;
 }

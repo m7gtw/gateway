@@ -230,6 +230,26 @@ var builtinAgentClients = []AgentClientRule{
 		AuxiliarySystemPrefixes: []string{"You are tasked with generating the session title.", "Write an ultra-short dashboard line that captures the AGENT'S REPLY"},
 		Source:                  "Grok CLI settings reference (docs.x.ai/build/settings/reference: custom models, api_backend); requests of Grok CLI 1.0.92 (@xai-official/grok) on its three backends observed 2026-11-27",
 	},
+	// Agent apps that call the gateway themselves. None sends a header that
+	// names it or a run ID: each is known by the opening of its own system
+	// prompt, and its runs are derived.
+	{
+		Name:                 "openclaw",
+		SystemPromptContains: []string{"You are a personal assistant running inside OpenClaw."},
+		ContextPrefixes:      []string{"OpenClaw runtime context:"},
+		Source:               "OpenClaw custom provider reference (docs.openclaw.ai/concepts/model-providers/custom-providers); requests of OpenClaw 2026.12.4 (npm openclaw) on Chat Completions, Responses and Messages observed 2026-12-06",
+	},
+	{
+		Name:                 "hermes-agent",
+		SystemPromptContains: []string{"You are Hermes Agent, built by Nous Research."},
+		Source:               "Hermes Agent provider reference (hermes-agent.nousresearch.com/docs/integrations/providers); requests of Hermes Agent 0.23.6 on Chat Completions observed 2026-12-06",
+	},
+	{
+		Name:                 "nod",
+		SystemPromptContains: []string{"You are Nod. Complete currentInstruction."},
+		ContextPrefixes:      []string{"Owner context."},
+		Source:               "Nod model connections reference (nod.n8n.io/docs/connect/models); requests of the Nod server at revision 3f8fcd76 (desktop release 0.10.9) on Chat Completions observed 2026-12-06",
+	},
 }
 
 // BuiltinAgentClients returns a copy of the shipped rules.

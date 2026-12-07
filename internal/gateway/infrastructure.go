@@ -54,7 +54,8 @@ func infrastructureView(c *config.Config, l config.AdmissionLimits) map[string]a
 		"inference_http": inferenceHTTPView(c),
 		// admin.token_login and admin.token_bearer: read at startup
 		// like every admin.* field.
-		"admin": map[string]any{"token_login": c.Admin.TokenLoginEnabled(), "source": c.Admin.TokenLoginSource(), "default": true, "restart_required": true, "methods": c.ConsoleLoginMethods(), "token_bearer": c.Admin.TokenBearerEnabled(), "token_bearer_source": c.Admin.TokenBearerSource(), "token_bearer_default": false, "login_lockout": loginLockoutView(c.Admin.LoginLockoutPolicy())},
+		"listen": c.Server.ListenSummary(),
+		"admin":  map[string]any{"allow_insecure_http": c.Admin.AllowInsecureHTTP, "allow_insecure_http_source": c.Admin.AllowInsecureHTTPSource(), "token_login": c.Admin.TokenLoginEnabled(), "source": c.Admin.TokenLoginSource(), "default": true, "restart_required": true, "methods": c.ConsoleLoginMethods(), "token_bearer": c.Admin.TokenBearerEnabled(), "token_bearer_source": c.Admin.TokenBearerSource(), "token_bearer_default": false, "login_lockout": loginLockoutView(c.Admin.LoginLockoutPolicy())},
 	}
 	if c.Features["boot_settings_view"] {
 		view["parameter_catalog"] = config.ParameterDefinitions()

@@ -201,6 +201,12 @@ for (const width of [1440, 390])
     await expect(dialog).toContainText("codex login");
     await expect(dialog).toContainText("--profile m7gtw");
     await expect(dialog).toContainText("Using Orca?");
+    // The shared background server step, and what an Orca chat needs.
+    await expect(dialog).toContainText("--no-daemon");
+    await expect(dialog).toContainText("shared background server");
+    await expect(dialog).toContainText(
+      "select the gateway's provider in config.toml for chats",
+    );
     // The focus stays in the dialog; Escape closes it and returns focus.
     const close = dialog.getByRole("button", { name: "Close" });
     await close.focus();

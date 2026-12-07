@@ -29,6 +29,8 @@ type ServerConfig struct {
 	CORS  CORS `yaml:"cors"`
 	boot  httpBoot
 	probe healthcheckBoot
+	// listen is the address in effect after the platform's PORT (CaptureListen).
+	listen listenBoot
 	// backlogExplicit keeps a raw YAML zero as a YAML-owned default, the
 	// same provenance the network integers report.
 	backlogExplicit bool

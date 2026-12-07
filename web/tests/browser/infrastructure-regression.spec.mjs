@@ -227,6 +227,7 @@ async function fixture(
     cacheSettings = undefined,
     bootView = false,
     consoleLogin = undefined,
+    listen = undefined,
     requestEvents = undefined,
     logWrites = undefined,
     inferenceHttp = undefined,
@@ -250,6 +251,7 @@ async function fixture(
   config.infrastructure.logging_settings = loggingSettings;
   config.infrastructure.cache_settings = cacheSettings;
   if (consoleLogin !== undefined) config.infrastructure.admin = consoleLogin;
+  if (listen !== undefined) config.infrastructure.listen = listen;
   if (requestEvents !== undefined)
     config.infrastructure.logging.request_events = requestEvents;
   if (logWrites !== undefined)
@@ -2891,6 +2893,106 @@ test("console sign-in row before token_bearer shows it as unavailable", async ({
   ).toHaveText("Enabled");
   // A gateway before admin.login_lockout shows no lockout line.
   await expect(infra.getByLabel("Console sign-in lockout")).toHaveCount(0);
+});
+
+const sharedTokenLogin = {
+  token_login: true,
+  source: "default",
+  default: true,
+  restart_required: true,
+  methods: ["token"],
+  token_bearer: false,
+  token_bearer_source: "default",
+  token_bearer_default: false,
+};
+
+for (const [name, listen, address, source] of [
+  [
+    "from the platform's PORT",
+    { address: ":10000", source: "environment" },
+    ":10000",
+    "Environment",
+  ],
+  ["from the YAML", { address: ":8080", source: "yaml" }, ":8080", "YAML"],
+  [
+    "before a listener was captured",
+    { address: null, source: null },
+    "Unavailable",
+    "Unavailable",
+  ],
+  [
+    "with a source this console does not know",
+    { address: ":8080", source: "console" },
+    ":8080",
+    "Unavailable",
+  ],
+])
+  test(`listen address row ${name}`, async ({ page }) => {
+    await fixture(page, {
+      listen: { ...listen, default: ":8080", restart_required: true },
+    });
+    await navigate(page, "Settings & sources");
+    const infra = page.getByRole("region", {
+      name: "Infrastructure configuration",
+    });
+    await expect(
+      infra.getByLabel("Listen address", { exact: true }),
+    ).toHaveText(address);
+    await expect(infra.getByLabel("Listen address source")).toHaveText(source);
+    await expect(infra).toContainText(
+      "the PORT environment variable replaces its port",
+    );
+  });
+
+test("older gateway without the listen object shows no listen row", async ({
+  page,
+}) => {
+  await fixture(page);
+  await navigate(page, "Settings & sources");
+  const infra = page.getByRole("region", {
+    name: "Infrastructure configuration",
+  });
+  await expect(infra).toContainText("Structured logs");
+  await expect(infra.getByLabel("Listen address", { exact: true })).toHaveCount(
+    0,
+  );
+});
+
+for (const [name, admin, text] of [
+  [
+    "required by the environment",
+    { allow_insecure_http: false, allow_insecure_http_source: "environment" },
+    "Console cookies: Always Secure (HTTPS required) (Environment)",
+  ],
+  [
+    "left to the YAML default",
+    { allow_insecure_http: true, allow_insecure_http_source: "yaml" },
+    "Console cookies: Secure only for requests that arrived over HTTPS (plain HTTP allowed) (YAML)",
+  ],
+])
+  test(`console cookie line ${name}`, async ({ page }) => {
+    await fixture(page, { consoleLogin: { ...sharedTokenLogin, ...admin } });
+    await navigate(page, "Settings & sources");
+    const infra = page.getByRole("region", {
+      name: "Infrastructure configuration",
+    });
+    await expect(
+      infra.getByLabel("Console cookies over plain HTTP"),
+    ).toHaveText(text);
+  });
+
+test("a gateway before the cookie setting shows no cookie line", async ({
+  page,
+}) => {
+  await fixture(page, { consoleLogin: sharedTokenLogin });
+  await navigate(page, "Settings & sources");
+  const infra = page.getByRole("region", {
+    name: "Infrastructure configuration",
+  });
+  await expect(infra.getByLabel("Shared token Bearer API")).toBeVisible();
+  await expect(infra.getByLabel("Console cookies over plain HTTP")).toHaveCount(
+    0,
+  );
 });
 
 test("console sign-in lockout turned off reads Disabled", async ({ page }) => {

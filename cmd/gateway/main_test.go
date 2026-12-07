@@ -288,7 +288,15 @@ func TestBundledStartupUsesEditionProfileAndExplicitFilesRemainStrict(t *testing
 	if bundledconfig.YAML()[0] == 'X' {
 		t.Fatal("bundled bytes aliased")
 	}
+	// A missing credential is never manufactured: without its digest the
+	// declared client key authenticates nothing, and without the session
+	// key the configuration is refused.
 	t.Setenv("GATEWAY_CLIENT_KEY_SHA256", "")
+	c, err = loadStartupConfig(envOf(nil))
+	if err != nil || len(c.Keys) != 1 || c.Keys[0].SHA256 != "" || len(c.KeysMissingCredential()) != 1 {
+		t.Fatal("a declared key without its digest must load without a credential", err)
+	}
+	t.Setenv("GATEWAY_UI_SESSION_KEY", "")
 	if _, err := loadStartupConfig(envOf(nil)); err == nil {
 		t.Fatal("missing operator credential was manufactured")
 	}

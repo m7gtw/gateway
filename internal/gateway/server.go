@@ -93,6 +93,9 @@ type Server struct {
 	// loginLockouts locks client addresses out of console token sign-in
 	// after repeated failures.
 	loginLockouts loginLockouts
+	// setupDone caches that the setup token is spent: the state never
+	// goes back, so once read from the database it is not read again.
+	setupDone atomic.Bool
 	// monitorSample replaces the crypto/rand draw of monitor guardrail
 	// sampling in tests; nil in production.
 	monitorSample func(percent int) bool

@@ -60,6 +60,10 @@ RELEASE_VERSION = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+$")
 REQUIRED_POLICIES = (".gitleaks.toml", ".trivyignore.yaml", "scripts/check-licenses.py",
                      "scripts/security-scan.sh", "scripts/security_secrets.py", "web/.npmrc", "docs-site/.npmrc",
                      "scripts/security_replay.py", "scripts/replay-security-inputs.py",
+                     # Also part of the binaries verdict: security_replay.py
+                     # reads the executables it scans out of the release
+                     # archives with release_assets.verify and read_binary.
+                     "scripts/release_assets.py",
                      # The dead code check and the two lists that decide
                      # what it accepts and what it skips.
                      "scripts/dead-code.sh", "scripts/dead-code-allow.txt", "scripts/test-support-packages.txt",

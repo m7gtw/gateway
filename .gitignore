@@ -36,3 +36,7 @@ docs/internal/
 
 # A symlinked node_modules (a worktree sharing the clone's) is a file, which node_modules/ does not match.
 node_modules
+
+# Written by the edition generator at build time (Dockerfile, release
+# binaries); never versioned.
+/config/edition-defaults.json

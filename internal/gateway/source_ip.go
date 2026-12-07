@@ -166,7 +166,7 @@ func protectedSourcePath(path string) bool {
 	if path == "/v1/registry" || strings.HasPrefix(path, "/v1/registry/") || path == "/v1/hub" || strings.HasPrefix(path, "/v1/hub/") {
 		return false
 	}
-	return administrativeSourcePath(path) || strings.HasPrefix(path, "/v1/") || strings.HasPrefix(path, "/v1beta/") || path == "/a2a" || strings.HasPrefix(path, "/a2a/")
+	return administrativeSourcePath(path) || strings.HasPrefix(path, "/v1/") || strings.HasPrefix(path, "/v1beta/") || path == "/a2a" || strings.HasPrefix(path, "/a2a/") || path == "/ag-ui" || strings.HasPrefix(path, "/ag-ui/")
 }
 func administrativeSourcePath(path string) bool {
 	return path == "/ui" || strings.HasPrefix(path, "/ui/") || path == "/api/admin" || strings.HasPrefix(path, "/api/admin/") || path == "/api/v1/admin" || strings.HasPrefix(path, "/api/v1/admin/") || path == "/scim/v2" || strings.HasPrefix(path, "/scim/v2/")

@@ -8,7 +8,6 @@
 # Written by the "Connect a coding client" command of the m7gtw console; running it again rewrites this file.
 model_provider = "m7gtw"
 model = "gpt-5-codex"
-
 [model_providers.m7gtw]
 name = "m7gtw"
 base_url = "https://gateway.example.com/v1"
@@ -29,4 +28,5 @@ env_http_headers = { "X-Gateway-Key" = "M7GTW_GATEWAY_KEY" }
     Write-Host 'Saved M7GTW_GATEWAY_KEY for your Windows user'
   } else { Write-Host 'M7GTW_GATEWAY_KEY is already saved; nothing changed.' }
   $env:M7GTW_GATEWAY_KEY = $key
+  if (Test-Path (Join-Path $dir 'app-server-daemon\app-server.pid')) { Write-Host 'Note: Codex keeps a shared background server on this machine. One started before this setup has no key: restart it from a new terminal, or start Codex with --no-daemon.' }
 }

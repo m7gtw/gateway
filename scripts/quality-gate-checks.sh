@@ -384,8 +384,10 @@ python3 scripts/test_sdk_compat_harness.py
 python3 scripts/test_certify_prompt_sdk.py
 # The CI helpers: coverage merge, Semgrep exceptions and verdict, the
 # release tag/version check, the per-platform image split, the privacy
-# probe, its visibility switch, the release signature's wiring and the
-# release page (notes, change log entry, digests).
+# probe, its visibility switch, the release signature's wiring, the
+# release page (notes, change log entry, digests) and the release files
+# (archives, checksums, SBOM, signatures, and the release workflow's digest
+# handoff between jobs).
 # The workflows themselves
 # run only on GitHub.
 python3 scripts/test_go_coverage.py
@@ -397,6 +399,7 @@ python3 scripts/test_sign_release_image.py
 python3 scripts/test_publish_release_image.py
 python3 scripts/test_publish_release_chart.py
 python3 scripts/test_github_release.py
+python3 scripts/test_release_assets.py
 python3 scripts/test_edition_build.py
 python3 scripts/test_inspect_image.py
 fi

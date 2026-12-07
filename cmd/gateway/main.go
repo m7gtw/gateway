@@ -193,6 +193,11 @@ func run(args []string, getenv func(string) string, stdout, stderr io.Writer) in
 		return st.fail("invalid HTTP configuration", err)
 	}
 	c.Server = httpOptions.server
+	// The platform's PORT, before the probe target is derived from listen.
+	c.Server, c.Listen, err = c.Server.CaptureListen(c.Listen, getenv)
+	if err != nil {
+		return st.fail("invalid listen configuration", err)
+	}
 	c.Server, err = c.Server.CaptureHealthcheck(c.Listen, getenv)
 	if err != nil {
 		return st.fail("invalid probe configuration", err)
@@ -495,6 +500,7 @@ func run(args []string, getenv func(string) string, stdout, stderr io.Writer) in
 		{"prompt delegation base sync failed", func(ctx context.Context) error { return database.EnsurePromptDelegationBase(ctx, c.PromptDelegations) }},
 		{"custom role base sync failed", func(ctx context.Context) error { return database.EnsureCustomRoleBase(ctx, c.CustomRoles) }},
 		{"workload sync failed", func(ctx context.Context) error { return database.EnsureDeclaredWorkloads(ctx, c) }},
+		{"console administrator missing", func(ctx context.Context) error { return gateway.CheckConsoleAdministrator(ctx, database, c, log) }},
 	} {
 		if err := boot.run(step); err != nil {
 			return st.fail(step.what, err)
@@ -709,8 +715,14 @@ func run(args []string, getenv func(string) string, stdout, stderr io.Writer) in
 	// One collection of a small heap, before the listener: a few ms of boot.
 	releaseBootMemory()
 	// startup_ms runs from process start to the listener, the moment readiness can answer.
-	log.Info("gateway starting", "listen", c.Listen, "startup_ms", time.Since(processStarted).Milliseconds())
+	log.Info("gateway starting", "listen", c.Listen, "listen_source", *c.Server.ListenSummary().Source, "startup_ms", time.Since(processStarted).Milliseconds())
 	// A data-integrity flag away from its safe value is announced.
+	for _, id := range c.ProvidersMissingCredential() {
+		log.Warn("provider_credential_missing", "provider", id, "detail", "the variable its api_key_env names is empty: requests to this provider are refused until it is set")
+	}
+	for _, id := range c.KeysMissingCredential() {
+		log.Warn("key_credential_missing", "key", id, "detail", "the variable its sha256_env names is empty: this declared key authenticates nothing until it is set; create client keys in the console")
+	}
 	for _, w := range config.IntegrityWarnings(c) {
 		log.Warn("feature_integrity_risk", "detail", w)
 	}

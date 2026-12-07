@@ -12,7 +12,7 @@ func (s *Server) conditionalStatefulHome(w http.ResponseWriter, r *http.Request,
 	c := s.current(r)
 	if alias != "" {
 		if !allowed(k, alias) {
-			modelForbidden(w, k, alias)
+			modelForbidden(w, r, k, alias)
 			return nil
 		}
 		model, _ := c.ResolveModel(alias)

@@ -55,7 +55,7 @@ func (s *Server) tokenCount(capability, protocol, path string) http.HandlerFunc 
 			return
 		}
 		if !allowed(k, alias) {
-			modelForbidden(w, k, alias)
+			modelForbidden(w, r, k, alias)
 			return
 		}
 		c := s.current(r)

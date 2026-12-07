@@ -38,7 +38,9 @@ INPUTS = ("go.mod", "go.sum", "web/package.json", "web/package-lock.json",
           "scripts/offline_bundle.py", "cmd/composecheck/main.go", "internal/lazyregexp/lazyregexp.go",
           # The workflow lint, its accepted findings and the exceptions
           # parser it shares with the Semgrep scan.
-          "scripts/check-workflows.py", ".zizmor-exceptions.yaml", "scripts/semgrep-scan.py")
+          "scripts/check-workflows.py", ".zizmor-exceptions.yaml", "scripts/semgrep-scan.py",
+          # The reader of the release archives the binaries check scans.
+          "scripts/release_assets.py")
 GO_TOOLS = {"govulncheck": ("GOVULNCHECK", "golang.org/x/vuln"),
             "gosec": ("GOSEC", "github.com/securego/gosec/v2"),
             "golangci": ("GOLANGCI", "github.com/golangci/golangci-lint/v2"),

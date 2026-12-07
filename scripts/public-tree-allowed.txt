@@ -87,3 +87,7 @@ internal/*/testdata/recordings/*.json task-id
 # version until the next change a user sees. The public change log is written
 # for the public repository (no private-only block to leave a heading empty).
 CHANGELOG.md empty-section
+
+# The selection map names the private documentation page the hosted-platform
+# templates test reads; the public tree carries no docs/ folder.
+scripts/gate_select.py missing-path

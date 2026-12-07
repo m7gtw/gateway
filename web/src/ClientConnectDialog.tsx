@@ -512,12 +512,19 @@ export function ClientConnectDialog({
               ) : system === "posix" ? (
                 <>
                   Open a new terminal and start Codex through the gateway:{" "}
-                  <code>codex --profile m7gtw</code>.
+                  <code>codex --profile m7gtw</code>. If Codex keeps a shared
+                  background server (remote control), restart it from that
+                  terminal or add <code>--no-daemon</code>: it started without
+                  your key. With two Codex installs, <code>type -a codex</code>{" "}
+                  shows which one runs.
                 </>
               ) : (
                 <>
                   Start Codex through the gateway:{" "}
-                  <code>codex --profile m7gtw</code>.
+                  <code>codex --profile m7gtw</code>. If Codex keeps a shared
+                  background server (remote control), restart it from a new
+                  window or add <code>--no-daemon</code>: it started without
+                  your key.
                 </>
               )}
             </span>
@@ -544,7 +551,9 @@ export function ClientConnectDialog({
         <p className="client-connect-note">
           Using Orca? Run the same command on the machine where Orca's agents
           run; for Codex add <code>--profile m7gtw</code> in Orca's agent
-          arguments.
+          arguments. An Orca Codex chat is a Codex server that does not get
+          those arguments: select the gateway's provider in{" "}
+          <code>config.toml</code> for chats.
         </p>
       )}
     </dialog>

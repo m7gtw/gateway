@@ -12,6 +12,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/m7gtw/gateway/internal/config"
 	"github.com/m7gtw/gateway/internal/corekit"
@@ -384,9 +386,36 @@ func excludedByCeiling(requested, kept []string) []string {
 	return out
 }
 
+// refusedModelName is a refused model name as the usage record keeps it:
+// what the client sent, without control or invisible format characters and cut to 128
+// characters (the column takes 200). It is the caller's own input, read
+// back by the people who can already see the caller's requests.
+func refusedModelName(name string) string {
+	clean := strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) || !utf8.ValidRune(r) || r == utf8.RuneError {
+			return -1
+		}
+		return r
+	}, name)
+	clean = strings.TrimSpace(clean)
+	if n := []rune(clean); len(n) > 128 {
+		clean = string(n[:128])
+	}
+	return clean
+}
+
 // modelForbidden answers a model the caller may not use, naming the team
-// policy when that, not the key, is what excludes it.
-func modelForbidden(w http.ResponseWriter, k *config.Key, model string) {
+// policy when that, not the key, is what excludes it. The usage record
+// keeps the name asked for as requested_model: no model served the request,
+// and that name is what tells an operator which alias to grant or which
+// name a client picked on its own.
+func modelForbidden(w http.ResponseWriter, r *http.Request, k *config.Key, model string) {
+	// A caller without the request at hand records nothing here.
+	if r != nil {
+		if u := usageFor(r); u != nil && u.requestedModel == "" {
+			u.requestedModel = refusedModelName(model)
+		}
+	}
 	if corekit.ContainsString(k.TeamExcluded, model) {
 		problem(w, 403, "model_forbidden", "Model is outside the team policy of this key")
 		return

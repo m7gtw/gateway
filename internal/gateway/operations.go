@@ -229,7 +229,7 @@ func (s *Server) operation(declared operation) http.HandlerFunc {
 			return
 		}
 		if !allowed(k, alias) {
-			modelForbidden(w, k, alias)
+			modelForbidden(w, r, k, alias)
 			return
 		}
 		model, _ := s.current(r).ResolveModel(alias)

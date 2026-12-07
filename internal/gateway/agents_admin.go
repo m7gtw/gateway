@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -13,7 +14,7 @@ import (
 	"github.com/m7gtw/gateway/internal/store"
 )
 
-// Managed A2A agents: the console and API create, edit
+// Managed agents (A2A and AG-UI): the console and API create, edit
 // and remove agents as versioned overrides, like guardrails; a YAML agent
 // can be overridden and reverted. The kill switch disables an agent at once.
 
@@ -21,6 +22,7 @@ type agentInput struct {
 	ID          string   `json:"id"`
 	Name        string   `json:"name"`
 	Description string   `json:"description"`
+	Protocol    string   `json:"protocol"`
 	URL         string   `json:"url"`
 	CardURL     string   `json:"card_url"`
 	AuthHeader  string   `json:"auth_header"`
@@ -30,15 +32,15 @@ type agentInput struct {
 }
 
 func (a agentInput) agent() config.Agent {
-	return config.Agent{ID: a.ID, Name: strings.TrimSpace(a.Name), Description: a.Description, URL: a.URL, CardURL: a.CardURL, AuthHeader: a.AuthHeader, SecretEnv: a.SecretEnv, Teams: a.Teams, Disabled: a.Disabled}
+	return config.Agent{ID: a.ID, Name: strings.TrimSpace(a.Name), Description: a.Description, Protocol: a.Protocol, URL: a.URL, CardURL: a.CardURL, AuthHeader: a.AuthHeader, SecretEnv: a.SecretEnv, Teams: a.Teams, Disabled: a.Disabled}
 }
 
 func (s *Server) agentsWritable(w http.ResponseWriter, r *http.Request) bool {
 	if !s.requireSession(w, r, true) {
 		return false
 	}
-	if !s.current(r).Features["a2a_agents"] {
-		problem(w, 404, "feature_disabled", "A2A agents are disabled")
+	if !agentRegistryEnabled(s.current(r)) {
+		problem(w, 404, "feature_disabled", "Agents are disabled")
 		return false
 	}
 	if s.store == nil {
@@ -94,7 +96,11 @@ func (s *Server) saveAgent(w http.ResponseWriter, r *http.Request, a config.Agen
 	if !s.agentMutation(w, ctx, err) {
 		return false
 	}
-	corekit.WriteJSON(w, 200, map[string]any{"version": saved, "agent": a})
+	// As the list shows it: a hidden part that was kept is not echoed, and
+	// url_redacted says there is one.
+	redacted := urlHidesParts(a.URL) || urlHidesParts(a.CardURL)
+	a.URL, a.CardURL = sanitizedURL(a.URL), sanitizedURL(a.CardURL)
+	corekit.WriteJSON(w, 200, map[string]any{"version": saved, "agent": a, "url_redacted": redacted})
 	return true
 }
 
@@ -103,8 +109,9 @@ func (s *Server) upsertAgent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var input struct {
-		Version *int64     `json:"version"`
-		Agent   agentInput `json:"agent"`
+		Version          *int64     `json:"version"`
+		Agent            agentInput `json:"agent"`
+		ReplaceHiddenURL bool       `json:"replace_hidden_url"`
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
 	d := json.NewDecoder(r.Body)
@@ -113,7 +120,47 @@ func (s *Server) upsertAgent(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "invalid_agent", "Version and an agent with the path ID are required")
 		return
 	}
-	s.saveAgent(w, r, input.Agent.agent(), *input.Version)
+	a := input.Agent.agent()
+	if !input.ReplaceHiddenURL {
+		// The stored URL comes from this replica's configuration. A caller
+		// ahead of it (it listed on another replica) gets the configuration
+		// read again first, so an older hidden part is never written back.
+		if *input.Version != s.version.Load() {
+			if err := s.RefreshControl(r.Context()); err != nil {
+				s.fail(w, r, 503, "configuration_unavailable", "Configuration refresh failed", err)
+				return
+			}
+		}
+		s.keepHiddenURLParts(&a)
+	}
+	s.saveAgent(w, r, a, *input.Version)
+}
+
+// urlHidesParts reports whether the admin list leaves part of raw out: a
+// query string or a fragment (credentials in a URL are refused when it is
+// saved).
+func urlHidesParts(raw string) bool {
+	u, err := url.Parse(raw)
+	return err == nil && (u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || u.User != nil)
+}
+
+// keepHiddenURLParts restores what the admin list hides. The list returns
+// an agent's URLs without their query string and fragment, and an editor
+// saves what it was shown: a URL equal to the redacted form of the stored
+// one is that URL unchanged, so the stored one stays. Any other URL
+// replaces it whole.
+func (s *Server) keepHiddenURLParts(a *config.Agent) {
+	for _, stored := range s.config.Load().Agents {
+		if stored.ID != a.ID {
+			continue
+		}
+		if a.URL == sanitizedURL(stored.URL) {
+			a.URL = stored.URL
+		}
+		if a.CardURL != "" && a.CardURL == sanitizedURL(stored.CardURL) {
+			a.CardURL = stored.CardURL
+		}
+	}
 }
 
 // agentKillSwitch disables or re-enables an agent in one call.

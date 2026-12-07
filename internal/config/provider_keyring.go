@@ -2,7 +2,6 @@ package config
 
 import (
 	"bytes"
-	"encoding/hex"
 	"errors"
 	"gopkg.in/yaml.v3"
 	"strconv"
@@ -39,9 +38,9 @@ func (c *Config) CaptureProviderKeyring() error {
 			}
 			return errors.New("provider encryption key reference is unavailable")
 		}
-		key, e := hex.DecodeString(raw)
-		if e != nil || len(key) != 32 {
-			return errors.New("provider encryption keys require 32 bytes in hex")
+		key, e := DecodeEncryptionKey(raw)
+		if e != nil {
+			return errors.New("provider encryption keys require 32 bytes in hex or base64")
 		}
 		keys[i] = key
 		defer clear(key)
@@ -97,8 +96,8 @@ func (c *Config) ProviderSecretRing() (*secretcrypto.Ring, error) {
 	}
 	// Compatibility for manually constructed legacy callers. Loaded gateway and
 	// command configurations always use the immutable captured state above.
-	key, e := hex.DecodeString(Secret(c.Storage.ProviderEncryptionKeyEnv))
-	if e != nil || len(key) != 32 {
+	key, e := DecodeEncryptionKey(Secret(c.Storage.ProviderEncryptionKeyEnv))
+	if e != nil {
 		return nil, errors.New("provider encryption key unavailable")
 	}
 	defer clear(key)

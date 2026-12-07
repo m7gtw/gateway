@@ -3739,6 +3739,23 @@ export const endpoints: Endpoint[] = [
   },
   {
     method: "GET",
+    path: "/api/v1/admin/setup",
+    title: "First-administrator setup state",
+    category: "Control plane",
+    feature: "setup_token",
+    publicAuth: true,
+  },
+  {
+    method: "POST",
+    path: "/api/v1/admin/setup",
+    title: "Create the first administrator with the setup token",
+    category: "Control plane",
+    feature: "setup_token",
+    publicAuth: true,
+    body: { setup_token: "$GATEWAY_SETUP_TOKEN", name: "Ann Admin" },
+  },
+  {
+    method: "GET",
     path: "/api/v1/admin/auth/providers",
     title: "Available console login methods",
     category: "Control plane",
@@ -6559,37 +6576,32 @@ export const endpoints: Endpoint[] = [
   {
     method: "GET",
     path: "/api/v1/admin/agents",
-    title: "List A2A agents",
+    title: "List agents",
     category: "Control plane",
-    feature: "a2a_agents",
   },
   {
     method: "PUT",
     path: "/api/v1/admin/agents/{agent_id}",
     title: "Create or override an agent",
     category: "Control plane",
-    feature: "a2a_agents",
   },
   {
     method: "DELETE",
     path: "/api/v1/admin/agents/{agent_id}",
     title: "Remove an agent or revert it to YAML",
     category: "Control plane",
-    feature: "a2a_agents",
   },
   {
     method: "POST",
     path: "/api/v1/admin/agents/{agent_id}/kill_switch",
     title: "Disable or re-enable an agent",
     category: "Control plane",
-    feature: "a2a_agents",
   },
   {
     method: "POST",
     path: "/api/v1/admin/agents/{agent_id}/test",
-    title: "Read an agent card now",
+    title: "Test an agent connection now",
     category: "Control plane",
-    feature: "a2a_agents",
   },
   {
     method: "POST",
@@ -6640,7 +6652,6 @@ export const endpoints: Endpoint[] = [
     title: "List agents this key may invoke",
     category: "Inference",
     scope: "agents:invoke",
-    feature: "a2a_agents",
   },
   {
     method: "POST",
@@ -6660,6 +6671,23 @@ export const endpoints: Endpoint[] = [
           parts: [{ text: "hello" }],
         },
       },
+    },
+  },
+  {
+    method: "POST",
+    path: "/ag-ui/{agent_id}",
+    title: "Run an AG-UI agent (event stream)",
+    category: "Inference",
+    scope: "agents:invoke",
+    feature: "ag_ui_agents",
+    body: {
+      threadId: "thread-1",
+      runId: "run-1",
+      state: {},
+      messages: [{ id: "m1", role: "user", content: "hello" }],
+      tools: [],
+      context: [],
+      forwardedProps: {},
     },
   },
   {
@@ -8919,6 +8947,14 @@ export function endpointState(
     endpoint.path === "/v1/registry/benchmarks" &&
     !config?.features.model_registry_coding_benchmarks &&
     !config?.features.model_registry_value_benchmarks
+  )
+    return "Disabled by flag";
+  // The agent registry is served by any agent protocol's flag.
+  if (
+    (endpoint.path === "/v1/agents" ||
+      endpoint.path.startsWith("/api/v1/admin/agents")) &&
+    !config?.features.a2a_agents &&
+    !config?.features.ag_ui_agents
   )
     return "Disabled by flag";
   if (endpoint.feature && !operationalFeatureEnabled(config, endpoint.feature))

@@ -9,6 +9,7 @@ import { SourceIPStartupPanel } from "./SourceIPStartupPanel";
 import { KeyRotationStatus } from "./KeyRotationStatus";
 import { DatabaseSettingsDetails } from "./DatabaseSettingsDetails";
 import { ControlSyncStatus } from "./ControlSyncStatus";
+import { startupSource } from "./startupSource";
 
 function limitSource(source: unknown): string {
   switch (source) {
@@ -495,6 +496,27 @@ export function InfrastructurePanel({
               </div>
             </div>
           )}
+          {snapshot.listen && (
+            <div className="setting-row">
+              <div>
+                <strong>
+                  Listen address{" "}
+                  <span aria-label="Listen address">
+                    {snapshot.listen.address ?? "Unavailable"}
+                  </span>{" "}
+                  (
+                  <span aria-label="Listen address source">
+                    {startupSource(snapshot.listen.source)}
+                  </span>
+                  )
+                </strong>
+                <small>
+                  listen (default {snapshot.listen.default}); the PORT
+                  environment variable replaces its port · restart required.
+                </small>
+              </div>
+            </div>
+          )}
           {snapshot.admin && (
             <div className="setting-row">
               <div>
@@ -535,10 +557,20 @@ export function InfrastructurePanel({
                     ({limitSource(snapshot.admin.login_lockout.source)})
                   </small>
                 )}
+                {typeof snapshot.admin.allow_insecure_http === "boolean" && (
+                  <small aria-label="Console cookies over plain HTTP">
+                    Console cookies:{" "}
+                    {snapshot.admin.allow_insecure_http
+                      ? "Secure only for requests that arrived over HTTPS (plain HTTP allowed)"
+                      : "Always Secure (HTTPS required)"}{" "}
+                    ({startupSource(snapshot.admin.allow_insecure_http_source)})
+                  </small>
+                )}
                 <small>
-                  admin.token_login (default enabled), admin.token_bearer
-                  (default disabled) and admin.login_lockout (default 10
-                  failures in 10m, 15m lockout) · restart required.
+                  admin.allow_insecure_http (GATEWAY_ADMIN_ALLOW_INSECURE_HTTP
+                  overrides), admin.token_login (default enabled),
+                  admin.token_bearer (default disabled) and admin.login_lockout
+                  (default 10 failures in 10m, 15m lockout) · restart required.
                 </small>
               </div>
             </div>

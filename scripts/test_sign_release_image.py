@@ -9,6 +9,7 @@ workflow is read as text: only the publish job may request an OIDC token, and
 every signing step is behind the public-repository switch. The real cosign
 path is the local rehearsal (scripts/rehearse-release-signing.sh).
 """
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -47,7 +48,11 @@ class Script(unittest.TestCase):
         # One line per call: the arguments, separated by a unit separator.
         cosign.write_text('#!/bin/sh\nprintf "%s\\037" "$@" >> "$COSIGN_LOG"\nprintf "\\n" >> "$COSIGN_LOG"\n')
         cosign.chmod(0o755)
-        self.env = {"PATH": f"{bin_}:/usr/bin:/bin", "COSIGN_LOG": str(self.log), "HOME": str(self.work)}
+        python = Path(os.sys.executable).parent
+        # The digests the scan jobs stated for the two SBOMs.
+        stated = hashlib.sha256(b'{"bomFormat": "CycloneDX"}').hexdigest()
+        self.env = {"PATH": f"{bin_}:{python}:/usr/bin:/bin", "COSIGN_LOG": str(self.log), "HOME": str(self.work),
+                    "SBOM_AMD64_SHA256": stated, "SBOM_ARM64_SHA256": stated}
 
     def run_script(self, repository=REPOSITORY, version="0.0.1", revision=REVISION, sboms=None, **env):
         return subprocess.run(["sh", str(SCRIPT), str(self.work / "image"), repository, version, revision,
@@ -95,6 +100,11 @@ class Script(unittest.TestCase):
             ({"version": "0.0.1;x"}, {"CERTIFICATE_IDENTITY": IDENTITY}, "invalid version"),
             ({"repository": "localhost:5000/gateway"}, {}, "COSIGN_KEY"),
             ({"sboms": Path("/nonexistent")}, {"CERTIFICATE_IDENTITY": IDENTITY}, "missing"),
+            # An SBOM that is not the one its scan job stated is never attested.
+            ({}, {"CERTIFICATE_IDENTITY": IDENTITY, "SBOM_AMD64_SHA256": "0" * 64}, "sbom-linux-amd64.cdx.json differs"),
+            ({}, {"CERTIFICATE_IDENTITY": IDENTITY, "SBOM_ARM64_SHA256": "0" * 64}, "sbom-linux-arm64.cdx.json differs"),
+            ({}, {"CERTIFICATE_IDENTITY": IDENTITY, "SBOM_ARM64_SHA256": ""}, "SBOM_ARM64_SHA256"),
+            ({}, {"CERTIFICATE_IDENTITY": IDENTITY, "SBOM_AMD64_SHA256": "x"}, "sbom-linux-amd64.cdx.json differs"),
         ]
         for args, env, message in cases:
             with self.subTest(args=args, env=env):
@@ -136,7 +146,11 @@ class Workflow(unittest.TestCase):
         record = next(i for i, step in enumerate(steps) if "name: Record the published digest" in step)
         self.assertLess(switch, push, "the switch runs before anything is pushed")
         gated = steps[push + 1:record]
-        self.assertGreaterEqual(len(gated), 4)
+        # The pinned cosign, the signature with its SBOM attestations, and the
+        # provenance. The scan's SBOMs are downloaded before the push, for the
+        # release files too, so that step is no longer one of them.
+        self.assertEqual(len(gated), 3)
+        self.assertTrue(any("pattern: release-scan-*" in step for step in steps[:push]))
         for step in gated:
             self.assertIn("if: steps.signing.outputs.sign == 'true'", step, step.splitlines()[0])
         self.assertTrue(any("scripts/sign-release-image.sh" in step for step in gated))
@@ -146,6 +160,18 @@ class Workflow(unittest.TestCase):
         # Both visibilities, the event's and the live one, must say public.
         self.assertIn('[ "$EVENT_VISIBILITY" = public ] && [ "$live" = public ]', steps[switch])
         self.assertIn("CERTIFICATE_IDENTITY: ${{ github.server_url }}/${{ github.workflow_ref }}", publish)
+
+    def test_each_image_sbom_is_attested_from_the_digest_its_scan_leg_stated(self):
+        scan = self.jobs["scan"]
+        # One output per leg: a leg sets only its own, so neither replaces the other's.
+        for archive in ("linux-amd64", "linux-arm64"):
+            self.assertIn(f"sbom-{archive}-sha256: ${{{{ steps.scan.outputs.sbom-{archive}-sha256 }}}}", scan)
+        self.assertIn('image_sbom=$(sha256sum < "$RUNNER_TEMP/evidence/sbom-$ARCHIVE.cdx.json" | cut -d\' \' -f1)', scan)
+        self.assertIn('echo "sbom-$ARCHIVE-sha256=$image_sbom" >> "$GITHUB_OUTPUT"', scan)
+        steps = re.split(r"(?m)^      - ", self.jobs["publish"])[1:]
+        sign = next(step for step in steps if "scripts/sign-release-image.sh" in step)
+        self.assertIn("SBOM_AMD64_SHA256: ${{ needs.scan.outputs.sbom-linux-amd64-sha256 }}", sign)
+        self.assertIn("SBOM_ARM64_SHA256: ${{ needs.scan.outputs.sbom-linux-arm64-sha256 }}", sign)
 
 
 if __name__ == "__main__":

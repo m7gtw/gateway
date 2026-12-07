@@ -2,6 +2,8 @@
 
 What each published version shipped: the image digests, the chart version, the database migrations and the upgrade notes. Each release is built by the release workflow from a `v*` tag of this repository, scanned per platform, signed keyless and attested, and its digest is recorded here. The same workflow writes the release's GitHub page from `release/notes/<tag>.md` with the published digests. [CHANGELOG.md](CHANGELOG.md) says what changed.
 
+From the release after 0.0.1, each release also attaches the gateway as one executable for Linux, macOS and Windows (amd64 and arm64) to its GitHub page, with `SHA256SUMS`, keyless signatures and build provenance: see [install from a release binary](https://m7gtw.com/docs/start/install-binary/).
+
 ## 0.0.1 (2026-12-05)
 
 The first public release. There is no earlier version to upgrade from: install it as the [Quickstart](https://m7gtw.com/docs/start/quickstart/) shows, and pin the index digest below in production.

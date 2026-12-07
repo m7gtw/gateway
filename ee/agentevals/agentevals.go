@@ -450,7 +450,7 @@ func (m *module) writeAgentScorecard(w http.ResponseWriter, r *http.Request, ev 
 		m.h.EvalProblem(w, r, err)
 		return
 	}
-	card := agentScorecard(ev, trials)
+	card := agentScorecard(ev, trials, m.h.Config(r).Features["durable_usage"])
 	body := map[string]any{"agent_eval": ev, "scorecard": card}
 	if include != "" {
 		runID := ""
@@ -484,8 +484,9 @@ type agentCost struct {
 	requests int
 	unvalued int
 	anyKnown bool
-	// unmeasured counts trials with a verdict and no ledger call: their
-	// cost is not known, so the sum is at most a lower bound.
+	// unmeasured counts trials with a verdict and no ledger call, and
+	// calls accepted whose usage event is not written yet: their cost is
+	// not known, so the sum is at most a lower bound.
 	unmeasured int
 }
 
@@ -597,17 +598,25 @@ type agentTargetScore struct {
 	CostPerSuccess *string          `json:"cost_per_success_usd"`
 	// CostPerSuccessState is the state of the total it divides: partial
 	// makes it a lower bound; with unknown or no passing trial it is null.
-	CostPerSuccessState string           `json:"cost_per_success_state"`
-	InputTokens         int64            `json:"input_tokens"`
-	OutputTokens        int64            `json:"output_tokens"`
-	ModelCalls          int              `json:"model_calls"`
-	ToolCalls           int              `json:"tool_calls"`
-	Latency             agentLatency     `json:"latency"`
-	ModelLatency        agentLatency     `json:"model_latency"`
-	FailureClasses      map[string]int   `json:"failure_classes"`
-	MetricsComplete     bool             `json:"metrics_complete"`
-	Tasks               []agentTaskScore `json:"tasks"`
-	costPerSuccess      *big.Rat
+	CostPerSuccessState string         `json:"cost_per_success_state"`
+	InputTokens         int64          `json:"input_tokens"`
+	OutputTokens        int64          `json:"output_tokens"`
+	ModelCalls          int            `json:"model_calls"`
+	ToolCalls           int            `json:"tool_calls"`
+	Latency             agentLatency   `json:"latency"`
+	ModelLatency        agentLatency   `json:"model_latency"`
+	FailureClasses      map[string]int `json:"failure_classes"`
+	// PendingCalls counts the calls of the trials' traces and judge
+	// traces that the gateway accepted (a durable receipt) and whose
+	// usage event is not written yet: the figures above do not hold them.
+	PendingCalls int `json:"pending_calls"`
+	// MetricsState says whether the figures are final (metricsComplete
+	// and the states next to it); MetricsComplete is true only for
+	// "complete".
+	MetricsState    string           `json:"metrics_state"`
+	MetricsComplete bool             `json:"metrics_complete"`
+	Tasks           []agentTaskScore `json:"tasks"`
+	costPerSuccess  *big.Rat
 }
 
 type agentScorecardView struct {
@@ -619,6 +628,46 @@ type agentScorecardView struct {
 	RecommendedReason string `json:"recommended_reason,omitempty"`
 }
 
+// The states of a target's metrics. Only "complete" declares the figures
+// final: unknown is not zero, and a ledger that may still grow is not
+// complete.
+const (
+	// Every planned trial is recorded, every verdict has a call in the
+	// ledger, no cost is unknown or partial, and every call the gateway
+	// accepted for the trials' traces is in the ledger.
+	metricsComplete = "complete"
+	// A call the gateway accepted for a trial's trace is not in the
+	// ledger yet (its answer was served, its usage event is being
+	// written): the figures will grow. It ends by itself, when the call
+	// is written or its receipt's lease expires (then with unknown cost).
+	metricsPending = "pending"
+	// A trial is missing, a verdict has no call in the ledger, or a cost
+	// is unknown or partial.
+	metricsIncomplete = "incomplete"
+	// Nothing is known to be missing, and nothing proves it: without
+	// durable receipts (durable_usage) the gateway holds no record of a
+	// call before its usage event, so a call still being written cannot
+	// be told from a call never made.
+	metricsUnverified = "unverified"
+)
+
+// metricsState decides a target's state from what is known to be missing
+// (gaps), the calls accepted and not yet written (pending) and whether
+// the gateway writes durable receipts, without which "no pending call"
+// proves nothing.
+func metricsState(gaps bool, pending int, receipts bool) string {
+	switch {
+	case pending > 0:
+		return metricsPending
+	case gaps:
+		return metricsIncomplete
+	case !receipts:
+		return metricsUnverified
+	default:
+		return metricsComplete
+	}
+}
+
 func agentRatio(n, d int) float64 {
 	if d == 0 {
 		return 0
@@ -626,7 +675,11 @@ func agentRatio(n, d int) float64 {
 	return math.Round(float64(n)/float64(d)*10000) / 10000
 }
 
-func agentScorecard(ev store.AgentEval, trials []store.AgentTrial) agentScorecardView {
+// agentScorecard reads the scorecard of the recorded trials. receipts
+// says whether the gateway writes a durable receipt before each call
+// (durable_usage): only then does a trace with no pending call have every
+// accepted call in its ledger.
+func agentScorecard(ev store.AgentEval, trials []store.AgentTrial, receipts bool) agentScorecardView {
 	byRun := map[string][]store.AgentTrial{}
 	for _, t := range trials {
 		byRun[t.RunID] = append(byRun[t.RunID], t)
@@ -666,6 +719,12 @@ func agentScorecard(ev store.AgentEval, trials []store.AgentTrial) agentScorecar
 			sc.InputTokens += t.Agent.InputTokens
 			sc.OutputTokens += t.Agent.OutputTokens
 			sc.ModelCalls += t.Agent.ModelCalls
+			// A call accepted and not yet written has a cost the sum
+			// does not hold: until it is written the sum is a lower
+			// bound (partial), never a known total.
+			sc.PendingCalls += t.Agent.PendingCalls + t.Judge.PendingCalls
+			agent.unmeasured += t.Agent.PendingCalls
+			judge.unmeasured += t.Judge.PendingCalls
 			if t.ToolCalls != nil {
 				sc.ToolCalls += *t.ToolCalls
 			}
@@ -703,7 +762,13 @@ func agentScorecard(ev store.AgentEval, trials []store.AgentTrial) agentScorecar
 			sc.CostPerSuccess, sc.costPerSuccess = &v, per
 		}
 		sc.Latency, sc.ModelLatency = latencyOf(durations), latencyOf(modelDurations)
-		sc.MetricsComplete = complete && sc.Missing == 0 && total.state() != "partial" && total.state() != "unknown"
+		// One call of a trial in the ledger does not make the trial's
+		// ledger whole: a trial of two calls would read as complete while
+		// the second is still being written. What decides is the calls
+		// the gateway accepted for the trial (metricsState).
+		gaps := !complete || sc.Missing != 0 || total.state() == "partial" || total.state() == "unknown"
+		sc.MetricsState = metricsState(gaps, sc.PendingCalls, receipts)
+		sc.MetricsComplete = sc.MetricsState == metricsComplete
 		out.Targets = append(out.Targets, sc)
 	}
 	out.Recommended, out.RecommendedReason = recommendTarget(out.Targets)

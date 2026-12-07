@@ -1,0 +1,33 @@
+# Fly.io configuration for m7gtw, used by deploy/platforms/fly/deploy.sh.
+# The app name comes from the command line, so one file serves every app.
+primary_region = "iad"
+kill_signal = "SIGTERM"
+# The gateway drains open requests before it exits.
+kill_timeout = "180s"
+
+[build]
+  image = "ghcr.io/m7gtw/gateway:0.0.1"
+
+# force_https below: console cookies always carry Secure.
+[env]
+  GATEWAY_ADMIN_ALLOW_INSECURE_HTTP = "false"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  # One Machine that stays up: the gateway keeps counters and caches in memory.
+  auto_stop_machines = "off"
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [[http_service.checks]]
+    method = "GET"
+    path = "/health/ready"
+    interval = "15s"
+    timeout = "3s"
+    # The first start creates the database schema before it answers.
+    grace_period = "120s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"

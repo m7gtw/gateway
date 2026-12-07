@@ -217,7 +217,7 @@ func (s *Server) createFineTuningJob(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !allowed(k, alias) {
-		modelForbidden(w, k, alias)
+		modelForbidden(w, r, k, alias)
 		return
 	}
 	model, _ := c.ResolveModel(alias)

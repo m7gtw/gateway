@@ -146,6 +146,7 @@ import { MyOrganizationPage } from "./MyOrganizationPage";
 import { MCPServersPage } from "./MCPServersPage";
 import { VectorStoresPage } from "./VectorStoresPage";
 import { AgentsPage } from "./AgentsPage";
+import { agentsAvailable } from "./agents.ts";
 import { AIHubPage } from "./AIHubPage";
 import { PanicControl } from "./PanicControl";
 import { EvalsPage } from "./EvalsPage";
@@ -273,7 +274,6 @@ const pageFeatures: Partial<Record<Page, string>> = {
   prompts: "prompt_registry",
   mcp: "mcp_registry",
   mcp_servers: "mcp_connect",
-  agents: "a2a_agents",
   vector_stores: "vector_stores",
   batches: "batches",
   fine_tuning: "fine_tuning",
@@ -284,11 +284,12 @@ const pageFeatures: Partial<Record<Page, string>> = {
   ai_hub: "public_model_hub",
 };
 function pageAvailable(config: Config | null, page: Page): boolean {
-  if (
-    scopedFeatureMode(config) &&
-    !featureAvailable(config, pageFeatures[page] ?? "ui")
-  )
-    return false;
+  // The agent registry is served by any agent protocol's flag.
+  const featureOn =
+    page === "agents"
+      ? agentsAvailable(config)
+      : featureAvailable(config, pageFeatures[page] ?? "ui");
+  if (scopedFeatureMode(config) && !featureOn) return false;
   return (
     can(config, menuPermissions[page]) ||
     (page === "prompts" &&
@@ -1330,7 +1331,7 @@ function ConsoleApp() {
       label: "Agents",
       icon: <Link2 size={18} />,
       group: "GATEWAY",
-      show: featureAvailable(config, "a2a_agents"),
+      show: agentsAvailable(config),
     },
     {
       id: "vector_stores",

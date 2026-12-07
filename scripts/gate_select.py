@@ -156,6 +156,8 @@ RULES = (
     ("docs-site/**", ("docs-site",)),
     ("site/**", ("site",)),
     ("deploy/**", ("deploy",)),
+    # The DigitalOcean button reads its template from .do/ at the root.
+    (".do/**", ("deploy",)),
     ("kustomization.yaml", ("deploy",)),
     ("Dockerfile", ("deploy",)),
     (".dockerignore", ("deploy",)),
@@ -194,6 +196,9 @@ ROOT_READERS = {
     "ee": GO_CODE,
     # The project's Compose files under its exceptions file.
     "internal/composecheck": ("deploy/", ".compose-exceptions.yaml"),
+    # The hosted-platform templates test reads the templates (.do/, deploy/),
+    # the shipped config and the hosted platforms page.
+    "internal/platformtemplates": (".do/", "config/", "deploy/", "docs/hosted-platforms.md"),
     # Shipped profiles (config/, the chart's copy).
     "internal/config": ("config/", "deploy/"),
     # Host-execution scan of the Go code; the HA overlay renders config/,

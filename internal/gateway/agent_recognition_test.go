@@ -141,6 +141,18 @@ func TestRecognizeAgentRunFromCapturedRequests(t *testing.T) {
 		"grok-cli-responses-tool-step":               {client: "grok-cli", basis: "user_agent", run: "01a21d3f-9ed0-73c0-9815-1dd00b5309c6", runBasis: "client", class: "main", turn: 1, hasTask: true, tools: []string{"write"}},
 		"grok-cli-chat-first-request":                {client: "grok-cli", basis: "user_agent", run: "01a21d40-2719-7f21-9d56-a87bf55411a6", runBasis: "client", class: "main", turn: 1, turnStart: true, hasTask: true},
 		"grok-cli-chat-tool-step":                    {client: "grok-cli", basis: "user_agent", run: "01a21d40-2719-7f21-9d56-a87bf55411a6", runBasis: "client", class: "main", turn: 1, hasTask: true, tools: []string{"write"}},
+		"openclaw-chat-first-request":                {client: "openclaw", basis: "system_prompt", run: "derived", runBasis: "derived", class: "main", turn: 1, turnStart: true, hasTask: true},
+		"openclaw-chat-tool-step":                    {client: "openclaw", basis: "system_prompt", run: "derived", runBasis: "derived", class: "main", turn: 1, hasTask: true, tools: []string{"read"}},
+		"hermes-agent-chat-first-request":            {client: "hermes-agent", basis: "system_prompt", run: "derived", runBasis: "derived", class: "main", turn: 1, turnStart: true, hasTask: true},
+		"hermes-agent-chat-tool-step":                {client: "hermes-agent", basis: "system_prompt", run: "derived", runBasis: "derived", class: "main", turn: 1, hasTask: true, tools: []string{"read_file"}},
+		"nod-chat-first-request":                     {client: "nod", basis: "system_prompt", run: "derived", runBasis: "derived", class: "main", turn: 1, turnStart: true, hasTask: true},
+		"nod-chat-tool-step":                         {client: "nod", basis: "system_prompt", run: "derived", runBasis: "derived", class: "main", turn: 1, hasTask: true, tools: []string{"bash"}},
+		"openclaw-chat-two-turns-first-request":      {client: "openclaw", basis: "system_prompt", run: "derived", runBasis: "derived", class: "main", turn: 1, turnStart: true, hasTask: true},
+		"openclaw-chat-two-turns-second-prompt":      {client: "openclaw", basis: "system_prompt", run: "derived", runBasis: "derived", class: "main", turn: 2, turnStart: true, hasTask: true},
+		"hermes-agent-chat-two-turns-first-request":  {client: "hermes-agent", basis: "system_prompt", run: "derived", runBasis: "derived", class: "main", turn: 1, turnStart: true, hasTask: true},
+		"hermes-agent-chat-two-turns-second-prompt":  {client: "hermes-agent", basis: "system_prompt", run: "derived", runBasis: "derived", class: "main", turn: 2, turnStart: true, hasTask: true},
+		"nod-chat-two-turns-first-request":           {client: "nod", basis: "system_prompt", run: "derived", runBasis: "derived", class: "main", turn: 1, turnStart: true, hasTask: true},
+		"nod-chat-two-turns-second-prompt":           {client: "nod", basis: "system_prompt", run: "derived", runBasis: "derived", class: "main", turn: 2, turnStart: true, hasTask: true},
 	}
 	files, _ := filepath.Glob(filepath.Join("testdata", "agent_clients", "*.json"))
 	if len(files) != len(cases) {
@@ -186,6 +198,13 @@ func TestRecognizeAgentRunJoinsTheCallsOfARun(t *testing.T) {
 		{"gemini-cli-first-request", "gemini-cli-tool-step", "gemini-cli-resume-second-prompt"},
 		{"pi-anthropic-first-request", "pi-anthropic-tool-step", "pi-anthropic-continue-second-prompt"},
 		{"pi-chat-first-request", "pi-chat-tool-step"},
+		{"openclaw-chat-first-request", "openclaw-chat-tool-step"},
+		{"hermes-agent-chat-first-request", "hermes-agent-chat-tool-step"},
+		{"nod-chat-first-request", "nod-chat-tool-step"},
+		// The second message of one conversation joins the run of the first.
+		{"openclaw-chat-two-turns-first-request", "openclaw-chat-two-turns-second-prompt"},
+		{"hermes-agent-chat-two-turns-first-request", "hermes-agent-chat-two-turns-second-prompt"},
+		{"nod-chat-two-turns-first-request", "nod-chat-two-turns-second-prompt"},
 		{"claude-code-first-request-hint-headers", "claude-code-tool-step", "claude-code-continue-second-prompt"},
 		{"codex-first-request", "codex-tool-step", "codex-resume-second-prompt"},
 	} {
@@ -604,5 +623,63 @@ func TestRecognizeAgentRunFreshStart(t *testing.T) {
 	}
 	if fresh < 10 {
 		t.Fatal("few fixtures begin a run:", fresh)
+	}
+}
+
+// A client's own context message after the typed one does not hide the
+// start of a turn (OpenClaw, Nod); a compaction request that follows a user
+// message directly is still the compaction, and a context message after a
+// tool result starts nothing.
+func TestRecognizeAgentRunTurnStartBehindContext(t *testing.T) {
+	recognize := func(fixtureName string, edit func(body map[string]json.RawMessage)) *agentRun {
+		t.Helper()
+		h, dialect, body := loadAgentFixture(t, fixtureName)
+		edit(body)
+		return recognizeAgentRun(&config.AgentRecognitionConfig{}, testAgentKey, testAgentScope, h, dialect, body, "")
+	}
+	items := func(raw json.RawMessage) []json.RawMessage {
+		var out []json.RawMessage
+		if err := json.Unmarshal(raw, &out); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	pack := func(list []json.RawMessage) json.RawMessage {
+		raw, err := json.Marshal(list)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return raw
+	}
+	// /compact right after a prompt the model never answered: the request
+	// for a summary follows a user message with no tool step between.
+	run := recognize("codex-compaction-request", func(body map[string]json.RawMessage) {
+		var kept []json.RawMessage
+		for _, item := range items(body["input"]) {
+			var kind struct{ Type string }
+			_ = json.Unmarshal(item, &kind)
+			if kind.Type != "function_call" && kind.Type != "function_call_output" {
+				kept = append(kept, item)
+			}
+		}
+		body["input"] = pack(kept)
+	})
+	if run == nil || run.class != config.AgentClassCompaction || run.turnStart || run.freshStart {
+		t.Fatalf("compaction after a user message: %+v", run)
+	}
+	// The context message after a tool result is not a typed turn.
+	run = recognize("openclaw-chat-tool-step", func(body map[string]json.RawMessage) {
+		body["messages"] = pack(append(items(body["messages"]), json.RawMessage(`{"role":"user","content":"OpenClaw runtime context:\nnone"}`)))
+	})
+	if run == nil || run.turnStart || run.freshStart {
+		t.Fatalf("context after a tool result: %+v", run)
+	}
+	// A blank message after the typed one is not context: as before, the
+	// request starts no turn.
+	run = recognize("hermes-agent-chat-first-request", func(body map[string]json.RawMessage) {
+		body["messages"] = pack(append(items(body["messages"]), json.RawMessage(`{"role":"user","content":"   "}`)))
+	})
+	if run == nil || run.turnStart {
+		t.Fatalf("blank message after the typed one: %+v", run)
 	}
 }

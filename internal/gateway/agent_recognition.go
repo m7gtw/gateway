@@ -725,6 +725,29 @@ func recognizeAgentRun(cfg *config.AgentRecognitionConfig, key []byte, scope age
 	for last >= 0 && conv.items[last].role == "system" {
 		last--
 	}
+	// A client may put a message of its own context after the one the user
+	// typed (OpenClaw's runtime context, Nod's owner context): the typed
+	// message before it is still what is new.
+	// A compaction request is the tail itself, never context to step over.
+	contextOnly := func(item *convItem) bool {
+		if item.role != "user" || len(item.results) > 0 {
+			return false
+		}
+		found := false
+		for _, t := range item.texts {
+			if strings.TrimSpace(t) == "" {
+				continue
+			}
+			if !isContext(t) || isCompactionRequest(t) {
+				return false
+			}
+			found = true
+		}
+		return found
+	}
+	for last > 0 && conv.items[last-1].role == "user" && contextOnly(&conv.items[last]) {
+		last--
+	}
 	compactionRequest := false
 	if last >= 0 {
 		tail := &conv.items[last]

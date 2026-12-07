@@ -73,6 +73,7 @@ const runs = [
     traced: true,
     trials: 2,
     sessions: true,
+    metadata: { agent_eval_id: "aev_1" },
     cost: cost("0.0014", 14),
     task_cost: cost("0.0006", 6),
     judge_cost: cost("0.0008", 8),
@@ -99,6 +100,57 @@ const runs = [
     judge_cost: cost("0.0003", 3),
   },
 ];
+// The agent evaluation of run_t: one target per metrics state.
+const agentTarget = (label, metrics_state, extra = {}) => ({
+  label,
+  kind: "model",
+  model: "chat-default",
+  run_id: label === "settled" ? "run_t" : `run_${label}`,
+  planned: 6,
+  recorded: 6,
+  passed: 6,
+  failed: 0,
+  errors: 0,
+  missing: 0,
+  pass_rate: 1,
+  pass_at_k: 1,
+  pass_all_k: 1,
+  agent_cost: cost("0.0006", 6),
+  judge_cost: cost("0.0008", 8),
+  cost_per_success_usd: "0.000233",
+  cost_per_success_state: "known",
+  model_calls: 6,
+  tool_calls: 0,
+  latency: { mean_ms: 300, p50_ms: 300, p95_ms: 320 },
+  failure_classes: {},
+  pending_calls: 0,
+  metrics_state,
+  metrics_complete: metrics_state === "complete",
+  ...extra,
+});
+const agentScorecard = {
+  agent_eval: {
+    id: "aev_1",
+    name: "nightly",
+    trials: 2,
+    task_ids: ["a", "b", "c"],
+  },
+  scorecard: {
+    targets: [
+      agentTarget("settled", "complete"),
+      agentTarget("writing", "pending", {
+        pending_calls: 2,
+        model_calls: 4,
+        cost_per_success_state: "partial",
+      }),
+      agentTarget("short", "incomplete", { recorded: 5, missing: 1 }),
+      agentTarget("unproven", "unverified"),
+    ],
+    recommended: "settled",
+    recommended_reason:
+      "lowest cost per success within five points of the best pass rate",
+  },
+};
 const span = (id, name, kind, ms) => ({
   span_id: id,
   name,
@@ -350,6 +402,7 @@ async function mock(page, width) {
         ],
         evaluators: { helpful: { items: 1, pass_at_k: 1, pass_all_k: 0 } },
       };
+    else if (p === "/evals/agent-evals/aev_1") data = agentScorecard;
     else if (p === "/evals/runs/run_t/sessions")
       data = {
         sessions: [
@@ -457,6 +510,24 @@ for (const width of [1440, 390]) {
     const sessions = detail.getByLabel("Sessions", { exact: true });
     await expect(sessions).toContainText("a2:t1 → a1:t1");
     await expect(sessions).toContainText("helpful: 1 (pass)");
+    // The agent evaluation's scorecard names each target's metrics state.
+    const card = detail.getByLabel("Agent evaluation scorecard");
+    await expect(card.getByLabel("Metrics of settled")).toHaveText("Complete");
+    await expect(card.getByLabel("Metrics of writing")).toHaveText(
+      "Pending: 2 calls not in the ledger yet",
+    );
+    await expect(card.getByLabel("Metrics of short")).toHaveText(
+      "Incomplete: 1 trial missing",
+    );
+    await expect(card.getByLabel("Metrics of unproven")).toHaveText(
+      "Unverified: durable usage is off",
+    );
+    await expect(card.getByLabel("Metrics of unproven")).toHaveAttribute(
+      "title",
+      /durable_usage off/,
+    );
+    await expect(card).not.toContainText("metrics incomplete");
+    expectNoOverflow(await overflow(page, [".run-trials"]));
     await shot(page, "run-trials-sessions", width);
     expectNoOverflow(
       await overflow(page, [".run-trials", ".run-sessions", ".run-cost"]),

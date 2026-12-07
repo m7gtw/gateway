@@ -6,6 +6,7 @@ import {
   ledgerCostTitle,
   type LedgerCost,
 } from "./format";
+import { metricsStateLabel, metricsStateTitle } from "./agentScorecardModel";
 
 // Agent evaluations: the scorecard of the evaluation a run belongs
 // to, one row per target. The runner executes on the client; the costs,
@@ -39,7 +40,8 @@ type TargetScore = {
   tool_calls: number;
   latency: Latency;
   failure_classes: Record<string, number>;
-  metrics_complete: boolean;
+  pending_calls: number;
+  metrics_state: string;
 };
 
 type Scorecard = {
@@ -98,6 +100,7 @@ export function AgentScorecardPanel({
               <th>Tool calls</th>
               <th>p50 latency</th>
               <th>Failure classes</th>
+              <th>Metrics</th>
             </tr>
           </thead>
           <tbody>
@@ -144,7 +147,12 @@ export function AgentScorecardPanel({
                     .sort()
                     .map(([c, n]) => `${c} ${n}`)
                     .join(", ") || "—"}
-                  {t.metrics_complete ? "" : " · metrics incomplete"}
+                </td>
+                <td
+                  title={metricsStateTitle(t)}
+                  aria-label={`Metrics of ${t.label}`}
+                >
+                  {metricsStateLabel(t)}
                 </td>
               </tr>
             ))}

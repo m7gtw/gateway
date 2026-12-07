@@ -203,8 +203,9 @@ func publicHubAgentItems(c *config.Config) []publicHubAgent {
 	}
 	for _, agent := range c.Agents {
 		listing, ok := listed[agent.ID]
-		// An agent no team may invoke is not advertised.
-		if !ok || agent.Disabled || len(agent.Teams) == 0 {
+		// An agent no team may invoke is not advertised. The hub lists A2A
+		// agents: its entries carry a card path, which only they have.
+		if !ok || agent.Disabled || len(agent.Teams) == 0 || agent.EffectiveProtocol() != config.AgentProtocolA2A {
 			continue
 		}
 		title, description, tags := publicHubText(listing, agent.Name, agent.Description)
@@ -349,10 +350,18 @@ func (s *Server) getPublicHubListings(w http.ResponseWriter, r *http.Request) {
 			candidates[config.HubKindMCPServers] = append(candidates[config.HubKindMCPServers], publicHubCandidate{server.ID, server.Name, state})
 		}
 	}
-	notes := map[string]publicHubCandidateNote{config.HubKindMCPServers: {Total: len(candidates[config.HubKindMCPServers])}, config.HubKindAgents: {Total: len(c.Agents)}, config.HubKindSkills: {}}
+	a2aAgents := 0
+	for _, agent := range c.Agents {
+		if agent.EffectiveProtocol() == config.AgentProtocolA2A {
+			a2aAgents++
+		}
+	}
+	notes := map[string]publicHubCandidateNote{config.HubKindMCPServers: {Total: len(candidates[config.HubKindMCPServers])}, config.HubKindAgents: {Total: a2aAgents}, config.HubKindSkills: {}}
 	if c.Features["a2a_agents"] {
 		for _, agent := range c.Agents {
-			candidates[config.HubKindAgents] = append(candidates[config.HubKindAgents], publicHubCandidate{agent.ID, agent.Name, status(agent.Disabled)})
+			if agent.EffectiveProtocol() == config.AgentProtocolA2A {
+				candidates[config.HubKindAgents] = append(candidates[config.HubKindAgents], publicHubCandidate{agent.ID, agent.Name, status(agent.Disabled)})
+			}
 		}
 	}
 	skills, skillErr := []publicHubSkill{}, error(nil)

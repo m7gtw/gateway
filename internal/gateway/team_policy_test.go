@@ -171,7 +171,7 @@ func TestModelOutsideTeamCeilingNamesThePolicy(t *testing.T) {
 	}
 	for model, want := range map[string]string{"dynamic": "outside the team policy", "never-named": "not allowed for this key"} {
 		w := httptest.NewRecorder()
-		modelForbidden(w, &k2, model)
+		modelForbidden(w, nil, &k2, model)
 		if w.Code != 403 || !strings.Contains(w.Body.String(), want) || !strings.Contains(w.Body.String(), "model_forbidden") {
 			t.Fatalf("%s: %d %s", model, w.Code, w.Body.String())
 		}

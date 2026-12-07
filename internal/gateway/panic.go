@@ -117,7 +117,7 @@ func (s *Server) waitWhilePanicked(ctx context.Context) bool {
 }
 
 func dataPlane(path string) bool {
-	return strings.HasPrefix(path, "/v1/") || strings.HasPrefix(path, "/v1beta/") || strings.HasPrefix(path, "/a2a/")
+	return strings.HasPrefix(path, "/v1/") || strings.HasPrefix(path, "/v1beta/") || strings.HasPrefix(path, "/a2a/") || strings.HasPrefix(path, "/ag-ui/")
 }
 
 // guardPanic refuses data plane requests while engaged, or while this

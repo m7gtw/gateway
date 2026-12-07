@@ -11,7 +11,6 @@ want='# m7gtw: Codex through this gateway, for codex --profile m7gtw.
 # Written by the "Connect a coding client" command of the m7gtw console; running it again rewrites this file.
 model_provider = "m7gtw"
 model = "gpt-5-codex"
-
 [model_providers.m7gtw]
 name = "m7gtw"
 base_url = "https://gateway.example.com/v1"
@@ -41,6 +40,11 @@ else
   echo "Wrote the key to $keys/gateway-key"
 fi
 chmod 600 "$keys/gateway-key" || exit 1
+# Codex's shared background server (remote control) makes the requests with
+# the environment it started with, not this terminal's.
+if [ -s "$dir/app-server-daemon/app-server.pid" ]; then
+  echo "Note: Codex keeps a shared background server on this machine. One started before this setup has no key: restart it from a new terminal, or start Codex with --no-daemon."
+fi
 newline() { if [ -s "$1" ] && [ -n "$(tail -c 1 "$1")" ]; then echo >> "$1"; fi; }
 case "${SHELL:-}" in
   */fish)

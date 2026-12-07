@@ -1495,6 +1495,258 @@ test("agents page lists A2A agents and reads a card", async ({ page }) => {
   await expectSoundLayout(page);
 });
 
+const consoleAgents = [
+  {
+    id: "echo",
+    name: "Echo agent",
+    protocol: "a2a",
+    protocol_enabled: true,
+    url: "https://agents.example.test/echo",
+    teams: ["platform"],
+    disabled: false,
+    source: "yaml",
+    declared: true,
+    credential_configured: true,
+  },
+  {
+    id: "assistant",
+    name: "Support assistant",
+    description: "Streams its work to the support console",
+    protocol: "ag_ui",
+    protocol_enabled: true,
+    url: "https://agents.example.test/agui",
+    teams: ["platform"],
+    disabled: false,
+    source: "console",
+    declared: false,
+    credential_configured: true,
+  },
+];
+
+async function mockAgents(page, { a2a = true, agui = true, agents } = {}) {
+  await mockConsole(page, {
+    config: {
+      features: {
+        ...fixtures.config.features,
+        a2a_agents: a2a,
+        ag_ui_agents: agui,
+      },
+    },
+  });
+  await page.route("**/api/v1/admin/agents", (route) =>
+    route.fulfill({ json: { version: 4, data: agents ?? consoleAgents } }),
+  );
+}
+
+test("agents page registers an AG-UI agent and tests its connection", async ({
+  page,
+}) => {
+  await mockAgents(page);
+  let probed = null;
+  await page.route("**/api/v1/admin/agents/assistant/test", (route) => {
+    probed = route.request().method();
+    return route.fulfill({
+      json: { ok: true, protocol: "ag_ui", status: 405 },
+    });
+  });
+  let put = null;
+  await page.route("**/api/v1/admin/agents/copilot", async (route) => {
+    put = {
+      method: route.request().method(),
+      csrf: route.request().headers()["x-csrf-token"],
+      body: route.request().postDataJSON(),
+    };
+    await route.fulfill({ json: { version: 5 } });
+  });
+  await navigate(page, "Agents");
+  // One list for both protocols, each agent under its own gateway path.
+  const a2aCard = page.getByRole("group", { name: "Agent echo" });
+  const card = page.getByRole("group", { name: "Agent assistant" });
+  await expect(a2aCard).toContainText("echo · A2A · YAML");
+  await expect(a2aCard).toContainText("/a2a/echo");
+  await expect(
+    a2aCard.getByRole("button", { name: "Read agent card" }),
+  ).toBeVisible();
+  await expect(card).toContainText("assistant · AG-UI · console");
+  const origin = new URL(page.url()).origin;
+  await expect(card).toContainText(`Clients call: ${origin}/ag-ui/assistant`);
+  // The client setup carries this gateway's URL and no key.
+  await card.getByText("Client setup").click();
+  const setup = card.getByLabel("Client setup for assistant");
+  await expect(setup).toContainText('from "@ag-ui/client"');
+  await expect(setup).toContainText(`"${origin}/ag-ui/assistant"`);
+  await expect(setup).not.toContainText("agents.example.test");
+  // An AG-UI agent has no card: the action is a connection test.
+  await expect(
+    card.getByRole("button", { name: "Read agent card" }),
+  ).toHaveCount(0);
+  await card.getByRole("button", { name: "Test connection" }).click();
+  await expect(page.getByLabel("Connection of assistant")).toHaveText(
+    "Endpoint reachable (HTTP 405); no run was started",
+  );
+  expect(probed).toBe("POST");
+  await page.getByRole("button", { name: "Add agent" }).click();
+  const form = page.getByRole("form", { name: "Agent form" });
+  await expect(form.getByLabel("JSON-RPC URL")).toBeVisible();
+  // The card URL belongs to A2A; the credential header waits for a variable.
+  await expect(form.getByLabel(/Agent card URL/)).toBeVisible();
+  await form.getByLabel("Protocol").selectOption("ag_ui");
+  await expect(form.getByLabel("JSON-RPC URL")).toHaveCount(0);
+  await expect(form.getByLabel(/Agent card URL/)).toHaveCount(0);
+  await expect(form.getByLabel(/Credential header/)).toBeDisabled();
+  await expect(form.getByRole("button", { name: "Save agent" })).toBeDisabled();
+  await form.getByLabel("ID", { exact: true }).fill("copilot");
+  await form.getByLabel("Name").fill("Copilot");
+  await form
+    .getByLabel("AG-UI endpoint URL")
+    .fill("https://agents.example.test/copilot");
+  await form
+    .getByLabel(/Credential environment variable/)
+    .fill("COPILOT_TOKEN");
+  await form.getByLabel(/Credential header/).fill("X-Api-Key");
+  await form.getByLabel(/Teams/).fill("platform");
+  await form.getByRole("button", { name: "Save agent" }).click();
+  await expect.poll(() => put).not.toBeNull();
+  expect(put).toEqual({
+    method: "PUT",
+    csrf: put.csrf,
+    body: {
+      version: 4,
+      agent: {
+        id: "copilot",
+        name: "Copilot",
+        description: "",
+        protocol: "ag_ui",
+        url: "https://agents.example.test/copilot",
+        card_url: "",
+        auth_header: "X-Api-Key",
+        secret_env: "COPILOT_TOKEN",
+        teams: ["platform"],
+        disabled: false,
+      },
+    },
+  });
+  expect(put.csrf).toBeTruthy();
+  // Saving an agent drops the test result shown for it: it described the
+  // agent as it was.
+  let saved = null;
+  await page.route("**/api/v1/admin/agents/assistant", async (route) => {
+    saved = route.request().postDataJSON();
+    await route.fulfill({ json: { version: 6 } });
+  });
+  await expect(page.getByLabel("Connection of assistant")).toBeVisible();
+  await card.getByRole("button", { name: "Edit" }).click();
+  await form.getByRole("button", { name: "Save agent" }).click();
+  await expect.poll(() => saved?.agent?.protocol).toBe("ag_ui");
+  await expect(page.getByLabel("Connection of assistant")).toHaveCount(0);
+  await expectSoundLayout(page);
+});
+
+test("agents menu is served by AG-UI alone and says what is off", async ({
+  page,
+}) => {
+  await mockAgents(page, {
+    a2a: false,
+    agents: [
+      { ...consoleAgents[0], protocol_enabled: false },
+      { ...consoleAgents[1], teams: [] },
+    ],
+  });
+  await page.route("**/api/v1/admin/agents/assistant/test", (route) =>
+    route.fulfill({
+      json: {
+        ok: false,
+        protocol: "ag_ui",
+        status: 401,
+        error: "agent refused the credential",
+      },
+    }),
+  );
+  await navigate(page, "Agents");
+  await expect(page.locator(".page-head")).toContainText(
+    "A2A agents are off. Turn on a2a_agents in Settings & sources",
+  );
+  // Each agent that cannot answer says why, with the next step.
+  await expect(page.getByRole("group", { name: "Agent echo" })).toContainText(
+    "A2A is off: turn on a2a_agents in Settings & sources to serve this agent.",
+  );
+  const card = page.getByRole("group", { name: "Agent assistant" });
+  await expect(card).toContainText("No team may call this agent yet");
+  await card.getByRole("button", { name: "Test connection" }).click();
+  await expect(
+    card.getByRole("alert", { name: "Connection of assistant" }),
+  ).toHaveText("agent refused the credential (HTTP 401)");
+  // A new agent starts on the protocol that is on.
+  await page.getByRole("button", { name: "Add agent" }).click();
+  const form = page.getByRole("form", { name: "Agent form" });
+  await expect(form.getByLabel("Protocol")).toHaveValue("ag_ui");
+  await form.getByLabel("Protocol").selectOption("a2a");
+  await expect(form).toContainText(
+    "A2A is off: the agent will be saved and will not answer until a2a_agents is on.",
+  );
+  await expectSoundLayout(page);
+});
+
+test("editing an agent keeps the hidden part of its URL unless asked", async ({
+  page,
+}) => {
+  await mockAgents(page, {
+    agents: [{ ...consoleAgents[0], source: "console", url_redacted: true }],
+  });
+  const saves = [];
+  await page.route("**/api/v1/admin/agents/echo", async (route) => {
+    saves.push(route.request().postDataJSON());
+    await route.fulfill({ json: { version: 5 } });
+  });
+  await navigate(page, "Agents");
+  const card = page.getByRole("group", { name: "Agent echo" });
+  await card.getByRole("button", { name: "Edit" }).click();
+  const form = page.getByRole("form", { name: "Agent form" });
+  await expect(form).toContainText(
+    "Part of this agent's URL or card URL (a query string or fragment) is stored and not shown.",
+  );
+  // Editing another field saves the URL as shown and no replace request.
+  await form.getByLabel("Name").fill("Echo agent, renamed");
+  await form.getByRole("button", { name: "Save agent" }).click();
+  await expect.poll(() => saves.length).toBe(1);
+  expect(saves[0].agent.url).toBe("https://agents.example.test/echo");
+  expect(saves[0].agent.name).toBe("Echo agent, renamed");
+  expect("replace_hidden_url" in saves[0]).toBe(false);
+  // Removing the hidden part is a choice the administrator makes.
+  await card.getByRole("button", { name: "Edit" }).click();
+  await form.getByLabel(/Remove the hidden part/).check();
+  await form.getByRole("button", { name: "Save agent" }).click();
+  await expect.poll(() => saves.length).toBe(2);
+  expect(saves[1].replace_hidden_url).toBe(true);
+  // The choice does not carry over to the next edit.
+  await card.getByRole("button", { name: "Edit" }).click();
+  await expect(form.getByLabel(/Remove the hidden part/)).not.toBeChecked();
+  await expectSoundLayout(page);
+});
+
+test("agents menu is hidden when no agent protocol is on", async ({ page }) => {
+  await mockAgents(page, { a2a: false, agui: false });
+  await expect(page.locator(".sidebar nav")).toBeVisible();
+  await expect(
+    page.locator(".sidebar nav").getByRole("button", { name: "Agents" }),
+  ).toHaveCount(0);
+});
+
+test("agents page fits at mobile width with the client setup open", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  await mockAgents(page);
+  await navigate(page, "Agents");
+  const card = page.getByRole("group", { name: "Agent assistant" });
+  await card.getByText("Client setup").click();
+  await expect(card.getByLabel("Client setup for assistant")).toBeVisible();
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - window.innerWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(0);
+});
+
 test("a target can be reserved for usage tags", async ({ page }) => {
   await mockConsole(page);
   let saved = null;

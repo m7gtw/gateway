@@ -62,7 +62,7 @@ func (s *Server) quotaVideoActiveTeam(w http.ResponseWriter, r *http.Request, k 
 }
 func (s *Server) quotaVideoTarget(w http.ResponseWriter, r *http.Request, k *config.Key, alias string) (*config.Model, *config.Provider) {
 	if !allowed(k, alias) {
-		modelForbidden(w, k, alias)
+		modelForbidden(w, r, k, alias)
 		return nil, nil
 	}
 	for i := range s.current(r).Models {

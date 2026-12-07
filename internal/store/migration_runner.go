@@ -322,6 +322,8 @@ func schemaMigrations() []schemaMigration {
 		{425, migrateMCPOAuthClientKind},
 		// Holds 430 to 434.
 		{430, migrateDatabaseSettings},
+		// Holds 435 to 439.
+		{435, migrateConsoleSetup},
 	}
 }
 

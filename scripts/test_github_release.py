@@ -2,6 +2,7 @@
 """Contracts of scripts/github-release.py: what a release needs before it is
 built, the page's body, and the gh calls, against a stand-in gh."""
 import contextlib
+import hashlib
 import importlib.util
 import io
 import json
@@ -166,6 +167,141 @@ echo https://github.com/m7gtw/gateway/releases/tag/v1.2.3
         with self.assertRaisesRegex(module.Refused, "missing or empty"):
             self.run_create("missing")
         self.assertEqual(self.calls(), [])
+
+
+IDENTITY = "https://github.com/m7gtw/gateway/.github/workflows/release.yml@refs/tags/v1.2.3"
+FILES = {"SHA256SUMS": b"sums\n", "m7gtw-1.2.3-linux-amd64.tar.gz": b"archive\n",
+         "m7gtw-1.2.3-openapi.yaml": b"openapi: 3.1.0\n", "m7gtw-1.2.3-sbom.cdx.json": b"{}\n"}
+SIGNATURES = {"SHA256SUMS.sigstore.json": b"{}", "m7gtw-1.2.3-linux-amd64.tar.gz.sigstore.json": b"{}"}
+
+
+class Assets(Create):
+    """The release's files: listed in the body, attached by the same call."""
+
+    def with_assets(self, signed=True, mutate=None):
+        files = dict(FILES, **(SIGNATURES if signed else {}))
+        self.assets = self.root / "assets"
+        self.assets.mkdir(exist_ok=True)
+        for name, data in files.items():
+            (self.assets / name).write_bytes(data)
+        record = json.loads(self.record.read_text())
+        record["assets"] = {"signed": signed, "files": [
+            {"name": n, "sha256": hashlib.sha256(d).hexdigest(), "size": len(d)} for n, d in sorted(files.items())]}
+        if signed:
+            record["assets"]["certificate_identity"] = IDENTITY
+        if mutate:
+            mutate(record["assets"])
+        self.record.write_text(json.dumps(record))
+
+    def test_body_lists_each_file_and_the_verification_commands(self):
+        self.with_assets()
+        text = module.body(self.root, "v1.2.3", self.record, "m7gtw/gateway")
+        self.assertTrue(text.startswith(NOTES))
+        self.assertLess(text.index("## Digests"), text.index("## Downloads"))
+        for name, data in FILES.items():
+            self.assertIn(f"| `{name}` | `{hashlib.sha256(data).hexdigest()}` |", text)
+        # Signatures are attached, not listed as downloads.
+        self.assertNotIn("| `SHA256SUMS.sigstore.json`", text)
+        self.assertIn("sha256sum --check --ignore-missing SHA256SUMS", text)
+        self.assertIn("cosign verify-blob --bundle SHA256SUMS.sigstore.json \\\n"
+                      f"  --certificate-identity {IDENTITY} \\\n"
+                      "  --certificate-oidc-issuer https://token.actions.githubusercontent.com SHA256SUMS\n", text)
+        self.assertIn("gh attestation verify m7gtw-1.2.3-linux-amd64.tar.gz --repo m7gtw/gateway", text)
+        self.assertIn("(https://m7gtw.com/docs/start/install-binary/)", text)
+
+    def test_unsigned_files_say_so_and_show_no_signature_command(self):
+        self.with_assets(signed=False)
+        text = module.body(self.root, "v1.2.3", self.record, "m7gtw/gateway")
+        self.assertIn("sha256sum --check", text)
+        self.assertIn("not signed", text)
+        self.assertNotIn("cosign", text)
+        self.assertNotIn("gh attestation", text)
+
+    def test_a_record_without_files_keeps_the_earlier_body(self):
+        text = module.body(self.root, "v1.2.3", self.record, "m7gtw/gateway")
+        self.assertNotIn("## Downloads", text)
+        self.assertTrue(text.rstrip().endswith("|"))
+
+    def test_create_attaches_exactly_the_recorded_files(self):
+        self.with_assets()
+        self.run_create("missing", record=self.record, assets_dir=self.assets)
+        create = self.calls()[-1]
+        attached = create.split(" --latest ", 1)[1].split(" ")
+        self.assertEqual(attached, [str(self.assets / n) for n in sorted({**FILES, **SIGNATURES})])
+        self.assertEqual((self.root / "sent.md").read_text(),
+                         module.body(self.root, "v1.2.3", self.record, "m7gtw/gateway"))
+
+    def test_a_record_that_differs_from_the_stated_digest_refuses_before_any_call(self):
+        self.with_assets()
+        stated = hashlib.sha256(self.record.read_bytes()).hexdigest()
+        for other in ("0" * 64, "", stated.upper(), "sha256:" + stated):
+            with self.assertRaisesRegex(module.Refused, "differs from the digest the publish job stated"):
+                self.run_create("missing", record=self.record, assets_dir=self.assets, record_sha256=other)
+        with self.assertRaisesRegex(module.Refused, "differs from the digest the publish job stated"):
+            self.run_create("missing", record=self.root / "absent.json", assets_dir=self.assets, record_sha256=stated)
+        with self.assertRaisesRegex(module.Refused, "--record-sha256 needs --record"):
+            self.run_create("missing", record_sha256=stated)
+        self.assertEqual(self.calls(), [])
+        self.run_create("missing", record=self.record, assets_dir=self.assets, record_sha256=stated)
+        self.assertTrue(self.calls()[-1].startswith("release create v1.2.3"))
+        # One byte more in the record, and the same call refuses.
+        self.record.write_text(self.record.read_text() + "\n")
+        with self.assertRaisesRegex(module.Refused, "differs from the digest the publish job stated"):
+            self.run_create("missing", record=self.record, assets_dir=self.assets, record_sha256=stated)
+
+    def test_files_and_record_go_together(self):
+        self.with_assets()
+        with self.assertRaisesRegex(module.Refused, "go together"):
+            self.run_create("missing", record=self.record)
+        record = json.loads(self.record.read_text())
+        del record["assets"]
+        self.record.write_text(json.dumps(record))
+        with self.assertRaisesRegex(module.Refused, "go together"):
+            self.run_create("missing", record=self.record, assets_dir=self.assets)
+        with self.assertRaisesRegex(module.Refused, "go together"):
+            self.run_create("missing", assets_dir=self.assets)
+        self.assertEqual(self.calls(), [])
+
+    def test_a_directory_that_differs_from_the_record_refuses_before_any_call(self):
+        cases = [
+            (lambda d: (d / "m7gtw-1.2.3-openapi.yaml").write_bytes(b"openapi: 3.1.1\n"), "differs from the digest"),
+            (lambda d: (d / "m7gtw-1.2.3-openapi.yaml").write_bytes(b"x"), "not the recorded file"),
+            (lambda d: (d / "m7gtw-1.2.3-openapi.yaml").unlink(), "differ from the record"),
+            (lambda d: (d / "stray.txt").write_text("x"), "differ from the record: stray.txt"),
+        ]
+        for change, message in cases:
+            with self.subTest(message=message):
+                self.with_assets()
+                change(self.assets)
+                with self.assertRaisesRegex(module.Refused, message):
+                    self.run_create("missing", record=self.record, assets_dir=self.assets)
+                for path in self.assets.iterdir():
+                    path.unlink()
+        self.with_assets()
+        with self.assertRaisesRegex(module.Refused, "no such directory"):
+            self.run_create("missing", record=self.record, assets_dir=self.root / "absent")
+        self.assertFalse(any(c.startswith("release create") for c in self.calls()))
+
+    def test_a_malformed_file_list_refuses(self):
+        mutations = [
+            lambda a: a["files"].clear(),
+            lambda a: a["files"][0].update(sha256="short"),
+            lambda a: a["files"][0].update(name="../SHA256SUMS"),
+            lambda a: a["files"][0].update(size=0),
+            lambda a: a["files"].append(dict(a["files"][0])),
+            lambda a: a.update(files=[f for f in a["files"] if f["name"] != "SHA256SUMS"]),
+            lambda a: a.update(signed=False),
+            lambda a: a.update(signed="yes"),
+            lambda a: a.update(files=[f for f in a["files"] if f["name"] != "SHA256SUMS.sigstore.json"]),
+            lambda a: a.update(certificate_identity="https://github.com/m7gtw/gateway/.github/workflows/ci.yml@refs/heads/main"),
+            lambda a: a.pop("certificate_identity"),
+            lambda a: a.pop("files"),
+        ]
+        for index, mutate in enumerate(mutations):
+            with self.subTest(mutation=index):
+                self.with_assets(mutate=mutate)
+                with self.assertRaises(module.Refused):
+                    module.body(self.root, "v1.2.3", self.record, "m7gtw/gateway")
 
 
 if __name__ == "__main__":

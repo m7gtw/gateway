@@ -208,3 +208,9 @@ tenant-filter store/topics.go:UnmirroredTopicAssignments df3e3d6556b2 1 worker: 
 tenant-filter store/trace_explorer.go:TraceRecords 7e216d6eb7d3 1 keyed by the request IDs of a trace the caller read through its scope
 tenant-filter store/usage_origin.go:UsageOriginBackfill d515d2ee2bce 1 status of the one-time request origin backfill
 tenant-filter store/usage_origin.go:UsageOriginTarget 94bf0baa2183 1 one-time request origin backfill: the last row to classify
+
+# Global administrators are not owned by an organization: setup and the
+# last-administrator guard count role='admin' across the gateway and return
+# no row of any organization.
+tenant-filter store/console_setup.go:ConsoleAdministrators aa4b8b05a7f2 1 counts the active global administrators to decide whether setup is open
+tenant-filter store/console_setup.go:guardLastAdministrator f95d19dad830 1 locks the active global administrators so the last one cannot be demoted or disabled

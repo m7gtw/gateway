@@ -189,7 +189,13 @@ type loginAttempt struct {
 // with Retry-After when the client address is locked out (or its remaining
 // attempts are all in flight). It reports whether the sign-in may go on.
 func (s *Server) beginLogin(w http.ResponseWriter, r *http.Request) (*loginAttempt, bool) {
-	a := &loginAttempt{s: s, key: loginLockoutKey(r), policy: s.current(r).Admin.LoginLockoutPolicy()}
+	return s.beginLoginUnder(w, r, s.current(r).Admin.LoginLockoutPolicy())
+}
+
+// beginLoginUnder is beginLogin with the policy chosen by the caller. The
+// failures of every caller share one count per client address.
+func (s *Server) beginLoginUnder(w http.ResponseWriter, r *http.Request, policy config.LoginLockoutPolicy) (*loginAttempt, bool) {
+	a := &loginAttempt{s: s, key: loginLockoutKey(r), policy: policy}
 	if !a.policy.Enabled() {
 		return a, true
 	}

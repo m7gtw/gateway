@@ -1,0 +1,51 @@
+# Render Blueprint for m7gtw: a trial on the free plans. The free database is deleted 30 days after it is created and the free web service sleeps after 15 minutes without traffic: never keep real data here.
+# The "Deploy to Render" button reads this file (blueprintPath). Render asks
+# for every variable marked sync: false; take them from platform.env, which
+# deploy/platforms/generate-secrets.sh writes on your machine.
+services:
+  - type: web
+    name: m7gtw
+    runtime: image
+    image:
+      url: ghcr.io/m7gtw/gateway:0.0.1
+    plan: free
+    region: oregon
+    numInstances: 1
+    healthCheckPath: /health/ready
+    # A button deploy never follows this repository: upgrade by changing the tag.
+    autoDeployTrigger: "off"
+    envVars:
+      # The gateway listens on 8080; Render routes to the port named here.
+      - key: PORT
+        value: "8080"
+      # Render serves HTTPS only: console cookies always carry Secure.
+      - key: GATEWAY_ADMIN_ALLOW_INSECURE_HTTP
+        value: "false"
+      - key: GATEWAY_DATABASE_URL
+        fromDatabase:
+          name: m7gtw-db
+          property: connectionString
+      # Any 32 bytes or more: Render's generated value fits.
+      - key: GATEWAY_UI_SESSION_KEY
+        generateValue: true
+      # 64 hexadecimal characters; Render's generated value is base64, which
+      # the gateway refuses, so this one comes from platform.env.
+      - key: GATEWAY_PROVIDER_ENCRYPTION_KEY
+        sync: false
+      # SHA-256 of tokens that stay on your machine.
+      - key: GATEWAY_UI_ADMIN_SHA256
+        sync: false
+      - key: GATEWAY_UI_VIEWER_SHA256
+        sync: false
+      - key: GATEWAY_CLIENT_KEY_SHA256
+        sync: false
+      # Your OpenAI key, or the word unset to add providers in the console later.
+      - key: OPENAI_API_KEY
+        sync: false
+databases:
+  - name: m7gtw-db
+    databaseName: gateway
+    user: gateway
+    plan: free
+    region: oregon
+    postgresMajorVersion: "16"

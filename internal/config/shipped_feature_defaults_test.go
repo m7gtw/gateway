@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"reflect"
+	"strings"
 	"testing"
 
 	"gopkg.in/yaml.v3"
@@ -33,6 +34,25 @@ var shippedDisabledFeatureDefaults = []string{
 	"mcp_aws_sigv4",
 	"responses_cache_options",
 	"budget_fallbacks",
+}
+
+// The shipped configuration starts with one shared console token: the
+// read-only viewer session is opt-in, so no second hash is needed.
+func TestShippedConfigurationStartsWithoutAViewerToken(t *testing.T) {
+	shippedEnvironment(t)
+	t.Setenv("GATEWAY_UI_VIEWER_SHA256", "")
+	c, err := loadShipped(t)
+	if err != nil {
+		t.Fatalf("the shipped configuration needs a viewer token hash: %v", err)
+	}
+	if c.Features["admin_viewer"] {
+		t.Fatal("admin_viewer is on in the shipped configuration")
+	}
+	// Turning it on still requires the second hash.
+	c.Features["admin_viewer"] = true
+	if err := c.Validate(); err == nil || !strings.Contains(err.Error(), "admin_viewer requires a distinct SHA-256 viewer token") {
+		t.Fatalf("admin_viewer on without its hash: %v", err)
+	}
 }
 
 func TestShippedDisabledFeatureDefaults(t *testing.T) {

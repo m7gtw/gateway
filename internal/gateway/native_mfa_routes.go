@@ -276,7 +276,7 @@ func (s *Server) mfaFreshProof(w http.ResponseWriter, r *http.Request, x *mfaCtx
 }
 
 func (s *Server) reissueAfterChange(w http.ResponseWriter, r *http.Request, x *mfaCtx, epoch int64, method string) {
-	secure := r.TLS != nil || !x.c.Admin.AllowInsecureHTTP
+	secure := s.cookieSecure(r, x.c)
 	s.issueNativeSession(w, x.c, x.session.NativeInner, x.session.SessionExpiry, epoch, method, x.session.CSRF, secure)
 }
 
@@ -678,7 +678,7 @@ func (s *Server) removeNativeFactor(w http.ResponseWriter, r *http.Request, x *m
 	}
 	// The last factor is gone: this proven session ends and the next sign-in
 	// uses the first factor alone (the identity is not required).
-	http.SetCookie(w, &http.Cookie{Name: adminCookie, Value: "", Path: "/", HttpOnly: true, Secure: r.TLS != nil || !x.c.Admin.AllowInsecureHTTP, SameSite: http.SameSiteStrictMode, MaxAge: -1}) // #nosec G124 -- clears the session cookie
+	http.SetCookie(w, &http.Cookie{Name: adminCookie, Value: "", Path: "/", HttpOnly: true, Secure: s.cookieSecure(r, x.c), SameSite: http.SameSiteStrictMode, MaxAge: -1}) // #nosec G124 -- clears the session cookie
 	adminJSONResponse(w, map[string]any{"removed": id, "signed_out": true})
 }
 

@@ -420,12 +420,25 @@ type TraceLedger struct {
 	InputTokens     int64 `json:"input_tokens"`
 	OutputTokens    int64 `json:"output_tokens"`
 	ModelDurationMS int64 `json:"model_duration_ms"`
+	// PendingCalls counts the calls of the trace the gateway accepted
+	// (a durable receipt, written before the provider is called) whose
+	// usage event is not written yet: the sums above do not hold them.
+	PendingCalls int `json:"pending_calls"`
 }
 
 // The usage events of each trial's traces: the run's team only, written
 // since the evaluation was planned (a second before, for clock skew
 // between the gateway and the database), so neither another team's calls
 // nor an old trace's are ever counted.
+//
+// The same statement, so the same snapshot, counts the durable receipts of
+// those traces that are still pending: a call the gateway accepted whose
+// usage event is not written yet. A receipt is committed before the
+// provider is called and finalized in the transaction that writes its
+// usage event, so in one snapshot a call is either pending or in the
+// sums, never neither: a trace with no pending receipt has every accepted
+// call in its ledger. Two statements would let a call be finalized
+// between them and be counted by neither.
 const agentTrialsQuery = `WITH it AS (
  SELECT r.id AS run_id,i.item_id,i.trace_id,i.judge_trace_id,r.team_id FROM gateway_eval_runs r JOIN gateway_eval_run_items i ON i.run_id=r.id
  WHERE r.agent_eval_id=$1 AND r.team_id=$2 AND i.outcome IS NOT NULL
@@ -438,9 +451,16 @@ const agentTrialsQuery = `WITH it AS (
   CASE WHEN v.state='known' THEN v.amount_usd
    ELSE (SELECT sum(l.amount_usd) FROM gateway_usage_charge_lines l WHERE l.usage_id=ev.id AND l.state='known') END AS known
  FROM ev LEFT JOIN gateway_usage_valuations v ON v.usage_id=ev.id
+), led AS (
+ SELECT run_id,item_id,judge,count(*) AS requests,count(*) FILTER (WHERE state IS DISTINCT FROM 'known') AS unvalued,COALESCE(sum(known),0)::text AS amount,count(known) AS valued,count(DISTINCT request_id) AS calls,COALESCE(sum(input_tokens),0)::bigint AS input_tokens,COALESCE(sum(output_tokens),0)::bigint AS output_tokens,COALESCE(sum(duration_ms),0)::bigint AS duration_ms
+ FROM val GROUP BY run_id,item_id,judge
+), pend AS (
+ SELECT it.run_id,it.item_id,false AS judge,count(*) AS pending FROM it JOIN gateway_durable_usage d ON d.state='pending' AND d.trace_id=it.trace_id AND d.team=it.team_id AND d.accepted_at>=$3::timestamptz-interval '1 second' GROUP BY it.run_id,it.item_id
+ UNION ALL
+ SELECT it.run_id,it.item_id,true,count(*) FROM it JOIN gateway_durable_usage d ON d.state='pending' AND d.trace_id=it.judge_trace_id AND d.team=it.team_id AND d.accepted_at>=$3::timestamptz-interval '1 second' GROUP BY it.run_id,it.item_id
 )
-SELECT run_id,item_id,judge,count(*),count(*) FILTER (WHERE state IS DISTINCT FROM 'known'),COALESCE(sum(known),0)::text,count(known),count(DISTINCT request_id),COALESCE(sum(input_tokens),0)::bigint,COALESCE(sum(output_tokens),0)::bigint,COALESCE(sum(duration_ms),0)::bigint
-FROM val GROUP BY run_id,item_id,judge`
+SELECT run_id,item_id,judge,COALESCE(l.requests,0),COALESCE(l.unvalued,0),COALESCE(l.amount,'0'),COALESCE(l.valued,0),COALESCE(l.calls,0),COALESCE(l.input_tokens,0),COALESCE(l.output_tokens,0),COALESCE(l.duration_ms,0),COALESCE(p.pending,0)
+FROM led l FULL JOIN pend p USING (run_id,item_id,judge)`
 
 // AgentTrials reads every recorded trial of an evaluation with its
 // ledger. The caller has authorized the evaluation.
@@ -481,10 +501,14 @@ FROM gateway_eval_run_items i JOIN gateway_eval_runs r ON r.id=i.run_id WHERE r.
 		var judge bool
 		var requests, unvalued, known int
 		var l TraceLedger
-		if err := rows.Scan(&runID, &itemID, &judge, &requests, &unvalued, &amount, &known, &l.ModelCalls, &l.InputTokens, &l.OutputTokens, &l.ModelDurationMS); err != nil {
+		if err := rows.Scan(&runID, &itemID, &judge, &requests, &unvalued, &amount, &known, &l.ModelCalls, &l.InputTokens, &l.OutputTokens, &l.ModelDurationMS, &l.PendingCalls); err != nil {
 			return nil, fmt.Errorf("agent trial ledger: %w", err)
 		}
-		l.LedgerCost = LedgerCost{State: ledgerState(requests, unvalued, known), KnownUSD: amount, Requests: requests, UnvaluedRequests: unvalued}
+		if requests > 0 {
+			// A trace with pending calls only has no cost yet: it stays
+			// without a state, as a trace with no call, never "known".
+			l.LedgerCost = LedgerCost{State: ledgerState(requests, unvalued, known), KnownUSD: amount, Requests: requests, UnvaluedRequests: unvalued}
+		}
 		i, ok := index[[2]string{runID, itemID}]
 		if !ok {
 			continue

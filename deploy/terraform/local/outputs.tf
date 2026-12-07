@@ -69,7 +69,7 @@ output "admin_token" {
 }
 
 output "viewer_token" {
-  description = "A read-only console sign-in. Read it with: terraform output -raw viewer_token"
+  description = "A read-only console sign-in, accepted only with features.admin_viewer: true (off by default). Read it with: terraform output -raw viewer_token"
   value       = local.viewer_token
   sensitive   = true
 }

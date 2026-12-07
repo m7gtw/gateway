@@ -1,0 +1,60 @@
+# DigitalOcean App Platform template for m7gtw, read by the "Deploy to
+# DigitalOcean" button. The form asks for every variable without a value; take
+# them from platform.env, which deploy/platforms/generate-secrets.sh writes on
+# your machine.
+spec:
+  name: m7gtw
+  region: nyc
+  services:
+    - name: gateway
+      image:
+        registry_type: GHCR
+        registry: m7gtw
+        repository: gateway
+        tag: 0.0.1
+      instance_size_slug: apps-s-1vcpu-0.5gb
+      instance_count: 1
+      http_port: 8080
+      health_check:
+        http_path: /health/ready
+        # The first start creates the database schema before it answers.
+        initial_delay_seconds: 30
+        period_seconds: 10
+        timeout_seconds: 3
+        failure_threshold: 12
+      envs:
+        - key: GATEWAY_DATABASE_URL
+          scope: RUN_TIME
+          value: ${db.DATABASE_URL}
+        # App Platform serves HTTPS only: console cookies always carry Secure.
+        - key: GATEWAY_ADMIN_ALLOW_INSECURE_HTTP
+          scope: RUN_TIME
+          value: "false"
+        # 64 hexadecimal characters each.
+        - key: GATEWAY_UI_SESSION_KEY
+          scope: RUN_TIME
+          type: SECRET
+        - key: GATEWAY_PROVIDER_ENCRYPTION_KEY
+          scope: RUN_TIME
+          type: SECRET
+        # SHA-256 of tokens that stay on your machine.
+        - key: GATEWAY_UI_ADMIN_SHA256
+          scope: RUN_TIME
+          type: SECRET
+        - key: GATEWAY_UI_VIEWER_SHA256
+          scope: RUN_TIME
+          type: SECRET
+        - key: GATEWAY_CLIENT_KEY_SHA256
+          scope: RUN_TIME
+          type: SECRET
+        # Your OpenAI key, or the word unset to add providers in the console later.
+        - key: OPENAI_API_KEY
+          scope: RUN_TIME
+          type: SECRET
+  databases:
+    # A development database: one node, no standby. Replace it with a managed
+    # cluster before real use.
+    - name: db
+      engine: PG
+      version: "16"
+      production: false

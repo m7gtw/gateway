@@ -1,6 +1,6 @@
 import type { Config } from "./api";
 
-type FeatureContext = Pick<
+export type FeatureContext = Pick<
   Config,
   "admin_role" | "features" | "feature_access"
 > &

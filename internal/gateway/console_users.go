@@ -185,7 +185,12 @@ func (s *Server) updateConsoleUser(w http.ResponseWriter, r *http.Request) {
 	if s.current(r).Features["idp_team_sync"] {
 		ctx = store.WithIdPTeamSync(ctx)
 	}
+	ctx = lastAdministratorGuard(ctx, s.current(r))
 	user, err := s.store.UpdateConsoleUserWithRoles(ctx, id, name, input.Role, input.TeamIDs, roles, *input.Version, corekit.ConsoleActor(session), requestIDOf(r))
+	if errors.Is(err, store.ErrLastAdministrator) {
+		refuseLastAdministrator(w)
+		return
+	}
 	if errors.Is(err, store.ErrOrganizationScope) {
 		problem(w, 403, "organization_forbidden", "Users of an organization have team-scoped roles and only that organization's teams")
 		return
@@ -227,7 +232,11 @@ func (s *Server) disableConsoleUser(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
-	err := s.store.DisableConsoleUser(ctx, id, corekit.ConsoleActor(session), requestIDOf(r))
+	err := s.store.DisableConsoleUser(lastAdministratorGuard(ctx, s.current(r)), id, corekit.ConsoleActor(session), requestIDOf(r))
+	if errors.Is(err, store.ErrLastAdministrator) {
+		refuseLastAdministrator(w)
+		return
+	}
 	if errors.Is(err, store.ErrIdentityNotFound) {
 		problem(w, 404, "console_user_not_found", "User not found or already disabled")
 		return

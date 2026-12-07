@@ -15,16 +15,26 @@ person's account.
   body --tag ... [--record release.json]
       Prints the page's body: the notes, byte for byte, then (with the
       publish job's record) the published digests: the image index, each
-      platform manifest and the Helm chart.
+      platform manifest and the Helm chart; and, when the record lists the
+      release's files (the binaries, the OpenAPI document, the SBOM and
+      SHA256SUMS), each file with its SHA-256 and the commands that verify a
+      download.
 
-  create --tag ... [--record release.json] [--final-only] [--repo OWNER/NAME]
+  create --tag ... [--record release.json] [--record-sha256 HEX]
+         [--assets DIR] [--final-only] [--repo OWNER/NAME]
       Refuses when a release of the tag already exists, then runs
       `gh release create <tag> --verify-tag` (the tag must already exist on
       GitHub) with the title "m7gtw <version>" and the body above. A final
       version is marked latest; a release candidate is a pre-release and
-      never latest. gh reads GH_TOKEN.
+      never latest. gh reads GH_TOKEN. A record that lists files needs
+      --assets, the directory that holds exactly those files with those
+      digests; they are attached in the same call, so the release is
+      published with its files or not at all. --record-sha256 is the
+      record's SHA-256 as the publish job stated it in a job output: a
+      record that differs is refused before it is read.
 """
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -36,6 +46,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 TAG = re.compile(r"^v([0-9]+\.[0-9]+\.[0-9]+)(-rc\.[1-9][0-9]*)?$")
 DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
+SHA256 = re.compile(r"^[0-9a-f]{64}$")
+ASSET = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+SIGNATURE = ".sigstore.json"
+SUMS = "SHA256SUMS"
+ISSUER = "https://token.actions.githubusercontent.com"
+INSTALL = "https://m7gtw.com/docs/start/install-binary/"
 
 
 class Refused(Exception):
@@ -84,23 +100,121 @@ def digests(record):
     return "\n".join(lines) + "\n"
 
 
-def body(root, tag, record=None):
+def asset_list(record):
+    """The files the record lists, or None for a record without files (a
+    release made before the binaries were attached)."""
+    try:
+        data = json.loads(Path(record).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        raise Refused(f"{record}: not a release record") from None
+    if not isinstance(data, dict) or "assets" not in data:
+        return None
+    try:
+        assets = data["assets"]
+        files = [(f["name"], f["sha256"], f["size"]) for f in assets["files"]]
+        signed = assets["signed"]
+        identity = assets["certificate_identity"] if signed else ""
+    except (KeyError, TypeError):
+        raise Refused(f"{record}: the release files are not listed with name, sha256 and size") from None
+    names = [name for name, _, _ in files]
+    if (not files or signed not in (True, False) or len(set(names)) != len(names) or SUMS not in names
+            or any(not isinstance(name, str) or not ASSET.fullmatch(name) or not SHA256.fullmatch(str(digest))
+                   or not isinstance(size, int) or isinstance(size, bool) or size <= 0
+                   for name, digest, size in files)):
+        raise Refused(f"{record}: a release file's name, digest or size is missing or malformed")
+    if signed != any(name.endswith(SIGNATURE) for name in names) or signed != (SUMS + SIGNATURE in names):
+        raise Refused(f"{record}: the record and the files disagree on whether the release is signed")
+    if signed and not re.fullmatch(r"https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/\.github/workflows/"
+                                   r"release\.yml@refs/tags/v[0-9A-Za-z.-]+", str(identity)):
+        raise Refused(f"{record}: the signing identity is not the release workflow at a tag")
+    return {"files": sorted(files), "signed": signed, "identity": identity}
+
+
+def downloads(assets, repo):
+    """The download section of the body: each file with its SHA-256, and the
+    commands that verify a download."""
+    listed = [(name, digest) for name, digest, _ in assets["files"] if not name.endswith(SIGNATURE)]
+    example = next((name for name, _ in listed if name.endswith("-linux-amd64.tar.gz")), listed[0][0])
+    lines = ["", "## Downloads", "",
+             "The gateway as one executable with the console embedded, for Linux, macOS and Windows on amd64 and "
+             f"arm64. It needs a PostgreSQL you provide: see [install from a release binary]({INSTALL}).", "",
+             "| File | SHA-256 |", "| --- | --- |"]
+    lines += [f"| `{name}` | `{digest}` |" for name, digest in listed]
+    lines += ["", "Verify a download before running it, from the directory that holds it and `SHA256SUMS`:", "",
+              "```sh", "sha256sum --check --ignore-missing SHA256SUMS   # macOS: shasum -a 256 --check --ignore-missing SHA256SUMS"]
+    if assets["signed"]:
+        lines += [f"cosign verify-blob --bundle {SUMS}{SIGNATURE} \\",
+                  f"  --certificate-identity {assets['identity']} \\",
+                  f"  --certificate-oidc-issuer {ISSUER} {SUMS}"]
+        if repo:
+            lines.append(f"gh attestation verify {example} --repo {repo}")
+        lines += ["```", "",
+                  f"`{SUMS}` and each archive are signed keyless by the release workflow at this tag "
+                  f"(`<file>{SIGNATURE}`, cosign 3 or later), and every listed file has a build provenance "
+                  "attestation."]
+    else:
+        lines += ["```", "", "This release's files are not signed."]
+    return "\n".join(lines) + "\n"
+
+
+def check_assets(assets, directory):
+    """The paths to attach: the directory holds exactly the record's files."""
+    directory = Path(directory)
+    wanted = {name: (digest, size) for name, digest, size in assets["files"]}
+    try:
+        present = {p.name for p in directory.iterdir()}
+    except OSError:
+        raise Refused(f"{directory}: no such directory of release files") from None
+    if present != set(wanted):
+        raise Refused("the release files differ from the record: "
+                      + ", ".join(sorted(present ^ set(wanted))))
+    for name, (digest, size) in sorted(wanted.items()):
+        path = directory / name
+        if path.is_symlink() or not path.is_file() or path.stat().st_size != size:
+            raise Refused(f"{name} is not the recorded file")
+        found = hashlib.sha256()
+        with open(path, "rb") as handle:
+            for block in iter(lambda: handle.read(1 << 20), b""):
+                found.update(block)
+        if found.hexdigest() != digest:
+            raise Refused(f"{name} differs from the digest in the record")
+    return [str(directory / name) for name in sorted(wanted)]
+
+
+def body(root, tag, record=None, repo=None):
     notes = notes_path(root, tag).read_text(encoding="utf-8")
     if record is None:
         return notes
-    return notes + ("" if notes.endswith("\n") else "\n") + digests(record)
+    text = notes + ("" if notes.endswith("\n") else "\n") + digests(record)
+    assets = asset_list(record)
+    return text + (downloads(assets, repo) if assets else "")
 
 
 def gh(args, env):
-    return subprocess.run(["gh", *args], capture_output=True, text=True, env=env, timeout=120)
+    # Long enough for the upload of the release's files (about 135 MB).
+    return subprocess.run(["gh", *args], capture_output=True, text=True, env=env, timeout=900)
 
 
-def create(root, tag, record=None, final_only=False, repo=None):
+def create(root, tag, record=None, final_only=False, repo=None, assets_dir=None, record_sha256=None):
     version = check(root, tag, final_only)
-    text = body(root, tag, record)
+    if record_sha256 is not None:
+        if record is None:
+            raise Refused("--record-sha256 needs --record")
+        try:
+            found = hashlib.sha256(Path(record).read_bytes()).hexdigest()
+        except OSError:
+            found = None
+        if not SHA256.fullmatch(record_sha256) or found != record_sha256:
+            raise Refused(f"{record} differs from the digest the publish job stated")
     repo = repo or os.environ.get("GITHUB_REPOSITORY", "")
     if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo):
         raise Refused("no repository: pass --repo OWNER/NAME or set GITHUB_REPOSITORY")
+    text = body(root, tag, record, repo)
+    assets = asset_list(record) if record is not None else None
+    if (assets is None) != (assets_dir is None):
+        raise Refused("the record's release files and --assets go together: a release is published with "
+                      "every file its record lists, or with none")
+    files = check_assets(assets, assets_dir) if assets else []
     env = dict(os.environ)
     seen = gh(["release", "view", tag, "--repo", repo, "--json", "tagName"], env)
     if seen.returncode == 0:
@@ -112,7 +226,7 @@ def create(root, tag, record=None, final_only=False, repo=None):
         notes = Path(work) / "body.md"
         notes.write_text(text, encoding="utf-8")
         made = gh(["release", "create", tag, "--repo", repo, "--verify-tag", "--title", f"m7gtw {version}",
-                   "--notes-file", str(notes), *flags], env)
+                   "--notes-file", str(notes), *flags, *files], env)
     if made.returncode != 0:
         raise Refused(f"gh release create failed: {(made.stderr or made.stdout).strip()[:500]}")
     return made.stdout.strip()
@@ -129,17 +243,20 @@ def main(argv=None):
             p.add_argument("--record", type=Path)
         if name != "body":
             p.add_argument("--final-only", action="store_true")
-        if name == "create":
+        if name != "check":
             p.add_argument("--repo")
+        if name == "create":
+            p.add_argument("--assets", type=Path)
+            p.add_argument("--record-sha256")
     args = parser.parse_args(argv)
     try:
         if args.command == "check":
             print(check(args.root, args.tag, args.final_only))
         elif args.command == "body":
             check(args.root, args.tag)
-            sys.stdout.write(body(args.root, args.tag, args.record))
+            sys.stdout.write(body(args.root, args.tag, args.record, args.repo or os.environ.get("GITHUB_REPOSITORY")))
         else:
-            print(create(args.root, args.tag, args.record, args.final_only, args.repo))
+            print(create(args.root, args.tag, args.record, args.final_only, args.repo, args.assets, args.record_sha256))
     except Refused as error:
         print(f"github-release: {error}", file=sys.stderr)
         return 1

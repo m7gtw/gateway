@@ -11,6 +11,9 @@
 #   REVISION    the full commit the image was built from
 #   SBOM_DIR    sbom-linux-amd64.cdx.json and sbom-linux-arm64.cdx.json, the
 #               CycloneDX SBOMs the scan jobs wrote
+# SBOM_AMD64_SHA256 and SBOM_ARM64_SHA256 are required: the SHA-256 each scan
+# job stated for its SBOM (a job output in the release workflow). A file that
+# differs is refused before anything is signed or attested.
 # ghcr.io is signed keyless, with the job's OIDC token: Fulcio certifies the
 # workflow's identity and Rekor logs the signature. CERTIFICATE_IDENTITY (the
 # workflow at this tag, refs/tags/v<VERSION>) is required, and every signature
@@ -60,6 +63,10 @@ index=$(field index)
 case "$index" in sha256:*) ;; *) echo "image.json has no index digest" >&2; exit 1 ;; esac
 for arch in amd64 arm64; do
   [ -s "$sboms/sbom-linux-$arch.cdx.json" ] || { echo "missing $sboms/sbom-linux-$arch.cdx.json" >&2; exit 1; }
+  case "$arch" in amd64) name=SBOM_AMD64_SHA256 stated=${SBOM_AMD64_SHA256:-} ;; *) name=SBOM_ARM64_SHA256 stated=${SBOM_ARM64_SHA256:-} ;; esac
+  if [ -z "$stated" ]; then echo "set $name to the SHA-256 the scan job stated for sbom-linux-$arch.cdx.json" >&2; exit 2; fi
+  found=$(python3 -I -c 'import hashlib, sys; print(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest())' "$sboms/sbom-linux-$arch.cdx.json")
+  if [ "$found" != "$stated" ]; then echo "sbom-linux-$arch.cdx.json differs from the digest its scan job stated" >&2; exit 1; fi
 done
 # By digest, never by tag: the tag can move, the digest cannot. --recursive
 # also signs each platform manifest, for clients and admission policies that

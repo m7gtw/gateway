@@ -13,7 +13,7 @@ import tempfile
 
 # v2: PostgreSQL is mandatory, so the bundle carries its image beside the gateway.
 PROFILE = "offline-runtime-bundle/v2"
-BOOTSTRAP_CONFIG_SHA256 = "4058fc2da23b2f9606af9f4c329887525736cd0a77994cf32e5809723c7f757e"
+BOOTSTRAP_CONFIG_SHA256 = "9f134ed27e8c06aec7747261866461634d90a982003bf870589b6e2e7a2ce2b8"
 IMAGE_LIMIT = 2 * 1024**3
 IMAGES = ("images/gateway.tar", "images/postgres.tar")
 FILES = frozenset({"images/gateway.tar", "images/postgres.tar", "charts/gateway.tgz", "config/gateway.yaml", "config/edition-defaults.json", "config/defaults.yaml", "deploy/values.offline.json", "deploy/kubernetes.yaml", "deploy/compose.json", "api/openapi.yaml", "docs/offline-bundle.md", "bin/offline-probe", "source/offline_probe.go", "verify-offline-bundle.py", "offline_bundle.py"})

@@ -160,6 +160,9 @@ func (s *Store) UpdateConsoleUserWithRoles(ctx context.Context, id, name, role s
 		return u, err
 	}
 	defer tx.Rollback(ctx)
+	if err := guardLastAdministrator(ctx, tx, id, role == "admin"); err != nil {
+		return u, err
+	}
 	var version int64
 	var storedRole, storedOrg string
 	if err := tx.QueryRow(ctx, `SELECT u.version,u.created_at,`+presentedRole+`,COALESCE(u.organization_id,'') FROM gateway_console_users u WHERE u.id=$1 AND u.disabled_at IS NULL FOR UPDATE`, id).Scan(&version, &u.CreatedAt, &storedRole, &storedOrg); errors.Is(err, pgx.ErrNoRows) {
@@ -258,6 +261,9 @@ func (s *Store) DisableConsoleUser(ctx context.Context, id, actor, requestID str
 		return err
 	}
 	defer tx.Rollback(ctx)
+	if err := guardLastAdministrator(ctx, tx, id, false); err != nil {
+		return err
+	}
 	// The origin decides who may reactivate: only an identity provider undoes
 	// its own disable, never one made by a console administrator.
 	origin := "console"

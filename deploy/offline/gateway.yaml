@@ -21,6 +21,7 @@ features:
   realtime_client_secrets: false
   model_info: false
   a2a_agents: false
+  ag_ui_agents: false
   realtime: false
   ocr: false
   fine_tuning: false

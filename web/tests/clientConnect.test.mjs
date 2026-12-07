@@ -74,10 +74,7 @@ test("values that could break out of a quoted string give no command", () => {
 
 test("the Codex profile names no model when none is known", () => {
   const command = setupCommand("codex", "posix", { origin, key });
-  assert.match(
-    command,
-    /model_provider = "m7gtw"\n\n\[model_providers\.m7gtw\]/,
-  );
+  assert.match(command, /model_provider = "m7gtw"\n\[model_providers\.m7gtw\]/);
   assert.doesNotMatch(command, /^model = /m);
 });
 
@@ -314,6 +311,18 @@ const parseToml = (path) =>
     ).stdout,
   );
 
+// A PowerShell that reads the command line by line (standard input, a
+// console without PSReadLine) drops an empty line inside a here-string, and
+// some hosts end a multi-line block at one. Found on a real Windows host:
+// the Codex profile lost its empty line and the next run rewrote the file.
+test("the Windows commands hold no empty line", () => {
+  for (const client of ["claude_code", "codex"])
+    for (const v of [values, { origin, key }]) {
+      const command = setupCommand(client, "windows", v);
+      assert.equal(/^\s*$/m.test(command), false, client);
+    }
+});
+
 const profileFor = (url, model) => ({
   model_provider: "m7gtw",
   ...(model ? { model } : {}),
@@ -375,6 +384,34 @@ test("Codex: a clean machine, twice", () => {
     assert.equal(read(keyFile(box.home)), key + "\n");
     assert.equal(existsSync(profile + ".m7gtw-backup"), false);
     assert.ok(!box.programs().includes(key), box.programs());
+  } finally {
+    box.done();
+  }
+});
+
+test("Codex: a shared background server gets the restart note", () => {
+  // The server (remote control) makes the requests with the environment it
+  // started with, so a key added afterwards does not reach it.
+  const note = /shared background server[^\n]*--no-daemon/;
+  const clean = sandbox(null);
+  try {
+    const run = clean.run(setupCommand("codex", "posix", values));
+    assert.equal(run.status, 0, run.out);
+    assert.doesNotMatch(run.out, note);
+  } finally {
+    clean.done();
+  }
+  const box = sandbox(null);
+  try {
+    const daemon = join(box.home, ".codex", "app-server-daemon");
+    mkdirSync(daemon, { recursive: true });
+    writeFileSync(join(daemon, "app-server.pid"), "1\n");
+    const command = setupCommand("codex", "posix", values);
+    for (const round of [1, 2]) {
+      const run = box.run(command);
+      assert.equal(run.status, 0, run.out);
+      assert.match(run.out, note, `round ${round}`);
+    }
   } finally {
     box.done();
   }

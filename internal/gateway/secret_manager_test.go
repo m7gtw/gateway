@@ -67,10 +67,12 @@ func TestProviderCredentialFromSecretManager(t *testing.T) {
 	if adminGet(s, "/api/v1/admin/secret-manager", "").Code != 401 {
 		t.Fatal("anonymous status")
 	}
-	// Without the manager the same configuration fails closed at validation.
+	// Without the manager the key is gone: the configuration still loads,
+	// and the provider is reported as missing its credential (requests to it
+	// are refused), never served with a stale secret.
 	c.Features["secret_manager"] = false
-	if err := c.Validate(); err == nil || config.Secret("TEST_PROVIDER_KEY") != "" {
-		t.Fatal("manager still active with the flag off", err)
+	if err := c.Validate(); err != nil || config.Secret("TEST_PROVIDER_KEY") != "" || len(c.ProvidersMissingCredential()) != 1 {
+		t.Fatal("manager still active with the flag off", err, c.ProvidersMissingCredential())
 	}
 	if adminGet(s, "/api/v1/admin/secret-manager", admin).Code != 404 {
 		t.Fatal("flag off")

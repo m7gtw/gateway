@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/m7gtw/gateway/internal/config"
+	"github.com/m7gtw/gateway/internal/corekit"
 	"github.com/m7gtw/gateway/internal/evaltypes"
 	"github.com/m7gtw/gateway/internal/store"
 )
@@ -151,6 +152,8 @@ type agentTargetScore struct {
 	Latency             agentLatency     `json:"latency"`
 	ModelLatency        agentLatency     `json:"model_latency"`
 	FailureClasses      map[string]int   `json:"failure_classes"`
+	PendingCalls        int              `json:"pending_calls"`
+	MetricsState        string           `json:"metrics_state"`
 	MetricsComplete     bool             `json:"metrics_complete"`
 	Tasks               []agentTaskScore `json:"tasks"`
 }
@@ -475,6 +478,109 @@ FROM gateway_eval_run_items i JOIN gateway_usage_events e ON e.trace_id IN (i.tr
 	}
 	if n := l.count(`SELECT count(*) FROM gateway_eval_dataset_versions v JOIN gateway_eval_datasets d ON d.id=v.dataset_id WHERE d.team_id=$1 AND d.name='agent-tasks'`, l.acmeTeam); n != 1 {
 		t.Fatalf("an unchanged task wrote a version (%d)", n)
+	}
+}
+
+// A trial's metrics are complete when every call the gateway accepted for
+// it is in the ledger, not when one of them is. The gateway writes a call
+// in two steps: the durable receipt before the provider is called, the
+// usage event after the answer was served. The test makes those two writes
+// itself, in the order of a trial of two calls whose runner records the
+// verdict while the second call's usage event is still being written: the
+// scorecard reads pending, with the cost a lower bound, until that event is
+// written. The same for a judge call; another team's receipt of the same
+// trace holds nothing; and without durable receipts nothing proves the
+// ledger whole, so the scorecard reads unverified, never complete.
+func TestAgentEvalMetricsWaitForAcceptedCallsPostgres(t *testing.T) {
+	up := &agentStandin{}
+	l, _, api := agentEvalLab(t, false, up.serve(t), func(c *config.Config) { c.Features[evaltypes.AgentEvaluationsFlag] = true })
+	ctx := t.Context()
+	var plan store.AgentEval
+	if code, body := api(testToken, "POST", "/v1/agent-evals", `{"name":"settle","dataset_name":"settle-tasks","tasks":[{"id":"write","input":"Write the file"}],"targets":[{"label":"a","kind":"custom"}]}`); code != 201 || json.Unmarshal(body, &plan) != nil {
+		t.Fatal("plan", code, string(body))
+	}
+	trace, judgeTrace := corekit.RandomHex(16), corekit.RandomHex(16)
+	// 100 input and 20 output tokens at 1.25 and 2.5 per million: 0.000175.
+	call := func(team, traceID string) (string, store.UsageEvent) {
+		e := valuationEvent(team)
+		e.RequestID, e.TraceID = "req-"+corekit.RandomHex(8), traceID
+		return corekit.RandomHex(16), e
+	}
+	accept := func(id string, e store.UsageEvent) {
+		t.Helper()
+		if err := l.db.BeginDurableUsage(ctx, id, e); err != nil {
+			t.Fatal("receipt", err)
+		}
+	}
+	write := func(id string, e store.UsageEvent) {
+		t.Helper()
+		v := store.EvaluateUsage(e, valuationRate(), "")
+		if err := l.db.FinalizeDurableUsage(ctx, id, e, &v, false); err != nil {
+			t.Fatal("usage event", err)
+		}
+	}
+	read := func() (agentTargetScore, string) {
+		t.Helper()
+		code, body := api(testToken, "GET", "/v1/agent-evals/"+plan.ID+"?trials=a", "")
+		var card agentCard
+		if code != 200 || json.Unmarshal(body, &card) != nil || len(card.Scorecard.Targets) != 1 || len(card.Trials) != 1 {
+			t.Fatal("scorecard", code, string(body))
+		}
+		return card.Scorecard.Targets[0], string(body)
+	}
+
+	// The first call is whole, the second is accepted and answered, and
+	// the runner records the verdict.
+	first, firstEvent := call(l.acmeTeam, trace)
+	second, secondEvent := call(l.acmeTeam, trace)
+	accept(first, firstEvent)
+	write(first, firstEvent)
+	accept(second, secondEvent)
+	if code, body := api(testToken, "POST", "/v1/agent-evals/"+plan.ID+"/results", `{"results":[{"target":"a","task_id":"write","trial":1,"outcome":"pass","trace_id":"`+trace+`","judge_trace_id":"`+judgeTrace+`","latency_ms":7}]}`); code != 200 {
+		t.Fatal("record", code, string(body))
+	}
+	sc, body := read()
+	if sc.MetricsComplete || sc.MetricsState != "pending" || sc.PendingCalls != 1 || sc.ModelCalls != 1 || sc.AgentCost.Requests != 1 {
+		t.Fatalf("one of two calls written: complete=%v state=%q pending=%d calls=%d, want pending with 1 call written and 1 pending", sc.MetricsComplete, sc.MetricsState, sc.PendingCalls, sc.ModelCalls)
+	}
+	// The sum does not hold the second call: a lower bound, never known.
+	if sc.AgentCost.State != "partial" || sc.CostPerSuccessState != "partial" || !sameDecimal(sc.AgentCost.KnownUSD, "0.000175") {
+		t.Fatalf("cost with a call pending %+v %q", sc.AgentCost, sc.CostPerSuccessState)
+	}
+	if !strings.Contains(body, `"pending_calls":1`) {
+		t.Fatal("the trial's ledger does not name its pending call", body)
+	}
+
+	// The second call's usage event is written: now the ledger is whole.
+	write(second, secondEvent)
+	sc, _ = read()
+	if !sc.MetricsComplete || sc.MetricsState != "complete" || sc.PendingCalls != 0 || sc.ModelCalls != 2 || sc.AgentCost.Requests != 2 || sc.AgentCost.State != "known" || !sameDecimal(sc.AgentCost.KnownUSD, "0.00035") || sc.InputTokens != 200 {
+		t.Fatalf("both calls written %+v", sc)
+	}
+
+	// A judge call accepted and not yet written holds the scorecard too.
+	judge, judgeEvent := call(l.acmeTeam, judgeTrace)
+	accept(judge, judgeEvent)
+	if sc, _ = read(); sc.MetricsComplete || sc.MetricsState != "pending" || sc.PendingCalls != 1 || sc.JudgeCost.State != "unknown" || sc.TotalCost.State != "partial" {
+		t.Fatalf("a judge call pending %+v", sc)
+	}
+	write(judge, judgeEvent)
+	if sc, _ = read(); !sc.MetricsComplete || sc.JudgeCost.Requests != 1 || !sameDecimal(sc.TotalCost.KnownUSD, "0.000525") {
+		t.Fatalf("the judge call written %+v", sc)
+	}
+
+	// Another team's receipt of the same trace is not a call of the trial.
+	foreign, foreignEvent := call(l.globTeam, trace)
+	accept(foreign, foreignEvent)
+	if sc, _ = read(); !sc.MetricsComplete || sc.PendingCalls != 0 {
+		t.Fatalf("another team's pending receipt held the scorecard %+v", sc)
+	}
+
+	// Without durable receipts no call is recorded before its usage
+	// event: nothing is known to be missing and nothing proves it.
+	editLiveConfig(l.s, func(c *config.Config) { c.Features["durable_usage"] = false })
+	if sc, _ = read(); sc.MetricsComplete || sc.MetricsState != "unverified" || sc.ModelCalls != 2 {
+		t.Fatalf("without durable receipts %+v", sc)
 	}
 }
 

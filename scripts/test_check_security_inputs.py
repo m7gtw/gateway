@@ -26,7 +26,9 @@ FILES = ("scripts/security-inputs.lock.json", "scripts/security-scan.sh", "scrip
          # The rest of the Compose verdict: offline document builder and command.
          "scripts/offline_bundle.py", "cmd/composecheck/main.go", "internal/lazyregexp/lazyregexp.go",
          # The workflow lint and its accepted findings.
-         "scripts/check-workflows.py", ".zizmor-exceptions.yaml")
+         "scripts/check-workflows.py", ".zizmor-exceptions.yaml",
+         # The reader of the release archives the binaries check scans.
+         "scripts/release_assets.py")
 
 
 class CheckSecurityInputs(unittest.TestCase):

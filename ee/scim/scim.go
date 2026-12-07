@@ -6,6 +6,7 @@
 package scim
 
 import (
+	"context"
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/hex"
@@ -389,7 +390,10 @@ func (m *module) scimSetActive(w http.ResponseWriter, r *http.Request, active *b
 		return
 	}
 	if active != nil && !*active && u.DisabledAt == nil {
-		if err := m.h.Store().DisableConsoleUser(r.Context(), u.ID, "scim", m.h.RequestID(r)); err != nil && !errors.Is(err, store.ErrIdentityNotFound) {
+		if err := m.h.Store().DisableConsoleUser(m.guardLastAdministrator(r), u.ID, "scim", m.h.RequestID(r)); errors.Is(err, store.ErrLastAdministrator) {
+			refuseLastAdministrator(w)
+			return
+		} else if err != nil && !errors.Is(err, store.ErrIdentityNotFound) {
 			m.scimFailure(w, r, 500, "Could not disable user", err)
 			return
 		}
@@ -407,11 +411,29 @@ func (m *module) scimDeleteUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if u.DisabledAt == nil {
-		if err := m.h.Store().DisableConsoleUser(r.Context(), u.ID, "scim", m.h.RequestID(r)); err != nil && !errors.Is(err, store.ErrIdentityNotFound) {
+		if err := m.h.Store().DisableConsoleUser(m.guardLastAdministrator(r), u.ID, "scim", m.h.RequestID(r)); errors.Is(err, store.ErrLastAdministrator) {
+			refuseLastAdministrator(w)
+			return
+		} else if err != nil && !errors.Is(err, store.ErrIdentityNotFound) {
 			m.scimFailure(w, r, 500, "Could not disable user", err)
 			return
 		}
 	}
 	m.h.ForgetUnknownKeys()
 	w.WriteHeader(204)
+}
+
+// guardLastAdministrator is the request's context with the store's
+// last-administrator guard when the gateway has no shared admin token: an
+// identity provider that deactivates or deletes the only active global
+// administrator would leave a console nobody can open.
+func (m *module) guardLastAdministrator(r *http.Request) context.Context {
+	if m.h.Config(r).SharedAdminTokenConfigured() {
+		return r.Context()
+	}
+	return store.WithLastAdministratorGuard(r.Context())
+}
+
+func refuseLastAdministrator(w http.ResponseWriter) {
+	scimError(w, 409, "", "last_administrator: this user is the gateway's only active administrator and no shared admin token is configured; create another administrator first")
 }

@@ -1433,6 +1433,10 @@ func TestConfigurationInventoryFrozenReachableYAMLContract(t *testing.T) {
 		{Path: "content_capture.policies[].redaction.level", Type: "string", Owner: "ContentRedaction", Source: "internal/config/content_capture.go", Shape: "scalar", Terminal: true},
 		{Path: "content_capture.policies[].redaction.entities", Type: "[]string", Owner: "ContentRedaction", Source: "internal/config/content_capture.go", Shape: "list", Terminal: true},
 		{Path: "content_capture.policies[].redaction.allow", Type: "[]string", Owner: "ContentRedaction", Source: "internal/config/content_capture.go", Shape: "list", Terminal: true},
+		// The variable of the one-use setup token.
+		{Path: "admin.setup_token_env", Type: "string", Owner: "Admin", Source: "internal/config/config.go", Shape: "scalar", Terminal: true},
+		// The protocol an agent speaks (A2A or AG-UI).
+		{Path: "agents[].protocol", Type: "string", Owner: "Agent", Source: "internal/config/agents.go", Shape: "scalar", Terminal: true},
 	}
 	deltaPaths := map[string]bool{}
 	for _, f := range delta {
@@ -1470,7 +1474,7 @@ func TestConfigurationInventoryFrozenReachableYAMLContract(t *testing.T) {
 		}
 	}
 	expected := map[string]int{"server-lifecycle": 5, "network-connections": 9, "network-storage": 3, "storage": 9, "admission-runtime": 11, "stream-clocks-resilience": 25, "cache": 28, "observability-limits": 84, "bootstrap-trust-providers": 74, "routing-guardrails-finance": 150, "entity-schemas-presentation": 121, "registry-closure": 1}
-	if len(current) != 1589 || len(roots) != 43 || len(terminal) != 439 || containers != 81 || !reflect.DeepEqual(groups, expected) {
+	if len(current) != 1591 || len(roots) != 43 || len(terminal) != 439 || containers != 81 || !reflect.DeepEqual(groups, expected) {
 		t.Fatal("finite registered inventory partition changed")
 	}
 	b, err := json.Marshal(ParameterDefinitionsV11())

@@ -207,18 +207,24 @@ type Admin struct {
 	FederatedMFA    FederatedMFAPolicies `yaml:"federated_mfa" json:"-"`
 	// LocalMFA is native console MFA: TOTP, passkeys and
 	// one-time recovery codes after the console's first factor.
-	LocalMFA                     *LocalMFAConfig    `yaml:"local_mfa,omitempty" json:"-"`
-	OIDCProviders                NamedOIDCProviders `yaml:"oidc_providers" json:"-"`
-	OIDC                         *OIDC              `yaml:"oidc,omitempty"`
-	TokenSHA256Env               string             `yaml:"token_sha256_env"`
-	ViewerSHA256Env              string             `yaml:"viewer_token_sha256_env"`
-	SCIMSHA256Env                string             `yaml:"scim_token_sha256_env"`
-	AllowedSourceCIDRs           []string           `yaml:"allowed_source_cidrs,omitempty" json:"-"`
-	SessionKeyEnv                string             `yaml:"session_key_env"`
-	SessionPreviousKeyEnv        string             `yaml:"session_previous_key_env" json:"-"`
-	SessionPreviousKeyValidUntil string             `yaml:"session_previous_key_valid_until" json:"-"`
+	LocalMFA        *LocalMFAConfig    `yaml:"local_mfa,omitempty" json:"-"`
+	OIDCProviders   NamedOIDCProviders `yaml:"oidc_providers" json:"-"`
+	OIDC            *OIDC              `yaml:"oidc,omitempty"`
+	TokenSHA256Env  string             `yaml:"token_sha256_env"`
+	ViewerSHA256Env string             `yaml:"viewer_token_sha256_env"`
+	SCIMSHA256Env   string             `yaml:"scim_token_sha256_env"`
+	// SetupTokenEnv names the variable holding the one-use setup token that
+	// creates the first administrator from the console (setup_token flag).
+	SetupTokenEnv                string   `yaml:"setup_token_env"`
+	AllowedSourceCIDRs           []string `yaml:"allowed_source_cidrs,omitempty" json:"-"`
+	SessionKeyEnv                string   `yaml:"session_key_env"`
+	SessionPreviousKeyEnv        string   `yaml:"session_previous_key_env" json:"-"`
+	SessionPreviousKeyValidUntil string   `yaml:"session_previous_key_valid_until" json:"-"`
 	sessionKeys                  *sessionKeyringCapture
 	AllowInsecureHTTP            bool `yaml:"allow_insecure_http"`
+	// allowInsecureHTTPSource: "environment" when
+	// GATEWAY_ADMIN_ALLOW_INSECURE_HTTP set the field above.
+	allowInsecureHTTPSource string
 	// TokenLogin lets the shared admin and viewer tokens open a console
 	// session. Omitted means true. With false only named users and
 	// federated sign-in open the console.
@@ -750,6 +756,7 @@ var FeatureCatalog = []struct{ ID, Group, Description string }{
 	{"organizations", "Security", "Organizations above teams: every team belongs to one (org_default by migration) and an organization model ceiling applies on every request"},
 	{"organization_management", "Control plane", "Create, rename and set the model ceiling of organizations and move teams between them from the API and console; global administrators only"},
 	{"access_group_management", "Control plane", "Create, edit, disable and revert access groups from the API and console"},
+	{"setup_token", "Security", "First administrator from the console: while no administrator exists, the one-use secret in the variable named by admin.setup_token_env creates the first named administrator on the console's first-visit screen, then stops working; requires console_users"},
 	{"user_invitations", "Security", "Invite named console users with single-use expiring links; the invitee receives the credential"},
 	{"organization_model_aliases", "Catalog", "Organization model aliases: client names owned by one organization for an existing canonical gateway model, resolved only for keys of its teams before the gateway-wide aliases (shadowing one of the same name), within its model ceiling; managed by its organization admin and the global admin, or declared in YAML; requires organizations, model_aliases and PostgreSQL"},
 	{"organization_admins", "Security", "Multi-tenant mode: the org_admin console role administers one organization (its teams, team-scoped users, keys and audit view), every write checked against the stored organization of its target; organization creation, ceilings, gateway-wide settings and shared provider credentials stay with the global admin; requires organizations, console_users, granular_rbac, team_scoped_console, team_admin_console and PostgreSQL"},
@@ -921,6 +928,7 @@ var FeatureCatalog = []struct{ ID, Group, Description string }{
 	{"docs_site", "Developer", "Documentation site, Swagger and llms.txt, retaining existing UI requirement"},
 	{"realtime", "Inference", "OpenAI Realtime over WebSocket at /v1/realtime: the key and alias are checked before the upgrade, then frames pass through to the target with the provider credential"},
 	{"a2a_agents", "Agents", "A2A agent gateway: /a2a/{id} JSON-RPC (message/send, message/stream, tasks) and agent cards rewritten to the gateway, per-team access, agent credentials kept server side"},
+	{"ag_ui_agents", "Agents", "AG-UI agent gateway: /ag-ui/{id} takes a RunAgentInput and relays the agent's event stream, with per-team access, threads kept with the team that started them and agent credentials kept server side"},
 	{"model_follows", "Catalog", "Resolve models[].follows moving aliases to the newest declared version of a model family on one provider, recording the resolved model on usage and reporting every change; requires model_aliases"},
 	{"model_info", "Catalog", "GET /v1/model/info: mode, capabilities, context and advisory prices of each alias the key may call, without providers or URLs"},
 	{"semantic_fallbacks", "Resilience", "Retry once on context_window_fallback or content_policy_fallback when the provider refuses a chat request for context length or content policy"},
@@ -1358,6 +1366,10 @@ func (c *Config) validate(installCredentials bool) error {
 func (c *Config) validateRules(installCredentials bool) error {
 	if compiledEditionError != nil {
 		return compiledEditionError
+	}
+	// Before every rule that reads admin.allow_insecure_http.
+	if err := c.applyInsecureHTTPEnvironment(); err != nil {
+		return err
 	}
 	// Model aliases first: an alias entry carries no policy of its own, so
 	// the per-policy checks below would otherwise report a misleading cause.
@@ -2189,13 +2201,34 @@ func (c *Config) validateRules(installCredentials bool) error {
 	if c.Features["team_deletion"] && !c.Features["team_management"] {
 		return errors.New("team_deletion requires team_management")
 	}
+	if c.Features["setup_token"] {
+		if !c.Features["ui"] || !c.Features["console_users"] || c.Admin.SetupTokenEnv == "" {
+			return errors.New("setup_token requires ui, console_users and admin.setup_token_env")
+		}
+		// An unset variable leaves the feature idle; a set one must be a
+		// secret worth guessing against, or the start stops here.
+		if token := Secret(c.Admin.SetupTokenEnv); token != "" {
+			if problem := SetupTokenProblem(token); problem != "" {
+				return fmt.Errorf("setup token in %s is too weak: %s; generate a random value of %d characters or more, or unset the variable", c.Admin.SetupTokenEnv, problem, SetupTokenMinLength)
+			}
+		}
+	}
 	if c.Features["ui"] {
-		if c.Admin.TokenSHA256Env == "" || c.Admin.SessionKeyEnv == "" {
+		// The first administrator comes from the shared admin token's hash
+		// or, without one, from the setup token on the console's first
+		// visit. A gateway with setup_token on may start with neither: the
+		// boot then asks the database whether an administrator exists
+		// (ConsoleAdministratorCheck), because a spent setup token may be
+		// removed from the environment.
+		setupOffered := c.Features["setup_token"] && c.Admin.SetupTokenEnv != ""
+		if (c.Admin.TokenSHA256Env == "" && !setupOffered) || c.Admin.SessionKeyEnv == "" {
 			return errors.New("ui requires admin token and session key env names")
 		}
-		hash, err := hex.DecodeString(Secret(c.Admin.TokenSHA256Env))
-		if err != nil || len(hash) != sha256.Size {
-			return errors.New("ui admin token SHA-256 secret missing or invalid")
+		if raw := Secret(c.Admin.TokenSHA256Env); raw != "" || !setupOffered {
+			hash, err := hex.DecodeString(raw)
+			if err != nil || len(hash) != sha256.Size {
+				return errors.New("ui admin token SHA-256 secret missing or invalid")
+			}
 		}
 		var sessionKeyLength int
 		if c.Admin.sessionKeys != nil {
@@ -2283,11 +2316,12 @@ func (c *Config) validateRules(installCredentials bool) error {
 	}
 	if c.Features["provider_management"] {
 		if c.Storage.ProviderEncryptionKeyEnv == "" || !c.providerEncryptionKeyValid() {
-			return errors.New("provider_management requires a 32-byte hex encryption key")
+			return errors.New("provider_management requires a 32-byte encryption key in hex or base64")
 		}
 	}
-	if len(c.Keys) == 0 || len(c.Providers) == 0 || len(c.Models) == 0 {
-		return errors.New("keys, providers and models are required")
+	// keys may be empty: client keys are then created in the console.
+	if len(c.Providers) == 0 || len(c.Models) == 0 {
+		return errors.New("providers and models are required")
 	}
 	keys, providers, models, mcp := map[string]bool{}, map[string]string{}, map[string]bool{}, map[string]bool{}
 	vertex := map[string]bool{}
@@ -2312,6 +2346,12 @@ func (c *Config) validateRules(installCredentials bool) error {
 				return fmt.Errorf("key %q: use sha256 or sha256_env", k.ID)
 			}
 			k.SHA256 = value
+			if value == "" {
+				// The variable is unset: the key is declared without a
+				// credential and authenticates nothing until it is set
+				// (KeysMissingCredential). A value that is set must be a digest.
+				continue
+			}
 		}
 		b, err := hex.DecodeString(k.SHA256)
 		if err != nil || len(b) != sha256.Size {
@@ -2398,7 +2438,14 @@ func (c *Config) validateRules(installCredentials bool) error {
 				secret = Secret(p.APIKeyEnv)
 			}
 			if secret == "" {
-				return fmt.Errorf("provider %q: missing environment secret reference or value", p.ID)
+				// A named variable that is empty does not stop the start:
+				// the provider is listed without a credential and requests
+				// to it are refused (ProvidersMissingCredential). No
+				// reference at all is still a configuration error.
+				if p.APIKeyEnv == "" {
+					return fmt.Errorf("provider %q: missing environment secret reference or value", p.ID)
+				}
+				continue
 			}
 			if !ValidProviderCredentialHeaderValue(secret) {
 				return fmt.Errorf("provider %q: invalid credential header value", p.ID)

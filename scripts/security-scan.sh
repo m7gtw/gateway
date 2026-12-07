@@ -30,6 +30,7 @@
 #
 # Ship verdicts:
 #   --publication <id> [--image-archive <tar> --image-sha256 <hex>]
+#                 [--release-assets <dir> --release-assets-sha256 <hex> --release-arch <arch>]
 #       a new publication: capture current public advisory data into the
 #       immutable bundle test-results/security-inputs/<id> (network), then
 #       replay every scanner against exactly that bundle with the network
@@ -50,17 +51,19 @@ for tool in govulncheck gosec golangci deadcode staticcheck gitleaks trivy syft 
 done
 # A stale, replaced or unpinned tool or rule set cannot produce a verdict.
 python3 scripts/check-security-inputs.py --tools "$tools"
-# Only the image options pass through: the bundle, root, tools and network of
-# a ship verdict are fixed here.
+# Only the image and release-assets options pass through, in this order: the
+# bundle, root, tools and network of a ship verdict are fixed here.
 image_args() {
-  if [ "$#" -ne 0 ] && { [ "$#" -ne 4 ] || [ "$1" != --image-archive ] || [ "$3" != --image-sha256 ]; }; then
-    echo "only --image-archive <tar> --image-sha256 <hex> may follow" >&2
+  if [ "$#" -ge 4 ] && [ "$1" = --image-archive ] && [ "$3" = --image-sha256 ]; then shift 4; fi
+  if [ "$#" -eq 6 ] && [ "$1" = --release-assets ] && [ "$3" = --release-assets-sha256 ] && [ "$5" = --release-arch ]; then shift 6; fi
+  if [ "$#" -ne 0 ]; then
+    echo "only --image-archive <tar> --image-sha256 <hex> and --release-assets <dir> --release-assets-sha256 <hex> --release-arch <arch> may follow" >&2
     exit 2
   fi
 }
 case "${1:-}" in
   --publication)
-    [ -n "${2:-}" ] || { echo "usage: security-scan.sh --publication <id> [--image-archive <tar> --image-sha256 <hex>]" >&2; exit 2; }
+    [ -n "${2:-}" ] || { echo "usage: security-scan.sh --publication <id> [--image-archive <tar> --image-sha256 <hex>] [--release-assets <dir> --release-assets-sha256 <hex> --release-arch <arch>]" >&2; exit 2; }
     publication=$2
     shift 2
     image_args "$@"
@@ -68,7 +71,7 @@ case "${1:-}" in
     exec python3 scripts/replay-security-inputs.py --bundle "test-results/security-inputs/$publication" --tools "$tools" "$@"
     ;;
   --replay)
-    [ -n "${2:-}" ] || { echo "usage: security-scan.sh --replay <bundle dir> [--image-archive <tar> --image-sha256 <hex>]" >&2; exit 2; }
+    [ -n "${2:-}" ] || { echo "usage: security-scan.sh --replay <bundle dir> [--image-archive <tar> --image-sha256 <hex>] [--release-assets <dir> --release-assets-sha256 <hex> --release-arch <arch>]" >&2; exit 2; }
     bundle=$2
     shift 2
     image_args "$@"

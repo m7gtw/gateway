@@ -123,6 +123,9 @@ export COSIGN_KEY COSIGN_PUBLIC_KEY
 for image in a b; do
   version=0.0.1 revision=$revision_a
   if [ "$image" = b ]; then version=0.0.2 revision=$revision_b; fi
+  sbom_digest() { python3 -I -c 'import hashlib, sys; print(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest())' "$1"; }
+  SBOM_AMD64_SHA256=$(sbom_digest "$work/$image/sbom/sbom-linux-amd64.cdx.json") \
+  SBOM_ARM64_SHA256=$(sbom_digest "$work/$image/sbom/sbom-linux-arm64.cdx.json") \
   scripts/sign-release-image.sh "$work/$image" "$repository" "$version" "$revision" "$work/$image/sbom" >"$work/sign.log" 2>&1 ||
     { cat "$work/sign.log" >&2; exit 1; }
   tail -n 1 "$work/sign.log"

@@ -78,6 +78,8 @@ func (s *Server) adminRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /ui", s.serveUI)
 	mux.HandleFunc("GET /ui/{path...}", s.serveUI)
 	mux.HandleFunc("POST /api/admin/login", s.boundedLogin)
+	mux.HandleFunc("GET /api/admin/setup", s.setupState)
+	mux.HandleFunc("POST /api/admin/setup", s.boundedSetup)
 	mux.HandleFunc("POST /api/admin/logout", s.logout)
 	mux.HandleFunc("GET /api/admin/session", s.session)
 	mux.HandleFunc("GET /api/admin/model-rankings", s.getModelRankings)
@@ -738,7 +740,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 			inner = userID
 		}
 		ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
-		need, err := s.beginNativeMFA(ctx, s.current(r), nativeLoginStart{principal: principal, subject: subject, inner: inner, expiry: expiry, secure: !s.current(r).Admin.AllowInsecureHTTP})
+		need, err := s.beginNativeMFA(ctx, s.current(r), nativeLoginStart{principal: principal, subject: subject, inner: inner, expiry: expiry, secure: s.cookieSecure(r, s.current(r))})
 		cancel()
 		if err != nil {
 			nativeMFAProblem(w, r, s, err)
@@ -760,7 +762,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	if userID == "" {
 		value = s.signSharedSession(payload, s.current(r), role)
 	}
-	http.SetCookie(w, &http.Cookie{Name: adminCookie, Value: value, Path: "/", HttpOnly: true, Secure: !s.current(r).Admin.AllowInsecureHTTP, SameSite: http.SameSiteStrictMode, Expires: expiry, MaxAge: 8 * 3600}) // #nosec G124 -- HttpOnly and SameSite=Strict; Secure is dropped only when the operator allows plain HTTP
+	http.SetCookie(w, &http.Cookie{Name: adminCookie, Value: value, Path: "/", HttpOnly: true, Secure: s.cookieSecure(r, s.current(r)), SameSite: http.SameSiteStrictMode, Expires: expiry, MaxAge: 8 * 3600}) // #nosec G124 -- HttpOnly and SameSite=Strict; Secure is dropped only when the operator allows plain HTTP
 	w.Header().Set("Content-Type", "application/json")
 	loginView := map[string]any{"authenticated": true, "csrf_token": csrf, "role": role, "user_id": userID, "team_ids": teamIDs, "permissions": effectivePermissionNames(adminSession{Role: role, CustomRoleID: loginCustomID, CustomPermissions: loginCustomPermissions})}
 	if loginCustomID != "" {
@@ -778,7 +780,7 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 		problem(w, 403, "forbidden", "CSRF check failed")
 		return
 	}
-	http.SetCookie(w, &http.Cookie{Name: adminCookie, Value: "", Path: "/", HttpOnly: true, Secure: !s.current(r).Admin.AllowInsecureHTTP, SameSite: http.SameSiteStrictMode, MaxAge: -1}) // #nosec G124 -- clears the session cookie with the same attributes
+	http.SetCookie(w, &http.Cookie{Name: adminCookie, Value: "", Path: "/", HttpOnly: true, Secure: s.cookieSecure(r, s.current(r)), SameSite: http.SameSiteStrictMode, MaxAge: -1}) // #nosec G124 -- clears the session cookie with the same attributes
 	// RP-initiated OIDC logout, then SAML Single Logout: the local
 	// cookie is already cleared above.
 	if target := s.ssoLogoutURL(w, r); target != "" {
@@ -797,7 +799,7 @@ func (s *Server) session(w http.ResponseWriter, r *http.Request) {
 			corekit.WriteJSON(w, http.StatusAccepted, s.pendingView(r, flow, challenge))
 			return
 		} else if _, err := r.Cookie(mfaPendingCookie); err == nil {
-			clearPendingCookie(w, !s.current(r).Admin.AllowInsecureHTTP)
+			clearPendingCookie(w, s.cookieSecure(r, s.current(r)))
 		}
 	}
 	if !s.requireSession(w, r, false) {

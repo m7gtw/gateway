@@ -63,7 +63,7 @@ func TestPanicStopsTheDataPlaneAndPropagatesPostgres(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("in-flight request was not cut")
 	}
-	for _, path := range []string{"/v1/chat/completions", "/v1/models", "/a2a/x", "/v1beta/models/m:generateContent"} {
+	for _, path := range []string{"/v1/chat/completions", "/v1/models", "/a2a/x", "/ag-ui/x", "/v1beta/models/m:generateContent"} {
 		method := "POST"
 		if path == "/v1/models" {
 			method = "GET"

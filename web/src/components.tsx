@@ -184,6 +184,25 @@ export function Login({
       active = false;
     };
   }, []);
+  // First visit: while the gateway has no administrator and its
+  // deploy platform generated a setup token, this page creates the first
+  // one instead of asking for a sign-in nobody has yet.
+  const [setup, setSetup] = useState(false);
+  const [setupToken, setSetupToken] = useState("");
+  const [setupName, setSetupName] = useState("");
+  useEffect(() => {
+    let active = true;
+    api<{ required?: boolean }>("/setup")
+      .then((result) => {
+        if (active) setSetup(result.required === true);
+      })
+      .catch(() => {
+        /* An older gateway, or one whose database is away: the sign-in form stays. */
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
   const [token, setToken] = useState("");
   // The gateway sends a failed federated sign-in back here with a fixed
   // fragment; it carries no detail and is cleared from the address bar.
@@ -219,6 +238,8 @@ export function Login({
   const [invited, setInvited] = useState<{
     name: string;
     secret: string;
+    // Created by the first-visit setup, not by an invitation.
+    first?: boolean;
   } | null>(null);
   // An SSO-only invitation binds this browser to it; the account is
   // created at the next console OIDC or SAML sign-in.
@@ -244,6 +265,32 @@ export function Login({
       setBusy(false);
     }
   }
+  async function createFirstAdmin(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      const result = await api<{ user: { name: string }; secret: string }>(
+        "/setup",
+        {
+          method: "POST",
+          body: JSON.stringify({ setup_token: setupToken, name: setupName }),
+        },
+      );
+      setSetupToken("");
+      setInvited({
+        name: result.user.name,
+        secret: result.secret,
+        first: true,
+      });
+    } catch (err) {
+      // 409: someone finished setup meanwhile; the sign-in form is back.
+      if ((err as { status?: number }).status === 409) setSetup(false);
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
   // 200 opens the console; 202 starts the native MFA step. An unreadable
   // pending answer is reported instead of silently staying on this form.
   function signedIn(result: { csrf_token: string; authenticated?: boolean }) {
@@ -264,6 +311,7 @@ export function Login({
         body: JSON.stringify({ token: invited.secret }),
       });
       setInvited(null);
+      setSetup(false);
       signedIn(result);
     } catch (err) {
       setError((err as Error).message);
@@ -303,10 +351,11 @@ export function Login({
           </div>
         </div>
         <div className="login-copy">
-          <h1>See the whole journey.</h1>
+          <h1>{setup ? "Set up your gateway." : "See the whole journey."}</h1>
           <p>
-            Sign in to explore usage, monitor every request, and manage your
-            gateway.
+            {setup
+              ? "This gateway has no administrator yet. Create the first one to open the console."
+              : "Sign in to explore usage, monitor every request, and manage your gateway."}
           </p>
         </div>
         {notice && (
@@ -360,9 +409,13 @@ export function Login({
             aria-label="Your access token"
           >
             <p>
-              Welcome, {invited.name}. Store this token in a password manager;
-              it is shown only now and replaces the invitation link.
+              {invited.first
+                ? `You are the administrator, ${invited.name}. This token is how you sign in from now on: store it in a password manager; it is shown only now. The setup token no longer works.`
+                : `Welcome, ${invited.name}. Store this token in a password manager; it is shown only now and replaces the invitation link.`}
             </p>
+            {invited.first && error && (
+              <div className="form-error">{error}</div>
+            )}
             <code className="invite-secret">{invited.secret}</code>
             <button
               type="button"
@@ -380,7 +433,49 @@ export function Login({
             </button>
           </div>
         )}
-        {!invite && ssoUnavailable && (
+        {setup && !invited && (
+          <form onSubmit={createFirstAdmin} aria-label="First administrator">
+            <label htmlFor="setup-token">Setup token</label>
+            <div className="input-wrap">
+              <KeyRound size={18} />
+              <input
+                id="setup-token"
+                type="password"
+                autoComplete="off"
+                value={setupToken}
+                onChange={(e) => setSetupToken(e.target.value)}
+                placeholder="Value of GATEWAY_SETUP_TOKEN"
+                required
+              />
+            </div>
+            <p className="login-hint">
+              Your deploy platform generated it: copy the value of{" "}
+              <code>GATEWAY_SETUP_TOKEN</code> from the service&apos;s
+              environment variables. It works once.
+            </p>
+            <label htmlFor="setup-name">Your name</label>
+            <div className="input-wrap">
+              <ShieldCheck size={18} />
+              <input
+                id="setup-name"
+                type="text"
+                autoComplete="name"
+                minLength={2}
+                maxLength={128}
+                value={setupName}
+                onChange={(e) => setSetupName(e.target.value)}
+                placeholder="Shown in the audit trail"
+                required
+              />
+            </div>
+            {error && <div className="form-error">{error}</div>}
+            <button className="primary full" disabled={busy}>
+              {busy ? "Creating…" : "Create administrator"}{" "}
+              <ArrowRight size={17} />
+            </button>
+          </form>
+        )}
+        {!invite && !setup && ssoUnavailable && (
           <div className="form-error" role="status">
             {providers.length
               ? "Some single sign-on options could not be loaded: the gateway cannot reach its database right now. Reload the page in a moment."
@@ -388,6 +483,7 @@ export function Login({
           </div>
         )}
         {!invite &&
+          !setup &&
           providers.map((provider) => (
             <a
               className="primary full federated-login"
@@ -397,7 +493,7 @@ export function Login({
               Continue with {provider.label} <ArrowRight size={17} />
             </a>
           ))}
-        {!invite && tokenFields.shared && (
+        {!invite && !setup && tokenFields.shared && (
           <form onSubmit={submit}>
             <label htmlFor="admin-token">Console access token</label>
             <div className="input-wrap">
@@ -418,7 +514,7 @@ export function Login({
             </button>
           </form>
         )}
-        {!invite && !tokenFields.shared && tokenFields.personal && (
+        {!invite && !setup && !tokenFields.shared && tokenFields.personal && (
           <form onSubmit={submit}>
             <label htmlFor="personal-token">Personal access token</label>
             <div className="input-wrap">
@@ -444,7 +540,7 @@ export function Login({
             </button>
           </form>
         )}
-        {!invite && !tokenFields.shared && !tokenFields.personal && (
+        {!invite && !setup && !tokenFields.shared && !tokenFields.personal && (
           <>
             {error && <div className="form-error">{error}</div>}
             <p className="login-hint">

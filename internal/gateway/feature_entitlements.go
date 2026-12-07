@@ -82,7 +82,14 @@ func publicFeatureRights(r *http.Request, scope string, c *config.Config) []stri
 	case scope == "scores:write":
 		rights = append(rights, "evals")
 	case scope == "agents:invoke":
-		rights = append(rights, "a2a_agents")
+		// GET /v1/agents lists every protocol the team's plan includes and
+		// checks the rights itself (listAgentsKey).
+		switch {
+		case strings.HasPrefix(r.URL.Path, "/ag-ui/"):
+			rights = append(rights, "ag_ui_agents")
+		case r.URL.Path != "/v1/agents":
+			rights = append(rights, "a2a_agents")
+		}
 	case scope == "traces:write":
 		// With otlp_ingest (an operator control) POST /v1/traces
 		// takes application spans and needs no tenant right; a transcript
@@ -141,6 +148,17 @@ func (s *Server) requireFeatureRight(w http.ResponseWriter, r *http.Request, key
 		return false
 	}
 	return true
+}
+
+// hasFeatureRight reports whether the caller's plan includes right, without
+// answering; callerFor already read the plan. Without plan entitlements
+// every right is included.
+func (s *Server) hasFeatureRight(r *http.Request, key *config.Key, right string) bool {
+	if !s.current(r).Features["feature_plan_entitlements"] {
+		return true
+	}
+	access, _ := r.Context().Value(featureAdmissionKey{}).(*featureAdmission)
+	return access != nil && key != nil && access.team == key.Team && access.rights[right]
 }
 
 func modelFeatureRights(c *config.Config, m *config.Model, capability string) []string {

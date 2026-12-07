@@ -172,7 +172,7 @@ func (s *Server) createVectorStoreKey(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !allowed(k, in.EmbeddingModel) {
-		modelForbidden(w, k, in.EmbeddingModel)
+		modelForbidden(w, r, k, in.EmbeddingModel)
 		return
 	}
 	ctx, cancel := s.admissionStepContext(r.Context(), "vector_store", 3*time.Second)

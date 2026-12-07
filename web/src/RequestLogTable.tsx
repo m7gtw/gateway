@@ -167,6 +167,17 @@ export function RequestLogTable({
         // A request through a model alias shows the canonical model that
         // served it and the name the client sent; the service tier the
         // provider reported prices the answer.
+        // A refused model served nothing: the row has only the name the
+        // client asked for, which is the one to grant or to correct.
+        if (!event.model && event.requested_model)
+          return (
+            <span
+              className="log-refused-model"
+              title="The model name the client sent. The request was refused before any model served it."
+            >
+              <span className="muted">Asked for</span> {event.requested_model}
+            </span>
+          );
         return event.requested_model || event.service_tier ? (
           <span>
             {event.model || "Not reported"}

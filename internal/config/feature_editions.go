@@ -10,6 +10,7 @@ import "fmt"
 // (TestEveryFlagHasAnEdition).
 var featureEditions = map[string]string{
 	"a2a_agents":                        "community",
+	"ag_ui_agents":                      "community",
 	"access_group_management":           "community",
 	"access_groups":                     "community",
 	"active_health_checks":              "community",
@@ -469,6 +470,7 @@ var featureEditions = map[string]string{
 	"usage_tags":                        "community",
 	"usage_valuation":                   "community",
 	"user_bulk_management":              "community",
+	"setup_token":                       "community",
 	"user_invitations":                  "community",
 	"vector_stores":                     "community",
 	"vertex_priority_paygo":             "community",

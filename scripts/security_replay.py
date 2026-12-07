@@ -40,6 +40,10 @@ Checks, each with a normalized evidence digest so two runs can be compared:
                policy (scripts/check-licenses.py)
   image        optional: Trivy and Syft over an explicit local image archive
                whose SHA-256 is given; no registry is consulted
+  binaries     optional: the release's executables of one architecture
+               (linux, darwin, windows), read out of the archives of a
+               release-assets directory whose SHA256SUMS digest is given:
+               each one's build settings, then Trivy and Syft over it
 """
 
 import hashlib
@@ -54,6 +58,7 @@ import sys
 import tarfile
 import tempfile
 
+import release_assets
 from security_bundle import BundleError, canonical_json, digest_file, strict_json, verify as verify_bundle
 from security_capture import GO_TOOLS, inputs as capture_inputs, source_identity
 from security_secrets import environment as git_environment
@@ -94,7 +99,8 @@ TOOLING_ROOTS = ("deploy/validation/", "docs/benchmarks/")
 # contain one.
 PRODUCT_CONFIG = ("Dockerfile", "kustomization.yaml", "deploy/base", "deploy/datastore", "deploy/docker",
                   "deploy/helm", "deploy/kubernetes", "deploy/npx", "deploy/observability", "deploy/offline",
-                  "deploy/overlays", "deploy/pii-detector", "deploy/profiles", "deploy/terraform")
+                  "deploy/overlays", "deploy/pii-detector", "deploy/platforms", "deploy/profiles", "deploy/terraform",
+                  ".do")
 
 
 def tooling_exclusions(entries=None):
@@ -137,7 +143,7 @@ CHECK_WORKERS = max(1, min(4, os.cpu_count() or 1))
 # The Trivy runs share one cache directory, so they run one at a time, on a
 # worker of their own: waiting for each other never holds a slot of
 # CHECK_WORKERS that the other checks need.
-TRIVY_CHECKS = ("trivy-fs", "trivy-config", "trivy-helm", "image")
+TRIVY_CHECKS = ("trivy-fs", "trivy-config", "trivy-helm", "image", "binaries")
 
 
 class ReplayError(Exception):
@@ -947,7 +953,117 @@ def check_image(r, tools, cache, private, archive, sha256, cancellation):
                        "components": len(purls), "purls_sha256": evidence(purls)}
 
 
+BINARY_OSES = ("linux", "darwin", "windows")
+BINARY_ARCHES = ("amd64", "arm64")
+BINARY_MAIN = "github.com/m7gtw/gateway/cmd/gateway"
+
+
+def declared_version(root):
+    try:
+        version = strict_json((Path(root) / "deploy/npx/package.json").read_bytes())["version"]
+        return release_assets.check_version(version)
+    except (OSError, BundleError, ValueError, KeyError, TypeError, release_assets.AssetError):
+        raise ReplayError("the tree declares no release version") from None
+
+
+def declared_toolchain(root):
+    """The Go toolchain go.mod declares: the one the release builds with
+    (setup-go reads go.mod; scripts/test_release_assets.py ties the
+    Dockerfile's Go image to it)."""
+    try:
+        found = re.search(r"^toolchain (go[0-9][0-9A-Za-z.]*)$", (Path(root) / "go.mod").read_text(encoding="utf-8"), re.M)
+    except (OSError, ValueError):
+        found = None
+    if not found:
+        raise ReplayError("go.mod declares no toolchain")
+    return found.group(1)
+
+
+def binary_settings(text):
+    """The Go that built the binary, its main package and build settings,
+    from `go version -m`."""
+    lines = text.splitlines()
+    built = re.fullmatch(r".*: (go\S+|devel\b.*)", lines[0]) if lines else None
+    path, settings = "", {}
+    for line in lines[1:]:
+        fields = line.split()
+        if len(fields) >= 2 and fields[0] == "path":
+            path = fields[1]
+        elif len(fields) >= 2 and fields[0] == "build" and "=" in fields[1]:
+            key, _, value = fields[1].partition("=")
+            settings[key] = value
+    return (built.group(1) if built else ""), path, settings
+
+
+def check_binaries(r, tools, cache, private, assets, sums_sha256, arch, version, cancellation):
+    """The shipped executables of one architecture, as the image is scanned:
+    HIGH/CRITICAL vulnerabilities by Trivy from the bundle's database, and a
+    Go inventory by Syft. A binary Trivy or Syft did not read as a Go binary,
+    or one built for another target, with other settings or by another Go
+    than go.mod's toolchain, fails."""
+    toolchain = declared_toolchain(r.root)
+    assets = Path(assets).resolve()
+    if not re.fullmatch(r"[0-9a-f]{64}", sums_sha256 or ""):
+        raise ReplayError("release assets need the SHA-256 of their SHA256SUMS")
+    if arch not in BINARY_ARCHES:
+        raise ReplayError("release binaries are scanned for amd64 or arm64")
+    out = private / "binaries"
+    out.mkdir()
+    digests = {}
+    try:
+        release_assets.verify(assets, version, sums_sha256)
+        for goos in BINARY_OSES:
+            data = release_assets.read_binary(assets / release_assets.archive_name(version, goos, arch), version)
+            path = out / (goos + "-" + arch) / release_assets.binary_name(goos)
+            path.parent.mkdir()
+            path.write_bytes(data)
+            path.chmod(0o755)
+            digests[goos + "/" + arch] = hashlib.sha256(data).hexdigest()
+    except release_assets.AssetError:
+        raise ReplayError("release assets differ from their declared SHA256SUMS or layout") from None
+    for goos in BINARY_OSES:
+        cancellation.check()
+        path = out / (goos + "-" + arch) / release_assets.binary_name(goos)
+        built, main, settings = binary_settings(r.run(["go", "version", "-m", path]).stdout)
+        if built != toolchain:
+            raise ReplayError("a release binary was not built by the Go toolchain go.mod declares")
+        if (main != BINARY_MAIN or settings.get("GOOS") != goos or settings.get("GOARCH") != arch
+                or settings.get("CGO_ENABLED") != "0" or settings.get("-trimpath") != "true"):
+            raise ReplayError("a release binary was not built for its target with the release settings")
+    report_path, empty = private / "trivy-binaries.json", private / "empty-ignore-binaries"
+    empty.write_text("")
+    r.run([tools / "trivy", "rootfs", "--cache-dir", cache, *TRIVY_OFFLINE, "--quiet", "--scanners", "vuln",
+           "--config", neutral_config(private), "--ignorefile", empty,
+           "--severity", "HIGH,CRITICAL", "--format", "json", "--output", report_path, out])
+    try:
+        report = strict_json(report_path.read_bytes())
+    except (OSError, BundleError, ValueError):
+        raise ReplayError("trivy rootfs produced no valid report") from None
+    if report.get("SchemaVersion") != 2:
+        raise ReplayError("unsupported Trivy report schema")
+    read = {res.get("Target") for res in report.get("Results") or [] if res.get("Type") == "gobinary"}
+    wanted = {goos + "-" + arch + "/" + release_assets.binary_name(goos) for goos in BINARY_OSES}
+    if not wanted <= read:
+        raise ReplayError("trivy did not read a release binary as a Go binary")
+    vulns = trivy_vulns(report)
+    components, purls = {}, set()
+    for goos in BINARY_OSES:
+        sbom = private / ("sbom-binary-" + goos + "-" + arch + ".cdx.json")
+        r.run([tools / "syft", "scan", "dir:" + str(out / (goos + "-" + arch)), "--quiet",
+               "--config", neutral_config(private), "-o", "cyclonedx-json=" + str(sbom)])
+        found = sbom_inventory(sbom)
+        if not any(p.startswith("pkg:golang/") for p in found):
+            raise ReplayError("the SBOM of a release binary has no Go inventory")
+        components[goos + "/" + arch] = len(found)
+        purls.update(goos + " " + p for p in found)
+    if release_assets.read_sums(assets)[1] != sums_sha256:
+        raise ReplayError("release assets changed during the scan")
+    return not vulns, {"sums_sha256": sums_sha256, "binaries": digests, "vulnerabilities": [list(v) for v in vulns],
+                       "components": components, "purls_sha256": evidence(sorted(purls))}
+
+
 def replay(root, bundle, tools, output, *, modcache=None, image=None, image_sha256=None,
+           assets=None, assets_sha256=None, assets_arch=None,
            network="deny", cancellation=None, toolchain=None):
     cancellation = cancellation or Cancellation()
     root, bundle, tools, output = (Path(p).absolute() for p in (root, bundle, tools, output))
@@ -1003,6 +1119,10 @@ def replay(root, bundle, tools, output, *, modcache=None, image=None, image_sha2
                         lambda t=(goos, goarch), p=packages: check_gosec_packages(r, tools, private, p, t))]
         if image is not None:
             checks.append(("image", lambda: check_image(r, tools, cache, private, image, image_sha256, cancellation)))
+        if assets is not None:
+            version = declared_version(root)
+            checks.append(("binaries", lambda: check_binaries(r, tools, cache, private, assets, assets_sha256,
+                                                              assets_arch, version, cancellation)))
         cancellation.check()
         for name, (passed, detail) in run_checks(checks, CHECK_WORKERS, TRIVY_CHECKS):
             if name == "syft":

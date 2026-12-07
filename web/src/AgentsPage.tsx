@@ -1,53 +1,43 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, type Config } from "./api";
+import {
+  agentBlocker,
+  agentClientSnippet,
+  agentDraftOf,
+  agentDraftValid,
+  agentGatewayURL,
+  agentSaveBody,
+  agentProtocols,
+  agentTestLabel,
+  agentTestSummary,
+  availableAgentProtocols,
+  blankAgentDraft,
+  protocolOf,
+  type Agent,
+  type AgentDraft,
+  type AgentTestResult,
+} from "./agents.ts";
+import "./agents.css";
 
-type Agent = {
-  id: string;
-  name: string;
-  description?: string;
-  url: string;
-  card_url?: string;
-  auth_header?: string;
-  secret_env?: string;
-  teams: string[];
-  disabled: boolean;
-  source?: "yaml" | "console";
-  declared?: boolean;
-  credential_configured?: boolean;
-};
-type TestResult = {
-  ok: boolean;
-  error?: string;
-  name?: string;
-  version?: string;
-  protocol_version?: string;
-  skills?: { id?: string; name?: string }[];
-};
-type Draft = Omit<Agent, "teams"> & { teamsText: string };
-
-const blank: Draft = {
-  id: "",
-  name: "",
-  description: "",
-  url: "",
-  card_url: "",
-  auth_header: "",
-  secret_env: "",
-  teamsText: "",
-  disabled: false,
-};
-
-// A2A agents fronted by the gateway. Clients call /a2a/{id}
-// with a gateway key; the agent's own credential never leaves the server.
-// Console changes are versioned overrides; a YAML agent reverts on delete.
+// Agents fronted by the gateway, of every protocol it speaks. Clients call
+// /a2a/{id} or /ag-ui/{id} with a gateway key; the agent's own credential
+// never leaves the server. Console changes are versioned overrides; a YAML
+// agent reverts on delete.
 export function AgentsPage({ config, csrf }: { config: Config; csrf: string }) {
   const [agents, setAgents] = useState<Agent[] | null>(null);
   const [version, setVersion] = useState(0);
   const [error, setError] = useState("");
-  const [results, setResults] = useState<Record<string, TestResult>>({});
-  const [draft, setDraft] = useState<Draft | null>(null);
+  const [results, setResults] = useState<Record<string, AgentTestResult>>({});
+  const [draft, setDraft] = useState<AgentDraft | null>(null);
   const [isNew, setIsNew] = useState(false);
+  const [replaceHidden, setReplaceHidden] = useState(false);
+  const [copied, setCopied] = useState("");
+  // Counts the changes made from this page: a test started before one of
+  // them describes the agent as it was, and its result is dropped.
+  const changes = useRef(0);
   const canManage = config.permissions.includes("providers:manage");
+  const protocols = availableAgentProtocols(config);
+  const origin = window.location.origin;
   async function load() {
     try {
       const r = await api<{ version: number; data: Agent[] }>("/agents");
@@ -64,45 +54,37 @@ export function AgentsPage({ config, csrf }: { config: Config; csrf: string }) {
     setError("");
     try {
       await fn();
+      changes.current++;
+      setResults({});
       await load();
     } catch (e) {
       setError((e as Error).message);
     }
   }
   async function test(id: string) {
+    const started = changes.current;
+    const show = (result: AgentTestResult) =>
+      started === changes.current &&
+      setResults((r) => ({ ...r, [id]: result }));
     try {
-      const result = await api<TestResult>(
+      const result = await api<AgentTestResult>(
         `/agents/${encodeURIComponent(id)}/test`,
         { method: "POST" },
         csrf,
       );
-      setResults((r) => ({ ...r, [id]: result }));
+      show(result);
     } catch (e) {
-      setResults((r) => ({
-        ...r,
-        [id]: { ok: false, error: (e as Error).message },
-      }));
+      show({ ok: false, error: (e as Error).message });
     }
   }
-  const save = (d: Draft) =>
+  const save = (d: AgentDraft) =>
     act(async () => {
-      const agent = {
-        id: d.id,
-        name: d.name.trim(),
-        description: d.description || "",
-        url: d.url.trim(),
-        card_url: d.card_url?.trim() || "",
-        auth_header: d.secret_env ? d.auth_header || "Authorization" : "",
-        secret_env: d.secret_env?.trim() || "",
-        teams: d.teamsText
-          .split(",")
-          .map((t) => t.trim())
-          .filter(Boolean),
-        disabled: d.disabled,
-      };
       await api(
-        `/agents/${encodeURIComponent(agent.id)}`,
-        { method: "PUT", body: JSON.stringify({ version, agent }) },
+        `/agents/${encodeURIComponent(d.id)}`,
+        {
+          method: "PUT",
+          body: JSON.stringify(agentSaveBody(version, d, replaceHidden)),
+        },
         csrf,
       );
       setDraft(null);
@@ -129,29 +111,44 @@ export function AgentsPage({ config, csrf }: { config: Config; csrf: string }) {
         csrf,
       ),
     );
-  const valid =
-    !!draft &&
-    /^[a-z0-9][a-z0-9_-]{0,62}$/.test(draft.id) &&
-    !!draft.name.trim() &&
-    /^https?:\/\//.test(draft.url.trim());
+  // The clipboard exists only on a secure origin; without it the copy
+  // buttons are not offered, and the text stays selectable.
+  const canCopy = !!navigator.clipboard;
+  const copy = (key: string, text: string) =>
+    void navigator.clipboard.writeText(text).then(
+      () => setCopied(key),
+      () => setCopied(""),
+    );
+  const valid = agentDraftValid(draft);
+  const draftProtocol = draft ? protocolOf(draft) : agentProtocols[0];
+  const off = agentProtocols.filter((p) => !protocols.includes(p));
   return (
     <>
       <div className="page-head">
         <div>
-          <div className="eyebrow violet">AGENTS / A2A</div>
+          <div className="eyebrow violet">AGENTS / A2A · AG-UI</div>
           <h1>Agents</h1>
           <p>
-            Remote A2A agents served at <code>/a2a/{"{id}"}</code>. A key needs
-            the <code>agents:invoke</code> scope and a team the agent allows;
-            agent cards are rewritten to this gateway.
+            Remote agents served behind this gateway: A2A agents at{" "}
+            <code>/a2a/{"{id}"}</code> and AG-UI agents at{" "}
+            <code>/ag-ui/{"{id}"}</code>. A key needs the{" "}
+            <code>agents:invoke</code> scope and a team the agent allows; the
+            agent's own credential stays on the server.
           </p>
+          {off.map((p) => (
+            <p className="table-note" key={p.id}>
+              {p.label} agents are off. Turn on <code>{p.flag}</code> in
+              Settings &amp; sources to serve them.
+            </p>
+          ))}
         </div>
         {canManage && (
           <button
             className="identity-button"
             onClick={() => {
               setIsNew(true);
-              setDraft({ ...blank });
+              setReplaceHidden(false);
+              setDraft(blankAgentDraft((protocols[0] ?? agentProtocols[0]).id));
             }}
           >
             Add agent
@@ -169,6 +166,31 @@ export function AgentsPage({ config, csrf }: { config: Config; csrf: string }) {
           }}
         >
           <label>
+            Protocol
+            <select
+              value={draft.protocol}
+              onChange={(e) =>
+                setDraft({
+                  ...draft,
+                  protocol: protocolOf({ protocol: e.target.value }).id,
+                })
+              }
+            >
+              {agentProtocols.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.label}
+                  {protocols.includes(p) ? "" : " (off)"}
+                </option>
+              ))}
+            </select>
+          </label>
+          {!protocols.includes(draftProtocol) && (
+            <p className="table-note" role="note">
+              {draftProtocol.label} is off: the agent will be saved and will not
+              answer until <code>{draftProtocol.flag}</code> is on.
+            </p>
+          )}
+          <label>
             ID
             <input
               value={draft.id}
@@ -184,19 +206,60 @@ export function AgentsPage({ config, csrf }: { config: Config; csrf: string }) {
             />
           </label>
           <label>
-            JSON-RPC URL
+            {draftProtocol.urlLabel}
             <input
               value={draft.url}
-              placeholder="https://agents.example.com/rpc"
+              placeholder={draftProtocol.urlPlaceholder}
               onChange={(e) => setDraft({ ...draft, url: e.target.value })}
             />
           </label>
+          {!isNew && draft.url_redacted && (
+            <>
+              <p className="table-note" role="note">
+                Part of this agent's URL or card URL (a query string or
+                fragment) is stored and not shown. It is kept when you save the
+                URL as shown here, and replaced when you change the URL.
+              </p>
+              <label className="identity-check">
+                <input
+                  type="checkbox"
+                  checked={replaceHidden}
+                  onChange={(e) => setReplaceHidden(e.target.checked)}
+                />{" "}
+                Remove the hidden part: store the URL exactly as written
+              </label>
+            </>
+          )}
+          {draft.protocol === "a2a" && (
+            <label>
+              Agent card URL (optional; default: agent-card.json under the URL's
+              origin)
+              <input
+                value={draft.card_url || ""}
+                placeholder="https://agents.example.com/.well-known/agent-card.json"
+                onChange={(e) =>
+                  setDraft({ ...draft, card_url: e.target.value })
+                }
+              />
+            </label>
+          )}
           <label>
             Credential environment variable (optional)
             <input
               value={draft.secret_env || ""}
               onChange={(e) =>
                 setDraft({ ...draft, secret_env: e.target.value })
+              }
+            />
+          </label>
+          <label>
+            Credential header (default Authorization, sent as Bearer)
+            <input
+              value={draft.auth_header || ""}
+              placeholder="Authorization"
+              disabled={!draft.secret_env?.trim()}
+              onChange={(e) =>
+                setDraft({ ...draft, auth_header: e.target.value })
               }
             />
           </label>
@@ -222,22 +285,67 @@ export function AgentsPage({ config, csrf }: { config: Config; csrf: string }) {
         </form>
       )}
       {agents && agents.length === 0 && (
-        <p className="table-note">No agents configured.</p>
+        <p className="table-note">
+          No agents configured.
+          {canManage
+            ? " Choose Add agent, then give its teams a key with the agents:invoke scope."
+            : ""}
+        </p>
       )}
       <div className="catalog-grid">
         {agents?.map((a) => {
           const result = results[a.id];
+          const protocol = protocolOf(a);
+          const blocker = agentBlocker(a);
+          const gatewayURL = agentGatewayURL(origin, a);
           return (
-            <div className="catalog-card" key={a.id}>
+            <div
+              className="catalog-card agent-card"
+              key={a.id}
+              role="group"
+              aria-label={`Agent ${a.id}`}
+            >
               <h3>{a.name}</h3>
               <small>
-                {a.id} · {a.source === "console" ? "console" : "YAML"}
+                {a.id} · {protocol.label} ·{" "}
+                {a.source === "console" ? "console" : "YAML"}
                 {a.disabled ? " · disabled" : ""}
               </small>
               {a.description && <p>{a.description}</p>}
               <p className="table-note">
-                <code>{a.url}</code>
+                Agent: <code>{a.url}</code>
               </p>
+              <p className="table-note">
+                Clients call: <code>{gatewayURL}</code>{" "}
+                {canCopy && (
+                  <button
+                    className="identity-link"
+                    type="button"
+                    onClick={() => copy(a.id + ":url", gatewayURL)}
+                  >
+                    {copied === a.id + ":url" ? "Copied" : "Copy URL"}
+                  </button>
+                )}
+              </p>
+              <details>
+                <summary>Client setup</summary>
+                <div role="group" aria-label={`Client setup for ${a.id}`}>
+                  <pre>
+                    <code>{agentClientSnippet(origin, a)}</code>
+                  </pre>
+                </div>
+                {canCopy && (
+                  <button
+                    className="identity-link"
+                    type="button"
+                    onClick={() =>
+                      copy(a.id + ":snippet", agentClientSnippet(origin, a))
+                    }
+                  >
+                    {copied === a.id + ":snippet" ? "Copied" : "Copy setup"}
+                  </button>
+                )}
+              </details>
               <p className="table-note">
                 Teams:{" "}
                 {a.teams.length ? a.teams.join(", ") : "none (no access)"}
@@ -246,13 +354,18 @@ export function AgentsPage({ config, csrf }: { config: Config; csrf: string }) {
                   ? "credential configured"
                   : "no credential"}
               </p>
+              {blocker && (
+                <p className="table-note" role="note">
+                  {blocker}
+                </p>
+              )}
               {canManage && (
                 <div>
                   <button
                     className="identity-button"
                     onClick={() => void test(a.id)}
                   >
-                    Read agent card
+                    {agentTestLabel(a)}
                   </button>
                   <button
                     className="identity-link"
@@ -264,10 +377,8 @@ export function AgentsPage({ config, csrf }: { config: Config; csrf: string }) {
                     className="identity-link"
                     onClick={() => {
                       setIsNew(false);
-                      setDraft({
-                        ...a,
-                        teamsText: a.teams.join(", "),
-                      });
+                      setReplaceHidden(false);
+                      setDraft(agentDraftOf(a));
                     }}
                   >
                     Edit
@@ -285,11 +396,13 @@ export function AgentsPage({ config, csrf }: { config: Config; csrf: string }) {
               {result && (
                 <p
                   role={result.ok ? "status" : "alert"}
-                  aria-label={`Card of ${a.id}`}
+                  aria-label={
+                    protocol.id === "ag_ui"
+                      ? `Connection of ${a.id}`
+                      : `Card of ${a.id}`
+                  }
                 >
-                  {result.ok
-                    ? `${result.name} ${result.version || ""} · protocol ${result.protocol_version || "1.0"} · ${(result.skills || []).map((s) => s.name || s.id).join(", ") || "no skills"}`
-                    : result.error}
+                  {agentTestSummary(result)}
                 </p>
               )}
             </div>

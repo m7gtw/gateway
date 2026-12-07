@@ -1429,6 +1429,14 @@ export type InfrastructureSnapshot = {
       console_url?: string;
     };
   };
+  // The listen address in effect (YAML listen, port from PORT); absent
+  // on older gateways.
+  listen?: {
+    address: string | null;
+    source: "yaml" | "environment" | null;
+    default: string;
+    restart_required: boolean;
+  };
   // admin.token_login and admin.token_bearer; absent on older
   // gateways, token_bearer* absent before the review follow-up.
   admin?: {
@@ -1440,6 +1448,9 @@ export type InfrastructureSnapshot = {
     token_bearer?: boolean;
     token_bearer_source?: "default" | "yaml";
     token_bearer_default?: boolean;
+    // admin.allow_insecure_http in effect; absent on older gateways.
+    allow_insecure_http?: boolean;
+    allow_insecure_http_source?: "yaml" | "environment";
     // admin.login_lockout; absent on older gateways.
     login_lockout?: {
       enabled: boolean;
