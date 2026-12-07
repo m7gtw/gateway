@@ -129,6 +129,8 @@ RULES = (
     ("scripts/gate_records.py", ALL),
     ("scripts/go-test-shards.py", ALL),
     ("scripts/gateway-postgres-tests.py", ALL),
+    # The public CI's file times for Go's test cache, run by the gate.
+    ("scripts/normalize-mtimes.py", ALL),
     ("scripts/with-test-services.py", ALL),
     ("scripts/test_services.py", ALL),
     ("scripts/test_process.py", ALL),

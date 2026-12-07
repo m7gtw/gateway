@@ -136,6 +136,31 @@ def split(names, jobs):
     return [names[i::jobs] for i in range(jobs)]
 
 
+def shard_spec(value):
+    """K/N: the K-th of N parallel CI jobs, 1 <= K <= N <= 16."""
+    match = re.fullmatch(r"([1-9][0-9]?)/([1-9][0-9]?)", value)
+    if not match or int(match.group(1)) > int(match.group(2)) or int(match.group(2)) > 16:
+        raise argparse.ArgumentTypeError("shard must be K/N with 1 <= K <= N <= 16, such as 2/4")
+    return int(match.group(1)), int(match.group(2))
+
+
+def shard_packages(packages, shard):
+    """The packages one shard builds, in the step's order: the gateway
+    package (each shard runs a share of its tests, shard_names) and every
+    N-th of the others from the K-th."""
+    index, count = shard
+    others = [p for p in packages if p != PACKAGE]
+    mine = {p for position, p in enumerate(others) if position % count == index - 1}
+    return [p for p in packages if p == PACKAGE or p in mine]
+
+
+def shard_names(names, shard):
+    """A shard's share of the gateway package's tests: every N-th name of
+    the sorted inventory from the K-th."""
+    index, count = shard
+    return names[index - 1::count]
+
+
 def selected_packages(path):
     """The step's packages a scripts/gate_select.py plan selects, in the
     step's order; every one for "all"."""
@@ -166,7 +191,13 @@ def main(argv=None):
                         help="run every part with outbound network denied, loopback and the owned services excepted")
     # scripts/quality-gate.sh changed: only the packages the change affects.
     parser.add_argument("--plan", help="run only the go_postgres packages of this selection plan (JSON)")
+    # The public CI: one of N parallel jobs (the fast gate's GATEWAY_GATE_SHARD).
+    parser.add_argument("--shard", type=shard_spec, metavar="K/N",
+                        help="run only the K-th of N shares of the step (CI)")
     args = parser.parse_args(argv)
+    if args.plan and args.shard:
+        print("gateway PostgreSQL tests: a selection plan and a shard do not combine", file=sys.stderr)
+        return 2
     missing = [name for name in REQUIRED_ENV if not os.environ.get(name)]
     if missing:
         # Without the database every PostgreSQL test would skip, and without
@@ -190,6 +221,10 @@ def main(argv=None):
         return 1
     if args.plan:
         print(f"gateway PostgreSQL tests: selected {', '.join(packages)}", flush=True)
+    if args.shard:
+        packages = shard_packages(packages, args.shard)
+        print(f"gateway PostgreSQL tests: shard {args.shard[0]}/{args.shard[1]}: a share of {PACKAGE}'s tests"
+              f"{' and ' + ', '.join(p for p in packages if p != PACKAGE) if len(packages) > 1 else ''}", flush=True)
     for signum in (signal.SIGINT, signal.SIGTERM):
         signal.signal(signum, stop)
     with tempfile.TemporaryDirectory(prefix="gateway-postgres-") as scratch:
@@ -213,6 +248,10 @@ def main(argv=None):
                     if missing:
                         raise StepError("money-path tests missing from " + package + ": " + ", ".join(missing))
                     names = sorted(MONEY_TESTS)
+                if package == PACKAGE and args.shard:
+                    names = shard_names(names, args.shard)
+                    if not names:
+                        raise StepError(f"shard {args.shard[0]}/{args.shard[1]} has none of {PACKAGE}'s tests to run")
                 for part in split(names, args.jobs) if package == PACKAGE else [names]:
                     parts.append((package, binary, part))
         except (StepError, deny_network.DenialError, OSError) as error:

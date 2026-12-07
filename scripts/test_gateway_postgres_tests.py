@@ -70,6 +70,56 @@ class GatewayPostgresStepTest(unittest.TestCase):
             self.assertTrue(all(parts))
             self.assertEqual(len(parts), min(jobs, len(names)))
 
+    def test_the_shards_run_every_test_of_the_step_exactly_once(self):
+        """The public CI's PostgreSQL jobs (--shard K/N): every package of
+        the step is built by some shard, every gateway test runs in exactly
+        one, and none is left empty."""
+        names = [f"Test{i:03}" for i in range(101)]
+        for count in (1, 2, 4, 7):
+            with self.subTest(count=count):
+                shards = [(k, count) for k in range(1, count + 1)]
+                packages = [step.shard_packages(list(step.STEP_PACKAGES), s) for s in shards]
+                for chosen in packages:
+                    self.assertEqual(chosen[0], step.PACKAGE)
+                    self.assertEqual(chosen, [p for p in step.STEP_PACKAGES if p in chosen], "the step's order")
+                others = [p for chosen in packages for p in chosen if p != step.PACKAGE]
+                self.assertEqual(sorted(others), sorted(set(step.STEP_PACKAGES) - {step.PACKAGE}))
+                self.assertEqual(len(others), len(set(others)), "a package in two shards")
+                shared = [n for s in shards for n in step.shard_names(names, s)]
+                self.assertEqual(sorted(shared), names)
+                self.assertTrue(all(step.shard_names(names, s) for s in shards))
+
+    def test_a_shard_runs_its_share_and_passes(self):
+        # The stub lists 3 + len(MONEY_TESTS) names for every package: each
+        # of four shards takes at least two of the gateway's, in two parts,
+        # and the whole packages are spread over the shards, each once.
+        whole = len(step.MODULE_PACKAGES) + 1 + len(step.STORE_PACKAGES)
+        parts = 0
+        for index in range(1, 5):
+            with self.subTest(shard=index):
+                result = self.run_step(SERVICES, "--jobs", "2", "--shard", f"{index}/4")
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn(f"shard {index}/4: a share of {step.PACKAGE}'s tests", result.stdout)
+                parts += len([line for line in result.stdout.splitlines() if " part " in line])
+        self.assertEqual(parts, 4 * 2 + whole)
+
+    def test_a_shard_refuses_bad_specs_and_a_selection_plan(self):
+        for spec in ("0/4", "5/4", "1/17", "x"):
+            with self.subTest(spec=spec):
+                self.assertEqual(self.run_step(SERVICES, "--shard", spec).returncode, 2)
+        with tempfile.TemporaryDirectory() as scratch:
+            plan = Path(scratch) / "plan.json"
+            plan.write_text('{"go_postgres": "all"}')
+            result = self.run_step(SERVICES, "--shard", "1/2", "--plan", str(plan))
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("do not combine", result.stderr)
+
+    def test_a_shard_with_no_gateway_test_fails(self):
+        # Three gateway tests over four shards leave the fourth none.
+        result = self.run_step({**SERVICES, "STUB_EXTRA": ""}, "--shard", "4/4")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("shard 4/4 has none of ./internal/gateway's tests to run", result.stderr)
+
     def test_refuses_to_run_without_the_database(self):
         result = self.run_step({})
         self.assertEqual(result.returncode, 2)

@@ -14,18 +14,29 @@
 # request get no Actions secrets, so that job is skipped there by its
 # condition; every change reaches main through an export, whose push runs it.
 #
-# The gate runs as one job per stage (static, unit, postgres), in parallel,
-# so a failure reruns only its own job: `gh run rerun <run> --failed`. The
-# job "Public quality gate and Go coverage" passes only when every stage did;
-# it is the check a branch rule requires. scripts/test_public_gate.py proves
-# the stages' union is the whole gate and that every stage has its job here.
+# The gate runs as parallel jobs: the static checks, the unit tests of the
+# tooling, the console and the clients, the Go round in three shards and the
+# PostgreSQL step in four (GATEWAY_GATE_STAGES with GATEWAY_GATE_SHARD), so a
+# failure reruns only its own job: `gh run rerun <run> --failed`. The job
+# "Public quality gate and Go coverage" passes only when every one of them
+# did (a failed, skipped or cancelled one fails it) and merges the shards'
+# coverage; it is the check a branch rule requires.
+# scripts/test_public_gate.py proves the stages' union is the whole gate,
+# that every stage has its jobs here, that each sharded stage lists every
+# K/N once, and the cache rules below.
 #
-# Caches only on pull requests: dependencies, tools, the Go build and test
-# cache, and the gate's own records (a section that passed on identical
-# inputs earlier in the same pull request is not run again). A push to main
-# gates the release, so it reads nothing an earlier run left and runs every
-# section; the gate itself refuses its records on such a run
-# (scripts/gate_records.py).
+# Caches seeded by main. A push to main gates the release, so its own verdict
+# reads no cache and reuses nothing: it installs every tool afresh, builds
+# with empty Go caches and runs every gate section (scripts/gate_records.py
+# refuses records on such a run). Once its job passed, it saves what it
+# built: the Go build and test caches, the module cache, staticcheck's cache,
+# the pinned tools, the npm cache and the records of the gate sections that
+# passed. A pull request (an export arrives as one, on a new branch each time)
+# restores them, falling back to its own earlier run's and then to main's
+# latest, and saves only its gate records, scoped to it. Before the Go tests
+# the gate sets every file's time from its content
+# (GATEWAY_GATE_CONTENT_MTIMES, scripts/normalize-mtimes.py), so Go's
+# test-result cache serves every package whose inputs did not change.
 name: CI
 
 on:
@@ -50,16 +61,36 @@ env:
 
 jobs:
   stages:
-    name: Gate stage
+    name: Gate ${{ matrix.job }}
     strategy:
-      # Every stage reports; one failing does not cancel the others.
+      # Every job reports; one failing does not cancel the others.
       fail-fast: false
       matrix:
-        stage: [static, unit, postgres]
+        # stage: GATEWAY_GATE_STAGES; shard: GATEWAY_GATE_SHARD (K/N), for
+        # the go stage scripts/go-test-shards.py --shard (shard 1 runs every
+        # package but the gateway, the others its groups), for the postgres
+        # stage scripts/gateway-postgres-tests.py --shard. cache: the Go
+        # build cache the job restores; seed: whether a push to main saves
+        # it (the PostgreSQL shards compile the same test binaries, so one
+        # seeds the cache for the four).
+        include:
+          - {job: static, stage: static, shard: "", cache: static, seed: true}
+          - {job: unit, stage: unit, shard: "", cache: unit, seed: true}
+          - {job: go-1, stage: go, shard: 1/3, cache: go-1, seed: true}
+          - {job: go-2, stage: go, shard: 2/3, cache: go-2, seed: true}
+          - {job: go-3, stage: go, shard: 3/3, cache: go-3, seed: true}
+          - {job: postgres-1, stage: postgres, shard: 1/4, cache: postgres, seed: true}
+          - {job: postgres-2, stage: postgres, shard: 2/4, cache: postgres, seed: false}
+          - {job: postgres-3, stage: postgres, shard: 3/4, cache: postgres, seed: false}
+          - {job: postgres-4, stage: postgres, shard: 4/4, cache: postgres, seed: false}
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     permissions:
       contents: read
+    env:
+      # What a push to main saves once its job passed; nothing else saves
+      # but a pull request's own gate records.
+      SEED: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -71,59 +102,100 @@ jobs:
           version=$(sed -n 's/^FROM .*node:\([0-9][0-9.]*\)-alpine@sha256:.*/\1/p' Dockerfile)
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "no pinned node image in the Dockerfile" >&2; exit 1; }
           echo "version=$version" >> "$GITHUB_OUTPUT"
-      # Caches only on pull requests. A push to main gates the release (the
-      # tag workflow requires this workflow's success on the commit), so it
-      # reads nothing a cache could have been poisoned with; a pull request's
-      # cache is scoped to that pull request.
+      # The setup actions cache nothing: the caches below are restored only
+      # on a pull request and saved only by a push to main.
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: ${{ steps.node.outputs.version }}
           package-manager-cache: false
-          cache: ${{ github.event_name == 'pull_request' && 'npm' || '' }}
-          cache-dependency-path: web/package-lock.json
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-          cache: ${{ github.event_name == 'pull_request' }}
-          cache-dependency-path: go.sum
+          cache: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14.7"
+      # Keyed on go.sum and the commit, falling back to the latest of the
+      # same go.sum and then to any: the Go caches are content-addressed, so
+      # an older one only saves less work. The pull request's base commit is
+      # the exact key when main's run of it seeded the cache.
+      - name: Go build and test cache (restore)
+        if: github.event_name == 'pull_request'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/.cache/staticcheck
+          key: go-build-${{ runner.os }}-${{ runner.arch }}-${{ matrix.cache }}-${{ hashFiles('go.sum') }}-${{ github.event.pull_request.base.sha }}
+          restore-keys: |
+            go-build-${{ runner.os }}-${{ runner.arch }}-${{ matrix.cache }}-${{ hashFiles('go.sum') }}-
+            go-build-${{ runner.os }}-${{ runner.arch }}-${{ matrix.cache }}-
+      - name: Go modules (restore)
+        if: github.event_name == 'pull_request'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/go/pkg/mod
+          key: go-mod-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.sum') }}
+          restore-keys: |
+            go-mod-${{ runner.os }}-${{ runner.arch }}-
+      - name: npm cache (restore)
+        if: github.event_name == 'pull_request'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('web/package-lock.json') }}
+          restore-keys: |
+            npm-${{ runner.os }}-${{ runner.arch }}-
+      # The pinned tools as an earlier push to main installed them, exactly
+      # (no fallback key): any pin, installer or Python change installs anew.
+      - id: ci-tools
+        name: Pinned helm, kubectl and the OpenAPI environment (cache)
+        if: github.event_name == 'pull_request'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/m7gtw-tooling/ci-bin
+            ~/.cache/m7gtw-tooling/openapi
+          key: ci-tools-${{ runner.os }}-${{ runner.arch }}-py3.14.7-${{ hashFiles('scripts/ci-tools.lock.json', 'scripts/install-ci-tools.py', 'scripts/openapi-validation-requirements.lock') }}
       - name: Pinned helm and kubectl
+        env:
+          HIT: ${{ steps.ci-tools.outputs.cache-hit }}
         run: |
-          python3 scripts/install-ci-tools.py --dir "$RUNNER_TEMP/bin" helm kubectl
-          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          if [ "$HIT" != true ]; then
+            python3 scripts/install-ci-tools.py --dir "$HOME/.cache/m7gtw-tooling/ci-bin" helm kubectl
+          fi
+          echo "$HOME/.cache/m7gtw-tooling/ci-bin" >> "$GITHUB_PATH"
       - name: Locked Python environment (OpenAPI semantics)
+        env:
+          HIT: ${{ steps.ci-tools.outputs.cache-hit }}
         run: |
-          python3 -m venv "$RUNNER_TEMP/openapi"
-          "$RUNNER_TEMP/openapi/bin/python" -m pip install --require-hashes --only-binary=:all: -r scripts/openapi-validation-requirements.lock
-          echo "OPENAPI_PYTHON=$RUNNER_TEMP/openapi/bin/python" >> "$GITHUB_ENV"
+          if [ "$HIT" != true ]; then
+            python3 -m venv "$HOME/.cache/m7gtw-tooling/openapi"
+            "$HOME/.cache/m7gtw-tooling/openapi/bin/python" -m pip install --require-hashes --only-binary=:all: -r scripts/openapi-validation-requirements.lock
+          fi
+          echo "OPENAPI_PYTHON=$HOME/.cache/m7gtw-tooling/openapi/bin/python" >> "$GITHUB_ENV"
       - name: Dependencies (explicit setup; the gate never downloads)
         run: |
           npm --prefix web ci --no-audit --no-fund
           go mod download
-      # A push installs the pinned scanners afresh: they decide the verdict
-      # the release depends on, so it never runs binaries from a cache.
+      # Only the static and unit stages run the scanners and the dead code
+      # checks. A push installs them afresh: they decide the verdict the
+      # release depends on, so it never runs binaries from a cache.
       - id: security-tools
         name: Pinned security tools (cache)
-        # The PostgreSQL stage runs Go tests only: no scanner.
-        if: github.event_name == 'pull_request' && matrix.stage != 'postgres'
+        if: github.event_name == 'pull_request' && (matrix.stage == 'static' || matrix.stage == 'unit')
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/m7gtw-tooling/bin
           key: security-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/security-inputs.lock.json', 'scripts/install-security-tools.sh', 'go.mod') }}
       - name: Pinned security tools
-        if: matrix.stage != 'postgres' && steps.security-tools.outputs.cache-hit != 'true'
+        if: (matrix.stage == 'static' || matrix.stage == 'unit') && steps.security-tools.outputs.cache-hit != 'true'
         run: scripts/install-security-tools.sh
-      - name: Pinned security tools (save)
-        if: github.event_name == 'pull_request' && matrix.stage != 'postgres' && steps.security-tools.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/m7gtw-tooling/bin
-          key: ${{ steps.security-tools.outputs.cache-primary-key }}
       - name: Test service images (pinned by digest)
-        # The gate's PostgreSQL tests use an owned fixture that never pulls:
-        # pull exactly the digests the test Compose file pins.
+        # Only the PostgreSQL step starts test services (an owned fixture
+        # that never pulls): pull exactly the digests the test Compose file
+        # pins.
+        if: matrix.stage == 'postgres'
         run: |
           compose=deploy/validation/test-services/compose.yaml
           images=$(sed -nE 's/^[[:space:]]*image:[[:space:]]*\$\{[A-Z_]+:-([^}]+@sha256:[0-9a-f]{64})\}[[:space:]]*$/\1/p' "$compose" | sort -u)
@@ -141,55 +213,109 @@ jobs:
         # AppArmor default refuses both. The runner VM is discarded after the
         # job.
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      # A pull request's own earlier passes: the records of the sections that
-      # passed, keyed by the content of their inputs. A push restores nothing.
+      # The records of the gate sections that passed, keyed by the content of
+      # their inputs: this pull request's own earlier run's, else main's
+      # latest. A push restores none (and the gate would refuse them). A
+      # shard runs part of a section, so it neither records nor reuses.
       - id: gate-records
         name: Gate records (cache)
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && matrix.shard == ''
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/m7gtw-gate-records
-          key: gate-records-${{ runner.os }}-${{ runner.arch }}-${{ matrix.stage }}-${{ github.event.pull_request.number }}-${{ github.sha }}
+          key: gate-records-${{ runner.os }}-${{ runner.arch }}-${{ matrix.job }}-pr${{ github.event.pull_request.number }}-${{ github.sha }}
           restore-keys: |
-            gate-records-${{ runner.os }}-${{ runner.arch }}-${{ matrix.stage }}-${{ github.event.pull_request.number }}-
-      - name: scripts/quality-gate.sh public (one stage)
+            gate-records-${{ runner.os }}-${{ runner.arch }}-${{ matrix.job }}-pr${{ github.event.pull_request.number }}-
+            gate-records-${{ runner.os }}-${{ runner.arch }}-${{ matrix.job }}-main-
+      - name: scripts/quality-gate.sh public (one stage or shard)
         env:
           GATEWAY_GATE_STAGES: ${{ matrix.stage }}
+          GATEWAY_GATE_SHARD: ${{ matrix.shard }}
+          GATEWAY_GATE_CONTENT_MTIMES: "1"
           GATEWAY_GO_COVERAGE_DIR: ${{ runner.temp }}/go-coverage/profiles
-          EVENT: ${{ github.event_name }}
-        run: |
-          if [ "$EVENT" = pull_request ]; then
-            export GATEWAY_GATE_RECORDS="$HOME/.cache/m7gtw-gate-records"
-          fi
-          scripts/quality-gate.sh public
+        run: GATEWAY_GATE_RECORDS="$HOME/.cache/m7gtw-gate-records" scripts/quality-gate.sh public
       - name: Gate records (save)
-        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && matrix.shard == '' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/m7gtw-gate-records
           key: ${{ steps.gate-records.outputs.cache-primary-key }}
-      - name: Coverage report
-        if: ${{ !cancelled() && matrix.stage == 'unit' }}
+      # A push to main whose job passed seeds the next pull requests. A
+      # content key already saved is kept (the save only warns).
+      - name: Gate records (seed)
+        if: env.SEED == 'true' && matrix.shard == ''
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/m7gtw-gate-records
+          key: gate-records-${{ runner.os }}-${{ runner.arch }}-${{ matrix.job }}-main-${{ github.sha }}
+      - name: Go build and test cache (seed)
+        if: env.SEED == 'true' && matrix.seed
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/.cache/staticcheck
+          key: go-build-${{ runner.os }}-${{ runner.arch }}-${{ matrix.cache }}-${{ hashFiles('go.sum') }}-${{ github.sha }}
+      - name: Go modules (seed)
+        if: env.SEED == 'true' && matrix.job == 'static'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/go/pkg/mod
+          key: go-mod-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.sum') }}
+      - name: npm cache (seed)
+        if: env.SEED == 'true' && matrix.job == 'static'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('web/package-lock.json') }}
+      - name: Pinned helm, kubectl and the OpenAPI environment (seed)
+        if: env.SEED == 'true' && matrix.job == 'static'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/m7gtw-tooling/ci-bin
+            ~/.cache/m7gtw-tooling/openapi
+          key: ci-tools-${{ runner.os }}-${{ runner.arch }}-py3.14.7-${{ hashFiles('scripts/ci-tools.lock.json', 'scripts/install-ci-tools.py', 'scripts/openapi-validation-requirements.lock') }}
+      - name: Pinned security tools (seed)
+        if: env.SEED == 'true' && matrix.job == 'static'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/m7gtw-tooling/bin
+          key: security-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/security-inputs.lock.json', 'scripts/install-security-tools.sh', 'go.mod') }}
+      # Each Go shard's profiles merged into one; the required job merges the
+      # three into the report.
+      - name: Coverage profile of the shard
+        if: ${{ !cancelled() && matrix.stage == 'go' }}
         env:
           COVERAGE: ${{ runner.temp }}/go-coverage
+          JOB: ${{ matrix.job }}
         run: |
           if ! ls "$COVERAGE"/profiles/*.out >/dev/null 2>&1; then
-            echo "No coverage profile: the gate stopped before the Go tests, or reused the Go round's earlier pass." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "No coverage profile: the gate stopped before the Go tests." | tee -a "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          python3 scripts/go-coverage.py "$COVERAGE/profiles" --merged "$COVERAGE/coverage.out" \
-            --markdown "$COVERAGE/summary.md" --json "$COVERAGE/summary.json"
-          cat "$COVERAGE/summary.md" >> "$GITHUB_STEP_SUMMARY"
+          mkdir -p "$COVERAGE/shard"
+          python3 scripts/go-coverage.py "$COVERAGE/profiles" --merged "$COVERAGE/shard/$JOB.out" --markdown "$COVERAGE/$JOB.md"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() && matrix.stage == 'go' }}
+        with:
+          name: go-coverage-${{ matrix.job }}
+          path: ${{ runner.temp }}/go-coverage/shard
+          if-no-files-found: ignore
+          retention-days: 1
 
   gate:
     name: Public quality gate and Go coverage
     # The one check a branch rule requires for the gate: it passes only when
-    # every stage's job did, and reports when one failed or was cancelled.
+    # every stage's and shard's job did (needs.stages.result is success only
+    # then; a failed, skipped or cancelled one fails it), and reports the Go
+    # coverage the shards measured.
     if: ${{ always() }}
     needs: [stages]
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions: {}
+    timeout-minutes: 10
+    permissions:
+      contents: read
     steps:
       - name: Every stage passed
         env:
@@ -199,6 +325,24 @@ jobs:
             echo "::error::a gate stage did not pass ($RESULT); rerun only the failed job: gh run rerun $GITHUB_RUN_ID --failed"
             exit 1
           fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14.7"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: go-coverage-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/go-coverage/profiles
+      - name: Coverage report
+        env:
+          COVERAGE: ${{ runner.temp }}/go-coverage
+        run: |
+          python3 scripts/go-coverage.py "$COVERAGE/profiles" --merged "$COVERAGE/coverage.out" \
+            --markdown "$COVERAGE/summary.md" --json "$COVERAGE/summary.json"
+          cat "$COVERAGE/summary.md" >> "$GITHUB_STEP_SUMMARY"
 
   hygiene:
     name: Secret scan, public tree rules, tracked build outputs, workflow lint
@@ -206,6 +350,8 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
+    env:
+      SEED: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -219,16 +365,36 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14.7"
+      # As in the gate jobs: restored only on a pull request, exactly as a
+      # push to main installed them; a push installs afresh.
+      - id: hygiene-tools
+        name: Pinned gitleaks and actionlint (cache)
+        if: github.event_name == 'pull_request'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/m7gtw-tooling/hygiene-bin
+          key: hygiene-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/ci-tools.lock.json', 'scripts/install-ci-tools.py', 'go.mod') }}
       - name: Pinned gitleaks and actionlint
-        run: python3 scripts/install-ci-tools.py --dir "$RUNNER_TEMP/bin" gitleaks actionlint
+        env:
+          HIT: ${{ steps.hygiene-tools.outputs.cache-hit }}
+        run: |
+          if [ "$HIT" != true ]; then
+            python3 scripts/install-ci-tools.py --dir "$HOME/.cache/m7gtw-tooling/hygiene-bin" gitleaks actionlint
+          fi
       - name: Secret scan (history, index and working tree)
-        run: python3 scripts/security_secrets.py --tool "$RUNNER_TEMP/bin/gitleaks"
+        run: python3 scripts/security_secrets.py --tool "$HOME/.cache/m7gtw-tooling/hygiene-bin/gitleaks"
       - name: Public tree rules (records, Portuguese quotes, links, contributor guide)
         run: python3 scripts/check-public-tree.py
       - name: No tracked build output
         run: python3 scripts/check-tracked-artifacts.py
       - name: actionlint
-        run: '"$RUNNER_TEMP/bin/actionlint" -no-color -shellcheck= -pyflakes= .github/workflows/*.yml'
+        run: '"$HOME/.cache/m7gtw-tooling/hygiene-bin/actionlint" -no-color -shellcheck= -pyflakes= .github/workflows/*.yml'
+      - name: Pinned gitleaks and actionlint (seed)
+        if: env.SEED == 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/m7gtw-tooling/hygiene-bin
+          key: hygiene-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/ci-tools.lock.json', 'scripts/install-ci-tools.py', 'go.mod') }}
 
   private-lists:
     name: Personal data and other products' names (private lists)

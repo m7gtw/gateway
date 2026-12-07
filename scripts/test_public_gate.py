@@ -10,7 +10,11 @@ export tooling), that every script it runs exists in this tree, and that the
 private run is a superset of the public one. It also proves the split by
 stage CI uses (GATEWAY_GATE_STAGES): the stages' runs add up to exactly the
 whole gate, each step in one stage, and the public workflow has a job for
-every stage that has a step. Offline; nothing real runs.
+every stage that has a step, and a job for every shard of a sharded stage
+(GATEWAY_GATE_SHARD). It holds the workflow's cache rules (restored only on a
+pull request, saved only by a push to main whose job passed, the setup
+actions' own caches off) and runs the required job's verdict step, which
+fails on any result but success. Offline; nothing real runs.
 """
 from collections import Counter
 import functools
@@ -19,6 +23,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import textwrap
 import unittest
 from pathlib import Path
 
@@ -31,7 +36,7 @@ PRIVATE = re.compile(r"(?<![\w/])(?:docs/|docs-site\b|site/|media/|deploy/valida
                      r"check-feature-flags|bench-|check-benchmark-site|test_gate_groups))")
 
 
-STAGES = ("static", "unit", "postgres", "browser-export")
+STAGES = ("static", "unit", "go", "postgres", "browser-export")
 # What every stage's job runs before its own steps: the console build the
 # Go packages embed (its dependencies are installed by the workflow).
 SETUP = ("npm --prefix web run build",)
@@ -41,7 +46,7 @@ WORKFLOW = next(path for path in (ROOT / "scripts/public-export/ci.yml", ROOT / 
 
 
 @functools.lru_cache(maxsize=None)
-def run(profile, stages=None, mode="fast", owed=None, result_wanted=False, marker=True):
+def run(profile, stages=None, mode="fast", owed=None, result_wanted=False, marker=True, shard=None):
     tmp = Path(tempfile.mkdtemp(prefix="public-gate-"))
     try:
         (tmp / "scripts").mkdir()
@@ -71,6 +76,8 @@ def run(profile, stages=None, mode="fast", owed=None, result_wanted=False, marke
                "GATEWAY_GATE_PROFILE": profile, "OPENAPI_PYTHON": str(tmp / "bin/openapi-python")}
         if stages is not None:
             env["GATEWAY_GATE_STAGES"] = stages
+        if shard is not None:
+            env["GATEWAY_GATE_SHARD"] = shard
         env["STUB_NO_MARKER"] = "" if marker else "1"
         result = subprocess.run(["sh", str(tmp / "scripts/quality-gate-checks.sh"), mode], env=env,
                                 capture_output=True, text=True, timeout=60)
@@ -83,6 +90,44 @@ def run(profile, stages=None, mode="fast", owed=None, result_wanted=False, marke
         return tuple(l.replace(str(tmp), "<tmp>") for l in log.read_text().splitlines() if l and l != "date +%s" and "scripts/gate_records.py" not in l)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
+
+
+MATRIX_ENTRY = re.compile(r"^ +- \{job: ([a-z0-9-]+), stage: ([a-z-]+), shard: \"?([0-9/]*)\"?, cache: ([a-z0-9-]+), seed: (true|false)\}$", re.M)
+
+
+def matrix(text):
+    """[(job, stage, shard, cache, seed)] of the stage jobs' matrix."""
+    return MATRIX_ENTRY.findall(text.split("\n  stages:\n", 1)[1].split("\n    steps:\n", 1)[0])
+
+
+def matrix_problems(text, stages):
+    """What is wrong with the matrix for these stages (in order): a stage
+    without a job, a job of no stage, a sharded stage missing a K/N or
+    holding one twice, an unsharded stage in more than one job."""
+    entries = matrix(text)
+    problems = []
+    if not entries:
+        return ["no stage matrix"]
+    if len({job for job, *_ in entries}) != len(entries):
+        problems.append("two jobs with one name")
+    order = []
+    for _job, stage, *_ in entries:
+        if stage not in order:
+            order.append(stage)
+    if order != list(stages):
+        problems.append(f"stages {order}, expected {list(stages)}")
+    for stage in order:
+        shards = [shard for _job, s, shard, *_ in entries if s == stage]
+        if shards == [""]:
+            continue
+        counts = {shard.split("/")[1] if "/" in shard else "" for shard in shards}
+        if len(counts) != 1 or "" in counts:
+            problems.append(f"{stage}: shards of different counts {shards}")
+            continue
+        count = int(counts.pop())
+        if sorted(shards) != sorted(f"{k}/{count}" for k in range(1, count + 1)):
+            problems.append(f"{stage}: shards {shards} are not 1/{count} to {count}/{count} once each")
+    return problems
 
 
 class PublicProfile(unittest.TestCase):
@@ -253,34 +298,152 @@ class Stages(unittest.TestCase):
                 self.assertEqual(parts + preamble, whole)
         # Several stages in one job run each of them, and the preamble once.
         preamble = self.preamble("public")
-        self.assertEqual(Counter(run("public", "static unit")) + Counter(run("public", "postgres browser-export"))
+        self.assertEqual(Counter(run("public", "static unit go")) + Counter(run("public", "postgres browser-export"))
                          - preamble, Counter(run("public")))
 
     def test_the_public_workflow_has_a_job_for_every_stage_with_a_step(self):
         preamble = self.preamble("public")
         with_steps = [stage for stage in STAGES if Counter(run("public", stage)) - preamble]
         text = WORKFLOW.read_text(encoding="utf-8")
-        matrix = re.search(r"^\s+stage: \[([a-z, -]+)\]$", text, re.M)
-        self.assertIsNotNone(matrix, f"{WORKFLOW} has no stage matrix")
-        self.assertEqual([name.strip() for name in matrix.group(1).split(",")], with_steps)
+        self.assertEqual(matrix_problems(text, with_steps), [])
         self.assertIn("GATEWAY_GATE_STAGES: ${{ matrix.stage }}", text)
+        self.assertIn("GATEWAY_GATE_SHARD: ${{ matrix.shard }}", text)
         # The check a branch rule requires waits for every stage's job.
         required = re.search(r"\n  gate:\n    name: Public quality gate and Go coverage\n(?:    .*\n|\n)*?    needs: \[stages\]\n", text)
         self.assertIsNotNone(required, "the required check must need every stage job")
         self.assertIn("if: ${{ always() }}", text)
-        # A stage the workflow dropped would be a part of the gate CI never runs.
-        planted = text.replace("stage: [static, unit, postgres]", "stage: [static, unit]")
-        self.assertNotEqual(planted, text)
-        dropped = re.search(r"^\s+stage: \[([a-z, -]+)\]$", planted, re.M).group(1)
-        self.assertNotEqual([name.strip() for name in dropped.split(",")], with_steps)
+        # A stage, or a shard, the workflow dropped would be a part of the
+        # gate CI never runs.
+        for planted in (re.sub(r"\n *- \{job: unit,[^\n]*", "", text),
+                        re.sub(r"\n *- \{job: postgres-3,[^\n]*", "", text),
+                        text.replace("shard: 2/3", "shard: 3/3", 1)):
+            self.assertNotEqual(planted, text)
+            self.assertNotEqual(matrix_problems(planted, with_steps), [])
+
+    def test_a_shard_runs_its_part_of_the_go_round_or_the_postgresql_step(self):
+        go = run("public", "go", shard="2/3")
+        self.assertIn("python3 scripts/go-test-shards.py --deny-network --shard 2/3", go)
+        postgres = "\n".join(run("public", "postgres", shard="4/4"))
+        self.assertIn("gateway-postgres-tests.py --deny-network --shard 4/4", postgres)
+        # Unsharded, the same commands without a shard.
+        self.assertIn("python3 scripts/go-test-shards.py --deny-network", run("public", "go"))
+        self.assertNotIn("--shard", "\n".join(run("public", "postgres")))
+
+    def test_a_shard_belongs_to_one_go_or_postgres_stage_of_the_fast_gate(self):
+        for stages, shard in (("unit", "1/2"), ("go postgres", "1/2"), (None, "1/2"), ("go", "3/2"), ("go", "x")):
+            with self.subTest(stages=stages, shard=shard):
+                result = run("public", stages, shard=shard, result_wanted=True)
+                self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+                self.assertIn("GATEWAY_GATE_SHARD", result.stderr)
 
     def test_only_the_fast_gate_is_split_and_only_by_its_stages(self):
-        for stages, mode, message in (("static lint", "fast", "names static, unit, postgres and browser-export"),
+        for stages, mode, message in (("static lint", "fast", "names static, unit, go, postgres and browser-export"),
                                       ("static", "changed", "splits only the fast gate")):
             with self.subTest(stages=stages, mode=mode):
                 with self.assertRaises(AssertionError) as raised:
                     run("private", stages, mode)
                 self.assertIn(message, str(raised.exception))
+
+
+def steps(text, job):
+    """[step text] of a job."""
+    block = text.split(f"\n  {job}:\n", 1)[1]
+    block = re.split(r"\n  [a-z-]+:\n    name: ", block, maxsplit=1)[0]
+    return ["- " + chunk for chunk in re.split(r"\n      - ", "\n" + block.split("\n    steps:\n", 1)[1])[1:]]
+
+
+def field(step, name):
+    found = re.search(rf"(?:^|\n)\s*(?:- )?{name}: ([^\n]+)", step)
+    return found.group(1).strip() if found else ""
+
+
+PULL_REQUEST = "github.event_name == 'pull_request'"
+
+
+def cache_problems(text):
+    """Where the workflow's caches break the rule: a restore that a push can
+    run, a save that is neither a pull request's own gate records nor a
+    passed push to main's seed, a setup action with its own cache on, a
+    seed whose key no restore looks for."""
+    problems = []
+    seed = re.search(r"\n      SEED: \$\{\{ (.+) \}\}\n", text)
+    if not seed or seed.group(1) != "github.event_name == 'push' && github.ref == 'refs/heads/main'":
+        problems.append("SEED is not exactly a push to main")
+    for job in re.findall(r"\n  ([a-z-]+):\n    name: ", text):
+        restores = []
+        for step in steps(text, job):
+            uses, condition = field(step, "uses"), field(step, "if")
+            if uses.startswith("actions/cache/restore@"):
+                if PULL_REQUEST not in condition:
+                    problems.append(f"{job}: a restore a push can run: {field(step, 'name')}")
+                restores.append(step)
+            elif uses.startswith("actions/cache/save@"):
+                own_records = PULL_REQUEST in condition and "m7gtw-gate-records" in step
+                seeded = condition.startswith("env.SEED == 'true'") and "always()" not in condition and "!cancelled()" not in condition
+                if not (own_records or seeded):
+                    problems.append(f"{job}: a save outside a passed push to main: {field(step, 'name')}")
+                if seeded:
+                    key = field(step, "key")
+                    prefix = key.rsplit("-${{ github.sha }}", 1)[0]
+                    if not any(prefix in r for r in restores):
+                        problems.append(f"{job}: no restore looks for the seed {key}")
+            elif uses.startswith("actions/cache@"):
+                problems.append(f"{job}: actions/cache restores and saves on every event")
+            elif uses.startswith("actions/setup-go@") and "cache: false" not in step:
+                problems.append(f"{job}: setup-go's own cache is on")
+            elif uses.startswith("actions/setup-node@") and ("package-manager-cache: false" not in step or "\n          cache:" in step):
+                problems.append(f"{job}: setup-node's own cache is on")
+    return problems
+
+
+class Caches(unittest.TestCase):
+    """Caches seeded by main: a push to main reads none (its verdict is the
+    release's evidence) and, once its job passed, saves what it built; a
+    pull request restores them."""
+
+    def test_the_workflow_keeps_the_cache_rules(self):
+        text = WORKFLOW.read_text(encoding="utf-8")
+        self.assertEqual(cache_problems(text), [])
+        # Every kind of cache the export pull requests need is seeded.
+        seeds = " ".join(field(step, "key") for step in steps(text, "stages") if "(seed)" in field(step, "name"))
+        for kind in ("go-build-", "go-mod-", "npm-", "ci-tools-", "security-tools-", "gate-records-"):
+            self.assertIn(kind, seeds)
+        self.assertIn("hygiene-tools-", " ".join(field(step, "key") for step in steps(text, "hygiene")
+                                                 if "(seed)" in field(step, "name")))
+        # The gate sets the file times Go's test cache compares.
+        self.assertIn('GATEWAY_GATE_CONTENT_MTIMES: "1"', text)
+
+    def test_a_broken_rule_is_found(self):
+        text = WORKFLOW.read_text(encoding="utf-8")
+        plants = {
+            "restore on a push": text.replace("        if: github.event_name == 'pull_request'\n        uses: actions/cache/restore@",
+                                              "        if: always()\n        uses: actions/cache/restore@", 1),
+            "save on any event": text.replace("        if: env.SEED == 'true' && matrix.seed\n", "        if: always()\n", 1),
+            "save after a failure": text.replace("        if: env.SEED == 'true' && matrix.seed\n",
+                                                 "        if: ${{ !cancelled() && env.SEED == 'true' }}\n", 1),
+            "setup-go cache": text.replace("          go-version-file: go.mod\n          cache: false\n",
+                                           "          go-version-file: go.mod\n", 1),
+            "seed of a push to any branch": text.replace("github.event_name == 'push' && github.ref == 'refs/heads/main'",
+                                                         "github.event_name == 'push'", 1),
+        }
+        for name, planted in plants.items():
+            with self.subTest(plant=name):
+                self.assertNotEqual(planted, text)
+                self.assertNotEqual(cache_problems(planted), [])
+
+    def test_the_required_job_fails_unless_every_job_passed(self):
+        """needs.stages.result is the matrix's one result: success only when
+        every job succeeded. The verdict step, run as the workflow runs it."""
+        text = WORKFLOW.read_text(encoding="utf-8")
+        verdict = next(step for step in steps(text, "gate") if field(step, "name") == "Every stage passed")
+        self.assertEqual(steps(text, "gate")[0], verdict, "the verdict comes before anything else")
+        self.assertIn("RESULT: ${{ needs.stages.result }}", verdict)
+        script = textwrap.dedent(verdict.split("run: |\n", 1)[1])
+        for result, status in (("success", 0), ("failure", 1), ("cancelled", 1), ("skipped", 1), ("", 1)):
+            with self.subTest(result=result):
+                done = subprocess.run(["bash", "-e", "-c", script], env={"PATH": os.environ["PATH"], "RESULT": result,
+                                                                          "GITHUB_RUN_ID": "1"}, capture_output=True, text=True)
+                self.assertEqual(done.returncode, status, done.stdout + done.stderr)
 
 
 if __name__ == "__main__":

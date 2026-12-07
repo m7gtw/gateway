@@ -6,7 +6,5 @@
 # more in a listed file still fails; an entry that accepts more than exist
 # fails too. Fix the workflow when the finding is real.
 rules:
-  - id: cache-poisoning
-    paths:
-      - .github/workflows/ci.yml: 2
-    statement: The push workflow also runs on release/<major>.<minor> branches, which zizmor treats as a release trigger. Its setup-node and setup-go caches are switched on only for pull_request events (cache inputs driven by github.event_name), so a push, whose result gates the tag workflow, reads no cache; zizmor evaluates only tag-based cache conditions and reports these two steps as conditional cache use.
+# The public repository's workflows have no accepted finding: their caches
+# are restored only on a pull request and saved only by a push to main.

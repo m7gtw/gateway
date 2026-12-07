@@ -36,13 +36,27 @@ fi
 # GATEWAY_GATE_SHARD=K/N splits one group further into N parallel CI jobs:
 # the browser suite through Playwright's --shard and the Go rounds
 # through go-test-shards.py --shard, whose own tests prove its shards cover
-# the plan exactly once. Only those three groups take it.
+# the plan exactly once. Only those three groups of the release gate take it,
+# and the go and postgres stages of the fast gate, one stage per job
+# (GATEWAY_GATE_STAGES, below): the public CI splits the Go round with
+# go-test-shards.py --shard and the PostgreSQL step with
+# gateway-postgres-tests.py --shard, whose tests prove the same.
 shard="${GATEWAY_GATE_SHARD:-}"
 if [ -n "$shard" ]; then
-  case "$group" in
-    browser | go | go-race) ;;
-    *) echo 'GATEWAY_GATE_SHARD splits only the browser, go and go-race groups' >&2; exit 2 ;;
-  esac
+  if [ "$mode" = release ]; then
+    case "$group" in
+      browser | go | go-race) ;;
+      *) echo 'GATEWAY_GATE_SHARD splits only the browser, go and go-race groups of the release gate' >&2; exit 2 ;;
+    esac
+  elif [ "$mode" != fast ] || [ "$selecting" = 1 ]; then
+    echo 'GATEWAY_GATE_SHARD splits only the release gate and the fast gate' >&2
+    exit 2
+  else
+    case "${GATEWAY_GATE_STAGES:-}" in
+      go | postgres) ;;
+      *) echo 'GATEWAY_GATE_SHARD splits the fast gate only with GATEWAY_GATE_STAGES=go or GATEWAY_GATE_STAGES=postgres' >&2; exit 2 ;;
+    esac
+  fi
   if ! printf '%s\n' "$shard" | grep -Eq '^[1-9][0-9]?/[1-9][0-9]?$' \
       || [ "${shard%/*}" -gt "${shard#*/}" ]; then
     echo 'GATEWAY_GATE_SHARD must be K/N with 1 <= K <= N, such as 2/4' >&2
@@ -61,7 +75,7 @@ if [ "$profile" = public ] && { [ "$mode" != fast ] || [ "$selecting" = 1 ]; }; 
   exit 2
 fi
 # GATEWAY_GATE_STAGES runs only the named stages of the fast gate (static,
-# unit, postgres, browser-export; unset or "all" runs every one), so CI can
+# unit, go, postgres, browser-export; unset or "all" runs every one), so CI can
 # give each stage a job of its own and a failed stage reruns alone
 # (gh run rerun --failed). The sections every stage builds on (the console's
 # dependencies and build) run in every job. scripts/test_public_gate.py
@@ -84,8 +98,8 @@ elif [ "$stages" != all ]; then
   fi
   for gate_stage in $stages; do
     case "$gate_stage" in
-      static | unit | postgres | browser-export) ;;
-      *) echo 'GATEWAY_GATE_STAGES names static, unit, postgres and browser-export, space-separated' >&2; exit 2 ;;
+      static | unit | go | postgres | browser-export) ;;
+      *) echo 'GATEWAY_GATE_STAGES names static, unit, go, postgres and browser-export, space-separated' >&2; exit 2 ;;
     esac
   done
 fi
@@ -105,10 +119,11 @@ in_group() {
   for name in "$@"; do [ "$name" = "$group" ] && return 0; done
   return 1
 }
-# Stages and sections. The gate runs in four stages, cheapest first,
-# and stops at the first failure (set -e): static checks, unit tests, the
-# PostgreSQL and analytics-store tests, then the browser suite, the export and
-# the packaging. Each section names the areas whose change can break what it
+# Stages and sections. The gate runs in five stages, cheapest first,
+# and stops at the first failure (set -e): static checks, the unit tests of
+# the tooling, the console and the clients, the Go round, the PostgreSQL and
+# analytics-store tests, then the browser suite, the export and the
+# packaging. Each section names the areas whose change can break what it
 # guards (scripts/gate_select.py lists them); fast, full and release select
 # every area, changed only the ones the diff touches. Every section prints its
 # time and every stage a summary, so a slow step is visible in any log.
@@ -422,6 +437,13 @@ fi
 # Every group compiles the gateway or serves the console, so each builds it.
 if section 'console build' console go go-unit go-postgres deploy tooling design docs docs-site api site; then
 npm --prefix web run build
+# The public CI only: every file's time from its content, the build's
+# included, so Go's test-result cache, restored from the run that seeded it,
+# matches a package whose inputs did not change (it compares times, and a
+# fresh checkout has new ones). About a second; scripts/normalize-mtimes.py.
+if [ "${GATEWAY_GATE_CONTENT_MTIMES:-}" = 1 ]; then
+  python3 scripts/normalize-mtimes.py
+fi
 fi
 # Fixed timeouts: no literal-duration timeout or deadline in
 # internal/gateway, internal/store or ee/ outside a named helper or a
@@ -474,6 +496,10 @@ python3 -m unittest discover -s scripts -p test_go_test_shards.py
 # before each round); a planted test that dials a public address fails here.
 python3 -m unittest discover -s scripts -p test_deny_network.py
 python3 -m unittest discover -s scripts -p test_gateway_postgres_tests.py
+# The public CI's file times for Go's test cache (scripts/normalize-mtimes.py)
+# on a scratch repository, and a real go test hitting its cache after a
+# fresh clone; about two seconds.
+python3 scripts/test_normalize_mtimes.py
 fi
 # The gate's own decisions: what a diff selects, which passes are reused,
 # what the public profile and each stage run, and the fixers. A change to
@@ -583,6 +609,17 @@ fi
 if [ "$mode" = fast ] && section 'deployment modes' deploy tooling; then
   scripts/verify-deployment-modes.sh
 fi
+# Fuzzing: every Go fuzz target for a fixed 20 s in full and release (the
+# last stage). The step's own tests (inventory, a planted crash found by the
+# real fuzzer and replayed) run in every mode.
+if in_group checks && section 'fuzz target inventory' go tooling; then
+python3 scripts/test_fuzz_targets.py
+fi
+
+# The Go round, a stage of its own: the public CI splits it over parallel
+# jobs (GATEWAY_GATE_STAGES=go with GATEWAY_GATE_SHARD=K/N; shard 1 runs
+# every package but the gateway, the others the gateway's groups).
+stage go
 # Each go test invocation of the complete rounds gets an explicit bound
 # instead of Go's 10-minute default: on a 2-CPU Linux container the
 # store package's PostgreSQL tests take 9.4 minutes (13 with -race), and
@@ -601,14 +638,8 @@ if in_group go && section 'Go round' go-unit; then
   elif [ "$mode" = full ]; then
     python3 scripts/go-test-shards.py --deny-network --timeout="$go_timeout"
   else
-    python3 scripts/go-test-shards.py --deny-network ${gate_plan:+--plan "$gate_plan"}
+    python3 scripts/go-test-shards.py --deny-network ${gate_plan:+--plan "$gate_plan"} "$@"
   fi
-fi
-# Fuzzing: every Go fuzz target for a fixed 20 s in full and release (the
-# last stage). The step's own tests (inventory, a planted crash found by the
-# real fuzzer and replayed) run in every mode.
-if in_group checks && section 'fuzz target inventory' go tooling; then
-python3 scripts/test_fuzz_targets.py
 fi
 
 stage postgres
@@ -623,7 +654,7 @@ if [ "$mode" = fast ] && section 'PostgreSQL and analytics store' go-postgres; t
   GATEWAY_TEST_CLEANUP_OWED_FILE="${gate_state:-${TMPDIR:-/tmp}}/cleanup-owed.$$"
   export GATEWAY_TEST_CLEANUP_OWED_FILE
   rm -f "$GATEWAY_TEST_CLEANUP_OWED_FILE"
-  python3 scripts/with-test-services.py --shutdown-grace-seconds 4 --cleanup-timeout-seconds 10 -- python3 scripts/gateway-postgres-tests.py --deny-network ${gate_plan:+--plan "$gate_plan"} || gate_owed=$?
+  python3 scripts/with-test-services.py --shutdown-grace-seconds 4 --cleanup-timeout-seconds 10 -- python3 scripts/gateway-postgres-tests.py --deny-network ${gate_plan:+--plan "$gate_plan"} ${shard:+--shard "$shard"} || gate_owed=$?
   if [ "$gate_owed" = 75 ] && [ -f "$GATEWAY_TEST_CLEANUP_OWED_FILE" ]; then
     rm -f "$GATEWAY_TEST_CLEANUP_OWED_FILE"
     # The tests passed; the teardown of their services failed after its
