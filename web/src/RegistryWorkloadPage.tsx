@@ -253,8 +253,8 @@ export function RegistryWorkloadPage() {
     ),
     key = location + ":" + revision,
     current = useRef(key),
-    abort = useRef<AbortController>(),
-    basis = useRef<{ context: string; value: string }>(),
+    abort = useRef<AbortController | undefined>(undefined),
+    basis = useRef<{ context: string; value: string } | undefined>(undefined),
     labels = useRef(new Map<string, string>());
   current.current = key;
   useEffect(() => {

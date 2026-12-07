@@ -453,8 +453,7 @@ export function RunComparison({
                           )}
                           {t && (
                             <small>
-                              ↗ {t.improved} · ↘ {t.regressed} · ={" "}
-                              {t.unchanged}
+                              ↗ {t.improved} · ↘ {t.regressed} · = {t.unchanged}
                               {t.changed ? ` · ≠ ${t.changed}` : ""}
                               {t.missing ? ` · ${t.missing} missing` : ""}
                             </small>

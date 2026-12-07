@@ -149,9 +149,7 @@ export function routeExperimentProblem(d: {
 // --- Wasted spend and failures ---
 
 export type WastedKind =
-  | "retried_sends"
-  | "failed_requests"
-  | "failed_evaluations";
+  "retried_sends" | "failed_requests" | "failed_evaluations";
 
 export type WastedGroup = {
   kind: WastedKind;

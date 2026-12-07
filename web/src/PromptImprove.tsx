@@ -29,9 +29,9 @@ type Suggestion = {
 export function improveAvailable(config: Config | null) {
   return Boolean(
     config?.features.prompt_improve &&
-      config.features.prompt_registry &&
-      config.features.prompt_management &&
-      can(config, "prompts:read"),
+    config.features.prompt_registry &&
+    config.features.prompt_management &&
+    can(config, "prompts:read"),
   );
 }
 

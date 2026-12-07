@@ -31,9 +31,8 @@ const browser = (stored, systemLight, blocked = false) => ({
 });
 
 test("the console resolves the stored value with light as the default", async () => {
-  const { storedTheme, resolveTheme, defaultTheme } = await import(
-    "../src/themeMode.ts"
-  );
+  const { storedTheme, resolveTheme, defaultTheme } =
+    await import("../src/themeMode.ts");
   assert.equal(defaultTheme, "light");
   try {
     for (const [stored, systemLight, theme] of cases) {

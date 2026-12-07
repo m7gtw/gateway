@@ -206,10 +206,10 @@ export function TargetRequestPolicyFields({
   const dropText = typed.basis === external ? typed.text : external;
   const configured = Boolean(
     target.request_defaults ||
-      target.request_overrides ||
-      target.max_output_tokens ||
-      target.drop_parameters?.length ||
-      target.drop_presets?.length,
+    target.request_overrides ||
+    target.max_output_tokens ||
+    target.drop_parameters?.length ||
+    target.drop_presets?.length,
   );
   if (!enabled && !configured) return null;
   return (

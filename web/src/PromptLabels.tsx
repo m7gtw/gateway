@@ -28,8 +28,8 @@ export const promptLabelPattern = /^[a-z][a-z0-9_-]{0,31}$/;
 export function labelsAvailable(config: Config | null) {
   return Boolean(
     config?.features.prompt_labels &&
-      config.features.prompt_registry &&
-      can(config, "prompts:read"),
+    config.features.prompt_registry &&
+    can(config, "prompts:read"),
   );
 }
 

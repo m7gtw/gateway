@@ -7,13 +7,7 @@ import { ratio } from "./analyticsQuery.ts";
 // the reader's own authorization whenever a view is loaded.
 export type ViewMeasure = "requests" | "tokens" | "error_rate" | "latency";
 export type ViewGroup =
-  | "time"
-  | "model"
-  | "provider"
-  | "team"
-  | "principal"
-  | "key"
-  | "operation";
+  "time" | "model" | "provider" | "team" | "principal" | "key" | "operation";
 export type ViewChart = "line" | "bar" | "table";
 export type ViewWidget = {
   title: string;

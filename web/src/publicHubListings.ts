@@ -74,9 +74,7 @@ export type PublicHubSkill = Common & {
   bundle_path: string;
 };
 export type PublicHubItem =
-  | PublicHubMCPServer
-  | PublicHubAgent
-  | PublicHubSkill;
+  PublicHubMCPServer | PublicHubAgent | PublicHubSkill;
 
 export const hubKinds: { kind: HubListingKind; label: string; path: string }[] =
   [

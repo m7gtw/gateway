@@ -13,8 +13,7 @@ import {
   type RankingsSnapshot,
 } from "./modelRankings.ts";
 export type CompareRoute =
-  | { valid: true; ids: string[]; includeECI: boolean }
-  | { valid: false };
+  { valid: true; ids: string[]; includeECI: boolean } | { valid: false };
 export function registryCompareRoute(
   path: string,
   search: string,

@@ -67,7 +67,7 @@ export function normalizeSourceCIDR(value: string): string | null {
   );
   let best = -1,
     length = 1;
-  for (let i = 0; i < 8; ) {
+  for (let i = 0; i < 8;) {
     if (groups[i] !== "0") {
       i++;
       continue;

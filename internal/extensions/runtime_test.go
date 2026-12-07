@@ -400,9 +400,10 @@ func TestTableBombIsRefused(t *testing.T) {
 	}
 }
 
-// The AssemblyScript example was built here with asc 0.28.20 (see
-// extensions/examples/assemblyscript-guardrail) and is kept as testdata so
-// the hermetic suite runs it without the compiler.
+// The AssemblyScript example was built here with asc 0.28.21 (see
+// extensions/examples/assemblyscript-guardrail; 0.28.20 builds the same
+// bytes) and is kept as testdata so the hermetic suite runs it without the
+// compiler.
 func assemblyScriptModule(t testing.TB) []byte {
 	t.Helper()
 	b, err := os.ReadFile("testdata/assemblyscript-guardrail.wasm")

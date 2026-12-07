@@ -17,8 +17,8 @@ export function ModelRankingsPanel({
 }) {
   const allowed = Boolean(
     config.features.model_rankings &&
-      config.features.external_model_catalog &&
-      can(config, "catalog:read"),
+    config.features.external_model_catalog &&
+    can(config, "catalog:read"),
   );
   const context = JSON.stringify([
     config.admin_user_id,

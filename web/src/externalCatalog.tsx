@@ -223,8 +223,8 @@ export function ExternalCatalog({
       : routeProvider;
   const canPrepare = Boolean(
     config.can_manage &&
-      config.features.catalog_onboarding &&
-      (routeProvider || source === "all"),
+    config.features.catalog_onboarding &&
+    (routeProvider || source === "all"),
   );
   if (!allowed) return null;
   return (

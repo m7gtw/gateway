@@ -174,9 +174,8 @@ test("abort is passed to fetch and no second request is attempted", async () => 
 });
 
 test("image turns become content parts and are bounded", async () => {
-  const { wireMessages, imageBytes, playgroundImageMaxBytes } = await import(
-    "../src/playgroundClient.ts"
-  );
+  const { wireMessages, imageBytes, playgroundImageMaxBytes } =
+    await import("../src/playgroundClient.ts");
   const uri = "data:image/png;base64,iVBORw0KGgo=";
   assert.deepEqual(
     wireMessages([{ role: "user", content: "hi", image: uri }]),

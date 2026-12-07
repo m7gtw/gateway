@@ -1,10 +1,5 @@
 export type QuotaBudgetPeriod =
-  | "day"
-  | "week"
-  | "month"
-  | "quarter"
-  | "year"
-  | "lifetime";
+  "day" | "week" | "month" | "quarter" | "year" | "lifetime";
 export type QuotaTemporaryBudgetIncrease = {
   amount_usd: string;
   expires_at: string;
@@ -227,11 +222,7 @@ type QuotaStatusItem = {
   effective_budget_usd?: string | null;
   temporary_increase_applied?: boolean;
   temporary_increase_state?:
-    | "not_configured"
-    | "budget_disabled"
-    | "expired"
-    | "staged"
-    | "active";
+    "not_configured" | "budget_disabled" | "expired" | "staged" | "active";
   id: string;
   subject:
     | "key"

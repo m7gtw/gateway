@@ -86,7 +86,7 @@ export function RegistryQualityPage() {
     ),
     key = location + ":" + revision,
     current = useRef(key),
-    abort = useRef<AbortController>();
+    abort = useRef<AbortController | undefined>(undefined);
   current.current = key;
   const matches =
     route.valid && JSON.stringify(draft) === JSON.stringify(route.query);

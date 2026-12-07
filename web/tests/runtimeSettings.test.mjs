@@ -240,9 +240,8 @@ test("bounded schema rejects unknown/private fields and false source defaults, t
 });
 
 test("runtime generated V5 policy constraints stay distinct from exact observed bytes", async () => {
-  const { trustedParameterCatalog } = await import(
-    "../src/parameterCatalog.ts"
-  );
+  const { trustedParameterCatalog } =
+    await import("../src/parameterCatalog.ts");
   const { runtimePolicySettings } = await import("../src/runtimeSettings.ts");
   for (const c of [undefined, ...[1, 2, 3, 4, 5].map(trustedParameterCatalog)])
     assert.deepEqual(readRuntimeBootSettings(snapshot(), c), snapshot());

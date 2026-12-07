@@ -67,13 +67,11 @@ test("coupled selection and source reject inconsistent defaults or unavailable c
       "env",
       "console",
     ])
-      if (
-        !(
-          (selection === "configured" &&
-            ["yaml", "environment"].includes(source)) ||
-          (selection === "derived" && source === "derived")
-        )
-      )
+      if (!(
+        (selection === "configured" &&
+          ["yaml", "environment"].includes(source)) ||
+        (selection === "derived" && source === "derived")
+      ))
         assert.equal(
           healthcheckTargetStatus(captured(selection, source)),
           "Unavailable",

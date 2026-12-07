@@ -8,8 +8,7 @@ export type BenchmarkQuery = {
   offset: number;
 };
 export type BenchmarkRoute =
-  | { valid: true; query: BenchmarkQuery; chosen: boolean }
-  | { valid: false };
+  { valid: true; query: BenchmarkQuery; chosen: boolean } | { valid: false };
 export const benchmarkQuery = (): BenchmarkQuery => ({
   profile: "coding",
   cohort: "terminal_bench_4",

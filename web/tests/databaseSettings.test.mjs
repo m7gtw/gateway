@@ -236,9 +236,8 @@ test("malformed snapshots fail closed instead of echoing unknown connection or e
 });
 
 test("PostgreSQL inspector consumes trusted V4 definitions with strict legacy compatibility", async () => {
-  const { trustedParameterCatalog } = await import(
-    "../src/parameterCatalog.ts"
-  );
+  const { trustedParameterCatalog } =
+    await import("../src/parameterCatalog.ts");
   const { databaseBootSettings } = await import("../src/databaseSettings.ts");
   for (const catalog of [
     undefined,

@@ -1592,8 +1592,8 @@ export function MCPPage({
   }, [mayEdit]);
   const healthEnabled = Boolean(
     config?.features.mcp_health_checks &&
-      config?.features.mcp_execution &&
-      config?.features.mcp_registry,
+    config?.features.mcp_execution &&
+    config?.features.mcp_registry,
   );
   // Reading cached results never contacts an MCP server; only the explicit
   // per-server action below does.
@@ -1972,16 +1972,16 @@ export function MCPPage({
       <MCPToolSearchPanel
         enabled={Boolean(
           config?.features.mcp_tool_search &&
-            config?.features.mcp_execution &&
-            config?.features.mcp_registry,
+          config?.features.mcp_execution &&
+          config?.features.mcp_registry,
         )}
         mcp_execution={config?.mcp_execution}
       />
       <MCPIngressPanel
         enabled={Boolean(
           config?.features.mcp_ingress &&
-            config?.features.mcp_execution &&
-            config?.features.mcp_registry,
+          config?.features.mcp_execution &&
+          config?.features.mcp_registry,
         )}
         composed={Boolean(config?.features.mcp_composition)}
         servers={config?.mcp_servers || []}
@@ -1991,8 +1991,8 @@ export function MCPPage({
       <MCPExecutionAuditPanel
         enabled={Boolean(
           config?.features.mcp_execution_audit &&
-            config?.features.mcp_execution &&
-            can(config, "mcp_audit:read"),
+          config?.features.mcp_execution &&
+          can(config, "mcp_audit:read"),
         )}
         mcp_execution={config?.mcp_execution}
       />

@@ -155,9 +155,9 @@ export function readRuntimeBootSettings(
     )
       return null;
   }
-  if (
-    !(applied.memory_limit_bytes === null && applied.memory_source === null)
-  ) {
+  if (!(
+    applied.memory_limit_bytes === null && applied.memory_source === null
+  )) {
     if (
       typeof applied.memory_limit_bytes !== "string" ||
       applied.memory_limit_bytes.length > 19 ||

@@ -307,8 +307,7 @@ export function FederatedMFASettings({
                                   oidc: {
                                     ...row.oidc!,
                                     context_claim: e.target.value as
-                                      | "acr"
-                                      | "acrs",
+                                      "acr" | "acrs",
                                   },
                                 })
                               }

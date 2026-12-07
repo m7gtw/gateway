@@ -16,8 +16,7 @@ type Connection = {
 };
 
 export type MCPNotice =
-  | { kind: "result"; ok: boolean }
-  | { kind: "connect"; server: string };
+  { kind: "result"; ok: boolean } | { kind: "connect"; server: string };
 
 // readMCPNotice reads the fixed fragments the gateway uses after the OAuth
 // callback (#mcp-oauth=) and in mcp_auth_required errors (#mcp-connect=), and

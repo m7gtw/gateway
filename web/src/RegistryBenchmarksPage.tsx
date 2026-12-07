@@ -293,7 +293,7 @@ export function RegistryBenchmarksPage() {
     ),
     key = location + ":" + revision,
     current = useRef(key),
-    abort = useRef<AbortController>();
+    abort = useRef<AbortController | undefined>(undefined);
   current.current = key;
   useEffect(() => {
     const listener = () => {

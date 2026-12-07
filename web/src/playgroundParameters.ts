@@ -4,12 +4,7 @@
 // value the console picked.
 
 export type ReasoningEffort =
-  | ""
-  | "none"
-  | "minimal"
-  | "low"
-  | "medium"
-  | "high";
+  "" | "none" | "minimal" | "low" | "medium" | "high";
 export type ResponseFormatKind = "" | "json_object" | "json_schema";
 
 export type PlaygroundParameters = {
@@ -49,8 +44,7 @@ export const reasoningEfforts: ReasoningEffort[] = [
 const schemaNamePattern = /^[A-Za-z0-9_-]{1,64}$/;
 
 export type ParameterResult =
-  | { ok: true; body: Record<string, unknown> }
-  | { ok: false; error: string };
+  { ok: true; body: Record<string, unknown> } | { ok: false; error: string };
 
 // parameterBody turns the form into the wire fields it sets, or names the
 // first invalid field. The result is merged into the Chat Completions body

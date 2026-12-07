@@ -48,10 +48,10 @@ export function decisionAliases(config: Config): DecisionAlias[] {
 export function decisionsAvailable(config: Config) {
   return Boolean(
     config.features.playground &&
-      config.features.playground_decisions &&
-      decisionFormats.some(
-        (f) => config.features[config.inference_capability_flags[f.id]],
-      ),
+    config.features.playground_decisions &&
+    decisionFormats.some(
+      (f) => config.features[config.inference_capability_flags[f.id]],
+    ),
   );
 }
 

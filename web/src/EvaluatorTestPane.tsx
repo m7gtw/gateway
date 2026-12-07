@@ -53,8 +53,7 @@ type TestRow = {
 // model's probabilities.
 function CodeRun({ row }: { row: TestRow }) {
   const probs = row.value_json?.probabilities as
-    | Record<string, number>
-    | undefined;
+    Record<string, number> | undefined;
   const yes = row.value_json?.probability as number | undefined;
   return (
     <>

@@ -156,9 +156,8 @@ test("malformed, private or unsupported rows invalidate the whole snapshot witho
 });
 
 test("present registry metadata cannot widen or override captured HTTP validation", async () => {
-  const { trustedParameterCatalog } = await import(
-    "../src/parameterCatalog.ts"
-  );
+  const { trustedParameterCatalog } =
+    await import("../src/parameterCatalog.ts");
   assert.ok(readHTTPBootSettings(snapshot(), trustedParameterCatalog()));
   for (const change of [
     (c) => (c.parameters[0].minimum = "0s"),
@@ -232,9 +231,8 @@ test("listen backlog row is canonical decimal within the Windows SOMAXCONN_HINT 
 });
 
 test("V25 metadata carries the backlog bounds and cannot widen them", async () => {
-  const { trustedParameterCatalog } = await import(
-    "../src/parameterCatalog.ts"
-  );
+  const { trustedParameterCatalog } =
+    await import("../src/parameterCatalog.ts");
   const catalog = trustedParameterCatalog(25);
   const backlog = catalog.parameters.find(
     (p) => p.key === "server.listen_backlog",

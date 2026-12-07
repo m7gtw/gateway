@@ -304,8 +304,8 @@ export function networkPayload(
   if (profile === null) return { network: null };
   const out = structuredClone(profile);
   if (out.no_proxy)
-    out.no_proxy = out.no_proxy.map(
-      (v) => normalizeNoProxy(v, d!.no_proxy.max_bytes)!,
+    out.no_proxy = out.no_proxy.map((v) =>
+      normalizeNoProxy(v, d!.no_proxy.max_bytes)!,
     );
   return { network: out };
 }

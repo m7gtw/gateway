@@ -455,9 +455,7 @@ export function totalTokens(m: TopicMetric | undefined | null): number | null {
 // --- change against the previous window ---
 
 export type TopicChange =
-  | { kind: "new" }
-  | { kind: "none" }
-  | { kind: "delta"; ratio: number };
+  { kind: "new" } | { kind: "none" } | { kind: "delta"; ratio: number };
 
 // topicChange compares a topic's units with the window of the same length
 // before it. A topic first seen in the window is new; one with no figures
@@ -960,13 +958,7 @@ export type TopicsSettings = {
 };
 
 export type SettingKind =
-  | "model"
-  | "int"
-  | "float"
-  | "duration"
-  | "cron"
-  | "severity"
-  | "list";
+  "model" | "int" | "float" | "duration" | "cron" | "severity" | "list";
 
 export type SettingField = {
   // The YAML path under topics: the control's name and its row header.

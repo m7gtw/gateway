@@ -40,9 +40,8 @@ test("documentation links follow the reported site root only", () => {
 test("registry readers keep a usable documentation root and drop any other", async () => {
   const { readRegistryList } = await import("../src/publicRegistry.ts");
   const { list } = await import("./registryFixtures.mjs");
-  const { readRegistryQuality, defaultQuality } = await import(
-    "../src/registryQuality.ts"
-  );
+  const { readRegistryQuality, defaultQuality } =
+    await import("../src/registryQuality.ts");
   const { qualityResponse } = await import("./registryQualityFixtures.mjs");
   const page = { offset: 0, limit: 50 };
   for (const [root, kept] of [

@@ -29,10 +29,10 @@ export function toolsAvailable(config: Config) {
       on &&
       Boolean(
         f.mcp_code_mode &&
-          f.mcp_registry &&
-          f.mcp_execution &&
-          f.extensions &&
-          f.extension_javascript,
+        f.mcp_registry &&
+        f.mcp_execution &&
+        f.extensions &&
+        f.extension_javascript,
       ),
   };
 }

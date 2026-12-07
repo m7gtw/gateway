@@ -11,6 +11,13 @@
 # cannot scope a license by directory. scripts/test_check_workflows.py fails
 # when the two drift apart.
 #
+# It reads the dependency graph's diff between the base and head commits,
+# so the repository's dependency graph must be on (Settings, Advanced
+# Security, Dependency graph). With it off, the API answers 403 Forbidden to
+# every pull request, Dependabot's and a maintainer's alike; no token
+# permission changes that, and contents: read is all the action needs.
+# Dependabot's runs get the same read-only token and need nothing more.
+#
 # Public repository only: the job's condition skips it anywhere else.
 name: Dependency review
 

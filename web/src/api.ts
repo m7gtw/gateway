@@ -52,10 +52,7 @@ export type PromptCache = {
   min_prefix_tokens?: number;
 };
 export type RequestParameterValue =
-  | string
-  | number
-  | boolean
-  | { effort?: string; summary?: string };
+  string | number | boolean | { effort?: string; summary?: string };
 export type AutoRoute = {
   strategy?: "semantic" | "complexity" | "trajectory";
   // Every field optional, defaults on the server.
@@ -322,12 +319,7 @@ export type Config = {
   }[];
   version: number;
   admin_role:
-    | "admin"
-    | "viewer"
-    | "team_viewer"
-    | "team_admin"
-    | "operator"
-    | "user";
+    "admin" | "viewer" | "team_viewer" | "team_admin" | "operator" | "user";
   admin_user_id: string;
   // Set for an organization admin, whose console shows its organization.
   admin_organization_id?: string;
@@ -573,10 +565,7 @@ export type MCPExecutionView = {
   };
 };
 export type ManualMediaUnit =
-  | "per_image"
-  | "per_character"
-  | "per_audio_second"
-  | "per_video_second";
+  "per_image" | "per_character" | "per_audio_second" | "per_video_second";
 export type ManualTierPrice = {
   input_per_million: string;
   output_per_million: string;
@@ -1013,10 +1002,7 @@ type ResolvedPrice = {
   fetched_at?: string;
   stale: boolean;
   confidence?:
-    | "provider_published"
-    | "corroborated"
-    | "single_source"
-    | "manual";
+    "provider_published" | "corroborated" | "single_source" | "manual";
   sources_disagree?: boolean;
   votes?: {
     source: string;

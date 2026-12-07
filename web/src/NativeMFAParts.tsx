@@ -21,7 +21,7 @@ import {
   passkeysSupported,
   registerPasskey,
   type MFAAuth,
-  type MFAError,
+  type MFAError as MFAErrorShape,
 } from "./mfaClient.ts";
 import { webauthnErrorMessage } from "./webauthnCodec.ts";
 import "./nativeMFA.css";
@@ -70,7 +70,7 @@ export function describeFailure(
   handlers: ProblemHandlers,
   lock?: (seconds: number) => void,
 ): string {
-  const e = error as Partial<MFAError> & { name?: string };
+  const e = error as Partial<MFAErrorShape> & { name?: string };
   if (e?.name === "AbortError" && e.status === undefined) return "";
   const browser = e?.status === undefined ? webauthnErrorMessage(e) : "";
   if (browser) return browser;

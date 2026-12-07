@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type JSX } from "react";
 import { Play, Plus, RefreshCw, RotateCw, Square, Trash2 } from "lucide-react";
 import { api, can, time, type Config } from "./api";
 import { Empty } from "./components";

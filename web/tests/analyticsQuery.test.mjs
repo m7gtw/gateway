@@ -49,10 +49,8 @@ test("analytics custom range rejects reversed, future, invalid and excessive win
     );
   assert.equal(
     new Date(
-      analyticsWindow(
-        { ...initialAnalyticsFilters(null), range: "90d" },
-        now,
-      ).from,
+      analyticsWindow({ ...initialAnalyticsFilters(null), range: "90d" }, now)
+        .from,
     ).getTime(),
     now.getTime() - 90 * 86400000,
   );

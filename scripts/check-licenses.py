@@ -42,7 +42,7 @@ VERIFIED = {
     "pkg:github/actions/cache@v6.1.0#save": ["MIT"],  # 55cc8345863c7cc4c66a329aec7e433d2d1c52a9
     "pkg:github/actions/checkout@v7.0.1": ["MIT"],  # 3d3c42e5aac5ba805825da76410c181273ba90b1
     "pkg:github/actions/download-artifact@v8.0.2": ["MIT"],  # 9000827ccba6bdab643e8b6fd33ac0654aef8333
-    "pkg:github/actions/setup-go@v7.0.0": ["MIT"],  # b7ad1dad31e06c5925ef5d2fc7ad053ef454303e
+    "pkg:github/actions/setup-go@v7.1.0": ["MIT"],  # d8cbb8045d7f43706b9177cceb36c1f91a6644d5, read 2026-12-07
     "pkg:github/actions/setup-node@v7.1.0": ["MIT"],  # 949feb2413d6458794dcd2491c4babbbce0c15c1
     "pkg:github/actions/setup-python@v7.1.0": ["MIT"],  # 6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
     "pkg:github/actions/upload-artifact@v7.0.2": ["MIT"],  # cf430e030ddbb5b0abf93d22962f4752f3646cd9

@@ -45,8 +45,8 @@ export function CostCalculator({
   const abort = useRef<AbortController | null>(null);
   const allowed = Boolean(
     config.features.advisory_cost_calculator &&
-      config.features.external_model_catalog &&
-      can(config, "catalog:read"),
+    config.features.external_model_catalog &&
+    can(config, "catalog:read"),
   );
   const selectionAllowed =
     allowed &&

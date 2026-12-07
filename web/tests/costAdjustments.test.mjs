@@ -60,9 +60,8 @@ test("invalid forms and malformed snapshots never silently become zero or disclo
 });
 
 test("legacy endpoint switches distinguish omitted defaults, explicit disabled and emergency recovery", async () => {
-  const { endpoints, endpointState } = await import(
-    "../src/endpointCatalog.ts"
-  );
+  const { endpoints, endpointState } =
+    await import("../src/endpointCatalog.ts");
   const { fixtures } = await import("./browser/fixtures.mjs");
   for (const [method, path, flag] of [
     ["POST", "/api/v1/admin/panic", "emergency_stop"],

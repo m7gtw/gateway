@@ -126,9 +126,8 @@ test("strict known schema rejects private fields, wrong defaults/sources and dup
 });
 
 test("pool rows use trusted definitions across mixed versions and reject present poisoned catalogs", async () => {
-  const { trustedParameterCatalog } = await import(
-    "../src/parameterCatalog.ts"
-  );
+  const { trustedParameterCatalog } =
+    await import("../src/parameterCatalog.ts");
   for (const catalog of [
     undefined,
     trustedParameterCatalog(1),

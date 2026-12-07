@@ -33,11 +33,11 @@ export function variantsAvailable(config: Config) {
   const f = config.features;
   return Boolean(
     f.playground &&
-      f.playground_prompts &&
-      f.playground_prompt_variants &&
-      f.prompt_registry &&
-      can(config, "prompts:read") &&
-      (config.admin_role === "admin" || f.prompt_scoped_read),
+    f.playground_prompts &&
+    f.playground_prompt_variants &&
+    f.prompt_registry &&
+    can(config, "prompts:read") &&
+    (config.admin_role === "admin" || f.prompt_scoped_read),
   );
 }
 

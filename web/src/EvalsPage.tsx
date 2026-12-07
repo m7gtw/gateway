@@ -1670,20 +1670,18 @@ function Experiments({
               </span>
             ),
           },
-          ...evaluatorNames.map(
-            (name): ViewColumn<Run> => ({
-              id: `ev:${name}`,
-              // The evaluator's name exactly as defined.
-              label: name,
-              width: "0.9fr",
-              csv: (r) => evaluatorCell(r.score_aggregates?.[name]),
-              cell: (r) => (
-                <span aria-label={`${name} of ${r.name}`}>
-                  {evaluatorCell(r.score_aggregates?.[name])}
-                </span>
-              ),
-            }),
-          ),
+          ...evaluatorNames.map((name): ViewColumn<Run> => ({
+            id: `ev:${name}`,
+            // The evaluator's name exactly as defined.
+            label: name,
+            width: "0.9fr",
+            csv: (r) => evaluatorCell(r.score_aggregates?.[name]),
+            cell: (r) => (
+              <span aria-label={`${name} of ${r.name}`}>
+                {evaluatorCell(r.score_aggregates?.[name])}
+              </span>
+            ),
+          })),
         ] as ViewColumn<Run>[])
       : []),
     {

@@ -33,8 +33,8 @@ export function JWTBindingsPanel({
   const [draftTrust, setDraftTrust] = useState("");
   const enabled = Boolean(
     config?.features.jwt_inference &&
-      config.admin_role === "admin" &&
-      can(config, "jwt:manage"),
+    config.admin_role === "admin" &&
+    can(config, "jwt:manage"),
   );
   useEffect(() => {
     if (!enabled) {

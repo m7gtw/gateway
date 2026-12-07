@@ -132,9 +132,8 @@ test("unknown, duplicated and private lifecycle rows cannot become an applied va
 });
 
 test("present registry metadata preserves zero drain and rejects inconsistent lifecycle contracts", async () => {
-  const { trustedParameterCatalog } = await import(
-    "../src/parameterCatalog.ts"
-  );
+  const { trustedParameterCatalog } =
+    await import("../src/parameterCatalog.ts");
   assert.ok(readLifecycleBootSettings(snapshot(), trustedParameterCatalog()));
   for (const change of [
     (c) => (c.parameters[3].minimum = "1s"),

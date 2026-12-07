@@ -20,11 +20,11 @@ export function promptsAvailable(config: Config) {
   const f = config.features;
   return Boolean(
     f.playground &&
-      f.playground_prompts &&
-      f.prompt_registry &&
-      f.prompt_api_render &&
-      can(config, "prompts:read") &&
-      (config.admin_role === "admin" || f.prompt_scoped_read),
+    f.playground_prompts &&
+    f.prompt_registry &&
+    f.prompt_api_render &&
+    can(config, "prompts:read") &&
+    (config.admin_role === "admin" || f.prompt_scoped_read),
   );
 }
 

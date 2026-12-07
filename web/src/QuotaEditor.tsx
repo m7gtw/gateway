@@ -71,12 +71,10 @@ export function QuotaPolicyEditor({
   lifetimeDefinition: LifetimeBudgetDefinition | null;
   lifetimeWrite: boolean;
   temporaryDefinition:
-    | import("./parameterCatalog").TemporaryBudgetDefinition
-    | null;
+    import("./parameterCatalog").TemporaryBudgetDefinition | null;
   temporaryWrite: boolean;
   moneyDefinition:
-    | import("./parameterCatalog").MoneyBudgetSubjectDefinition
-    | null;
+    import("./parameterCatalog").MoneyBudgetSubjectDefinition | null;
   moneyAccess: { global_write: boolean; provider_write: boolean };
   providers: readonly string[];
   onSave: (value: QuotaPolicy) => void;

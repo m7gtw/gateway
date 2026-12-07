@@ -3,6 +3,18 @@
 # updates keep its shape (exact npm versions, Go module versions, Actions by
 # full commit SHA with the tag in a comment, images by tag and digest).
 #
+# The shape of every entry, and why:
+#   cooldown  a release is proposed only once it is a week old, a new major
+#             only after 30 days (gomod and npm; Docker and Actions take
+#             only default-days). A hijacked or malicious release is usually
+#             found and pulled within days of its publication; security
+#             updates are not delayed by a cooldown.
+#   groups    one pull request a week per ecosystem for the minor and patch
+#             updates; every major update has a pull request of its own, so
+#             one migration that breaks the build never holds back the
+#             routine updates beside it.
+#   labels    Dependabot's defaults: "dependencies" and the ecosystem's.
+#
 # Not covered here, on purpose: the images in deploy/ (Compose, Kubernetes
 # and Helm repeat the same PostgreSQL and Collector images, and the gate
 # requires every copy to match, so they are moved together by hand), and
@@ -15,15 +27,16 @@ updates:
     schedule:
       interval: weekly
       day: monday
-    # A release must be a week old before it is proposed.
     cooldown:
       default-days: 7
+      semver-major-days: 30
     open-pull-requests-limit: 5
     commit-message:
       prefix: "build"
     groups:
       go-modules:
         patterns: ["*"]
+        update-types: ["minor", "patch"]
 
   - package-ecosystem: npm
     directories:
@@ -35,6 +48,7 @@ updates:
       day: monday
     cooldown:
       default-days: 7
+      semver-major-days: 30
     open-pull-requests-limit: 5
     # Exact versions stay exact (save-exact in each .npmrc; check-pinned-deps).
     versioning-strategy: increase
@@ -43,6 +57,7 @@ updates:
     groups:
       npm:
         patterns: ["*"]
+        update-types: ["minor", "patch"]
 
   - package-ecosystem: github-actions
     directory: /
@@ -57,6 +72,7 @@ updates:
     groups:
       actions:
         patterns: ["*"]
+        update-types: ["minor", "patch"]
 
   - package-ecosystem: docker
     directories:
@@ -73,3 +89,4 @@ updates:
     groups:
       base-images:
         patterns: ["*"]
+        update-types: ["minor", "patch"]

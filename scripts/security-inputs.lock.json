@@ -95,7 +95,7 @@
   "policies": {
     ".gitleaks.toml": "bb1ce3b81fd34b14662114c22e27d700265f6a3b3f3b2524f0a3e801304e5356",
     ".trivyignore.yaml": "b37d0c4566e5f04735391efe1f3fdb486c44d31e92c3a438d3524d093c4599fe",
-    "scripts/check-licenses.py": "fda528b961d7750974b0a5a4773580101b7bfad13dbee7213fcb043573d25da5",
+    "scripts/check-licenses.py": "488af519e9edea50d6d9266ce00ab8cdf7124846e2bc0ef29bd7badfec46daa5",
     "scripts/security-scan.sh": "9c5aa3d1f589ff730e46cb9a913b0980c4c73bfa106b445cc237c06ca4dc5ac8",
     "scripts/security_replay.py": "0391de7897fea3e2f53376281b3e37e9b73893fcf4920eabaea68b126dd55cab",
     "scripts/replay-security-inputs.py": "a6709980a7c78b028fe24c414cc89b93e64cf5637e52735d4c8dc9f57bbc6661",
@@ -127,12 +127,12 @@
   "snapshots": {
     "malicious_packages": {
       "source": "https://github.com/ossf/malicious-packages",
-      "commit": "1063c08733b358ed61b425864b69619f977dea17",
-      "committed": "2026-12-07T01:21:55Z",
-      "npm_sha256": "4c58262099e5ee3bd57e3904b05e08817d98d973a6630d42e0b4fbb02c2a086c",
+      "commit": "9bc15974556229688aaa1528491002afd11a1853",
+      "committed": "2026-12-07T08:47:22Z",
+      "npm_sha256": "7da280c4c62defbb72458cbda02ea52ce0c50425586ca715e6b157bcfaa639d9",
       "go_sha256": "52c606777412336d500c3152ee1a1ca866006a25f15fe2ccc3b3e1e1b20a11ac",
       "pypi_sha256": "25ac09627c2be13b62e1dea2b0f7165da0140ae6179b2af3b6c5a553d7934532",
-      "npm_records": 225065,
+      "npm_records": 225076,
       "go_records": 21,
       "pypi_records": 12140,
       "npm_canary": "cxp-jquery@1.0.0#MAL-2021-1",

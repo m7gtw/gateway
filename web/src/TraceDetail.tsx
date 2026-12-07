@@ -61,11 +61,7 @@ import "./traces.css";
 
 export type DetailView = "tree" | "waterfall" | "graph";
 export type DetailTab =
-  | "span"
-  | "evaluations"
-  | "feedback"
-  | "logs"
-  | "annotations";
+  "span" | "evaluations" | "feedback" | "logs" | "annotations";
 
 export const kindLabels: Record<string, string> = {
   request: "Request",

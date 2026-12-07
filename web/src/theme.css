@@ -281,9 +281,9 @@ samp {
   background: var(--color-console-bg);
   border-color: transparent;
   box-shadow: var(--shadow-frame);
-  backdrop-filter: blur(var(--blur-panel)) saturate(var(--saturate-panel-solid));
   -webkit-backdrop-filter: blur(var(--blur-panel))
     saturate(var(--saturate-panel-solid));
+  backdrop-filter: blur(var(--blur-panel)) saturate(var(--saturate-panel-solid));
   color: var(--color-console-text);
 }
 .brand-icon {
@@ -335,8 +335,8 @@ samp {
   border-color: transparent;
   border-radius: var(--radius-field);
   background: var(--color-console-line);
-  backdrop-filter: none;
   -webkit-backdrop-filter: none;
+  backdrop-filter: none;
   box-shadow: inset 0 0 0 0.5px var(--color-console-line-strong);
   color: var(--color-console-text);
 }
@@ -384,8 +384,8 @@ samp {
   border-top: 1px solid var(--color-console-line);
 }
 .sidebar .system-card {
-  backdrop-filter: none;
   -webkit-backdrop-filter: none;
+  backdrop-filter: none;
   padding: 10px 10px 0;
   border: 0;
   border-radius: 0;
@@ -538,8 +538,8 @@ samp {
   border-radius: var(--radius-pill);
   background: none;
   box-shadow: var(--shadow-glass);
-  backdrop-filter: none;
   -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 /* A tab row scrolls sideways, so its fill and blur sit on the row itself
    (a layer inside it would scroll away with the tabs) and its edge is the
@@ -550,9 +550,9 @@ samp {
   border-radius: var(--radius-pill);
   background: var(--color-glass-tint-clear);
   box-shadow: var(--shadow-glass);
-  backdrop-filter: blur(var(--blur-glass-clear)) saturate(var(--saturate-glass));
   -webkit-backdrop-filter: blur(var(--blur-glass-clear))
     saturate(var(--saturate-glass));
+  backdrop-filter: blur(var(--blur-glass-clear)) saturate(var(--saturate-glass));
 }
 .topbar::before {
   content: "";
@@ -562,9 +562,9 @@ samp {
   border-radius: inherit;
   pointer-events: none;
   background: var(--color-glass-tint-clear);
-  backdrop-filter: blur(var(--blur-glass-clear)) saturate(var(--saturate-glass));
   -webkit-backdrop-filter: blur(var(--blur-glass-clear))
     saturate(var(--saturate-glass));
+  backdrop-filter: blur(var(--blur-glass-clear)) saturate(var(--saturate-glass));
 }
 .topbar::after,
 .ask-ai-panel::after {
@@ -684,9 +684,9 @@ samp {
   border-radius: var(--radius-frame);
   background: var(--color-glass);
   box-shadow: var(--shadow-panel-solid);
-  backdrop-filter: blur(var(--blur-panel)) saturate(var(--saturate-panel-solid));
   -webkit-backdrop-filter: blur(var(--blur-panel))
     saturate(var(--saturate-panel-solid));
+  backdrop-filter: blur(var(--blur-panel)) saturate(var(--saturate-panel-solid));
 }
 /* Glass is never nested in glass: a panel inside a panel is a quiet fill. */
 .panel .panel,
@@ -701,8 +701,8 @@ samp {
   border-radius: var(--radius-field);
   background: var(--color-field);
   box-shadow: var(--shadow-hairline);
-  backdrop-filter: none;
   -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 .integration-card:not(:disabled):hover,
 .integration-card:not(:disabled):focus-visible {
@@ -770,8 +770,8 @@ samp {
   border-radius: 0;
   background: none;
   box-shadow: none;
-  backdrop-filter: none;
   -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 /* Four to a row: the first of each row has no rule, and a second row
    keeps its distance from the first. */
@@ -836,9 +836,9 @@ samp {
   border-radius: var(--radius-glass);
   background: var(--color-glass);
   box-shadow: var(--shadow-glass);
-  backdrop-filter: blur(var(--blur-panel)) saturate(var(--saturate-glass));
   -webkit-backdrop-filter: blur(var(--blur-panel))
     saturate(var(--saturate-glass));
+  backdrop-filter: blur(var(--blur-panel)) saturate(var(--saturate-glass));
 }
 .close-button {
   border-radius: 50%;
@@ -1332,8 +1332,8 @@ code {
   .about-panel,
   .ask-ai-panel,
   .login-card {
-    backdrop-filter: none;
     -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
   /* The edge goes too: the gradient ring, the rim light and the specular
      outline of the glass buttons. */

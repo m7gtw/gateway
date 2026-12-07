@@ -80,10 +80,7 @@ export type EvaluationSettingsView = {
 };
 
 export type EvaluationSettingsPart =
-  | "evaluators"
-  | "metrics"
-  | "monitors"
-  | "remote";
+  "evaluators" | "metrics" | "monitors" | "remote";
 
 // useEvaluationSettings reads the block once; null while loading or when
 // the gateway does not answer it.
@@ -189,14 +186,12 @@ export function settingRows(
             ),
           ]
         : []),
-      ...Object.entries(e.code ?? {}).map(
-        ([key, value]): Row => [
-          `evaluation.code.${key}`,
-          String(value),
-          `code.${key}`,
-          "A limit of one run of a code evaluator",
-        ],
-      ),
+      ...Object.entries(e.code ?? {}).map(([key, value]): Row => [
+        `evaluation.code.${key}`,
+        String(value),
+        `code.${key}`,
+        "A limit of one run of a code evaluator",
+      ]),
     ];
   }
   if (part === "metrics") {

@@ -10,10 +10,10 @@ export function ModelRankingsSettings({
 }) {
   const allowed = Boolean(
     config.features.model_rankings_management &&
-      config.features.model_rankings &&
-      config.features.external_model_catalog &&
-      can(config, "catalog:read") &&
-      can(config, "config:read"),
+    config.features.model_rankings &&
+    config.features.external_model_catalog &&
+    can(config, "catalog:read") &&
+    can(config, "config:read"),
   );
   const writable = allowed && can(config, "models:manage");
   const context = JSON.stringify([

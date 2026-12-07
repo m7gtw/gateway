@@ -262,8 +262,8 @@ export function PlaygroundPage({
   const mounted = useRef(true);
   const enabled = Boolean(
     config.features.playground &&
-      config.features[config.inference_capability_flags[dialect] ?? ""] &&
-      availableDialects.some((d) => d.id === dialect),
+    config.features[config.inference_capability_flags[dialect] ?? ""] &&
+    availableDialects.some((d) => d.id === dialect),
   );
   useEffect(() => {
     mounted.current = true;
@@ -1151,7 +1151,7 @@ export function PlaygroundPage({
               costModel={(alias) => valuationModel(config, alias)}
               multiTurn={Boolean(
                 config.features.playground &&
-                  config.features.playground_compare_turns,
+                config.features.playground_compare_turns,
               )}
               session={sessionEpoch}
             />

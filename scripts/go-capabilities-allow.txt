@@ -5,3 +5,4 @@
 # One line for each capability a module gained after the record was first
 # written, saying what the module uses it for and why that is acceptable.
 # A line whose module no longer has the capability fails as stale.
+github.com/pierrec/lz4/v4 UNSAFE_POINTER v4.1.31 added unaligned little-endian loads without bounds checks to its block compressor (the lz4block package's load_unsafe.go, amd64 and arm64 only; the nounsafe and purego tags select the bounds-checked copy), for the faster compressor ported from the C library. It is the LZ4 compression of the analytics batches the ClickHouse driver sends (ch-go v0.75.0 requires v4.1.33); the same kind of fast path ch-go, klauspost/compress and xxhash already have. Reviewed 2026-12-07.

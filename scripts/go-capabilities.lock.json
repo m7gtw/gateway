@@ -1,7 +1,7 @@
 {
  "schema": 1,
  "comment": "Capabilities of each Go dependency module's own code (capslock, Linux build), for scripts/check-go-capabilities.py. Written by its --update, never by hand.",
- "inputs_sha256": "d25cf2c4f33fb5e61f852263c53f2c636c1932a8507238c6a3762174d6a657e8",
+ "inputs_sha256": "7c7fcf8f36e48128bf92674a161ee574f1b5599532eb6b5683609dc432a97d15",
  "modules": {
   "cloud.google.com/go/compute/metadata": {
    "version": "v0.10.0",
@@ -14,7 +14,7 @@
    ]
   },
   "github.com/ClickHouse/ch-go": {
-   "version": "v0.74.0",
+   "version": "v0.75.0",
    "capabilities": [
     "FILES",
     "NETWORK",
@@ -24,7 +24,7 @@
    ]
   },
   "github.com/ClickHouse/clickhouse-go/v2": {
-   "version": "v2.50.0",
+   "version": "v2.51.0",
    "capabilities": [
     "FILES",
     "NETWORK",
@@ -37,14 +37,14 @@
    ]
   },
   "github.com/andybalholm/brotli": {
-   "version": "v1.2.7",
+   "version": "v1.3.0",
    "capabilities": [
     "NETWORK",
     "UNANALYZED"
    ]
   },
   "github.com/beevik/etree": {
-   "version": "v1.7.0",
+   "version": "v1.8.1",
    "capabilities": [
     "FILES",
     "NETWORK",
@@ -88,13 +88,13 @@
    "capabilities": []
   },
   "github.com/go-faster/errors": {
-   "version": "v0.7.1",
+   "version": "v0.8.0",
    "capabilities": [
     "UNANALYZED"
    ]
   },
   "github.com/go-jose/go-jose/v4": {
-   "version": "v4.1.6",
+   "version": "v4.1.9",
    "capabilities": [
     "NETWORK",
     "REFLECT",
@@ -170,7 +170,7 @@
    ]
   },
   "github.com/jackc/pgx/v5": {
-   "version": "v5.11.0",
+   "version": "v5.13.0",
    "capabilities": [
     "FILES",
     "NETWORK",
@@ -193,7 +193,7 @@
    ]
   },
   "github.com/klauspost/compress": {
-   "version": "v1.20.2",
+   "version": "v1.20.3",
    "capabilities": [
     "ARBITRARY_EXECUTION",
     "FILES",
@@ -210,7 +210,7 @@
    ]
   },
   "github.com/paulmach/orb": {
-   "version": "v0.13.0",
+   "version": "v0.14.0",
    "capabilities": []
   },
   "github.com/philhofer/fwd": {
@@ -224,17 +224,18 @@
    ]
   },
   "github.com/pierrec/lz4/v4": {
-   "version": "v4.1.27",
+   "version": "v4.1.33",
    "capabilities": [
     "ARBITRARY_EXECUTION",
     "FILES",
     "NETWORK",
     "RUNTIME",
-    "UNANALYZED"
+    "UNANALYZED",
+    "UNSAFE_POINTER"
    ]
   },
   "github.com/redis/go-redis/v9": {
-   "version": "v9.23.0",
+   "version": "v9.24.1",
    "capabilities": [
     "EXEC",
     "FILES",
@@ -276,8 +277,10 @@
    "capabilities": []
   },
   "github.com/shopspring/decimal": {
-   "version": "v1.5.0",
-   "capabilities": []
+   "version": "v1.6.0",
+   "capabilities": [
+    "UNANALYZED"
+   ]
   },
   "github.com/tetratelabs/wazero": {
    "version": "v1.12.0",
@@ -349,7 +352,7 @@
    "capabilities": []
   },
   "golang.org/x/oauth2": {
-   "version": "v0.37.0",
+   "version": "v0.38.0",
    "capabilities": [
     "EXEC",
     "FILES",
@@ -360,13 +363,13 @@
    ]
   },
   "golang.org/x/sync": {
-   "version": "v0.24.0",
+   "version": "v0.25.0",
    "capabilities": [
     "RUNTIME"
    ]
   },
   "golang.org/x/sys": {
-   "version": "v0.49.0",
+   "version": "v0.50.0",
    "capabilities": [
     "SYSTEM_CALLS"
    ]

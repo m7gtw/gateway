@@ -190,7 +190,7 @@ export function diffRows(diff: DiffLine[]): DiffRow[] {
   const rows: DiffRow[] = [];
   let a = 0;
   let b = 0;
-  for (let i = 0; i < diff.length; ) {
+  for (let i = 0; i < diff.length;) {
     const line = diff[i];
     if (line.op === "equal") {
       rows.push({
@@ -839,12 +839,7 @@ export function targetLabel(t: TestTarget): string {
 // --- the address of the evaluator screens ---
 
 export type EvaluatorPageTab =
-  | "results"
-  | "configuration"
-  | "versions"
-  | "health"
-  | "runs"
-  | "automations";
+  "results" | "configuration" | "versions" | "health" | "runs" | "automations";
 export type EvaluatorRoute =
   | { view: "list" }
   | {

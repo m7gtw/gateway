@@ -13,9 +13,9 @@ export function RegistrySettings({
 }) {
   const allowed = Boolean(
     config.features.model_registry_management &&
-      config.features.model_registry &&
-      can(config, "config:read") &&
-      ["admin", "viewer", "operator"].includes(config.admin_role),
+    config.features.model_registry &&
+    can(config, "config:read") &&
+    ["admin", "viewer", "operator"].includes(config.admin_role),
   );
   const writable =
     allowed &&

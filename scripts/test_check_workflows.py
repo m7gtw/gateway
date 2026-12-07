@@ -348,5 +348,41 @@ class PublicWorkflows(unittest.TestCase):
                     self.assertIn(f"pkg:github/{owner}/{repo}@{tag}", verified)
 
 
+class DependabotConfig(unittest.TestCase):
+    """The update policy of .github/dependabot.yml (docs/secure-development.md,
+    dependency updates): every ecosystem waits a week, a Go or npm major a
+    month, and a major never shares a pull request with routine updates."""
+
+    def entries(self):
+        text = (ROOT / ".github/dependabot.yml").read_text(encoding="utf-8")
+        parts = re.split(r"(?m)^  - package-ecosystem: ", text)[1:]
+        return {part.split("\n", 1)[0].strip(): part for part in parts}
+
+    def test_every_ecosystem_waits_and_groups_only_minor_and_patch(self):
+        entries = self.entries()
+        self.assertEqual(sorted(entries), ["docker", "github-actions", "gomod", "npm"])
+        for name, block in entries.items():
+            with self.subTest(ecosystem=name):
+                self.assertGreaterEqual(int(re.search(r"default-days: (\d+)", block).group(1)), 7)
+                groups = re.findall(r"(?m)^      [\w-]+:\n((?:        .*\n?)+)", block.split("    groups:\n", 1)[1])
+                self.assertTrue(groups)
+                for group in groups:
+                    self.assertIn('update-types: ["minor", "patch"]', group)
+                if name in ("gomod", "npm"):
+                    self.assertGreaterEqual(int(re.search(r"semver-major-days: (\d+)", block).group(1)), 30)
+                else:
+                    # Dependabot accepts only default-days for these.
+                    self.assertNotIn("semver-", block)
+
+    def test_the_documentation_site_stays_private(self):
+        # Where the file lists the documentation site, it sits in a block the
+        # export removes; the exported file does not list it at all. The
+        # markers are built here so this test is not one itself.
+        begin, end = "# private-only:" + "begin", "# private-only:" + "end"
+        npm = self.entries()["npm"]
+        if "/docs-site" in npm:
+            self.assertRegex(npm, re.escape(begin) + r"\n\s+- /docs-site\n\s+" + re.escape(end))
+
+
 if __name__ == "__main__":
     unittest.main()

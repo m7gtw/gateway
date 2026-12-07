@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type JSX } from "react";
 import { Copy, X } from "lucide-react";
 import { api, can, type Config } from "./api";
 import { BotMark } from "./BotMark";
@@ -88,7 +88,7 @@ function inline(text: string, key: string) {
 function Answer({ text }: { text: string }) {
   const lines = text.split("\n");
   const blocks: JSX.Element[] = [];
-  for (let i = 0; i < lines.length; ) {
+  for (let i = 0; i < lines.length;) {
     const line = lines[i];
     if (line.trim().startsWith("```")) {
       const code: string[] = [];
