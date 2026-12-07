@@ -16,6 +16,7 @@ import (
 
 	"github.com/m7gtw/gateway/internal/config"
 	"github.com/m7gtw/gateway/internal/store"
+	"github.com/m7gtw/gateway/internal/testwait"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -42,9 +43,12 @@ func newQueueDestination(t *testing.T) *queueDestination {
 		status := int(d.status.Load())
 		if status == 0 {
 			d.entered <- struct{}{}
+			holdLimit := testwait.NewDeadline(t, r, "release")
+			defer holdLimit.Stop()
 			select {
 			case <-r.Context().Done():
 			case <-release:
+			case <-holdLimit.C:
 			}
 			return
 		}

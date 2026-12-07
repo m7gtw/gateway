@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/m7gtw/gateway/internal/config"
+	"github.com/m7gtw/gateway/internal/testwait"
 )
 
 // A boot-only infrastructure field must still obey the immutable snapshot
@@ -127,7 +128,7 @@ func TestReviewConfiguredDeadlineEndsStreamWithoutFallback(t *testing.T) {
 		w.Header().Set("Content-Type", "text/event-stream")
 		_, _ = io.WriteString(w, "data: {\"choices\":[]}\n\n")
 		w.(http.Flusher).Flush()
-		<-r.Context().Done()
+		testwait.Gone(t, r)
 		upstreamCanceled <- struct{}{}
 	}))
 	defer first.Close()
@@ -158,7 +159,7 @@ func TestReviewConfiguredDeadlineEndsStreamWithoutFallback(t *testing.T) {
 func TestReviewAliasTimeoutCannotExtendCallerDeadline(t *testing.T) {
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.Copy(io.Discard, r.Body)
-		<-r.Context().Done()
+		testwait.Gone(t, r)
 	}))
 	defer upstream.Close()
 	s := fixture(t, upstream.URL)

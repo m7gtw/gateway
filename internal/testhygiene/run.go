@@ -51,6 +51,6 @@ func Run(root string, lower bool, stdout, stderr io.Writer) int {
 	for _, count := range report.Sleeps {
 		total += count
 	}
-	fmt.Fprintf(stdout, "Go test hygiene PASS: %d files, %d time.Sleep calls in %d files within budget, no service skip, no assertion-less test\n", report.Files, total, len(report.Sleeps))
+	fmt.Fprintf(stdout, "Go test hygiene PASS: %d files, %d time.Sleep calls in %d files within budget, no service skip, no assertion-less test, no fake server holding a request without a deadline\n", report.Files, total, len(report.Sleeps))
 	return 0
 }

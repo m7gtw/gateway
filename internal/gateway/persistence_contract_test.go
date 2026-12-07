@@ -13,6 +13,7 @@ import (
 
 	"github.com/m7gtw/gateway/internal/config"
 	"github.com/m7gtw/gateway/internal/store"
+	"github.com/m7gtw/gateway/internal/testwait"
 )
 
 // Revocation is an authority decision for the next operation. It must not erase
@@ -41,11 +42,14 @@ func TestPersistenceContractAcceptedOperationSurvivesTeamRevocationPostgres(t *t
 			return
 		}
 		close(started)
+		holdLimit := testwait.NewDeadline(t, r, "release")
+		defer holdLimit.Stop()
 		select {
 		case <-release:
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = w.Write([]byte(answer))
 		case <-r.Context().Done():
+		case <-holdLimit.C:
 		}
 	}))
 	defer provider.Close()

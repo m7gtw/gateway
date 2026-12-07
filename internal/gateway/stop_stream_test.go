@@ -14,6 +14,7 @@ import (
 
 	"github.com/m7gtw/gateway/internal/gatewaytest"
 	"github.com/m7gtw/gateway/internal/store"
+	"github.com/m7gtw/gateway/internal/testwait"
 )
 
 func streamCopyPanic(s *Server, w http.ResponseWriter, r *http.Request, source io.Reader) (value any) {
@@ -150,10 +151,13 @@ func TestStoppedSSEAbortsTransportWithoutProviderBlame(t *testing.T) {
 				w.Header().Set("Content-Type", "text/event-stream")
 				_, _ = io.WriteString(w, "data: {\"choices\":[{\"delta\":{\"content\":\"partial\"}}]}\n\n")
 				_ = http.NewResponseController(w).Flush()
+				holdLimit := testwait.NewDeadline(t, r, "unblock")
+				defer holdLimit.Stop()
 				select {
 				case <-r.Context().Done():
 					close(providerEnded)
 				case <-unblock:
+				case <-holdLimit.C:
 				}
 			}))
 			s := fixture(t, upstream.URL)

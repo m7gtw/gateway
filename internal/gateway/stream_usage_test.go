@@ -15,6 +15,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/m7gtw/gateway/internal/testwait"
 )
 
 func streamFixture(t *testing.T, name string) []byte {
@@ -262,7 +264,7 @@ func TestStreamUsageCancellationUnblocksHTTPTransport(t *testing.T) {
 		w.Header().Set("Content-Type", "text/event-stream")
 		io.WriteString(w, sseEvent("", `{"choices":[{"delta":{"content":"partial"}}]}`))
 		http.NewResponseController(w).Flush()
-		<-r.Context().Done()
+		testwait.Gone(t, r)
 		close(providerCanceled)
 	}))
 	defer upstream.Close()

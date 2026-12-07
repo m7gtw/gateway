@@ -8,6 +8,7 @@ import (
 	"github.com/m7gtw/gateway/internal/config"
 	"github.com/m7gtw/gateway/internal/store"
 	"github.com/m7gtw/gateway/internal/telemetry"
+	"github.com/m7gtw/gateway/internal/testwait"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -48,7 +49,7 @@ func TestLogDestinationPolicyManagementPostgresTrustCASWorkersAndCorrelation(t *
 	entered, release := make(chan struct{}), make(chan struct{})
 	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		close(entered)
-		<-release
+		testwait.Hold(t, r, release, "release")
 		w.Header().Set("Content-Type", "application/json")
 		w.Write([]byte(`{"choices":[{"message":{"content":"PRIVATE_RESPONSE"}}],"usage":{"prompt_tokens":2,"completion_tokens":1}}`))
 	}))
@@ -322,7 +323,7 @@ func TestLogDestinationPolicyBoundsRetiredWorkersAndCancelsObsoleteDelivery(t *t
 	blocked := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.Copy(io.Discard, r.Body)
 		close(started)
-		<-r.Context().Done()
+		testwait.Gone(t, r)
 		close(cancelled)
 	}))
 	defer blocked.Close()

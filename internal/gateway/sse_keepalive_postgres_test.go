@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/m7gtw/gateway/internal/testwait"
 )
 
 // Under a budget and TPM the response status is normally held until the
@@ -27,10 +29,13 @@ func TestSSEKeepaliveBeforeFirstEventUnderQuotaWithPostgres(t *testing.T) {
 			w.Header().Set("Content-Type", "text/event-stream")
 			w.WriteHeader(200)
 			http.NewResponseController(w).Flush()
+			holdLimit := testwait.NewDeadline(t, r, "release")
+			defer holdLimit.Stop()
 			select {
 			case <-release:
 			case <-r.Context().Done():
 				return
+			case <-holdLimit.C:
 			}
 			io.WriteString(w, strings.ReplaceAll(openAIChatStream(includeUsageOf(body), "\n"), "upstream-model", "model-1"))
 		}))

@@ -280,6 +280,9 @@ func (s *Server) admitInference(w http.ResponseWriter, r *http.Request, maxBody 
 		s.upstreamFailed(w, r, r.Context(), "", r.Context().Err())
 		return nil, false
 	}
+	if u := usageFor(r); u != nil {
+		u.shed = true
+	}
 	w.Header().Set("Retry-After", "1")
 	// gateway:problem-policy bounded local operation admission intentionally refuses work
 	problem(w, 503, "overloaded", "Too many concurrent requests; retry later")

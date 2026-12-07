@@ -21,6 +21,7 @@ import (
 	"github.com/m7gtw/gateway/internal/config"
 	"github.com/m7gtw/gateway/internal/corekit"
 	"github.com/m7gtw/gateway/internal/store"
+	"github.com/m7gtw/gateway/internal/testwait"
 )
 
 // syncBuffer collects logs written by concurrent goroutines.
@@ -74,10 +75,13 @@ func newGatedModel(t *testing.T, hold bool) *gatedModel {
 		default:
 		}
 		if m.hold != nil {
+			holdLimit := testwait.NewDeadline(t, r, "m.hold")
+			defer holdLimit.Stop()
 			select {
 			case <-m.hold:
 			case <-r.Context().Done():
 				return
+			case <-holdLimit.C:
 			}
 		}
 		w.Header().Set("Content-Type", "application/json")

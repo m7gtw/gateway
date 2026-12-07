@@ -142,6 +142,10 @@ class Commands(unittest.TestCase):
         self.assertEqual(self.problems('fetch "https://github.com/o/r/releases/download/v$T" a', {"T": "0.76.1"}), [])
         self.assertEqual(len(self.problems("curl -fsSL https://github.com/o/r/releases/latest/download/tool.tgz")), 1)
         self.assertEqual(len(self.problems('fetch "https://github.com/o/r/releases/download/$T" a', {"T": "nightly"})), 1)
+        # A tag prefixed with the project's name is exact when its version is.
+        self.assertEqual(self.problems('fetch "https://github.com/o/r/releases/download/jq-1.7.1/jq-linux-arm64" a'), [])
+        self.assertEqual(len(self.problems('fetch "https://github.com/o/r/releases/download/jq-latest/jq" a')), 1)
+        self.assertEqual(len(self.problems('fetch "https://github.com/o/r/releases/download/jq-1.7/jq" a')), 1)
         self.assertEqual(self.problems("curl http://localhost:8080/v1/models"), [])
         self.assertEqual(self.problems(f"docker run --rm postgres:16.15-alpine@{DIGEST}"), [])
         self.assertEqual(len(self.problems("docker run --rm -p 5432:5432 postgres:16")), 1)

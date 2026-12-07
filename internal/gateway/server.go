@@ -553,6 +553,11 @@ type configContextKey struct{}
 type usageContextKey struct{}
 
 type usageState struct {
+	// shed marks a request the gateway refused because it is overloaded,
+	// before anything was reserved or sent: no inference slot in time, no
+	// durable receipt because the database did not answer, or the usage
+	// backlog. Its usage record skips the synchronous write (shedUsage).
+	shed bool
 	// subscription names the profile of the person's own provider plan
 	// that paid for the request (subscription_passthrough); empty for
 	// every other request. It is valued as covered, outside dollar budgets.
@@ -584,6 +589,11 @@ type usageState struct {
 	// caller is the authenticated key, for checks that call the gateway
 	// on its behalf (moderation guardrails).
 	caller *config.Key
+	// countedKey is the key the request was counted for in the RPM
+	// counters (countRequest), or settled for without counting (a pass
+	// exempt from RPM): a second admission of the same request, and the
+	// calls made inside it with the same key, do not count it again.
+	countedKey string
 	// streamSettle is the settle-on-disconnect setting that applied to
 	// this stream, set once by the first stream attempt.
 	streamSettle *config.StreamSettleDecision
@@ -975,7 +985,7 @@ func (s *Server) Handler() http.Handler {
 		// which no load balancer can cut.
 		var keepalive *sseKeepalive
 		client := w
-		if interval := s.current(r).Network.ClientKeepalive(); interval > 0 && !strings.HasPrefix(r.URL.Path, "/v1/passthrough/") && inferencePath(r.URL.Path) && !isInternalCall(r) && !usage.internalOrigin {
+		if interval := s.current(r).Network.ClientKeepalive(); interval > 0 && keepalivePath(r.URL.Path) && !isInternalCall(r) && !usage.internalOrigin {
 			keepalive = newSSEKeepalive(w, r.Context(), interval)
 			client = keepalive
 		}
@@ -1084,16 +1094,31 @@ func (s *Server) Handler() http.Handler {
 				// Log destinations need no database.
 				s.logs.offer(s.current(r), event, span)
 				if s.usageRepository() != nil && s.current(r).Features["usage_analytics"] {
-					ctx, cancel := s.usageWriteContext(context.Background())
-					cancel = s.watchStep(ctx, "usage_write", cancel)
-					// With the span store on, the store reports the row it
-					// wrote, so the spans need no read-back.
-					if usage.spans != nil {
-						ctx = usage.spans.observeLedger(ctx)
-					}
 					writeCfg := s.current(r)
-					err := s.recordUsage(ctx, event, usage, writeCfg)
-					cancel()
+					var err error
+					// A request refused for overload before any provider
+					// call carries no charge, and its record is not written
+					// here: that would ask the database for one more write
+					// per refused request exactly when it is the saturated
+					// resource, in competition with the receipts of the
+					// requests still being served (shedUsage). The realtime
+					// alert rules still see it now, as recordUsage shows it
+					// to them: memory only.
+					deferred := shedUsage(status, usage)
+					if deferred {
+						s.observeAlertUsage(&event)
+						err = errUsageDeferred
+					} else {
+						ctx, cancel := s.usageWriteContext(context.Background())
+						cancel = s.watchStep(ctx, "usage_write", cancel)
+						// With the span store on, the store reports the row it
+						// wrote, so the spans need no read-back.
+						if usage.spans != nil {
+							ctx = usage.spans.observeLedger(ctx)
+						}
+						err = s.recordUsage(ctx, event, usage, writeCfg)
+						cancel()
+					}
 					if err != nil && !errors.Is(err, errNoStorage) {
 						// The answer was served: its usage is written later
 						// rather than lost. Every write path is keyed
@@ -1125,14 +1150,19 @@ func (s *Server) Handler() http.Handler {
 						}
 						keepUsage, firstErr = s.keepRefusedUsage(event, usage, writeCfg), err
 					}
-					if usage.spans != nil {
+					// A deferred record carries no charge: its spans have
+					// no ledger row to read back (ledgerNone, the state
+					// they start in), now or after the deferred write.
+					if usage.spans != nil && !deferred {
 						usage.spans.ledgerDone(err)
 						if err == nil && mcpOperationName(usage.operation) {
 							// Not valued: nothing to read back.
 							usage.spans.ledgerState = ledgerNone
 						}
 					}
-					if err != nil {
+					if deferred {
+						// Not a failed write: none was tried.
+					} else if err != nil {
 						s.metrics.UsageWriteFailure()
 						s.log.ErrorContext(r.Context(), "usage_record_failed", "request_id", id, "error", err)
 					} else {

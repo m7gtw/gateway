@@ -431,6 +431,7 @@ class Scanners(Fixture):
         # coverage (unrendered kit templates) and verdict (their Terraform).
         self.assertEqual(replay.tooling_exclusions(), ("deploy/validation/cloudsql", "deploy/validation/gke-multiregion",
                                                        "deploy/validation/gke-vault",
+                                                       "deploy/validation/loadtest-gce",
                                                        "deploy/validation/sagemaker-endpoint",
                                                        "deploy/validation/windows-ec2",
                                                        "deploy/validation/windows-gce",
@@ -448,7 +449,9 @@ class Scanners(Fixture):
         self.assertIn("Dockerfile", files)
 
     def test_trivy_fs_must_report_every_lock(self):
-        report = {"SchemaVersion": 2, "Results": [{"Target": "go.mod"}, {"Target": "web/package-lock.json"}]}
+        # Every required lock but the last: the trees audited differ between
+        # the two repositories, the rule does not.
+        report = {"SchemaVersion": 2, "Results": [{"Target": target} for target in replay.FS_TARGETS[:-1]]}
         script(self.tools / "trivy", 'while [ "$1" != "--output" ]; do shift; done; out=$2\n'
                "cat > \"$out\" <<'EOF'\n" + json.dumps(report) + "\nEOF\n")
         with self.assertRaisesRegex(replay.ReplayError, "skipped a required lock"):

@@ -19,6 +19,15 @@ and one selects everything:
   own scripts, the workflows and hooks, a test-support package) or from a
   path no rule classifies: the whole fast gate runs.
 
+Two narrowings keep a small change small. This script itself selects only
+the selection map (always run) and its own tests: what a change here can
+break is the selection, which those prove, not the gateway. And a Markdown
+file under docs/ that the documentation site does not publish (a record: the
+task details, the delivery report, this gate's own page) selects only the
+always-run checks, which read every Markdown file, and the Go packages whose
+tests read it; the site's build, link check and browser specs run for the
+pages the site's navigation lists.
+
 Go packages are selected by the import graph (`go list -e -json ./...`): a
 changed file belongs to the nearest package directory above it, so embedded
 data and testdata count, and a package is affected when it, one of its
@@ -62,6 +71,9 @@ CHECKS = Path("scripts/quality-gate-checks.sh")
 SUPPORT = Path("scripts/test-support-packages.txt")
 # The export to the public repository: only the development repository has it.
 EXPORT = MANIFEST = None
+# The list of what the documentation site publishes. Without it every page
+# under docs/ counts as published.
+NAVIGATION = None
 POSTGRES = Path("scripts/gateway-postgres-tests.py")
 BASE_ENV = "GATEWAY_GATE_BASE"
 
@@ -87,6 +99,7 @@ AREAS = {
     "release": "the change logs and the release-content baseline",
     "workflows": "the CI workflows and their security lint's exceptions",
     "tooling": "the scripts and their unit tests",
+    "selection": "the selection, the evidence records and the fixers of the gate itself",
     "export": "a path the public export includes",
 }
 DERIVED = {"go-unit", "go-postgres", "export"}
@@ -109,7 +122,10 @@ RULES = (
     (".githooks/**", ALL),
     ("scripts/quality-gate.sh", ALL),
     ("scripts/quality-gate-checks.sh", ALL),
-    ("scripts/gate_select.py", ALL),
+    # The selection's own script: its map is checked on every change and its
+    # tests prove what a diff selects; nothing of the gateway depends on it.
+    ("scripts/gate_select.py", ("selection",)),
+    ("scripts/test_gate_select.py", ("selection",)),
     ("scripts/gate_records.py", ALL),
     ("scripts/go-test-shards.py", ALL),
     ("scripts/gateway-postgres-tests.py", ALL),
@@ -248,10 +264,33 @@ COMPILED = tuple((glob, glob_regex(glob), areas) for glob, areas in RULES)
 
 
 @functools.lru_cache(maxsize=None)
+def published_pages(root=ROOT):
+    """The docs/ pages the documentation site publishes, or None when its
+    navigation cannot be read (then every page counts as published)."""
+    if NAVIGATION is None:
+        return None
+    try:
+        nav = (Path(root) / NAVIGATION).read_text(encoding="utf-8")
+    except OSError:
+        return None
+    nav = re.sub(r"(?m)^\s*//.*$", "", nav.split("export function", 1)[0])
+    pages = set()
+    for items in re.findall(r"items:\s*\[([^\]]*)\]", nav):
+        pages.update(f"docs/{name}.md" for name in re.findall(r'"([^"]+)"', items))
+    return frozenset(pages) or None
+
+
+@functools.lru_cache(maxsize=None)
 def classify(path):
     """The areas of one path, or None when no rule matches it."""
     for _glob, rx, areas in COMPILED:
         if rx.match(path):
+            if areas == ("docs",) and path.endswith(".md"):
+                published = published_pages()
+                if published is not None and path not in published:
+                    # A record: nothing builds or publishes it. The checks
+                    # that read every Markdown file always run.
+                    return ()
             return areas
     return None
 
@@ -512,7 +551,12 @@ def check(root=ROOT, packages=None, tracked=None, script_text=None):
     tracked = git("ls-files", root=root).splitlines() if tracked is None else tracked
     for path in tracked:
         if classify(path) is None:
-            problems.append(f"no rule classifies {path}: add one to RULES in scripts/gate_select.py")
+            top = path.split("/", 1)[0]
+            glob = top + "/**" if "/" in path else path
+            problems.append(f"no rule classifies {path}. Fix: add a line to RULES in scripts/gate_select.py, above the last "
+                            f"entries, such as    (\"{glob}\", (\"tooling\",)),    with the areas whose sections a change "
+                            f"there can break ({', '.join(sorted(set(AREAS) - DERIVED - {'always'}))}); an empty tuple () "
+                            "means only the always-run checks read it")
     text = (root / CHECKS).read_text(encoding="utf-8") if script_text is None else script_text
     sections = section_areas(text)
     if not sections:
@@ -548,7 +592,9 @@ def check(root=ROOT, packages=None, tracked=None, script_text=None):
     directories = {relative_dir(p, root) for p in packages}
     for directory, read in sorted(package_reads(packages, root).items()):
         if "" in read and directory not in ROOT_READERS:
-            problems.append(f"{directory} reads the repository root: declare what in ROOT_READERS")
+            problems.append(f"{directory} reads the repository root (a \"../..\" path or a search for go.mod). Fix: add to "
+                            f"ROOT_READERS in scripts/gate_select.py    \"{directory}\": (\"config/\", \"deploy/\"),    naming "
+                            "the paths its tests read (GO_CODE for every Go file; an empty tuple when it reads none)")
     for directory in sorted(set(ROOT_READERS) - directories):
         problems.append(f"ROOT_READERS names {directory}, which is no Go package")
     # A package's Go files must select the Go sections: a package under a

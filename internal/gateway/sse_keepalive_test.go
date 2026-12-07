@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/m7gtw/gateway/internal/config"
+	"github.com/m7gtw/gateway/internal/testwait"
 )
 
 // fakeKeepalive drives an sseKeepalive with a manual clock: tick advances
@@ -215,17 +216,23 @@ func TestSSEKeepaliveThroughTheGatewayLeavesStreamAndMeteringUnchanged(t *testin
 			switch i {
 			case 0:
 				// Silent before the first event (a model thinking).
+				holdLimit := testwait.NewDeadline(t, r, "first")
+				defer holdLimit.Stop()
 				select {
 				case <-first:
 				case <-r.Context().Done():
 					return
+				case <-holdLimit.C:
 				}
 			case 1:
 				// Silent between events.
+				holdLimit2 := testwait.NewDeadline(t, r, "second")
+				defer holdLimit2.Stop()
 				select {
 				case <-second:
 				case <-r.Context().Done():
 					return
+				case <-holdLimit2.C:
 				}
 			}
 			io.WriteString(w, event)

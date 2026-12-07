@@ -210,12 +210,50 @@ class TestServices:
             raise FixtureError("invalid local test service port")
         return value
 
+    def waited_on(self):
+        """What a start that did not finish was waiting on: every service
+        that is not running and healthy, with its state. Only fixed words
+        and the services' own names reach the message."""
+        prefix = "test services not ready within " + str(self.startup_timeout) + " s"
+        try:
+            listing = self.compose("ps", "--all", "--format", "json")
+            rows = []
+            for chunk in ([listing] if listing.lstrip().startswith("[") else listing.splitlines()):
+                parsed = json.loads(chunk) if chunk.strip() else []
+                rows += parsed if isinstance(parsed, list) else [parsed]
+        except (FixtureError, ValueError, TypeError):
+            return prefix + " (their state could not be read)"
+        states = {}
+        for row in rows:
+            if not isinstance(row, dict) or row.get("Service") not in SERVICE_PORTS:
+                continue
+            state, health = str(row.get("State", "")), str(row.get("Health", ""))
+            if state == "running" and health in ("", "healthy"):
+                continue
+            words = state if re.fullmatch(r"[a-z]{1,16}", state) else "unknown state"
+            if state == "running" and re.fullmatch(r"[a-z]{1,16}", health):
+                words += ", health check " + health
+            elif state == "exited" and isinstance(row.get("ExitCode"), int):
+                words += " " + str(row["ExitCode"])
+            states[row["Service"]] = words
+        seen = {row.get("Service") for row in rows if isinstance(row, dict)}
+        waiting = [name + " (" + states.get(name, "not created") + ")" for name in self.services
+                   if name in states or name not in seen]
+        if not waiting:
+            return prefix + " (every service reports ready; Docker did not answer in time)"
+        return prefix + ": waited on " + ", ".join(waiting)
+
     def start(self):
         self.validate()
         self.may_have_resources = True  # An interrupted up may have created resources.
         deadline = time.monotonic() + self.startup_timeout
-        self.compose("up", "--detach", "--wait", "--wait-timeout", str(self.startup_timeout),
-                     "--pull", "never", "--no-build", *self.services, timeout=self.startup_timeout + self.docker.timeout)
+        try:
+            self.compose("up", "--detach", "--wait", "--wait-timeout", str(self.startup_timeout),
+                         "--pull", "never", "--no-build", *self.services, timeout=self.startup_timeout + self.docker.timeout)
+        except FixtureError:
+            # Fail with the cause: which service the start was waiting on,
+            # not only that a Docker command failed.
+            raise FixtureError(self.waited_on()) from None
         addresses = {name: self.endpoint(name) for name in self.services}
         while True:
             if self.docker.cancellation is not None:
@@ -230,7 +268,8 @@ class TestServices:
                 break
             except OSError:
                 if time.monotonic() >= deadline:
-                    raise FixtureError("Memcached readiness timed out") from None
+                    raise FixtureError("test services not ready within " + str(self.startup_timeout)
+                                       + " s: waited on memcached (no answer to version on its port)") from None
                 time.sleep(0.05)  # Readiness polling, never a retry of a failed test.
         env = dict(self.docker.env)
         env.update({

@@ -6,6 +6,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/m7gtw/gateway/internal/config"
 	"github.com/m7gtw/gateway/internal/store"
+	"github.com/m7gtw/gateway/internal/testwait"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -194,7 +195,7 @@ func TestQuotaVideoAuthorUnknownCancellationAndLeasePostgres(t *testing.T) {
 		observations.Add(1)
 		if mode.Load() == 0 {
 			entered <- struct{}{}
-			<-release
+			testwait.Hold(t, r, release, "release")
 			w.Write([]byte(`{"id":"` + videoAuthorProviderID + `","status":"RUNNING"}`))
 			return
 		}

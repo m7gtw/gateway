@@ -16,7 +16,7 @@ checker = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(checker)
 FILES = ("scripts/security-inputs.lock.json", "scripts/security-scan.sh", "scripts/install-security-tools.sh",
          "scripts/security_capture.py", ".gitleaks.toml", ".trivyignore.yaml", "scripts/check-licenses.py",
-         "scripts/security_secrets.py", "web/.npmrc", "docs-site/.npmrc",
+         "scripts/security_secrets.py", "web/.npmrc",
          "scripts/security_replay.py", "scripts/replay-security-inputs.py",
          "scripts/dead-code.sh", "scripts/dead-code-allow.txt", "scripts/test-support-packages.txt",
          # The Compose rules and exceptions, and the Helm scan profiles.
@@ -31,6 +31,9 @@ FILES = ("scripts/security-inputs.lock.json", "scripts/security-scan.sh", "scrip
          "scripts/release_assets.py",
          # The malicious-packages check, which owns the shape of its snapshot pin.
          "scripts/check-malicious-packages.py")
+# What only one of the two repositories pins (the documentation site's npm
+# settings, where the site is built) comes from the checker's own list.
+FILES += tuple(rel for rel in checker.REQUIRED_POLICIES if rel not in FILES)
 
 
 class CheckSecurityInputs(unittest.TestCase):

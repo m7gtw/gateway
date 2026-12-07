@@ -26,9 +26,11 @@ SCRIPT = ROOT / "scripts/quality-gate-checks.sh"
 WORKFLOW = ROOT / ".github/workflows/full.yml"
 # Commands on PATH that the script calls; each stub logs its argv.
 COMMANDS = ("python3", "node", "npm", "go", "gofmt", "kubectl", "git", "date")
-# Repeated by design in every group: the Go toolchain check of the preamble
-# and the console build (every group compiles the gateway or serves the UI).
-SHARED = Counter({"python3 -I -c": 1, "npm --prefix web run build": 1})
+# Repeated by design in every group: the Go toolchain check of the preamble,
+# the cleanup an earlier run may still owe (instant when none is) and the
+# console build (every group compiles the gateway or serves the UI).
+SHARED = Counter({"python3 -I -c": 1, "npm --prefix web run build": 1,
+                  "python3 scripts/with-test-services.py --retry-pending-cleanups": 1})
 ENV = {"GATEWAY_TEST_DATABASE_URL": "postgres://stub", "GATEWAY_TEST_REDIS_URL": "redis://stub",
        "GATEWAY_TEST_MEMCACHED_ADDRESS": "stub:11211", "OPENAPI_PYTHON": "openapi-python",
        "SDK_PYTHON": "sdk-python", "SECURITY_PUBLICATION": "stub"}

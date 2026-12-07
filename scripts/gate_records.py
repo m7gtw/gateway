@@ -13,6 +13,8 @@ with the same key skips it and prints which run's evidence it reuses (commit,
 time, run report). Any input change, a missing record or
 GATEWAY_GATE_RERUN=1 runs it again.
 
+    estimate --mode M              how long the run should take, from the
+                                   times of earlier runs, and its budget
     prepare --state DIR --mode M   keys of every section; DIR/reusable lists
                                    the sections with a record for their key
     commit --state DIR --status N  records the sections that passed, writes
@@ -22,8 +24,18 @@ GATEWAY_GATE_RERUN=1 runs it again.
 Records live in the repository's own Git directory (<git common dir>/
 m7gtw-gate-records, shared by its worktrees, never versioned) or in
 GATEWAY_GATE_RECORDS. A record is trusted only when it names this repository
-and its own key; nothing is read from CI artifacts. A shard of a CI job never
-records or reuses (it runs part of a section). Sections that produce what
+and its own key. The key holds the platform and the tool versions, so a pass
+on macOS is never evidence for Linux: the same rules give a workstation, a
+clean Linux container that reproduces CI before a push (its records live in
+a Docker volume) and a pull request's CI run (its records travel in that
+pull request's cache) each their own reuse.
+
+A CI run whose result a release depends on reuses nothing: under GitHub
+Actions every run that is not a pull request's (a push to main or a release
+line, a tag, a scheduled or manual run) runs every section, whatever a
+records directory holds, as it reads no dependency or build cache (the
+supply-chain rule of AGENTS.md). A shard of a CI job never records or reuses
+(it runs part of a section). Sections that produce what
 later sections use (the console's dependencies and build, the docs site the
 landing's link check reads) always run.
 
@@ -49,6 +61,15 @@ import gate_select
 ROOT = gate_select.ROOT
 RECORDS_ENV = "GATEWAY_GATE_RECORDS"
 RERUN_ENV = "GATEWAY_GATE_RERUN"
+
+
+def gates_a_release(environ=None):
+    """Whether this is a CI run a release depends on: under GitHub Actions,
+    every event but a pull request. Such a run reads no record."""
+    environ = os.environ if environ is None else environ
+    return environ.get("GITHUB_ACTIONS") == "true" and environ.get("GITHUB_EVENT_NAME") != "pull_request"
+
+
 # They write what later sections read: always run.
 NEVER_REUSED = {"console dependencies", "console build", "documentation site"}
 # Inputs a section has beyond its areas: the browser suite runs the console
@@ -198,7 +219,10 @@ def environment(mode_profile):
         except (OSError, subprocess.SubprocessError):
             return "absent"
     tools = Path(os.environ.get("SECURITY_TOOLS") or Path.home() / ".cache/m7gtw-tooling/bin")
-    listing = sorted(f"{p.name}:{p.stat().st_size}:{int(p.stat().st_mtime)}"
+    # Name and size, not the time a tool was installed: the pins are in the
+    # lock, an input of every section, and an installation time would make
+    # every restored cache and every container a different environment.
+    listing = sorted(f"{p.name}:{p.stat().st_size}"
                      for p in tools.glob("*") if p.is_file()) if tools.is_dir() else []
     return {
         "go": run(["go", "env", "GOVERSION"]),
@@ -264,13 +288,18 @@ def prepare(args):
     (state / "run.json").write_text(json.dumps({"run": run, "mode": args.mode, "keys": keys,
                                                 "stages": stages(text)}), encoding="utf-8")
     lines = []
-    if os.environ.get(RERUN_ENV) != "1":
+    fresh = os.environ.get(RERUN_ENV) == "1" or gates_a_release()
+    if not fresh:
         for name, key in keys.items():
             record = None if name in NEVER_REUSED else load_record(directory, key, repo)
             if record:
                 lines.append(f"{name}\t{evidence(record)}")
     (state / "reusable").write_text("".join(line + "\n" for line in lines), encoding="utf-8")
-    forced = " (GATEWAY_GATE_RERUN=1: nothing reused)" if os.environ.get(RERUN_ENV) == "1" else ""
+    forced = ""
+    if gates_a_release():
+        forced = " (a CI run a release depends on: nothing reused)"
+    elif fresh:
+        forced = " (GATEWAY_GATE_RERUN=1: nothing reused)"
     print(f"gate records: {len(lines)} of {len(keys)} sections have a pass on identical inputs{forced}")
     return 0
 
@@ -316,11 +345,129 @@ def commit(args):
         else:
             row.update(result="not run")
         rows.append(row)
+    partial = partial_run()
+    try:
+        load = round(os.getloadavg()[0] / (os.cpu_count() or 1), 2)
+    except (OSError, AttributeError):
+        load = None
     report.write_text(json.dumps({"run": run["run"], "mode": run["mode"], "status": args.status, "commit": head,
-                                  "dirty": dirty, "time": now, "sections": rows}, indent=1) + "\n",
+                                  "dirty": dirty, "time": now, "partial": partial, "load": load, "sections": rows}, indent=1) + "\n",
                       encoding="utf-8")
-    print(table(rows, run, args.status, report))
+    print(table(rows, run, args.status, report, partial))
     return 0
+
+
+# The budget of a fast or changed run: never under the floor, twice the
+# estimate plus a margin, more on a loaded machine, never over the ceiling.
+BUDGET_FLOOR, BUDGET_MARGIN, BUDGET_CEILING = 1800, 600, 7200
+BUDGET_ENV = "GATEWAY_GATE_BUDGET_SECONDS"
+# A section no earlier run timed: the PostgreSQL step is the long one.
+UNTIMED = {"PostgreSQL and analytics store": 1500}
+UNTIMED_DEFAULT = 60
+
+
+def section_times(directory, mode, limit=40):
+    """{section: seconds} of the latest pass of each section in the recent
+    run reports of this mode's kind. A changed run runs what a fast run
+    does, plus the sections kept out of plain fast: it reads both."""
+    kinds = ("fast", "changed") if mode == "changed" else (mode,)
+    times = {}
+    reports = sorted((Path(directory) / "runs").glob("*.json"))[-limit:]
+    for report in reports:
+        try:
+            data = json.loads(report.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if data.get("mode") not in kinds:
+            continue
+        # A time recorded on a loaded machine is brought back to an unloaded
+        # one, so the current load is counted once, not on top of the old.
+        recorded = data.get("load")
+        slowed = max(1.0, recorded) if isinstance(recorded, (int, float)) else 1.0
+        for row in data.get("sections", []):
+            if row.get("result") == "passed" and isinstance(row.get("seconds"), int):
+                times[row["section"]] = int(row["seconds"] / min(3.0, slowed))
+    return times
+
+
+def estimate(mode, selected, times, text, load=None, cpus=None):
+    """What a run should take: per stage, the recorded time of every section
+    the selection runs (an untimed one counts with a default), the load of
+    the machine, and the budget that follows. `selected` is the set of
+    areas, or None for every section."""
+    by_stage, untimed = {}, []
+    stage_of = stages(text)
+    # Sections of this mode: the ones an earlier run of its kind timed, and
+    # the long step even when none did.
+    for name, areas, _body in sections(text):
+        if name not in times and name not in UNTIMED:
+            continue
+        if selected is not None and "always" not in areas and not set(areas) & set(selected):
+            continue
+        seconds = times.get(name)
+        if seconds is None:
+            seconds = UNTIMED.get(name, UNTIMED_DEFAULT)
+            untimed.append(name)
+        by_stage[stage_of.get(name, "")] = by_stage.get(stage_of.get(name, ""), 0) + seconds
+    total = sum(by_stage.values())
+    factor = 1.0
+    if load is not None and cpus:
+        factor = min(3.0, max(1.0, load / cpus))
+    budget = int(min(BUDGET_CEILING, max(BUDGET_FLOOR, 2 * total * factor + BUDGET_MARGIN)))
+    return {"seconds": total, "stages": by_stage, "untimed": untimed, "factor": factor, "budget": budget}
+
+
+def estimate_text(mode, result, load=None, cpus=None):
+    parts = ", ".join(f"{stage} {seconds // 60} min" if seconds >= 90 else f"{stage} {seconds} s"
+                      for stage, seconds in result["stages"].items() if seconds)
+    lines = [f"gate estimate ({mode}): about {max(1, round(result['seconds'] / 60))} min from the times of earlier runs"
+             + (f" ({parts})" if parts else "") + f"; budget {result['budget'] // 60} min"]
+    if result["untimed"]:
+        lines.append("  no earlier time, a default counted: " + ", ".join(result["untimed"]))
+    if result["factor"] > 1.05:
+        lines.append(f"  the machine is loaded (load {load:.0f} on {cpus} CPUs): expect about {result['factor']:.1f} times the "
+                     "estimate; the budget allows for it. Fewer gates at once finish sooner.")
+    return "\n".join(lines)
+
+
+def run_estimate(mode, environ=None):
+    """The budget in seconds of a fast or changed run, printed with its
+    estimate before anything runs; None when it cannot be computed."""
+    environ = os.environ if environ is None else environ
+    forced = environ.get(BUDGET_ENV, "").strip()
+    if forced:
+        if not forced.isdigit() or not BUDGET_FLOOR <= int(forced) <= 86400:
+            raise RecordError(f"{BUDGET_ENV} must be whole seconds between {BUDGET_FLOOR} and 86400: a budget under the "
+                              "floor would cut a run that fits")
+        print(f"gate budget: {int(forced) // 60} min ({BUDGET_ENV})", file=sys.stderr)
+        return int(forced)
+    text = (ROOT / gate_select.CHECKS).read_text(encoding="utf-8")
+    selected = None
+    if mode == "changed":
+        try:
+            _base, paths = gate_select.changed_paths(gate_select.default_base())
+            areas = gate_select.plan(paths, gate_select.go_packages())["areas"]
+            selected = None if "all" in areas else set(areas)
+        except (gate_select.SelectError, OSError, ValueError):
+            selected = None  # as the gate does: everything
+    try:
+        load, cpus = os.getloadavg()[0], os.cpu_count() or 1
+    except (OSError, AttributeError):
+        load, cpus = None, None
+    result = estimate(mode, selected, section_times(records_dir(), mode), text, load, cpus)
+    print(estimate_text(mode, result, load, cpus), file=sys.stderr)
+    return result["budget"]
+
+
+def partial_run(environ=None):
+    """"" for a whole run; otherwise what part of the gate this run was, so
+    its "passed" is never read as the gate's."""
+    stages = (os.environ if environ is None else environ).get("GATEWAY_GATE_STAGES", "").strip()
+    if stages in ("", "all"):
+        return ""
+    if stages == "quick":
+        return "pre: only the static checks ahead of the console build"
+    return "only the stage(s) " + stages
 
 
 def stage_row(stage, rows):
@@ -332,7 +479,7 @@ def stage_row(stage, rows):
     return {"stage": stage, "section": "", "result": "not run", "seconds": seconds}
 
 
-def table(rows, run, status, report):
+def table(rows, run, status, report, partial=""):
     """The status view: every stage and section with its result and time.
     The release's evidence (RELEASED.md) is the same rows."""
     def result(row):
@@ -342,7 +489,10 @@ def table(rows, run, status, report):
 
     def seconds(row):
         return f"{row['seconds']} s" if row["result"] in ("passed", "failed") or (not row["section"] and row["seconds"]) else ""
-    lines = [f"gate status: run {run['run']}, {run['mode']}, {'passed' if str(status) == '0' else 'FAILED'}; report {report}",
+    verdict = "passed" if str(status) == "0" else "FAILED"
+    if partial:
+        verdict = f"PARTIAL ({partial}), {verdict}"
+    lines = [f"gate status: run {run['run']}, {run['mode']}, {verdict}; report {report}",
              f"  {'stage / section':<44} {'result':<12} time",
              f"  {'-' * 44} {'-' * 12} ----"]
     order = []
@@ -369,7 +519,16 @@ def main(argv=None):
     c = sub.add_parser("commit")
     c.add_argument("--state", required=True)
     c.add_argument("--status", required=True)
+    e = sub.add_parser("estimate")
+    e.add_argument("--mode", required=True, choices=("fast", "changed"))
     args = parser.parse_args(argv)
+    if args.command == "estimate":
+        try:
+            print(run_estimate(args.mode))
+            return 0
+        except (RecordError, gate_select.SelectError, OSError, ValueError, KeyError) as error:
+            print(f"gate estimate: {error}", file=sys.stderr)
+            return 1
     try:
         return prepare(args) if args.command == "prepare" else commit(args)
     except (RecordError, gate_select.SelectError, OSError, ValueError, KeyError) as error:

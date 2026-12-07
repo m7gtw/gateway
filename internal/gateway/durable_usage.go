@@ -158,6 +158,8 @@ func (s *Server) beginDurableUsage(w http.ResponseWriter, r *http.Request) bool 
 	err := s.usageRepository().BeginDurableUsage(ctx, u.internalEventID, e)
 	cancel()
 	if err != nil {
+		// The database did not answer in time: an overload refusal.
+		u.shed = store.Unavailable(err)
 		s.failAs(w, r, "durable_receipt_failed", 503, "durable_usage_unavailable", "Durable receipt unavailable; provider was not called", err)
 		return false
 	}

@@ -532,7 +532,7 @@ export function RatePoliciesPage({
                 )}
                 {config.features.organizations && (
                   <option value="tenant">
-                    Tenant organization (RPM, all its teams)
+                    Tenant organization (RPM and concurrency, all its teams)
                   </option>
                 )}
                 <option

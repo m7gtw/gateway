@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/m7gtw/gateway/internal/config"
+	"github.com/m7gtw/gateway/internal/testwait"
 )
 
 func TestPoolSettingsUncapturedFactory(t *testing.T) {
@@ -87,7 +88,7 @@ func TestPoolTransportCeilingsAndHTTP1QueuedCancellation(t *testing.T) {
 		_, _ = io.WriteString(w, "first")
 		w.(http.Flusher).Flush()
 		if r.URL.Path == "/hold" {
-			<-release
+			testwait.Hold(t, r, release, "release")
 		}
 		_, _ = io.WriteString(w, "last")
 	}))
@@ -161,7 +162,7 @@ func TestPoolHTTP2ConnectionCeilingIsNotStreamCeiling(t *testing.T) {
 			return
 		}
 		arrived <- struct{}{}
-		<-release
+		testwait.Hold(t, r, release, "release")
 		w.WriteHeader(200)
 	}))
 	server.EnableHTTP2 = true

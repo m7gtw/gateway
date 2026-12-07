@@ -69,7 +69,7 @@ ROOT = Path(__file__).resolve().parent.parent
 LOCK = "scripts/security-inputs.lock.json"
 DARWIN_PROFILE = "(version 1)(allow default)(deny network*)"
 SCANNERS = (*GO_TOOLS, "trivy", "syft", "zizmor")
-NPM_TREES = ("web", "docs-site")
+NPM_TREES = ("web",)
 NPM_SETTINGS = {"audit_level": "low", "package_lock_only": True, "include": ["dev", "optional", "peer"],
                 "ignore_scripts": True, "fetch_retries": 0, "fetch_timeout_ms": 120000}
 NPM_POLICY = ("low", "moderate", "high", "critical")
@@ -89,6 +89,7 @@ CONFIG_TOOLING_EXCLUDED = {
     "deploy/validation/cloudsql": "Terraform of the disposable Cloud SQL validation, not shipped",
     "deploy/validation/windows-ec2": "Terraform of the disposable Windows EC2 validation, not shipped",
     "deploy/validation/windows-gce": "Terraform of the disposable Windows Compute Engine validation, not shipped",
+    "deploy/validation/loadtest-gce": "Terraform, scripts and kit of the disposable Compute Engine load test, not shipped",
     "deploy/validation/gke-vault": "Terraform, manifests, values and tool image of the disposable multi-node GKE and Vault validation, not shipped",
     "deploy/validation/sagemaker-endpoint": "Terraform and container of the disposable SageMaker endpoint validation, not shipped",
     "deploy/validation/gke-multiregion": "Terraform, kit templates (placeholders rendered by its kit.py, so not YAML until then), values and tool image of the disposable multi-region GKE validation, not shipped",
@@ -652,7 +653,7 @@ def neutral_config(private):
     return path
 
 
-FS_TARGETS = ("go.mod", "web/package-lock.json", "docs-site/package-lock.json")
+FS_TARGETS = ("go.mod", *(tree + "/package-lock.json" for tree in NPM_TREES))
 
 
 def check_trivy_fs(r, tools, cache, private):

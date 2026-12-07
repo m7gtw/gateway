@@ -60,6 +60,46 @@ if [ "$profile" = public ] && { [ "$mode" != fast ] || [ "$selecting" = 1 ]; }; 
   echo 'the public profile is a profile of the fast gate' >&2
   exit 2
 fi
+# GATEWAY_GATE_STAGES runs only the named stages of the fast gate (static,
+# unit, postgres, browser-export; unset or "all" runs every one), so CI can
+# give each stage a job of its own and a failed stage reruns alone
+# (gh run rerun --failed). The sections every stage builds on (the console's
+# dependencies and build) run in every job. scripts/test_public_gate.py
+# proves the stages' union is the whole gate and that the public workflow
+# runs every stage that has a step.
+stages="${GATEWAY_GATE_STAGES:-all}"
+gate_past_build=0
+# "quick" is the author's check before delivery (scripts/quality-gate.sh pre):
+# of the sections the change selects, the static ones that need no console
+# build, which answer in about a minute.
+if [ "$stages" = quick ]; then
+  if [ "$selecting" != 1 ]; then
+    echo 'GATEWAY_GATE_STAGES=quick is the changed gate before delivery (scripts/quality-gate.sh pre)' >&2
+    exit 2
+  fi
+elif [ "$stages" != all ]; then
+  if [ "$mode" != fast ] || [ "$selecting" = 1 ]; then
+    echo 'GATEWAY_GATE_STAGES splits only the fast gate' >&2
+    exit 2
+  fi
+  for gate_stage in $stages; do
+    case "$gate_stage" in
+      static | unit | postgres | browser-export) ;;
+      *) echo 'GATEWAY_GATE_STAGES names static, unit, postgres and browser-export, space-separated' >&2; exit 2 ;;
+    esac
+  done
+fi
+stage_wanted() {
+  [ "$stages" = all ] && return 0
+  if [ "$stages" = quick ]; then
+    case "$1" in 'console build') gate_past_build=1 ;; esac
+    [ "$stage_name" = static ] && [ "$gate_past_build" = 0 ] && return 0
+    return 1
+  fi
+  case "$1" in 'console dependencies' | 'console build') return 0 ;; esac
+  case " $stages " in *" $stage_name "*) return 0 ;; esac
+  return 1
+}
 in_group() {
   [ "$group" = all ] && return 0
   for name in "$@"; do [ "$name" = "$group" ] && return 0; done
@@ -118,6 +158,11 @@ section() {
   gate_section=$1
   shift
   if affects "$@"; then
+    if ! stage_wanted "$gate_section"; then
+      gate_skipped="$gate_skipped
+  $stage_name: $gate_section (another stage's job: GATEWAY_GATE_STAGES=$stages)"
+      return 1
+    fi
     gate_evidence=$(gate_reused "$gate_section")
     if [ -n "$gate_evidence" ]; then
       echo "gate: $stage_name: $gate_section reused, inputs unchanged since $gate_evidence"
@@ -157,6 +202,8 @@ gate_exit() {
   if [ "$gate_status" != 0 ] && [ -n "$section_name" ]; then
     gate_clock
     echo "gate: FAILED in stage $stage_name, section $section_name, after $((gate_now - section_start))s" >&2
+    # A fix the machine can apply is offered with the failure.
+    python3 scripts/gate_fix.py --hint "$section_name" >&2 || true
     if [ -n "$gate_state" ]; then
       printf '%s\t%s\n' "$section_name" "$((gate_now - section_start))" >> "$gate_state/failed"
     fi
@@ -221,6 +268,16 @@ fi
 if [ -z "$shard" ]; then
   gate_state=$(mktemp -d "${TMPDIR:-/tmp}/m7gtw-gate.XXXXXX")
   python3 scripts/gate_records.py prepare --state "$gate_state" --mode "$gate_requested" ${gate_plan:+--plan "$gate_plan"}
+fi
+
+# A cleanup an earlier run owed: its tests passed and are recorded, only the
+# removal of the services it had started could not finish (Docker did not
+# answer in time on a loaded machine). It is finished here, before anything
+# else, so a rerun redoes the cleanup and nothing more. Nothing owed: instant,
+# and no Docker is asked for.
+if ! python3 scripts/with-test-services.py --retry-pending-cleanups; then
+  echo 'gate: a cleanup owed by an earlier run still fails; run the recovery command printed above, then the gate again' >&2
+  exit 1
 fi
 
 stage static
@@ -325,6 +382,7 @@ go run ./cmd/testhygiene
 unformatted=$(gofmt -l cmd internal api web scripts)
 if [ -n "$unformatted" ]; then
   echo "Go files need gofmt: $unformatted" >&2
+  echo "fix: gofmt -w cmd internal api web scripts" >&2
   exit 1
 fi
 fi
@@ -408,7 +466,7 @@ fi
 fi
 
 stage unit
-if in_group checks && section 'gate runner, fixtures and selection' tooling; then
+if in_group checks && section 'gate runner and fixtures' tooling; then
 python3 -m unittest discover -s scripts -p test_test_services.py
 python3 -m unittest discover -s scripts -p test_go_test_shards.py
 # The Go rounds run every go test with outbound network denied, loopback
@@ -416,9 +474,18 @@ python3 -m unittest discover -s scripts -p test_go_test_shards.py
 # before each round); a planted test that dials a public address fails here.
 python3 -m unittest discover -s scripts -p test_deny_network.py
 python3 -m unittest discover -s scripts -p test_gateway_postgres_tests.py
+fi
+# The gate's own decisions: what a diff selects, which passes are reused,
+# what the public profile and each stage run, and the fixers. A change to
+# the selection script runs these and the always-run map check, not the
+# whole gate.
+if in_group checks && section 'gate selection, records and fixers' tooling selection; then
 python3 -m unittest discover -s scripts -p test_gate_select.py
 python3 scripts/test_gate_records.py
 python3 scripts/test_public_gate.py
+# The fixers of scripts/quality-gate.sh fix: every check with a write mode
+# has one, and the runner fixes a planted file. Half a second.
+python3 scripts/test_gate_fix.py
 fi
 if in_group checks && section 'release and certification tooling' tooling deploy clients console; then
 python3 -m unittest discover -s scripts -p test_console_preview.py
@@ -552,7 +619,22 @@ stage postgres
 # above against their fixtures. The nested runner's grace (4 s) and cleanup
 # (10 s) fit the 30 s shutdown budget this gate's runner hands its child.
 if [ "$mode" = fast ] && section 'PostgreSQL and analytics store' go-postgres; then
-  python3 scripts/with-test-services.py --shutdown-grace-seconds 4 --cleanup-timeout-seconds 10 -- python3 scripts/gateway-postgres-tests.py --deny-network ${gate_plan:+--plan "$gate_plan"}
+  gate_owed=0
+  GATEWAY_TEST_CLEANUP_OWED_FILE="${gate_state:-${TMPDIR:-/tmp}}/cleanup-owed.$$"
+  export GATEWAY_TEST_CLEANUP_OWED_FILE
+  rm -f "$GATEWAY_TEST_CLEANUP_OWED_FILE"
+  python3 scripts/with-test-services.py --shutdown-grace-seconds 4 --cleanup-timeout-seconds 10 -- python3 scripts/gateway-postgres-tests.py --deny-network ${gate_plan:+--plan "$gate_plan"} || gate_owed=$?
+  if [ "$gate_owed" = 75 ] && [ -f "$GATEWAY_TEST_CLEANUP_OWED_FILE" ]; then
+    rm -f "$GATEWAY_TEST_CLEANUP_OWED_FILE"
+    # The tests passed; the teardown of their services failed after its
+    # retries. The pass is recorded as a pass, so a rerun reuses it, and the
+    # gate fails for the cleanup alone, which the next run finishes first.
+    close_section
+    echo 'gate: FAILED on the cleanup of the test services only. The PostgreSQL tests passed and are recorded; run the gate again: it finishes the cleanup and reuses the pass' >&2
+    exit 1
+  elif [ "$gate_owed" != 0 ]; then
+    exit "$gate_owed"
+  fi
 fi
 if [ "$mode" = full ] || [ "$mode" = release ]; then
   if in_group package && section 'module checksums' go; then go mod verify; fi
@@ -572,6 +654,17 @@ fi
 # test binary without the race detector; the Go rounds above skip them.
 if { [ "$mode" = full ] || [ "$mode" = release ]; } && in_group package && section 'hot-path guards' go; then
   GATEWAY_HOT_PATH_GUARDS=1 go test -count=1 -v -run '^TestHotPath' ./internal/gateway/
+fi
+# Load profile: an open-model run (gwbench's engine: steady, ramp, spike and
+# recovery, latency from the scheduled send time) through the real handler,
+# a listener and PostgreSQL against the simulated provider. It fails on a
+# lost request, a queue the spike leaves behind, a missing usage record or a
+# goroutine leak; its latency bounds are whole seconds, so machine load does
+# not decide it. Trigger: Go source (area go). Cost: about 2.5 minutes, 100 s
+# of them the schedule. Mode: full and release only, alone in its own test
+# binary because it is timed; the Go rounds skip it.
+if { [ "$mode" = full ] || [ "$mode" = release ]; } && in_group package && section 'load profile' go; then
+  GATEWAY_LOAD_PROFILE=1 go test -count=1 -v -run '^TestLoadProfile' ./internal/gateway/
 fi
 
 stage browser-export

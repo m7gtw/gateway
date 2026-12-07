@@ -18,6 +18,7 @@ import (
 	"github.com/m7gtw/gateway/internal/config"
 	"github.com/m7gtw/gateway/internal/gatewaytest"
 	"github.com/m7gtw/gateway/internal/store"
+	"github.com/m7gtw/gateway/internal/testwait"
 )
 
 // validatorReload applies a test's change to the base configuration: the
@@ -99,10 +100,13 @@ func TestValidatorConcurrentReservationsNearTheLimitPostgres(t *testing.T) {
 			return
 		}
 		r.Body = io.NopCloser(bytes.NewReader(raw))
+		holdLimit := testwait.NewDeadline(t, r, "release")
+		defer holdLimit.Stop()
 		select {
 		case <-release:
 		case <-r.Context().Done():
 			return
+		case <-holdLimit.C:
 		}
 		u.serve(w, r)
 	}))

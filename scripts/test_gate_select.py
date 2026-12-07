@@ -18,6 +18,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+import unittest.mock
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -41,7 +42,7 @@ PRIVATE = select.EXPORT is not None and (ROOT / select.EXPORT).is_file()
 class Classification(unittest.TestCase):
     def test_paths_map_to_their_areas_and_shared_inputs_to_everything(self):
         cases = {
-            "docs/quality.md": ("docs",),
+            "docs/otlp-ingest.md": ("docs",),
             "docs-site/astro.config.mjs": ("docs-site",),
             "web/src/main.ts": ("console",),
             "web/ui.go": ("go",),
@@ -104,7 +105,7 @@ class RealTreeSelection(unittest.TestCase):
         # internal/config's feature-integrity test and internal/timeoutcheck's
         # documented-timeout-key test read docs/*.md: those packages' unit
         # tests only, no Go static check, no database.
-        result = self.plan("docs/quality.md")
+        result = self.plan("docs/budgets-and-tpm.md")
         self.assertEqual(result["areas"], ["always", "docs", "go-unit"])
         self.assertEqual(result["go_unit"], [M + "/internal/config", M + "/internal/timeoutcheck"])
         self.assertEqual(result["go_postgres"], [])
@@ -112,6 +113,36 @@ class RealTreeSelection(unittest.TestCase):
         result = self.plan("docs/otlp-ingest.md")
         self.assertEqual(result["go_unit"], [M + "/internal/config", GATEWAY, M + "/internal/timeoutcheck"])
         self.assertEqual(result["go_postgres"], [])
+
+
+    def test_without_a_page_list_every_page_counts_as_published(self):
+        with unittest.mock.patch.object(select, "NAVIGATION", None):
+            select.published_pages.cache_clear()
+            select.classify.cache_clear()
+            try:
+                self.assertIsNone(select.published_pages())
+                self.assertEqual(select.classify("docs/quality.md"), ("docs",))
+            finally:
+                select.published_pages.cache_clear()
+                select.classify.cache_clear()
+
+    def test_the_selection_script_selects_its_own_tests_not_the_whole_gate(self):
+        """Editing the selection cannot break the gateway: the map check
+        (always run) and the selection's tests prove it."""
+        for path in ("scripts/gate_select.py", "scripts/test_gate_select.py"):
+            with self.subTest(path=path):
+                result = self.plan(path)
+                self.assertIn("selection", result["areas"])
+                self.assertNotIn("all", result["areas"])
+                self.assertNotIn("go", result["areas"])
+                self.assertNotEqual(result["go_unit"], "all")
+                self.assertEqual(result["go_postgres"], [])
+        sections = select.section_areas((ROOT / select.CHECKS).read_text(encoding="utf-8"))
+        chosen = [name for name, areas in sections.items() if "selection" in areas]
+        self.assertEqual(chosen, ["gate selection, records and fixers"])
+        # The rest of the gate's own machinery still selects everything.
+        for path in ("scripts/gate_records.py", "scripts/quality-gate-checks.sh", "scripts/with-test-services.py"):
+            self.assertEqual(self.plan(path)["areas"], ["all"], path)
 
     def test_one_go_package_selects_it_and_its_importers(self):
         result = self.plan("cmd/edition/main.go")
@@ -149,7 +180,7 @@ class RealTreeSelection(unittest.TestCase):
         self.assertEqual(result["go_postgres"], [])
 
     def test_shared_inputs_and_unknown_paths_select_everything(self):
-        for path in (".github/workflows/ci.yml", "go.mod", "scripts/gate_select.py", "internal/testservices/services.go", "new-top-level/x"):
+        for path in (".github/workflows/ci.yml", "go.mod", "scripts/gate_records.py", "internal/testservices/services.go", "new-top-level/x"):
             with self.subTest(path=path):
                 result = self.plan(path)
                 self.assertEqual(result["areas"], ["all"])
@@ -245,6 +276,12 @@ class MapCheck(unittest.TestCase):
     def test_an_unclassified_tracked_path_fails(self):
         problems = self.check(tracked=self.tracked + ["planted-dir/file.txt"])
         self.assertTrue(any("planted-dir/file.txt" in p for p in problems), problems)
+        # The message is the fix: a line to paste, and the areas to choose from.
+        problem = next(p for p in problems if "planted-dir/file.txt" in p)
+        self.assertIn('Fix: add a line to RULES in scripts/gate_select.py', problem)
+        self.assertIn('("planted-dir/**", ("tooling",)),', problem)
+        root = next(p for p in self.check(tracked=self.tracked + [".planted"]) if ".planted" in p)
+        self.assertIn('(".planted", ("tooling",)),', root)
 
     def test_an_area_no_section_selects_fails(self):
         script = re.sub(r"(section '[^']+'[a-z -]*?) clients\b", r"\1", self.script)
@@ -279,6 +316,7 @@ class MapCheck(unittest.TestCase):
         (directory / "walk_test.go").write_text('package x\n\nvar root = "../.."\n', encoding="utf-8")
         problems = self.check(packages=self.packages + [planted])
         self.assertTrue(any("reads the repository root" in p and scratch.name in p for p in problems), problems)
+        self.assertTrue(any("Fix: add to ROOT_READERS" in p and scratch.name in p for p in problems), problems)
 
     def test_go_source_outside_the_go_areas_fails(self):
         directory = Path(tempfile.mkdtemp(prefix="gate-select-kit-", dir=ROOT / "docs"))

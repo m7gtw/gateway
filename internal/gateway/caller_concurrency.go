@@ -11,8 +11,11 @@ import (
 )
 
 // Caller concurrency (concurrency_limits). A rate policy with
-// max_concurrent caps the inference requests of one key, or of every key of
-// one team together, that are in flight at the same time. A request takes
+// max_concurrent caps the requests of one key, of every key of one team
+// together, or of every key of one organization's teams together, that are
+// in flight at the same time. Every request that counts in the key's limits
+// takes a slot (scope_admission.go): inference, agents, MCP tools, files,
+// vector stores and the other key routes alike. A request takes
 // its slot in callerFor, after the attribution check and before the RPM
 // counter, and gives it back when the root handler finishes it: after the
 // whole answer, a stream to its end, an error, a panic or the client going
@@ -29,9 +32,8 @@ import (
 // batch lines) run inside a request that already holds its slot, or for which
 // no client waits, so taking another would count one request twice and could
 // refuse a request because of itself. The embedding and OCR calls a vector
-// store request makes with the client's own credential do count: the vector
-// store route holds no slot, and they run one at a time while the client
-// waits, like any request of the key.
+// store request makes with the client's own credential are part of that
+// request, which holds the slot (withCountedParent).
 
 type callerConcurrency struct {
 	mu      sync.Mutex
@@ -52,8 +54,19 @@ func concurrencyIdentity(p config.RatePolicy) string {
 	return p.ID + "\x00" + p.Subject + "\x00" + p.SubjectID
 }
 
-// concurrencyPolicies are the active caps that count a request of k.
-func concurrencyPolicies(c *config.Config, k *config.Key) []config.RatePolicy {
+// concurrencySubject names who a cap counts, in messages and metric
+// labels: the tenant subject is the organization.
+func concurrencySubject(subject string) string {
+	if subject == config.TenantSubject {
+		return "organization"
+	}
+	return subject
+}
+
+// concurrencyPolicies are the active caps that count a request of k. The
+// organization is the one read with the key's team at authentication; a
+// tenant cap is the ceiling of all its teams' keys together.
+func concurrencyPolicies(c *config.Config, k *config.Key, u *usageState) []config.RatePolicy {
 	if !c.Features["concurrency_limits"] {
 		return nil
 	}
@@ -65,6 +78,9 @@ func concurrencyPolicies(c *config.Config, k *config.Key) []config.RatePolicy {
 		if (p.Subject == "key" && p.SubjectID == k.ID) || (p.Subject == "team" && k.Team != "" && p.SubjectID == k.Team) {
 			out = append(out, p)
 		}
+		if tenantPolicyCounts(c, p, u) {
+			out = append(out, p)
+		}
 	}
 	return out
 }
@@ -74,10 +90,10 @@ func concurrencyPolicies(c *config.Config, k *config.Key) []config.RatePolicy {
 // usage state, which the root handler releases when the request ends.
 func (s *Server) admitConcurrency(w http.ResponseWriter, r *http.Request, k *config.Key) bool {
 	u := usageFor(r)
-	if u == nil || u.concurrencyRelease != nil || isInternalCall(r) {
+	if u == nil || u.concurrencyRelease != nil || isInternalCall(r) || countedByParent(r, k) {
 		return true
 	}
-	policies := concurrencyPolicies(s.current(r), k)
+	policies := concurrencyPolicies(s.current(r), k, u)
 	if len(policies) == 0 {
 		return true
 	}
@@ -91,11 +107,7 @@ func (s *Server) admitConcurrency(w http.ResponseWriter, r *http.Request, k *con
 			m.refused++
 			m.mu.Unlock()
 			w.Header().Set("Retry-After", "1")
-			subject := "key"
-			if p.Subject == "team" {
-				subject = "team"
-			}
-			problem(w, http.StatusTooManyRequests, "concurrency_limit_exceeded", "Too many concurrent requests for this "+subject+"; retry when one finishes")
+			problem(w, http.StatusTooManyRequests, "concurrency_limit_exceeded", "Too many concurrent requests for this "+concurrencySubject(p.Subject)+"; retry when one finishes")
 			return false
 		}
 	}
@@ -105,7 +117,7 @@ func (s *Server) admitConcurrency(w http.ResponseWriter, r *http.Request, k *con
 		key := concurrencyIdentity(p)
 		e := m.entries[key]
 		if e == nil {
-			e = &concurrencyEntry{subject: p.Subject}
+			e = &concurrencyEntry{subject: concurrencySubject(p.Subject)}
 			m.entries[key] = e
 		}
 		e.inflight++
@@ -175,18 +187,18 @@ func (s *Server) writeConcurrencyMetrics(w io.Writer, c *config.Config) {
 		return
 	}
 	s.callers.mu.Lock()
-	inflight := map[string]int{"key": 0, "team": 0}
+	inflight := map[string]int{"key": 0, "team": 0, "organization": 0}
 	for _, e := range s.callers.entries {
 		inflight[e.subject] += e.inflight
 	}
 	admitted, refused := s.callers.admitted, s.callers.refused
 	s.callers.mu.Unlock()
-	_, _ = fmt.Fprintln(w, "# HELP gateway_caller_concurrency_in_flight Slots held under key and team max_concurrent caps in this process; a request counted by both holds one of each.")
+	_, _ = fmt.Fprintln(w, "# HELP gateway_caller_concurrency_in_flight Slots held under key, team and organization max_concurrent caps in this process; a request counted by several holds one of each.")
 	_, _ = fmt.Fprintln(w, "# TYPE gateway_caller_concurrency_in_flight gauge")
-	for _, subject := range []string{"key", "team"} {
+	for _, subject := range []string{"key", "team", "organization"} {
 		_, _ = fmt.Fprintf(w, "gateway_caller_concurrency_in_flight{subject=%q} %d\n", subject, inflight[subject])
 	}
-	_, _ = fmt.Fprintln(w, "# HELP gateway_caller_concurrency_admission_total Admission decisions for requests that met a key or team max_concurrent cap in this process.")
+	_, _ = fmt.Fprintln(w, "# HELP gateway_caller_concurrency_admission_total Admission decisions for requests that met a key, team or organization max_concurrent cap in this process.")
 	_, _ = fmt.Fprintln(w, "# TYPE gateway_caller_concurrency_admission_total counter")
 	_, _ = fmt.Fprintf(w, "gateway_caller_concurrency_admission_total{result=\"admitted\"} %d\n", admitted)
 	_, _ = fmt.Fprintf(w, "gateway_caller_concurrency_admission_total{result=\"refused\"} %d\n", refused)

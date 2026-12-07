@@ -1,5 +1,6 @@
-// Package testhygiene checks the Go tests themselves, statically, for three
-// habits that let a suite pass without proving anything:
+// Package testhygiene checks the Go tests themselves, statically, for the
+// habits that let a suite pass without proving anything, or hang without
+// saying why:
 //
 //   - sleeping to synchronize: every file's time.Sleep count is held to a
 //     checked-in budget that may only shrink (scripts/test-sleep-budget.json);
@@ -8,7 +9,13 @@
 //     run where the fixture failed to provide it; such tests take the service
 //     from internal/testservices, which fails instead while the fixture runs;
 //   - assertion-less tests: a Test function that never reports a failure and
-//     never hands its *testing.T to anything that could.
+//     never hands its *testing.T to anything that could;
+//   - a fake HTTP server that holds a request without a deadline: a handler
+//     that waits on a channel (a bare receive, or a select with no deadline
+//     case) keeps httptest.Server.Close waiting when the test fails before
+//     the release, and the run ends at the package timeout without the
+//     failure's message. Holds go through internal/testwait, bounded by the
+//     test's context and a limit that names the request.
 //
 // It reads source only and never runs a test.
 package testhygiene
@@ -55,6 +62,10 @@ var serviceVariables = func(names ...string) map[string]bool {
 	return set
 }("GATEWAY_TEST_DATABASE_URL", "GATEWAY_TEST_REDIS_URL", "GATEWAY_TEST_MEMCACHED_ADDRESS",
 	"GATEWAY_TEST_CLICKHOUSE_ADDRESS", "GATEWAY_TEST_CLICKHOUSE_USER", "GATEWAY_TEST_CLICKHOUSE_PASSWORD")
+
+// HoldMessage is the finding for a handler that waits without a deadline;
+// it names the fix.
+const HoldMessage = "fake HTTP server holds the request without a deadline: use testwait.Hold or testwait.Gone, or bound the select with testwait.NewDeadline (`defer d.Stop()`, `case <-d.C:`; internal/testwait), so a stuck test fails in seconds naming the request instead of hanging until the package timeout"
 
 // failureMethods report a failure on a *testing.T; Run delegates to a
 // subtest, which is checked through its own function literal.
@@ -259,6 +270,9 @@ func Source(name string, src []byte) (int, []Finding, error) {
 		})
 	}
 	var findings []Finding
+	for _, pos := range handlerHolds(file, imports) {
+		findings = append(findings, Finding{File: name, Line: fset.Position(pos).Line, Message: HoldMessage})
+	}
 	inServices := path.Dir(filepath.ToSlash(name)) == servicesPackage
 	scope := newServiceScope(file, imports)
 	for _, decl := range file.Decls {
@@ -592,5 +606,154 @@ func serviceSkips(fn *ast.FuncDecl, file *serviceScope) []token.Pos {
 		})
 	}
 	walk(fn.Body, false, true)
+	return positions
+}
+
+// handlerParams returns the request parameter's name when the function has
+// the shape of an HTTP handler, func(http.ResponseWriter, *http.Request).
+func handlerParams(fn *ast.FuncType, imports map[string]string) (string, bool) {
+	httpName, ok := imports["net/http"]
+	if !ok || fn.Params == nil {
+		return "", false
+	}
+	var types []ast.Expr
+	var names []string
+	for _, field := range fn.Params.List {
+		if len(field.Names) == 0 {
+			types, names = append(types, field.Type), append(names, "")
+		}
+		for _, name := range field.Names {
+			types, names = append(types, field.Type), append(names, name.Name)
+		}
+	}
+	if len(types) != 2 {
+		return "", false
+	}
+	isHTTP := func(expr ast.Expr, name string) bool {
+		sel, ok := expr.(*ast.SelectorExpr)
+		if !ok || sel.Sel.Name != name {
+			return false
+		}
+		x, ok := sel.X.(*ast.Ident)
+		return ok && x.Name == httpName
+	}
+	star, ok := types[1].(*ast.StarExpr)
+	if !ok || !isHTTP(types[0], "ResponseWriter") || !isHTTP(star.X, "Request") {
+		return "", false
+	}
+	return names[1], true
+}
+
+// handlerHolds finds, in every function with a handler's shape, the places
+// where it waits on a channel with no deadline: a receive outside a select,
+// and a select without a default whose cases include no deadline. Code a
+// handler starts in another goroutine, or keeps in a nested function, does
+// not hold the request.
+func handlerHolds(file *ast.File, imports map[string]string) []token.Pos {
+	var positions []token.Pos
+	timeName := imports["time"]
+	// deadline reports whether a received expression ends by itself: a
+	// timer (a testwait.Deadline's C among them), or the context of something
+	// other than the request (the test's, which ends before its cleanups).
+	deadline := func(expr ast.Expr, request string) bool {
+		for {
+			paren, ok := expr.(*ast.ParenExpr)
+			if !ok {
+				break
+			}
+			expr = paren.X
+		}
+		if sel, ok := expr.(*ast.SelectorExpr); ok {
+			return sel.Sel.Name == "C"
+		}
+		call, ok := expr.(*ast.CallExpr)
+		if !ok {
+			return false
+		}
+		sel, ok := call.Fun.(*ast.SelectorExpr)
+		if !ok {
+			return false
+		}
+		if x, ok := sel.X.(*ast.Ident); ok {
+			if timeName != "" && x.Name == timeName && sel.Sel.Name == "After" {
+				return true
+			}
+		}
+		// X.Context().Done() of anything but the request.
+		if sel.Sel.Name != "Done" {
+			return false
+		}
+		inner, ok := sel.X.(*ast.CallExpr)
+		if !ok {
+			return false
+		}
+		context, ok := inner.Fun.(*ast.SelectorExpr)
+		if !ok || context.Sel.Name != "Context" {
+			return false
+		}
+		owner, ok := context.X.(*ast.Ident)
+		return ok && owner.Name != request
+	}
+	received := func(stmt ast.Stmt) ast.Expr {
+		var expr ast.Expr
+		switch s := stmt.(type) {
+		case *ast.ExprStmt:
+			expr = s.X
+		case *ast.AssignStmt:
+			if len(s.Rhs) == 1 {
+				expr = s.Rhs[0]
+			}
+		}
+		if unary, ok := expr.(*ast.UnaryExpr); ok && unary.Op == token.ARROW {
+			return unary.X
+		}
+		return nil
+	}
+	var scan func(node ast.Node, request string)
+	scan = func(node ast.Node, request string) {
+		ast.Inspect(node, func(n ast.Node) bool {
+			switch e := n.(type) {
+			case *ast.FuncLit, *ast.GoStmt:
+				return false
+			case *ast.SelectStmt:
+				bounded := false
+				for _, clause := range e.Body.List {
+					comm := clause.(*ast.CommClause)
+					if comm.Comm == nil {
+						bounded = true
+					} else if expr := received(comm.Comm); expr != nil && deadline(expr, request) {
+						bounded = true
+					}
+				}
+				if !bounded {
+					positions = append(positions, e.Pos())
+				}
+				for _, clause := range e.Body.List {
+					for _, stmt := range clause.(*ast.CommClause).Body {
+						scan(stmt, request)
+					}
+				}
+				return false
+			case *ast.UnaryExpr:
+				if e.Op == token.ARROW && !deadline(e.X, request) {
+					positions = append(positions, e.Pos())
+				}
+			}
+			return true
+		})
+	}
+	ast.Inspect(file, func(n ast.Node) bool {
+		switch e := n.(type) {
+		case *ast.FuncLit:
+			if request, ok := handlerParams(e.Type, imports); ok {
+				scan(e.Body, request)
+			}
+		case *ast.FuncDecl:
+			if request, ok := handlerParams(e.Type, imports); ok && e.Body != nil {
+				scan(e.Body, request)
+			}
+		}
+		return true
+	})
 	return positions
 }

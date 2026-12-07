@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/m7gtw/gateway/internal/config"
+	"github.com/m7gtw/gateway/internal/testwait"
 )
 
 // V-302: an overrun alert is written by a bounded pool of 16 background
@@ -32,7 +33,7 @@ func validatorOverrunBurst(t *testing.T, n int) (int, int) {
 	u := &dialectUpstream{}
 	u.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.ReadAll(r.Body)
-		<-release
+		testwait.Hold(t, r, release, "release")
 		w.Header().Set("Content-Type", "application/json")
 		io.WriteString(w, `{"id":"c1","object":"chat.completion","model":"model-1","choices":[{"index":0,"message":{"role":"assistant","content":"Hello"},"finish_reason":"length"}],"usage":{"prompt_tokens":10,"completion_tokens":100,"total_tokens":110}}`)
 	}))

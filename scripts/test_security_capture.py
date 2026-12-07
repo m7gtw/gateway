@@ -394,7 +394,7 @@ class RefreshOrchestrationContracts(unittest.TestCase):
 
     def test_ignored_project_auth_and_raw_source_are_not_retained(self):
         self.boundaries()
-        for tree in ("web", "docs-site"):
+        for tree in capture.NPM_TREES:
             (self.root / tree / ".npmrc").write_text("unused private fixture must not be read")
         original = capture.read_input
         read_names = []

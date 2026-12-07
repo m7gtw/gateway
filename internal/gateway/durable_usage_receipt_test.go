@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/m7gtw/gateway/internal/testwait"
 )
 
 // Parallel Titan embedding workers each start a provider attempt on the same
@@ -137,7 +139,7 @@ func TestDurableStreamClientLeavesAfterDonePostgres(t *testing.T) {
 		_, _ = io.WriteString(w, "data: {\"id\":\"c\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"hi\"}}]}\n\ndata: [DONE]\n\n")
 		http.NewResponseController(w).Flush()
 		// The provider keeps the connection open until the gateway cancels.
-		<-r.Context().Done()
+		testwait.Gone(t, r)
 	}))
 	defer upstream.Close()
 	s := fixture(t, upstream.URL)

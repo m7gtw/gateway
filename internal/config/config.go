@@ -577,9 +577,10 @@ type RatePolicy struct {
 	// RPM is the legacy minute ceiling. Zero is unset: legacy policies need
 	// MaxConcurrent; model profiles use RequestsPerWindow instead.
 	RPM int `yaml:"rpm" json:"rpm"`
-	// MaxConcurrent (concurrency_limits) caps the inference requests
-	// of the key or team in flight at once in this process; zero means no
-	// cap. Not for end_user policies.
+	// MaxConcurrent (concurrency_limits) caps the requests of the key,
+	// of the team's keys or of the organization's keys (subject tenant) in
+	// flight at once in this process; zero, the default, means no cap. Not
+	// for end_user policies.
 	MaxConcurrent int  `yaml:"max_concurrent,omitempty" json:"max_concurrent,omitempty"`
 	Disabled      bool `yaml:"disabled" json:"disabled"`
 	// Mode is enforce (the default, also empty) or observe
@@ -1120,7 +1121,7 @@ var FeatureCatalog = []struct{ ID, Group, Description string }{
 	{"key_model_rate_limits", "Governance", "Shared per-key and canonical-model inference request ceilings"},
 	{"long_window_rate_limits", "Governance", "Hourly and UTC-day windows for model and key-model request limits"},
 	{"rate_policy_management", "Governance", "Versioned rate policy editor"},
-	{"concurrency_limits", "Governance", "Per-key and per-team caps on inference requests in flight at once (rate_policies[].max_concurrent), counted in each process"},
+	{"concurrency_limits", "Governance", "Per-key, per-team and per-organization caps on requests in flight at once (rate_policies[].max_concurrent), counted in each process"},
 }
 
 func KnownFeature(name string) bool {

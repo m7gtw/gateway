@@ -693,7 +693,7 @@ func TestCloudShellScript(t *testing.T) {
 // TestPagesCarryTheSameLinks keeps the links a reader clicks equal to the
 // files they deploy.
 func TestPagesCarryTheSameLinks(t *testing.T) {
-	for _, page := range []string{"deploy/platforms/README.md", "docs/hosted-platforms.md"} {
+	for _, page := range withDocsPage("deploy/platforms/README.md") {
 		body := string(read(t, page))
 		for _, link := range []string{
 			"https://render.com/deploy?repo=https://github.com/m7gtw/gateway&blueprintPath=deploy/platforms/render/render.yaml",
@@ -829,7 +829,7 @@ func TestAWSCertificateSwitch(t *testing.T) {
 	if !strings.Contains(variables, `condition = var.certificate_arn == "" || can(regex("^arn:aws[a-z-]*:acm:`) {
 		t.Fatal("aws/variables.tf no longer validates certificate_arn")
 	}
-	for _, page := range []string{"deploy/platforms/aws/README.md", "docs/hosted-platforms.md"} {
+	for _, page := range withDocsPage("deploy/platforms/aws/README.md") {
 		body := string(read(t, page))
 		for _, word := range []string{"certificate_arn", "idle_timeout_seconds", "load_balancer_dns_name"} {
 			if !strings.Contains(body, word) {
@@ -1064,4 +1064,15 @@ func TestVerifyScript(t *testing.T) {
 	if out, err := runScript(t, "deploy/platforms/verify.sh", t.TempDir(), nil, "http://127.0.0.1:9", t.TempDir()); err == nil || !strings.Contains(out, "tokens.env is missing") {
 		t.Fatalf("a missing tokens.env: %v\n%s", err, out)
 	}
+}
+
+// withDocsPage adds the hosted platforms documentation page when the tree
+// carries it: the documentation lives in the private repository, and the
+// public tree has the README alone.
+func withDocsPage(readme string) []string {
+	pages := []string{readme}
+	if _, err := os.Stat(filepath.Join(root, "docs/hosted-platforms.md")); err == nil {
+		pages = append(pages, "docs/hosted-platforms.md")
+	}
+	return pages
 }

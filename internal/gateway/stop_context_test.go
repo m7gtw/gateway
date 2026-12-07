@@ -16,6 +16,7 @@ import (
 	"github.com/m7gtw/gateway/internal/corekit"
 	"github.com/m7gtw/gateway/internal/store"
 	"github.com/m7gtw/gateway/internal/telemetry"
+	"github.com/m7gtw/gateway/internal/testwait"
 )
 
 // Detaching a completed handler must not cancel the context used by deferred
@@ -98,10 +99,13 @@ func TestEmergencyStopCancelsProviderWith503AndNoBreakerFailure(t *testing.T) {
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.Copy(io.Discard, r.Body)
 		close(started)
+		holdLimit := testwait.NewDeadline(t, r, "unblock")
+		defer holdLimit.Stop()
 		select {
 		case <-r.Context().Done():
 			close(ended)
 		case <-unblock:
+		case <-holdLimit.C:
 		}
 	}))
 	s := fixture(t, upstream.URL)

@@ -458,7 +458,7 @@ func (s *Server) prepareSemanticCache(r *http.Request, k *config.Key, alias stri
 	// Long questions stay exact: a truncated embedding would let two of
 	// them match on a shared prefix.
 	if p.EmbeddingModel != "" && utf8.RuneCountInString(text) <= p.EffectiveMaxInputChars() {
-		vectors, err := s.embedAs(asHelper(ctx, helperCacheEmbedding, requestIDOf(r)), k, p.EmbeddingModel, []string{text}, requestIDOf(r)+".cache")
+		vectors, err := s.embedAs(withCountedParent(asHelper(ctx, helperCacheEmbedding, requestIDOf(r)), r), k, p.EmbeddingModel, []string{text}, requestIDOf(r)+".cache")
 		if err != nil {
 			s.metrics.SemanticCache(alias, "error")
 			s.log.WarnContext(r.Context(), "semantic_cache_embedding_failed", "request_id", requestIDOf(r), "model", alias, "error", err.Error())

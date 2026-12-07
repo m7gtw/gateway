@@ -24,6 +24,7 @@ import (
 
 	"github.com/m7gtw/gateway/internal/config"
 	"github.com/m7gtw/gateway/internal/store"
+	"github.com/m7gtw/gateway/internal/testwait"
 
 	"github.com/coreos/go-oidc/v3/oidc"
 	"github.com/jackc/pgx/v5"
@@ -111,10 +112,13 @@ func (f *fakeOAuthMCP) serve(w http.ResponseWriter, r *http.Request) {
 				close(f.bothIn)
 			}
 			f.mu.Unlock()
+			holdLimit := testwait.NewDeadline(f.t, r, "f.bothIn")
+			defer holdLimit.Stop()
 			select {
 			case <-f.bothIn:
 			case <-r.Context().Done():
 				return
+			case <-holdLimit.C:
 			}
 			f.json(w, map[string]string{"client_id": id, "client_secret": secret})
 			return

@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/m7gtw/gateway/internal/config"
+	"github.com/m7gtw/gateway/internal/testwait"
 )
 
 // testForwardProxy is a minimal HTTP forward proxy: absolute-form requests
@@ -200,7 +201,7 @@ func TestProxyPoolRoundRobinAndBoundedInFlight(t *testing.T) {
 		if r.URL.Path == "/hold" {
 			w.WriteHeader(200)
 			w.(http.Flusher).Flush()
-			<-release
+			testwait.Hold(t, r, release, "release")
 		}
 	}))
 	defer upstream.Close()

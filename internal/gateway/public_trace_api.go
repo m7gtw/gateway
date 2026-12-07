@@ -72,12 +72,14 @@ func (s *Server) publicKeyFor(w http.ResponseWriter, r *http.Request, spans bool
 			break
 		}
 	}
-	// What callerFor does for a scope that is not a route.
 	if !hasScope(k, scope) {
 		problem(w, 403, "scope_forbidden", "Key does not allow this route: it needs "+strings.Join(scopes, " or "))
 		return nil, nil, false
 	}
-	if !s.admitFeaturePlan(w, r, k, scope) {
+	// The scope the key holds is admitted as callerFor admits it: the
+	// team's plan, then one request in the key's concurrency caps and RPM
+	// counters.
+	if !s.admitScope(w, r, k, scope, false) {
 		return nil, nil, false
 	}
 	c := s.current(r)
@@ -91,9 +93,6 @@ func (s *Server) publicKeyFor(w http.ResponseWriter, r *http.Request, spans bool
 	}
 	if k.Team == "" {
 		problem(w, 403, "team_required", "Traces and evaluations belong to a team; use a key of a team")
-		return nil, nil, false
-	}
-	if !s.enforceRPM(w, r, k) {
 		return nil, nil, false
 	}
 	w.Header().Set("Cache-Control", "private, no-store")

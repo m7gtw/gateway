@@ -71,9 +71,9 @@ func TestRateRefusalNamesPolicyOnEveryRoute(t *testing.T) {
 		wait string
 	}{
 		{"legacy", &rateRefusalRepository{rpm: &quotarepo.RateLimitExceeded{PolicyID: "team-minute", RetryAfter: 23, Limit: 5, Window: "1m", ResetsAt: rateReset}},
-			"Inference request limit exceeded: policy team-minute allows 5 requests per minute; it resets at 2026-11-26T15:04:00Z", "23"},
+			"Request limit exceeded: policy team-minute allows 5 requests per minute; it resets at 2026-11-26T15:04:00Z", "23"},
 		{"model", &rateRefusalRepository{model: &quotarepo.RateLimitExceeded{PolicyID: "public-hour", RetryAfter: 1800, Limit: 100, Window: "1h", ResetsAt: rateReset}},
-			"Inference request limit exceeded: policy public-hour allows 100 requests per hour; it resets at 2026-11-26T15:04:00Z", "1800"},
+			"Request limit exceeded: policy public-hour allows 100 requests per hour; it resets at 2026-11-26T15:04:00Z", "1800"},
 	}
 	for _, group := range groups {
 		for _, route := range routes {
@@ -111,9 +111,9 @@ func TestRealtimeRateRefusalNamesPolicy(t *testing.T) {
 		want string
 	}{
 		{&rateRefusalRepository{rpm: &quotarepo.RateLimitExceeded{PolicyID: "team-minute", RetryAfter: 23, Limit: 1, Window: "1m", ResetsAt: rateReset}},
-			"Inference request limit exceeded: policy team-minute allows 1 request per minute; it resets at 2026-11-26T15:04:00Z"},
+			"Request limit exceeded: policy team-minute allows 1 request per minute; it resets at 2026-11-26T15:04:00Z"},
 		{&rateRefusalRepository{model: &quotarepo.RateLimitExceeded{PolicyID: "public-hour", RetryAfter: 23, Limit: 100, Window: "1d", ResetsAt: rateReset}},
-			"Inference request limit exceeded: policy public-hour allows 100 requests per UTC day; it resets at 2026-11-26T15:04:00Z"},
+			"Request limit exceeded: policy public-hour allows 100 requests per UTC day; it resets at 2026-11-26T15:04:00Z"},
 	} {
 		s := rateFixture(t, "http://unused.invalid", tc.q)
 		c := s.config.Load()
@@ -129,14 +129,14 @@ func TestRealtimeRateRefusalNamesPolicy(t *testing.T) {
 // the policy ID still names it, and one that reports nothing keeps the old
 // text; nothing else is invented.
 func TestRateRefusalMessageWithoutDetails(t *testing.T) {
-	if got := rateRefusalMessage(&quotarepo.RateLimitExceeded{PolicyID: "p", RetryAfter: 3}); got != "Inference request limit exceeded: policy p" {
+	if got := rateRefusalMessage(&quotarepo.RateLimitExceeded{PolicyID: "p", RetryAfter: 3}); got != "Request limit exceeded: policy p" {
 		t.Fatal(got)
 	}
-	if got := rateRefusalMessage(&quotarepo.RateLimitExceeded{RetryAfter: 3}); got != "Inference request limit exceeded" {
+	if got := rateRefusalMessage(&quotarepo.RateLimitExceeded{RetryAfter: 3}); got != "Request limit exceeded" {
 		t.Fatal(got)
 	}
 	// An end-user policy says the limit is each end user's, never which one.
-	if got := rateRefusalMessage(&quotarepo.RateLimitExceeded{PolicyID: "team-users", Limit: 5, Window: "1m", PerEndUser: true}); got != "Inference request limit exceeded: policy team-users (per end user) allows 5 requests per minute" {
+	if got := rateRefusalMessage(&quotarepo.RateLimitExceeded{PolicyID: "team-users", Limit: 5, Window: "1m", PerEndUser: true}); got != "Request limit exceeded: policy team-users (per end user) allows 5 requests per minute" {
 		t.Fatal(got)
 	}
 	// The body stays a well-formed problem whose message is the named text.
@@ -145,7 +145,7 @@ func TestRateRefusalMessageWithoutDetails(t *testing.T) {
 	var parsed struct {
 		Error struct{ Code, Message string } `json:"error"`
 	}
-	if err := json.Unmarshal(w.Body.Bytes(), &parsed); err != nil || parsed.Error.Code != "rate_limit_exceeded" || parsed.Error.Message != `Inference request limit exceeded: policy p"x allows 2 requests per minute` {
+	if err := json.Unmarshal(w.Body.Bytes(), &parsed); err != nil || parsed.Error.Code != "rate_limit_exceeded" || parsed.Error.Message != `Request limit exceeded: policy p"x allows 2 requests per minute` {
 		t.Fatal(err, w.Body.String())
 	}
 }

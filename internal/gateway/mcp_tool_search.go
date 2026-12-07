@@ -361,7 +361,7 @@ func (s *Server) rankTools(ctx context.Context, r *http.Request, k *config.Key, 
 		for _, i := range misses {
 			inputs = append(inputs, toolEmbeddingText(docs[i]))
 		}
-		embedded, err := s.embedAs(asHelper(ctx, helperToolSearch, requestIDOf(r)), k, settings.EmbeddingModel, inputs, requestIDOf(r)+".tool-search")
+		embedded, err := s.embedAs(withCountedParent(asHelper(ctx, helperToolSearch, requestIDOf(r)), r), k, settings.EmbeddingModel, inputs, requestIDOf(r)+".tool-search")
 		if err != nil {
 			var refused embeddingStatusError
 			if errors.As(err, &refused) {

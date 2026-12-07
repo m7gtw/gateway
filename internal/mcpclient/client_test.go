@@ -12,6 +12,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/m7gtw/gateway/internal/testwait"
 )
 
 const fakeCredential = "mcp-upstream-test-credential"
@@ -207,7 +209,7 @@ func TestClientCancellationIsBoundedNoRetryAndDeletesSession(t *testing.T) {
 			w.WriteHeader(200)
 			w.(http.Flusher).Flush()
 			close(started)
-			<-r.Context().Done()
+			testwait.Gone(t, r)
 		case "notifications/cancelled":
 			cancelled <- struct{}{}
 			w.WriteHeader(202)

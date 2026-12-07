@@ -96,6 +96,106 @@ class Keys(unittest.TestCase):
         self.assertNotEqual(other["browser suite"], self.base["browser suite"])
 
 
+class Environment(unittest.TestCase):
+    def test_a_tool_reinstalled_at_the_same_pin_is_the_same_environment(self):
+        """A restored CI cache and a new container install the same pinned
+        tools at another time: the key must not change with it."""
+        scratch = Path(tempfile.mkdtemp(prefix="gate-tools-"))
+        self.addCleanup(shutil.rmtree, scratch, ignore_errors=True)
+        tool = scratch / "staticcheck"
+        tool.write_bytes(b"binary")
+        with mock.patch.dict(os.environ, {"SECURITY_TOOLS": str(scratch)}):
+            os.utime(tool, (1_000_000, 1_000_000))
+            first = records.environment("public")["tools"]
+            os.utime(tool, (2_000_000, 2_000_000))
+            self.assertEqual(records.environment("public")["tools"], first)
+            tool.write_bytes(b"another build")
+            self.assertNotEqual(records.environment("public")["tools"], first)
+
+    def test_only_a_pull_request_run_of_ci_may_reuse(self):
+        self.assertFalse(records.gates_a_release({}))
+        self.assertFalse(records.gates_a_release({"GITHUB_ACTIONS": "true", "GITHUB_EVENT_NAME": "pull_request"}))
+        for event in ("push", "workflow_dispatch", "schedule", "release", ""):
+            self.assertTrue(records.gates_a_release({"GITHUB_ACTIONS": "true", "GITHUB_EVENT_NAME": event}), event)
+
+
+class Estimate(unittest.TestCase):
+    """A run that cannot finish inside its budget is known before it starts:
+    the estimate comes from the times of earlier runs, and the budget
+    follows it."""
+    TEXT = (ROOT / select.CHECKS).read_text(encoding="utf-8")
+    TIMES = {"selection map": 2, "whole-tree invariants": 40, "console build": 20, "Go round": 400,
+             "PostgreSQL and analytics store": 1500, "console format": 10}
+
+    def test_a_run_that_reaches_postgres_gets_the_budget_it_needs(self):
+        whole = records.estimate("changed", None, self.TIMES, self.TEXT)
+        self.assertEqual(whole["seconds"], sum(self.TIMES.values()))
+        self.assertEqual(whole["stages"]["postgres"], 1500)
+        # 1800 s never fitted it: twice the estimate plus the margin.
+        self.assertEqual(whole["budget"], 2 * sum(self.TIMES.values()) + records.BUDGET_MARGIN)
+        self.assertGreater(whole["budget"], 1800)
+
+    def test_a_small_selection_keeps_the_floor(self):
+        small = records.estimate("changed", {"always", "console"}, self.TIMES, self.TEXT)
+        self.assertEqual(small["seconds"], 2 + 40 + 20 + 10)
+        self.assertNotIn("postgres", small["stages"])
+        self.assertEqual(small["budget"], records.BUDGET_FLOOR)
+
+    def test_load_stretches_the_budget_up_to_its_ceiling(self):
+        calm = records.estimate("fast", None, self.TIMES, self.TEXT, load=4, cpus=12)
+        busy = records.estimate("fast", None, self.TIMES, self.TEXT, load=18, cpus=12)
+        swamped = records.estimate("fast", None, self.TIMES, self.TEXT, load=200, cpus=12)
+        self.assertEqual(calm["factor"], 1.0)
+        self.assertEqual(busy["factor"], 1.5)
+        self.assertEqual(busy["budget"], int(2 * sum(self.TIMES.values()) * 1.5 + records.BUDGET_MARGIN))
+        self.assertEqual(swamped["factor"], 3.0)
+        # Two hours at most: past that a run is stuck, not slow.
+        self.assertEqual(swamped["budget"], records.BUDGET_CEILING)
+        self.assertLessEqual(records.BUDGET_CEILING, 7200)
+        text = records.estimate_text("fast", busy, 18, 12)
+        self.assertIn("gate estimate (fast): about 33 min", text)
+        self.assertIn("postgres 25 min", text)
+        self.assertIn("the machine is loaded (load 18 on 12 CPUs)", text)
+        self.assertNotIn("loaded", records.estimate_text("fast", calm, 4, 12))
+
+    def test_the_long_step_counts_even_before_any_run_timed_it(self):
+        fresh = records.estimate("fast", None, {}, self.TEXT)
+        self.assertEqual(fresh["untimed"], ["PostgreSQL and analytics store"])
+        self.assertEqual(fresh["seconds"], 1500)
+        self.assertIn("no earlier time", records.estimate_text("fast", fresh))
+        # Selected away, it does not count.
+        self.assertEqual(records.estimate("changed", {"always", "docs"}, {}, self.TEXT)["seconds"], 0)
+
+    def test_times_come_from_the_latest_pass_of_the_same_kind_of_run(self):
+        scratch = Path(tempfile.mkdtemp(prefix="gate-estimate-"))
+        self.addCleanup(shutil.rmtree, scratch, ignore_errors=True)
+        (scratch / "runs").mkdir()
+        def report(name, mode, rows):
+            (scratch / "runs" / name).write_text(json.dumps({"mode": mode, "sections": [
+                {"section": s, "result": r, "seconds": t} for s, r, t in rows]}))
+        report("1.json", "fast", [("Go round", "passed", 300), ("clients", "passed", 9)])
+        report("2.json", "changed", [("Go round", "passed", 90), ("site browser specs", "passed", 307), ("clients", "failed", 2)])
+        report("3.json", "full", [("Go round", "passed", 2000)])
+        (scratch / "runs/4.json").write_text("{broken")
+        self.assertEqual(records.section_times(scratch, "fast"), {"Go round": 300, "clients": 9})
+        self.assertEqual(records.section_times(scratch, "changed"), {"Go round": 90, "clients": 9, "site browser specs": 307})
+        # A time recorded under load is not multiplied by the load again:
+        # it is brought back to an unloaded machine first.
+        (scratch / "runs/5.json").write_text(json.dumps({"mode": "fast", "load": 2.0, "sections": [
+            {"section": "Go round", "result": "passed", "seconds": 600}]}))
+        self.assertEqual(records.section_times(scratch, "fast")["Go round"], 300)
+        (scratch / "runs/6.json").write_text(json.dumps({"mode": "fast", "load": 0.4, "sections": [
+            {"section": "Go round", "result": "passed", "seconds": 280}]}))
+        self.assertEqual(records.section_times(scratch, "fast")["Go round"], 280)
+
+    def test_a_budget_set_by_hand_is_checked_and_used(self):
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(records.run_estimate("fast", {records.BUDGET_ENV: "3600"}), 3600)
+        for bad in ("soon", "5", "1799", "999999"):
+            with self.assertRaises(records.RecordError):
+                records.run_estimate("fast", {records.BUDGET_ENV: bad})
+
+
 class RoundTrip(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -144,6 +244,14 @@ class RoundTrip(unittest.TestCase):
         with mock.patch.dict(os.environ, {records.RERUN_ENV: "1"}):
             _, reusable = self.prepare("forced")
         self.assertEqual(reusable, "")
+
+        # A CI run a release depends on reads no record: every event of a
+        # workflow but a pull request, whose cache is its own.
+        for event, expected in (("push", []), ("workflow_dispatch", []), ("schedule", []),
+                                ("pull_request", ["browser suite"])):
+            with self.subTest(event=event), mock.patch.dict(os.environ, {"GITHUB_ACTIONS": "true", "GITHUB_EVENT_NAME": event}):
+                _, reusable = self.prepare("ci-" + event)
+                self.assertEqual([line.split("\t")[0] for line in reusable.splitlines()], expected)
 
         # A record that names another repository, or sits under another key,
         # is not evidence.
@@ -198,6 +306,22 @@ class RoundTrip(unittest.TestCase):
         _, reusable = self.prepare("next")
         self.assertEqual(sorted(line.split("\t")[0] for line in reusable.splitlines()),
                          ["selection map", "whole-tree invariants"])
+
+    def test_a_partial_run_says_so_in_its_status_and_its_report(self):
+        """One stage of the gate, or the checks before delivery, passing is
+        not the gate passing."""
+        for stages, words in (("static", "PARTIAL (only the stage(s) static), passed"),
+                              ("quick", "PARTIAL (pre: only the static checks ahead of the console build), passed"),
+                              ("", ", full, passed;")):
+            with self.subTest(stages=stages), mock.patch.dict(os.environ, {"GATEWAY_GATE_STAGES": stages}):
+                state, _ = self.prepare("partial-" + (stages or "whole"))
+                (state / "passed").write_text("selection map\t1\n", encoding="utf-8")
+                output = io.StringIO()
+                with contextlib.redirect_stdout(output):
+                    records.main(["commit", "--state", str(state), "--status", "0"])
+                self.assertIn(words, output.getvalue())
+                report = json.loads(Path(re.search(r"; report (\S+)", output.getvalue()).group(1)).read_text())
+                self.assertEqual(bool(report["partial"]), bool(stages))
 
     def test_a_failed_section_is_not_recorded(self):
         state, _ = self.prepare("failing")

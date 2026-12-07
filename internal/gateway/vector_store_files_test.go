@@ -250,7 +250,7 @@ func TestVectorStorePDFGoesThroughOCRPostgres(t *testing.T) {
 		w.Write([]byte(`{"pages":[{"index":0,"markdown":"Refunds are processed within ten business days."},{"index":1,"markdown":"  "}]}`))
 	}))
 	defer ocr.Close()
-	s, _, admin := ownershipFixture(t, embed.URL)
+	s, db, admin := ownershipFixture(t, embed.URL)
 	csrf := strings.Split(admin, ".")[1]
 	c := s.config.Load()
 	c.Storage.DatabaseURLEnv = "TEST_OWNERSHIP_DATABASE_URL"
@@ -298,7 +298,19 @@ func TestVectorStorePDFGoesThroughOCRPostgres(t *testing.T) {
 	if got := do(noOCR, "POST", "/v1/vector_stores/"+vs.ID+"/files", []byte(`{"file_id":"`+f.ID+`"}`), "application/json"); got.Code != 404 && got.Code != 403 {
 		t.Fatal("OCR without access", got.Code, got.Body.String())
 	}
+	// The team is at a cap of one from here on: the OCR and embeddings
+	// calls made inside the request are part of it, and it is
+	// one request in RPM.
+	counted := &countingRateRepository{Repository: db}
+	editLiveConfig(s, func(c *config.Config) {
+		c.Features["rate_limits"], c.Features["concurrency_limits"] = true, true
+		c.RatePolicies = []config.RatePolicy{{ID: "docs", Subject: "team", SubjectID: team.ID, RPM: 100, MaxConcurrent: 1}}
+	})
+	s.SetQuotaRepository(counted)
 	got := do(key, "POST", "/v1/vector_stores/"+vs.ID+"/files", []byte(`{"file_id":"`+f.ID+`"}`), "application/json")
+	if n := counted.rpm.Load(); got.Code == 200 && n != 1 {
+		t.Fatalf("one file attach with OCR and embeddings counted %d requests", n)
+	}
 	if got.Code != 200 || len(ocrDocs) != 1 || ocrDocs[0] != "mistral-ocr-latest document_url data:application/pdf;base64," {
 		t.Fatal("attach via OCR", got.Code, got.Body.String(), ocrDocs)
 	}

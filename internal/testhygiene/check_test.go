@@ -270,3 +270,55 @@ func TestRunFailsClosed(t *testing.T) {
 		t.Errorf("no support list: exit %d, %s", code, errs.String())
 	}
 }
+
+const handlerImports = "package p\nimport (\n\"net/http\"\n\"testing\"\n\"time\"\n\"github.com/m7gtw/gateway/internal/testwait\"\n)\nvar _ = time.Second\nvar _ = testwait.Limit\nvar _ testing.T\n"
+
+// A fake server that waits on a channel with no deadline keeps its server's
+// Close waiting when the test fails before the release: a bare receive, a
+// receive of the request's own context (which net/http ends only once the
+// body is read), a select between the two, an empty select.
+func TestHandlerHoldsWithoutDeadlineFail(t *testing.T) {
+	for name, body := range map[string]string{
+		"bare receive":            `func f(release chan struct{}) http.Handler { return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request){ <-release }) }`,
+		"assigned receive":        `func f(release chan int) http.Handler { return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request){ v := <-release; _ = v }) }`,
+		"request context":         `func f() http.Handler { return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request){ <-r.Context().Done() }) }`,
+		"select without deadline": `func f(release chan struct{}) http.Handler { return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request){ select { case <-release: case <-r.Context().Done(): } }) }`,
+		"empty select":            `func f() http.Handler { return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request){ select {} }) }`,
+		"method":                  `type fake struct{ hold chan struct{} }` + "\n" + `func (f *fake) ServeHTTP(w http.ResponseWriter, req *http.Request){ <-f.hold }`,
+		"other request name":      `func f(release chan struct{}) http.Handler { return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request){ select { case <-release: case <-req.Context().Done(): } }) }`,
+		"hold inside a case":      `func f(a, b chan struct{}) http.Handler { return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request){ select { case <-a: <-b; default: } }) }`,
+	} {
+		_, findings := check(t, "internal/p/x_test.go", handlerImports+body)
+		if len(findings) != 1 || findings[0].Message != HoldMessage {
+			t.Errorf("%s: %v, want one hold finding", name, findings)
+		}
+	}
+	// The fixtures of a test-support package are scanned too.
+	if _, findings := check(t, "internal/gatewaytest/x.go", handlerImports+`func f(release chan struct{}) http.Handler { return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request){ <-release }) }`); len(findings) != 1 {
+		t.Errorf("support package: %v", findings)
+	}
+}
+
+// A hold with a deadline passes: through internal/testwait, a timer, the
+// test's own context, or a select that never blocks. So does waiting done
+// by something the handler started, which does not hold the request.
+func TestBoundedHandlerHoldsPass(t *testing.T) {
+	for name, body := range map[string]string{
+		"testwait hold":     `func f(t *testing.T, release chan struct{}) http.Handler { return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request){ testwait.Hold(t, r, release, "release") }) }`,
+		"testwait gone":     `func f(t *testing.T) http.Handler { return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request){ testwait.Gone(t, r) }) }`,
+		"testwait deadline": `func f(t *testing.T, release chan struct{}) http.Handler { return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request){ d := testwait.NewDeadline(t, r, "release"); defer d.Stop(); select { case <-release: case <-r.Context().Done(): case <-d.C: } }) }`,
+		"time.After":        `func f(release chan struct{}) http.Handler { return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request){ select { case <-release: case <-time.After(time.Second): } }) }`,
+		"timer":             `func f(release chan struct{}, timer *time.Timer) http.Handler { return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request){ select { case <-release: case <-timer.C: } }) }`,
+		"bounded pause":     `func f() http.Handler { return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request){ <-time.After(time.Millisecond) }) }`,
+		"test context":      `func f(t *testing.T, release chan struct{}) http.Handler { return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request){ select { case <-release: case <-t.Context().Done(): } }) }`,
+		"default":           `func f(release chan struct{}) http.Handler { return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request){ select { case <-release: default: } }) }`,
+		"goroutine":         `func f(release chan struct{}) http.Handler { return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request){ go func(){ <-release }() }) }`,
+		"send":              `func f(arrived chan struct{}) http.Handler { return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request){ arrived <- struct{}{} }) }`,
+		"not a handler":     `func f(release chan struct{}) { <-release }`,
+	} {
+		_, findings := check(t, "internal/p/x_test.go", handlerImports+body)
+		if len(findings) != 0 {
+			t.Errorf("%s: unexpected %v", name, findings)
+		}
+	}
+}

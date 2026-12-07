@@ -1977,7 +1977,8 @@
         "scope": "process",
         "subjects": [
           "key",
-          "team"
+          "team",
+          "tenant"
         ]
       },
       "requests_per_window": {

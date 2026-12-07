@@ -35,6 +35,9 @@ func (s *Server) internalCall(ctx context.Context, method, path string, body []b
 	// marker does; the console Playground's session caller never reaches
 	// a nested call, which is the gateway's own.
 	inner = context.WithValue(innerCallLink(ctx, inner), playgroundCallerKey{}, (*config.Key)(nil))
+	// A deferred count belongs to the route that deferred it
+	// (deferSlot): the gateway's own call is admitted as usual.
+	inner = context.WithValue(inner, deferredSlotKey{}, false)
 	// An experiment item's mark belongs to one call too.
 	inner = innerExperimentItem(ctx, inner)
 	// A provider batch pass belongs to one call too.

@@ -83,7 +83,8 @@ def install_release(name, pin, directory, work):
     entry = pin["files"].get(host_platform())
     if not entry:
         raise InstallError(f"{name}: no pinned file for {host_platform()}")
-    target = work / entry["file"]
+    # A pinned file may sit under a platform directory of its release.
+    target = work / Path(entry["file"]).name
     digest = hashlib.sha256()
     with urllib.request.urlopen(pin["url"] + "/" + entry["file"], timeout=120) as response, target.open("wb") as out:  # nosec B310 -- fixed https URL from the lock
         size = 0

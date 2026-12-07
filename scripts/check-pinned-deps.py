@@ -340,7 +340,9 @@ def command_problems(line, variables):
             if re.search(r"/latest(?:/|$)|[?&]version=latest", resolve(url, variables)):
                 problems.append(f"download of a moving 'latest' URL: {url}")
     for segment in re.findall(r"/releases/download/([^/\s\"']+)", code):
-        if not EXACT_TOOL.match(resolve(segment, variables)):
+        # Some projects prefix their release tags with their name (jq-1.7.1):
+        # the tag is exact when what follows the name is.
+        if not EXACT_TOOL.match(re.sub(r"^[a-z][a-z0-9]*-(?=\d)", "", resolve(segment, variables))):
             problems.append(f"release download {segment} is not an exact version")
     container = re.search(r"\b(?:docker|podman)\s+(?:container\s+|image\s+)?(?:run|pull|create)\b(.*)", code)
     if container:

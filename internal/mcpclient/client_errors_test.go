@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"testing"
 	"time"
+
+	"github.com/m7gtw/gateway/internal/testwait"
 )
 
 // A refused credential, a closed port, an unknown name and a slow
@@ -39,9 +41,12 @@ func TestClientClassifiesUpstreamFailures(t *testing.T) {
 
 	release := make(chan struct{})
 	slow, _ := testMCPClient(t, func(w http.ResponseWriter, r *http.Request) {
+		holdLimit := testwait.NewDeadline(t, r, "release")
+		defer holdLimit.Stop()
 		select {
 		case <-r.Context().Done():
 		case <-release:
+		case <-holdLimit.C:
 		}
 	})
 	t.Cleanup(func() { close(release) }) // runs before the server closes

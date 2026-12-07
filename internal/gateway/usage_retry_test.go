@@ -561,3 +561,133 @@ func waitUntil(t *testing.T, what string, within time.Duration, cond func() bool
 		<-tick.C
 	}
 }
+
+// Under overload a full queue drops the record of every refused request.
+// Each drop is counted; they share one log line a second, which says how
+// many it stands for, and what a burst leaves over is logged by the writer
+// a second later, so the log never becomes load of its own and never keeps
+// a count to itself.
+func TestDeferredWriterLogsQueueFullDropsOnceASecond(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s, logs := deferredServer()
+		fail := func(context.Context) error { return context.DeadlineExceeded }
+		r := s.usageRetries()
+		for i := range usageRetryQueue + 50 {
+			r.add(fmt.Sprintf("plain-%d", i), false, fail)
+		}
+		if got := dropped(t, s, "usage", "queue_full"); got != "50" {
+			t.Fatal("every drop is counted", got)
+		}
+		if n := strings.Count(logs.String(), `"msg":"usage_record_lost"`); n != 1 {
+			t.Fatalf("%d lines for 50 drops within a second, want 1", n)
+		}
+		if !strings.Contains(logs.String(), `"msg":"usage_record_lost","reason":"queue_full","carries_charge":false,"records":1`) {
+			t.Fatal("the first drop is logged at once", logs.String())
+		}
+		passFakeTime(3 * time.Second)
+		if n := strings.Count(logs.String(), `"msg":"usage_record_lost"`); n != 2 || !strings.Contains(logs.String(), `"reason":"queue_full","carries_charge":false,"records":49`) {
+			t.Fatalf("the writer logs what the burst left over: %d lines\n%s", n, logs.String())
+		}
+		// A charged record, or another reason, always has its own line.
+		r.drop(usageRetryJob{record: telemetry.DeferredUsage, id: "charged", charge: true}, telemetry.DropQueueFull)
+		r.drop(usageRetryJob{record: telemetry.DeferredUsage, id: "old"}, telemetry.DropRetryWindow)
+		if !strings.Contains(logs.String(), `"request_id":"charged","reason":"queue_full","carries_charge":true`) || !strings.Contains(logs.String(), `"request_id":"old","reason":"retry_window"`) {
+			t.Fatal("other drops keep their own line", logs.String())
+		}
+		_ = s.FlushUsageRetries(context.Background())
+	})
+}
+
+// The count a burst leaves over is logged by an idle writer a second later,
+// and by a writer that stops, wherever it was waiting.
+func TestDeferredWriterLogsLeftoverDropsWhenIdleAndAtStop(t *testing.T) {
+	leftover := func(t *testing.T, s *Server, r *usageRetrier) {
+		t.Helper()
+		// One line now, and four drops it does not carry.
+		for i := range 5 {
+			r.drop(usageRetryJob{record: telemetry.DeferredUsage, id: fmt.Sprintf("d%d", i)}, telemetry.DropQueueFull)
+		}
+		if r.lostUnlogged.Load() != 4 {
+			t.Fatal("drops within the second wait for the next line", r.lostUnlogged.Load())
+		}
+	}
+	synctest.Test(t, func(t *testing.T) {
+		s, logs := deferredServer()
+		r := s.usageRetries()
+		// The queue drains: the writer is idle, waiting for a job.
+		r.add("written", false, func(context.Context) error { return nil })
+		passFakeTime(2 * time.Second)
+		leftover(t, s, r)
+		// The writer is woken, as an enqueue wakes it, and sees the count.
+		r.wake <- struct{}{}
+		passFakeTime(2 * time.Second)
+		if !strings.Contains(logs.String(), `"reason":"queue_full","carries_charge":false,"records":4`) || r.lostUnlogged.Load() != 0 {
+			t.Fatal("an idle writer logs what the burst left over", logs.String())
+		}
+		_ = s.FlushUsageRetries(context.Background())
+	})
+	synctest.Test(t, func(t *testing.T) {
+		s, logs := deferredServer()
+		r := s.usageRetries()
+		// A record that keeps failing: the writer waits in its backoff.
+		r.add("failing", true, func(context.Context) error { return context.DeadlineExceeded })
+		passFakeTime(1500 * time.Millisecond)
+		leftover(t, s, r)
+		_ = s.FlushUsageRetries(context.Background())
+		synctest.Wait()
+		if !strings.Contains(logs.String(), `"reason":"queue_full","carries_charge":false,"records":4`) {
+			t.Fatal("a writer stopped in its backoff logs what was left over", logs.String())
+		}
+	})
+}
+
+// The records of requests refused for overload hold at most their share of
+// the queue: past it a new one is dropped, never an older record, and the
+// charged records queued behind them are never delayed by more than that
+// share. Their deferred write is not announced one line each.
+func TestDeferredWriterBoundsTheRecordsOfRefusedRequests(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s, logs := deferredServer()
+		var written atomic.Int32
+		block := make(chan struct{})
+		write := func(ctx context.Context) error {
+			select {
+			case <-block:
+				written.Add(1)
+				return nil
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		}
+		r := s.usageRetries()
+		r.add("failed-earlier", false, write)
+		for i := range usageShedQueue + 30 {
+			r.addUsage(fmt.Sprintf("shed-%d", i), false, write, nil, errUsageDeferred)
+		}
+		r.mu.Lock()
+		queued, shed := len(r.queue)+r.inflight, r.shedQueued
+		r.mu.Unlock()
+		if queued != usageShedQueue+1 || shed != usageShedQueue {
+			t.Fatalf("queued %d (shed %d), want %d and %d", queued, shed, usageShedQueue+1, usageShedQueue)
+		}
+		if got := dropped(t, s, "usage", "queue_full"); got != "30" {
+			t.Fatal("the refused requests past their share are dropped and counted", got)
+		}
+		if strings.Contains(logs.String(), `"request_id":"shed-`) || strings.Count(logs.String(), "usage_record_retrying") != 1 {
+			t.Fatal("a deferred record is queued without a warning of its own", logs.String())
+		}
+		close(block)
+		passFakeTime(time.Minute)
+		r.mu.Lock()
+		queued, shed = len(r.queue)+r.inflight, r.shedQueued
+		r.mu.Unlock()
+		if queued != 0 || shed != 0 || int(written.Load()) != usageShedQueue+1 {
+			t.Fatalf("after the database answers: %d queued, %d shed, %d written", queued, shed, written.Load())
+		}
+		// Only the record whose first write had failed is a recovery.
+		if n := strings.Count(logs.String(), "deferred_record_written"); n != 1 {
+			t.Fatalf("%d deferred_record_written lines, want 1", n)
+		}
+		_ = s.FlushUsageRetries(context.Background())
+	})
+}

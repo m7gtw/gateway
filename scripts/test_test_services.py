@@ -70,12 +70,30 @@ class GateEntrypointTests(unittest.TestCase):
             with self.subTest(mode=mode, arguments=arguments):
                 result, forwarded = self.invoke_entrypoint(arguments)
                 self.assertEqual(result.returncode, 0)
+                # fast and changed ask the runner to raise the floor to what
+                # earlier runs took; the public, full and release budgets are fixed.
+                estimated = ["--budget-from-records"] if arguments in ([], ["fast"], ["changed"]) else []
                 self.assertEqual(forwarded, [
                     str(services.ROOT / "scripts/with-test-services.py"), "--gate-mode", mode,
-                    "--command-timeout-seconds", budget, "--", "sh",
+                    "--command-timeout-seconds", budget, *estimated, "--", "sh",
                     str(services.ROOT / "scripts/quality-gate-checks.sh"), mode,
                 ])
                 self.assertTrue(1 <= int(budget) <= 86400)
+
+    def test_an_inherited_stage_set_is_refused_outside_ci(self):
+        """Left in a shell, it would make every gate run one stage and print
+        passed."""
+        with patch.dict(os.environ, {"GATEWAY_GATE_STAGES": "static"}):
+            os.environ.pop("CI", None)
+            result, forwarded = self.invoke_entrypoint(["fast"])
+            self.assertEqual(result.returncode, 2)
+            self.assertIsNone(forwarded)
+            self.assertIn("would run only part of itself", result.stderr)
+            # A CI job sets it on purpose.
+            with patch.dict(os.environ, {"CI": "true"}):
+                result, forwarded = self.invoke_entrypoint(["public"])
+                self.assertEqual(result.returncode, 0)
+                self.assertIsNotNone(forwarded)
 
     def test_invalid_mode_or_extra_arguments_never_start_the_runner(self):
         for arguments in (["unknown"], ["full", "extra"], ["full", "--command-timeout-seconds", "0"]):
@@ -110,6 +128,137 @@ class GateEntrypointTests(unittest.TestCase):
                     patch.object(cli, "TestServices", return_value=fixture), patch.object(cli, "run_child", side_effect=child):
                 self.assertEqual(cli.main([*arguments, "--", "unit-command"]), 0)
             fixture.cleanup.assert_called_once_with()
+
+
+class TeardownTests(unittest.TestCase):
+    """A teardown Docker did not answer in time (a loaded machine) is tried
+    again; when it still fails, the command's pass is kept apart from the
+    cleanup that is owed, and the next run finishes the cleanup."""
+
+    def run_main(self, cleanup, child=0, arguments=(), cancel=None):
+        fixture = Mock()
+        fixture.start.return_value = {}
+        fixture.cleanup.side_effect = cleanup
+        fixture.docker = Mock(context="unit-local", daemon_id="unit-daemon")
+        self.fixture = fixture
+        self.pending = Path(tempfile.mkdtemp(prefix="pending-"))
+        self.addCleanup(__import__("shutil").rmtree, self.pending, ignore_errors=True)
+        log = io.StringIO()
+        pauses = []
+
+        def run_child(command, env, timeout, grace, cancellation=None, on_exit=None):
+            if cancel is not None:
+                cancellation.request(cancel, None)
+            return child
+
+        keep = {cli.OWED_FILE_ENV: os.environ[cli.OWED_FILE_ENV]} if cli.OWED_FILE_ENV in os.environ else {}
+        with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, {cli.PENDING_ENV: str(self.pending), **keep}, clear=True), \
+                patch.object(cli, "ROOT", Path(folder)), patch.object(cli, "LocalDocker", return_value=fixture.docker), \
+                patch.object(cli, "TestServices", return_value=fixture), patch.object(cli, "run_child", side_effect=run_child), \
+                patch.object(cli.time, "sleep", side_effect=pauses.append), redirect_stderr(log):
+            status = cli.main([*arguments, "--", "unit-command"])
+        events = [json.loads(line) for line in log.getvalue().splitlines() if line.startswith("{")]
+        return status, events, pauses
+
+    def test_a_teardown_that_answers_on_a_later_attempt_is_not_a_failure(self):
+        slow = services.FixtureError("Docker command unavailable or timed out")
+        status, events, pauses = self.run_main([slow, slow, None])
+        self.assertEqual(status, 0)
+        self.assertEqual(self.fixture.cleanup.call_count, 3)
+        self.assertEqual(pauses, list(cli.CLEANUP_BACKOFF))
+        names = [event["event"] for event in events]
+        self.assertEqual(names.count("test_cleanup_retry"), 2)
+        self.assertIn("test_cleanup_recovered", names)
+        self.assertNotIn("test_cleanup_failed", names)
+        self.assertEqual(list(self.pending.iterdir()), [])
+
+    def test_a_passed_command_is_reported_apart_from_the_cleanup_it_is_owed(self):
+        slow = services.FixtureError("Docker command unavailable or timed out")
+        status, events, _ = self.run_main([slow, slow, slow])
+        self.assertEqual(status, cli.CLEANUP_OWED)
+        self.assertNotIn(status, (0, 1))
+        failed = next(event for event in events if event["event"] == "test_cleanup_failed")
+        self.assertEqual(failed["command"], "passed")
+        self.assertIn("--cleanup-run", failed["recovery"])
+        owed = [json.loads(path.read_text()) for path in self.pending.iterdir()]
+        self.assertEqual(len(owed), 1)
+        self.assertEqual(owed[0]["run_id"], failed["run_id"])
+        self.assertEqual((owed[0]["docker_context"], owed[0]["daemon_id"]), ("unit-local", "unit-daemon"))
+
+    def test_a_failed_command_keeps_its_own_status(self):
+        slow = services.FixtureError("Docker command unavailable or timed out")
+        status, events, _ = self.run_main([slow, slow, slow], child=17)
+        self.assertEqual(status, 17)
+        failed = next(event for event in events if event["event"] == "test_cleanup_failed")
+        self.assertEqual(failed["command"], "did not pass")
+
+    def test_a_cancelled_run_gets_one_attempt(self):
+        slow = services.FixtureError("Docker command unavailable or timed out")
+        status, events, pauses = self.run_main([slow, slow, slow], cancel=signal.SIGTERM)
+        self.assertEqual(status, 128 + signal.SIGTERM)
+        self.assertEqual(self.fixture.cleanup.call_count, 1)
+        self.assertEqual(pauses, [])
+
+    def pending_run(self, cleanup, daemon="unit-daemon"):
+        directory = Path(tempfile.mkdtemp(prefix="pending-"))
+        self.addCleanup(__import__("shutil").rmtree, directory, ignore_errors=True)
+        (directory / (RUN + ".json")).write_text(json.dumps({"run_id": RUN, "docker_context": "unit-local", "daemon_id": "unit-daemon"}))
+        fixture = Mock()
+        fixture.cleanup.side_effect = cleanup
+        log = io.StringIO()
+        with patch.object(cli, "LocalDocker", return_value=Mock(context="unit-local", daemon_id=daemon)) as docker, \
+                patch.object(cli, "TestServices", return_value=fixture) as made, patch.object(cli.time, "sleep"), redirect_stderr(log):
+            status = cli.retry_pending(directory, 15)
+        return status, directory, fixture, made, [json.loads(line) for line in log.getvalue().splitlines()]
+
+    def test_the_next_run_finishes_an_owed_cleanup_and_only_that(self):
+        status, directory, fixture, made, events = self.pending_run([None])
+        self.assertEqual(status, 0)
+        self.assertEqual(list(directory.iterdir()), [])
+        self.assertEqual(made.call_args.args[1], RUN)
+        self.assertTrue(fixture.may_have_resources)
+        self.assertEqual(events[-1]["event"], "test_cleanup_pending_done")
+        # Nothing owed: nothing to do, and no Docker needed.
+        with patch.object(cli, "LocalDocker", side_effect=AssertionError("Docker asked for")):
+            self.assertEqual(cli.retry_pending(directory, 15), 0)
+            self.assertEqual(cli.retry_pending(directory / "absent", 15), 0)
+
+    def test_an_owed_cleanup_that_still_fails_stays_owed(self):
+        slow = services.FixtureError("Docker command unavailable or timed out")
+        status, directory, _, _, events = self.pending_run([slow, slow, slow])
+        self.assertEqual(status, 1)
+        self.assertEqual(len(list(directory.iterdir())), 1)
+        self.assertIn("--cleanup-run " + RUN, events[-1]["recovery"])
+        # Another daemon never receives the removal, and a record that can
+        # never be settled (the daemon was reset) is dropped, said out loud,
+        # instead of blocking every gate from then on.
+        status, directory, fixture, _, events = self.pending_run([None], daemon="another-daemon")
+        self.assertEqual(status, 0)
+        fixture.cleanup.assert_not_called()
+        self.assertEqual(events[-1]["event"], "test_cleanup_pending_dropped")
+        self.assertEqual((events[-1]["recorded_daemon_id"], events[-1]["daemon_id"]), ("unit-daemon", "another-daemon"))
+        self.assertEqual(list(directory.iterdir()), [])
+
+    def test_the_owed_record_lives_with_the_gate_records(self):
+        """In the clean-Linux container and in a pull request's CI the pass
+        is kept in a volume or a cache: the cleanup owed must be kept there
+        too, not in a clone that is thrown away."""
+        self.assertEqual(cli.pending_directory({"GATEWAY_GATE_RECORDS": "/records"}), Path("/records/pending-cleanups"))
+        self.assertEqual(cli.pending_directory({"GATEWAY_GATE_RECORDS": "/records", cli.PENDING_ENV: "/owed"}), Path("/owed"))
+        self.assertTrue(str(cli.pending_directory({})).endswith("m7gtw-gate-records/pending-cleanups"))
+
+    def test_the_marker_is_written_only_for_a_pass_with_its_cleanup_owed(self):
+        slow = services.FixtureError("Docker command unavailable or timed out")
+        marker = Path(tempfile.mkdtemp(prefix="owed-")) / "cleanup-owed"
+        self.addCleanup(__import__("shutil").rmtree, marker.parent, ignore_errors=True)
+        with patch.dict(os.environ, {cli.OWED_FILE_ENV: str(marker)}):
+            self.run_marked = True
+            status, _, _ = self.run_main([slow, slow, slow], child=75)
+            self.assertEqual(status, 75)  # the command's own exit status
+            self.assertFalse(marker.exists())
+            status, _, _ = self.run_main([slow, slow, slow])
+            self.assertEqual(status, cli.CLEANUP_OWED)
+            self.assertTrue(marker.is_file())
 
 
 class StubPreview:
@@ -295,6 +444,7 @@ class FakeDocker:
         self.config = valid_config()
         self.calls = []
         self.fail_up = False
+        self.ps = ""
         self.remaining = False
         self.resources = {"container": [], "network": [], "volume": []}
 
@@ -317,6 +467,10 @@ class FakeDocker:
             return "null"
         if "up" in args and self.fail_up:
             raise services.FixtureError("injected start failure")
+        if "ps" in args and "json" in args:
+            if self.ps is None:
+                raise services.FixtureError("injected listing failure")
+            return self.ps
         if "port" in args:
             return "127.0.0.1:54321"
         if "--filter" in args:
@@ -366,6 +520,44 @@ class FixtureContracts(unittest.TestCase):
         self.assertEqual(env["GATEWAY_TEST_CLICKHOUSE_USER"], "gateway_test")
         self.assertEqual(env["GATEWAY_TEST_CLICKHOUSE_PASSWORD"], scope.clickhouse_password)
         self.assertNotEqual(scope.clickhouse_password, scope.password)
+
+    def test_a_start_that_does_not_finish_names_what_it_waited_on(self):
+        """A stuck start fails with the service it waited on and its state,
+        not only with "Docker command failed"."""
+        row = lambda service, state, health="", code=0: json.dumps(
+            {"Service": service, "State": state, "Health": health, "ExitCode": code, "Name": "ignored"})
+        cases = {
+            "lines": ("\n".join([row("postgres", "running", "healthy"), row("redis", "running", "healthy"),
+                                 row("memcached", "running"), row("clickhouse", "running", "starting")]),
+                      "test services not ready within 1 s: waited on clickhouse (running, health check starting)"),
+            "array": ("[" + ",".join([row("postgres", "exited", "", 1), row("redis", "running", "healthy"),
+                                      row("memcached", "running")]) + "]",
+                      "test services not ready within 1 s: waited on postgres (exited 1), clickhouse (not created)"),
+            "nothing created": ("", "test services not ready within 1 s: waited on postgres (not created), redis (not created), "
+                                    "memcached (not created), clickhouse (not created)"),
+            "all ready": ("\n".join(row(name, "running", "healthy") for name in services.SERVICE_PORTS),
+                          "test services not ready within 1 s (every service reports ready; Docker did not answer in time)"),
+            "unreadable": ("{not json", "test services not ready within 1 s (their state could not be read)"),
+            "listing fails": (None, "test services not ready within 1 s (their state could not be read)"),
+            # Only fixed words and service names: a state Docker made up is not echoed.
+            "odd state": (row("postgres", "$(reboot) now", "x y"), "test services not ready within 1 s: waited on postgres (unknown state), "
+                          "redis (not created), memcached (not created), clickhouse (not created)"),
+        }
+        for name, (listing, message) in cases.items():
+            with self.subTest(case=name):
+                scope, docker = self.fixture()
+                docker.fail_up, docker.ps = True, listing
+                with self.assertRaises(services.FixtureError) as found:
+                    scope.start()
+                self.assertEqual(str(found.exception), message)
+
+    def test_a_silent_memcached_is_named(self):
+        scope, docker = self.fixture()
+        with patch.object(services.socket, "create_connection", side_effect=OSError("refused")), \
+                patch.object(services.time, "monotonic", side_effect=[0, 5, 5, 5]):
+            with self.assertRaises(services.FixtureError) as found:
+                scope.start()
+        self.assertEqual(str(found.exception), "test services not ready within 1 s: waited on memcached (no answer to version on its port)")
 
     def test_shared_clickhouse_variables_are_refused(self):
         for key in ("GATEWAY_TEST_CLICKHOUSE_ADDRESS", "GATEWAY_TEST_CLICKHOUSE_USER", "GATEWAY_TEST_CLICKHOUSE_PASSWORD"):
@@ -737,8 +929,10 @@ class CommandContracts(unittest.TestCase):
                     fixture.cleanup.side_effect = error
                     docker = Mock(context="unit-local", daemon_id="unit-daemon")
                     log = io.StringIO()
-                    with patch.dict(os.environ, {}, clear=True), patch.object(cli, "LocalDocker", return_value=docker), patch.object(cli, "TestServices", return_value=fixture), patch.object(cli, "run_child", return_value=status), redirect_stderr(log):
-                        self.assertEqual(cli.main(["--", "unit-command"]), status or 1)
+                    with tempfile.TemporaryDirectory() as owed, patch.dict(os.environ, {cli.PENDING_ENV: owed}, clear=True), patch.object(cli, "LocalDocker", return_value=docker), patch.object(cli, "TestServices", return_value=fixture), patch.object(cli, "run_child", return_value=status), patch.object(cli.time, "sleep"), redirect_stderr(log):
+                        # Never green: the command's own failure, or, when it
+                        # passed, the status that says only the cleanup is owed.
+                        self.assertEqual(cli.main(["--", "unit-command"]), status or cli.CLEANUP_OWED)
                     recorded = json.loads(log.getvalue().splitlines()[-1])
                     self.assertIn("--docker-context unit-local", recorded["recovery"])
                     self.assertIn("--expected-daemon-id unit-daemon", recorded["recovery"])

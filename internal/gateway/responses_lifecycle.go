@@ -281,8 +281,14 @@ func (s *Server) responseRoutes(mux *http.ServeMux) {
 				problem(w, 404, "feature_disabled", "Responses lifecycle is disabled")
 				return
 			}
+			// A cancellation counts in RPM and takes no concurrency slot:
+			// a background response streaming to the key may hold the
+			// key's only one, and disconnecting does not stop it.
+			if suffix == "/cancel" {
+				r = deferSlot(r)
+			}
 			k := s.callerFor(w, r, "route:responses")
-			if k == nil {
+			if k == nil || suffix == "/cancel" && !s.countRequest(w, r, k, false) {
 				return
 			}
 			ref, ok := s.unwrapResponseID(r.PathValue("id"))

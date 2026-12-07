@@ -296,7 +296,8 @@ func (s *Server) decideAutoRoute(ctx context.Context, c *config.Config, k *confi
 	// Both embeddings are the router's classification,
 	// billed to the caller's team: the index's build too, paid once by the
 	// request that finds it missing.
-	helper := asHelper(ctx, helperClassifier, requestIDFrom(ctx))
+	// Part of the client's request, which is counted once.
+	helper := withCountedContext(asHelper(ctx, helperClassifier, requestIDFrom(ctx)), ctx)
 	index, err := s.routeIndex(helper, c, m, caller, requestID+".route-index")
 	var query [][]float64
 	if err == nil {

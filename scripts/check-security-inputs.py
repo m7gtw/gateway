@@ -60,7 +60,7 @@ SHA256 = re.compile(r"^[a-f0-9]{64}$")
 GO_VERSION = re.compile(r"^v[0-9]+\.[0-9]+\.[0-9]+$")
 RELEASE_VERSION = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+$")
 REQUIRED_POLICIES = (".gitleaks.toml", ".trivyignore.yaml", "scripts/check-licenses.py",
-                     "scripts/security-scan.sh", "scripts/security_secrets.py", "web/.npmrc", "docs-site/.npmrc",
+                     "scripts/security-scan.sh", "scripts/security_secrets.py", "web/.npmrc",
                      "scripts/security_replay.py", "scripts/replay-security-inputs.py",
                      # Also part of the binaries verdict: security_replay.py
                      # reads the executables it scans out of the release
@@ -88,7 +88,7 @@ REQUIRED_POLICIES = (".gitleaks.toml", ".trivyignore.yaml", "scripts/check-licen
 # suppress findings (a .trivyignore, ignore-unfixed in trivy.yaml, a registry
 # or omit= in an .npmrc).
 IMPLICIT_FILES = (".trivyignore", ".trivyignore.yaml", "trivy.yaml", "trivy.yml", ".npmrc",
-                  "web/.npmrc", "docs-site/.npmrc", ".syft.yaml", ".syft.yml", ".syft/config.yaml",
+                  "web/.npmrc", ".syft.yaml", ".syft.yml", ".syft/config.yaml",
                   ".syft/config.yml")
 SKIP_DIRS = {".git", "node_modules", "dist", "test-results", ".venv", "docs-internal"}
 STAMP = "security-inputs.stamp.json"

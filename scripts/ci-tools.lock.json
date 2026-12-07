@@ -31,15 +31,18 @@
       "version": "v4.2.4",
       "url": "https://get.helm.sh",
       "files": {
-        "linux/amd64": {"file": "helm-v4.2.4-linux-amd64.tar.gz", "member": "linux-amd64/helm", "sha256": "c306b46f719b0a4da32d0f78ee21bf90ce8d602f15b22ab753f0674d1670a7f3"}
+        "linux/amd64": {"file": "helm-v4.2.4-linux-amd64.tar.gz", "member": "linux-amd64/helm", "sha256": "c306b46f719b0a4da32d0f78ee21bf90ce8d602f15b22ab753f0674d1670a7f3"},
+        "linux/arm64": {"file": "helm-v4.2.4-linux-arm64.tar.gz", "member": "linux-arm64/helm", "sha256": "564de2191b881e9f71b5606b25345821ea1682f06ab90499d3ab22b530176da1"}
       }
     },
     "kubectl": {
       "kind": "release",
       "version": "v1.36.4",
-      "url": "https://dl.k8s.io/release/v1.36.4/bin/linux/amd64",
+      "url": "https://dl.k8s.io/release/v1.36.4/bin",
+      "comment": "linux/arm64 of helm and kubectl is pinned for the clean-Linux container of an Apple Silicon workstation, which runs the public CI's jobs before a push.",
       "files": {
-        "linux/amd64": {"file": "kubectl", "sha256": "8b8f088da2dab964f853b38464033b1be15ede2839eca751482357c45abdd05a"}
+        "linux/amd64": {"file": "linux/amd64/kubectl", "sha256": "8b8f088da2dab964f853b38464033b1be15ede2839eca751482357c45abdd05a"},
+        "linux/arm64": {"file": "linux/arm64/kubectl", "sha256": "0ecf44450ee6063bf19dd166a103ee6df4a9034455c2abce626e6eea657d73fb"}
       }
     }
   },

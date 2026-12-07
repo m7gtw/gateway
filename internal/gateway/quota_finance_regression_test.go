@@ -198,6 +198,12 @@ func TestQuotaFinanceReviewNativeRevisedExportCannotDoubleCountPostgres(t *testi
 }
 
 func TestQuotaFinanceReviewProviderIdentityIsResponseOnlyPostgres(t *testing.T) {
+	// The receipt is what this test reads: its write must not miss the
+	// relay path's one-second cap because the gate runs its PostgreSQL parts
+	// at once (a clean-Linux run lost the twelfth receipt that way).
+	previous := quotaProviderReceiptTimeout
+	quotaProviderReceiptTimeout = 30 * time.Second
+	t.Cleanup(func() { quotaProviderReceiptTimeout = previous })
 	f := newRotationFixture(t)
 	f.server.base.Features["quota_finance"] = true
 	f.server.config.Store(f.server.base)

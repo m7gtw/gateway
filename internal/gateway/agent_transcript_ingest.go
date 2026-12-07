@@ -251,13 +251,6 @@ func (s *Server) ingestAgentTranscript(w http.ResponseWriter, r *http.Request, k
 		problem(w, 403, "team_required", "A transcript belongs to a team; use a key of a team")
 		return
 	}
-	// An upload is one request in the requests-per-minute counters of the
-	// key, its team, its organization and its end user, the ones an
-	// inference request of the key counts in: callerFor counts only route:
-	// scopes, so the ingest asks for it by name. Before the body is read.
-	if !s.enforceRPM(w, r, k) {
-		return
-	}
 	media, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if media != "application/json" {
 		problem(w, 415, "unsupported_media_type", "Send OTLP/HTTP as JSON (Content-Type: application/json)")

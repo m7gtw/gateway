@@ -14,6 +14,7 @@ import (
 
 	"github.com/m7gtw/gateway/internal/cloudauth"
 	"github.com/m7gtw/gateway/internal/config"
+	"github.com/m7gtw/gateway/internal/testwait"
 )
 
 // An OpenAI refusal (finish_reason "stop" plus refusal text) is a refusal
@@ -141,7 +142,7 @@ func TestGenerateContentConcurrency(t *testing.T) {
 				break
 			}
 		}
-		<-release
+		testwait.Hold(t, r, release, "release")
 		w.Header().Set("Content-Type", "application/json")
 		io.WriteString(w, `{"id":"c","object":"chat.completion","choices":[{"index":0,"message":{"role":"assistant","content":"Hello"},"finish_reason":"stop"}],"usage":{"prompt_tokens":1,"completion_tokens":1,"total_tokens":2}}`)
 	}))

@@ -13,6 +13,7 @@ import (
 
 	"github.com/m7gtw/gateway/internal/config"
 	"github.com/m7gtw/gateway/internal/store"
+	"github.com/m7gtw/gateway/internal/testwait"
 )
 
 // A measured stream whose client disconnects is read to its end
@@ -288,11 +289,14 @@ func newDrainUpstream(t *testing.T, parts [2]string, holdHeaders bool) *drainUps
 			w.(http.Flusher).Flush()
 		}
 		close(u.first)
+		holdLimit := testwait.NewDeadline(t, r, "u.left")
+		defer holdLimit.Stop()
 		select {
 		case <-u.left:
 		case <-r.Context().Done():
 			u.finished <- false
 			return
+		case <-holdLimit.C:
 		}
 		// Give the gateway time to notice its client is gone.
 		select {

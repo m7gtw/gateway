@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/m7gtw/gateway/internal/config"
+	"github.com/m7gtw/gateway/internal/testwait"
 )
 
 func TestLifecycleEnvironmentBounds(t *testing.T) {
@@ -41,7 +42,7 @@ func TestLifecycleWaitsForAdmittedResponseBeforeReturning(t *testing.T) {
 		_, _ = io.WriteString(w, "first")
 		w.(http.Flusher).Flush()
 		close(firstByte)
-		<-finish
+		testwait.Hold(t, r, finish, "finish")
 		_, _ = io.WriteString(w, "last")
 	}))
 	defer server.Close()
@@ -187,7 +188,7 @@ func TestLifecycleDeadlineCancelsConnection(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.WriteString(w, "first")
 		w.(http.Flusher).Flush()
-		<-r.Context().Done()
+		testwait.Gone(t, r)
 		close(canceled)
 	}))
 	defer server.Close()

@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/m7gtw/gateway/internal/config"
 	"github.com/m7gtw/gateway/internal/store"
+	"github.com/m7gtw/gateway/internal/testwait"
 )
 
 // Separate pools and Server instances exercise the database fence rather than
@@ -24,7 +25,7 @@ func TestQuotaVideoReviewConcurrentCreateAcrossReplicasPostgres(t *testing.T) {
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodGet {
 			close(pollEntered)
-			<-pollRelease
+			testwait.Hold(t, r, pollRelease, "pollRelease")
 			_, _ = w.Write([]byte(`{"id":"` + videoAuthorProviderID + `","status":"RUNNING"}`))
 			return
 		}
@@ -35,7 +36,7 @@ func TestQuotaVideoReviewConcurrentCreateAcrossReplicasPostgres(t *testing.T) {
 		}
 		creates.Add(1)
 		close(entered)
-		<-release
+		testwait.Hold(t, r, release, "release")
 		_, _ = w.Write([]byte(`{"id":"` + videoAuthorProviderID + `"}`))
 	}))
 	defer upstream.Close()
@@ -247,7 +248,7 @@ func TestQuotaVideoReviewClientDisconnectAfterAcceptanceNeverReplaysPostgres(t *
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		creates.Add(1)
 		close(accepted)
-		<-release
+		testwait.Hold(t, r, release, "release")
 		_, _ = w.Write([]byte(`{"id":"` + videoAuthorProviderID + `"}`))
 	}))
 	defer upstream.Close()

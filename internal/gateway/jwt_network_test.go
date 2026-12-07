@@ -19,6 +19,7 @@ import (
 
 	jose "github.com/go-jose/go-jose/v4"
 	"github.com/m7gtw/gateway/internal/config"
+	"github.com/m7gtw/gateway/internal/testwait"
 )
 
 func TestJWTPrevalidationRejectsAmbiguousHeaderClaimsAndRemoteKeyReferences(t *testing.T) {
@@ -118,10 +119,13 @@ func TestJWTCanceledLeaderCannotPoisonOrBypassSharedRefresh(t *testing.T) {
 		if requests.Add(1) == 1 {
 			close(started)
 		}
+		holdLimit := testwait.NewDeadline(t, r, "release")
+		defer holdLimit.Stop()
 		select {
 		case <-release:
 		case <-r.Context().Done():
 			return
+		case <-holdLimit.C:
 		}
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(jose.JSONWebKeySet{Keys: []jose.JSONWebKey{{Key: &key.PublicKey, KeyID: "one", Use: "sig", Algorithm: "ES256"}}})

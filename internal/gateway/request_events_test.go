@@ -20,6 +20,7 @@ import (
 	"github.com/m7gtw/gateway/internal/config"
 	"github.com/m7gtw/gateway/internal/store"
 	"github.com/m7gtw/gateway/internal/telemetry"
+	"github.com/m7gtw/gateway/internal/testwait"
 )
 
 // attachEvents gives s a request event writer over a buffer; drain closes it
@@ -287,9 +288,12 @@ func TestRequestEventOnClientCancellation(t *testing.T) {
 		// The server notices a closed connection only after the body is read.
 		_, _ = io.Copy(io.Discard, r.Body)
 		close(arrived)
+		holdLimit := testwait.NewDeadline(t, r, "done")
+		defer holdLimit.Stop()
 		select {
 		case <-r.Context().Done():
 		case <-done:
+		case <-holdLimit.C:
 		}
 	}))
 	defer upstream.Close()

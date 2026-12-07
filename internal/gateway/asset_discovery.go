@@ -187,6 +187,12 @@ func (s *Server) assetDiscovery(w http.ResponseWriter, r *http.Request) {
 	if k == nil {
 		return
 	}
+	// The search asks for no scope of its own (each kind checks the scope
+	// that lists it), so it is counted here: one request in the key's
+	// concurrency caps and RPM counters, like every other key route.
+	if !s.countCaller(w, r, k, false) {
+		return
+	}
 	// The caller may bind the request to its organization's aliases.
 	c = s.current(r)
 	if !s.requireEntitlement(w, r, k, "asset_discovery") {

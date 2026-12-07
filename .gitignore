@@ -20,8 +20,6 @@ __pycache__/
 # Copied from node_modules/swagger-ui-dist by web/scripts/copy-swagger.mjs
 web/public/swagger-*/
 
-# The documentation site's dependencies (its npm manifests are audited here).
-docs-site/node_modules/
 # Private notes kept beside a checkout are never versioned.
 docs/internal/
 

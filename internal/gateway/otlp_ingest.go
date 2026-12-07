@@ -206,11 +206,6 @@ func (s *Server) ingestApplicationSpans(w http.ResponseWriter, r *http.Request, 
 		problem(w, 403, "team_required", "Application spans belong to a team; use a key of a team")
 		return
 	}
-	// One request in the key's, team's, organization's and end user's
-	// requests-per-minute counters, before the body is read.
-	if !s.enforceRPM(w, r, k) {
-		return
-	}
 	release, ok := s.otlpUploadSlot(c)
 	if !ok {
 		w.Header().Set("Retry-After", "1")

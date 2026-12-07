@@ -9,6 +9,8 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"github.com/m7gtw/gateway/internal/testwait"
 )
 
 func TestInferenceGateWaitsThenAdmits(t *testing.T) {
@@ -84,13 +86,13 @@ func TestDefaultAdmissionServesParallelInference(t *testing.T) {
 	inflight, peak := 0, 0
 	var arrived chan struct{}
 	var release chan struct{}
-	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
 		inflight++
 		peak = max(peak, inflight)
 		mu.Unlock()
 		arrived <- struct{}{}
-		<-release
+		testwait.Hold(t, r, release, "release")
 		mu.Lock()
 		inflight--
 		mu.Unlock()
@@ -146,9 +148,9 @@ func TestDefaultAdmissionServesParallelInference(t *testing.T) {
 func TestAdmissionOverloadAnswers503AndCounts(t *testing.T) {
 	release := make(chan struct{})
 	arrived := make(chan struct{})
-	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		close(arrived)
-		<-release
+		testwait.Hold(t, r, release, "release")
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"ok":true}`))
 	}))

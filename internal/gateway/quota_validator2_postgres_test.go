@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/m7gtw/gateway/internal/config"
+	"github.com/m7gtw/gateway/internal/testwait"
 )
 
 // overrunUpstream is an OpenAI-shaped provider that bills far more input
@@ -26,10 +27,13 @@ func overrunUpstream(t *testing.T, promptTokens int64, hold <-chan struct{}, arr
 			arrived.Add(1)
 		}
 		if hold != nil {
+			holdLimit := testwait.NewDeadline(t, r, "hold")
+			defer holdLimit.Stop()
 			select {
 			case <-hold:
 			case <-r.Context().Done():
 				return
+			case <-holdLimit.C:
 			}
 		}
 		w.Header().Set("Content-Type", "application/json")

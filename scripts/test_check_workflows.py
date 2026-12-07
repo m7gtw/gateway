@@ -261,6 +261,30 @@ def folded(text, key):
     return [item.strip() for item in " ".join(match.group(2).split()).split(",") if item.strip()]
 
 
+def public_build_only_locks(licenses):
+    """The lock files of the build-only trees that the public repository
+    holds: in the development repository, the ones its export includes; in
+    the public one, the ones that exist."""
+    locks = [root.strip("/") + "/package-lock.json" for root in licenses.BUILD_ONLY_ROOTS]
+    manifest = ROOT / "scripts/public-export/manifest.txt"
+    if manifest.is_file():
+        export = load("export_public", "export-public.py")
+        rules, maps = export.parse_manifest(manifest.read_text(encoding="utf-8"))
+        missing = [lock for lock in locks if not (ROOT / lock).is_file()]
+        if missing:
+            raise AssertionError(f"build-only lock files moved: {missing} (scripts/check-licenses.py, BUILD_ONLY_ROOTS)")
+        kept = []
+        for lock in locks:
+            decision = lock in maps
+            for kind, _glob, rx in rules:
+                if rx.match(lock):
+                    decision = kind == "include"
+            if decision:
+                kept.append(lock)
+        locks = kept
+    return [ROOT / lock for lock in locks if (ROOT / lock).is_file()]
+
+
 class PublicWorkflows(unittest.TestCase):
     def test_public_only_workflows_run_only_in_the_public_repository(self):
         for name in PUBLIC_ONLY:
@@ -290,19 +314,21 @@ class PublicWorkflows(unittest.TestCase):
         text = workflow_text("dependency-review.yml")
         self.assertEqual(sorted(folded(text, "allow-licenses")), sorted(licenses.SHIPPED_OK))
         # The build-only exceptions: exactly the packages of the build-only
-        # trees whose license only the build-only policy allows.
+        # trees the public repository holds whose license only the
+        # build-only policy allows. It holds none today (the documentation
+        # site and the landing are built, and audited, in the development
+        # repository), so the workflow allows no package by name.
         build_only = licenses.BUILD_ONLY_OK - licenses.SHIPPED_OK
         expected = set()
-        for root in licenses.BUILD_ONLY_ROOTS:
-            lock = ROOT / root.strip("/") / "package-lock.json"
-            if not lock.is_file():
-                continue
+        for lock in public_build_only_locks(licenses):
             for key, package in json.loads(lock.read_text(encoding="utf-8")).get("packages", {}).items():
                 declared = str(package.get("license", ""))
                 if key and any(part.strip("() ") in build_only for part in re.split(r" AND | OR ", declared)):
                     expected.add("pkg:npm/" + key.rsplit("node_modules/", 1)[-1].replace("@", "%40", 1))
-        self.assertTrue(expected, "no build-only package found: the lock moved?")
-        self.assertEqual(sorted(folded(text, "allow-dependencies-licenses")), sorted(expected))
+        if expected:
+            self.assertEqual(sorted(folded(text, "allow-dependencies-licenses")), sorted(expected))
+        else:
+            self.assertNotIn("allow-dependencies-licenses", text)
         self.assertIn("fail-on-severity: low", text)
         self.assertIn("fail-on-scopes: runtime, development, unknown", text)
 

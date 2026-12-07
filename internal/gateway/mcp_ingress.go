@@ -148,6 +148,8 @@ func (s *Server) mcpIngressCaller(w http.ResponseWriter, r *http.Request, server
 	if k == nil {
 		return nil
 	}
+	// A missing scope or plan right is refused uncounted, as admitScope
+	// refuses one on every route: the key is not allowed the request.
 	if !hasScope(k, "mcp:read") {
 		problem(w, 403, "scope_forbidden", "MCP discovery and execution scopes are required")
 		return nil
@@ -207,26 +209,42 @@ func canonicalRPCID(id json.RawMessage) (string, bool) {
 }
 
 func (s *Server) mcpIngressPost(w http.ResponseWriter, r *http.Request, serverID string) {
+	// The request is counted once the message is read: a cancellation
+	// takes no concurrency slot.
+	r = deferSlot(r)
 	k := s.mcpIngressCaller(w, r, serverID)
 	if k == nil {
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 72<<10)
 	raw, err := io.ReadAll(r.Body)
+	trimmed := bytes.TrimSpace(raw)
+	var msg rpcMessage
+	var extra any
+	d := json.NewDecoder(bytes.NewReader(trimmed))
+	decoded := err == nil && d.Decode(&msg) == nil && d.Decode(&extra) == io.EOF
+	// Every message counts in the key's limits, a malformed one
+	// included: a slot of its concurrency caps, then one request in its
+	// RPM counters. notifications/cancelled counts in RPM and takes no
+	// slot: refused by a cap, it would leave the call it cancels running
+	// and holding the slot that refused it.
+	if decoded && msg.Method == "notifications/cancelled" && len(msg.ID) == 0 {
+		if !s.countRequest(w, r, k, false) {
+			return
+		}
+	} else if !s.countCaller(w, r, k, false) {
+		return
+	}
 	if err != nil {
 		r.Close = true
 		writeRPC(w, 413, nil, nil, &rpcError{Code: rpcInvalidRequest, Message: "Message exceeds 72 KiB"})
 		return
 	}
-	trimmed := bytes.TrimSpace(raw)
 	if len(trimmed) > 0 && trimmed[0] == '[' {
 		writeRPC(w, 400, nil, nil, &rpcError{Code: rpcInvalidRequest, Message: "JSON-RPC batches are not supported in protocol 2025-11-25"})
 		return
 	}
-	var msg rpcMessage
-	var extra any
-	d := json.NewDecoder(bytes.NewReader(trimmed))
-	if d.Decode(&msg) != nil || d.Decode(&extra) != io.EOF {
+	if !decoded {
 		writeRPC(w, 400, nil, nil, &rpcError{Code: rpcParseError, Message: "Expected one JSON-RPC message"})
 		return
 	}
@@ -612,7 +630,12 @@ func (s *Server) mcpIngressCallServer(r *http.Request, session store.MCPIngressS
 // mcpIngressStream answers GET: this server opens no server-initiated
 // stream, which Streamable HTTP allows with 405.
 func (s *Server) mcpIngressStream(w http.ResponseWriter, r *http.Request, serverID string) {
-	if s.mcpIngressCaller(w, r, serverID) == nil {
+	// No concurrency slot: the answer is always 405 and no work is done,
+	// and MCP clients send this GET beside their first request when they
+	// connect.
+	r = deferSlot(r)
+	k := s.mcpIngressCaller(w, r, serverID)
+	if k == nil || !s.countRequest(w, r, k, false) {
 		return
 	}
 	w.Header().Set("Allow", "POST, DELETE")
@@ -621,8 +644,11 @@ func (s *Server) mcpIngressStream(w http.ResponseWriter, r *http.Request, server
 }
 
 func (s *Server) mcpIngressDelete(w http.ResponseWriter, r *http.Request, serverID string) {
+	// No concurrency slot: ending a session stops the key's own work, and
+	// must not be refused by the slot that work holds.
+	r = deferSlot(r)
 	k := s.mcpIngressCaller(w, r, serverID)
-	if k == nil {
+	if k == nil || !s.countRequest(w, r, k, false) {
 		return
 	}
 	token := r.Header.Get("Mcp-Session-Id")

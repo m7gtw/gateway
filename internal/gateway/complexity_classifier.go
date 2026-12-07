@@ -141,7 +141,7 @@ func (s *Server) classifyTier(ctx context.Context, k *config.Key, model *config.
 	}})
 	callCtx, cancel := context.WithTimeout(ctx, time.Duration(c.EffectiveTimeoutMS())*time.Millisecond)
 	defer cancel()
-	rec := s.internalCall(asHelper(callCtx, helperClassifier, requestIDFrom(ctx)), "POST", "/v1/chat/completions", body, caller, requestID)
+	rec := s.internalCall(withCountedContext(asHelper(callCtx, helperClassifier, requestIDFrom(ctx)), ctx), "POST", "/v1/chat/completions", body, caller, requestID)
 	var cause string
 	switch {
 	case errors.Is(callCtx.Err(), context.DeadlineExceeded):

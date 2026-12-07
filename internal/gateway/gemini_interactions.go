@@ -305,8 +305,14 @@ func (s *Server) interactionRoutes(mux *http.ServeMux) {
 			if !s.inferenceEnabled(w, r, "interactions") {
 				return
 			}
+			// A cancellation counts in RPM and takes no concurrency slot:
+			// a background interaction streaming to the key may hold the
+			// key's only one.
+			if suffix == "/cancel" {
+				r = deferSlot(r)
+			}
 			k := s.callerFor(w, r, "route:interactions")
-			if k == nil {
+			if k == nil || suffix == "/cancel" && !s.countRequest(w, r, k, false) {
 				return
 			}
 			ref, ok := s.unwrapInteractionID(r.PathValue("id"))

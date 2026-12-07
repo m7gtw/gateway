@@ -528,7 +528,7 @@ func (s *Server) embedTexts(w http.ResponseWriter, r *http.Request, model string
 		// into the inner one, but cancellation must.
 		ctx, cancel := context.WithCancel(context.Background())
 		stop := context.AfterFunc(r.Context(), cancel)
-		ctx = withHelperRequest(withInternalOrigin(inheritRequestSourceIP(ctx, r)), helperVectorStore, requestIDOf(r))
+		ctx = withCountedParent(withHelperRequest(withInternalOrigin(inheritRequestSourceIP(ctx, r)), helperVectorStore, requestIDOf(r)), r)
 		req := httptest.NewRequest("POST", "/v1/embeddings", bytes.NewReader(body)).WithContext(ctx)
 		req.Header.Set("Content-Type", "application/json")
 		// The customer headers too: the inner request is resolved

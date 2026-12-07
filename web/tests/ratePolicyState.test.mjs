@@ -312,3 +312,27 @@ test("observe-only policies: the draft, the payload and the would-limit status",
     assert.equal(readRateStatus(bad, c), null);
   }
 });
+test("a tenant policy carries the organization's concurrency ceiling; an end-user policy never does", () => {
+  const definition = rateDefinition(trustedParameterCatalog(14));
+  const tenant = rateDraft({
+    id: "acme-ceiling",
+    subject: "tenant",
+    subject_id: "acme",
+    rpm: 0,
+    max_concurrent: 200,
+    disabled: false,
+  });
+  assert.ok(validRateDraft(tenant, definition));
+  assert.deepEqual(ratePayload(tenant, false), {
+    id: "acme-ceiling",
+    subject: "tenant",
+    subject_id: "acme",
+    rpm: 0,
+    max_concurrent: 200,
+    disabled: false,
+  });
+  assert.equal(
+    validRateDraft({ ...tenant, subject: "end_user" }, definition),
+    false,
+  );
+});

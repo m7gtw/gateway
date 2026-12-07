@@ -27,11 +27,15 @@ type Scenario struct {
 	// scenarios from several sessions would otherwise attribute all of
 	// them to it.
 	Commit  string   `json:"commit,omitempty"`
-	Reports []Report `json:"reports"`
+	Reports []Report `json:"reports,omitempty"`
+	// LoadReports are open-model runs (load.go): a scenario holds either
+	// kind, or both for a profile published beside its fixed-concurrency
+	// baseline.
+	LoadReports []LoadReport `json:"load_reports,omitempty"`
 }
 
 func Record(path string, s Scenario, commit string, now time.Time) error {
-	if !scenarioID.MatchString(s.ID) || s.Title == "" || len(s.Reports) == 0 {
+	if !scenarioID.MatchString(s.ID) || s.Title == "" || len(s.Reports)+len(s.LoadReports) == 0 {
 		return errors.New("record needs a scenario id (lowercase, digits, dashes), a title and at least one report")
 	}
 	raw, err := os.ReadFile(path) // #nosec G304 -- benchmark record path given by the operator on the command line

@@ -82,8 +82,8 @@ func (c *Config) ValidateRatePolicies() error {
 		if p.RPM == 0 && p.MaxConcurrent == 0 {
 			return fmt.Errorf("rate policy %q needs rpm or max_concurrent", p.ID)
 		}
-		if p.MaxConcurrent > 0 && (p.Subject == "end_user" || p.Subject == TenantSubject) {
-			return fmt.Errorf("rate policy %q: max_concurrent applies to key and team subjects only", p.ID)
+		if p.MaxConcurrent > 0 && p.Subject == "end_user" {
+			return fmt.Errorf("rate policy %q: max_concurrent applies to key, team and tenant subjects only", p.ID)
 		}
 	}
 	return nil

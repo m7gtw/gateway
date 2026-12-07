@@ -14,6 +14,7 @@ import (
 
 	"github.com/m7gtw/gateway/internal/config"
 	"github.com/m7gtw/gateway/internal/localinference"
+	"github.com/m7gtw/gateway/internal/testwait"
 )
 
 // fakeReplica stands in for one self-hosted model server replica (the
@@ -50,7 +51,7 @@ func newFakeReplica(t *testing.T) *fakeReplica {
 		case "/v1/chat/completions":
 			f.chats.Add(1)
 			if f.hold != nil {
-				<-f.hold
+				testwait.Hold(t, r, f.hold, "f.hold")
 			}
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = w.Write([]byte(`{"id":"c","object":"chat.completion","model":"qwen05","choices":[{"index":0,"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}],"usage":{"prompt_tokens":1,"completion_tokens":1,"total_tokens":2}}`))

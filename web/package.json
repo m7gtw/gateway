@@ -6,6 +6,7 @@
   "scripts": {
     "build": "node scripts/copy-swagger.mjs && tsc -b && vite build && node scripts/check-bundle-budget.mjs",
     "dev": "vite --host 127.0.0.1",
+    "format": "prettier --write --log-level warn src tests",
     "format:check": "prettier --check src tests",
     "test": "node --test tests/*.test.mjs",
     "test:browser": "python3 ../scripts/with-console-preview.py --command-timeout-seconds 7200 -- playwright test",

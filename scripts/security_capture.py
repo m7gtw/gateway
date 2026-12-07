@@ -22,7 +22,6 @@ TRIVY_DATABASE = "mirror.gcr.io/aquasec/trivy-db:2"
 TRIVY_CHECKS = "mirror.gcr.io/aquasec/trivy-checks:2"
 NPM_REGISTRY = "https://registry.npmjs.org/"
 INPUTS = ("go.mod", "go.sum", "web/package.json", "web/package-lock.json",
-          "docs-site/package.json", "docs-site/package-lock.json",
           ".gitleaks.toml", ".trivyignore.yaml", "scripts/check-licenses.py",
           "scripts/security-scan.sh", "scripts/install-security-tools.sh",
           "scripts/security_bundle.py", "scripts/security_capture.py", "scripts/security_go_database.py",
@@ -43,6 +42,8 @@ INPUTS = ("go.mod", "go.sum", "web/package.json", "web/package-lock.json",
           "scripts/release_assets.py",
           # The malicious-packages check (its data pin is in the lock above).
           "scripts/check-malicious-packages.py")
+# The npm trees whose dependencies are audited: the console's, which ships.
+NPM_TREES = ("web",)
 GO_TOOLS = {"govulncheck": ("GOVULNCHECK", "golang.org/x/vuln"),
             "gosec": ("GOSEC", "github.com/securego/gosec/v2"),
             "golangci": ("GOLANGCI", "github.com/golangci/golangci-lint/v2"),
@@ -285,7 +286,7 @@ def fetch_npm(input_root, payload, work, env, cancellation):
     result = {}
     target = payload / "npm"
     target.mkdir()
-    for tree in ("web", "docs-site"):
+    for tree in NPM_TREES:
         cancellation.check()
         private = work / ("npm-" + tree)
         private.mkdir()

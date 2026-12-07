@@ -15,6 +15,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/m7gtw/gateway/internal/testwait"
 )
 
 // recorded fills one Metrics with every family.
@@ -299,7 +301,7 @@ func TestMetricsExporterFailureIsSafe(t *testing.T) {
 
 	// Hung: the shutdown deadline wins.
 	hang := make(chan struct{})
-	hung := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { <-hang }))
+	hung := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { testwait.Hold(t, r, hang, "hang") }))
 	defer hung.Close()
 	defer close(hang)
 	slow, err := NewMetricsExporter(hung.URL+"/v1/metrics", ProtocolProtobuf, time.Hour, time.Minute, collect, nil)
@@ -328,9 +330,12 @@ func TestMetricsExporterShutdownAbandonsSlowSend(t *testing.T) {
 		calls.Unlock()
 		if n == 1 {
 			close(first)
+			holdLimit := testwait.NewDeadline(t, r, "release")
+			defer holdLimit.Stop()
 			select { // hangs until the gateway gives up
 			case <-r.Context().Done():
 			case <-release:
+			case <-holdLimit.C:
 			}
 		}
 	}))

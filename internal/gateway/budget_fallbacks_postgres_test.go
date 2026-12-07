@@ -16,12 +16,14 @@ import (
 
 	"github.com/m7gtw/gateway/internal/config"
 	"github.com/m7gtw/gateway/internal/gatewaytest"
+	"github.com/m7gtw/gateway/internal/testwait"
 )
 
 // budgetFallbackUpstream answers every protocol with the model it was sent,
 // and records that model. Requests for the model named in hold wait for
 // release.
 type budgetFallbackUpstream struct {
+	t       testing.TB
 	mu      sync.Mutex
 	models  []string
 	hold    string
@@ -62,7 +64,7 @@ func (u *budgetFallbackUpstream) ServeHTTP(w http.ResponseWriter, r *http.Reques
 	u.mu.Unlock()
 	if hold {
 		u.arrived <- struct{}{}
-		<-u.release
+		testwait.Hold(u.t, r, u.release, "u.release")
 	}
 	switch {
 	case strings.HasSuffix(r.URL.Path, "/chat/completions") && body.Stream:
@@ -92,7 +94,7 @@ func (u *budgetFallbackUpstream) ServeHTTP(w http.ResponseWriter, r *http.Reques
 // 100%; another organization's team is untouched; the flag off restores
 // the requested alias; the request log records both names.
 func TestBudgetFallbacksPostgres(t *testing.T) {
-	up := &budgetFallbackUpstream{arrived: make(chan struct{}, 1), release: make(chan struct{})}
+	up := &budgetFallbackUpstream{t: t, arrived: make(chan struct{}, 1), release: make(chan struct{})}
 	upstream := httptest.NewServer(up)
 	t.Cleanup(upstream.Close)
 	db, url := isolatedPostgresStore(t)

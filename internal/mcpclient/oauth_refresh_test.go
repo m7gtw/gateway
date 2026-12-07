@@ -7,6 +7,8 @@ import (
 	"net/http/httptest"
 	"testing"
 	"time"
+
+	"github.com/m7gtw/gateway/internal/testwait"
 )
 
 // The token endpoint's answer decides whether a refresh failure ends
@@ -18,9 +20,12 @@ func TestRefreshClassifiesTokenEndpointFailures(t *testing.T) {
 	release := make(chan struct{})
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/slow" {
+			holdLimit := testwait.NewDeadline(t, r, "release")
+			defer holdLimit.Stop()
 			select {
 			case <-release:
 			case <-r.Context().Done():
+			case <-holdLimit.C:
 			}
 			return
 		}

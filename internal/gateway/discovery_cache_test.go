@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/m7gtw/gateway/internal/config"
+	"github.com/m7gtw/gateway/internal/testwait"
 )
 
 // With more than 16 connections behind wildcard aliases the catalog cache
@@ -74,9 +75,12 @@ func TestConnectionDiscoverySlowSourceDoesNotBlockOthers(t *testing.T) {
 	entered, release := make(chan struct{}), make(chan struct{})
 	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		close(entered)
+		holdLimit := testwait.NewDeadline(t, r, "release")
+		defer holdLimit.Stop()
 		select {
 		case <-release:
 		case <-r.Context().Done():
+		case <-holdLimit.C:
 		}
 		w.Write([]byte(`{"data":[{"id":"slow"}]}`))
 	}))

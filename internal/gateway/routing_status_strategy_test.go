@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/m7gtw/gateway/internal/config"
+	"github.com/m7gtw/gateway/internal/testwait"
 )
 
 // Routing status named every alias without weights "ordered", so a
@@ -125,10 +126,10 @@ func TestRoutingStatusSelectedFollowsTraffic(t *testing.T) {
 	var hold atomic.Bool
 	servers := make([]*httptest.Server, 2)
 	for i := range servers {
-		servers[i] = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		servers[i] = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			hits[i].Add(1)
 			if hold.Load() {
-				<-release
+				testwait.Hold(t, r, release, "release")
 			}
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = w.Write([]byte(`{"choices":[{"message":{"role":"assistant","content":"ok"}}]}`))

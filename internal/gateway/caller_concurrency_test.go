@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/m7gtw/gateway/internal/config"
+	"github.com/m7gtw/gateway/internal/testwait"
 )
 
 const secondConcurrencyToken = "gw_test_second_token_with_enough_entropy"
@@ -66,10 +67,13 @@ func newConcurrencyUpstream(t *testing.T) *concurrencyUpstream {
 		}
 		if hold {
 			u.entered <- struct{}{}
+			holdLimit := testwait.NewDeadline(t, r, "u.release")
+			defer holdLimit.Stop()
 			select {
 			case <-u.release:
 			case <-r.Context().Done():
 				return
+			case <-holdLimit.C:
 			}
 		}
 		if body.Stream {
@@ -306,9 +310,10 @@ func TestConcurrencySemanticFallbackDoesNotCountTwice(t *testing.T) {
 }
 
 // The gateway's own in-process calls (evaluations, guardrails, cache
-// embeddings, Ask AI, batch lines) take no slot. Its calls with the client's
-// own credential (vector store embeddings, OCR) do: the vector store route
-// holds none, so they would otherwise run outside every cap.
+// embeddings, Ask AI, batch lines) take no slot. A call with the client's
+// own credential outside a counted request of that key takes one; inside
+// such a request (vector store embeddings and OCR) it is part of that
+// request (withCountedParent, TestVectorStoreRequestCountsOncePostgres).
 func TestConcurrencyInternalCallsAreExempt(t *testing.T) {
 	s, c, u, srv := concurrencyFixture(t, config.RatePolicy{ID: "key_cap", Subject: "key", SubjectID: "test", MaxConcurrent: 1})
 	finish := held(t, srv, u, testToken, false)

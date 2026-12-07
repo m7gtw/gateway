@@ -18,6 +18,7 @@ import (
 	"github.com/m7gtw/gateway/internal/config"
 	"github.com/m7gtw/gateway/internal/quotarepo"
 	"github.com/m7gtw/gateway/internal/telemetry"
+	"github.com/m7gtw/gateway/internal/testwait"
 )
 
 func passthroughFixture(t *testing.T, origin string, policy *config.PassthroughPolicy) *Server {
@@ -295,7 +296,7 @@ func TestPassthroughQuotaPrimaryAndNotSent(t *testing.T) {
 }
 func TestPassthroughAliasScopeConditionsAndCancellation(t *testing.T) {
 	started, stopped := make(chan struct{}), make(chan struct{})
-	origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { close(started); <-r.Context().Done(); close(stopped) }))
+	origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { close(started); testwait.Gone(t, r); close(stopped) }))
 	defer origin.Close()
 	s := passthroughFixture(t, origin.URL, &config.PassthroughPolicy{Method: "POST", UpstreamPath: "/raw"})
 	c := s.config.Load()

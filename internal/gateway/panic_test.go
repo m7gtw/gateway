@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/m7gtw/gateway/internal/config"
 	"github.com/m7gtw/gateway/internal/store"
+	"github.com/m7gtw/gateway/internal/testwait"
 )
 
 func TestPanicStopsTheDataPlaneAndPropagatesPostgres(t *testing.T) {
@@ -23,10 +24,13 @@ func TestPanicStopsTheDataPlaneAndPropagatesPostgres(t *testing.T) {
 		case started <- struct{}{}:
 		default:
 		}
+		holdLimit := testwait.NewDeadline(t, r, "release")
+		defer holdLimit.Stop()
 		select {
 		case <-release:
 		case <-r.Context().Done():
 			return
+		case <-holdLimit.C:
 		}
 		w.Write([]byte(`{"choices":[{"index":0,"message":{"role":"assistant","content":"ok"}}],"usage":{"prompt_tokens":1,"completion_tokens":1}}`))
 	}))

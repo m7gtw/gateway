@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/m7gtw/gateway/internal/config"
+	"github.com/m7gtw/gateway/internal/testwait"
 )
 
 // openAIChatStream is a Chat Completions stream as the OpenAI API sends
@@ -429,7 +430,7 @@ func TestStreamUsageInjectCancellationEndsTheStream(t *testing.T) {
 		io.WriteString(w, "data: {\"id\":\"c\",\"choices\":[{\"index\":0,")
 		http.NewResponseController(w).Flush()
 		close(started)
-		<-r.Context().Done()
+		testwait.Gone(t, r)
 	}))
 	defer upstream.Close()
 	s := fixture(t, upstream.URL)

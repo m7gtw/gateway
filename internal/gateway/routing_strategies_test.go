@@ -9,13 +9,14 @@ import (
 	"time"
 
 	"github.com/m7gtw/gateway/internal/config"
+	"github.com/m7gtw/gateway/internal/testwait"
 )
 
 func strategyUpstream(t *testing.T, name string, hits *atomic.Int64, gate chan struct{}, status *atomic.Int64) *httptest.Server {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hits.Add(1)
 		if gate != nil {
-			<-gate
+			testwait.Hold(t, r, gate, "gate")
 		}
 		if code := status.Load(); code != 0 {
 			w.WriteHeader(int(code))

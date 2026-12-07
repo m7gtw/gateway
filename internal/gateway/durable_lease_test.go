@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/m7gtw/gateway/internal/corekit"
 	"github.com/m7gtw/gateway/internal/store"
+	"github.com/m7gtw/gateway/internal/testwait"
 )
 
 func TestDurableLeaseUsesActualLifecycleWithoutRequestTimeout(t *testing.T) {
@@ -186,10 +187,13 @@ func TestDurableActiveStreamRenewalAndReleasePostgres(t *testing.T) {
 				_, _ = io.WriteString(w, "data: {\"choices\":[]}\n\n")
 				w.(http.Flusher).Flush()
 				close(admitted)
+				holdLimit := testwait.NewDeadline(t, r, "finish")
+				defer holdLimit.Stop()
 				select {
 				case <-finish:
 				case <-r.Context().Done():
 					return
+				case <-holdLimit.C:
 				}
 				if ending == "terminal" {
 					_, _ = io.WriteString(w, "data: [DONE]\n\n")

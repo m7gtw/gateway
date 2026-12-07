@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/m7gtw/gateway/internal/config"
+	"github.com/m7gtw/gateway/internal/testwait"
 )
 
 func TestConfiguredTotalTimeoutCancelsAndAliasOverridesDefault(t *testing.T) {
@@ -102,7 +103,7 @@ func TestProxyRoutingAndHeaderTimeout(t *testing.T) {
 	if seen.Load() != 1 {
 		t.Fatal("proxy ignored")
 	}
-	stalled := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { <-r.Context().Done() }))
+	stalled := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { testwait.Gone(t, r) }))
 	defer stalled.Close()
 	client, err = upstreamClient(config.Network{ResponseHeaderTimeout: "20ms"})
 	if err != nil {

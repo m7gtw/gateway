@@ -13,6 +13,7 @@ import (
 	"github.com/m7gtw/gateway/internal/config"
 	"github.com/m7gtw/gateway/internal/eehooks"
 	"github.com/m7gtw/gateway/internal/store"
+	"github.com/m7gtw/gateway/internal/testwait"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -160,9 +161,12 @@ func TestMCPExecutionAuditCanceledCallIsUncertainPostgres(t *testing.T) {
 		case "tools/list":
 			result = map[string]any{"tools": []any{map[string]any{"name": "lookup", "inputSchema": map[string]any{"type": "object"}}}}
 		case "tools/call":
+			holdLimit := testwait.NewDeadline(t, r, "release")
+			defer holdLimit.Stop()
 			select {
 			case <-release:
 			case <-r.Context().Done():
+			case <-holdLimit.C:
 			}
 			return
 		}

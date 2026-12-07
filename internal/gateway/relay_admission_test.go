@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/m7gtw/gateway/internal/config"
+	"github.com/m7gtw/gateway/internal/testwait"
 )
 
 func TestInferenceCancellationBeforeAndAfterGrant(t *testing.T) {
@@ -192,7 +193,7 @@ func TestRelayActualChatHandlerHandoffAndFallback(t *testing.T) {
 					w.Header().Set("Content-Type", "text/event-stream")
 					io.WriteString(w, "data: {\"choices\":[{\"delta\":{\"content\":\"first\"}}]}\n\n")
 					w.(http.Flusher).Flush()
-					<-release
+					testwait.Hold(t, r, release, "release")
 					io.WriteString(w, "data: [DONE]\n\n")
 				}))
 				defer upstream.Close()

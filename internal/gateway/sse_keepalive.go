@@ -65,6 +65,18 @@ func inferencePath(path string) bool {
 	return strings.HasPrefix(path, "/v1/") || strings.HasPrefix(path, "/v1beta/")
 }
 
+// keepalivePath reports whether an SSE answer on path gets keepalive
+// comments: the inference API and the agent routes (/a2a/, /ag-ui/), whose
+// streams wait on a remote agent as an inference stream waits on a provider.
+// A comment line is legal in both agent protocols, which are plain SSE.
+// Passthrough is left out: it promises the provider's bytes unchanged.
+func keepalivePath(path string) bool {
+	if strings.HasPrefix(path, "/v1/passthrough/") {
+		return false
+	}
+	return inferencePath(path) || strings.HasPrefix(path, "/a2a/") || strings.HasPrefix(path, "/ag-ui/")
+}
+
 // eventStream reports whether the response is SSE.
 func eventStream(h http.Header) bool {
 	media, _, err := mime.ParseMediaType(h.Get("Content-Type"))

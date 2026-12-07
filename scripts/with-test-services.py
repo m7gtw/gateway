@@ -3,11 +3,14 @@
 
 import argparse
 from contextlib import ExitStack
+import json
 import os
+from pathlib import Path
 import shlex
 import signal
 import subprocess
 import sys
+import time
 import uuid
 
 from test_process import (
@@ -43,6 +46,113 @@ def run_child(command, env, timeout, grace, cancellation=None, on_exit=None):
         raise FixtureError("test command or teardown deadline exceeded") from None
 
 
+# The command passed and the services it used could not be removed: the
+# tests' result stands, the cleanup is owed. A gate records the section as
+# passed and fails for the cleanup alone (sysexits' EX_TEMPFAIL).
+CLEANUP_OWED = 75
+# A teardown that Docker did not answer in time is tried again: the tests
+# already ran, and a loaded machine answers a moment later.
+CLEANUP_BACKOFF = (2, 5)
+PENDING_ENV = "GATEWAY_TEST_PENDING_CLEANUPS"
+# A gate names a file here; the runner writes it when, and only when, it
+# exits CLEANUP_OWED, so a command that happens to exit 75 itself is never
+# taken for "passed, cleanup owed".
+OWED_FILE_ENV = "GATEWAY_TEST_CLEANUP_OWED_FILE"
+
+
+def pending_directory(environ=None):
+    """Where a cleanup that could not finish is recorded for the next run:
+    beside the gate's records, wherever those are kept (a volume for the
+    clean-Linux container, a cache for a pull request, else the repository's
+    own Git directory, shared by its worktrees), so the record outlives the
+    checkout that made it exactly as the recorded pass does."""
+    environ = os.environ if environ is None else environ
+    configured = environ.get(PENDING_ENV, "").strip()
+    if configured:
+        return Path(configured)
+    records = environ.get("GATEWAY_GATE_RECORDS", "").strip()
+    if records:
+        return Path(records) / "pending-cleanups"
+    found = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], cwd=ROOT,
+                           capture_output=True, text=True)
+    if found.returncode or not found.stdout.strip():
+        return None
+    return Path(found.stdout.strip()) / "m7gtw-gate-records" / "pending-cleanups"
+
+
+def record_pending(run_id, docker):
+    directory = pending_directory()
+    if directory is None:
+        return None
+    try:
+        directory.mkdir(parents=True, exist_ok=True)
+        path = directory / (run_id + ".json")
+        path.write_text(json.dumps({"run_id": run_id, "docker_context": docker.context, "daemon_id": docker.daemon_id},
+                                   sort_keys=True) + "\n", encoding="utf-8")
+        return path
+    except OSError:
+        return None
+
+
+def cleanup_with_retries(scope, run_id, cancelled):
+    """The teardown, tried again after a pause when it could not finish;
+    each attempt has the whole cleanup timeout. A cancelled run gets one
+    attempt: its parent's shutdown budget has no room for more. Raises the
+    last failure."""
+    attempts = 1 if cancelled else 1 + len(CLEANUP_BACKOFF)
+    for attempt in range(attempts):
+        try:
+            scope.cleanup()
+            if attempt:
+                event("test_cleanup_recovered", run_id=run_id, attempts=attempt + 1)
+            return
+        except Exception as error:
+            if attempt + 1 == attempts:
+                raise
+            event("test_cleanup_retry", run_id=run_id, attempt=attempt + 1, wait_seconds=CLEANUP_BACKOFF[attempt],
+                  error_type=type(error).__name__)
+            time.sleep(CLEANUP_BACKOFF[attempt])  # Backoff of a teardown, never of a test.
+
+
+def retry_pending(directory, docker_timeout):
+    """Finishes the cleanups earlier runs owed. 0 when none is left."""
+    if directory is None or not directory.is_dir():
+        return 0
+    left = 0
+    for path in sorted(directory.glob("*.json")):
+        try:
+            owed = json.loads(path.read_text(encoding="utf-8"))
+            run_id, context, daemon = owed["run_id"], owed["docker_context"], owed["daemon_id"]
+            if not RUN_ID.fullmatch(run_id):
+                raise ValueError
+        except (OSError, ValueError, KeyError, TypeError):
+            event("test_cleanup_pending_unreadable", file=path.name)
+            left += 1
+            continue
+        try:
+            docker = LocalDocker(timeout=docker_timeout, context=context)
+            if docker.daemon_id != daemon:
+                # The daemon that held the services is gone (a reset, another
+                # engine): nothing of that run can be removed here, and a
+                # record that can never be settled must not block every gate.
+                path.unlink()
+                event("test_cleanup_pending_dropped", run_id=run_id, reason="Docker daemon identity changed",
+                      recorded_daemon_id=daemon, daemon_id=docker.daemon_id)
+                continue
+            scope = TestServices(docker, run_id)
+            scope.may_have_resources = True
+            cleanup_with_retries(scope, run_id, False)
+            path.unlink()
+            event("test_cleanup_pending_done", run_id=run_id)
+        except Exception as error:
+            left += 1
+            event("test_cleanup_pending_failed", run_id=run_id,
+                  reason=str(error) if isinstance(error, FixtureError) else "owned resource cleanup failed",
+                  recovery=shlex.join(["python3", "scripts/with-test-services.py", "--cleanup-run", run_id,
+                                       "--docker-context", context, "--expected-daemon-id", daemon]))
+    return 1 if left else 0
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     # changed is the fast gate over a selection: no fixture either.
@@ -52,12 +162,21 @@ def main(argv=None):
     parser.add_argument("--expected-daemon-id", help="required recovery binding from the original run event")
     parser.add_argument("--startup-timeout-seconds", type=bounded_seconds, default=60)
     parser.add_argument("--command-timeout-seconds", type=bounded_seconds, default=1800)
+    parser.add_argument("--budget-from-records", action="store_true",
+                        help="with a fast or changed gate: raise the command budget to what the times of earlier "
+                             "runs and the machine's load call for, and print the estimate first")
     parser.add_argument("--cleanup-timeout-seconds", type=bounded_seconds, default=30)
     parser.add_argument("--shutdown-grace-seconds", type=bounded_seconds, default=30)
     parser.add_argument("--docker-timeout-seconds", type=bounded_seconds, default=15)
+    parser.add_argument("--retry-pending-cleanups", action="store_true",
+                        help="finish the cleanups earlier runs could not (their tests passed; only the removal is owed)")
     parser.add_argument("command", nargs=argparse.REMAINDER)
     args = parser.parse_args(argv)
     command = args.command[1:] if args.command[:1] == ["--"] else args.command
+    if args.retry_pending_cleanups:
+        if command or args.cleanup_run or args.gate_mode:
+            parser.error("retry-pending-cleanups takes no command")
+        return retry_pending(pending_directory(), args.docker_timeout_seconds)
     if bool(command) == bool(args.cleanup_run) or args.cleanup_run and args.gate_mode:
         parser.error("supply either --cleanup-run or -- followed by the test command")
     if args.cleanup_run and not RUN_ID.fullmatch(args.cleanup_run):
@@ -66,6 +185,17 @@ def main(argv=None):
         parser.error("cleanup-run requires the captured --docker-context and --expected-daemon-id")
     if args.expected_daemon_id and not args.cleanup_run:
         parser.error("expected-daemon-id is only used with cleanup-run")
+    if args.budget_from_records and args.gate_mode not in ("fast", "changed"):
+        parser.error("budget-from-records is for the fast and changed gates")
+    if args.budget_from_records:
+        # A run that cannot finish inside its budget is known now, not when
+        # the budget ends: the estimate is printed, and the budget follows
+        # it. Without records the given budget stands.
+        try:
+            import gate_records
+            args.command_timeout_seconds = max(args.command_timeout_seconds, gate_records.run_estimate(args.gate_mode))
+        except Exception as error:  # never a reason not to run the gate
+            print(f"gate estimate unavailable ({type(error).__name__}); budget {args.command_timeout_seconds // 60} min", file=sys.stderr)
     run_id = args.cleanup_run or uuid.uuid4().hex
     scope = None
     result = 1
@@ -137,11 +267,24 @@ def main(argv=None):
         # and remains bounded, so a second interrupt cannot cut it short.
         if scope is not None:
             try:
-                scope.cleanup()
+                cleanup_with_retries(scope, run_id, cancellation.signum is not None)
             except Exception as error:
-                result = result or 1
+                # The command's own result is kept apart from the cleanup's:
+                # a command that passed is reported as passed, with the
+                # cleanup owed, and the next run finishes it.
+                passed = result == 0 and bool(command)
+                result = CLEANUP_OWED if passed else (result or 1)
+                pending = record_pending(run_id, scope.docker)
+                marker = os.environ.get(OWED_FILE_ENV, "").strip()
+                if passed and marker:
+                    try:
+                        Path(marker).write_text(run_id + "\n", encoding="utf-8")
+                    except OSError:
+                        result = 1  # without its marker the pass cannot be told apart
                 reason = str(error) if isinstance(error, FixtureError) else "owned resource cleanup failed"
                 event("test_cleanup_failed", run_id=run_id, reason=reason, error_type=type(error).__name__,
+                      command="passed" if passed else "did not pass",
+                      pending=str(pending) if pending else "",
                       recovery=shlex.join(["python3", "scripts/with-test-services.py", "--cleanup-run", run_id,
                                            "--docker-context", scope.docker.context,
                                            "--expected-daemon-id", scope.docker.daemon_id]))

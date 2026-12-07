@@ -12,3 +12,4 @@ internal/testdatabase
 internal/gatewaytest
 internal/testservices
 internal/realcall
+internal/testwait

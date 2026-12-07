@@ -430,7 +430,7 @@ func (s *Server) ocrText(w http.ResponseWriter, r *http.Request, mime string, co
 	defer cancel()
 	stop := context.AfterFunc(r.Context(), cancel)
 	defer stop()
-	req := httptest.NewRequest("POST", "/v1/ocr", bytes.NewReader(body)).WithContext(withHelperRequest(withInternalOrigin(inheritRequestSourceIP(ctx, r)), helperVectorStore, requestIDOf(r)))
+	req := httptest.NewRequest("POST", "/v1/ocr", bytes.NewReader(body)).WithContext(withCountedParent(withHelperRequest(withInternalOrigin(inheritRequestSourceIP(ctx, r)), helperVectorStore, requestIDOf(r)), r))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", r.Header.Get("Authorization"))
 	req.Header.Set("X-Request-Id", requestIDOf(r)+".ocr")

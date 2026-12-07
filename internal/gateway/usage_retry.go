@@ -64,7 +64,10 @@ import (
 // a retry a no-op and never a second row.
 
 const (
-	usageRetryQueue      = 4096
+	usageRetryQueue = 4096
+	// usageShedQueue is the share of the queue the records of requests
+	// refused for overload may hold (shedUsage).
+	usageShedQueue       = 1024
 	usageRetryBatch      = 64
 	usageRetryWindow     = 5 * time.Minute
 	usageRetryAttempt    = 10 * time.Second
@@ -83,6 +86,27 @@ const (
 // the charged records waiting for the database fill the queue.
 var errUsageBacklog = errors.New("charged usage records waiting for the database fill the deferred writer")
 
+// errUsageDeferred stands for the first write of a usage record that was
+// not tried: the record goes to the deferred writer at once.
+var errUsageDeferred = errors.New("usage record deferred: the request was refused for overload")
+
+// shedUsage says whether a finished request's usage record skips its
+// synchronous write and goes straight to the deferred writer: a 503 the
+// gateway answered because it is overloaded (usageState.shed: no inference
+// slot in time, no durable receipt because the database did not answer,
+// the usage backlog), for a request that carries no charge. Shedding load
+// must not cost the saturated database a write per refused request: with
+// one, the writes of the refused requests queue for the pool ahead of the
+// receipts of the requests being served, those receipts time out, and the
+// answered rate falls far below what the database can do (measured: 134
+// answers per second at 1,500 arrivals per second on a host that serves
+// 750). The deferred writer is one goroutine, so the refused requests
+// together add one writer, and it holds at most usageShedQueue of their
+// records: past that a new one is dropped, counted and logged.
+func shedUsage(status int, u *usageState) bool {
+	return status == http.StatusServiceUnavailable && u.shed && !u.carriesCharge()
+}
+
 type usageRetryJob struct {
 	// record is the job's class (telemetry.DeferredUsage, ...), id the
 	// request ID of a usage record or the execution ID of an audit record.
@@ -98,7 +122,10 @@ type usageRetryJob struct {
 	// refusal. refused marks a job whose write is now that keep.
 	keep    func(context.Context, error) error
 	refused bool
-	added   time.Time
+	// shed marks the record of a request refused for overload, queued
+	// without a first write (shedUsage).
+	shed  bool
+	added time.Time
 }
 
 type usageRetrier struct {
@@ -115,9 +142,12 @@ type usageRetrier struct {
 	// between the budget's end and the count.
 	halt       context.Context
 	haltWrites context.CancelFunc
-	// mu guards queue, inflight, closed, queued and settled.
+	// mu guards queue, inflight, closed, queued, settled and shedQueued.
 	mu    sync.Mutex
 	queue []usageRetryJob
+	// shedQueued counts the records of refused requests queued or being
+	// written (job.shed), bounded by usageShedQueue.
+	shedQueued int
 	// inflight counts the jobs taken from the queue and not yet settled
 	// or put back: FlushUsageRetries counts them with the queue.
 	inflight int
@@ -130,6 +160,11 @@ type usageRetrier struct {
 	// the ledger waits on them for a row the retry is still writing.
 	queued  map[string]int
 	settled chan struct{}
+	// lostLogged is when the uncharged records dropped by a full queue
+	// were last logged (Unix nanoseconds), and lostUnlogged how many were
+	// dropped since: flushLost logs them at most once a second.
+	lostLogged   atomic.Int64
+	lostUnlogged atomic.Int64
 	// backlogged is set while new inference is refused for the backlog,
 	// so the refusal is logged once each time it starts.
 	backlogged atomic.Bool
@@ -178,9 +213,15 @@ func (u *usageState) carriesCharge() bool {
 // fallback). When cause already is such a refusal, the full write is not
 // tried again: the job starts as its keep.
 func (r *usageRetrier) addUsage(requestID string, charge bool, write func(context.Context) error, keep func(context.Context, error) error, cause error) {
-	r.s.log.Warn("usage_record_retrying", "request_id", requestID, "carries_charge", charge)
-	job := usageRetryJob{record: telemetry.DeferredUsage, id: requestID, requestID: requestID, charge: charge, write: write, keep: keep, added: time.Now()}
-	if cause != nil && !retryableUsageWrite(cause) && keep != nil {
+	// A record deferred on purpose (shedUsage) failed no write: it is
+	// queued without the warning, one line per refused request being what
+	// an overloaded gateway can least afford.
+	deferred := errors.Is(cause, errUsageDeferred)
+	if !deferred {
+		r.s.log.Warn("usage_record_retrying", "request_id", requestID, "carries_charge", charge)
+	}
+	job := usageRetryJob{record: telemetry.DeferredUsage, id: requestID, requestID: requestID, charge: charge, write: write, keep: keep, shed: deferred, added: time.Now()}
+	if !deferred && cause != nil && !retryableUsageWrite(cause) && keep != nil {
 		job = r.refuse(job, cause)
 	}
 	r.enqueue(job)
@@ -216,6 +257,15 @@ func (r *usageRetrier) enqueue(job usageRetryJob) {
 		r.drop(job, telemetry.DropShutdown)
 		return
 	}
+	if job.shed && r.shedQueued >= usageShedQueue {
+		// The records of refused requests never take more than their
+		// share of the queue: the charged records behind them are not
+		// delayed by more than that, and a long overload costs no
+		// eviction scan per refused request.
+		r.mu.Unlock()
+		r.drop(job, telemetry.DropQueueFull)
+		return
+	}
 	var evicted *usageRetryJob
 	if len(r.queue) >= usageRetryQueue {
 		oldest := -1
@@ -246,6 +296,9 @@ func (r *usageRetrier) enqueue(job usageRetryJob) {
 	if job.charge {
 		r.charged.Add(1)
 	}
+	if job.shed {
+		r.shedQueued++
+	}
 	r.mu.Unlock()
 	if evicted != nil {
 		r.drop(*evicted, telemetry.DropQueueFull)
@@ -262,16 +315,48 @@ func (r *usageRetrier) drop(job usageRetryJob, reason string) {
 		r.s.metrics.DeferredWriteDropped(job.record, reason)
 	}
 	if job.record == telemetry.DeferredUsage {
+		if !job.charge && reason == telemetry.DropQueueFull {
+			// A full queue under overload drops the record of every
+			// refused request: one line a second with how many, since a
+			// line per record is itself load on a gateway that is
+			// shedding it. The counter above stays exact, and the
+			// writer logs what a burst left over (flushLost).
+			r.lostUnlogged.Add(1)
+			r.flushLost(false)
+			return
+		}
 		r.s.log.Error("usage_record_lost", "request_id", job.id, "reason", reason, "carries_charge", job.charge)
 		return
 	}
 	r.s.log.Error("execution_record_lost", "record", job.record, "execution_id", job.id, "reason", reason)
 }
 
+// flushLost logs the records without a charge a full queue dropped since
+// the last such line, when a second has passed since it (or at once with
+// force, at shutdown). A clock set back never silences it.
+func (r *usageRetrier) flushLost(force bool) {
+	if r.lostUnlogged.Load() == 0 {
+		return
+	}
+	now, last := time.Now().UnixNano(), r.lostLogged.Load()
+	if elapsed := now - last; !force && elapsed >= 0 && elapsed < int64(time.Second) {
+		return
+	}
+	if !r.lostLogged.CompareAndSwap(last, now) {
+		return
+	}
+	if n := r.lostUnlogged.Swap(0); n > 0 {
+		r.s.log.Error("usage_record_lost", "reason", telemetry.DropQueueFull, "carries_charge", false, "records", n)
+	}
+}
+
 // settleLocked marks one queued job as over, written or lost. r.mu is held.
 func (r *usageRetrier) settleLocked(job usageRetryJob) {
 	if job.charge {
 		r.charged.Add(-1)
+	}
+	if job.shed {
+		r.shedQueued--
 	}
 	if job.requestID == "" {
 		return
@@ -424,6 +509,9 @@ func (s *Server) refuseForUsageBacklog(w http.ResponseWriter, r *http.Request) b
 	if refused, _ := r.Context().Value(backlogRefusalKey{}).(*atomic.Bool); refused != nil {
 		refused.Store(true)
 	}
+	if u := usageFor(r); u != nil {
+		u.shed = true
+	}
 	s.fail(w, r, 503, "storage_unavailable", "Usage records of earlier requests are waiting for the database; provider was not called", errUsageBacklog)
 	return true
 }
@@ -478,6 +566,8 @@ func (s *Server) awaitUsageRetries(ctx context.Context, requestIDs []string) boo
 func (r *usageRetrier) run() {
 	defer corekit.RecoverWorker(r.s.log, "usageRetrier")
 	defer r.wg.Done()
+	// However the writer stops, the drops not yet logged get their line.
+	defer r.flushLost(true)
 	var backoff time.Duration
 	for {
 		select {
@@ -486,6 +576,7 @@ func (r *usageRetrier) run() {
 			return
 		default:
 		}
+		r.flushLost(false)
 		if backoff > 0 {
 			// timeout-policy:local a retry pause between batches while the database is not answering, not a step bound; the stop ends it
 			timer := time.NewTimer(backoff)
@@ -509,8 +600,16 @@ func (r *usageRetrier) run() {
 		}
 		batch := r.take(usageRetryBatch)
 		if len(batch) == 0 {
+			// With drops not yet logged, the idle writer wakes to log
+			// them: the last of a burst never waits for the next one.
+			var flush <-chan time.Time
+			if r.lostUnlogged.Load() > 0 {
+				flush = time.After(time.Second)
+			}
 			select {
 			case <-r.wake:
+				continue
+			case <-flush:
 				continue
 			case <-r.stop:
 				r.drain()
@@ -590,7 +689,9 @@ func (r *usageRetrier) attempt(parent context.Context, job usageRetryJob) error 
 	cancel = r.s.watchStep(ctx, "deferred_"+job.record+"_write", cancel)
 	defer cancel()
 	err := job.write(ctx)
-	if err == nil {
+	if err == nil && !job.shed {
+		// The record of a refused request was deferred on purpose: its
+		// write is the expected path, not a recovery worth a line each.
 		r.s.log.Info("deferred_record_written", "record", job.record, "id", job.id, "waited_ms", time.Since(job.added).Milliseconds())
 	}
 	return err

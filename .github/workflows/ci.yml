@@ -13,6 +13,19 @@
 # spell what they look for). A pull request from a fork and a Dependabot pull
 # request get no Actions secrets, so that job is skipped there by its
 # condition; every change reaches main through an export, whose push runs it.
+#
+# The gate runs as one job per stage (static, unit, postgres), in parallel,
+# so a failure reruns only its own job: `gh run rerun <run> --failed`. The
+# job "Public quality gate and Go coverage" passes only when every stage did;
+# it is the check a branch rule requires. scripts/test_public_gate.py proves
+# the stages' union is the whole gate and that every stage has its job here.
+#
+# Caches only on pull requests: dependencies, tools, the Go build and test
+# cache, and the gate's own records (a section that passed on identical
+# inputs earlier in the same pull request is not run again). A push to main
+# gates the release, so it reads nothing an earlier run left and runs every
+# section; the gate itself refuses its records on such a run
+# (scripts/gate_records.py).
 name: CI
 
 on:
@@ -36,8 +49,13 @@ env:
   PYTHONDONTWRITEBYTECODE: "1"
 
 jobs:
-  gate:
-    name: Public quality gate and Go coverage
+  stages:
+    name: Gate stage
+    strategy:
+      # Every stage reports; one failing does not cancel the others.
+      fail-fast: false
+      matrix:
+        stage: [static, unit, postgres]
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     permissions:
@@ -88,16 +106,17 @@ jobs:
       # the release depends on, so it never runs binaries from a cache.
       - id: security-tools
         name: Pinned security tools (cache)
-        if: github.event_name == 'pull_request'
+        # The PostgreSQL stage runs Go tests only: no scanner.
+        if: github.event_name == 'pull_request' && matrix.stage != 'postgres'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/m7gtw-tooling/bin
           key: security-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/security-inputs.lock.json', 'scripts/install-security-tools.sh', 'go.mod') }}
       - name: Pinned security tools
-        if: steps.security-tools.outputs.cache-hit != 'true'
+        if: matrix.stage != 'postgres' && steps.security-tools.outputs.cache-hit != 'true'
         run: scripts/install-security-tools.sh
       - name: Pinned security tools (save)
-        if: github.event_name == 'pull_request' && steps.security-tools.outputs.cache-hit != 'true'
+        if: github.event_name == 'pull_request' && matrix.stage != 'postgres' && steps.security-tools.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/m7gtw-tooling/bin
@@ -122,22 +141,64 @@ jobs:
         # AppArmor default refuses both. The runner VM is discarded after the
         # job.
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      - name: scripts/quality-gate.sh public
+      # A pull request's own earlier passes: the records of the sections that
+      # passed, keyed by the content of their inputs. A push restores nothing.
+      - id: gate-records
+        name: Gate records (cache)
+        if: github.event_name == 'pull_request'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/m7gtw-gate-records
+          key: gate-records-${{ runner.os }}-${{ runner.arch }}-${{ matrix.stage }}-${{ github.event.pull_request.number }}-${{ github.sha }}
+          restore-keys: |
+            gate-records-${{ runner.os }}-${{ runner.arch }}-${{ matrix.stage }}-${{ github.event.pull_request.number }}-
+      - name: scripts/quality-gate.sh public (one stage)
         env:
+          GATEWAY_GATE_STAGES: ${{ matrix.stage }}
           GATEWAY_GO_COVERAGE_DIR: ${{ runner.temp }}/go-coverage/profiles
-        run: scripts/quality-gate.sh public
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" = pull_request ]; then
+            export GATEWAY_GATE_RECORDS="$HOME/.cache/m7gtw-gate-records"
+          fi
+          scripts/quality-gate.sh public
+      - name: Gate records (save)
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/m7gtw-gate-records
+          key: ${{ steps.gate-records.outputs.cache-primary-key }}
       - name: Coverage report
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.stage == 'unit' }}
         env:
           COVERAGE: ${{ runner.temp }}/go-coverage
         run: |
           if ! ls "$COVERAGE"/profiles/*.out >/dev/null 2>&1; then
-            echo "No coverage profile: the gate stopped before the Go tests." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "No coverage profile: the gate stopped before the Go tests, or reused the Go round's earlier pass." | tee -a "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
           python3 scripts/go-coverage.py "$COVERAGE/profiles" --merged "$COVERAGE/coverage.out" \
             --markdown "$COVERAGE/summary.md" --json "$COVERAGE/summary.json"
           cat "$COVERAGE/summary.md" >> "$GITHUB_STEP_SUMMARY"
+
+  gate:
+    name: Public quality gate and Go coverage
+    # The one check a branch rule requires for the gate: it passes only when
+    # every stage's job did, and reports when one failed or was cancelled.
+    if: ${{ always() }}
+    needs: [stages]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Every stage passed
+        env:
+          RESULT: ${{ needs.stages.result }}
+        run: |
+          if [ "$RESULT" != success ]; then
+            echo "::error::a gate stage did not pass ($RESULT); rerun only the failed job: gh run rerun $GITHUB_RUN_ID --failed"
+            exit 1
+          fi
 
   hygiene:
     name: Secret scan, public tree rules, tracked build outputs, workflow lint

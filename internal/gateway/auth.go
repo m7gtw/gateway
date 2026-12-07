@@ -475,50 +475,58 @@ func (s *Server) callerForStored(w http.ResponseWriter, r *http.Request, scope s
 
 func (s *Server) admitCaller(w http.ResponseWriter, r *http.Request, scope string, provider bool) *config.Key {
 	k := s.caller(w, r)
-	if k == nil {
+	if k == nil || !s.admitScope(w, r, k, scope, provider) {
 		return nil
 	}
-	if !hasScope(k, scope) && !(strings.HasPrefix(scope, "route:") && hasScope(k, "route:*")) {
+	return k
+}
+
+// admitScope admits a request of the authenticated key k under scope: the
+// scope itself, the usage backlog, the team's plan and, for a scope that
+// counts, the key's concurrency caps and RPM counters. Every route that
+// authenticates a client key ends here, with the one scope it asks for.
+func (s *Server) admitScope(w http.ResponseWriter, r *http.Request, k *config.Key, scope string, provider bool) bool {
+	route := strings.HasPrefix(scope, "route:")
+	if !hasScope(k, scope) && !(route && hasScope(k, "route:*")) {
 		problem(w, 403, "scope_forbidden", "Key does not allow this route")
-		return nil
+		return false
 	}
+	// Whether the request counts in the key's limits is decided by the
+	// scope tables alone (scope_admission.go); a scope in neither is a
+	// defect of the route that asked for it, and is refused.
+	counts, known := scopeCounts(scope)
+	if !known {
+		s.fail(w, r, 500, "scope_unclassified", "This route's scope has no admission class", errScopeUnclassified)
+		return false
+	}
+	moderation := route && guardrailModerationCall(r, strings.TrimPrefix(scope, "route:"))
 	// Every route that can reach a provider, before anything is reserved
 	// or counted: while charged usage records of earlier requests wait for
 	// the database, a new request is refused (usage_retry.go).
-	if provider && (strings.HasPrefix(scope, "route:") && scope != "route:models" || scope == "agents:invoke") && !guardrailModerationCall(r, strings.TrimPrefix(scope, "route:")) && s.refuseForUsageBacklog(w, r) {
-		return nil
+	if provider && (route && counts || scope == "agents:invoke") && !moderation && s.refuseForUsageBacklog(w, r) {
+		return false
 	}
 	if !s.admitFeaturePlan(w, r, k, scope) {
-		return nil
+		return false
 	}
-	if strings.HasPrefix(scope, "route:") && scope != "route:models" {
+	if !counts {
+		return true
+	}
+	if route {
 		if u := usageFor(r); u != nil {
 			u.operation = strings.TrimPrefix(scope, "route:")
 		}
 		// Before the rate counters, so a refused request spends none.
 		if !s.admitAttribution(w, r, k) {
-			return nil
-		}
-		// In memory and before the RPM counter, so a request refused for
-		// concurrency spends no minute slot; the root handler
-		// releases what it takes.
-		if !s.admitConcurrency(w, r, k) {
-			return nil
-		}
-		// The moderation guardrail's own check is exempt from RPM, as from
-		// budgets and token ceilings: counting it refused the
-		// check of every guarded request under rpm: 1 and, with on_error:
-		// allow, let the request through unmoderated. The guarded request
-		// was already counted when it was admitted.
-		// A shadow copy is never counted against the caller's RPM:
-		// it must not refuse the caller's own later requests. Neither is a
-		// provider batch line: staging sends nothing, and a replay
-		// carries an answer the provider already gave.
-		if !guardrailModerationCall(r, strings.TrimPrefix(scope, "route:")) && !shadowCall(r) && !providerBatchPass(r) && !s.enforceRPM(w, r, k) {
-			return nil
+			return false
 		}
 	}
-	return k
+	if slotDeferred(r) {
+		// The route counts the request itself once it has read the
+		// message (deferSlot).
+		return true
+	}
+	return s.countCaller(w, r, k, moderation)
 }
 
 // rpmPolicies are the RPM policies that count a request of k. A realtime
@@ -538,7 +546,7 @@ func rpmPolicies(c *config.Config, k *config.Key, u *usageState) []config.RatePo
 		}
 		// Tenant ceiling: every key of the organization's teams shares
 		// one counter; the organization was read with its model ceiling.
-		if p.Subject == config.TenantSubject && u != nil && u.organization != "" && p.SubjectID == u.organization && c.Features["organizations"] {
+		if tenantPolicyCounts(c, p, u) {
 			matching = append(matching, p)
 		}
 		// Each declared end user of the team gets its own counter. Only the
@@ -552,6 +560,14 @@ func rpmPolicies(c *config.Config, k *config.Key, u *usageState) []config.RatePo
 		}
 	}
 	return matching
+}
+
+// tenantPolicyCounts reports whether p is a tenant policy of the
+// organization the request's key belongs to: the one read with the key's
+// team at authentication. Its RPM and its max_concurrent are ceilings of
+// every key of the organization's teams together.
+func tenantPolicyCounts(c *config.Config, p config.RatePolicy, u *usageState) bool {
+	return p.Subject == config.TenantSubject && u != nil && u.organization != "" && p.SubjectID == u.organization && c.Features["organizations"]
 }
 
 func (s *Server) enforceRPM(w http.ResponseWriter, r *http.Request, k *config.Key) bool {
@@ -588,7 +604,7 @@ func (s *Server) enforceRPM(w http.ResponseWriter, r *http.Request, k *config.Ke
 // ID or the end-user value. A repository that reports only the ID still gets
 // it named.
 func rateRefusalMessage(exceeded *store.RateLimitExceeded) string {
-	msg := "Inference request limit exceeded"
+	msg := "Request limit exceeded"
 	if exceeded.PolicyID == "" {
 		return msg
 	}

@@ -34,6 +34,10 @@ const (
 // client speaks the version the card advertises, so translating would
 // break v1.0 agents. Push notification configs are not proxied: they hand
 // the agent a callback URL the gateway cannot vouch for.
+// a2aCancelMethods stop a task the caller started; they take no slot of the
+// key's concurrency caps (scope_admission.go).
+var a2aCancelMethods = map[string]bool{"tasks/cancel": true, "CancelTask": true}
+
 var a2aMethods = map[string]bool{
 	"message/send": true, "message/stream": true, "tasks/get": true, "tasks/cancel": true,
 	"tasks/resubscribe": true, "agent/getAuthenticatedExtendedCard": true,
@@ -165,6 +169,12 @@ func (s *Server) agentFor(w http.ResponseWriter, r *http.Request, protocol strin
 			}
 			return k, a, true
 		}
+	}
+	// A refusal is a request of the key too. An A2A call defers its count
+	// until its method is read (invokeAgent), so it is counted here; a
+	// request already counted is not counted again.
+	if !s.countRequest(w, r, k, false) {
+		return nil, nil, false
 	}
 	problem(w, 404, "agent_not_found", "Agent not found")
 	return nil, nil, false
@@ -307,23 +317,42 @@ func jsonRPCError(w http.ResponseWriter, id json.RawMessage, code int, message s
 }
 
 func (s *Server) invokeAgent(w http.ResponseWriter, r *http.Request) {
+	// The request is counted once its method is read: a task
+	// cancellation takes no concurrency slot.
+	r = deferSlot(r)
 	k, a, ok := s.agentFor(w, r, config.AgentProtocolA2A)
 	if !ok {
 		return
 	}
 	raw, err := io.ReadAll(io.LimitReader(r.Body, a2aMaxBody+1))
-	if err != nil || len(raw) > a2aMaxBody {
-		problem(w, 413, "request_too_large", "A2A requests are limited to 4 MiB")
-		return
-	}
+	tooLarge := err != nil || len(raw) > a2aMaxBody
 	var call map[string]json.RawMessage
-	if json.Unmarshal(raw, &call) != nil {
-		jsonRPCError(w, nil, -32700, "Parse error")
-		return
-	}
+	parsed := !tooLarge && json.Unmarshal(raw, &call) == nil
 	var version, method string
 	_ = json.Unmarshal(call["jsonrpc"], &version)
 	_ = json.Unmarshal(call["method"], &method)
+	// Every call counts in the key's limits, a malformed one included:
+	// a slot of its concurrency caps, then one request in its RPM
+	// counters. A task cancellation counts in RPM and takes no slot:
+	// refused by a cap, it would leave the task it cancels running and
+	// holding the slot that refused it. A body that names a member twice,
+	// or in another spelling, takes its slot: the agent might read another
+	// method than the one read here.
+	if parsed && a2aCancelMethods[method] && !repeatsMember(raw) {
+		if !s.countRequest(w, r, k, false) {
+			return
+		}
+	} else if !s.countCaller(w, r, k, false) {
+		return
+	}
+	if tooLarge {
+		problem(w, 413, "request_too_large", "A2A requests are limited to 4 MiB")
+		return
+	}
+	if !parsed {
+		jsonRPCError(w, nil, -32700, "Parse error")
+		return
+	}
 	if version != "2.0" {
 		jsonRPCError(w, call["id"], -32600, "Invalid Request: jsonrpc must be 2.0")
 		return

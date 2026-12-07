@@ -13,6 +13,7 @@ import (
 	"github.com/m7gtw/gateway/internal/config"
 	"github.com/m7gtw/gateway/internal/corekit"
 	"github.com/m7gtw/gateway/internal/store"
+	"github.com/m7gtw/gateway/internal/testwait"
 )
 
 // validatorOverrunServer is a gateway on an OpenAI-shaped provider that
@@ -27,7 +28,7 @@ func validatorOverrunServer(t *testing.T, completion int, settings *config.Quota
 			arrived <- struct{}{}
 		}
 		if hold != nil {
-			<-hold
+			testwait.Hold(t, r, hold, "hold")
 		}
 		w.Header().Set("Content-Type", "application/json")
 		c := strconv.Itoa(completion)

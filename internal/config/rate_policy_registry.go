@@ -49,7 +49,7 @@ func RatePolicyMetadata() RatePolicyDefinition {
 		Key: "rate_policies[]", Group: "rates", Kind: "rate_policy", Sources: []string{"yaml", "console"}, YAMLRequiresRestart: true,
 		LegacySubjects: []string{"key", "team", "end_user"}, ModelSubjects: []string{"model", "key_model"},
 		RPM:               ratePolicyRPMDefinition{0, MaxRateRequestsPerWindow, 60},
-		MaxConcurrent:     ratePolicyConcurrencyDefinition{0, 0, MaxRateConcurrency, "process", []string{"key", "team"}},
+		MaxConcurrent:     ratePolicyConcurrencyDefinition{0, 0, MaxRateConcurrency, "process", []string{"key", "team", "tenant"}},
 		RequestsPerWindow: ratePolicyCountDefinition{nil, 1, MaxRateRequestsPerWindow, 60},
 		Window:            ratePolicyWindowDefinition{DefaultRateWindow, []string{"1m", "1h", "1d"}},
 		ModelReference:    ratePolicyModelDefinition{true, false},

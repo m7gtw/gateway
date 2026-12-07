@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/m7gtw/gateway/internal/config"
+	"github.com/m7gtw/gateway/internal/testwait"
 )
 
 func TestStreamUsageNativeRoutesPersistReportedOrMissingWithPostgres(t *testing.T) {
@@ -144,7 +145,7 @@ func TestStreamUsageCancelledRoutePersistsNoFinalCountersWithPostgres(t *testing
 		w.Header().Set("Content-Type", "text/event-stream")
 		io.WriteString(w, sseEvent("", `{"choices":[],"usage":{"prompt_tokens":12,"completion_tokens":7}}`))
 		http.NewResponseController(w).Flush()
-		<-r.Context().Done()
+		testwait.Gone(t, r)
 	}))
 	defer upstream.Close()
 	s, _ := adminFixture(t)

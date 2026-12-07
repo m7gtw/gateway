@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/m7gtw/gateway/internal/config"
+	"github.com/m7gtw/gateway/internal/testwait"
 )
 
 type canaryUpstream struct {
@@ -38,9 +39,12 @@ func newCanaryUpstream(t *testing.T, answer string) *canaryUpstream {
 		block := u.block
 		u.mu.Unlock()
 		if block != nil {
+			holdLimit := testwait.NewDeadline(t, r, "block")
+			defer holdLimit.Stop()
 			select {
 			case <-block:
 			case <-r.Context().Done():
+			case <-holdLimit.C:
 			}
 		}
 		if d := u.delay.Load(); d > 0 {

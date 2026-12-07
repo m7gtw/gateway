@@ -58,9 +58,7 @@ internal/gateway/testdata/prompt_compression/code_review.json process-name
 # ignore patterns for build outputs and the development repository's folders;
 # the checks' own lists of the paths they refuse or skip; the offline bundle's
 # internal layout (paths inside the bundle it writes); the generated edition
-# defaults and console build the packaging reads; the documentation site's
-# package scripts (its npm manifests are exported for the dependency audit
-# only); a copy of the contract the scanner treats as generated; commands run
+# defaults and console build the packaging reads; a copy of the contract the scanner treats as generated; commands run
 # from the console's folder; the maintainers' flag-reference step.
 .gitignore missing-path
 scripts/check-neutral-names.py missing-path
@@ -71,7 +69,6 @@ docs/offline-bundle.md missing-path
 cmd/edition/main.go missing-path
 deploy/npx/package.json missing-path
 scripts/package-npx.sh missing-path
-docs-site/package.json missing-path
 scripts/security_capture.py missing-path
 scripts/console_preview.py missing-path
 web/scripts/console-load-vitals.mjs missing-path

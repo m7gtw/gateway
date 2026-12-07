@@ -80,7 +80,7 @@ def exercise_npm_modes():
                 root.mkdir(parents=True)
                 payload.mkdir()
                 work.mkdir()
-                for tree in ("web", "docs-site"):
+                for tree in capture.NPM_TREES:
                     original, private = root / tree, work / "inputs" / tree
                     original.mkdir()
                     private.mkdir(parents=True)
@@ -106,14 +106,14 @@ def exercise_npm_modes():
                         outcome = {"capture": "rejected"}
                     else:
                         require(mode != "error", "failed endpoint unexpectedly accepted")
-                        require(set(reports) == {"web", "docs-site"}, "incomplete report set")
+                        require(set(reports) == set(capture.NPM_TREES), "incomplete report set")
                         for report in reports.values():
                             require(report["exit_code"] == (1 if mode == "finding" else 0), "wrong captured exit")
                             require(report["vulnerabilities"]["high"] == (1 if mode == "finding" else 0), "missing expected advisory")
                         outcome = {"capture": "accepted", "high": reports["web"]["vulnerabilities"]["high"],
                                    "recorded_exit": reports["web"]["exit_code"]}
                 count = len(list((payload / "npm").glob("*.json")))
-                require(count == (0 if mode == "error" else 2), "wrong accepted report count")
+                require(count == (0 if mode == "error" else len(capture.NPM_TREES)), "wrong accepted report count")
                 require(not any(state["authorization"]), "original project credential influenced capture")
                 results.append({"case": mode, **outcome, "posts": state["posts"],
                                 "packument_gets": state["gets"], "authorization_sent": False,
