@@ -7,6 +7,6 @@
     "build": "asc assembly/index.ts -o assemblyscript-guardrail.wasm --runtime stub --use abort= -O3"
   },
   "devDependencies": {
-    "assemblyscript": "0.28.20"
+    "assemblyscript": "0.28.21"
   }
 }
