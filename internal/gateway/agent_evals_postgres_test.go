@@ -454,8 +454,15 @@ FROM gateway_eval_run_items i JOIN gateway_usage_events e ON e.trace_id IN (i.tr
 	if sc := card.Scorecard.Targets[0]; sc.Passed != 1 || sc.AgentCost.State != "unknown" || sc.AgentCost.Requests != 0 || sc.CostPerSuccess != nil || sc.MetricsComplete || card.Scorecard.Recommended != "a" {
 		t.Fatalf("a foreign trace %+v %q", sc, card.Scorecard.Recommended)
 	}
+	// The spans reach the store through the span writer's queue, after the
+	// call answered and apart from the ledger waited on above: wait for
+	// the store to hold them before Globex reads its trace.
+	l.waitFor("the spans of Globex's call", func() bool {
+		trace, _, err := l.s.readStoredTrace(t.Context(), foreign, nil)
+		return err == nil && len(trace.Spans) > 0
+	})
 	if got := adminGet(l.s, "/api/v1/admin/traces/"+foreign, l.globexUser); got.Code != 200 || strings.Contains(got.Body.String(), planned.ID) || strings.Contains(got.Body.String(), `"experiment"`) {
-		t.Fatal("Globex's trace named Acme's experiment", got.Code)
+		t.Fatal("Globex's trace named Acme's experiment", got.Code, got.Body.String())
 	}
 	// The runner's dataset was versioned once (a rerun of the same tasks
 	// writes nothing), each version recorded as the key's.
