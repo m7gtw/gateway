@@ -6,7 +6,8 @@ requested=$mode
 # GATEWAY_GATE_STAGES makes a gate run part of itself. It belongs to a CI job
 # (one stage each) and to pre below; inherited by accident on a workstation
 # it would run one stage and print "passed", so it is refused there.
-if [ -n "${GATEWAY_GATE_STAGES:-}" ] && [ -z "${CI:-}" ] && [ "$mode" != fix ]; then
+if [ -n "${GATEWAY_GATE_STAGES:-}" ] && [ -z "${CI:-}" ] && [ "$mode" != fix ] \
+    && ! { [ "${GATEWAY_GATE_STAGES}" = local ] && [ -n "${CI_SANDBOX:-}" ]; }; then
   echo "quality-gate.sh: GATEWAY_GATE_STAGES=$GATEWAY_GATE_STAGES is set in this shell: the gate would run only part of itself. Unset it (it is for CI jobs; scripts/quality-gate.sh pre is the partial run for a workstation)" >&2
   exit 2
 fi
@@ -32,11 +33,11 @@ case "$mode" in
   pre)
     python3 "$root/scripts/gate_fix.py" || echo 'quality-gate.sh pre: a fixer could not finish (above); the checks still run' >&2
     mode=changed; requested=pre; GATEWAY_GATE_STAGES=quick; export GATEWAY_GATE_STAGES ;;
-  *) echo 'usage: scripts/quality-gate.sh [fast|full|release|changed|public|fix|pre]' >&2; exit 2 ;;
+  *) echo 'usage: scripts/quality-gate.sh [fast|full|release|changed|public|fix|pre|local [--postgres]]' >&2; exit 2 ;;
 esac
 if [ "$#" -gt 0 ]; then shift; fi
 if [ "$#" -ne 0 ]; then
-  echo 'usage: scripts/quality-gate.sh [fast|full|release|changed|public|fix|pre]' >&2
+  echo 'usage: scripts/quality-gate.sh [fast|full|release|changed|public|fix|pre|local [--postgres]]' >&2
   exit 2
 fi
 # Full/release include both complete sequential Go rounds and browser/package

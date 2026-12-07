@@ -19,7 +19,7 @@ from test_process import (
 )
 
 from test_services import (
-    ROOT, RUN_ID, FixtureError, LocalDocker, TestServices, event, gate_lock,
+    ROOT, RUN_ID, SERVICE_ENV, FixtureError, LocalDocker, TestServices, event, gate_lock,
     reject_shared_endpoints, reject_paid_opt_ins,
 )
 
@@ -54,10 +54,43 @@ CLEANUP_OWED = 75
 # already ran, and a loaded machine answers a moment later.
 CLEANUP_BACKOFF = (2, 5)
 PENDING_ENV = "GATEWAY_TEST_PENDING_CLEANUPS"
+# An isolated runner has no Docker socket: its launcher starts the test
+# services on the runner's own loopback and names a file holding their
+# addresses here. The runner then uses them instead of
+# starting any, and owes no cleanup (the launcher removes them).
+PROVIDED_ENV = "GATEWAY_TEST_SERVICES_FILE"
+PROVIDER = "m7gtw isolated runner"
 # A gate names a file here; the runner writes it when, and only when, it
 # exits CLEANUP_OWED, so a command that happens to exit 75 itself is never
 # taken for "passed, cleanup owed".
 OWED_FILE_ENV = "GATEWAY_TEST_CLEANUP_OWED_FILE"
+
+
+def provided_services(environ=None):
+    """The services the isolated runner's launcher started, or None. The
+    file must come from that launcher, name every service variable, and
+    point at loopback only: never a shared or remote endpoint."""
+    environ = os.environ if environ is None else environ
+    named = environ.get(PROVIDED_ENV, "").strip()
+    if not named:
+        return None
+    try:
+        data = json.loads(Path(named).read_text(encoding="utf-8"))
+        provided = data["env"]
+        if data.get("provider") != PROVIDER or not RUN_ID.fullmatch(str(data.get("run_id", ""))):
+            raise ValueError
+    except (OSError, ValueError, KeyError, TypeError):
+        raise FixtureError("the provided test services file is unreadable or not the isolated runner's") from None
+    missing = [key for key in SERVICE_ENV if not provided.get(key)]
+    if missing:
+        raise FixtureError("the provided test services lack " + ", ".join(missing))
+    for key in ("GATEWAY_TEST_MEMCACHED_ADDRESS", "GATEWAY_TEST_CLICKHOUSE_ADDRESS"):
+        if not str(provided[key]).startswith("127.0.0.1:"):
+            raise FixtureError("provided test services must be on loopback: " + key)
+    for key, marker in (("GATEWAY_TEST_DATABASE_URL", "@127.0.0.1:"), ("GATEWAY_TEST_REDIS_URL", "//127.0.0.1:")):
+        if marker not in str(provided[key]):
+            raise FixtureError("provided test services must be on loopback: " + key)
+    return {key: str(value) for key, value in provided.items() if key.startswith("GATEWAY_TEST_")}
 
 
 def pending_directory(environ=None):
@@ -223,7 +256,11 @@ def main(argv=None):
             if args.gate_mode:
                 stack.enter_context(gate_lock(ROOT / ".quality-gate.lock"))
             child_env = dict(os.environ)
-            if args.gate_mode not in ("fast", "changed"):
+            provided = None if args.cleanup_run else provided_services()
+            if provided is not None and args.gate_mode not in ("fast", "changed"):
+                child_env.update(provided)
+                event("test_services_provided", run_id=provided.get("GATEWAY_TEST_RUN_ID", ""))
+            elif args.gate_mode not in ("fast", "changed"):
                 docker = LocalDocker(timeout=args.docker_timeout_seconds,
                                      cancellation=cancellation, context=args.docker_context)
                 if args.expected_daemon_id and docker.daemon_id != args.expected_daemon_id:

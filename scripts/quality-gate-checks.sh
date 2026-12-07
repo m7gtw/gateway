@@ -85,10 +85,22 @@ stages="${GATEWAY_GATE_STAGES:-all}"
 gate_past_build=0
 # "quick" is the author's check before delivery (scripts/quality-gate.sh pre):
 # of the sections the change selects, the static ones that need no console
-# build, which answer in about a minute.
-if [ "$stages" = quick ]; then
+# build, which answer in about a minute, and the public export's checks
+# when an exported path changed (on 2026-12-07 they failed late seven
+# times, at the end of a batch's gate; they need no build either).
+# "local" is the changed gate in the isolated runner (scripts/quality-gate.sh
+# local): every selected section but the PostgreSQL stage (run only
+# with GATEWAY_GATE_POSTGRES=1, which the launcher's --postgres sets with the
+# services), the public export (pre's, on the host, where the private lists
+# are) and Semgrep (a container of its own, which the launcher runs after
+# the gate when the change selects it).
+if [ "$stages" = quick ] || [ "$stages" = local ]; then
   if [ "$selecting" != 1 ]; then
-    echo 'GATEWAY_GATE_STAGES=quick is the changed gate before delivery (scripts/quality-gate.sh pre)' >&2
+    echo "GATEWAY_GATE_STAGES=$stages is a part of the changed gate (scripts/quality-gate.sh pre or local)" >&2
+    exit 2
+  fi
+  if [ "$stages" = local ] && [ -z "${CI_SANDBOX:-}" ]; then
+    echo 'GATEWAY_GATE_STAGES=local runs in the isolated runner only (scripts/quality-gate.sh local)' >&2
     exit 2
   fi
 elif [ "$stages" != all ]; then
@@ -106,9 +118,16 @@ fi
 stage_wanted() {
   [ "$stages" = all ] && return 0
   if [ "$stages" = quick ]; then
-    case "$1" in 'console build') gate_past_build=1 ;; esac
+    case "$1" in 'console build') gate_past_build=1 ;; 'public export') return 0 ;; esac
     [ "$stage_name" = static ] && [ "$gate_past_build" = 0 ] && return 0
     return 1
+  fi
+  if [ "$stages" = local ]; then
+    case "$1" in 'public export' | 'Semgrep over both trees') return 1 ;; esac
+    if [ "$stage_name" = postgres ] && [ "${GATEWAY_GATE_POSTGRES:-}" != 1 ]; then
+      return 1
+    fi
+    return 0
   fi
   case "$1" in 'console dependencies' | 'console build') return 0 ;; esac
   case " $stages " in *" $stage_name "*) return 0 ;; esac

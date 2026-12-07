@@ -315,7 +315,8 @@ class RoundTrip(unittest.TestCase):
         """One stage of the gate, or the checks before delivery, passing is
         not the gate passing."""
         for stages, words in (("static", "PARTIAL (only the stage(s) static), passed"),
-                              ("quick", "PARTIAL (pre: only the static checks ahead of the console build), passed"),
+                              ("quick", "PARTIAL (pre: only the static checks ahead of the console build and the public export), passed"),
+                              ("local", "PARTIAL (local: the changed gate in the isolated runner, without the PostgreSQL stage"),
                               ("", ", full, passed;")):
             with self.subTest(stages=stages), mock.patch.dict(os.environ, {"GATEWAY_GATE_STAGES": stages}):
                 state, _ = self.prepare("partial-" + (stages or "whole"))
