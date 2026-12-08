@@ -161,6 +161,7 @@ for (const width of [1440, 390])
     await dialog.getByLabel("Team").selectOption(team.id);
     await expect(create).toBeEnabled();
     await create.click();
+    await expect.poll(() => writes.length).toBe(1);
     expect(writes).toEqual([
       {
         alias: expect.stringMatching(/^Claude Code, \d{4}-\d{2}-\d{2}$/),

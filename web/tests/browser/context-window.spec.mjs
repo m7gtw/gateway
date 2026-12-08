@@ -109,6 +109,7 @@ test("clearing the limit removes the margin too", async ({ page }) => {
   ).toBeVisible();
   await group.getByLabel("Maximum input tokens").fill("");
   await page.getByRole("button", { name: /Save/ }).last().click();
+  await expect.poll(() => writes.length).toBe(1);
   expect(writes).toHaveLength(1);
   const target = writes[0].body.model.targets[0];
   expect(target.max_input_tokens).toBeUndefined();
@@ -135,6 +136,7 @@ test("an embeddings alias offers only to remove a stored limit", async ({
   await groups.getByRole("button", { name: "Remove context window" }).click();
   await expect(groups).toHaveCount(0);
   await page.getByRole("button", { name: /Save/ }).last().click();
+  await expect.poll(() => writes.length).toBe(1);
   expect(writes).toHaveLength(1);
   expect(writes[0].body.model.targets[0].max_input_tokens).toBeUndefined();
 });

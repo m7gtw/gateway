@@ -221,6 +221,7 @@ for (const width of [1440, 390])
     expect(box.x + box.width).toBeLessThanOrEqual(width);
     expect(await noOverflow(page)).toBeLessThanOrEqual(0);
     await page.getByRole("button", { name: /Save/ }).last().click();
+    await expect.poll(() => writes.length).toBe(1);
     expect(writes).toHaveLength(1);
     expect(writes[0].method).toBe("PUT");
     expect(writes[0].body.model.file_defaults).toEqual({
@@ -252,6 +253,7 @@ test("an untouched alias sends no file defaults, and a reversed page range is re
   await field.getByLabel("First page").fill("");
   await field.getByLabel("Last page").fill("");
   await page.getByRole("button", { name: /Save/ }).last().click();
+  await expect.poll(() => writes.length).toBe(1);
   expect(writes).toHaveLength(1);
   expect("file_defaults" in writes[0].body.model).toBe(false);
 });

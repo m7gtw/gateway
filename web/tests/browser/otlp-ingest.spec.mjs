@@ -363,3 +363,35 @@ for (const width of [1440, 390]) {
       expect(value, `overflow of ${name}`).toBeLessThanOrEqual(1);
   });
 }
+
+// A trace link followed while the console is signing in opens the trace.
+// On a busy CI runner the render that signs the console in outlasted
+// React's 5 ms scheduler frame, so its effects ran in a later task, and the
+// test's second page.goto landed in between: the page-to-address sync wrote
+// that render's older page over the link, then #/traces, and the explorer
+// list opened instead of the trace. Here the clock moves 50 ms on once the
+// signed-in shell is drawn (the frame is spent, as on that runner), and the
+// link lands from a MutationObserver callback, which runs in that gap.
+test("a trace link followed while the console signs in opens the trace", async ({
+  page,
+}) => {
+  await setup(page, { width: 1440 });
+  const link = `#/traces/${T}?span=00f067aa0ba902b9`;
+  await page.addInitScript((target) => {
+    const now = performance.now.bind(performance);
+    let late = 0;
+    performance.now = () => {
+      if (!late && document.querySelector(".app-shell")) late = 50;
+      return now() + late;
+    };
+    const observer = new MutationObserver(() => {
+      if (!document.querySelector(".app-shell")) return;
+      observer.disconnect();
+      window.location.hash = target;
+    });
+    observer.observe(document, { childList: true, subtree: true });
+  }, link);
+  await page.goto("/ui/#/analytics");
+  await expect(page.getByText("App · Agent").first()).toBeVisible();
+  expect(new URL(page.url()).hash).toContain(`#/traces/${T}`);
+});

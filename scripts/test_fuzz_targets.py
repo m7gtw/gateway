@@ -112,10 +112,13 @@ class Runs(unittest.TestCase):
         self.scratch.write("p/x_test.go", "package p\nfunc FuzzA(f *testing.F) {}\nfunc FuzzB(f *testing.F) {}\n")
 
     def fake_go(self, crash):
-        """go test -list, then one run per target; FuzzB writes a crasher."""
+        """go test -list, the package's fuzz build, then one run per target;
+        FuzzB writes a crasher."""
         def run(command, **kwargs):
             if "-list" in command:
                 return completed("FuzzA\nFuzzB\nok  p 0.1s\n")
+            if "-c" in command:
+                return completed()
             name = next(a for a in command if a.startswith("-fuzz=")).removeprefix("-fuzz=^").removesuffix("$")
             self.assertIn("-fuzztime=7s", command)
             self.assertIn("-parallel=2", command)
@@ -148,12 +151,70 @@ class Runs(unittest.TestCase):
         def run(command, **kwargs):
             if "-list" in command:
                 return completed("FuzzA\nFuzzB\nok  p 0.1s\n")
+            if "-c" in command:
+                return completed()
             self.scratch.write("p/testdata/fuzz/FuzzA/feed", "go test fuzz v1\n")
             return completed("PASS\n")
         with patch.object(module.subprocess, "run", side_effect=run):
             status, _, err = quiet(lambda: module.main(["--root", str(self.scratch.root), "--fuzztime", "7s"]))
         self.assertEqual(status, 1)
         self.assertIn("p/testdata/fuzz/FuzzA/feed", err)
+
+    def test_each_package_is_built_once_before_its_targets_under_its_own_bound(self):
+        """The release gate's first push run stopped the first target after
+        its 200 s with 0 executions: on a clean checkout its `go test -fuzz`
+        was still compiling the instrumented package and its dependencies.
+        The compile now runs first, once per package, bounded on its own."""
+        self.scratch.write("q/y_test.go", "package q\nfunc FuzzC(f *testing.F) {}\n")
+        calls = []
+        def run(command, **kwargs):
+            if "-list" in command:
+                return completed("FuzzC\nok  q 0.1s\n" if command[-1] == "./q" else "FuzzA\nFuzzB\nok  p 0.1s\n")
+            calls.append((command, kwargs.get("timeout")))
+            if "-c" in command:
+                return completed()
+            return completed("fuzz: elapsed: 7s, execs: 99 (14/sec), new interesting: 0 (total: 1)\nPASS\n")
+        with patch.object(module.subprocess, "run", side_effect=run):
+            status, out, _ = quiet(lambda: module.main(["--root", str(self.scratch.root), "--fuzztime", "7s", "--build-timeout", "900"]))
+        self.assertEqual(status, 0, out)
+        steps = [("build " + c[-1]) if "-c" in c else next(a for a in c if a.startswith("-fuzz=")) for c, _ in calls]
+        self.assertEqual(steps, ["build ./p", "-fuzz=^FuzzA$", "-fuzz=^FuzzB$", "build ./q", "-fuzz=^FuzzC$"])
+        build, build_timeout = calls[0]
+        self.assertEqual(build[:4], ["go", "test", "-c", "-fuzz=^Fuzz"])
+        self.assertEqual(build_timeout, 900)
+        self.assertTrue(all(timeout == 7 + 120 + 60 for c, timeout in calls if "-c" not in c))
+        self.assertIn("built p fuzz binary in", out)
+
+    def test_a_failed_or_stopped_build_fails_its_targets_and_the_rest_still_runs(self):
+        self.scratch.write("q/y_test.go", "package q\nfunc FuzzC(f *testing.F) {}\n")
+        for failure in ("status", "timeout"):
+            with self.subTest(failure=failure):
+                fuzzed = []
+                def run(command, **kwargs):
+                    if "-list" in command:
+                        return completed("FuzzC\nok  q 0.1s\n" if command[-1] == "./q" else "FuzzA\nFuzzB\nok  p 0.1s\n")
+                    if "-c" in command and command[-1] == "./p":
+                        if failure == "timeout":
+                            raise subprocess.TimeoutExpired(command, kwargs["timeout"], output=b"partial")
+                        return completed("p/x_test.go:2: undefined: broken", 1)
+                    if "-c" in command:
+                        return completed()
+                    fuzzed.append(next(a for a in command if a.startswith("-fuzz=")))
+                    return completed("fuzz: elapsed: 7s, execs: 99 (14/sec)\nPASS\n")
+                with patch.object(module.subprocess, "run", side_effect=run):
+                    status, out, err = quiet(lambda: module.main(["--root", str(self.scratch.root), "--fuzztime", "7s", "--build-timeout", "30"]))
+                self.assertEqual(status, 1)
+                self.assertEqual(fuzzed, ["-fuzz=^FuzzC$"])
+                self.assertIn("FAIL  p fuzz binary", out)
+                self.assertIn("FAIL p FuzzA: not run, the package's fuzz build failed", out)
+                self.assertIn("2 of 3 targets failed: FuzzA, FuzzB", err)
+                self.assertIn("the fuzz build was stopped after 30 s" if failure == "timeout" else "undefined: broken", err)
+
+    def test_build_bound_is_whole_seconds(self):
+        self.assertEqual(module.build_seconds("1200"), 1200)
+        for bad in ("0", "-1", "1.5", "20s", "100000"):
+            with self.assertRaises(Exception):
+                module.build_seconds(bad)
 
 
 class RealFuzzer(unittest.TestCase):

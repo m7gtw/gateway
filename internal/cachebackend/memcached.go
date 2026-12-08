@@ -110,10 +110,17 @@ func (t *memcachedTransport) set(ctx context.Context, key string, v []byte, ttl 
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
-	seconds := int32((ttl + time.Second - 1) / time.Second) // #nosec G115 -- Set bounds the expiry to five minutes
-	if seconds < 1 {
+	if ttl <= 0 {
 		return nil
 	}
+	// Memcached counts a relative expiration on its own whole-second
+	// clock: an item stored with N is gone once that clock has ticked N
+	// times, which can be N-1 seconds and a fraction after the write, so a
+	// one-second item could vanish before it was read back (the boot and
+	// health checks' probe). The extra second makes every item live at
+	// least its TTL; the expiry encoded in an entry still ends its hits on
+	// time (Get), and the probe is a single key.
+	seconds := int32((ttl+time.Second-1)/time.Second) + 1 // #nosec G115 -- Set bounds the expiry to five minutes
 	return t.client.Set(&memcache.Item{Key: key, Value: v, Expiration: seconds})
 }
 func (t *memcachedTransport) ping(ctx context.Context) error {

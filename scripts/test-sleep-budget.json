@@ -1,6 +1,5 @@
 {
   "cmd/gateway/quota_off_boot_test.go": 1,
-  "cmd/gateway/quota_startup_regression_test.go": 1,
   "cmd/gateway/stop_process_test.go": 4,
   "ee/evals/capture_cache_test.go": 1,
   "ee/evals/evals_public_gateway_test.go": 1,

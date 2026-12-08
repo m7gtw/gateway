@@ -201,6 +201,7 @@ test("flag off keeps a stored policy visible and removable", async ({
     .getByLabel("Unsupported parameters")
     .selectOption("refuse");
   await page.getByRole("button", { name: /Save/ }).last().click();
+  await expect.poll(() => writes.length).toBe(1);
   expect(writes).toHaveLength(1);
   const model = writes[0].body.model;
   expect(model.unsupported_parameters).toBeUndefined();
@@ -229,6 +230,7 @@ test("removing an earlier target keeps each drop list with its target", async ({
     "user",
   );
   await page.getByRole("button", { name: /Save/ }).last().click();
+  await expect.poll(() => writes.length).toBe(1);
   expect(writes).toHaveLength(1);
   expect(writes[0].body.model.targets).toHaveLength(1);
   expect(writes[0].body.model.targets[0].model).toBe("second");

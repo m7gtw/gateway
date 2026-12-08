@@ -1,6 +1,6 @@
 {
  "schema": 1,
- "comment": "Capabilities of each Go dependency module's own code (capslock, Linux build), for scripts/check-go-capabilities.py. Written by its --update, never by hand.",
+ "comment": "Capabilities of each Go dependency module's own code (capslock, the union of the linux/amd64 and linux/arm64 builds), for scripts/check-go-capabilities.py. Written by its --update, never by hand.",
  "inputs_sha256": "7c7fcf8f36e48128bf92674a161ee574f1b5599532eb6b5683609dc432a97d15",
  "modules": {
   "cloud.google.com/go/compute/metadata": {
@@ -122,6 +122,7 @@
   "github.com/go-webauthn/x": {
    "version": "v0.3.1",
    "capabilities": [
+    "ARBITRARY_EXECUTION",
     "FILES",
     "NETWORK",
     "REFLECT",
@@ -274,7 +275,9 @@
   },
   "github.com/segmentio/asm": {
    "version": "v1.2.1",
-   "capabilities": []
+   "capabilities": [
+    "ARBITRARY_EXECUTION"
+   ]
   },
   "github.com/shopspring/decimal": {
    "version": "v1.6.0",

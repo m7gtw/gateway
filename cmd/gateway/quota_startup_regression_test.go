@@ -15,7 +15,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 
@@ -32,7 +31,7 @@ func TestQuotaReviewManagementOnlyBootWithPostgres(t *testing.T) {
 		os.Exit(run(nil, os.Getenv, os.Stdout, os.Stderr))
 	}
 	dsn := testservices.Database(t)
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	conn, err := pgx.Connect(ctx, dsn)
 	if err != nil {
@@ -82,35 +81,17 @@ models: [{id: public, capabilities: [chat], targets: [{provider: provider, model
 	}
 	cmd := exec.CommandContext(ctx, executable, "-test.run=^TestQuotaReviewManagementOnlyBootWithPostgres$")
 	cmd.Env = append(os.Environ(), "GATEWAY_QUOTA_REVIEW_CHILD=1", "GATEWAY_CONFIG="+path, "QUOTA_REVIEW_DATABASE="+u.String(), "QUOTA_REVIEW_ADMIN="+hex.EncodeToString(hash[:]), "QUOTA_REVIEW_SESSION="+strings.Repeat("s", 32), "QUOTA_REVIEW_PROVIDER=synthetic", "GATEWAY_DRAIN_DELAY=0s")
-	logs, err := os.Create(filepath.Join(t.TempDir(), "startup.log"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer logs.Close()
-	cmd.Stdout, cmd.Stderr = logs, logs
-	if err := cmd.Start(); err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = cmd.Process.Signal(syscall.SIGTERM); _ = cmd.Wait() }()
+	// The wait ends when the child answers ready or exits, within the
+	// test's bound. A fixed 12 s readiness deadline failed the release
+	// gate's race round: the race-instrumented child, booting next to other
+	// packages' tests on a 4-vCPU runner, applied all migrations and logged
+	// "gateway starting" after 11.6 s, ready just past the deadline.
+	child := startChild(t, cmd, address)
+	child.waitFor(t, ctx, "became ready", func() bool { return child.readiness() == http.StatusOK })
+	defer func() { _ = child.stop(t) }()
 	jar, _ := cookiejar.New(nil)
 	client := &http.Client{Timeout: time.Second, Jar: jar}
 	base := "http://" + address
-	ready := false
-	for deadline := time.Now().Add(12 * time.Second); time.Now().Before(deadline); {
-		response, err := client.Get(base + "/health/ready")
-		if err == nil {
-			_ = response.Body.Close()
-			if response.StatusCode == 200 {
-				ready = true
-				break
-			}
-		}
-		time.Sleep(30 * time.Millisecond)
-	}
-	if !ready {
-		data, _ := os.ReadFile(logs.Name())
-		t.Fatalf("management-only main did not become ready: %s", data)
-	}
 	response, err := client.Post(base+"/api/v1/admin/login", "application/json", bytes.NewBufferString(`{"token":"`+token+`"}`))
 	if err != nil {
 		t.Fatal(err)

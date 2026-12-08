@@ -393,7 +393,9 @@ func expireRealFixtureSlot(t *testing.T, ctx context.Context, b *Backend, key st
 				return errors.New("Memcached did not return the stored TTL")
 			}
 			ttl, err := strconv.Atoi(strings.TrimPrefix(fields[1], "t"))
-			if err != nil || ttl <= 0 || ttl > 300 {
+			// Set's ceiling (five minutes and one second) plus the second
+			// the transport adds for Memcached's whole-second clock.
+			if err != nil || ttl <= 0 || ttl > 302 {
 				return errors.New("Memcached did not store a bounded TTL")
 			}
 			return client.client.Touch(key, -1)
@@ -474,5 +476,100 @@ func TestProbeStepsOnRealServices(t *testing.T) {
 	defer down.Close()
 	if steps := down.Probe(context.Background(), sha256.Sum256([]byte("config"))); len(steps) != 1 || steps[0].Name != "ping" || steps[0].OK {
 		t.Fatalf("%+v", steps)
+	}
+}
+
+// memcachedClock reads the "time" of the server's stats: the whole-second
+// clock its relative expirations count, so a test can tell when it ticks.
+func memcachedClock(t *testing.T, conn net.Conn, reader *bufio.Reader) int64 {
+	t.Helper()
+	if _, err := io.WriteString(conn, "stats\r\n"); err != nil {
+		t.Fatal(err)
+	}
+	clock := int64(-1)
+	for {
+		line, err := reader.ReadString('\n')
+		if err != nil {
+			t.Fatal("memcached stats:", err)
+		}
+		line = strings.TrimSpace(line)
+		if line == "END" {
+			break
+		}
+		if value, ok := strings.CutPrefix(line, "STAT time "); ok {
+			if clock, err = strconv.ParseInt(value, 10, 64); err != nil {
+				t.Fatal("memcached stats time:", line)
+			}
+		}
+	}
+	if clock < 0 {
+		t.Fatal("memcached stats carry no time")
+	}
+	return clock
+}
+
+// An entry written with a one-second TTL is still there right after the
+// write. Memcached counts a relative expiration on its own whole-second
+// clock, so an item stored with 1 was gone as soon as that clock ticked,
+// which can be the next millisecond: the boot check (Validate) and the
+// health check (Probe) write a one-second probe and read it back, and
+// failed with "exact cache backend unavailable" whenever the tick fell
+// between the two (the release gate's race round on a busy CI runner).
+// The server's own clock is the oracle: the write lands within one second
+// of it, the read comes after its next tick, and the entry still expires
+// once the clock has passed the TTL and the extra second.
+func TestMemcachedShortTTLOutlivesTheServerClockTick(t *testing.T) {
+	address := testservices.Memcached(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	conn, err := (&net.Dialer{}).DialContext(ctx, "tcp", address)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	deadline, _ := ctx.Deadline()
+	if err := conn.SetDeadline(deadline); err != nil {
+		t.Fatal(err)
+	}
+	reader := bufio.NewReader(io.LimitReader(conn, 1<<20))
+	tr, err := newMemcached(ctx, config.CacheBackendConfig{Backend: "memcached", Addresses: []string{address}, Timeout: "1s"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tr.close()
+	key := fmt.Sprintf("ttl_tick_%d", time.Now().UnixNano())
+	want := []byte("m7gtw-cache-probe-v1")
+	// The write's second is known when the clock reads the same before
+	// and after it.
+	written := int64(-1)
+	for attempt := 0; attempt < 5 && written < 0; attempt++ {
+		before := memcachedClock(t, conn, reader)
+		if err := tr.set(ctx, key, want, time.Second); err != nil {
+			t.Fatal(err)
+		}
+		if memcachedClock(t, conn, reader) == before {
+			written = before
+		}
+	}
+	if written < 0 {
+		t.Fatal("the memcached clock ticked across every one of five writes")
+	}
+	waitClock := func(at int64) {
+		t.Helper()
+		for memcachedClock(t, conn, reader) < at {
+			select {
+			case <-ctx.Done():
+				t.Fatalf("the memcached clock never reached %d", at)
+			case <-time.After(10 * time.Millisecond):
+			}
+		}
+	}
+	waitClock(written + 1)
+	if got, err := tr.get(ctx, key); err != nil || string(got) != string(want) {
+		t.Fatalf("a one-second entry was gone after the server clock's next tick: %q %v", got, err)
+	}
+	waitClock(written + 2)
+	if _, err := tr.get(ctx, key); !errors.Is(err, errMissing) {
+		t.Fatalf("the entry outlived its TTL and the clock's second: %v", err)
 	}
 }

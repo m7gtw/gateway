@@ -159,6 +159,45 @@ class Verdict(unittest.TestCase):
                          "go.mod or go.sum changed: run scripts/check-go-capabilities.py --update")
 
 
+class Architectures(unittest.TestCase):
+    """Every shipped Linux architecture is analysed with GOARCH set, never
+    the caller's, and a module's capabilities are the union."""
+
+    def test_each_architecture_is_analysed_and_merged(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        tools = Path(tmp.name)
+        (tools / check.TOOL).write_text("")
+        calls = []
+
+        def run(command, cwd=None, env=None, **_):
+            calls.append((command[0], env["GOOS"], env["GOARCH"], command))
+            if command[0] == "go":
+                return check.subprocess.CompletedProcess(command, 0, "example.test/asm example.test/asm v1.2.1\n", "")
+            arch = command[command.index("-goarch") + 1]
+            caps = [{"capability": "CAPABILITY_ARBITRARY_EXECUTION", "capabilityType": "CAPABILITY_TYPE_DIRECT",
+                     "packageDir": "example.test/asm"}] if arch == "amd64" else []
+            caps.append({"capability": "CAPABILITY_REFLECT", "capabilityType": "CAPABILITY_TYPE_DIRECT",
+                         "packageDir": "example.test/asm"})
+            report = {"packageInfo": [{"path": "example.test/asm"}], "capabilityInfo": caps}
+            return check.subprocess.CompletedProcess(command, 0, json.dumps(report), "")
+
+        original, environ = check.subprocess.run, dict(os.environ)
+        check.subprocess.run = run
+        os.environ["GOARCH"] = "arm64"
+        try:
+            result = check.analyse(tools, tools)
+        finally:
+            check.subprocess.run = original
+            os.environ.clear()
+            os.environ.update(environ)
+        self.assertEqual(check.ARCHES, ("amd64", "arm64"))
+        self.assertEqual([(tool, goos, arch) for tool, goos, arch, _ in calls],
+                         [("go", "linux", "amd64"), (str(tools / check.TOOL), "linux", "amd64"),
+                          ("go", "linux", "arm64"), (str(tools / check.TOOL), "linux", "arm64")])
+        self.assertEqual(result, {"example.test/asm": {"version": "v1.2.1", "capabilities": ["ARBITRARY_EXECUTION", "REFLECT"]}})
+
+
 class RealAnalysis(unittest.TestCase):
     """The pinned capslock over a scratch module with a local dependency."""
 
@@ -215,6 +254,35 @@ class RealAnalysis(unittest.TestCase):
         status, text = self.run_main("--update")
         self.assertEqual(status, 0, text)
         self.assertEqual(self.run_main()[0], 0)
+
+    def test_assembly_of_one_architecture_is_recorded_whatever_the_host(self):
+        """Two modules' amd64 assembly was missing from a record written on
+        an arm64 workstation (GOARCH inherited) and new on the amd64 CI
+        runner. Here the dependency has amd64 assembly and a pure Go copy
+        elsewhere; the record holds it with GOARCH set to either."""
+        self.write("dep/dep.go", 'package dep\n\nimport "strings"\n\n'
+                                 'func Title(s string) string { return strings.Repeat(strings.ToUpper(s), int(add(0, 1))) }\n')
+        self.write("dep/add_amd64.go", "//go:build amd64\n\npackage dep\n\nfunc add(a, b int64) int64\n")
+        self.write("dep/add_amd64.s", '#include "textflag.h"\n\nTEXT \u00b7add(SB), NOSPLIT, $0-24\n'
+                                      "\tMOVQ a+0(FP), AX\n\tADDQ b+8(FP), AX\n\tMOVQ AX, ret+16(FP)\n\tRET\n")
+        self.write("dep/add_other.go", "//go:build !amd64\n\npackage dep\n\nfunc add(a, b int64) int64 { return a + b }\n")
+        self.write(check.ALLOW, "")
+        for host in ("arm64", "amd64"):
+            with self.subTest(host=host):
+                # Each host writes the first record afresh.
+                (self.root / check.RECORD).unlink(missing_ok=True)
+                previous = os.environ.get("GOARCH")
+                os.environ["GOARCH"] = host
+                try:
+                    status, text = self.run_main("--update")
+                finally:
+                    if previous is None:
+                        os.environ.pop("GOARCH")
+                    else:
+                        os.environ["GOARCH"] = previous
+                self.assertEqual(status, 0, text)
+                capabilities = check.read_record(self.root)["modules"]["example.test/dep"]["capabilities"]
+                self.assertIn("ARBITRARY_EXECUTION", capabilities)
 
     def test_missing_tool_is_never_a_pass(self):
         self.write("go.sum", "changed\n")

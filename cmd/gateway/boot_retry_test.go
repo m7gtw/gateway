@@ -78,6 +78,14 @@ models: [{id: public, capabilities: [chat], targets: [{provider: provider, model
 		}
 	}
 	cmd.Env = append(cmd.Env, "GATEWAY_BOOT_RETRY_HELPER=1", "GATEWAY_CONFIG="+path, "BOOT_RETRY_DATABASE="+databaseURL, "BOOT_RETRY_PROVIDER=synthetic")
+	return startChild(t, cmd, listen)
+}
+
+// startChild starts a gateway child process listening on listen, collects
+// its output and reports its exit, so a wait on it ends when the child
+// exits first instead of at a wall-clock guess of how long a boot takes.
+func startChild(t *testing.T, cmd *exec.Cmd, listen string) *bootChild {
+	t.Helper()
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		t.Fatal(err)

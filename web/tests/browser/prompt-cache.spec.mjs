@@ -129,6 +129,7 @@ test("prompt cache off removes a stored policy on a Bedrock target", async ({
   await cache.getByLabel("Automatic cache points").selectOption("off");
   await expect(cache.getByLabel("Cache lifetime")).toHaveCount(0);
   await page.getByRole("button", { name: /Save/ }).last().click();
+  await expect.poll(() => writes.length).toBe(1);
   expect(writes).toHaveLength(1);
   expect(writes[0].body.model.targets[0].prompt_cache).toBeUndefined();
 });
@@ -161,6 +162,7 @@ test("a provider change leaves a removable prompt cache", async ({ page }) => {
   await cache.getByRole("button", { name: "Remove prompt cache" }).click();
   await expect(cache).toHaveCount(0);
   await page.getByRole("button", { name: /Save/ }).last().click();
+  await expect.poll(() => writes.length).toBe(1);
   expect(writes).toHaveLength(1);
   expect(writes[0].body.model.targets[0].prompt_cache).toBeUndefined();
 });

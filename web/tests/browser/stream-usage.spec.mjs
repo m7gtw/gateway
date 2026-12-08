@@ -67,6 +67,7 @@ for (const width of [1440, 390])
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width).toBeLessThanOrEqual(width);
     await page.getByRole("button", { name: /Save/ }).last().click();
+    await expect.poll(() => writes.length).toBe(1);
     expect(writes).toHaveLength(1);
     expect(writes[0].body.model.stream_usage).toBe("inject");
   });
@@ -85,6 +86,7 @@ test("a stored inject stays visible with the flag off and can be removed", async
   await expect(select).toHaveValue("inject");
   await select.selectOption("client");
   await page.getByRole("button", { name: /Save/ }).last().click();
+  await expect.poll(() => writes.length).toBe(1);
   expect(writes).toHaveLength(1);
   expect(writes[0].body.model.stream_usage).toBeUndefined();
 });

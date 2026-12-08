@@ -152,8 +152,12 @@ func TestJavaScriptPluginSandboxBoundsAndIsolation(t *testing.T) {
 	if v := verdictOf(t, call(sp, "a", jsInput("a", "x"))); v.Reason != "shadow_1" {
 		t.Fatal(v)
 	}
-	// A verdict above the output limit returns nothing.
-	if out := run("a", "flood"); out.Status != StatusOutputLimit || len(out.Output) != 0 {
+	// A verdict above the output limit returns nothing. It runs on the 10 s
+	// engine too: building and serializing the 1 MiB verdict took longer
+	// than the 500 ms deadline under the race detector on a 4-vCPU CI
+	// runner running other packages' tests ("flood timeout 0"), which says
+	// nothing about the output limit. A timeout still fails the check.
+	if out := call(mp, "a", jsInput("a", "flood")); out.Status != StatusOutputLimit || len(out.Output) != 0 {
 		t.Fatal("flood", out.Status, len(out.Output))
 	}
 	// A throw, a promise, a non-object and a missing entry point are

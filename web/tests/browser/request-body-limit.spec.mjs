@@ -62,6 +62,7 @@ for (const width of [1440, 390])
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width).toBeLessThanOrEqual(width);
     await page.getByRole("button", { name: /Save/ }).last().click();
+    await expect.poll(() => writes.length).toBe(1);
     expect(writes).toHaveLength(1);
     expect(writes[0].body.model.max_request_body_mib).toBe(16);
   });
@@ -74,6 +75,7 @@ test("a stored limit can be cleared to inherit the deployment limit", async ({
   await expect(input).toHaveValue("32");
   await input.fill("");
   await page.getByRole("button", { name: /Save/ }).last().click();
+  await expect.poll(() => writes.length).toBe(1);
   expect(writes).toHaveLength(1);
   expect(writes[0].body.model.max_request_body_mib).toBeUndefined();
 });

@@ -93,6 +93,7 @@ for (const width of [1440, 390])
       ),
     ).toBe(true);
     await page.getByRole("button", { name: /Save/ }).last().click();
+    await expect.poll(() => writes.length).toBe(1);
     expect(writes).toHaveLength(1);
     expect(writes[0].body.model.speech).toEqual({
       delivery: "buffer",
@@ -120,6 +121,7 @@ test("back to streamed clips removes the block, and a bad limit is refused befor
   expect(writes).toHaveLength(0);
   await field.getByLabel("Delivery").selectOption("stream");
   await page.getByRole("button", { name: /Save/ }).last().click();
+  await expect.poll(() => writes.length).toBe(1);
   expect(writes).toHaveLength(1);
   expect("speech" in writes[0].body.model).toBe(false);
 });

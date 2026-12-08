@@ -487,11 +487,20 @@ function ConsoleApp() {
       window.removeEventListener("popstate", onHash);
     };
   }, []);
+  // The address this render's page was decided with. React runs the effect
+  // below after the render is painted; a link followed in between (a pasted
+  // trace link while the session is still being read) has already moved
+  // the address, and its hashchange sets the page for the next render.
+  // Writing this render's older page there replaced the link: #/traces/<id>
+  // became #/analytics, then #/traces, and the trace never opened.
+  const renderedHash = window.location.hash;
   useEffect(() => {
     // Before login the fragment may be an invite (#invite=); only after it
     // does the URL start reflecting the page.
     if (!csrf || readMCPNotice() || window.location.hash === "#/" + page)
       return;
+    // A newer navigation owns the address (above).
+    if (window.location.hash !== renderedHash) return;
     // Keep a journey permalink in the address bar while it is being opened.
     if (page === "logs" && journeyIDFromHash()) return;
     // Keep a comparison link: Evals reads and updates it.

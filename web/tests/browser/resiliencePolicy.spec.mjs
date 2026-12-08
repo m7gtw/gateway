@@ -564,6 +564,7 @@ for (const status of [400, 409, 422])
     await panel
       .getByRole("button", { name: "Save circuit policy", exact: true })
       .click();
+    await expect.poll(() => writes.length).toBe(2);
     expect(writes).toHaveLength(2);
     expect(writes[1].body.version).toBe(0);
   });

@@ -119,6 +119,7 @@ test("retry flag off keeps latent policy visible and removable", async ({
   await expect(policy.getByLabel("Total attempts")).toHaveValue("3");
   await policy.getByLabel("Configure inference retry policy").uncheck();
   await page.getByRole("button", { name: /Save/ }).last().click();
+  await expect.poll(() => writes.length).toBe(1);
   expect(writes).toHaveLength(1);
   expect(writes[0].body.model.retry).toBeUndefined();
 });
@@ -146,6 +147,7 @@ test("chat alias with two targets configures a retry policy", async ({
   await policy.getByLabel("Configure inference retry policy").check();
   await policy.getByLabel("Total attempts").fill("2");
   await page.getByRole("button", { name: /Save/ }).last().click();
+  await expect.poll(() => writes.length).toBe(1);
   expect(writes).toHaveLength(1);
   expect(writes[0].body.model.targets).toHaveLength(2);
   expect(writes[0].body.model.retry).toEqual({

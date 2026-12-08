@@ -27,7 +27,11 @@ Capabilities outside JUDGED (reflection, runtime internals, calls capslock
 cannot follow) are recorded and never fail: nearly every module has them. A
 capability is attributed to the module whose own code reaches the standard
 library for it, not to every module that calls that one. The analysis is of
-the Linux build, the one that ships in the image.
+the Linux builds that ship (ARCHES: amd64 and arm64), each one analysed and
+a module's capabilities the union of both, so the record never depends on
+the machine that writes it: GOARCH was inherited once, and a record written
+on an arm64 workstation missed what two modules' amd64 assembly does, which
+the amd64 CI runner then reported as new.
 
 Usage: check-go-capabilities.py [--root DIR] [--tools DIR] [--verify | --update]
 """
@@ -45,6 +49,8 @@ RECORD = "scripts/go-capabilities.lock.json"
 ALLOW = "scripts/go-capabilities-allow.txt"
 TOOL = "capslock"
 INPUTS = ("go.mod", "go.sum")
+# The architectures of the Linux image and archives (release.yml).
+ARCHES = ("amd64", "arm64")
 # The capabilities that fail when new. Names are capslock's, without the
 # CAPABILITY_ prefix.
 JUDGED = ("ARBITRARY_EXECUTION", "CGO", "EXEC", "FILES", "MODIFY_SYSTEM_STATE", "NETWORK", "OPERATING_SYSTEM",
@@ -114,17 +120,30 @@ def analyse(root, tools):
     binary = tools / TOOL
     if not binary.is_file():
         raise Failure(f"{binary}: not installed; run scripts/install-security-tools.sh")
-    # The caller's Go environment (caches, GOPATH) with the settings that
-    # decide what is analysed fixed here.
+    modules = {}
+    for arch in ARCHES:
+        for module, entry in analyse_arch(root, binary, arch).items():
+            merged = modules.setdefault(module, {"version": entry["version"], "capabilities": set()})
+            if merged["version"] != entry["version"]:
+                raise Failure(f"{module} resolves to {merged['version']} and {entry['version']} on different architectures")
+            merged["capabilities"] |= entry["capabilities"]
+    return {module: {"version": entry["version"], "capabilities": sorted(entry["capabilities"])}
+            for module, entry in sorted(modules.items())}
+
+
+def analyse_arch(root, binary, arch):
+    """{module: {"version", "capabilities" (a set)}} of the linux/<arch> build."""
+    # The caller's Go environment (caches, GOPATH) with every setting that
+    # decides what is analysed fixed here, the architecture included.
     env = {**os.environ, "GOFLAGS": "-mod=readonly", "GOPROXY": "off", "GOTOOLCHAIN": "local", "GOWORK": "off",
-           "GOOS": "linux", "CGO_ENABLED": "0"}
+           "GOOS": "linux", "GOARCH": arch, "CGO_ENABLED": "0"}
     try:
         listed = subprocess.run(["go", "list", "-deps", "-f", GO_LIST, "./..."], cwd=root, env=env, capture_output=True,
                                 text=True, timeout=600)
     except (OSError, subprocess.SubprocessError) as error:
         raise Failure(f"go list did not run ({error})") from None
     if listed.returncode != 0:
-        raise Failure("go list failed: " + listed.stderr.strip()[-600:])
+        raise Failure(f"go list failed (linux/{arch}): " + listed.stderr.strip()[-600:])
     packages = {}
     for line in listed.stdout.splitlines():
         parts = line.split()
@@ -134,12 +153,13 @@ def analyse(root, tools):
     if not packages:
         return {}
     try:
-        result = subprocess.run([str(binary), "-goos", "linux", "-packages", ",".join(sorted(packages)), "-output", "json",
-                                 "-omit_paths", "-force_local_module"], cwd=root, env=env, capture_output=True, text=True, timeout=1800)
+        result = subprocess.run([str(binary), "-goos", "linux", "-goarch", arch, "-packages", ",".join(sorted(packages)),
+                                 "-output", "json", "-omit_paths", "-force_local_module"], cwd=root, env=env,
+                                capture_output=True, text=True, timeout=1800)
     except (OSError, subprocess.SubprocessError) as error:
         raise Failure(f"capslock did not run ({error})") from None
     if result.returncode != 0:
-        raise Failure(f"capslock gave no result (exit {result.returncode}): {result.stderr.strip()[-600:]}")
+        raise Failure(f"capslock gave no result for linux/{arch} (exit {result.returncode}): {result.stderr.strip()[-600:]}")
     try:
         report = json.loads(result.stdout)
         analysed = {info["path"] for info in report["packageInfo"]}
@@ -154,9 +174,8 @@ def analyse(root, tools):
         raise Failure(f"capslock's report is malformed ({error})") from None
     missing = sorted(set(packages) - analysed)
     if missing:
-        raise Failure(f"capslock did not analyse {len(missing)} package(s), the first {missing[0]}: no verdict")
-    return {module: {"version": entry["version"], "capabilities": sorted(entry["capabilities"])}
-            for module, entry in sorted(modules.items())}
+        raise Failure(f"capslock did not analyse {len(missing)} package(s) of linux/{arch}, the first {missing[0]}: no verdict")
+    return modules
 
 
 def new_capabilities(recorded, current):
@@ -188,7 +207,7 @@ def stale_accepted(modules, accepted):
 
 def write_record(root, digest, modules):
     record = {"schema": 1,
-              "comment": "Capabilities of each Go dependency module's own code (capslock, Linux build), for scripts/check-go-capabilities.py. Written by its --update, never by hand.",
+              "comment": "Capabilities of each Go dependency module's own code (capslock, the union of the linux/amd64 and linux/arm64 builds), for scripts/check-go-capabilities.py. Written by its --update, never by hand.",
               "inputs_sha256": digest, "modules": modules}
     (root / RECORD).write_text(json.dumps(record, indent=1) + "\n", encoding="utf-8")
 
