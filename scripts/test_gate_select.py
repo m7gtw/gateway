@@ -383,7 +383,15 @@ class ChecksScriptSelection(unittest.TestCase):
                          "site/landing/node_modules"):
                 (tmp / path).mkdir(parents=True, exist_ok=True)
             text = (ROOT / select.CHECKS).read_text(encoding="utf-8")
-            (tmp / "scripts/quality-gate-checks.sh").write_text(text, encoding="utf-8")
+            # The runner's view: the gate names uname and its harness by
+            # absolute path, which this copy points at a Linux uname and a
+            # marker.
+            (tmp / "stub-uname").write_text("#!/bin/sh\necho Linux\n")
+            (tmp / "stub-uname").chmod(0o755)
+            (tmp / "harness-runner.sh").touch()
+            (tmp / "scripts/quality-gate-checks.sh").write_text(
+                text.replace("/usr/bin/uname", str(tmp / "stub-uname")).replace("/harness/runner.sh", str(tmp / "harness-runner.sh")),
+                encoding="utf-8")
             log = tmp / "calls.log"
             stub = '#!/bin/sh\nprintf "%s\\n" "$(basename "$0") $*" >> "{}"\n'.format(log)
             for name in set(re.findall(r"scripts/([A-Za-z0-9_.-]+\.sh)", text)) - {"quality-gate-checks.sh"}:
@@ -399,7 +407,9 @@ class ChecksScriptSelection(unittest.TestCase):
             env = {"PATH": f"{tmp / 'bin'}:/usr/bin:/bin", "HOME": str(tmp), "GATEWAY_GATE_RUNNER": mode,
                    "GATE_AREAS": areas, "GATE_REUSABLE": reusable, "OPENAPI_PYTHON": str(tmp / "bin/openapi-python"),
                    "GATEWAY_TEST_DATABASE_URL": "postgres://stub", "GATEWAY_TEST_REDIS_URL": "redis://stub",
-                   "GATEWAY_TEST_MEMCACHED_ADDRESS": "stub:11211", "SECURITY_PUBLICATION": "stub"}
+                   "GATEWAY_TEST_MEMCACHED_ADDRESS": "stub:11211", "SECURITY_PUBLICATION": "stub",
+                   # The isolated runner's marks (the gate refuses a host run).
+                   "CI_SANDBOX": "1"}
             result = subprocess.run(["sh", str(tmp / "scripts/quality-gate-checks.sh"), mode], env=env,
                                     capture_output=True, text=True, timeout=60)
             self.assertEqual(result.returncode, 0, result.stderr[-500:])

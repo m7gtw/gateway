@@ -32,6 +32,17 @@ class GateEntrypointTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="m7gtw-entrypoint-test-") as folder:
             directory = Path(folder)
             record = directory / "argv.json"
+            # The runner's view: the entry point names uname and the harness
+            # by absolute path; a copy of it, next to the real scripts' names,
+            # points them at a Linux uname and a marker.
+            (directory / "uname").write_text("#!/bin/sh\necho Linux\n")
+            (directory / "uname").chmod(0o755)
+            (directory / "marker").touch()
+            entry = directory / "root/scripts/quality-gate.sh"
+            entry.parent.mkdir(parents=True)
+            entry.write_text((services.ROOT / "scripts/quality-gate.sh").read_text(encoding="utf-8")
+                             .replace("/usr/bin/uname", str(directory / "uname"))
+                             .replace("/harness/runner.sh", str(directory / "marker")), encoding="utf-8")
             shim = directory / "python3"
             shim.write_text(
                 "#!" + sys.executable + "\n"
@@ -50,16 +61,21 @@ class GateEntrypointTests(unittest.TestCase):
             # public budget from it.
             env = dict(os.environ, PATH=str(directory) + os.pathsep + os.environ.get("PATH", ""),
                        GATE_ENTRYPOINT_RECORD=str(record), GATE_ENTRYPOINT_EXIT=child_exit,
-                       GATEWAY_GATE_PROFILE="public")
+                       GATEWAY_GATE_PROFILE="public",
+                       # The isolated runner's marks: on the host the entry
+                       # point starts the runner instead (AGENTS.md rule 16).
+                       CI_SANDBOX="1")
             result = subprocess.run(
-                ["sh", str(services.ROOT / "scripts/quality-gate.sh"), *arguments],
+                ["sh", str(entry), *arguments],
                 cwd=directory, env=env, text=True, capture_output=True, timeout=10,
             )
             forwarded = None
             if record.exists():
                 invocations = record.read_text().splitlines()
                 self.assertEqual(len(invocations), 1, "entrypoint retried its child")
-                forwarded = json.loads(invocations[0])
+                # The copy's root stands for the repository's.
+                forwarded = [arg.replace(str(directory / "root"), str(services.ROOT))
+                             for arg in json.loads(invocations[0])]
         self.assertFalse(directory.exists())
         return result, forwarded
 

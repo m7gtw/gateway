@@ -44,6 +44,24 @@ def script_groups(text=None):
     return [g.strip() for g in match.group(1).split("|")]
 
 
+def as_runner(text, directory):
+    """The script as the isolated runner's copy would run it: the gate
+    names /usr/bin/uname and /harness/runner.sh by absolute path, so the
+    stub copy points them at a uname that answers Linux and a marker file.
+    The run still needs CI_SANDBOX=1 (runner_env)."""
+    directory = Path(directory)
+    (directory / "bin").mkdir(exist_ok=True)
+    uname = directory / "bin/stub-uname"
+    uname.write_text("#!/bin/sh\necho Linux\n")
+    uname.chmod(0o755)
+    (directory / "harness-runner.sh").touch()
+    return text.replace("/usr/bin/uname", str(uname)).replace("/harness/runner.sh", str(directory / "harness-runner.sh"))
+
+
+def runner_env(_directory=None):
+    return {"CI_SANDBOX": "1"}
+
+
 class StubTree:
     """A scratch copy of the gate script whose every callee only logs."""
 
@@ -56,7 +74,7 @@ class StubTree:
         (self.dir / "web/node_modules").mkdir(parents=True)
         (self.dir / "docs-site/node_modules").mkdir(parents=True)
         self.log = self.dir / "calls.log"
-        (self.dir / "scripts/quality-gate-checks.sh").write_text(text, encoding="utf-8")
+        (self.dir / "scripts/quality-gate-checks.sh").write_text(as_runner(text, self.dir), encoding="utf-8")
         # One log line per call, with newlines inside arguments flattened.
         stub = '#!/bin/sh\nprintf "%s\\n" "$(basename "$0") $(printf "%s" "$*" | tr "\\n" " ")" >> "{log}"\n'.format(log=self.log)
         names = set(re.findall(r"scripts/([A-Za-z0-9_.-]+\.sh)", text)) - {"quality-gate-checks.sh"}
@@ -72,7 +90,7 @@ class StubTree:
     def run(self, mode, group=None, shard=None, profile=None):
         self.log.write_text("")
         env = {"PATH": f"{self.dir / 'bin'}:/usr/bin:/bin", "HOME": str(self.dir),
-               "GATEWAY_GATE_RUNNER": mode, **ENV}
+               "GATEWAY_GATE_RUNNER": mode, **ENV, **runner_env(self.dir)}
         if group:
             env["GATEWAY_GATE_GROUP"] = group
         if shard is not None:

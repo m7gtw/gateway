@@ -56,6 +56,10 @@ FIXERS = [
 # that proves it, and the command that provides it.
 NEEDS = {
     "prettier": ("web/node_modules", ["npm", "--prefix", "web", "ci", "--no-audit", "--no-fund"]),
+    # The timeout check type-checks the gateway, which embeds the console's
+    # build: on a fresh checkout (the isolated runner's) it fails without it.
+    "timeout codemod": ("web/dist", ["npm", "--prefix", "web", "run", "build"]),
+    "timeout baseline": ("web/dist", ["npm", "--prefix", "web", "run", "build"]),
 }
 
 # Checks of the gate that fail on a file's content and have no fixer, each

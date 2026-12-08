@@ -43,7 +43,18 @@ def environment(home):
            "GIT_CONFIG_KEY_2": "core.hooksPath", "GIT_CONFIG_VALUE_2": os.devnull,
            "GIT_CONFIG_KEY_3": "core.attributesFile", "GIT_CONFIG_VALUE_3": os.devnull,
            "GIT_CONFIG_KEY_4": "core.commitGraph", "GIT_CONFIG_VALUE_4": "false"}
+    # In an isolated runner (CI_SANDBOX) the only way out is an allowlist
+    # proxy: without its variables the capture's tools (curl, Trivy, npm)
+    # cannot reach the advisory hosts at all. Nothing else is inherited.
+    if os.environ.get("CI_SANDBOX") == "1":
+        for name in PROXY_VARIABLES:
+            if os.environ.get(name):
+                env[name] = os.environ[name]
     return env
+
+
+PROXY_VARIABLES = ("HTTPS_PROXY", "HTTP_PROXY", "https_proxy", "http_proxy", "NO_PROXY", "no_proxy",
+                   "npm_config_proxy", "npm_config_https_proxy")
 
 
 def git(root, env, *args, data=None, output=None, cancellation=None):

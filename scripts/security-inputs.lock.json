@@ -103,7 +103,7 @@
     "scripts/dead-code.sh": "fc59ac7bb3a0235ebb2b90c5b48358f431a6d545c4bc326facfeaeb85072d3da",
     "scripts/dead-code-allow.txt": "42be06628add4990a7c6cd5f230ee02bebdd14f90bedbcbeb812b4b72a08f7e5",
     "scripts/test-support-packages.txt": "4e9395214786731fc68f7e6afe7eef81397ad9ef91478def59e753de76a08e68",
-    "scripts/security_secrets.py": "89e336f36cf25e75d9433a09a4e048e33f1739ded1be63b2de8f567d42a997b3",
+    "scripts/security_secrets.py": "624350865ae68d69e6e8de5230b2070ec984dae94ed462ecc2a4613ca8a9dd95",
     "web/.npmrc": "5f1ee59111452caac9a5442f3cb5e67be1014c86fd12f0b0ea0379e6ffb37b88",
     ".compose-exceptions.yaml": "b8f9b9d483789a5a0a18caffb96f78ce481b3b8bb8215c5bcd0134030427183e",
     "scripts/check-compose.py": "d6c8e3288cd892a33a25e1764e32f39af1e2d3868d57a460507208ba9ab4e853",

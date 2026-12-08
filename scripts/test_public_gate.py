@@ -80,8 +80,18 @@ def run(profile, stages=None, mode="fast", owed=None, result_wanted=False, marke
             path = tmp / "bin" / name
             path.write_text(stub, encoding="utf-8")
             path.chmod(0o755)
+        # The gate names uname and its harness by absolute path: this copy
+        # points them at a Linux uname and a marker (the runner's view).
+        (tmp / "harness-runner.sh").touch()
+        (tmp / "stub-uname").write_text("#!/bin/sh\necho Linux\n")
+        (tmp / "stub-uname").chmod(0o755)
+        (tmp / "scripts/quality-gate-checks.sh").write_text(
+            text.replace("/usr/bin/uname", str(tmp / "stub-uname")).replace("/harness/runner.sh", str(tmp / "harness-runner.sh")),
+            encoding="utf-8")
         env = {"PATH": f"{tmp / 'bin'}:/usr/bin:/bin", "HOME": str(tmp), "GATEWAY_GATE_RUNNER": mode,
-               "GATEWAY_GATE_PROFILE": profile, "OPENAPI_PYTHON": str(tmp / "bin/openapi-python")}
+               "GATEWAY_GATE_PROFILE": profile, "OPENAPI_PYTHON": str(tmp / "bin/openapi-python"),
+               # The isolated runner's marks (the gate refuses a host run).
+               "CI_SANDBOX": "1"}
         if stages is not None:
             env["GATEWAY_GATE_STAGES"] = stages
         if shard is not None:
@@ -163,9 +173,17 @@ class PublicProfile(unittest.TestCase):
             self.assertEqual(private, public)
 
     def test_public_profile_is_fast_or_release_only(self):
+        linux = Path(tempfile.mkdtemp(prefix="uname-"))
+        self.addCleanup(shutil.rmtree, linux, ignore_errors=True)
+        (linux / "uname").write_text("#!/bin/sh\necho Linux\n")
+        (linux / "uname").chmod(0o755)
+        (linux / "marker").touch()
+        copy = linux / "quality-gate-checks.sh"
+        copy.write_text(SCRIPT.read_text(encoding="utf-8").replace("/usr/bin/uname", str(linux / "uname"))
+                        .replace("/harness/runner.sh", str(linux / "marker")), encoding="utf-8")
         env = {"PATH": os.environ["PATH"], "GATEWAY_GATE_RUNNER": "full", "GATEWAY_GATE_PROFILE": "public",
-               "GATEWAY_TEST_DATABASE_URL": "postgres://stub"}
-        result = subprocess.run(["sh", str(SCRIPT), "full"], env=env, capture_output=True, text=True, timeout=60)
+               "GATEWAY_TEST_DATABASE_URL": "postgres://stub", "CI_SANDBOX": "1"}
+        result = subprocess.run(["sh", str(copy), "full"], env=env, capture_output=True, text=True, timeout=60)
         self.assertEqual(result.returncode, 2)
         self.assertIn("profile of the fast and release gates", result.stderr)
         calls = run("public", mode="release", extra=RELEASE_ENV)
@@ -312,17 +330,21 @@ class LocalMode(unittest.TestCase):
         self.assertNotIn("export-public.py --check", calls)
 
     def test_local_runs_only_in_the_isolated_runner_and_only_as_changed(self):
-        outside = run("private", "local", mode="changed", result_wanted=True)
+        outside = run("private", "local", mode="changed", result_wanted=True, extra=(("CI_SANDBOX", ""),))
         self.assertEqual(outside.returncode, 2)
-        self.assertIn("isolated runner only", outside.stderr)
+        # The development repository's host guard refuses first; the public
+        # tree's stage check otherwise.
+        self.assertTrue("isolated runner only" in outside.stderr or "refused on this machine's host" in outside.stderr,
+                        outside.stderr)
         fast = run("private", "local", mode="fast", result_wanted=True, extra=(("CI_SANDBOX", "1"),))
         self.assertEqual(fast.returncode, 2)
 
     @unittest.skipUnless(IN_PRIVATE_TREE, "private repository only")
     def test_the_entry_point_hands_local_to_the_launcher(self):
         entry = (ROOT / "scripts/quality-gate.sh").read_text(encoding="utf-8")
-        block = entry.split("  local)\n", 1)[1].split(";;", 1)[0]
-        self.assertIn('scripts/sandbox.py" gate', block)
+        block = entry.split("if ! gate_isolated; then\n", 1)[1].split("\nfi\n", 1)[0]
+        self.assertIn("pre|fix|changed|fast|local|release-local)", block)
+        self.assertIn('scripts/sandbox.py" gate --tree "$root" --mode "$mode"', block)
 
 
 class Stages(unittest.TestCase):

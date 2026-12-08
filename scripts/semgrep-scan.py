@@ -257,8 +257,11 @@ def checkout_commit(checkout):
 
 
 def scan_command(docker, image, source, config, output, pull="missing"):
-    """The container run: no network, the caller's own user, the tree read-only."""
+    """The container run: no network, the caller's own user, the tree
+    read-only, a read-only root with a scratch /tmp, no capability and no
+    privilege gain."""
     return [docker, "run", "--rm", "--network", "none", "--pull", pull,
+            "--read-only", "--tmpfs", "/tmp", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
             "--user", f"{os.getuid()}:{os.getgid()}", "-e", "HOME=/tmp",
             "-v", f"{source}:/src:ro", "-v", f"{config}:/rules:ro", "-v", f"{output}:/out",
             "-w", "/src", image,
@@ -275,13 +278,18 @@ def main(argv=None):
     parser.add_argument("--source", type=Path, default=ROOT, help="tree to scan (default: this repository)")
     parser.add_argument("--output", type=Path, default=ROOT / "test-results/semgrep")
     parser.add_argument("--docker", default="docker")
+    parser.add_argument("--lock", type=Path, default=ROOT / LOCK,
+                        help="the lock naming the image and the rules commit (default: this script's repository's, "
+                             "never the scanned tree's)")
     parser.add_argument("--pull", choices=("missing", "never"), default="missing",
                         help="never: a missing image fails instead of being downloaded")
     args = parser.parse_args(argv)
     try:
-        # The scanned tree's own lock names the image and the rules commit.
+        # This script's own repository names the image and the rules
+        # commit, never the scanned tree (which may be one under test); in
+        # CI the two are the same checkout.
         source = args.source.resolve()
-        lock = json.loads((source / LOCK).read_text(encoding="utf-8"))
+        lock = json.loads(args.lock.read_text(encoding="utf-8"))
         image, pin = lock["images"]["semgrep"], lock["semgrep_rules"]
         commit = checkout_commit(args.rules)
         if commit != pin["commit"]:
