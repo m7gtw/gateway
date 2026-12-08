@@ -314,6 +314,16 @@ test("invalid drafts do not execute RSS links and held history never reappears a
   );
   expect(state.errors).toEqual([]);
   await page.getByLabel("Exact provider ID").fill("");
+  // Clearing the field brings the draft back to the applied filters, so the
+  // console reloads that view, and Apply stays disabled while it loads.
+  // Holding before that load landed held it instead of Apply's, and Apply
+  // never came back (public CI run 48013393694): wait for it to land.
+  await expect(
+    page.getByRole("region", {
+      name: "Original source change events",
+      exact: true,
+    }),
+  ).toBeVisible();
   state.hold = true;
   await page
     .getByRole("button", { name: "Apply source filters", exact: true })

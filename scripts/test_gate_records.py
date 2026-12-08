@@ -318,7 +318,9 @@ class RoundTrip(unittest.TestCase):
                               ("quick", "PARTIAL (pre: only the static checks ahead of the console build and the public export), passed"),
                               ("local", "PARTIAL (local: the changed gate in the isolated runner, without the PostgreSQL stage"),
                               ("", ", full, passed;")):
-            with self.subTest(stages=stages), mock.patch.dict(os.environ, {"GATEWAY_GATE_STAGES": stages}):
+            # The run's own --postgres must not change the words this checks.
+            with self.subTest(stages=stages), mock.patch.dict(os.environ, {"GATEWAY_GATE_STAGES": stages,
+                                                                            "GATEWAY_GATE_POSTGRES": ""}):
                 state, _ = self.prepare("partial-" + (stages or "whole"))
                 (state / "passed").write_text("selection map\t1\n", encoding="utf-8")
                 output = io.StringIO()

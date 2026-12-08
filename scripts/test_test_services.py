@@ -487,6 +487,12 @@ class FakeDocker:
             if self.ps is None:
                 raise services.FixtureError("injected listing failure")
             return self.ps
+        if args[0] == "compose" and "logs" in args:
+            return getattr(self, "logs", "")
+        if args[0] == "compose" and "ps" in args and "--quiet" in args:
+            return "e" * 64 if getattr(self, "health", None) else ""
+        if args[0] == "inspect":
+            return self.health
         if "port" in args:
             return "127.0.0.1:54321"
         if "--filter" in args:
@@ -563,9 +569,39 @@ class FixtureContracts(unittest.TestCase):
             with self.subTest(case=name):
                 scope, docker = self.fixture()
                 docker.fail_up, docker.ps = True, listing
-                with self.assertRaises(services.FixtureError) as found:
+                with self.assertRaises(services.FixtureError) as found, redirect_stderr(io.StringIO()), \
+                        patch.object(services.time, "monotonic", side_effect=[100.0, 101.0]):
                     scope.start()
                 self.assertEqual(str(found.exception), message)
+
+    def test_an_unhealthy_service_is_named_with_its_time_and_what_it_said(self):
+        """Compose stops waiting when a health check reports unhealthy,
+        long before the limit (public CI run 48013393694: 67 s of 180 s).
+        The message says so, and the service's last log lines and health
+        check outputs are printed, the run's passwords never among them."""
+        docker = FakeDocker()
+        scope = services.TestServices(docker, RUN, startup_timeout=180, cleanup_timeout=1)
+        self.addCleanup(scope.temp.cleanup)
+        docker.fail_up = True
+        docker.ps = "\n".join(json.dumps({"Service": name, "State": "running", "Health": health}) for name, health in
+                              (("postgres", "healthy"), ("redis", "healthy"), ("memcached", ""), ("clickhouse", "unhealthy")))
+        docker.logs = "Application: Ready for connections.\x1b[0m\nuser gateway_test password " + scope.clickhouse_password
+        docker.health = json.dumps({"Status": "unhealthy", "Log": [
+            {"ExitCode": 1, "Output": "Bad arguments: unrecognised option '" + scope.clickhouse_password + "'\n"}] * 4})
+        log = io.StringIO()
+        with self.assertRaises(services.FixtureError) as found, redirect_stderr(log), \
+                patch.object(services.time, "monotonic", side_effect=[1000.0, 1067.4]):
+            scope.start()
+        self.assertEqual(str(found.exception),
+                         "test services not ready after 67 s of 180 s: waited on clickhouse (running, health check unhealthy)")
+        printed = log.getvalue()
+        self.assertIn("--- clickhouse: last 40 log lines ---\nApplication: Ready for connections.[0m", printed)
+        self.assertEqual(printed.count("exit 1: Bad arguments: unrecognised option '[run password]'"), 3)
+        self.assertNotIn(scope.clickhouse_password, printed)
+        self.assertNotIn("\x1b", printed)
+        self.assertNotIn("--- postgres", printed)  # only what the start waited on
+        logs = next(args for args, _ in docker.calls if "logs" in args)
+        self.assertEqual(logs[-6:], ["logs", "--no-color", "--no-log-prefix", "--tail", "40", "clickhouse"])
 
     def test_a_silent_memcached_is_named(self):
         scope, docker = self.fixture()
@@ -594,8 +630,15 @@ class FixtureContracts(unittest.TestCase):
                 image = re.search(r"image: \$\{[A-Z_]+:-([^}]+)\}", block)
                 self.assertTrue(image and services.PINNED_IMAGE.fullmatch(image[1]))
                 self.assertIn("target: " + str(services.SERVICE_PORTS[name]), block)
-                if name != "memcached":  # Memcached is probed by the runner itself.
-                    self.assertIn("healthcheck:", block)
+                if name == "memcached":  # Memcached is probed by the runner itself.
+                    continue
+                self.assertIn("healthcheck:", block)
+                # A run's password on a health check's command line is
+                # parsed by the client: one starting with "-" read as an
+                # option made ClickHouse's check fail every time (public CI
+                # run 48013393694). The clients read it from the environment.
+                test = re.search(r"^      test: (.*)$", block, re.M)
+                self.assertTrue(test and "PASSWORD" not in test[1] and "--password" not in test[1], test and test[1])
 
     def test_config_rejects_unsafe_resources_without_teardown(self):
         for mutation in (

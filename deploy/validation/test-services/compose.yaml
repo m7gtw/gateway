@@ -80,7 +80,15 @@ services:
     labels:
       io.m7gtw.test-run: ${GATEWAY_TEST_RUN_ID:?owned test runner required}
     healthcheck:
-      test: [CMD-SHELL, 'clickhouse-client --user "$$CLICKHOUSE_USER" --password "$$CLICKHOUSE_PASSWORD" --query "SELECT 1"']
+      # No credential on the command line: clickhouse-client reads the
+      # container's CLICKHOUSE_USER and CLICKHOUSE_PASSWORD itself. With
+      # `--password "$$CLICKHOUSE_PASSWORD"`, a run password starting with
+      # "-" (1 in 64 of secrets.token_urlsafe) made the client take
+      # `--password` as "ask for it" and the password as an unknown option
+      # (programs/client/Client.cpp, readArguments): every check failed at
+      # once, Docker marked the service unhealthy after 60 of them, and the
+      # run failed (public CI run 48013393694, go-race 2/5, after 67 s).
+      test: [CMD, clickhouse-client, --query, "SELECT 1"]
       interval: 1s
       timeout: 3s
       retries: 60

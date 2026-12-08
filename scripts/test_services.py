@@ -210,11 +210,20 @@ class TestServices:
             raise FixtureError("invalid local test service port")
         return value
 
-    def waited_on(self):
+    def waited_on(self, elapsed):
         """What a start that did not finish was waiting on: every service
-        that is not running and healthy, with its state. Only fixed words
-        and the services' own names reach the message."""
-        prefix = "test services not ready within " + str(self.startup_timeout) + " s"
+        that is not running and healthy, with its state, and the services
+        that exist among them (their logs are worth reading). Only fixed
+        words and the services' own names reach the message.
+
+        Compose's --wait stops as soon as a health check reports unhealthy,
+        well before its limit: the message says how long the start took,
+        not only the limit it was given, so a service that failed is not
+        read as one that was slow."""
+        if elapsed >= self.startup_timeout:
+            prefix = "test services not ready within " + str(self.startup_timeout) + " s"
+        else:
+            prefix = "test services not ready after " + str(int(elapsed)) + " s of " + str(self.startup_timeout) + " s"
         try:
             listing = self.compose("ps", "--all", "--format", "json")
             rows = []
@@ -222,7 +231,7 @@ class TestServices:
                 parsed = json.loads(chunk) if chunk.strip() else []
                 rows += parsed if isinstance(parsed, list) else [parsed]
         except (FixtureError, ValueError, TypeError):
-            return prefix + " (their state could not be read)"
+            return prefix + " (their state could not be read)", []
         states = {}
         for row in rows:
             if not isinstance(row, dict) or row.get("Service") not in SERVICE_PORTS:
@@ -240,20 +249,56 @@ class TestServices:
         waiting = [name + " (" + states.get(name, "not created") + ")" for name in self.services
                    if name in states or name not in seen]
         if not waiting:
-            return prefix + " (every service reports ready; Docker did not answer in time)"
-        return prefix + ": waited on " + ", ".join(waiting)
+            return prefix + " (every service reports ready; Docker did not answer in time)", []
+        return prefix + ": waited on " + ", ".join(waiting), [name for name in self.services if name in states]
+
+    def redact(self, text):
+        """A service's own output, fit for a public log: the run's passwords
+        replaced, control characters (terminal escapes) dropped, each line
+        bounded."""
+        for secret in (self.password, self.clickhouse_password):
+            text = text.replace(secret, "[run password]")
+        lines = ("".join(c for c in line if c == "\t" or c.isprintable())[:400] for line in text.splitlines())
+        return "\n".join(lines)
+
+    def show_logs(self, names, tail=40):
+        """Print, on stderr, the last log lines and the last health check
+        outputs of each service a failed start waited on: the cause is in
+        them (a health check that cannot pass says why in its output), and
+        a CI run's services are gone once it ends."""
+        import sys
+        for name in names:
+            try:
+                logs = self.redact(self.compose("logs", "--no-color", "--no-log-prefix", "--tail", str(tail), name))
+            except FixtureError:
+                logs = "(its logs could not be read)"
+            checks = []
+            try:
+                ids = self.compose("ps", "--all", "--quiet", name).split()
+                health = json.loads(self.docker.call(["inspect", "--format", "{{json .State.Health}}", ids[0]])) if ids else None
+                for entry in ((health or {}).get("Log") or [])[-3:]:
+                    checks.append("exit " + str(entry.get("ExitCode")) + ": " + self.redact(str(entry.get("Output", ""))).strip())
+            except (FixtureError, ValueError, TypeError, AttributeError):
+                checks.append("(its health checks could not be read)")
+            print("--- " + name + ": last " + str(tail) + " log lines ---\n" + (logs or "(no output)"), file=sys.stderr)
+            if checks:
+                print("--- " + name + ": last health checks ---\n" + "\n".join(checks), file=sys.stderr)
+            print("--- end of " + name + " ---", file=sys.stderr, flush=True)
 
     def start(self):
         self.validate()
         self.may_have_resources = True  # An interrupted up may have created resources.
-        deadline = time.monotonic() + self.startup_timeout
+        started = time.monotonic()
+        deadline = started + self.startup_timeout
         try:
             self.compose("up", "--detach", "--wait", "--wait-timeout", str(self.startup_timeout),
                          "--pull", "never", "--no-build", *self.services, timeout=self.startup_timeout + self.docker.timeout)
         except FixtureError:
             # Fail with the cause: which service the start was waiting on,
-            # not only that a Docker command failed.
-            raise FixtureError(self.waited_on()) from None
+            # not only that a Docker command failed, and what it said.
+            message, failing = self.waited_on(time.monotonic() - started)
+            self.show_logs(failing)
+            raise FixtureError(message) from None
         addresses = {name: self.endpoint(name) for name in self.services}
         while True:
             if self.docker.cancellation is not None:
