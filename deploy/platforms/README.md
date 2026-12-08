@@ -2,7 +2,7 @@
 
 Templates that run the published image `ghcr.io/m7gtw/gateway` with a PostgreSQL database on a hosted platform. Every one starts the same gateway with the same five variables; they differ only in which of them the platform generates.
 
-Each file is checked on every change: it parses, names the released image, and its variables start the gateway. Render and DigitalOcean ran the 0.1.0 setup-token flow for real on 2026-12-07, from the image to the first administrator. Railway, Google Cloud Run, Azure Container Apps and AWS ran once with 0.0.1 and the earlier administrator hash. Fly.io has not been deployed by the project: treat it as a trial.
+Each file is checked on every change: it parses, names the released image, and its variables start the gateway. Render, DigitalOcean and the published Railway template ran the 0.1.0 setup-token flow for real on 2026-12-07, from the image to the first administrator. Google Cloud Run, Azure Container Apps and AWS ran once with 0.0.1 and the earlier administrator hash. Fly.io has not been deployed by the project: treat it as a trial.
 
 ## What every template sets
 
@@ -30,7 +30,7 @@ It writes `m7gtw-secrets/tokens.env` (the administrator and client tokens: keep 
 | --- | --- | --- |
 | Render | `render/render.yaml` (paid plans), `render/render.free.yaml` (30-day trial database) | `https://render.com/deploy?repo=https://github.com/m7gtw/gateway&blueprintPath=deploy/platforms/render/render.yaml` |
 | DigitalOcean App Platform | `.do/deploy.template.yaml` at the root of the repository | `https://cloud.digitalocean.com/apps/new?repo=https://github.com/m7gtw/gateway/tree/main` |
-| Railway | `railway/variables.env` (the template lives in Railway, see below) | The template's link |
+| Railway | `railway/variables.env` (the template lives in Railway, see below) | `https://railway.com/deploy/m7gtw` |
 | Fly.io | `fly/fly.toml`, `fly/deploy.sh` | `FLY_APP=<name> sh deploy/platforms/fly/deploy.sh` |
 | Google Cloud Run | `gcp/` (Terraform: Cloud Run, Cloud SQL, Secret Manager) | `terraform apply -var project=<project ID>` in `deploy/platforms/gcp`; see [its README](gcp/README.md) |
 | Azure Container Apps | `azure/` (Terraform: Container Apps, PostgreSQL Flexible Server) | `terraform apply -var subscription_id=<ID>` in `deploy/platforms/azure`; see [its README](azure/README.md) |
@@ -46,7 +46,7 @@ After the deploy, open `https://<your address>/ui/`: the first visit asks for th
 Railway keeps a template in its dashboard, not in a file. It is composed once, by a maintainer:
 
 1. In the workspace settings, open Templates and choose New Template.
-2. Add a PostgreSQL database service; keep its name, `Postgres`. Open its Volumes and make sure one is mounted at `/var/lib/postgresql/data`; add it when it is missing. Railway's PostgreSQL image refuses to start without a volume at that path.
+2. Add PostgreSQL from the composer's **Database** menu (not as a Docker image): it brings the variables the database needs (`PGDATA`, `POSTGRES_PASSWORD`, `DATABASE_URL` and the rest). Keep its name, `Postgres`, and check that a volume is mounted at `/var/lib/postgresql/data`. A `Postgres` service without those variables crashes ("PGDATA variable does not start with the expected volume mount path"), and the gateway then refuses to start without `GATEWAY_DATABASE_URL`: the first published template did exactly this on 2026-12-07.
 3. Add a service from the Docker image `ghcr.io/m7gtw/gateway:<version>`, named `gateway`.
 4. Paste `railway/variables.env` into the service's variables (Raw Editor). Every secret is generated; leave `OPENAI_API_KEY` optional, with the description of the table above.
 5. Set the health check path to `/health/ready` and generate a public domain on port 8080.

@@ -57,9 +57,16 @@ The same binary also runs with [Terraform on a local Kubernetes](https://m7gtw.c
 Each template starts the published image next to a managed PostgreSQL, with no credential in the template; the console's first visit creates the administrator from a one-use setup token the platform generated.
 
 [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/m7gtw/gateway&blueprintPath=deploy/platforms/render/render.yaml)
+[![Deploy on Railway](https://railway.com/button.svg)](https://railway.com/deploy/m7gtw)
 [![Deploy to DigitalOcean](https://www.deploytodo.com/do-btn-blue.svg)](https://cloud.digitalocean.com/apps/new?repo=https://github.com/m7gtw/gateway/tree/main)
 
-Google Cloud Run, Azure Container Apps and AWS have one Terraform folder each. [Deploy on a hosted platform](https://m7gtw.com/docs/operate/hosted-platforms/) covers every option, its cost and the first sign-in.
+Google Cloud Run, Azure Container Apps and AWS have one Terraform folder each: Cloud Shell opens the Google Cloud folder with Terraform ready, and the other two badges lead to their steps.
+
+[![Open in Cloud Shell](https://gstatic.com/cloudssh/images/open-btn.svg)](https://shell.cloud.google.com/cloudshell/editor?cloudshell_git_repo=https://github.com/m7gtw/gateway&cloudshell_workspace=deploy/platforms/gcp)
+[![Deploy on Azure](https://img.shields.io/badge/Deploy_on-Azure-0078D4?logo=microsoftazure&logoColor=white)](https://m7gtw.com/docs/operate/hosted-platforms/#azure-container-apps)
+[![Deploy on AWS](https://img.shields.io/badge/Deploy_on-AWS-232F3E?logo=amazonwebservices&logoColor=white)](https://m7gtw.com/docs/operate/hosted-platforms/#aws-with-ecs-on-fargate)
+
+[Deploy on a hosted platform](https://m7gtw.com/docs/operate/hosted-platforms/) covers every option, its cost and the first sign-in.
 
 ## What it does
 

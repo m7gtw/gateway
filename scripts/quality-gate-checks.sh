@@ -394,6 +394,10 @@ fi
 if in_group security && section 'dependency capabilities' go security tooling; then
 python3 scripts/check-security-inputs.py --tools "${SECURITY_TOOLS:-$HOME/.cache/m7gtw-tooling/bin}" --only capslock
 if [ "$mode" = full ] || [ "$mode" = release ]; then
+  # go list loads package web, whose embed needs web/dist; a clean checkout
+  # (the public CI's release jobs) has none until the console build section,
+  # which runs later in the gate.
+  [ -f web/dist/index.html ] || npm --prefix web run build
   python3 scripts/check-go-capabilities.py --verify
 else
   python3 scripts/check-go-capabilities.py
