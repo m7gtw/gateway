@@ -382,6 +382,12 @@ test("compares runs of one dataset against a baseline, filtered and paged", asyn
   await panel.getByLabel("Comparison filter").selectOption("regressed");
   await expect(panel.getByLabel("Compared item fr")).toHaveCount(0);
   await panel.getByLabel("Comparison baseline").selectOption("run_b");
+  await expect
+    .poll(
+      () =>
+        calls.filter((c) => c.path === "/evals/compare").at(-1)?.query.baseline,
+    )
+    .toBe("run_b");
   compare = calls.filter((c) => c.path === "/evals/compare").at(-1);
   expect(compare.query).toMatchObject({
     baseline: "run_b",

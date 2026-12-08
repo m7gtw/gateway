@@ -126,6 +126,7 @@ test("simulate then save a guardrail with exact fields", async ({ page }) => {
   await expect(form.getByRole("status")).toContainText("[REDACTED:ticket]");
   await form.getByRole("checkbox", { name: "Answer (output)" }).check();
   await form.getByRole("button", { name: "Save guardrail" }).click();
+  await expect.poll(() => calls.some((c) => c.method === "PUT")).toBe(true);
   const put = calls.find((c) => c.method === "PUT");
   expect(put).toEqual({
     method: "PUT",
@@ -175,6 +176,7 @@ for (const width of [1440, 390])
       fullPage: true,
     });
     await form.getByRole("button", { name: "Save guardrail" }).click();
+    await expect.poll(() => calls.some((c) => c.method === "PUT")).toBe(true);
     const put = calls.find((c) => c.method === "PUT");
     expect(put.body.guardrail).toEqual({
       id: "pii-watch",
@@ -207,6 +209,7 @@ test("a provider monitor stays a monitor that would block, at full sample", asyn
   const service = form.getByRole("group", { name: "External service" });
   await service.getByLabel("Guardrail service").selectOption("moderation");
   await form.getByRole("button", { name: "Save guardrail" }).click();
+  await expect.poll(() => calls.some((c) => c.method === "PUT")).toBe(true);
   const put = calls.find((c) => c.method === "PUT");
   expect(put.body.guardrail.mode).toBe("monitor");
   expect(put.body.guardrail).not.toHaveProperty("monitor_action");
@@ -261,6 +264,7 @@ test("an Azure AI Content Safety guardrail saves as block on input", async ({
   await safety.getByLabel("Sexual").uncheck();
   await safety.getByLabel("If the service fails").selectOption("allow");
   await form.getByRole("button", { name: "Save guardrail" }).click();
+  await expect.poll(() => calls.some((c) => c.method === "PUT")).toBe(true);
   const put = calls.find((c) => c.method === "PUT");
   expect(put.body.guardrail).toEqual({
     id: "safety",
@@ -297,6 +301,7 @@ test("a Presidio guardrail saves entities, language and score", async ({
     .fill("credit_card, person");
   await service.getByLabel("Minimum score (0-1)").fill("0.7");
   await form.getByRole("button", { name: "Save guardrail" }).click();
+  await expect.poll(() => calls.some((c) => c.method === "PUT")).toBe(true);
   const put = calls.find((c) => c.method === "PUT");
   expect(put.body.guardrail.provider).toEqual({
     type: "presidio",
@@ -330,6 +335,7 @@ test("a moderation guardrail saves its alias, categories, score and scope", asyn
   // An external check limited to some aliases keeps that scope.
   await form.getByLabel("chat-default", { exact: true }).check();
   await form.getByRole("button", { name: "Save guardrail" }).click();
+  await expect.poll(() => calls.some((c) => c.method === "PUT")).toBe(true);
   const put = calls.find((c) => c.method === "PUT");
   expect(put.body.guardrail.provider).toEqual({
     type: "moderation",
@@ -378,6 +384,7 @@ test("a moderation guardrail checks answers with its own refusal", async ({
   expect(box.x + box.width).toBeLessThanOrEqual(390);
   await page.setViewportSize({ width: 1440, height: 1000 });
   await form.getByRole("button", { name: "Save guardrail" }).click();
+  await expect.poll(() => calls.some((c) => c.method === "PUT")).toBe(true);
   const put = calls.find((c) => c.method === "PUT");
   expect(put.body.guardrail).toEqual({
     id: "moderation-out",
@@ -461,6 +468,9 @@ test("an output guardrail shows and saves its streamed-answer setting", async ({
   ).toBeLessThanOrEqual(0);
   await page.setViewportSize({ width: 1440, height: 1000 });
   await form.getByRole("button", { name: "Save guardrail" }).click();
+  await expect
+    .poll(() => calls.filter((c) => c.method === "PUT").length)
+    .toBe(1);
   let put = calls.findLast((c) => c.method === "PUT");
   expect(put.body.guardrail.stream).toBeUndefined();
   await page.getByRole("button", { name: "Create guardrail" }).click();
@@ -469,6 +479,9 @@ test("an output guardrail shows and saves its streamed-answer setting", async ({
   await form.getByRole("checkbox", { name: "Answer (output)" }).check();
   await form.getByLabel("Streamed answers").selectOption("refuse");
   await form.getByRole("button", { name: "Save guardrail" }).click();
+  await expect
+    .poll(() => calls.filter((c) => c.method === "PUT").length)
+    .toBe(2);
   put = calls.findLast((c) => c.method === "PUT");
   expect(put.body.guardrail.stream).toBe("refuse");
   expect(put.body.guardrail.stages).toEqual(["input", "output"]);
@@ -515,6 +528,7 @@ test("a Bedrock guardrail saves connection, id and version", async ({
   await service.getByLabel("Guardrail ID").fill("d71j6jirpvmn");
   await service.getByLabel("Guardrail version (empty = DRAFT)").fill("3");
   await save.click();
+  await expect.poll(() => calls.some((c) => c.method === "PUT")).toBe(true);
   const put = calls.find((c) => c.method === "PUT");
   expect(put.body.guardrail.provider).toEqual({
     type: "bedrock_guardrail",
@@ -548,6 +562,7 @@ test("a generic guardrail API saves endpoint, key variable and params", async ({
   await expect(save).toBeDisabled();
   await params.fill("policy=strict\nregion=br");
   await save.click();
+  await expect.poll(() => calls.some((c) => c.method === "PUT")).toBe(true);
   const put = calls.find((c) => c.method === "PUT");
   expect(put.body.guardrail.provider).toEqual({
     type: "generic_api",
@@ -590,6 +605,7 @@ test("a generic guardrail API applies redactions with its own timeout", async ({
   await expect(save).toBeDisabled();
   await timeout.fill("750ms");
   await save.click();
+  await expect.poll(() => calls.some((c) => c.method === "PUT")).toBe(true);
   const put = calls.find((c) => c.method === "PUT");
   expect(put.body.guardrail.provider).toEqual({
     type: "generic_api",
@@ -619,6 +635,7 @@ test("a Lakera Guard guardrail saves key variable and project", async ({
   await expect(save).toBeDisabled();
   await service.getByLabel("Lakera project (optional)").fill("project-1234");
   await save.click();
+  await expect.poll(() => calls.some((c) => c.method === "PUT")).toBe(true);
   const put = calls.find((c) => c.method === "PUT");
   expect(put.body.guardrail.provider).toEqual({
     type: "lakera_guard",
@@ -646,6 +663,7 @@ test("an extension guardrail names its plugin and sends no endpoint, key or time
   await expect(save).toBeDisabled();
   await service.getByLabel("Extension plugin ID").fill("pii-check");
   await save.click();
+  await expect.poll(() => calls.some((c) => c.method === "PUT")).toBe(true);
   const put = calls.find((c) => c.method === "PUT");
   expect(put.body.guardrail.provider).toEqual({
     type: "extension",
@@ -713,6 +731,7 @@ test("F03 guardrail names use runes and score controls allow continuous values",
       .evaluate((el) => el.validity.valid),
   ).toBe(true);
   await form.getByRole("button", { name: "Save guardrail" }).click();
+  await expect.poll(() => calls.some((c) => c.method === "PUT")).toBe(true);
   expect(calls.find((c) => c.method === "PUT").body.guardrail).toMatchObject({
     name,
     provider: { score_threshold: 0.955 },
@@ -782,6 +801,7 @@ for (const width of [1440, 390])
     await form.getByLabel(/Off by default/).check();
     await form.getByLabel(/Selectable by teams/).fill("team-a, team-b, team-a");
     await form.getByRole("button", { name: "Save guardrail" }).click();
+    await expect.poll(() => calls.some((c) => c.method === "PUT")).toBe(true);
     const put = calls.find((c) => c.method === "PUT");
     expect(put.body.guardrail.default_on).toBe(false);
     expect(put.body.guardrail.selectable_teams).toEqual(["team-a", "team-b"]);

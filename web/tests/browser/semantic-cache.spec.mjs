@@ -331,9 +331,6 @@ test("the chat cache policy saves sharing past the team", async ({ page }) => {
     .getByLabel("Cache sharing past the team", { exact: true })
     .selectOption("");
   await page.getByRole("button", { name: "Save model", exact: true }).click();
-  const writes = requests.filter(
-    (r) => r.method === "PUT" && r.path.startsWith("/models/"),
-  );
   await expect
     .poll(() => requests.filter((r) => r.method === "PUT").length)
     .toBe(2);
@@ -341,5 +338,4 @@ test("the chat cache policy saves sharing past the team", async ({ page }) => {
     "share" in
       requests.filter((r) => r.method === "PUT")[1].body.model.semantic_cache,
   ).toBe(false);
-  void writes;
 });

@@ -359,6 +359,7 @@ test("boot policy keeps raw masked choice and empty default without zero accepta
   await panel
     .getByRole("button", { name: "Save for next startup", exact: true })
     .click();
+  await expect.poll(() => writes.length).toBe(1);
   expect(writes[0].body.server.read_timeout).toBe("");
   await expect(input).toHaveValue("");
   await expect(panel).toContainText("An environment override wins");

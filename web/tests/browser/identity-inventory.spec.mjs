@@ -152,10 +152,12 @@ for (const spec of resources) {
       page.getByText("26–50 of 601 matching records", { exact: true }),
     ).toBeVisible();
     expect(requests.at(-1).get("offset")).toBe("25");
+    // Typing asks nothing; Apply filters does.
+    const before = requests.length;
     await page
       .getByRole("searchbox", { name: `Search ${spec.menu}` })
       .fill("literal_%_600");
-    expect(requests.at(-1).get("search")).toBe(null);
+    expect(requests.length).toBe(before);
     await page
       .getByRole("button", { name: "Apply filters", exact: true })
       .click();

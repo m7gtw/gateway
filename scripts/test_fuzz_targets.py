@@ -9,8 +9,11 @@ import io
 import os
 from pathlib import Path
 import shutil
+import signal
 import subprocess
+import sys
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 
@@ -60,6 +63,35 @@ class Scratch:
         shutil.rmtree(self.root, ignore_errors=True)
 
 
+@contextlib.contextmanager
+def fake_go(run):
+    """One fake `go` for every call: the listing and the package build
+    (run_in_group) and each target's run."""
+    with patch.object(module.subprocess, "run", side_effect=run), patch.object(module, "run_in_group", side_effect=run):
+        yield
+
+
+def alive(pid):
+    """Whether the process runs: a zombie waiting for its new parent to
+    reap it has stopped."""
+    stat = Path(f"/proc/{pid}/stat")
+    if stat.parent.parent.is_dir():
+        try:
+            return stat.read_text().rsplit(")", 1)[1].split()[0] != "Z"
+        except FileNotFoundError:
+            return False
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    return True
+
+
+def stop(pid):
+    with contextlib.suppress(ProcessLookupError):
+        os.kill(pid, signal.SIGKILL)
+
+
 def quiet(call):
     out, err = io.StringIO(), io.StringIO()
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
@@ -88,13 +120,13 @@ class Inventory(unittest.TestCase):
 
     def test_a_target_go_does_not_list_fails(self):
         self.scratch.write("a/x_test.go", "package a\nfunc FuzzA(f *testing.F) {}\nfunc FuzzB(f *testing.F) {}\n")
-        with patch.object(module.subprocess, "run", return_value=completed("FuzzA\nok  a 0.1s\n")):
+        with patch.object(module, "run_in_group", return_value=completed("FuzzA\nok  a 0.1s\n")):
             with self.assertRaisesRegex(module.FuzzError, r"declare \['FuzzA', 'FuzzB'\], go test lists \['FuzzA'\]"):
                 module.checked_inventory(self.scratch.root, "go")
 
     def test_a_listing_failure_fails(self):
         self.scratch.write("a/x_test.go", "package a\nfunc FuzzA(f *testing.F) {}\n")
-        with patch.object(module.subprocess, "run", return_value=completed("build failed", 1)):
+        with patch.object(module, "run_in_group", return_value=completed("build failed", 1)):
             with self.assertRaisesRegex(module.FuzzError, "go test -list failed"):
                 module.checked_inventory(self.scratch.root, "go")
 
@@ -130,7 +162,7 @@ class Runs(unittest.TestCase):
         return run
 
     def test_every_target_runs_and_passes(self):
-        with patch.object(module.subprocess, "run", side_effect=self.fake_go(crash=False)):
+        with fake_go(self.fake_go(crash=False)):
             status, out, _ = quiet(lambda: module.main(["--root", str(self.scratch.root), "--fuzztime", "7s", "--parallel", "2"]))
         self.assertEqual(status, 0)
         self.assertIn("fuzzing 2 targets for 7s each", out)
@@ -138,7 +170,7 @@ class Runs(unittest.TestCase):
         self.assertIn("ok   p FuzzB: 4321 executions", out)
 
     def test_a_crasher_fails_names_its_file_and_the_rest_still_runs(self):
-        with patch.object(module.subprocess, "run", side_effect=self.fake_go(crash=True)):
+        with fake_go(self.fake_go(crash=True)):
             status, out, err = quiet(lambda: module.main(["--root", str(self.scratch.root), "--fuzztime", "7s", "--parallel", "2"]))
         self.assertEqual(status, 1)
         self.assertIn("FAIL p FuzzB", out)
@@ -155,7 +187,7 @@ class Runs(unittest.TestCase):
                 return completed()
             self.scratch.write("p/testdata/fuzz/FuzzA/feed", "go test fuzz v1\n")
             return completed("PASS\n")
-        with patch.object(module.subprocess, "run", side_effect=run):
+        with fake_go(run):
             status, _, err = quiet(lambda: module.main(["--root", str(self.scratch.root), "--fuzztime", "7s"]))
         self.assertEqual(status, 1)
         self.assertIn("p/testdata/fuzz/FuzzA/feed", err)
@@ -174,7 +206,7 @@ class Runs(unittest.TestCase):
             if "-c" in command:
                 return completed()
             return completed("fuzz: elapsed: 7s, execs: 99 (14/sec), new interesting: 0 (total: 1)\nPASS\n")
-        with patch.object(module.subprocess, "run", side_effect=run):
+        with fake_go(run):
             status, out, _ = quiet(lambda: module.main(["--root", str(self.scratch.root), "--fuzztime", "7s", "--build-timeout", "900"]))
         self.assertEqual(status, 0, out)
         steps = [("build " + c[-1]) if "-c" in c else next(a for a in c if a.startswith("-fuzz=")) for c, _ in calls]
@@ -201,7 +233,7 @@ class Runs(unittest.TestCase):
                         return completed()
                     fuzzed.append(next(a for a in command if a.startswith("-fuzz=")))
                     return completed("fuzz: elapsed: 7s, execs: 99 (14/sec)\nPASS\n")
-                with patch.object(module.subprocess, "run", side_effect=run):
+                with fake_go(run):
                     status, out, err = quiet(lambda: module.main(["--root", str(self.scratch.root), "--fuzztime", "7s", "--build-timeout", "30"]))
                 self.assertEqual(status, 1)
                 self.assertEqual(fuzzed, ["-fuzz=^FuzzC$"])
@@ -209,6 +241,74 @@ class Runs(unittest.TestCase):
                 self.assertIn("FAIL p FuzzA: not run, the package's fuzz build failed", out)
                 self.assertIn("2 of 3 targets failed: FuzzA, FuzzB", err)
                 self.assertIn("the fuzz build was stopped after 30 s" if failure == "timeout" else "undefined: broken", err)
+
+    def test_a_stopped_build_leaves_no_process_behind(self):
+        """At the bound the whole build stops, not only `go`: a `go` that
+        has started a compiler is stopped with it, and the step returns at
+        once. Before, the compiler ran on, orphaned, after the step had said
+        the build was stopped."""
+        go = self.scratch.write("fake-go", "#!/bin/sh\nsleep 300 &\necho $! > compiler.pid\nwait\n")
+        go.chmod(0o755)
+        started = time.monotonic()
+        built, _, output = module.build_package(self.scratch.root, str(go), "p", 1)
+        compiler = int((self.scratch.root / "compiler.pid").read_text())
+        self.addCleanup(stop, compiler)
+        self.assertFalse(built)
+        self.assertIn("the fuzz build was stopped after 1 s", output)
+        # The pipes close as the killed compiler releases its files, a moment
+        # before the kernel marks it exited: wait for that, bounded.
+        deadline = time.monotonic() + 10
+        while alive(compiler) and time.monotonic() < deadline:
+            time.sleep(0.05)
+        self.assertFalse(alive(compiler), "the compiler the build started still runs")
+        self.assertLess(time.monotonic() - started, 60)
+
+    def test_a_stopped_step_stops_what_it_started(self):
+        """A cancelled or timed-out job sends SIGTERM and Ctrl-C sends
+        SIGINT: the step ends, and so does the build or fuzzer it started
+        in a process group of its own. Before, SIGTERM ended Python without
+        unwinding and SIGINT never reached the group (a new session): the
+        compiler or the fuzzer ran on, orphaned."""
+        go = self.scratch.write("fake-go", """#!/bin/sh
+case "$*" in
+*-list*) printf 'FuzzA\\nFuzzB\\n'; exit 0 ;;
+*" -c "*) [ "$HANG" = build ] || exit 0 ;;
+esac
+sleep 300 &
+echo $! > "$PIDFILE"
+wait
+""")
+        go.chmod(0o755)
+        # SIGINT raises KeyboardInterrupt only when the runner did not start
+        # this test with SIGINT ignored, which the child would inherit.
+        launch = ("import runpy, signal, sys; signal.signal(signal.SIGINT, signal.default_int_handler); "
+                  "sys.argv = sys.argv[1:]; runpy.run_path(sys.argv[0], run_name='__main__')")
+        script = str(Path(__file__).with_name("fuzz-targets.py"))
+        for stage in ("build", "fuzz"):
+            for signum in (signal.SIGTERM, signal.SIGINT):
+                with self.subTest(stage=stage, signal=signum.name):
+                    pidfile = self.scratch.root / f"{stage}-{signum.name}.pid"
+                    env = {**os.environ, "HANG": stage, "PIDFILE": str(pidfile)}
+                    step = subprocess.Popen([sys.executable, "-c", launch, script, "--root", str(self.scratch.root),
+                                             "--go", str(go), "--fuzztime", "7s"],
+                                            env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                    self.addCleanup(stop, step.pid)
+                    written = lambda: pidfile.exists() and pidfile.read_text().endswith("\n")
+                    deadline = time.monotonic() + 30
+                    while not written() and step.poll() is None and time.monotonic() < deadline:
+                        time.sleep(0.05)
+                    self.assertTrue(written(), f"the {stage} step never started its child")
+                    child = int(pidfile.read_text())
+                    self.addCleanup(stop, child)
+                    os.kill(step.pid, signum)
+                    status = step.wait(timeout=30)
+                    self.assertNotEqual(status, 0)
+                    if signum == signal.SIGTERM:
+                        self.assertEqual(status, 128 + signal.SIGTERM)
+                    deadline = time.monotonic() + 10
+                    while alive(child) and time.monotonic() < deadline:
+                        time.sleep(0.05)
+                    self.assertFalse(alive(child), f"the {stage} child still runs after {signum.name}")
 
     def test_build_bound_is_whole_seconds(self):
         self.assertEqual(module.build_seconds("1200"), 1200)

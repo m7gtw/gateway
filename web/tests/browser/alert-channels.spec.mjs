@@ -209,6 +209,7 @@ test("lists channels without URLs and creates a webhook with exact fields", asyn
     .fill("https://hooks.example.com/private/path?sig=abc");
   await form.getByLabel(/Signing secret/).fill("whsec_0123456789abcdef");
   await form.getByRole("button", { name: "Save channel" }).click();
+  await expect.poll(() => calls.some((c) => c.method === "PUT")).toBe(true);
   const put = calls.find((c) => c.method === "PUT");
   expect(put).toEqual({
     method: "PUT",
@@ -238,6 +239,9 @@ test("test send and failed delivery retry are explicit", async ({ page }) => {
   const delivery = page.getByLabel("Alert deliveries");
   await expect(delivery).toContainText("HTTP 400 · upstream_rejected");
   await delivery.getByRole("button", { name: "Retry" }).click();
+  await expect
+    .poll(() => calls.filter((c) => c.method === "POST").length)
+    .toBe(2);
   expect(calls.filter((c) => c.method === "POST").map((c) => c.path)).toEqual([
     "/alert-channels/finance/test",
     "/alert-deliveries/finance/qalert_1/retry",
@@ -410,6 +414,7 @@ test("configured digest defaults and immutable delivery summaries are distinct f
   await row.getByRole("button", { name: "Edit", exact: true }).click();
   const form = page.getByLabel("Alert channel form");
   await form.getByRole("button", { name: "Save channel" }).click();
+  await expect.poll(() => calls.some((c) => c.method === "PUT")).toBe(true);
   expect(
     calls.filter((c) => c.method === "PUT").at(-1).body.channel.digest,
   ).toEqual({ enabled: true, interval: "", max_alerts: 0 });

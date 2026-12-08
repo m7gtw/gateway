@@ -1628,18 +1628,103 @@ test("agents page registers an AG-UI agent and tests its connection", async ({
   });
   expect(put.csrf).toBeTruthy();
   // Saving an agent drops the test result shown for it: it described the
-  // agent as it was.
+  // agent as it was. Another agent's result stays, asserted once the save
+  // has taken effect (the form closes with it): checked as soon as the
+  // request left, it passed before the console had applied the answer.
+  await expect(form).toHaveCount(0);
+  await expect(page.getByLabel("Connection of assistant")).toHaveText(
+    "Endpoint reachable (HTTP 405); no run was started",
+  );
   let saved = null;
   await page.route("**/api/v1/admin/agents/assistant", async (route) => {
     saved = route.request().postDataJSON();
     await route.fulfill({ json: { version: 6 } });
   });
-  await expect(page.getByLabel("Connection of assistant")).toBeVisible();
   await card.getByRole("button", { name: "Edit" }).click();
   await form.getByRole("button", { name: "Save agent" }).click();
   await expect.poll(() => saved?.agent?.protocol).toBe("ag_ui");
   await expect(page.getByLabel("Connection of assistant")).toHaveCount(0);
   await expectSoundLayout(page);
+});
+
+test("a connection test still running keeps its result through another agent's save, not its own", async ({
+  page,
+}) => {
+  await mockAgents(page);
+  // Each test of the assistant waits until the spec answers it.
+  const tests = [];
+  await page.route("**/api/v1/admin/agents/assistant/test", (route) => {
+    tests.push(route);
+  });
+  const answer = (route, status) =>
+    route.fulfill({ json: { ok: true, protocol: "ag_ui", status } });
+  const saves = [];
+  await page.route(/\/api\/v1\/admin\/agents\/(echo|assistant)$/, (route) => {
+    saves.push(new URL(route.request().url()).pathname.split("/").pop());
+    return route.fulfill({ json: { version: 5 } });
+  });
+  await navigate(page, "Agents");
+  const card = page.getByRole("group", { name: "Agent assistant" });
+  const form = page.getByRole("form", { name: "Agent form" });
+  const result = page.getByLabel("Connection of assistant");
+  // The echo agent is saved while the assistant's test runs: the result
+  // still describes the assistant as it is, and shows.
+  await card.getByRole("button", { name: "Test connection" }).click();
+  await expect.poll(() => tests.length).toBe(1);
+  await page
+    .getByRole("group", { name: "Agent echo" })
+    .getByRole("button", { name: "Edit" })
+    .click();
+  await form.getByRole("button", { name: "Save agent" }).click();
+  // The form closes once the save has taken effect.
+  await expect(form).toHaveCount(0);
+  expect(saves).toEqual(["echo"]);
+  await answer(tests[0], 405);
+  await expect(result).toHaveText(
+    "Endpoint reachable (HTTP 405); no run was started",
+  );
+  // The assistant itself is saved while its next test runs: that answer
+  // describes the agent as it was and is dropped, though it arrives after.
+  // A stale answer shown and replaced at once would leave no trace in the
+  // final page, so every text the result takes is recorded.
+  await page.evaluate(() => {
+    window.agentResults = [];
+    new MutationObserver(() => {
+      const shown = document.querySelector(
+        '[aria-label="Connection of assistant"]',
+      );
+      if (shown) window.agentResults.push(shown.textContent);
+    }).observe(document.body, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+    });
+  });
+  await card.getByRole("button", { name: "Test connection" }).click();
+  await expect.poll(() => tests.length).toBe(2);
+  await card.getByRole("button", { name: "Edit" }).click();
+  await form.getByRole("button", { name: "Save agent" }).click();
+  await expect(form).toHaveCount(0);
+  expect(saves).toEqual(["echo", "assistant"]);
+  await expect(result).toHaveCount(0);
+  const delivered = page.waitForEvent("requestfinished", (r) =>
+    r.url().endsWith("/agents/assistant/test"),
+  );
+  await answer(tests[1], 418);
+  await delivered;
+  // A fresh test, sent after the stale answer arrived, shows: by then the
+  // stale one has been handled.
+  await card.getByRole("button", { name: "Test connection" }).click();
+  await expect.poll(() => tests.length).toBe(3);
+  await answer(tests[2], 405);
+  await expect(result).toHaveText(
+    "Endpoint reachable (HTTP 405); no run was started",
+  );
+  expect(
+    await page.evaluate(() =>
+      window.agentResults.filter((t) => t.includes("HTTP 418")),
+    ),
+  ).toEqual([]);
 });
 
 test("agents menu is served by AG-UI alone and says what is off", async ({

@@ -32,9 +32,11 @@ export function AgentsPage({ config, csrf }: { config: Config; csrf: string }) {
   const [isNew, setIsNew] = useState(false);
   const [replaceHidden, setReplaceHidden] = useState(false);
   const [copied, setCopied] = useState("");
-  // Counts the changes made from this page: a test started before one of
-  // them describes the agent as it was, and its result is dropped.
-  const changes = useRef(0);
+  // Counts the changes made from this page to each agent: a test started
+  // before a change to its agent describes the agent as it was, and its
+  // result is dropped. Another agent's change leaves it: that agent's
+  // endpoint, credential and teams are its own.
+  const changes = useRef<Record<string, number>>({});
   const canManage = config.permissions.includes("providers:manage");
   const protocols = availableAgentProtocols(config);
   const origin = window.location.origin;
@@ -50,21 +52,25 @@ export function AgentsPage({ config, csrf }: { config: Config; csrf: string }) {
   useEffect(() => {
     void load();
   }, [config.version]);
-  async function act(fn: () => Promise<unknown>) {
+  async function act(id: string, fn: () => Promise<unknown>) {
     setError("");
     try {
       await fn();
-      changes.current++;
-      setResults({});
+      changes.current[id] = (changes.current[id] ?? 0) + 1;
+      setResults((r) => {
+        const kept = { ...r };
+        delete kept[id];
+        return kept;
+      });
       await load();
     } catch (e) {
       setError((e as Error).message);
     }
   }
   async function test(id: string) {
-    const started = changes.current;
+    const started = changes.current[id];
     const show = (result: AgentTestResult) =>
-      started === changes.current &&
+      started === changes.current[id] &&
       setResults((r) => ({ ...r, [id]: result }));
     try {
       const result = await api<AgentTestResult>(
@@ -78,7 +84,7 @@ export function AgentsPage({ config, csrf }: { config: Config; csrf: string }) {
     }
   }
   const save = (d: AgentDraft) =>
-    act(async () => {
+    act(d.id, async () => {
       await api(
         `/agents/${encodeURIComponent(d.id)}`,
         {
@@ -90,7 +96,7 @@ export function AgentsPage({ config, csrf }: { config: Config; csrf: string }) {
       setDraft(null);
     });
   const killSwitch = (a: Agent) =>
-    act(() =>
+    act(a.id, () =>
       api(
         `/agents/${encodeURIComponent(a.id)}/kill_switch`,
         {
@@ -104,7 +110,7 @@ export function AgentsPage({ config, csrf }: { config: Config; csrf: string }) {
     window.confirm(
       a.declared ? `Revert ${a.name} to YAML?` : `Remove ${a.name}?`,
     ) &&
-    act(() =>
+    act(a.id, () =>
       api(
         `/agents/${encodeURIComponent(a.id)}`,
         { method: "DELETE", body: JSON.stringify({ version }) },

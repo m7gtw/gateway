@@ -357,6 +357,13 @@ test("two teams with one prompt ID: each opens, inspects and saves its own", asy
   ).toBeVisible();
   await page.getByLabel("Name", { exact: true }).fill("Beta edited");
   await page.getByRole("button", { name: "Save draft revision" }).click();
+  await expect
+    .poll(() =>
+      requests.some(
+        (r) => r.method === "PUT" && r.path.startsWith(`/prompts/${entry.id}`),
+      ),
+    )
+    .toBe(true);
   const one = requests.filter((r) => r.path.startsWith(`/prompts/${entry.id}`));
   // Every read and write of the prompt named its team; none was ambiguous.
   expect(one.length).toBeGreaterThan(3);

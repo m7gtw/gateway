@@ -152,6 +152,7 @@ test("F012-02 organization preserves80Unicode code points in the existing payloa
   await page
     .getByRole("button", { name: "Save organization", exact: true })
     .click();
+  await expect.poll(() => writes.some((w) => w.method === "POST")).toBe(true);
   expect(writes.find((w) => w.method === "POST").body.name).toBe(name);
 });
 

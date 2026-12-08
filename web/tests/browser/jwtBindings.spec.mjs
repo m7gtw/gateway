@@ -194,6 +194,7 @@ for (const width of [1440, 1280, 390])
     await panel
       .getByRole("button", { name: "Save binding", exact: true })
       .click();
+    await expect.poll(() => writes.length).toBe(2);
     expect(writes[1].body).toMatchObject({
       version: 1,
       disabled: true,
@@ -207,6 +208,7 @@ for (const width of [1440, 1280, 390])
     await panel
       .getByRole("button", { name: "Revert override", exact: true })
       .click();
+    await expect.poll(() => writes.length).toBe(3);
     expect(writes[2]).toMatchObject({
       method: "DELETE",
       body: {

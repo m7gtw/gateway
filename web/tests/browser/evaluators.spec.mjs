@@ -2251,6 +2251,9 @@ test("the library opens from New evaluator and a code template fills the editor 
   await expectFits(page, ".evaluator-code", "the code editor");
   await shot(page, "code-editor-1440");
   await page.getByRole("button", { name: "Save draft" }).click();
+  await expect
+    .poll(() => sent(asked, "POST", "/evals/evaluators").length)
+    .toBe(1);
   const created = sent(asked, "POST", "/evals/evaluators");
   expect(created).toHaveLength(1);
   expect(created[0].body).toMatchObject({
@@ -2309,6 +2312,9 @@ test("a decision model takes a question and what each option covers", async ({
     .fill("Which topic is the request in `input` about?");
   await builder.getByLabel("What billing covers").fill("payments and refunds");
   await page.getByRole("button", { name: "Save draft" }).click();
+  await expect
+    .poll(() => sent(asked, "POST", "/evals/evaluators").length)
+    .toBe(1);
   const created = sent(asked, "POST", "/evals/evaluators");
   expect(created[0].body.judge_model).toBe("decider");
   expect(created[0].body.output).toMatchObject({
@@ -2354,9 +2360,13 @@ for (const width of [1440, 390]) {
     await panel
       .getByRole("button", { name: "Cancel the targets not started" })
       .click();
-    expect(
-      sent(asked, "POST", "/evals/evaluators/ev_helpful/runs/odr_1/cancel"),
-    ).toHaveLength(1);
+    await expect
+      .poll(
+        () =>
+          sent(asked, "POST", "/evals/evaluators/ev_helpful/runs/odr_1/cancel")
+            .length,
+      )
+      .toBe(1);
   });
 }
 
@@ -2473,6 +2483,9 @@ test("Your evaluators: starting from one of the team's makes a copy", async ({
   );
   await form.getByLabel("Team").selectOption(team.id);
   await page.getByRole("button", { name: "Save draft" }).click();
+  await expect
+    .poll(() => sent(asked, "POST", "/evals/evaluators").length)
+    .toBe(1);
   const created = sent(asked, "POST", "/evals/evaluators");
   expect(created).toHaveLength(1);
   expect(created[0].body.name).toBe("helpfulness_copy");

@@ -343,6 +343,7 @@ test("F03 routing controls preserve zero selectors and continuous accepted value
   await valid(/^Threshold /, "0.955");
   await group.getByLabel(/^Example prompts/).fill("hello");
   await page.getByRole("button", { name: "Save model", exact: true }).click();
+  await expect.poll(() => requests.some((r) => r.method === "PUT")).toBe(true);
   expect(
     requests.find((r) => r.method === "PUT").body.model.auto_route,
   ).toMatchObject({ max_input_chars: 0, routes: [{ threshold: 0.955 }] });
@@ -373,6 +374,10 @@ test("F03 routing controls preserve zero selectors and continuous accepted value
   await valid(/^Tool calls to look at/, "0");
   await valid(/^Repeats that count as stuck/, "0");
   await page.getByRole("button", { name: "Save model", exact: true }).click();
+  // The second save: the last PUT is this one, not the first.
+  await expect
+    .poll(() => requests.filter((r) => r.method === "PUT").length)
+    .toBe(2);
   const body = requests.filter((r) => r.method === "PUT").at(-1).body
     .model.auto_route;
   expect(body.boundaries).toEqual({

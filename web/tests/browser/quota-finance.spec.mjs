@@ -292,6 +292,7 @@ test("finance evidence lookup and archival require explicit server evidence and 
   await page
     .getByRole("button", { name: "Confirm archival", exact: true })
     .click();
+  await expect.poll(() => writes.length).toBe(2);
   expect(writes[1].body.preview.fingerprint).toBe("f".repeat(64));
   expect(writes[1].body.confirmation).toBe("ARCHIVE_TERMINAL_LEDGER");
 });

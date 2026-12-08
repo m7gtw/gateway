@@ -854,6 +854,9 @@ for (const width of [1440, 390])
       .getByLabel("Upstream request timeout", { exact: true })
       .fill("10s");
     await page.getByRole("button", { name: "Save model", exact: true }).click();
+    await expect
+      .poll(() => requests.some((r) => r.method === "PUT"))
+      .toBe(true);
     expect(
       requests.filter((r) => r.method === "PUT").at(-1).body.model
         .stream_timeouts,

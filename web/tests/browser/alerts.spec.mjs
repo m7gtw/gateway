@@ -652,6 +652,9 @@ for (const width of [1440, 390]) {
 
     // Mute and delete a stored rule.
     await stored.getByRole("button", { name: "Mute 1 day" }).click();
+    await expect
+      .poll(() => calls.some((c) => c.path === "/alert-rules/ar_5xx/mute"))
+      .toBe(true);
     expect(
       calls.find((c) => c.path === "/alert-rules/ar_5xx/mute").body,
     ).toEqual({ duration: "24h" });

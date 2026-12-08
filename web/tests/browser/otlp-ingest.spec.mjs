@@ -369,29 +369,74 @@ for (const width of [1440, 390]) {
 // React's 5 ms scheduler frame, so its effects ran in a later task, and the
 // test's second page.goto landed in between: the page-to-address sync wrote
 // that render's older page over the link, then #/traces, and the explorer
-// list opened instead of the trace. Here the clock moves 50 ms on once the
-// signed-in shell is drawn (the frame is spent, as on that runner), and the
-// link lands from a MutationObserver callback, which runs in that gap.
+// list opened instead of the trace. Here the link lands in that gap on any
+// machine, not when a scheduler happens to yield: while React's commit puts
+// the signed-in shell into the document (the loading screen's element takes
+// the shell's class, or a new one is inserted), after the render decided the
+// page and before any effect of that render runs. The init script records
+// the address the render saw and every address the console had written by
+// then, and the test asserts the link landed before the console wrote its
+// page: a change that moves the write earlier fails here instead of passing
+// without the race.
 test("a trace link followed while the console signs in opens the trace", async ({
   page,
 }) => {
   await setup(page, { width: 1440 });
   const link = `#/traces/${T}?span=00f067aa0ba902b9`;
   await page.addInitScript((target) => {
-    const now = performance.now.bind(performance);
-    let late = 0;
-    performance.now = () => {
-      if (!late && document.querySelector(".app-shell")) late = 50;
-      return now() + late;
-    };
-    const observer = new MutationObserver(() => {
-      if (!document.querySelector(".app-shell")) return;
-      observer.disconnect();
+    const written = [];
+    for (const name of ["pushState", "replaceState"]) {
+      const write = history[name].bind(history);
+      history[name] = (state, title, url) => {
+        written.push(String(url));
+        return write(state, title, url);
+      };
+    }
+    const land = (node) => {
+      if (
+        window.__linkLanded ||
+        !(node instanceof Element) ||
+        !node.isConnected ||
+        !(node.matches(".app-shell") || node.querySelector(".app-shell"))
+      )
+        return;
+      window.__linkLanded = {
+        before: window.location.hash,
+        written: [...written],
+      };
       window.location.hash = target;
+    };
+    const setAttribute = Element.prototype.setAttribute;
+    Element.prototype.setAttribute = function (name, value) {
+      setAttribute.call(this, name, value);
+      if (name === "class") land(this);
+    };
+    const className = Object.getOwnPropertyDescriptor(
+      Element.prototype,
+      "className",
+    );
+    Object.defineProperty(Element.prototype, "className", {
+      ...className,
+      set(value) {
+        className.set.call(this, value);
+        land(this);
+      },
     });
-    observer.observe(document, { childList: true, subtree: true });
+    for (const name of ["appendChild", "insertBefore"]) {
+      const insert = Node.prototype[name];
+      Node.prototype[name] = function (node, ...rest) {
+        const inserted = insert.call(this, node, ...rest);
+        land(node);
+        return inserted;
+      };
+    }
   }, link);
-  await page.goto("/ui/#/analytics");
+  // No fragment: once signed in, the console writes its page (#/analytics)
+  // into the address, so a link landing after that write shows in the flag.
+  await page.goto("/ui/");
+  await expect
+    .poll(() => page.evaluate(() => window.__linkLanded))
+    .toEqual({ before: "", written: [] });
   await expect(page.getByText("App · Agent").first()).toBeVisible();
   expect(new URL(page.url()).hash).toContain(`#/traces/${T}`);
 });

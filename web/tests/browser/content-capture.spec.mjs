@@ -814,6 +814,11 @@ for (const width of [1440, 390])
     await bounds.getByLabel("Bytes per attachment").fill("524288");
     await bounds.getByLabel("Bytes for the whole team").fill("10485760");
     await form.getByRole("button", { name: "Save policy" }).click();
+    await expect
+      .poll(() =>
+        calls.some((c) => c.method === "PUT" && c.path.includes("/policies/")),
+      )
+      .toBe(true);
     const put = calls.find(
       (c) => c.method === "PUT" && c.path.includes("/policies/"),
     );
@@ -1017,6 +1022,11 @@ for (const width of [1440, 390])
     await form.getByLabel("Redacted entity types").fill("PERSON, BR_CPF");
     await form.getByLabel("Redaction exceptions").fill("ORD-\\d+\nTCK-\\d{6}");
     await form.getByRole("button", { name: "Save policy" }).click();
+    await expect
+      .poll(() =>
+        calls.some((c) => c.method === "PUT" && c.path.includes("/policies/")),
+      )
+      .toBe(true);
     const put = calls.find(
       (c) => c.method === "PUT" && c.path.includes("/policies/"),
     );
@@ -1050,6 +1060,11 @@ test("without the redaction flag the capture form offers no redaction and sends 
     .getByLabel("Capture policy form")
     .getByRole("button", { name: "Save policy" })
     .click();
+  await expect
+    .poll(() =>
+      calls.some((c) => c.method === "PUT" && c.path.includes("/policies/")),
+    )
+    .toBe(true);
   const put = calls.find(
     (c) => c.method === "PUT" && c.path.includes("/policies/"),
   );

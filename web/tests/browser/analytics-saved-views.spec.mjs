@@ -234,6 +234,13 @@ test("save the applied filters as a shared dashboard, reopen and delete it", asy
   await form.getByRole("button", { name: "Add widget" }).click();
   await expect(form.getByLabel("Widget 3 chart")).toHaveValue("table");
   await form.getByRole("button", { name: "Save view" }).click();
+  await expect
+    .poll(() =>
+      requests.some(
+        (r) => r.method === "POST" && r.path === "/analytics/views",
+      ),
+    )
+    .toBe(true);
   const post = requests.find(
     (r) => r.method === "POST" && r.path === "/analytics/views",
   );

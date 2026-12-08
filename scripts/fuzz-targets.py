@@ -20,9 +20,11 @@ retry, and an empty inventory is an error.
 """
 
 import argparse
+import contextlib
 import os
 from pathlib import Path
 import re
+import signal
 import subprocess
 import sys
 import time
@@ -49,6 +51,11 @@ def fuzz_time(value):
     return value
 
 
+# Bound of a compile step (the instrumented build, and `go test -list`, which
+# compiles on a cold cache): a cold instrumented build took 175 s at 1 CPU.
+BUILD_TIMEOUT = 1200
+
+
 def source_inventory(root):
     """Fuzz targets by package directory, read from the test sources."""
     found = {}
@@ -69,7 +76,9 @@ def checked_inventory(root, go):
     for package, names in inventory.items():
         if len(set(names)) != len(names):
             raise FuzzError(f"{package}: a fuzz target is declared twice")
-        result = subprocess.run([go, "test", "-list", "^Fuzz", "./" + package], cwd=root, text=True, capture_output=True)
+        # In its own process group like the build: on a cold cache `go test
+        # -list` compiles too, and an interrupt must not orphan the compiler.
+        result = run_in_group([go, "test", "-list", "^Fuzz", "./" + package], cwd=root, timeout=BUILD_TIMEOUT)
         if result.returncode:
             raise FuzzError(f"{package}: go test -list failed:\n{result.stdout}{result.stderr}")
         listed = sorted(line for line in result.stdout.splitlines() if line.startswith("Fuzz"))
@@ -83,6 +92,42 @@ def corpus_files(root, package, name):
     return set(folder.iterdir()) if folder.is_dir() else set()
 
 
+def kill_group(process):
+    with contextlib.suppress(ProcessLookupError):
+        os.killpg(process.pid, signal.SIGKILL)
+
+
+def run_in_group(command, cwd, timeout):
+    """subprocess.run in a process group of its own, killed whole at the
+    timeout and when the step itself is stopped. subprocess.run kills only
+    the process it started: `go` died and the compiler and linker it had
+    started kept running, orphaned, after the step had reported the build
+    stopped. A new session also keeps the terminal's Ctrl-C from reaching
+    the group, so an interrupted step must stop it too."""
+    with subprocess.Popen(command, cwd=cwd, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                          start_new_session=True) as process:
+        try:
+            stdout, stderr = process.communicate(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            kill_group(process)
+            # Every writer of the pipes was in the group: they close now.
+            stdout, stderr = process.communicate()
+            raise subprocess.TimeoutExpired(command, timeout, output=stdout, stderr=stderr) from None
+        except BaseException:
+            # KeyboardInterrupt, or SystemExit from SIGTERM (exit_on_sigterm).
+            kill_group(process)
+            process.wait()
+            raise
+    return subprocess.CompletedProcess(command, process.returncode, stdout, stderr)
+
+
+def exit_on_sigterm():
+    """A job cancelled or timed out sends SIGTERM, which by default ends
+    Python without unwinding: run_in_group's cleanup never ran and the
+    build or fuzzer it started went on. As SystemExit it unwinds."""
+    signal.signal(signal.SIGTERM, lambda signum, frame: sys.exit(128 + signum))
+
+
 def build_package(root, go, package, seconds):
     """Compile the package's fuzz-instrumented test binary once, so its
     targets' `go test -fuzz` runs find every instrumented package in the
@@ -92,7 +137,7 @@ def build_package(root, go, package, seconds):
     command = [go, "test", "-c", "-fuzz=^Fuzz", "-o", os.devnull, "./" + package]
     started = time.monotonic()
     try:
-        result = subprocess.run(command, cwd=root, text=True, capture_output=True, timeout=seconds)
+        result = run_in_group(command, cwd=root, timeout=seconds)
         output, status = result.stdout + result.stderr, result.returncode
     except subprocess.TimeoutExpired as expired:
         text = [v.decode(errors="replace") if isinstance(v, bytes) else v or "" for v in (expired.stdout, expired.stderr)]
@@ -110,7 +155,8 @@ def run_target(root, go, package, name, seconds, parallel):
     command = [go, "test", "-count=1", f"-run=^{name}$", f"-fuzz=^{name}$", f"-fuzztime={seconds}",
                "-fuzzminimizetime=5s", f"-parallel={parallel}", f"-timeout={deadline}s", "./" + package]
     try:
-        result = subprocess.run(command, cwd=root, text=True, capture_output=True, timeout=deadline + 60)
+        # The fuzzer's workers are processes of their own: stopped with it.
+        result = run_in_group(command, cwd=root, timeout=deadline + 60)
         output, status = result.stdout + result.stderr, result.returncode
     except subprocess.TimeoutExpired as expired:
         # The captured output may come back as bytes even in text mode.
@@ -129,7 +175,7 @@ def main(argv=None):
     # A cold build of the gateway package took about 250 s on a 4-vCPU CI
     # runner; the bound leaves room for a 2-vCPU one and still ends a hung
     # compiler long before the job's own timeout.
-    parser.add_argument("--build-timeout", type=build_seconds, default=1200, metavar="SECONDS",
+    parser.add_argument("--build-timeout", type=build_seconds, default=BUILD_TIMEOUT, metavar="SECONDS",
                         help="bound of each package's fuzz build (default 1200)")
     parser.add_argument("--root", type=Path, default=ROOT, help=argparse.SUPPRESS)
     parser.add_argument("--go", default="go", help=argparse.SUPPRESS)
@@ -171,4 +217,5 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
+    exit_on_sigterm()
     sys.exit(main())

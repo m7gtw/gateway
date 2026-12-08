@@ -204,6 +204,7 @@ test("F012-01 branding preserves48Unicode code points in the existing payload", 
   await editor
     .getByRole("button", { name: "Save branding", exact: true })
     .click();
+  await expect.poll(() => writes.some((w) => w.method === "PUT")).toBe(true);
   expect(
     writes.find((w) => w.method === "PUT").body.branding.product_name,
   ).toBe(name);

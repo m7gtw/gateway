@@ -193,7 +193,11 @@ def main(argv=None):
     parser.add_argument("--cleanup-run", help="remove only one interrupted owned run (32 hex digits)")
     parser.add_argument("--docker-context", help="explicit local Docker context; never changes the selected global context")
     parser.add_argument("--expected-daemon-id", help="required recovery binding from the original run event")
-    parser.add_argument("--startup-timeout-seconds", type=bounded_seconds, default=60)
+    # Three minutes: the public CI's release jobs start PostgreSQL, Redis,
+    # Memcached and ClickHouse on a shared 4-vCPU runner next to a Go build,
+    # and ClickHouse was still in its health check start period at 60 s
+    # (run 47975233845). A service that never gets healthy still fails here.
+    parser.add_argument("--startup-timeout-seconds", type=bounded_seconds, default=180)
     parser.add_argument("--command-timeout-seconds", type=bounded_seconds, default=1800)
     parser.add_argument("--budget-from-records", action="store_true",
                         help="with a fast or changed gate: raise the command budget to what the times of earlier "

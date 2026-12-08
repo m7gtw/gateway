@@ -144,6 +144,13 @@ test("financial attribution submits captured version and soft policy rejects inv
   await form
     .getByRole("button", { name: "Save attribution", exact: true })
     .click();
+  await expect
+    .poll(() =>
+      requests.some(
+        (r) => r.path.includes("quota-attributions/") && r.method === "PUT",
+      ),
+    )
+    .toBe(true);
   expect(
     requests.find(
       (r) => r.path.includes("quota-attributions/") && r.method === "PUT",

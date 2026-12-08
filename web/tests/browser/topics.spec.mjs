@@ -1525,6 +1525,9 @@ test.describe("topics: one topic", () => {
       await expect(options.filter({ hasText: /^Billing$/ })).toHaveCount(0);
       await merge.getByRole("combobox").selectOption("tp_invoices");
       await merge.getByRole("button", { name: "Merge" }).click();
+      await expect
+        .poll(() => writesOf(calls, "POST", "/topics/tp_refunds/merge").length)
+        .toBe(1);
       expect(
         writesOf(calls, "POST", "/topics/tp_refunds/merge")[0].body,
       ).toEqual({ into: "tp_invoices" });
@@ -1745,6 +1748,9 @@ test.describe("topics: new map", () => {
       dialog.getByRole("region", { name: "Estimate" }),
     ).toContainText("Not shown");
     await dialog.getByRole("button", { name: "Create" }).click();
+    await expect
+      .poll(() => writesOf(calls, "POST", "/topics/maps").length)
+      .toBe(1);
     const sent = writesOf(calls, "POST", "/topics/maps")[0].body;
     expect(sent.kind).toBe("snapshot");
     expect(sent.summarise_new).toBe(200);
@@ -1789,6 +1795,11 @@ test.describe("topics: facets and findings", () => {
         ]),
       );
       await form.getByRole("button", { name: "Save facet" }).click();
+      await expect
+        .poll(
+          () => writesOf(calls, "PUT", "/topics/facets/product_area").length,
+        )
+        .toBe(1);
       expect(
         writesOf(calls, "PUT", "/topics/facets/product_area")[0].body,
       ).toEqual({
@@ -1811,6 +1822,11 @@ test.describe("topics: facets and findings", () => {
       await expect(save).toBeEnabled();
       await form.getByRole("button", { name: "Cancel" }).click();
       await custom.getByRole("button", { name: "Delete" }).click();
+      await expect
+        .poll(
+          () => writesOf(calls, "DELETE", "/topics/facets/product_area").length,
+        )
+        .toBe(1);
       const removed = writesOf(calls, "DELETE", "/topics/facets/product_area");
       expect(removed).toHaveLength(1);
       expect(removed[0].query).toBe(`?team=${team}`);

@@ -222,6 +222,7 @@ for (const width of [1440, 390])
     await panel
       .getByRole("button", { name: "Save source restrictions", exact: true })
       .click();
+    await expect.poll(() => writes.length).toBe(2);
     expect(writes[1].body).toEqual({ version: 1, allowed_source_cidrs: [] });
     expect(errors).toEqual([]);
   });
@@ -254,6 +255,7 @@ test("source policy conflict retains original guard until explicit reviewed adop
   await panel
     .getByRole("button", { name: "Save source restrictions", exact: true })
     .click();
+  await expect.poll(() => writes.length).toBe(2);
   expect(writes.map((w) => w.body.version)).toEqual([0, 1]);
 });
 for (const options of [{ role: "viewer" }, { source: "yaml" }])

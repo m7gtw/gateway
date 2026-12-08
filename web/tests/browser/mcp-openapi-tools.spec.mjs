@@ -183,6 +183,11 @@ for (const width of [1440, 390])
       .getByLabel(/I acknowledge that approved non-GET tools change data/)
       .check();
     await approve.click();
+    await expect
+      .poll(() =>
+        writes.some((w) => w.path === "/mcp/managed-servers/pets/approve"),
+      )
+      .toBe(true);
     const sent = writes.find(
       (w) => w.path === "/mcp/managed-servers/pets/approve",
     );
