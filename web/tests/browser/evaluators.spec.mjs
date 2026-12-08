@@ -1245,7 +1245,13 @@ for (const width of [1440, 390]) {
     await expect
       .poll(() => asked.some((u) => u.includes("status=error&version=3")))
       .toBe(true);
+    // The Fail list was asked for before, so wait for this answer itself:
+    // rows that re-render under an open trace detach its close button.
+    const failAnswered = page.waitForResponse((r) =>
+      r.url().includes("assessment=fail&version=3"),
+    );
     await panel.getByRole("button", { name: "Fail", exact: true }).click();
+    await failAnswered;
     // A result opens its trace over the page.
     await rows
       .first()

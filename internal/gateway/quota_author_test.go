@@ -11,6 +11,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func authorQuotaBase() config.QuotaConfig {
@@ -20,9 +21,13 @@ func authorQuotaAdmission() store.QuotaAdmission {
 	return store.QuotaAdmission{ID: corekit.RandomHex(16), RequestID: "client-repeatable", KeyID: "key_test", TeamID: "platform", Model: "public", ProviderID: "openai", UpstreamModel: "model", Connection: strings.Repeat("a", 64), InputTokens: 20, OutputTokens: 30, EnforceTPM: true, EnforceBudget: true}
 }
 func TestQuotaAuthorConcurrentReservationsAndImmutableRatesPostgres(t *testing.T) {
-	db, _ := isolatedPostgresStore(t)
+	db, databaseURL := isolatedPostgresStore(t)
 	base := authorQuotaBase()
 	ctx := context.Background()
+	// The key's TPM window is the database clock's minute: a run that crosses
+	// into the next minute reads a new, empty window and fails for no product
+	// reason (CI on 313b523). The test takes under a second.
+	withinOneQuotaMinute(t, databaseURL, 10*time.Second)
 	var accepted atomic.Int32
 	var wg sync.WaitGroup
 	for range 20 {

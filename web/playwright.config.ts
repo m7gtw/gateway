@@ -11,6 +11,11 @@ export default defineConfig({
   fullyParallel: true,
   workers: 2,
   timeout: 30_000,
+  // In the public CI a failed test runs once more: passing then, it is
+  // reported "flaky" (list and HTML report) and the job passes, so a timing
+  // flake no longer fails the release gate but stays visible to fix in a
+  // batch. The isolated runner keeps no retry: a flake fails it.
+  retries: process.env.GITHUB_ACTIONS ? 1 : 0,
   // GitHub Actions also writes the HTML report (traces, screenshots and the
   // error context of each failure), uploaded when the job fails.
   reporter: process.env.GITHUB_ACTIONS

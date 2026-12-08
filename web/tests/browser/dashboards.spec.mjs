@@ -769,6 +769,11 @@ test.describe("custom dashboards", () => {
           .getByLabel("Filter 1: values")
           .fill("key_checkout, key_cart");
         await expect(dialog.getByText("42", { exact: true })).toBeVisible();
+        // "42" already shows from the preview before the filter: wait for the
+        // preview that carries it (a loaded runner fails a read taken here).
+        await expect
+          .poll(() => calls.previews.at(-1)?.widget?.filters)
+          .toEqual({ key_id: ["key_checkout", "key_cart"] });
         const preview = calls.previews.at(-1);
         expect(preview.widget).toMatchObject({
           type: "single_metric",
