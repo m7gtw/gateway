@@ -18,6 +18,7 @@ fails on any result but success. Offline; nothing real runs.
 """
 from collections import Counter
 import functools
+import importlib.util
 import os
 import re
 import shutil
@@ -40,6 +41,10 @@ PRIVATE = re.compile(r"(?<![\w/])(?:docs/|docs-site\b|site/|media/|deploy/valida
 
 
 STAGES = ("static", "unit", "go", "postgres", "browser-export")
+# What the release gate requires of its runner (scripts/with-test-services.py
+# provides the endpoints; the stubs never connect).
+RELEASE_ENV = (("GATEWAY_TEST_DATABASE_URL", "postgres://stub"), ("GATEWAY_TEST_REDIS_URL", "redis://stub"),
+               ("GATEWAY_TEST_MEMCACHED_ADDRESS", "stub:11211"), ("SECURITY_PUBLICATION", "stub"))
 # What every stage's job runs before its own steps: the console build the
 # Go packages embed (its dependencies are installed by the workflow).
 SETUP = ("npm --prefix web run build",)
@@ -157,12 +162,15 @@ class PublicProfile(unittest.TestCase):
         else:
             self.assertEqual(private, public)
 
-    def test_public_profile_is_fast_only(self):
+    def test_public_profile_is_fast_or_release_only(self):
         env = {"PATH": os.environ["PATH"], "GATEWAY_GATE_RUNNER": "full", "GATEWAY_GATE_PROFILE": "public",
                "GATEWAY_TEST_DATABASE_URL": "postgres://stub"}
         result = subprocess.run(["sh", str(SCRIPT), "full"], env=env, capture_output=True, text=True, timeout=60)
         self.assertEqual(result.returncode, 2)
-        self.assertIn("profile of the fast gate", result.stderr)
+        self.assertIn("profile of the fast and release gates", result.stderr)
+        calls = run("public", mode="release", extra=RELEASE_ENV)
+        self.assertTrue(any("go-test-shards.py --deny-network --race" in c for c in calls))
+        self.assertEqual([c for c in calls if PRIVATE.search(c)], [])
 
 
 GO_COMMAND = re.compile(r"\bgo (?:run|vet|build|test)\b((?:\s+-[A-Za-z][\w=.-]*)*)((?:\s+\./[\w./-]+)+)")
@@ -489,6 +497,129 @@ class Caches(unittest.TestCase):
                 done = subprocess.run(["bash", "-e", "-c", script], env={"PATH": os.environ["PATH"], "RESULT": result,
                                                                           "GITHUB_RUN_ID": "1"}, capture_output=True, text=True)
                 self.assertEqual(done.returncode, status, done.stdout + done.stderr)
+
+
+def evidence_module():
+    spec = importlib.util.spec_from_file_location("release_evidence", ROOT / "scripts/release-evidence.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def release_groups_problems(text, workflow_text):
+    """What the public release gate runs that no release job of the
+    workflow runs: each listed group once (its shards together run the
+    group, scripts/test_gate_groups.py), against the whole gate."""
+    try:
+        evidence_module().expected_jobs(workflow_text, text)
+    except Exception as error:  # the evidence check's own refusal
+        return [str(error)]
+    groups = sorted({group for group, _shard in evidence_module().release_matrix(workflow_text)})
+    whole = Counter(run("public", mode="release", extra=RELEASE_ENV))
+    parts = Counter()
+    for group in groups:
+        parts += Counter(run("public", mode="release", extra=RELEASE_ENV + (("GATEWAY_GATE_GROUP", group),)))
+    return [f"in the public release gate but in no release job: {step}" for step in sorted(whole - parts)]
+
+
+def release_job_problems(text):
+    """How a release job could pass without running its group: the job may
+    fail and still pass (continue-on-error), the gate step can be skipped or
+    its failure swallowed, the group or shard is not the matrix's, or the job
+    runs on pull requests (where it would hold the required checks)."""
+    problems = []
+    job = text.split("\n  release:\n", 1)[1].split("\n  release-gate:\n", 1)[0]
+    head = job.split("\n    steps:\n", 1)[0]
+    if "\n    if: github.event_name != 'pull_request'\n" not in "\n" + head + "\n":
+        problems.append("the job's condition is not 'every event but a pull request'")
+    if "continue-on-error" in job:
+        problems.append("continue-on-error")
+    gate = [step for step in steps(text, "release") if "scripts/quality-gate.sh public-release" in step and "run:" in step]
+    if len(gate) != 1:
+        return problems + [f"{len(gate)} gate steps"]
+    step = gate[0]
+    if field(step, "if"):
+        problems.append("the gate step has a condition")
+    if "|| true" in step or "continue-on-error" in step:
+        problems.append("the gate step swallows its failure")
+    if not re.search(r"(?m)^\s+scripts/quality-gate\.sh public-release$", step):
+        problems.append("the gate step does not end with the gate")
+    for variable, value in (("GATEWAY_GATE_GROUP", "${{ matrix.group }}"), ("GATEWAY_GATE_SHARD", "${{ matrix.shard }}")):
+        if field(step, variable) != value:
+            problems.append(f"{variable} is not {value}")
+    return problems
+
+
+class ReleaseJobs(unittest.TestCase):
+    """The public CI runs the whole release gate on every push to main, by
+    group and shard, and a tag is released only from a commit where every
+    one of those jobs passed (scripts/release-evidence.py)."""
+
+    def test_the_release_jobs_cover_the_public_release_gate(self):
+        text = WORKFLOW.read_text(encoding="utf-8")
+        self.assertEqual(release_groups_problems(SCRIPT.read_text(encoding="utf-8"), text), [])
+        for planted in (re.sub(r"\n +- \{group: package,[^\n]*", "", text),
+                        re.sub(r"\n +- \{group: go-race, shard: 3/5,[^\n]*", "", text),
+                        text.replace("{group: browser, shard: 2/6,", "{group: browser, shard: 1/6,", 1)):
+            with self.subTest(planted=len(planted)):
+                self.assertNotEqual(planted, text)
+                self.assertNotEqual(release_groups_problems(SCRIPT.read_text(encoding="utf-8"), planted), [])
+
+    def test_they_run_on_pushes_and_manual_runs_never_on_pull_requests(self):
+        text = WORKFLOW.read_text(encoding="utf-8")
+        self.assertEqual(release_job_problems(text), [])
+        job = text.split("\n  release:\n", 1)[1].split("\n  release-gate:\n", 1)[0]
+        self.assertIn("fail-fast: false", job)
+        # No cache at all: these jobs are the release's evidence.
+        self.assertNotIn("actions/cache", job)
+        # A bounded share of the account's 20 concurrent jobs.
+        self.assertRegex(job, r"\n      max-parallel: 1[0-4]\n")
+        aggregate = text.split("\n  release-gate:\n", 1)[1]
+        self.assertIn("    name: Release gate (every group passed)\n", aggregate)
+        self.assertIn("    needs: [release]\n", aggregate)
+        self.assertIn("    if: ${{ always() && github.event_name != 'pull_request' }}\n", aggregate)
+        self.assertEqual(evidence_module().AGGREGATE, "Release gate (every group passed)")
+
+    def test_a_job_green_without_running_its_group_is_caught(self):
+        text = WORKFLOW.read_text(encoding="utf-8")
+        gate = "      - name: scripts/quality-gate.sh public-release (one group or shard)\n"
+        plants = {
+            "continue-on-error": text.replace("    timeout-minutes: ${{ matrix.timeout }}\n",
+                                              "    timeout-minutes: ${{ matrix.timeout }}\n    continue-on-error: true\n", 1),
+            "a condition on the gate step": text.replace(gate, gate + "        if: matrix.group != 'go-race'\n", 1),
+            "|| true": text.replace("          scripts/quality-gate.sh public-release\n",
+                                    "          scripts/quality-gate.sh public-release || true\n", 1),
+            "a fixed group": text.replace("GATEWAY_GATE_GROUP: ${{ matrix.group }}", "GATEWAY_GATE_GROUP: checks", 1),
+            # The stage jobs set the same variable: plant it in the release job's.
+            "no shard": "GATEWAY_GATE_SHARD: ''".join(text.rsplit("GATEWAY_GATE_SHARD: ${{ matrix.shard }}", 1)),
+            "on pull requests": text.replace("    if: github.event_name != 'pull_request'\n    strategy:",
+                                             "    strategy:", 1),
+        }
+        for name, planted in plants.items():
+            with self.subTest(plant=name):
+                self.assertNotEqual(planted, text)
+                self.assertNotEqual(release_job_problems(planted), [])
+
+    def test_the_verdict_fails_unless_every_job_passed(self):
+        text = WORKFLOW.read_text(encoding="utf-8")
+        verdict = steps(text, "release-gate")[0]
+        self.assertIn("RESULT: ${{ needs.release.result }}", verdict)
+        script = textwrap.dedent(verdict.split("run: |\n", 1)[1])
+        for result, status in (("success", 0), ("failure", 1), ("cancelled", 1), ("skipped", 1), ("", 1)):
+            with self.subTest(result=result):
+                done = subprocess.run(["bash", "-e", "-c", script], env={"PATH": os.environ["PATH"], "RESULT": result,
+                                                                          "GITHUB_RUN_ID": "1"}, capture_output=True, text=True)
+                self.assertEqual(done.returncode, status, done.stdout + done.stderr)
+
+    def test_the_entry_point_runs_the_release_gate_in_the_public_profile(self):
+        entry = (ROOT / "scripts/quality-gate.sh").read_text(encoding="utf-8")
+        line = next(l for l in entry.splitlines() if l.strip().startswith("public-release)"))
+        self.assertIn("mode=release", line)
+        self.assertIn("GATEWAY_GATE_PROFILE=public", line)
+
+    def test_the_tag_requires_the_evidence(self):
+        release = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
+        self.assertIn('python3 scripts/release-evidence.py check --repository "$REPOSITORY" --sha "$GITHUB_SHA"', release)
 
 
 if __name__ == "__main__":

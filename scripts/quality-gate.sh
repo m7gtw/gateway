@@ -21,6 +21,11 @@ case "$mode" in
   # The public repository's gate: the fast gate without the steps whose
   # inputs stay in the private repository (quality-gate-checks.sh).
   public) mode=fast; GATEWAY_GATE_PROFILE=public; export GATEWAY_GATE_PROFILE ;;
+  # The release gate of the public repository's tree: what its CI runs on
+  # every push to main, one job per group or shard (GATEWAY_GATE_GROUP,
+  # GATEWAY_GATE_SHARD), the evidence a release is tagged on
+  # (scripts/release-evidence.py).
+  public-release) mode=release; GATEWAY_GATE_PROFILE=public; export GATEWAY_GATE_PROFILE ;;
   # Not a gate: every fix the machine can apply (formatters, generated
   # files, baselines that only shrink, update stamps), run before a gate so
   # only what a person must decide is left (scripts/gate_fix.py).
@@ -33,11 +38,11 @@ case "$mode" in
   pre)
     python3 "$root/scripts/gate_fix.py" || echo 'quality-gate.sh pre: a fixer could not finish (above); the checks still run' >&2
     mode=changed; requested=pre; GATEWAY_GATE_STAGES=quick; export GATEWAY_GATE_STAGES ;;
-  *) echo 'usage: scripts/quality-gate.sh [fast|full|release|changed|public|fix|pre|local [--postgres]]' >&2; exit 2 ;;
+  *) echo 'usage: scripts/quality-gate.sh [fast|full|release|changed|public|public-release|release-local|fix|pre|local [--postgres]]' >&2; exit 2 ;;
 esac
 if [ "$#" -gt 0 ]; then shift; fi
 if [ "$#" -ne 0 ]; then
-  echo 'usage: scripts/quality-gate.sh [fast|full|release|changed|public|fix|pre|local [--postgres]]' >&2
+  echo 'usage: scripts/quality-gate.sh [fast|full|release|changed|public|public-release|release-local|fix|pre|local [--postgres]]' >&2
   exit 2
 fi
 # Full/release include both complete sequential Go rounds and browser/package

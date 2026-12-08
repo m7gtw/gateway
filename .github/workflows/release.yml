@@ -2,7 +2,7 @@
 #
 #   version   the tag names the version the tree declares, on a commit of
 #             main (or of its release/<major>.<minor> line) whose push
-#             workflow passed
+#             workflow passed, every release group and shard included
 #   image     linux/amd64 + linux/arm64 image by Go cross-compilation,
 #             split into one archive per platform; nothing is pushed
 #   binaries  the gateway for linux, darwin and windows on amd64 and arm64,
@@ -24,9 +24,10 @@
 #             both checked against the digests the publish job stated
 #             (scripts/github-release.py)
 #
-# The full release gate (scripts/quality-gate.sh release) is not part of a
-# tag run: it runs before a version is tagged. A private repository's run
-# signs nothing, since Sigstore's public log would name it.
+# The release gate is not part of a tag run: the push workflow runs it on
+# this tree before the tag (ci.yml, the release jobs), and the version job
+# refuses a commit where any of its jobs did not pass. A private
+# repository's run signs nothing, since Sigstore's public log would name it.
 #
 # Only the publish job holds packages: write, id-token: write and
 # attestations: write, and it runs no project test or build; only the
@@ -71,7 +72,7 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
-      actions: read # this commit's push-workflow result and the full-suite runs
+      actions: read # this commit's push run and its release jobs
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
@@ -98,10 +99,13 @@ jobs:
           git merge-base --is-ancestor HEAD origin/main \
             || { git rev-parse --verify -q "origin/$line" >/dev/null && git merge-base --is-ancestor HEAD "origin/$line"; } \
             || { echo "$TAG is not on main nor on $line" >&2; exit 1; }
-          # ...whose push checks passed on this exact commit: the fast gate,
-          # the secret scan, Semgrep and actionlint gate the release.
-          passed=$(gh api "repos/$REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&event=push&status=success" --jq '.total_count')
-          [ "$passed" -ge 1 ] || { echo "the push workflow has not passed on $GITHUB_SHA; tag after it is green" >&2; exit 1; }
+          # ...whose push run passed on this exact commit, every release
+          # group and shard of it included: the fast gate, the secret scan,
+          # Semgrep, actionlint and the whole release gate on this tree
+          # (scripts/release-evidence.py reads the commit's own matrix and
+          # gate groups and each job's latest attempt; a group missing from
+          # the matrix, or a job skipped, failed or absent, refuses the tag).
+          python3 scripts/release-evidence.py check --repository "$REPOSITORY" --sha "$GITHUB_SHA"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "Releasing **$version** from \`$GITHUB_SHA\`." >> "$GITHUB_STEP_SUMMARY"
 
