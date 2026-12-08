@@ -78,7 +78,9 @@ def alive(pid):
     if stat.parent.parent.is_dir():
         try:
             return stat.read_text().rsplit(")", 1)[1].split()[0] != "Z"
-        except FileNotFoundError:
+        except (FileNotFoundError, ProcessLookupError):
+            # The process ended between opening and reading its stat file
+            # (Linux answers ESRCH then): it is not running.
             return False
     try:
         os.kill(pid, 0)
