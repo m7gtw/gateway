@@ -11,7 +11,7 @@ test("V9 preserves every released prefix and owns the closed contextual schema",
     assert.equal(matchingParameterCatalog(trustedParameterCatalog(v)), true);
   assert.equal(bootstrapEnum("providers[].protocol").default, null);
   assert.equal(bootstrapEnum("providers[].protocol").presence, "required");
-  assert.equal(bootstrapEnum("providers[].protocol").values.length, 21);
+  assert.equal(bootstrapEnum("providers[].protocol").values.length, 22);
   assert.deepEqual(bootstrapEnum("storage.database.tls.mode").values, [
     "dsn",
     "verify_full",

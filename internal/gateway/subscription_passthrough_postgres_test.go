@@ -297,3 +297,115 @@ func TestSubscriptionPassthroughPostgres(t *testing.T) {
 		}
 	}
 }
+
+// On PostgreSQL, the Antigravity profile: a Code Assist call paid by a
+// person's own plan records the tokens Google reported inside the envelope,
+// covered with no amount, outside dollar budgets and inside token
+// ceilings; the flag off answers 404; Google's credential is in no row.
+func TestCodeAssistPassthroughPostgres(t *testing.T) {
+	upstream := newPlanUpstream(t)
+	l := newTenantLab(t, upstream.server.URL+"/v1")
+	pinToFake(l.s, upstream)
+	logs := &lockedBuffer{}
+	l.s.log = slog.New(slog.NewJSONHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	editLiveConfig(l.s, func(c *config.Config) {
+		codeAssistConfig(c, "cloudcode-pa.googleapis.com")
+		for _, flag := range []string{"usage_valuation", "inference_request_metrics", "budget_limits", "tpm_limits", "durable_usage", "quota_management", "quota_native_protocols", "stream_usage", "quota_streaming"} {
+			c.Features[flag] = true
+		}
+	})
+	if err := l.s.config.Load().Validate(); err != nil {
+		t.Fatal(err)
+	}
+	adoptQuotaServerBase(t, l.db, l.s)
+	pinToFake(l.s, upstream)
+	ctx := context.Background()
+	call := func(path, gatewayKey, requestID string) *httptest.ResponseRecorder {
+		r := codeAssistRequest(path, codeAssistBody, gatewayKey, codeAssistToken("ALEX"))
+		r.Header.Set("X-Request-Id", requestID)
+		return serve(l.s, r)
+	}
+	stream, plain := "/code-assist/v1internal:streamGenerateContent?alt=sse", "/code-assist/v1internal:generateContent"
+	upstream.answer(200, codeAssistStream, map[string]string{"Content-Type": "text/event-stream"})
+	if got := call(stream, testToken, "code-assist-acme-stream"); got.Code != 200 || got.Body.String() != codeAssistStream {
+		t.Fatal("stream", got.Code, got.Body.String())
+	}
+	// Agent recognition reads the envelope's request as a Gemini body: the
+	// built-in antigravity rule takes the run from request.session_id.
+	editLiveConfig(l.s, func(c *config.Config) {
+		for _, flag := range []string{"agent_recognition", "agent_sessions", "session_tracking"} {
+			c.Features[flag] = true
+		}
+	})
+	upstream.answer(200, codeAssistStream, map[string]string{"Content-Type": "text/event-stream"})
+	if got := call(stream, testToken, "recognized-code-assist-acme"); got.Code != 200 {
+		t.Fatal("recognized call", got.Code, got.Body.String())
+	}
+	l.waitFor("the recognized Code Assist run", func() bool {
+		return l.count(`SELECT count(*) FROM gateway_usage_events e JOIN gateway_agent_steps a ON a.request_id=e.request_id AND a.session_id=e.session_id WHERE e.request_id='recognized-code-assist-acme' AND e.session_id='sess-made-up-0003' AND a.agent_id='antigravity'`) == 1
+	})
+	editLiveConfig(l.s, func(c *config.Config) {
+		c.Features["agent_recognition"] = false
+	})
+	upstream.answer(200, codeAssistJSON, map[string]string{"Content-Type": "application/json"})
+	if got := call(plain, globexToken, "code-assist-globex-json"); got.Code != 200 || got.Body.String() != codeAssistJSON {
+		t.Fatal("json", got.Code, got.Body.String())
+	}
+	l.waitFor("the covered Code Assist rows", func() bool {
+		return l.count(`SELECT count(*) FROM gateway_usage_events e JOIN gateway_usage_valuations v ON v.usage_id=e.id WHERE e.request_id LIKE 'code-assist-%' AND e.provider='antigravity-plan' AND e.input_tokens=21 AND e.output_tokens=4 AND v.state='covered' AND v.reason='covered_by_subscription' AND v.amount_usd IS NULL`) == 2
+	})
+	// Each organization's row is its own.
+	if n := l.count(`SELECT count(DISTINCT e.team) FROM gateway_usage_events e WHERE e.request_id LIKE 'code-assist-%'`); n != 2 {
+		t.Fatalf("the two calls are recorded under %d teams", n)
+	}
+	// A dollar budget already spent does not count or refuse it; a token
+	// ceiling does, before anything is sent.
+	team := l.acmeTeam
+	if got := l.putQuota(l.admin, l.csrf, "acme-usd", `{"id":"acme-usd","subject":"team","subject_id":"`+team+`","budget_usd":"0.000001","budget_period":"month"}`); got.Code != 200 {
+		t.Fatal("team budget", got.Code, got.Body.String())
+	}
+	upstream.answer(200, codeAssistStream, map[string]string{"Content-Type": "text/event-stream"})
+	if got := call(stream, testToken, "code-assist-acme-budget"); got.Code != 200 {
+		t.Fatal("plan under a spent dollar budget", got.Code, got.Body.String())
+	}
+	if n := l.count(`SELECT count(*) FROM gateway_quota_reservations WHERE request_id='code-assist-acme-budget'`); n != 0 {
+		t.Fatalf("a covered call holds %d budget reservations", n)
+	}
+	if got := l.putQuota(l.admin, l.csrf, "acme-tpm", `{"id":"acme-tpm","subject":"team","subject_id":"`+team+`","tpm":1}`); got.Code != 200 {
+		t.Fatal("team tpm", got.Code, got.Body.String())
+	}
+	before := upstream.count()
+	if got := call(stream, testToken, "code-assist-acme-tpm"); got.Code != 429 || got.Header().Get("X-Gateway-Quota-Policy") != "acme-tpm" || upstream.count() != before {
+		t.Fatal("plan over the token ceiling", got.Code, got.Header(), got.Body.String())
+	}
+	// The route flag off: 404, nothing sent, the other routes as before.
+	editLiveConfig(l.s, func(c *config.Config) { c.Features["google_code_assist"] = false })
+	if got := call(stream, globexToken, "code-assist-globex-off"); got.Code != 404 || upstream.count() != before {
+		t.Fatal("flag off", got.Code, got.Body.String())
+	}
+	l.waitFor("the last Code Assist row", func() bool {
+		return l.count(`SELECT count(*) FROM gateway_usage_events WHERE request_id='code-assist-acme-budget'`) == 1
+	})
+	// Google's credential is in no row of any table and in no log line.
+	tables, err := l.sql.Query(ctx, `SELECT quote_ident(tablename) FROM pg_tables WHERE schemaname='public' ORDER BY 1`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for tables.Next() {
+		var name string
+		if err := tables.Scan(&name); err != nil {
+			t.Fatal(err)
+		}
+		names = append(names, name)
+	}
+	tables.Close()
+	for _, name := range names {
+		if n := l.count(`SELECT count(*) FROM ` + name + ` x WHERE x::text LIKE '%ALEX-made-up%'`); n != 0 {
+			t.Errorf("table %s holds the Google credential in %d rows", name, n)
+		}
+	}
+	if strings.Contains(logs.text(), "ALEX-made-up") {
+		t.Error("a log line carries the Google credential")
+	}
+}

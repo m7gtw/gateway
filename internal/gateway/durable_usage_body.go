@@ -15,7 +15,7 @@ func (s *Server) observeDurableResponse(r *http.Request, response *http.Response
 	}
 	b := &durableUsageBody{ReadCloser: response.Body, receipt: u.durable}
 	if stream && response.StatusCode < 400 {
-		b.terminal = &durableStreamTerminal{profile: profile}
+		b.terminal = &durableStreamTerminal{profile: profile, envelope: codeAssistEnvelope(r.Context())}
 	}
 	response.Body = b
 }
@@ -69,7 +69,9 @@ func (b *durableUsageBody) Close() error {
 // counters and does not enable stream_usage when that independent flag is off.
 // An oversized/unsupported/malformed stream remains indeterminate.
 type durableStreamTerminal struct {
-	profile           string
+	profile string
+	// envelope: a Code Assist stream, whose events are opened first.
+	envelope          bool
 	line, data        []byte
 	bytes, events     int
 	invalid, terminal bool
@@ -152,6 +154,9 @@ func (d *durableStreamTerminal) dispatch() {
 		return
 	}
 	defer func() { d.data = nil }()
+	if d.envelope {
+		d.data = codeAssistInner(d.data)
+	}
 	d.events++
 	if d.events > 100000 {
 		d.invalid = true

@@ -134,6 +134,20 @@ type SubscriptionProfile struct {
 	Capabilities []string `json:"capabilities"`
 	// MaxCredentialBytes bounds the credential the gateway accepts.
 	MaxCredentialBytes int `json:"max_credential_bytes"`
+	// MeteredMethods and RelayedMethods are, for a client that calls an
+	// RPC-style API on one base URL (Code Assist: {base}/v1internal:{method}),
+	// the methods the gateway serves. A metered method names a model and
+	// is served through an alias, measured and limited like any inference
+	// call; a relayed method is one of the client's setup or account calls,
+	// sent unmetered to the connection the caller's key may use. Any other
+	// method is refused with its name: a method a later release adds needs
+	// a profile change and a test.
+	MeteredMethods []string `json:"metered_methods"`
+	RelayedMethods []string `json:"relayed_methods"`
+	// HostHeader, when set, names the request header in which the local
+	// forwarder says which of Hosts the client was pointed at; absent, the
+	// first host. It only chooses among Hosts.
+	HostHeader string `json:"host_header"`
 }
 
 // SubscriptionProbe is a client request the gateway answers by itself.
@@ -226,6 +240,54 @@ var subscriptionProfiles = []SubscriptionProfile{
 		// A ChatGPT access token is a signed JWT with its claims.
 		MaxCredentialBytes: 8192,
 	},
+	{
+		// The Antigravity CLI (agy) signed in with a Google account's own
+		// Antigravity plan. Its Code Assist host follows CLOUD_CODE_URL
+		// (read in the 1.5.26 release; Google does not document it), which
+		// the gateway's local forwarder points at itself. The forwarder
+		// adds the gateway key; Google's own sign-in stays in
+		// Authorization. Antigravity's terms forbid sharing a plan and
+		// repurposing the client as a raw model proxy: the client stays
+		// unmodified and the gateway relays only its own calls.
+		ID:       "antigravity",
+		Protocol: "code_assist",
+		// Standard first: the host when the forwarder names none.
+		Hosts:            []string{"cloudcode-pa.googleapis.com", "daily-cloudcode-pa.googleapis.com"},
+		BasePaths:        []string{""},
+		CredentialHeader: "Authorization",
+		CredentialScheme: "Bearer",
+		// Code Assist accepts only a Google OAuth access token; an API key
+		// travels in x-goog-api-key, which never reaches Google here.
+		CredentialShape:   "google_oauth",
+		KeyRefusalStatus:  403,
+		UserAgentPrefixes: []string{"antigravity", "agy"},
+		// What a Code Assist client sends besides its credential (the
+		// reference forwards the same set). x-goog-user-project names a
+		// Cloud quota project of the application-default sign-in, which
+		// this profile does not serve, and stays at the gateway.
+		RequestHeaders: []string{"user-agent", "content-type", "accept", "x-goog-api-client"},
+		// streamGenerateContent?alt=sse
+		RelayQuery:   true,
+		Capabilities: []string{"code_assist"},
+		// A Google access token is opaque and short; the bound leaves room.
+		MaxCredentialBytes: 4096,
+		// Generation: what the person's prompts cost their plan.
+		MeteredMethods: []string{"generateContent", "streamGenerateContent"},
+		// Setup and account calls of agy 1.5.26 (method names read in the
+		// binary), and countTokens, which generates nothing. agy 1.5.27,
+		// run for real, also sends writeTrajectoryAcls after each answer
+		// (its body names only the conversation, trajectoryId). Remote
+		// control, device and mesh methods are not inference and are
+		// refused.
+		RelayedMethods: []string{
+			"loadCodeAssist", "onboardUser", "fetchAvailableModels", "listModelConfigs",
+			"fetchUserInfo", "fetchAdminControls", "retrieveUserQuota", "retrieveUserQuotaSummary",
+			"listExperiments", "getCodeAssistGlobalUserSetting", "setCodeAssistGlobalUserSetting",
+			"setUserSettings", "listCloudAICompanionProjects", "fetchCodeCustomizationState",
+			"countTokens", "recordClientEvent", "recordCodeAssistMetrics", "writeTrajectoryAcls",
+		},
+		HostHeader: "X-Gateway-Code-Assist-Host",
+	},
 }
 
 // SubscriptionProfiles returns the supported clients, for documentation and
@@ -237,6 +299,7 @@ func SubscriptionProfiles() []SubscriptionProfile {
 		p.Hosts, p.UserAgentPrefixes, p.Capabilities = slices.Clone(p.Hosts), slices.Clone(p.UserAgentPrefixes), slices.Clone(p.Capabilities)
 		p.RequestHeaders, p.RequestHeaderPrefixes = slices.Clone(p.RequestHeaders), slices.Clone(p.RequestHeaderPrefixes)
 		p.Probes, p.NotForwarded = slices.Clone(p.Probes), slices.Clone(p.NotForwarded)
+		p.MeteredMethods, p.RelayedMethods = slices.Clone(p.MeteredMethods), slices.Clone(p.RelayedMethods)
 		out[i] = p
 	}
 	return out
@@ -313,8 +376,24 @@ func (p *SubscriptionProfile) PlanSignIn(marker, credential string) bool {
 			}
 		}
 		return true
+	case "google_oauth":
+		// A Google OAuth access token begins "ya29."; an API key does
+		// not, nor does an ID token (a JWT begins "eyJ").
+		return strings.HasPrefix(token, "ya29.") && len(token) > len("ya29.")
 	}
 	return false
+}
+
+// MethodClass says how the profile serves an RPC method: "metered",
+// "relayed", or "" when it is not served.
+func (p *SubscriptionProfile) MethodClass(method string) string {
+	switch {
+	case slices.Contains(p.MeteredMethods, method):
+		return "metered"
+	case slices.Contains(p.RelayedMethods, method):
+		return "relayed"
+	}
+	return ""
 }
 
 // validateSubscriptionProvider is the destination trust of a
@@ -379,6 +458,19 @@ func (c *Config) ValidateSubscriptionPassthrough() error {
 				return err
 			}
 			subscription[c.Providers[i].ID] = profile
+		}
+	}
+	for i := range c.Models {
+		// The Code Assist capability is the Antigravity client's, served
+		// by its own connection and nowhere else.
+		m := &c.Models[i]
+		if !m.Supports("code_assist") {
+			continue
+		}
+		for _, t := range m.Targets {
+			if p := subscription[t.Provider]; p == nil || p.Protocol != "code_assist" {
+				return fmt.Errorf("model %q: capability code_assist is served only by a connection with protocol code_assist and auth %s", m.ID, AuthClientSubscription)
+			}
 		}
 	}
 	if len(subscription) == 0 {

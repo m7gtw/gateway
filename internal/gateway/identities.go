@@ -19,7 +19,7 @@ var routeScopes = map[string]bool{
 	"route:*": true, "route:models": true, "route:chat": true, "route:responses": true, "route:messages": true, "route:generate_content": true,
 	"route:embeddings": true, "route:images": true, "route:audio_speech": true,
 	"route:audio_transcriptions": true, "route:video": true, "route:rerank": true,
-	"route:decisions": true, "route:systemone": true, "route:moderations": true, "route:realtime": true, "route:ocr": true,
+	"route:decisions": true, "route:systemone": true, "route:moderations": true, "route:realtime": true, "route:ocr": true, "route:code_assist": true,
 	"mcp:read":    true,
 	"mcp:execute": true,
 	// Team-scoped like the stores themselves, so team administrators may grant them.

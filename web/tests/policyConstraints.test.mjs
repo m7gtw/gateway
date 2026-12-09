@@ -16,7 +16,7 @@ test("V10 preserves V9 literal bytes and fixed policy definitions", () => {
   // Fixed byte oracle uses Go producer's stable wire order; JS copies preserve it.
   assert.equal(
     createHash("sha256").update(JSON.stringify(prior)).digest("hex"),
-    "59bf70b0aff718c31d8907f11791657efbb6e1d94099d38936930f512835afc0",
+    "ab7556160638dd971c2a6580371bf4909ec65d3a89ec18079d3e37d8b27a1fe8",
   );
   for (const [key, def, min, max] of [
     ["max_input_tokens", "2000000", "1", "100000000"],

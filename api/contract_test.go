@@ -59,6 +59,9 @@ func TestDocumentedOperationsAreRouted(t *testing.T) {
 				t.Fatalf("missing responses: %s %s", method, path)
 			}
 			requestPath := strings.ReplaceAll(path, "{model}", "public")
+			// The Code Assist route is RPC-style: {call} is v1internal:{method}
+			// and only a method the route serves reaches its handler.
+			requestPath = strings.NewReplacer("/code-assist/{call}", "/code-assist/v1internal:loadCodeAssist", "/operations/{operation}", "/operations/op-1").Replace(requestPath)
 			if strings.Contains(path, ":streamGenerateContent") {
 				requestPath += "?alt=sse"
 			}

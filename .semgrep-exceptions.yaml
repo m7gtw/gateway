@@ -47,6 +47,7 @@ rules:
     statement: The WebAssembly guest SDK passes a byte slice's address and length to host imports, which is the wasip1 calling convention, and the Windows file check reads the SID that follows an ACE header as the Win32 layout defines; both take addresses of live, correctly sized Go values.
   - id: go.lang.security.audit.xss.no-direct-write-to-responsewriter
     paths:
+      - cmd/gateway/antigravity.go: 1
       - internal/gateway/mcp_user_oauth.go: 1
       - cmd/console-preview/main.go: 2
       - internal/gateway/a2a.go: 1
@@ -78,7 +79,7 @@ rules:
       - web/delivery.go: 1
       - web/docs.go: 1
       - web/docs_site.go: 1
-    statement: None of these writes renders untrusted data as HTML. They send JSON, JSON Lines, CSV, YAML, RSS, SAML metadata, ZIP, ICO, OTLP protobuf or server-sent events of re-encoded JSON with their own Content-Type, relay a provider or recorded response with its headers (a speech clip, a held Interactions answer, a subscription plan's refusal or 304 for its model catalog from the profile's pinned official host), send an A2A or AG-UI agent's answer under the gateway's own JSON or event-stream type with nosniff, or serve static pages built from the repository (the API reference only interpolates an escaped base path; the console page is sent as its build-time gzip or Brotli copy under text/html) under a Content-Security-Policy and nosniff. Captured media is served as an attachment under a sandbox CSP, with its type kept only when it is a plain image or audio type (never SVG) and application/octet-stream otherwise. Every answer carries nosniff from the server's baseline headers. The client metadata document is JSON built from configuration only (never from the request), served as application/json with an ETag; no request value reaches the body.
+    statement: None of these writes renders untrusted data as HTML. They send JSON, JSON Lines, CSV, YAML, RSS, SAML metadata, ZIP, ICO, OTLP protobuf or server-sent events of re-encoded JSON with their own Content-Type, relay a provider or recorded response with its headers (a speech clip, a held Interactions answer, a subscription plan's refusal or 304 for its model catalog from the profile's pinned official host), send an A2A or AG-UI agent's answer under the gateway's own JSON or event-stream type with nosniff, or serve static pages built from the repository (the API reference only interpolates an escaped base path; the console page is sent as its build-time gzip or Brotli copy under text/html) under a Content-Security-Policy and nosniff. Captured media is served as an attachment under a sandbox CSP, with its type kept only when it is a plain image or audio type (never SVG) and application/octet-stream otherwise. Every answer carries nosniff from the server's baseline headers. The Antigravity forwarder (`gateway antigravity`, on a person's workstation) relays the gateway's Code Assist answer to agy byte for byte with its Content-Type and nosniff; it answers only 127.0.0.1 under its own port, refuses any Origin, and no browser is its client. The client metadata document is JSON built from configuration only (never from the request), served as application/json with an ETag; no request value reaches the body.
   - id: go.lang.security.shared-url-struct-mutation
     paths:
       - internal/realcall/recording.go: 3

@@ -153,6 +153,9 @@ func run(args []string, getenv func(string) string, stdout, stderr io.Writer) in
 	if len(args) > 0 && args[0] == "healthcheck" {
 		return healthcheck(getenv, stderr)
 	}
+	if len(args) > 0 && args[0] == "antigravity" {
+		return antigravity(args, getenv, stdout, stderr)
+	}
 	if len(args) > 0 && args[0] == "topics" {
 		return topicsCLI(args, getenv, os.Stdin, stdout, stderr)
 	}

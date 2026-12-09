@@ -177,7 +177,8 @@ func TestEveryKeyRouteCountsOrIsExemptPostgres(t *testing.T) {
 		used := map[string]bool{}
 		for _, route := range routes {
 			method, path := route[0], route[1]
-			target := strings.ReplaceAll(routeWildcard.ReplaceAllString(path, "x"), "//", "/")
+			// The Code Assist route is RPC-style: {call} is v1internal:{method}.
+			target := strings.ReplaceAll(routeWildcard.ReplaceAllString(strings.Replace(path, "/code-assist/{call}", "/code-assist/v1internal:loadCodeAssist", 1), "x"), "//", "/")
 			r := httptest.NewRequest(method, target, strings.NewReader("{}"))
 			r.Header.Set("Authorization", "Bearer "+testToken)
 			r.Header.Set("Content-Type", "application/json")

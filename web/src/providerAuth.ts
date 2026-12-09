@@ -6,6 +6,11 @@ const protocolLabels: [string, string, string?][] = [
   ["openai", "OpenAI-compatible"],
   ["anthropic", "Anthropic Messages", "anthropic_messages"],
   ["gemini", "Gemini GenerateContent", "gemini_generate_content"],
+  [
+    "code_assist",
+    "Google Code Assist (Antigravity plan)",
+    "google_code_assist",
+  ],
   ["systemone", "System One decisions", "systemone_decisions"],
   ["cloudflare_ai", "Cloudflare Workers AI · Clef", "systemone_decisions"],
   ["runway", "Runway video jobs", "quota_video"],

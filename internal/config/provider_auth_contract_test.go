@@ -50,7 +50,7 @@ func TestProviderAuthConsumedOptions(t *testing.T) {
 
 func TestProviderProtocolCatalogParity(t *testing.T) {
 	protocols := SupportedProviderProtocols()
-	if len(protocols) != 21 {
+	if len(protocols) != 22 {
 		t.Fatalf("protocol count %d", len(protocols))
 	}
 	original := protocols[0]

@@ -33,6 +33,13 @@ func TestClientConnectPostgres(t *testing.T) {
 		c.Features["openai_responses"] = true
 		c.Providers = append(c.Providers, config.Provider{ID: "chatgpt-plan", Protocol: "openai", BaseURL: "https://chatgpt.com/backend-api/codex", Auth: &config.ProviderAuth{Type: config.AuthClientSubscription}})
 		c.Models = append(c.Models, config.Model{ID: "gpt-plan", Capabilities: []string{"responses"}, Targets: []config.Target{{Provider: "chatgpt-plan", Model: "gpt-plan"}}})
+		c.Features["google_code_assist"] = true
+		c.Providers = append(c.Providers, config.Provider{ID: "antigravity-plan", Protocol: "code_assist", BaseURL: "https://daily-cloudcode-pa.googleapis.com", Auth: &config.ProviderAuth{Type: config.AuthClientSubscription}})
+		c.Models = append(c.Models, config.Model{ID: "gemini-plan", Capabilities: []string{"code_assist"}, Targets: []config.Target{{Provider: "antigravity-plan", Model: "gemini-plan"}}})
+		// The release the Antigravity setup installs the executable of.
+		// An exported service.version override is not the release.
+		c.Telemetry.OTLP.ServiceVersion = "prod"
+		c.Telemetry = c.Telemetry.CaptureResource("9.8.7", func(string) string { return "" })
 	})
 	if err := s.config.Load().Validate(); err != nil {
 		t.Fatal(err)
@@ -56,10 +63,13 @@ func TestClientConnectPostgres(t *testing.T) {
 	if w.Code != 200 || !view.SubscriptionPassthrough || view.Team != nil || view.Key != nil {
 		t.Fatal(w.Code, w.Body.String())
 	}
-	for _, client := range []string{"claude_code", "codex"} {
+	for _, client := range []string{"claude_code", "codex", "antigravity"} {
 		if got := view.Clients[client]; !got.RouteEnabled || !got.Connection {
 			t.Fatalf("%s: %+v", client, got)
 		}
+	}
+	if view.GatewayVersion != "9.8.7" {
+		t.Fatalf("gateway_version = %q", view.GatewayVersion)
 	}
 
 	var team struct{ ID string }

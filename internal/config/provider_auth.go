@@ -181,6 +181,11 @@ func ValidateProviderAuth(p Provider) error {
 	if err := ValidateProviderAuthOptions(p); err != nil {
 		return err
 	}
+	if p.Protocol == "code_assist" && p.AuthType() != AuthClientSubscription {
+		// Google Code Assist is served only with the person's own plan
+		// sign-in, which the official client sends.
+		return fmt.Errorf("provider %q: protocol code_assist takes auth %s only", p.ID, AuthClientSubscription)
+	}
 	if p.Auth == nil {
 		return nil
 	}

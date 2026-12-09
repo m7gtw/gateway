@@ -3,6 +3,7 @@ import { Check, Copy, X } from "lucide-react";
 import { api, can, type Config, type ManagedKey, type Page } from "./api";
 import { TeamInventoryPicker, inventoryAccessKey } from "./identityInventory";
 import {
+  antigravityStart,
   clientScopes,
   codexModel,
   plainHTTPElsewhere,
@@ -18,6 +19,7 @@ import "./ClientConnectDialog.css";
 type LastRequest = { at: string; model: string; status: number };
 type ConnectView = {
   subscription_passthrough: boolean;
+  gateway_version?: string;
   clients: Record<string, { route_enabled: boolean; connection: boolean }>;
   team?: { id: string; aliases: Record<string, string[]> };
   key?: {
@@ -36,6 +38,7 @@ type ConnectView = {
 const routeFlags: Record<CodingClient, string> = {
   claude_code: "anthropic_messages",
   codex: "openai_responses",
+  antigravity: "google_code_assist",
 };
 
 // How often the dialog asks whether the first request arrived, and for how
@@ -51,6 +54,7 @@ export function ClientConnectDialog({
   created,
   teams,
   paginated,
+  teamsLoaded,
   issuableTeams,
   canCreate,
   onCreated,
@@ -65,6 +69,9 @@ export function ClientConnectDialog({
   teams: { id: string; name: string }[];
   // With the paginated inventory, teams are found with the team picker.
   paginated: boolean;
+  // Whether the page read its team list (an empty list means no team only
+  // then).
+  teamsLoaded: boolean;
   issuableTeams?: string[];
   canCreate: boolean;
   onCreated: (created: ConnectKey) => void;
@@ -173,6 +180,7 @@ export function ClientConnectDialog({
     flags: can(config, "features:manage"),
     providers: can(config, "providers:manage"),
     models: can(config, "models:manage"),
+    teams: can(config, "teams:manage"),
   };
   const go = (page: Page) => {
     dialog.current?.close();
@@ -223,6 +231,10 @@ export function ClientConnectDialog({
           key: current.secret,
           model:
             client === "codex" ? codexModel(fit?.aliases ?? []) : undefined,
+          version:
+            client === "antigravity"
+              ? view?.gateway_version || undefined
+              : undefined,
         })
       : null;
   const createModels = teamAliases?.[client] || [];
@@ -314,9 +326,9 @@ export function ClientConnectDialog({
         <div>
           <h2 id={id + "-title"}>Connect a coding client</h2>
           <p id={id + "-intro"}>
-            Use your own Claude or ChatGPT plan through this gateway. You sign
-            in to the plan in the official client; the gateway never keeps that
-            sign-in.
+            Use your own Claude, ChatGPT or Google Antigravity plan through this
+            gateway. You sign in to the plan in the official client; the gateway
+            never keeps that sign-in.
           </p>
         </div>
         <button
@@ -392,6 +404,22 @@ export function ClientConnectDialog({
           </ul>
         </div>
       )}
+      {client === "antigravity" && (
+        <div className="client-connect-terms" role="note">
+          <strong>Your Antigravity account is at stake</strong>
+          <p>
+            Google's Antigravity terms forbid modifying the client, using it as
+            a general model proxy, and sharing, pooling or reselling a plan. The
+            gateway leaves <code>agy</code> unmodified and relays only the calls{" "}
+            <code>agy</code> makes itself; one plan stays one person's, and
+            sharing it is neither allowed nor supported. <code>agy</code>{" "}
+            reaches the gateway through <code>CLOUD_CODE_URL</code>, a variable
+            Google does not document, which a future release may drop. Google
+            may suspend the Antigravity access of an account it finds in breach
+            of its terms; by connecting, you accept that risk.
+          </p>
+        </div>
+      )}
       {ready && (
         <ol className="client-connect-steps">
           <li>
@@ -400,6 +428,10 @@ export function ClientConnectDialog({
               {client === "claude_code" ? (
                 <>
                   start <code>claude</code> and run <code>/login</code>.
+                </>
+              ) : client === "antigravity" ? (
+                <>
+                  start <code>agy</code> and sign in with your Google account.
                 </>
               ) : (
                 <>
@@ -415,6 +447,7 @@ export function ClientConnectDialog({
                 canCreate={canCreate}
                 teams={teams}
                 paginated={paginated}
+                teamsLoaded={teamsLoaded}
                 issuableTeams={issuableTeams}
                 accessKey={inventoryAccessKey(config)}
                 team={team}
@@ -422,6 +455,7 @@ export function ClientConnectDialog({
                 models={teamAliases ? createModels : null}
                 busy={busy}
                 onCreate={createKey}
+                onTeams={admin.teams ? () => go("teams") : undefined}
                 reason="Your key's secret is shown only once, when it is created, so the command needs a new key."
               />
             )}
@@ -432,6 +466,7 @@ export function ClientConnectDialog({
                 canCreate={canCreate}
                 teams={teams}
                 paginated={paginated}
+                teamsLoaded={teamsLoaded}
                 issuableTeams={issuableTeams}
                 accessKey={inventoryAccessKey(config)}
                 team={team}
@@ -439,6 +474,7 @@ export function ClientConnectDialog({
                 models={teamAliases ? createModels : null}
                 busy={busy}
                 onCreate={createKey}
+                onTeams={admin.teams ? () => go("teams") : undefined}
                 reason={
                   keyView.status !== "active"
                     ? `Key ${current.key.alias || current.key.id} is ${keyView.status}.`
@@ -462,9 +498,16 @@ export function ClientConnectDialog({
                     {system === "posix"
                       ? "a terminal (zsh or bash)"
                       : "PowerShell"}
-                    . It points {info.label} at this gateway with key{" "}
-                    <code>{current?.key.alias || current?.key.id}</code> and
-                    keeps your other settings; running it again changes nothing.
+                    .{" "}
+                    {client === "antigravity"
+                      ? "It saves this gateway's address and key"
+                      : `It points ${info.label} at this gateway`}{" "}
+                    with key{" "}
+                    <code>{current?.key.alias || current?.key.id}</code>
+                    {client === "antigravity"
+                      ? ", and installs this gateway's own executable, which runs the local forwarder Antigravity is pointed at"
+                      : " and keeps your other settings"}
+                    ; running it again changes nothing.
                   </span>
                   <button
                     type="button"
@@ -509,6 +552,13 @@ export function ClientConnectDialog({
                   Start <code>claude</code> and send a message.{" "}
                   <code>/status</code> shows this gateway's address.
                 </>
+              ) : client === "antigravity" ? (
+                <>
+                  Start Antigravity through the gateway and send a message:{" "}
+                  <code>{antigravityStart[system]}</code>. It starts{" "}
+                  <code>agy</code> with your arguments (after <code>--</code>)
+                  and stops the forwarder when <code>agy</code> exits.
+                </>
               ) : system === "posix" ? (
                 <>
                   Open a new terminal and start Codex through the gateway:{" "}
@@ -530,6 +580,17 @@ export function ClientConnectDialog({
             </span>
           </li>
         </ol>
+      )}
+      {ready && client === "antigravity" && (
+        <p className="client-connect-note">
+          agy calls more than one model: the one that answers and, in an
+          interactive session, a smaller one for background calls. Each needs an
+          alias with the <code>code_assist</code> capability; a call to a model
+          without one is refused with <code>403 model_forbidden</code> naming
+          the model, in agy and in the request log. An administrator adds that
+          alias; a key may call only the aliases that existed when it was
+          created, so then create a new key here.
+        </p>
       )}
       {ready && command && status && (
         <p
@@ -615,6 +676,7 @@ function KeyChoice({
   canCreate,
   teams,
   paginated,
+  teamsLoaded,
   issuableTeams,
   accessKey,
   team,
@@ -622,12 +684,14 @@ function KeyChoice({
   models,
   busy,
   onCreate,
+  onTeams,
   reason,
 }: {
   label: string;
   canCreate: boolean;
   teams: { id: string; name: string }[];
   paginated: boolean;
+  teamsLoaded: boolean;
   issuableTeams?: string[];
   accessKey: string;
   team: string;
@@ -635,8 +699,18 @@ function KeyChoice({
   models: string[] | null;
   busy: boolean;
   onCreate: () => void;
+  // Opens the Teams screen, for a reader who may manage teams.
+  onTeams?: () => void;
   reason: string;
 }) {
+  const id = useId();
+  // A key belongs to a team: with none this session may issue keys in,
+  // nothing here can create one, and the reader is told who fixes it.
+  const noTeam = paginated
+    ? !!issuableTeams && issuableTeams.length === 0
+    : teamsLoaded && teams.length === 0;
+  // Not read yet, or the read failed (the page says so): no claim is made.
+  const notLoaded = !paginated && !teamsLoaded && teams.length === 0;
   if (!canCreate)
     return (
       <p>
@@ -648,7 +722,8 @@ function KeyChoice({
     <div className="client-connect-key">
       <p>
         {reason} Create a key for {label}: it may call only the models your plan
-        serves.
+        serves
+        {models && models.length > 0 ? ` here: ${models.join(", ")}` : ""}.
       </p>
       {paginated ? (
         <TeamInventoryPicker
@@ -670,9 +745,32 @@ function KeyChoice({
             ))}
           </select>
         </label>
-      ) : teams.length === 0 ? (
-        <p>No team you can create keys in is loaded.</p>
       ) : null}
+      {noTeam && (
+        <div className="client-connect-no-team">
+          <p id={id + "-no-team"} role="status">
+            You are in no team you can create keys in, and a key belongs to a
+            team. An administrator creates a team, or adds you to one with a
+            role that can create keys, on the Teams screen.
+            {onTeams ? "" : " Ask an administrator of this gateway."}
+          </p>
+          {onTeams && (
+            <button
+              type="button"
+              className="client-connect-link"
+              onClick={onTeams}
+            >
+              Open Teams
+            </button>
+          )}
+        </div>
+      )}
+      {notLoaded && (
+        <p role="status">
+          The teams you can create keys in are not loaded; reload the page if
+          this stays.
+        </p>
+      )}
       {team && models && models.length === 0 && (
         <p role="status">
           This team's policy allows no model served by the plan. Ask an
@@ -682,7 +780,8 @@ function KeyChoice({
       <button
         type="button"
         className="identity-button primary"
-        disabled={busy || !team || !models || models.length === 0}
+        disabled={busy || noTeam || !team || !models || models.length === 0}
+        aria-describedby={noTeam ? id + "-no-team" : undefined}
         onClick={onCreate}
       >
         {busy ? "Creating…" : `Create a key for ${label}`}

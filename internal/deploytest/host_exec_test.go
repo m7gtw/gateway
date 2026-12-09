@@ -46,6 +46,13 @@ var hostExecAllowed = map[string]bool{
 	// against the compiler's export data. Only cmd/timeoutcheck links it;
 	// no binary that ships does, and it reads no configuration.
 	"internal/timeoutcheck/load.go": true,
+	// `gateway antigravity` is a command a person runs on their own
+	// workstation, never the server: it starts the Antigravity CLI (agy)
+	// found on that person's PATH, with the arguments that person typed,
+	// through its local forwarder. Nothing an administrator configures,
+	// and no request, reaches it; the server never runs this code path
+	// ("Subscription passthrough" in the threat model).
+	"cmd/gateway/antigravity.go": true,
 }
 
 // rawExecAllowed may also start a process below os/exec (hostExecCalls).

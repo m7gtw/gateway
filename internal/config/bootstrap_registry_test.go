@@ -33,7 +33,7 @@ func TestBootstrapV9FixedCompatibilityAndOwnership(t *testing.T) {
 		t.Fatal("enum aliases authority")
 	}
 	protocol := c.Parameters[83].(schemaEnumDefinition)
-	if protocol.Default != nil || protocol.Presence != "required" || len(protocol.Values) != 21 || protocol.RestartRequired {
+	if protocol.Default != nil || protocol.Presence != "required" || len(protocol.Values) != 22 || protocol.RestartRequired {
 		t.Fatal("protocol default invented")
 	}
 	a := c.Parameters[84].(providerAuthDefinition)

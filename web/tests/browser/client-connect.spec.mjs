@@ -21,6 +21,8 @@ async function open(
     clock = false,
     failKeyReads = 0,
     codexAliases = null,
+    antigravityAliases = [],
+    teams = fixtures.teams,
   } = {},
 ) {
   await page.setViewportSize({ width, height: 900 });
@@ -59,12 +61,21 @@ async function open(
       const clients = {
         claude_code: { route_enabled: ready, connection: ready },
         codex: { route_enabled: ready, connection: ready },
+        antigravity: { route_enabled: ready, connection: ready },
       };
-      const out = { subscription_passthrough: ready, clients };
+      const out = {
+        subscription_passthrough: ready,
+        gateway_version: "0.1.0",
+        clients,
+      };
       if (url.searchParams.get("team_id"))
         out.team = {
           id: url.searchParams.get("team_id"),
-          aliases: { claude_code: ["claude-sonnet-4-5"], codex: [] },
+          aliases: {
+            claude_code: ["claude-sonnet-4-5"],
+            codex: [],
+            antigravity: antigravityAliases,
+          },
         };
       if (url.searchParams.get("key_id")) {
         keyReads++;
@@ -96,6 +107,10 @@ async function open(
             codex: codexAliases
               ? { aliases: codexAliases, route: true }
               : { aliases: [], route: false },
+            antigravity: {
+              aliases: antigravityAliases,
+              route: antigravityAliases.length > 0,
+            },
           },
         };
       }
@@ -116,6 +131,11 @@ async function open(
       return route.fulfill({ status: 201, json: { key, secret } });
     }
     if (req.method() !== "GET") return route.fulfill({ status: 403, json: {} });
+    if (path === "/teams" && teams === null)
+      return route.fulfill({
+        status: 503,
+        json: { error: { message: "Teams unavailable" } },
+      });
     return route.fulfill({
       json:
         path === "/config"
@@ -127,7 +147,7 @@ async function open(
               : path === "/keys"
                 ? { data: [] }
                 : path === "/teams"
-                  ? { data: fixtures.teams }
+                  ? { data: teams }
                   : { data: [], items: [] },
     });
   });
@@ -327,4 +347,99 @@ test("a Codex command names the first alias it can use, not a wildcard", async (
   const command = dialog.getByLabel("Setup command for Codex");
   await expect(command).toContainText('model = "gpt-5-codex"');
   await expect(command).not.toContainText("chatgpt/*");
+});
+
+test("connecting Antigravity states the terms risk and installs the forwarder", async ({
+  page,
+}) => {
+  const { dialog, writes, errors } = await open(page, {
+    antigravityAliases: ["gemini-3-pro"],
+  });
+  await dialog
+    .getByRole("button", { name: "Antigravity", exact: true })
+    .click();
+  // The risk is said where Antigravity is offered, before any key exists.
+  const terms = dialog.getByRole("note");
+  await expect(terms).toContainText("Your Antigravity account is at stake");
+  await expect(terms).toContainText(
+    "forbid modifying the client, using it as a general model proxy, and sharing, pooling or reselling a plan",
+  );
+  await expect(terms).toContainText("leaves agy unmodified");
+  await expect(terms).toContainText("CLOUD_CODE_URL");
+  await expect(terms).toContainText("suspend the Antigravity access");
+  await expect(dialog).toContainText(
+    "start agy and sign in with your Google account",
+  );
+  await dialog.getByLabel("Team").selectOption(team.id);
+  // The plan models the key will be allowed to call, and how to find the
+  // ones agy needs: it calls more than one.
+  await expect(dialog).toContainText(
+    "it may call only the models your plan serves here: gemini-3-pro",
+  );
+  await expect(dialog).toContainText("agy calls more than one model");
+  await expect(dialog).toContainText("403 model_forbidden");
+  await expect(dialog).toContainText(
+    "a key may call only the aliases that existed when it was created",
+  );
+  await dialog
+    .getByRole("button", { name: "Create a key for Antigravity" })
+    .click();
+  await expect.poll(() => writes.length).toBe(1);
+  expect(writes[0]).toMatchObject({
+    alias: expect.stringMatching(/^Antigravity, \d{4}-\d{2}-\d{2}$/),
+    allowed_models: ["gemini-3-pro"],
+    scopes: ["route:code_assist"],
+  });
+  const command = dialog.getByLabel("Setup command for Antigravity");
+  await expect(command).toContainText(`M7GTW_KEY='${secret}'`);
+  await expect(command).toContainText("M7GTW_VERSION='0.1.0'");
+  await expect(command).toContainText("save antigravity-key");
+  await expect(dialog).toContainText("~/.config/m7gtw/bin/gateway antigravity");
+  await auditNow(page);
+  await dialog.getByRole("button", { name: "Windows PowerShell" }).click();
+  await expect(command).toContainText("$version = '0.1.0'");
+  await expect(dialog).toContainText(
+    '& "$env:USERPROFILE\\.config\\m7gtw\\bin\\gateway.exe" antigravity',
+  );
+  expect(errors).toEqual([]);
+});
+
+test("with no team to create a key in, the dialog says why and where that is fixed", async ({
+  page,
+}) => {
+  const { dialog, writes, errors } = await open(page, { teams: [] });
+  const reason = dialog.getByText("You are in no team you can create keys in");
+  await expect(reason).toContainText(
+    "An administrator creates a team, or adds you to one with a role that can create keys",
+  );
+  // The button stays disabled and says why.
+  const create = dialog.getByRole("button", {
+    name: "Create a key for Claude Code",
+  });
+  await expect(create).toBeDisabled();
+  await expect(create).toHaveAccessibleDescription(
+    /You are in no team you can create keys in/,
+  );
+  await create.click({ force: true });
+  expect(writes).toEqual([]);
+  await auditNow(page);
+  // An administrator is taken to the screen that fixes it.
+  await dialog.getByRole("button", { name: "Open Teams" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page).toHaveURL(/#\/teams/);
+  expect(errors).toEqual([]);
+});
+
+test("a team list that did not load is not taken for no team", async ({
+  page,
+}) => {
+  const { dialog, errors } = await open(page, { teams: null });
+  await expect(dialog).toContainText(
+    "The teams you can create keys in are not loaded",
+  );
+  await expect(dialog).not.toContainText("You are in no team");
+  await expect(
+    dialog.getByRole("button", { name: "Create a key for Claude Code" }),
+  ).toBeDisabled();
+  expect(errors).toEqual([]);
 });

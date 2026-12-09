@@ -129,7 +129,7 @@ PROFILES = ("shipped", "all-flags")
 # configuration validates with, so each inference route reaches the stand-in
 # provider.
 SCAN_ALIAS = "chat-default"
-CAPABILITIES = ("audio_speech", "audio_transcriptions", "chat", "decisions", "embeddings", "fine_tuning", "gemini_decisions",
+CAPABILITIES = ("audio_speech", "audio_transcriptions", "chat", "code_assist", "decisions", "embeddings", "fine_tuning", "gemini_decisions",
                 "generate_content", "image_edits", "images", "interactions", "messages", "moderations", "ocr", "passthrough",
                 "realtime", "rerank", "responses", "systemone", "video")
 # The scopes of the scan's key and of its team's policy in the shipped file,

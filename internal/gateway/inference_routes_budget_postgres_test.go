@@ -74,7 +74,10 @@ func fixClassModels(c *config.Config) {
 		config.Provider{ID: "anth", Protocol: "anthropic", BaseURL: "https://anthropic.example/v1", APIKeyEnv: "TEST_PROVIDER_KEY"},
 		config.Provider{ID: "gem", Protocol: "gemini", BaseURL: "https://gemini.example/v1beta", APIKeyEnv: "TEST_PROVIDER_KEY"})
 	for capability, flag := range config.InferenceCapabilityFlags {
-		if capability == "chat" || capability == "passthrough" || capability == "realtime" || capability == "fine_tuning" {
+		// code_assist is served only by a person's own plan, which a dollar
+		// budget never counts; TestCodeAssistPassthroughPostgres shows a spent
+		// dollar budget letting it through and a token ceiling refusing it.
+		if capability == "chat" || capability == "passthrough" || capability == "realtime" || capability == "fine_tuning" || capability == "code_assist" {
 			continue
 		}
 		c.Features[flag] = true
@@ -153,6 +156,9 @@ func TestEveryInferenceRouteIsRefusedUnderASpentBudgetPostgres(t *testing.T) {
 			// A WebSocket session: TestRealtimeBudgetPerResponsePostgres.
 		case "fine_tuning":
 			// Creates a provider job, not an inference call.
+		case "code_assist":
+			// Only a person's own plan, which a dollar budget never counts:
+			// TestCodeAssistPassthroughPostgres.
 		default:
 			if !seen[capability] {
 				t.Errorf("capability %q has no route in this audit", capability)

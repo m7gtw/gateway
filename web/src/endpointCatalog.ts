@@ -2945,6 +2945,25 @@ export const endpoints: Endpoint[] = [
   },
   {
     method: "POST",
+    path: "/code-assist/{call}",
+    title:
+      "Google Code Assist call (Antigravity plan, through the local forwarder)",
+    category: "Inference",
+    scope: "route:code_assist",
+    capability: "code_assist",
+    feature: "google_code_assist",
+  },
+  {
+    method: "GET",
+    path: "/code-assist/v1internal/operations/{operation}",
+    title: "Google Code Assist operation poll (Antigravity plan)",
+    category: "Inference",
+    scope: "route:code_assist",
+    capability: "code_assist",
+    feature: "google_code_assist",
+  },
+  {
+    method: "POST",
     path: "/v1/embeddings",
     title: "Embeddings",
     category: "Inference",

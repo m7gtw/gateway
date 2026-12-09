@@ -68,8 +68,11 @@ child = spawn(binary, process.argv.slice(2), {
   // it alone received) stopping nothing. The output still reaches the
   // terminal through the inherited descriptors; terminal job control (Ctrl+Z,
   // fg, bg) now acts on the launcher only. On Windows, detached would open
-  // a new console, so it stays off there.
-  detached: posix,
+  // a new console, so it stays off there. `antigravity` starts the
+  // Antigravity CLI, an interactive program that needs this terminal as
+  // its controlling terminal, which a new session would not have: it stays
+  // in the launcher's group, and Ctrl+C reaches agy from the terminal.
+  detached: posix && process.argv[2] !== "antigravity",
 });
 for (const signal of queued.splice(0)) {
   child.kill(signal);

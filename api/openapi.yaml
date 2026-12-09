@@ -6196,8 +6196,10 @@ paths:
       security: [{adminSession: []}]
       description: >-
         What the console's "Connect a coding client" dialog needs to set up an official coding client signed in
-        to the member's own plan (subscription passthrough). clients says, per client profile (claude_code, codex),
-        whether its route's flag is on and whether an alias on a client_subscription connection serves it. With
+        to the member's own plan (subscription passthrough). clients says, per client profile (claude_code, codex,
+        antigravity), whether its route's flag is on and whether an alias on a client_subscription connection
+        serves it; gateway_version is this gateway's release, which the Antigravity setup installs the executable
+        of (its antigravity command runs the local forwarder), absent when the build names none. With
         team_id: the plan aliases a key of that team may be given (its team ceiling when it binds the session).
         With key_id: the plan aliases the key may call and whether its scopes allow each client's route, both
         narrowed as the request path narrows the key (organization ceiling, team ceiling under
@@ -6219,6 +6221,7 @@ paths:
                 required: [subscription_passthrough, clients]
                 properties:
                   subscription_passthrough: {type: boolean}
+                  gateway_version: {type: string}
                   clients:
                     type: object
                     additionalProperties:
@@ -12594,7 +12597,7 @@ paths:
                   properties:
                     network: {oneOf: [{$ref: '#/components/schemas/ProviderNetworkProfile'}, {type: 'null'}]}
                     id: {type: string}
-                    protocol: {type: string, enum: [openai, anthropic, gemini, systemone, cloudflare_ai, runway, bedrock, cohere, elevenlabs, deepgram, stability, replicate, fal, bfl, sagemaker, oci, polly, azure_speech, watsonx, sap_ai_core, triton], description: "Defaults to the preset protocol. bedrock translates Chat Completions to the Converse API (SigV4 or Bedrock API key; https://bedrock-runtime.<region>.amazonaws.com only through this API: a custom Bedrock endpoint is set in the YAML, and an override keeps it only with the YAML base_url)"}
+                    protocol: {type: string, enum: [openai, anthropic, gemini, systemone, cloudflare_ai, runway, bedrock, cohere, elevenlabs, deepgram, stability, replicate, fal, bfl, sagemaker, oci, polly, azure_speech, watsonx, sap_ai_core, triton, code_assist], description: "Defaults to the preset protocol. bedrock translates Chat Completions to the Converse API (SigV4 or Bedrock API key; https://bedrock-runtime.<region>.amazonaws.com only through this API: a custom Bedrock endpoint is set in the YAML, and an override keeps it only with the YAML base_url)"}
                     base_url: {type: string, format: uri, description: "Defaults to the preset URL; required for template presets (Azure resource, Vertex project, Bedrock region)"}
                     api_version: {type: string, pattern: '^\d{4}-\d{2}-\d{2}$', description: "Anthropic API version; defaults to 2023-06-01 when omitted"}
                     preset: {type: string, description: "A provider preset ID from GET /api/v1/admin/provider-presets"}
@@ -18434,6 +18437,45 @@ paths:
         '403': {description: Model not allowed for this key}
         '404': {description: Unknown model or capability disabled}
         '422': {description: No Anthropic target on this alias}
+  /code-assist/{call}:
+    post:
+      tags: [Text generation]
+      operationId: callGoogleCodeAssist
+      summary: Relay a Google Code Assist call of the official Antigravity client
+      description: "Requires google_code_assist, subscription_passthrough and route:code_assist. The Antigravity client (agy), signed in to a person's own Antigravity plan, reaches this route through the gateway's local forwarder: call is v1internal:{method}, the gateway key travels in X-Gateway-Key and Google's own access token stays in Authorization. generateContent and streamGenerateContent (with ?alt=sse) name a model: an alias with the code_assist capability the key may call, sent once to that alias's code_assist connection, counted in tokens from response.usageMetadata and valued as covered by the subscription. The client's setup and account calls (loadCodeAssist, onboardUser, fetchAvailableModels, retrieveUserQuota, countTokens and the rest of the Antigravity profile's list) are relayed unmetered to the first code_assist connection the key may use on the host named by X-Gateway-Code-Assist-Host (cloudcode-pa.googleapis.com when absent). Any other method answers 404 subscription_path_not_forwarded and nothing is sent. The answer is Google's, relayed as sent. No key may travel in the query."
+      parameters:
+        - {name: call, in: path, required: true, schema: {type: string, pattern: '^v1internal:[A-Za-z][A-Za-z0-9]{0,63}$'}}
+        - {name: alt, in: query, required: false, schema: {type: string, enum: [sse, json]}}
+        - {$ref: '#/components/parameters/GatewayKeyHeader'}
+        - {name: X-Gateway-Code-Assist-Host, in: header, required: false, schema: {type: string, enum: [cloudcode-pa.googleapis.com, daily-cloudcode-pa.googleapis.com]}, description: "The Code Assist host the client was pointed at, set by the local forwarder; it only chooses between Google's two hosts."}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, description: "The client's own Code Assist request; a generation call carries model and request (a GenerateContentRequest with non-empty contents)."}
+      responses:
+        '200': {description: "Google's answer as sent: JSON, or text/event-stream for streamGenerateContent"}
+        '400': {description: "Invalid call, query or host header"}
+        '401': {description: "No Google credential in Authorization (subscription_credential_required)"}
+        '403': {description: "Missing or unknown gateway key (gateway_key_required, never 401, which the client reads as its sign-in expiring), not a Google plan sign-in, or a model or connection the key may not use"}
+        '404': {description: "Feature off, unknown model, or a method the gateway does not forward"}
+        '422': {description: Model without the code_assist capability or not served by the person's plan}
+        '429': {description: Token ceiling or rate limit}
+  /code-assist/v1internal/operations/{operation}:
+    get:
+      tags: [Text generation]
+      operationId: pollGoogleCodeAssistOperation
+      summary: Relay the Antigravity client's poll of a Code Assist onboarding operation
+      description: "Requires google_code_assist, subscription_passthrough and route:code_assist. Relayed unmetered with the client's own credential, as the setup calls of POST /code-assist/{call}."
+      parameters:
+        - {name: operation, in: path, required: true, schema: {type: string, pattern: '^[A-Za-z0-9_-]{1,128}$'}}
+        - {$ref: '#/components/parameters/GatewayKeyHeader'}
+        - {name: X-Gateway-Code-Assist-Host, in: header, required: false, schema: {type: string, enum: [cloudcode-pa.googleapis.com, daily-cloudcode-pa.googleapis.com]}}
+      responses:
+        '200': {description: "Google's answer as sent"}
+        '401': {description: No Google credential in Authorization}
+        '403': {description: "Missing or unknown gateway key, or no Code Assist connection the key may use"}
+        '404': {description: Feature off or unknown operation}
   /v1/responses/input_tokens:
     post:
       tags: [Text generation]
@@ -45773,7 +45815,7 @@ components:
           type:
           - array
           - 'null'
-          maxItems: 107
+          maxItems: 108
           uniqueItems: true
           items:
             type: string
@@ -45818,6 +45860,7 @@ components:
             - gemini_decisions
             - gemini_generate_content
             - gemini_interactions
+            - google_code_assist
             - image_generation
             - inference_retries
             - journey_attempt_lines
@@ -45939,7 +45982,7 @@ components:
           type:
           - array
           - 'null'
-          maxItems: 107
+          maxItems: 108
           uniqueItems: true
           items:
             type: string
@@ -45984,6 +46027,7 @@ components:
             - gemini_decisions
             - gemini_generate_content
             - gemini_interactions
+            - google_code_assist
             - image_generation
             - inference_retries
             - journey_attempt_lines
@@ -46183,6 +46227,7 @@ components:
             - gemini_decisions
             - gemini_generate_content
             - gemini_interactions
+            - google_code_assist
             - image_generation
             - inference_retries
             - journey_attempt_lines
@@ -47001,11 +47046,11 @@ components:
     BootstrapSchemaEnumParameterDefinition:
       oneOf:
         - {"type":"object","additionalProperties":false,"required":["key","group","kind","default","values","presence","sources","restart_required","yaml_requires_restart"],"properties":{"key":{"const":"storage.database.tls.mode"},"group":{"const":"database"},"kind":{"const":"schema_enum"},"default":{"const":"dsn"},"values":{"const":["dsn","verify_full","disable"]},"presence":{"const":"default"},"sources":{"type":"array","minItems":2,"maxItems":2,"uniqueItems":true,"items":{"type":"string","enum":["default","yaml"]}},"restart_required":{"const":true},"yaml_requires_restart":{"const":true}}}
-        - {"type":"object","additionalProperties":false,"required":["key","group","kind","default","values","presence","sources","restart_required","yaml_requires_restart"],"properties":{"key":{"const":"providers[].protocol"},"group":{"const":"provider"},"kind":{"const":"schema_enum"},"default":{"type":"null"},"values":{"const":["openai","anthropic","gemini","systemone","cloudflare_ai","runway","bedrock","cohere","elevenlabs","deepgram","stability","replicate","fal","bfl","sagemaker","oci","polly","azure_speech","watsonx","sap_ai_core","triton"]},"presence":{"const":"required"},"sources":{"type":"array","minItems":2,"maxItems":2,"uniqueItems":true,"items":{"type":"string","enum":["yaml","console"]}},"restart_required":{"const":false},"yaml_requires_restart":{"const":true}}}
+        - {"type":"object","additionalProperties":false,"required":["key","group","kind","default","values","presence","sources","restart_required","yaml_requires_restart"],"properties":{"key":{"const":"providers[].protocol"},"group":{"const":"provider"},"kind":{"const":"schema_enum"},"default":{"type":"null"},"values":{"const":["openai","anthropic","gemini","systemone","cloudflare_ai","runway","bedrock","cohere","elevenlabs","deepgram","stability","replicate","fal","bfl","sagemaker","oci","polly","azure_speech","watsonx","sap_ai_core","triton","code_assist"]},"presence":{"const":"required"},"sources":{"type":"array","minItems":2,"maxItems":2,"uniqueItems":true,"items":{"type":"string","enum":["yaml","console"]}},"restart_required":{"const":false},"yaml_requires_restart":{"const":true}}}
         - {"type":"object","additionalProperties":false,"required":["key","group","kind","default","values","presence","sources","restart_required","yaml_requires_restart"],"properties":{"key":{"const":"providers[].http_version"},"group":{"const":"provider"},"kind":{"const":"schema_enum"},"default":{"const":"auto"},"values":{"const":["auto","http1","http2"]},"presence":{"const":"default"},"sources":{"type":"array","minItems":3,"maxItems":3,"uniqueItems":true,"items":{"type":"string","enum":["default","yaml","console"]}},"restart_required":{"const":false},"yaml_requires_restart":{"const":true}}}
     ProviderAuthParameterDefinition:
       oneOf:
-        - {"type":"object","additionalProperties":false,"required":["key","group","kind","default","values","presence","sources","restart_required","yaml_requires_restart","contexts"],"properties":{"key":{"const":"providers[].auth.type"},"group":{"const":"provider"},"kind":{"const":"provider_auth"},"default":{"const":"bearer"},"values":{"const":["bearer","header","none","azure_entra","gcp_adc","aws_sigv4","oci_api_key","ibm_iam","oauth_client_credentials","client_subscription"]},"presence":{"const":"default"},"sources":{"type":"array","minItems":3,"maxItems":3,"uniqueItems":true,"items":{"type":"string","enum":["default","yaml","console"]}},"restart_required":{"const":false},"yaml_requires_restart":{"const":true},"contexts":{"const":[{"type":"bearer","protocols":["openai","anthropic","gemini","systemone","cloudflare_ai","runway","bedrock","cohere","elevenlabs","deepgram","stability","replicate","fal","bfl","azure_speech","triton"],"options":[],"credentials":[],"scopes":[],"default_service":null,"service_overrides":{},"static_secret":true},{"type":"header","protocols":["openai","anthropic","gemini","systemone","cloudflare_ai","runway","cohere","elevenlabs","deepgram","stability","replicate","fal","bfl","azure_speech","triton"],"options":["header"],"credentials":[],"scopes":[],"default_service":null,"service_overrides":{},"static_secret":true},{"type":"none","protocols":["openai","anthropic","gemini","systemone","cloudflare_ai","runway","cohere","elevenlabs","deepgram","stability","replicate","fal","bfl","triton"],"options":[],"credentials":[],"scopes":[],"default_service":null,"service_overrides":{},"static_secret":false},{"type":"azure_entra","protocols":["openai","anthropic","gemini"],"options":["credential","scope"],"credentials":["","auto","cli","client_secret","workload_identity","managed_identity"],"scopes":["","https://cognitiveservices.azure.com/.default","https://ai.azure.com/.default"],"default_service":null,"service_overrides":{},"static_secret":false},{"type":"gcp_adc","protocols":["openai","anthropic","gemini"],"options":["credential","scope"],"credentials":["","auto"],"scopes":["","https://www.googleapis.com/auth/cloud-platform"],"default_service":null,"service_overrides":{},"static_secret":false},{"type":"aws_sigv4","protocols":["openai","anthropic","gemini","bedrock","sagemaker","polly"],"options":["region","service","credential","profile"],"credentials":["","auto","env","web_identity","container","instance","process","cli"],"scopes":[],"default_service":"bedrock","service_overrides":{"polly":"polly","sagemaker":"sagemaker"},"static_secret":false},{"type":"oci_api_key","protocols":["oci"],"options":["profile","region","compartment"],"credentials":[],"scopes":[],"default_service":null,"service_overrides":{},"static_secret":false},{"type":"ibm_iam","protocols":["watsonx"],"options":["project"],"credentials":[],"scopes":[],"default_service":null,"service_overrides":{},"static_secret":true},{"type":"oauth_client_credentials","protocols":["sap_ai_core"],"options":["token_url","client_id"],"credentials":[],"scopes":[],"default_service":null,"service_overrides":{},"static_secret":true},{"type":"client_subscription","protocols":["anthropic","openai"],"options":[],"credentials":[],"scopes":[],"default_service":null,"service_overrides":{},"static_secret":false}]}}}
+        - {"type":"object","additionalProperties":false,"required":["key","group","kind","default","values","presence","sources","restart_required","yaml_requires_restart","contexts"],"properties":{"key":{"const":"providers[].auth.type"},"group":{"const":"provider"},"kind":{"const":"provider_auth"},"default":{"const":"bearer"},"values":{"const":["bearer","header","none","azure_entra","gcp_adc","aws_sigv4","oci_api_key","ibm_iam","oauth_client_credentials","client_subscription"]},"presence":{"const":"default"},"sources":{"type":"array","minItems":3,"maxItems":3,"uniqueItems":true,"items":{"type":"string","enum":["default","yaml","console"]}},"restart_required":{"const":false},"yaml_requires_restart":{"const":true},"contexts":{"const":[{"type":"bearer","protocols":["openai","anthropic","gemini","systemone","cloudflare_ai","runway","bedrock","cohere","elevenlabs","deepgram","stability","replicate","fal","bfl","azure_speech","triton"],"options":[],"credentials":[],"scopes":[],"default_service":null,"service_overrides":{},"static_secret":true},{"type":"header","protocols":["openai","anthropic","gemini","systemone","cloudflare_ai","runway","cohere","elevenlabs","deepgram","stability","replicate","fal","bfl","azure_speech","triton"],"options":["header"],"credentials":[],"scopes":[],"default_service":null,"service_overrides":{},"static_secret":true},{"type":"none","protocols":["openai","anthropic","gemini","systemone","cloudflare_ai","runway","cohere","elevenlabs","deepgram","stability","replicate","fal","bfl","triton"],"options":[],"credentials":[],"scopes":[],"default_service":null,"service_overrides":{},"static_secret":false},{"type":"azure_entra","protocols":["openai","anthropic","gemini"],"options":["credential","scope"],"credentials":["","auto","cli","client_secret","workload_identity","managed_identity"],"scopes":["","https://cognitiveservices.azure.com/.default","https://ai.azure.com/.default"],"default_service":null,"service_overrides":{},"static_secret":false},{"type":"gcp_adc","protocols":["openai","anthropic","gemini"],"options":["credential","scope"],"credentials":["","auto"],"scopes":["","https://www.googleapis.com/auth/cloud-platform"],"default_service":null,"service_overrides":{},"static_secret":false},{"type":"aws_sigv4","protocols":["openai","anthropic","gemini","bedrock","sagemaker","polly"],"options":["region","service","credential","profile"],"credentials":["","auto","env","web_identity","container","instance","process","cli"],"scopes":[],"default_service":"bedrock","service_overrides":{"polly":"polly","sagemaker":"sagemaker"},"static_secret":false},{"type":"oci_api_key","protocols":["oci"],"options":["profile","region","compartment"],"credentials":[],"scopes":[],"default_service":null,"service_overrides":{},"static_secret":false},{"type":"ibm_iam","protocols":["watsonx"],"options":["project"],"credentials":[],"scopes":[],"default_service":null,"service_overrides":{},"static_secret":true},{"type":"oauth_client_credentials","protocols":["sap_ai_core"],"options":["token_url","client_id"],"credentials":[],"scopes":[],"default_service":null,"service_overrides":{},"static_secret":true},{"type":"client_subscription","protocols":["anthropic","openai","code_assist"],"options":[],"credentials":[],"scopes":[],"default_service":null,"service_overrides":{},"static_secret":false}]}}}
     QuotaDefaultedIntegerParameterDefinition:
       oneOf:
         - type: object

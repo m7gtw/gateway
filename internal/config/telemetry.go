@@ -71,6 +71,9 @@ type telemetryBoot struct {
 	metricsTimingErr                error
 	// resource is the captured identity every signal carries.
 	resource OTLPResource
+	// buildVersion is the binary's own version, whatever service.version
+	// an operator exports instead.
+	buildVersion string
 }
 
 // OTLPResource is the resource identity of the exported signals, read once
@@ -222,8 +225,13 @@ func (t Telemetry) CaptureResource(buildVersion string, getenv func(string) stri
 		r.ConsoleURL = strings.TrimRight(t.OTLP.ConsoleURL, "/")
 	}
 	t.boot.resource = r
+	t.boot.buildVersion = buildVersion
 	return t
 }
+
+// BuildVersion is the binary's own version as CaptureResource received it;
+// empty before. Unlike Resource().ServiceVersion, no configuration changes it.
+func (t Telemetry) BuildVersion() string { return t.boot.buildVersion }
 
 // Resource is the captured resource identity; the service name alone
 // before CaptureResource.

@@ -56,6 +56,8 @@ type providerContract struct {
 	provider func(p *config.Provider)
 	base     string
 	auth     *config.ProviderAuth
+	// request completes the client's call (a plan client's own headers).
+	request func(r *http.Request)
 }
 
 func contractChatBody(*testing.T) []byte {
@@ -93,6 +95,19 @@ func withContract(c providerContract, change func(*providerContract)) providerCo
 
 // providerContracts holds one case per wire protocol.
 var providerContracts = map[string]providerContract{
+	// Code Assist exists only as subscription passthrough: the Antigravity
+	// client's call, through its local forwarder, with Google's sign-in.
+	"code_assist": {capability: "code_assist", flags: []string{config.SubscriptionPassthroughFlag}, model: "gemini-plan", path: "/code-assist/v1internal:generateContent",
+		body: func(*testing.T) []byte {
+			return []byte(strings.Replace(codeAssistBody, `"gemini-plan"`, `"public"`, 1))
+		},
+		base:    "https://cloudcode-pa.googleapis.com",
+		auth:    &config.ProviderAuth{Type: config.AuthClientSubscription},
+		request: func(r *http.Request) { codeAssistClientHeaders(r) },
+		answer: func(*http.Request, []byte) (int, http.Header, []byte) {
+			return 200, http.Header{"Content-Type": {"application/json"}}, []byte(codeAssistJSON)
+		},
+		want: "trace-made-up"},
 	"openai":    chatContract,
 	"anthropic": withContract(chatContract, func(c *providerContract) { c.keyHeader, c.keyPrefix, c.model = "x-api-key", "", "claude-haiku-4-5" }),
 	"gemini": withContract(chatContract, func(c *providerContract) {
@@ -300,6 +315,11 @@ func wantCredential(p config.Provider, key string, c providerContract, h http.He
 		if h.Get("Authorization") != "Bearer vertex-token" {
 			return "not the Google token"
 		}
+	case config.AuthClientSubscription:
+		// The client's own sign-in, as sent, and nothing of the gateway's.
+		if h.Get("Authorization") != "Bearer "+codeAssistToken("CONTRACT") || h.Get(config.GatewayKeyHeader) != "" || strings.Contains(strings.Join(flatten(h), "\n"), testToken) {
+			return "not the client's own sign-in alone"
+		}
 	case "azure_entra", "ibm_iam", "oauth_client_credentials":
 		if h.Get("Authorization") != "Bearer contract-token" {
 			return "not the " + auth + " token"
@@ -402,6 +422,9 @@ func runProviderContract(t *testing.T, p config.Provider, c providerContract) {
 	r.Header.Set("Content-Type", contentType)
 	// A video job is created once per key.
 	r.Header.Set("Idempotency-Key", "contract-"+strings.ReplaceAll(t.Name(), "/", "-"))
+	if c.request != nil {
+		c.request(r)
+	}
 	w := httptest.NewRecorder()
 	s.Handler().ServeHTTP(w, r)
 	if c.status == 0 {
@@ -609,4 +632,12 @@ func TestRegistryGapsAreFound(t *testing.T) {
 	if got := coverage.gaps(); strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("gaps:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
+}
+
+// codeAssistClientHeaders makes a contract call the forwarder's: the gateway
+// key in X-Gateway-Key, Google's sign-in in Authorization.
+func codeAssistClientHeaders(r *http.Request) {
+	r.Header.Set(config.GatewayKeyHeader, testToken)
+	r.Header.Set("Authorization", "Bearer "+codeAssistToken("CONTRACT"))
+	r.Header.Set("User-Agent", codeAssistUA)
 }

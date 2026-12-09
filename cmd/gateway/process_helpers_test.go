@@ -19,5 +19,8 @@ func TestMain(m *testing.M) {
 	if os.Getenv("GATEWAY_BOOT_RETRY_HELPER") != "" {
 		bootRetryProcessHelper()
 	}
+	if os.Getenv("GATEWAY_FAKE_AGY_HELPER") != "" {
+		fakeAgyHelper()
+	}
 	os.Exit(m.Run())
 }

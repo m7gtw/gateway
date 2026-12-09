@@ -93,7 +93,8 @@
   outline: 2px solid var(--color-text);
   outline-offset: 2px;
 }
-.client-connect-missing {
+.client-connect-missing,
+.client-connect-terms {
   padding: 12px 16px;
   border-radius: var(--radius-item);
   background: var(--color-surface-raised);
@@ -106,6 +107,10 @@
 }
 .client-connect-missing li + li {
   margin-top: 6px;
+}
+.client-connect-terms p {
+  margin: 6px 0 0;
+  color: var(--color-text-soft);
 }
 .client-connect-link {
   min-height: var(--size-tap-target);

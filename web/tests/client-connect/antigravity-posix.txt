@@ -1,0 +1,54 @@
+sh <<'M7GTW'
+# m7gtw: connect Antigravity to this gateway. Safe to run again.
+umask 077
+M7GTW_URL='https://gateway.example.com'
+M7GTW_KEY='GATEWAY_KEY_VALUE'
+M7GTW_VERSION='0.1.0'
+dir="$HOME/.config/m7gtw"
+bin="$dir/bin/gateway"
+mkdir -p "$dir" || exit 1
+# Each value goes in a file of its own, for its owner only, written by
+# the shell itself: no program receives the key in its arguments.
+save() {
+  if [ -f "$dir/$1" ] && [ "$(cat "$dir/$1")" = "$2" ]; then
+    echo "$dir/$1 already holds this $3; nothing changed."
+  else
+    printf '%s\n' "$2" > "$dir/$1" || exit 1
+    echo "Wrote the $3 to $dir/$1"
+  fi
+  chmod 600 "$dir/$1" || exit 1
+}
+save gateway-url "$M7GTW_URL" address
+save antigravity-key "$M7GTW_KEY" key
+# The gateway executable of this release runs the local forwarder.
+if [ -x "$bin" ] && "$bin" version 2>/dev/null | grep -q "\"version\":\"$M7GTW_VERSION\""; then
+  echo "$bin is already version $M7GTW_VERSION; nothing changed."
+else
+  case "$(uname -s)-$(uname -m)" in
+    Linux-x86_64) target=linux-amd64 ;;
+    Linux-aarch64|Linux-arm64) target=linux-arm64 ;;
+    Darwin-x86_64) target=darwin-amd64 ;;
+    Darwin-arm64) target=darwin-arm64 ;;
+    *) echo "m7gtw: no release build for $(uname -s) $(uname -m); see https://m7gtw.com/docs/install-binary/"; exit 1 ;;
+  esac
+  base='https://github.com/m7gtw/gateway/releases/download'/v$M7GTW_VERSION
+  archive="m7gtw-$M7GTW_VERSION-$target.tar.gz"
+  work="$(mktemp -d)" || exit 1
+  trap 'rm -rf "$work"' EXIT
+  if ! curl -fsSL -o "$work/$archive" "$base/$archive" || ! curl -fsSL -o "$work/SHA256SUMS" "$base/SHA256SUMS"; then
+    echo "m7gtw: release $M7GTW_VERSION has no $target build to download. Get the gateway executable as https://m7gtw.com/docs/install-binary/ says and put it at $bin."
+    exit 1
+  fi
+  want="$(awk -v f="$archive" '$2 == f || $2 == "*" f { print $1 }' "$work/SHA256SUMS")"
+  if command -v sha256sum >/dev/null 2>&1; then got="$(sha256sum "$work/$archive" | awk '{ print $1 }')"; else got="$(shasum -a 256 "$work/$archive" | awk '{ print $1 }')"; fi
+  if [ -z "$want" ] || [ "$want" != "$got" ]; then
+    echo "m7gtw: the download does not match the release's SHA256SUMS; nothing was installed."
+    exit 1
+  fi
+  tar -xzf "$work/$archive" -C "$work" || exit 1
+  mkdir -p "$dir/bin" || exit 1
+  cp "$work/m7gtw-$M7GTW_VERSION-$target/gateway" "$bin.new" && chmod 700 "$bin.new" && mv "$bin.new" "$bin" || exit 1
+  echo "Installed the gateway executable $M7GTW_VERSION at $bin"
+fi
+echo "Next: sign in to Antigravity in agy, then start it through the gateway: $bin antigravity"
+M7GTW
