@@ -20,7 +20,7 @@ fi
 # (the stub tests rewrite their copy of this file).
 if [ "$(/usr/bin/uname -s)" = Darwin ] || { [ "${GITHUB_ACTIONS:-}" != true ] \
     && ! { [ "${CI_SANDBOX:-}" = 1 ] && [ -f "/harness/runner.sh" ]; }; }; then
-  echo "gate: refused on this machine's host: the gate runs only in the isolated runner or in CI. Run scripts/quality-gate.sh pre, changed, fast, local or release-local (each starts the isolated runner, scripts/sandbox.py); full and release run in CI." >&2
+  echo "gate: refused on this machine's host: the gate runs only in the isolated runner or in CI. Run scripts/quality-gate.sh pre, changed, fast or local (each starts the isolated runner, scripts/sandbox.py); full and release run in CI." >&2
   exit 2
 fi
 # changed is the fast gate restricted to the sections the change can
@@ -79,24 +79,15 @@ fi
 # GATEWAY_GATE_PROFILE=public is the gate of the public repository: a profile
 # of fast (scripts/quality-gate.sh public, on every pull request and push) and
 # of release (scripts/quality-gate.sh public-release, the release groups the
-# public CI runs on every push to main, one job per group or shard), never of
-# full or changed.
+# public CI runs on a release tag or a manual run, one job per group or
+# shard), never of full or changed.
 # In the development repository the default profile also runs the steps whose
 # inputs never leave it (the documentation, the docs site, the landing, the
 # benchmark pages, the qualification campaigns and their tooling), each marked
-# private_tree below. The release-local profile (scripts/quality-gate.sh
-# release-local) is the part of the release gate that stays on the machine
-# that cuts the release: every section but those marked public_ci, which the
-# public CI's release groups run on the same commit.
+# private_tree below.
 profile="${GATEWAY_GATE_PROFILE:-private}"
 case "$profile" in
   private | public) ;;
-  release-local)
-    if [ "$mode" != release ] || [ "$selecting" = 1 ]; then
-      echo 'the release-local profile is a profile of the release gate' >&2
-      exit 2
-    fi
-    ;;
   *) echo 'GATEWAY_GATE_PROFILE must be private or public' >&2; exit 2 ;;
 esac
 if [ "$profile" = public ] && { [ "$mode" = full ] || [ "$selecting" = 1 ]; }; then
@@ -105,17 +96,6 @@ if [ "$profile" = public ] && { [ "$mode" = full ] || [ "$selecting" = 1 ]; }; t
 fi
 private_tree() {
   [ "$profile" != public ]
-}
-# public_ci marks a section the public repository's CI runs for a release:
-# its release groups (scripts/quality-gate.sh public-release) run on every
-# push to main, and a release is tagged only on a commit where every one of
-# them passed (scripts/release-evidence.py, in the tag's version job). Only
-# a section whose inputs the public tree holds unchanged may carry it
-# (scripts/test_gate_groups.py). It sits right before section in the
-# condition, so the mark always belongs to the section that follows.
-gate_public_ci=
-public_ci() {
-  gate_public_ci=1
 }
 # GATEWAY_GATE_STAGES runs only the named stages of the fast gate (static,
 # unit, go, postgres, browser-export; unset or "all" runs every one), so CI can
@@ -302,13 +282,6 @@ section() {
   close_section
   gate_section=$1
   shift
-  if [ "$profile" = release-local ] && [ "$gate_public_ci" = 1 ]; then
-    gate_public_ci=
-    gate_skipped="$gate_skipped
-  $stage_name: $gate_section (the public CI's release groups run it on the same commit)"
-    return 1
-  fi
-  gate_public_ci=
   if affects "$@"; then
     if ! stage_wanted "$gate_section"; then
       gate_skipped="$gate_skipped
@@ -1092,7 +1065,7 @@ go_timeout=60m
 set -- ${shard:+--shard "$shard"}
 # The selected round (changed) takes its packages from the plan; Go's test
 # cache still skips any whose inputs are unchanged.
-if in_group go && public_ci && section 'Go round' go-unit; then
+if in_group go && section 'Go round' go-unit; then
   if [ "$mode" = release ]; then
     python3 scripts/go-test-shards.py --deny-network --count=1 --timeout="$go_timeout" "$@"
   elif [ "$mode" = full ]; then
@@ -1136,22 +1109,22 @@ if [ "$mode" = fast ] && section 'PostgreSQL and analytics store' go-postgres; t
   echo "gate: postgres: $gate_bg_section runs in the background beside the browser-export stage; its lines start with 'postgres | '"
 fi
 if [ "$mode" = full ] || [ "$mode" = release ]; then
-  if in_group package && public_ci && section 'module checksums' go; then go mod verify; fi
-  if in_group go-race && public_ci && section 'Go race round' go-unit; then
+  if in_group package && section 'module checksums' go; then go mod verify; fi
+  if in_group go-race && section 'Go race round' go-unit; then
     if [ "$mode" = release ]; then
       python3 scripts/go-test-shards.py --deny-network --race --count=1 --timeout="$go_timeout" "$@"
     else
       python3 scripts/go-test-shards.py --deny-network --race --timeout="$go_timeout"
     fi
   fi
-  if in_group package && public_ci && section 'go vet' go; then go vet ./...; fi
+  if in_group package && section 'go vet' go; then go vet ./...; fi
 fi
 # Hot-path guards of the chat request path: allocation ceilings, linear
 # growth with the body and zero allocations for a feature that is off,
 # plus the overhead over a zero-delay upstream (reported, not gated).
 # Allocation counts are process-wide, so the guards run alone in a fresh
 # test binary without the race detector; the Go rounds above skip them.
-if { [ "$mode" = full ] || [ "$mode" = release ]; } && in_group package && public_ci && section 'hot-path guards' go; then
+if { [ "$mode" = full ] || [ "$mode" = release ]; } && in_group package && section 'hot-path guards' go; then
   GATEWAY_HOT_PATH_GUARDS=1 go test -count=1 -v -run '^TestHotPath' ./internal/gateway/
 fi
 # Load profile: an open-model run (gwbench's engine: steady, ramp, spike and
@@ -1162,7 +1135,7 @@ fi
 # not decide it. Trigger: Go source (area go). Cost: about 2.5 minutes, 100 s
 # of them the schedule. Mode: full and release only, alone in its own test
 # binary because it is timed; the Go rounds skip it.
-if { [ "$mode" = full ] || [ "$mode" = release ]; } && in_group package && public_ci && section 'load profile' go; then
+if { [ "$mode" = full ] || [ "$mode" = release ]; } && in_group package && section 'load profile' go; then
   GATEWAY_LOAD_PROFILE=1 go test -count=1 -v -run '^TestLoadProfile' ./internal/gateway/
 fi
 
@@ -1192,7 +1165,7 @@ if { [ "$mode" = full ] || [ "$mode" = release ] || [ "$selecting" = 1 ]; } && i
     npm --prefix web run test:docs-hosted
   fi
 fi
-if { [ "$mode" = full ] || [ "$mode" = release ]; } && in_group browser && public_ci && section 'browser suite' console; then
+if { [ "$mode" = full ] || [ "$mode" = release ]; } && in_group browser && section 'browser suite' console; then
   # Downloads are an explicit setup step, never an implicit gate operation.
   PLAYWRIGHT_BROWSERS_PATH="${PLAYWRIGHT_BROWSERS_PATH:-$PWD/web/.playwright-browsers}"
   export PLAYWRIGHT_BROWSERS_PATH
@@ -1220,14 +1193,14 @@ python3 scripts/semgrep-gate.py
 fi
 # The package group takes the release-only packaging and Go
 # checks out of checks, which took 15 minutes alone on a 2-vCPU runner.
-if { [ "$mode" = full ] || [ "$mode" = release ]; } && in_group package && public_ci && section 'packages' deploy; then
+if { [ "$mode" = full ] || [ "$mode" = release ]; } && in_group package && section 'packages' deploy; then
   scripts/verify-deployment-modes.sh package
   sh scripts/verify-prompt-sdk.sh
 fi
 # A failing fuzz input is written under the package's testdata/fuzz,
 # printed, and fails the step; fixed, it is committed and every Go round
 # replays it.
-if { [ "$mode" = full ] || [ "$mode" = release ]; } && in_group package && public_ci && section 'fuzzing' go; then
+if { [ "$mode" = full ] || [ "$mode" = release ]; } && in_group package && section 'fuzzing' go; then
   python3 scripts/fuzz-targets.py --fuzztime 20s
 fi
 
@@ -1246,23 +1219,15 @@ fi
 # only, in a group of its own: next to the security group's scanners it was
 # the longest job of the release. Needs Docker and the owned
 # PostgreSQL; neither is ever skipped.
-if { [ "$mode" = full ] || [ "$mode" = release ]; } && in_group dynamic-scan && public_ci && section 'dynamic scan' go api security tooling deploy; then
+if { [ "$mode" = full ] || [ "$mode" = release ]; } && in_group dynamic-scan && section 'dynamic scan' go api security tooling deploy; then
   python3 scripts/dast-scan.py --self-test
   python3 scripts/dast-scan.py --profile shipped --report test-results/dast/shipped
   python3 scripts/dast-scan.py --profile all-flags --report test-results/dast/all-flags
 fi
 if [ "$mode" = release ] && in_group security && section 'security scan' security; then
-# In the isolated runner the test phase has no network: the launcher has
-# just captured this run's advisory data in a phase of its own, through an
-# allowlist of the advisory hosts (scripts/sandbox.py), and the gate replays
-# exactly that bundle with the network denied.
-if [ -n "${GATEWAY_GATE_SECURITY_BUNDLE:-}" ]; then
-  scripts/security-scan.sh --replay "$GATEWAY_GATE_SECURITY_BUNDLE"
-else
   scripts/security-scan.sh --publication "${SECURITY_PUBLICATION:-release-$(git rev-parse --short=12 HEAD)-$(date -u +%Y%m%d%H%M%S)}"
 fi
-fi
-if { [ "$mode" = full ] || [ "$mode" = release ]; } && in_group package && public_ci && section 'official SDK compatibility' clients; then
+if { [ "$mode" = full ] || [ "$mode" = release ]; } && in_group package && section 'official SDK compatibility' clients; then
   if [ -n "${SDK_PYTHON:-}" ]; then
     "$SDK_PYTHON" scripts/verify-sdk-compat.py
   else

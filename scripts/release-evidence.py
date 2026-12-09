@@ -1,14 +1,18 @@
 #!/usr/bin/env python3
-"""A release is tagged only on a commit whose push run passed every release group.
+"""A release is tagged only on a commit where a CI run passed every release group.
 
-The public CI (.github/workflows/ci.yml) runs the whole release gate on the
-public tree on every push to main: one job per group of
+The public CI (.github/workflows/ci.yml) runs the whole release gate on a
+release tag's push and on a manual run: one job per group of
 scripts/quality-gate-checks.sh, the long groups in shards, and an aggregate
 job that passes only when every one of them did. This script is the check the
 tag's version job runs (release.yml), and the one a person runs before
 tagging:
 
-    release-evidence.py check --repository OWNER/REPO --sha SHA
+    release-evidence.py check --repository OWNER/REPO --sha SHA [--wait-minutes N]
+
+With --wait-minutes, a commit whose runs are still going (the tag's own run
+starts with the version job) is asked again every minute until one passes,
+every run on it ended, or the time is up.
 
 It reads, at that exact commit, the workflow's release matrix and the gate's
 list of groups, and fails closed unless:
@@ -16,7 +20,8 @@ list of groups, and fails closed unless:
 - the matrix holds every group of the gate, and each sharded group every K/N
   of one N exactly once (a group or shard dropped from the workflow would be
   a part of the gate no run proves);
-- a completed push run of the workflow on that commit concluded success, and
+- a completed run of the workflow on that commit, from a push (the tag's)
+  or a manual run, concluded success, and
   its latest attempt of every expected job (each group or shard, and the
   aggregate) concluded success. A job that was skipped, cancelled, failed or
   is missing is not evidence.
@@ -41,6 +46,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 
 WORKFLOW = ".github/workflows/ci.yml"
 CHECKS = "scripts/quality-gate-checks.sh"
@@ -48,12 +54,19 @@ JOB = "release"
 AGGREGATE = "Release gate (every group passed)"
 SHA = re.compile(r"[0-9a-f]{40}")
 REPOSITORY = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
+# The events whose runs carry the release jobs: a tag's push and a manual run.
+# A push to a branch runs the workflow too, without them: its run is read and
+# reports them missing or skipped.
+EVENTS = ("push", "workflow_dispatch")
 GROUPS = re.compile(r"^\s*all \| ([a-z| -]+)\) ;;$", re.M)
 ENTRY = re.compile(r'^ +- \{group: ([a-z-]+), shard: "?([0-9/]*)"?, timeout: [0-9]+\}$', re.M)
 
 
 class EvidenceError(Exception):
-    pass
+    def __init__(self, message, pending=False):
+        super().__init__(message)
+        # True while a run on the commit has not ended: asking again may pass.
+        self.pending = pending
 
 
 def gate_groups(checks_text):
@@ -131,20 +144,20 @@ def judge_run(jobs, expected):
 
 
 def find_evidence(runs, jobs_of, sha, expected):
-    """(run, []) for the newest passed push run on sha whose every expected
-    job passed, else (None, reasons)."""
+    """(run, []) for the newest passed run on sha (a push or a manual run)
+    whose every expected job passed, else (None, reasons)."""
     reasons = []
-    candidates = [r for r in runs if r.get("head_sha") == sha and r.get("event") == "push"]
+    candidates = [r for r in runs if r.get("head_sha") == sha and r.get("event") in EVENTS]
     if not candidates:
-        return None, [f"no push run of {WORKFLOW} on {sha}"]
+        return None, [f"no run of {WORKFLOW} on {sha}"]
     candidates.sort(key=lambda r: r.get("id") or 0, reverse=True)
     for run in candidates:
         label = f"run {run.get('id')}"
         if run.get("status") != "completed" or run.get("conclusion") != "success":
             state = run.get("conclusion") or run.get("status")
-            # A run cancelled while it waited (a later push to main took its
-            # place) has no failed job to rerun: rerun it whole or push again.
-            hint = " (rerun it whole: gh run rerun <run>, or push again)" if state == "cancelled" else ""
+            # A run cancelled while it waited has no failed job to rerun:
+            # rerun it whole or start a manual run.
+            hint = " (rerun it whole: gh run rerun <run>, or start a manual run)" if state == "cancelled" else ""
             reasons.append(f"{label}: {state}{hint}")
             continue
         problems = judge_run(jobs_of(run["id"]), expected)
@@ -205,7 +218,7 @@ def evidence(repository, sha, lines=gh_lines, read=gh_file):
     if not SHA.fullmatch(sha):
         raise EvidenceError(f"not a full commit SHA: {sha!r}")
     expected = expected_jobs(read(repository, sha, WORKFLOW), read(repository, sha, CHECKS))
-    runs = lines(f"repos/{repository}/actions/workflows/ci.yml/runs?head_sha={sha}&event=push&per_page=100",
+    runs = lines(f"repos/{repository}/actions/workflows/ci.yml/runs?head_sha={sha}&per_page=100",
                  ".workflow_runs[]")
 
     def jobs_of(run_id):
@@ -213,8 +226,12 @@ def evidence(repository, sha, lines=gh_lines, read=gh_file):
 
     run, reasons = find_evidence(runs, jobs_of, sha, expected)
     if run is None:
-        raise EvidenceError(f"no push run on {sha} passed every release group: " + " | ".join(reasons)
-                            + "; rerun a failed shard with gh run rerun <run> --failed, then tag")
+        # No run yet (the tag's starts with the version job), or one still going.
+        own = [r for r in runs if r.get("head_sha") == sha and r.get("event") in EVENTS]
+        pending = not own or any(r.get("status") != "completed" for r in own)
+        raise EvidenceError(f"no run on {sha} passed every release group: " + " | ".join(reasons)
+                            + "; rerun a failed shard with gh run rerun <run> --failed, or start a manual run "
+                            "(gh workflow run ci.yml --ref <branch>), then tag", pending=pending)
     return run, expected
 
 
@@ -223,6 +240,8 @@ def main(argv=None):
     parser.add_argument("command", choices=("check", "expected"))
     parser.add_argument("--repository", required=True)
     parser.add_argument("--sha", required=True)
+    parser.add_argument("--wait-minutes", type=int, default=0,
+                        help="ask again every minute while a run on the commit has not ended")
     args = parser.parse_args(argv)
     try:
         if args.command == "expected":
@@ -232,17 +251,26 @@ def main(argv=None):
                                       gh_file(args.repository, args.sha, CHECKS)):
                 print(name)
             return 0
-        run, expected = evidence(args.repository, args.sha)
+        deadline = time.monotonic() + args.wait_minutes * 60
+        while True:
+            try:
+                run, expected = evidence(args.repository, args.sha)
+                break
+            except EvidenceError as error:
+                if not error.pending or time.monotonic() >= deadline:
+                    raise
+                print(f"release evidence: waiting: {error}", file=sys.stderr, flush=True)
+                time.sleep(60)
     except (EvidenceError, OSError, ValueError, subprocess.TimeoutExpired) as error:
         print(f"release evidence: {error}", file=sys.stderr)
         return 1
-    line = (f"release evidence: push run {run['id']} passed all {len(expected) - 1} release jobs on "
+    line = (f"release evidence: {run.get('event')} run {run['id']} passed all {len(expected) - 1} release jobs on "
             f"{args.sha} ({run.get('html_url', '')})")
     print(line)
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary:
         with open(summary, "a", encoding="utf-8") as out:
-            out.write(f"Release gate: push run [{run['id']}]({run.get('html_url', '')}) passed all "
+            out.write(f"Release gate: {run.get('event')} run [{run['id']}]({run.get('html_url', '')}) passed all "
                       f"{len(expected) - 1} release jobs on `{args.sha}`.\n")
     return 0
 

@@ -59,12 +59,12 @@ class Resume(unittest.TestCase):
         self.failing = {"checks"}
         status, output = self.go()
         self.assertEqual(status, 1)
-        self.assertEqual(self.ran, ["gate", "pull-request", "checks"])
+        self.assertEqual(self.ran, ["tests", "pull-request", "checks"])
         self.assertIn("FAILED at checks: checks broke", output)
         self.assertIn("it resumes at checks", output)
         state = json.loads((self.records / ("c" * 40 + ".json")).read_text())
         self.assertEqual({name: step["status"] for name, step in state["steps"].items()},
-                         {"gate": "done", "pull-request": "done", "checks": "failed"})
+                         {"tests": "done", "pull-request": "done", "checks": "failed"})
 
         self.failing = set()
         status, output = self.go()
@@ -72,7 +72,7 @@ class Resume(unittest.TestCase):
         self.assertEqual(self.ran, ["checks", "merge", "site"])
         # What the squash made reaches the resumed steps through the record.
         self.assertEqual(self.context["squashed"], "s" * 40)
-        self.assertIn("gate already done", output)
+        self.assertIn("tests already done", output)
         self.assertIn("is integrated", output)
         status, _ = self.go()
         self.assertEqual((status, self.ran), (0, []))
@@ -87,17 +87,17 @@ class Resume(unittest.TestCase):
         self.go()
         status, _ = self.go(start="checks")
         self.assertEqual((status, self.ran), (0, ["checks", "merge", "site"]))
-        status, _ = self.go(only="gate")
-        self.assertEqual((status, self.ran), (0, ["gate"]))
+        status, _ = self.go(only="tests")
+        self.assertEqual((status, self.ran), (0, ["tests"]))
 
     def test_a_step_never_runs_before_the_ones_it_follows(self):
         (self.records / ("c" * 40 + ".json")).write_text(json.dumps(
-            {"commit": "c" * 40, "steps": {"gate": {"status": "done", "time": "t", "seconds": 1},
+            {"commit": "c" * 40, "steps": {"tests": {"status": "done", "time": "t", "seconds": 1},
                                            "checks": {"status": "done", "time": "t", "seconds": 1}}}))
         status, _ = self.go()
         self.assertEqual((status, self.ran), (0, ["pull-request", "merge", "site"]))
         with self.assertRaises(pipeline.PipelineError):
-            pipeline.run({"commit": "e" * 40}, {"merge": lambda context: None}, self.records, only="gate")
+            pipeline.run({"commit": "e" * 40}, {"merge": lambda context: None}, self.records, only="tests")
 
     def test_a_damaged_or_foreign_record_is_no_record(self):
         (self.records / ("c" * 40 + ".json")).write_text("{broken")
@@ -112,9 +112,44 @@ class Resume(unittest.TestCase):
         self.failing = {"merge"}
         self.go()
         text = pipeline.status_text(pipeline.load("c" * 40, self.records))
-        self.assertRegex(text, r"gate\s+done at ")
+        self.assertRegex(text, r"tests\s+done at ")
         self.assertRegex(text, r"merge\s+FAILED at .*: merge broke")
         self.assertRegex(text, r"site\s+pending")
+
+
+class Tests(unittest.TestCase):
+    """The tests step runs what the change touches, and nothing else."""
+
+    def test_the_commands_follow_the_changed_files(self):
+        changed = ["internal/gateway/server.go", "internal/gateway/server_test.go", "cmd/gateway/main.go",
+                   "scripts/dast-scan.py", "scripts/test_release_evidence.py", "scripts/release-evidence.py",
+                   "web/tests/clientConnect.test.mjs", "README.md", "internal/store/testdata/x/x.go",
+                   "scripts/no-such-file.py"]
+        self.assertEqual(pipeline.test_commands(changed), [
+            "npm --prefix web run build >/dev/null",
+            "go test -count=1 ./cmd/gateway ./internal/gateway",
+            "python3 scripts/test_dast_scan.py",
+            "python3 scripts/test_release_evidence.py",
+            "node --test web/tests/clientConnect.test.mjs"])
+        self.assertEqual(pipeline.test_commands(["README.md", "docs/ci.md"]), [])
+
+    def test_they_run_in_the_main_checkout_s_runner(self):
+        home = Path(tempfile.mkdtemp(prefix="pipeline-home-"))
+        self.addCleanup(shutil.rmtree, home, ignore_errors=True)
+        with mock.patch.object(pipeline.Path, "home", lambda: home), \
+                self.assertRaisesRegex(pipeline.PipelineError, "no main checkout recorded"):
+            pipeline.launcher()
+        (home / ".config/m7gtw-sandbox").mkdir(parents=True)
+        (home / ".config/m7gtw-sandbox/harness").write_text("# main\n/checkouts/main\n")
+        with mock.patch.object(pipeline.Path, "home", lambda: home):
+            self.assertEqual(pipeline.launcher(), Path("/checkouts/main/scripts/sandbox.py"))
+        calls = []
+        with mock.patch.object(pipeline, "git", lambda *a, **kw: "scripts/dast-scan.py" if a[0] == "diff" else ""), \
+                mock.patch.object(pipeline, "launcher", lambda: Path("/m/scripts/sandbox.py")), \
+                mock.patch.object(pipeline, "call", calls.append), contextlib.redirect_stdout(io.StringIO()):
+            pipeline.step_tests({})
+        self.assertEqual(calls, [["python3", "-I", "-S", Path("/m/scripts/sandbox.py"), "run", "--", "sh", "-c",
+                                  "set -e\npython3 scripts/test_dast_scan.py"]])
 
 
 class Squash(unittest.TestCase):
@@ -183,9 +218,10 @@ class Checks(unittest.TestCase):
             pipeline.step_checks({"branch": "b"}, sleep=slept.append, clock=lambda: 0)
         return slept
 
-    def test_the_four_required_checks_are_the_ruleset_s(self):
-        self.assertEqual(len(self.REQUIRED), 4)
-        self.assertIn("Semgrep CE security rules", self.REQUIRED)
+    def test_the_required_checks_are_the_ruleset_s(self):
+        self.assertEqual(len(self.REQUIRED), 6)
+        for name in ("Semgrep CE security rules", "Security scan", "Dependency review"):
+            self.assertIn(name, self.REQUIRED)
 
     def test_it_waits_until_every_required_check_passed(self):
         passed = {name: "pass" for name in self.REQUIRED}

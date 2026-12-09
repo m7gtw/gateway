@@ -992,6 +992,22 @@ class ReleaseBinaries(Fixture):
             result = subprocess.run(["sh", "-c", body, "sh", *args], capture_output=True, text=True)
             self.assertEqual(result.returncode == 0 and "accepted" in result.stdout, accepted, args)
 
+    def test_a_replay_passes_the_module_cache_it_is_given(self):
+        # A replay with no network replays on a module cache it is given:
+        # its own download would fail.
+        text = (ROOT / "scripts/security-scan.sh").read_text()
+        replay_case = text[text.index("  --replay)"):text.index("    ;;", text.index("  --replay)"))]
+        replay_case = replay_case.replace("exec python3 scripts/replay-security-inputs.py", "printf '%s\\n'")
+        body = (text[text.index("image_args() {"):text.index("case \"${1:-}\" in")] + 'tools=T\ncase "$1" in\n'
+                + replay_case + "\n    ;;\nesac\n")
+        image = ["--image-archive", "a.tar", "--image-sha256", "0" * 64]
+        for args, argv in ((["b"], ["--bundle", "b", "--tools", "T"]),
+                           (["b", "--modcache", "/m c"], ["--bundle", "b", "--tools", "T", "--modcache", "/m c"]),
+                           (["b", "--modcache", "/m", *image], ["--bundle", "b", "--tools", "T", "--modcache", "/m", *image]),
+                           (["b", "--modcache"], None), (["b", *image, "--modcache", "/m"], None)):
+            result = subprocess.run(["sh", "-c", body, "sh", "--replay", *args], capture_output=True, text=True)
+            self.assertEqual(result.stdout.splitlines() if result.returncode == 0 else None, argv, args)
+
 
 if __name__ == "__main__":
     unittest.main()

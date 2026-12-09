@@ -69,10 +69,11 @@ jobs:
     # job needs this one.
     if: ${{ github.repository == 'm7gtw/gateway' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    # It waits for the tag's CI run and its release jobs (about 35 minutes).
+    timeout-minutes: 100
     permissions:
       contents: read
-      actions: read # this commit's push run and its release jobs
+      actions: read # this commit's CI runs and their release jobs
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
@@ -99,13 +100,15 @@ jobs:
           git merge-base --is-ancestor HEAD origin/main \
             || { git rev-parse --verify -q "origin/$line" >/dev/null && git merge-base --is-ancestor HEAD "origin/$line"; } \
             || { echo "$TAG is not on main nor on $line" >&2; exit 1; }
-          # ...whose push run passed on this exact commit, every release
+          # ...where a CI run passed on this exact commit, every release
           # group and shard of it included: the fast gate, the secret scan,
           # Semgrep, actionlint and the whole release gate on this tree
           # (scripts/release-evidence.py reads the commit's own matrix and
           # gate groups and each job's latest attempt; a group missing from
           # the matrix, or a job skipped, failed or absent, refuses the tag).
-          python3 scripts/release-evidence.py check --repository "$REPOSITORY" --sha "$GITHUB_SHA"
+          # The release jobs run on the tag's own push: this waits for that
+          # run (or takes a manual run that already passed on the commit).
+          python3 scripts/release-evidence.py check --repository "$REPOSITORY" --sha "$GITHUB_SHA" --wait-minutes 90
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "Releasing **$version** from \`$GITHUB_SHA\`." >> "$GITHUB_STEP_SUMMARY"
 

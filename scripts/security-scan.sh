@@ -35,9 +35,12 @@
 #       immutable bundle test-results/security-inputs/<id> (network), then
 #       replay every scanner against exactly that bundle with the network
 #       denied (scripts/replay-security-inputs.py). The release gate runs this.
-#   --replay <bundle dir> [--image-archive ... --image-sha256 ...]
+#   --replay <bundle dir> [--modcache <dir>] [--image-archive ... --image-sha256 ...]
 #       historical replay of an existing bundle; it reproduces that verdict
-#       and never authorizes a new publication.
+#       and never authorizes a new publication. --modcache replays on an
+#       existing module cache instead of downloading one (a replay with no
+#       network cannot download); go mod verify still checks it against
+#       go.sum with the network denied.
 # Without arguments (or "image <ref>") the scanners fetch live data: a
 # developer intelligence check, never a ship verdict.
 set -eu
@@ -71,11 +74,17 @@ case "${1:-}" in
     exec python3 scripts/replay-security-inputs.py --bundle "test-results/security-inputs/$publication" --tools "$tools" "$@"
     ;;
   --replay)
-    [ -n "${2:-}" ] || { echo "usage: security-scan.sh --replay <bundle dir> [--image-archive <tar> --image-sha256 <hex>] [--release-assets <dir> --release-assets-sha256 <hex> --release-arch <arch>]" >&2; exit 2; }
+    [ -n "${2:-}" ] || { echo "usage: security-scan.sh --replay <bundle dir> [--modcache <dir>] [--image-archive <tar> --image-sha256 <hex>] [--release-assets <dir> --release-assets-sha256 <hex> --release-arch <arch>]" >&2; exit 2; }
     bundle=$2
     shift 2
+    modcache=
+    if [ "${1:-}" = --modcache ]; then
+      [ -n "${2:-}" ] || { echo "--modcache needs a directory" >&2; exit 2; }
+      modcache=$2
+      shift 2
+    fi
     image_args "$@"
-    exec python3 scripts/replay-security-inputs.py --bundle "$bundle" --tools "$tools" "$@"
+    exec python3 scripts/replay-security-inputs.py --bundle "$bundle" --tools "$tools" ${modcache:+--modcache "$modcache"} "$@"
     ;;
 esac
 echo "live intelligence scan: scanners fetch current data; not a ship verdict (use --publication)" >&2

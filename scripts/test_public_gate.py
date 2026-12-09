@@ -489,7 +489,7 @@ class LocalMode(unittest.TestCase):
     def test_the_entry_point_hands_local_to_the_launcher(self):
         entry = (ROOT / "scripts/quality-gate.sh").read_text(encoding="utf-8")
         block = entry.split("if ! gate_isolated; then\n", 1)[1].split("\nfi\n", 1)[0]
-        self.assertIn("pre|fix|changed|fast|local|release-local)", block)
+        self.assertIn("pre|fix|changed|fast|local)", block)
         self.assertIn('scripts/sandbox.py" gate --tree "$root" --mode "$mode"', block)
 
 
@@ -694,12 +694,13 @@ def release_job_problems(text):
     """How a release job could pass without running its group: the job may
     fail and still pass (continue-on-error), the gate step can be skipped or
     its failure swallowed, the group or shard is not the matrix's, or the job
-    runs on pull requests (where it would hold the required checks)."""
+    runs on other events than a release tag or a manual run (on a pull
+    request it would hold the required checks)."""
     problems = []
     job = text.split("\n  release:\n", 1)[1].split("\n  release-gate:\n", 1)[0]
     head = job.split("\n    steps:\n", 1)[0]
-    if "\n    if: github.event_name != 'pull_request'\n" not in "\n" + head + "\n":
-        problems.append("the job's condition is not 'every event but a pull request'")
+    if "\n    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')\n" not in "\n" + head + "\n":
+        problems.append("the job's condition is not 'a release tag or a manual run'")
     if "continue-on-error" in job:
         problems.append("continue-on-error")
     gate = [step for step in steps(text, "release") if "scripts/quality-gate.sh public-release" in step and "run:" in step]
@@ -719,9 +720,9 @@ def release_job_problems(text):
 
 
 class ReleaseJobs(unittest.TestCase):
-    """The public CI runs the whole release gate on every push to main, by
-    group and shard, and a tag is released only from a commit where every
-    one of those jobs passed (scripts/release-evidence.py)."""
+    """The public CI runs the whole release gate on a release tag and on a
+    manual run, by group and shard, and a tag is released only from a commit
+    where every one of those jobs passed (scripts/release-evidence.py)."""
 
     def test_the_release_jobs_cover_the_public_release_gate(self):
         text = WORKFLOW.read_text(encoding="utf-8")
@@ -733,7 +734,7 @@ class ReleaseJobs(unittest.TestCase):
                 self.assertNotEqual(planted, text)
                 self.assertNotEqual(release_groups_problems(SCRIPT.read_text(encoding="utf-8"), planted), [])
 
-    def test_they_run_on_pushes_and_manual_runs_never_on_pull_requests(self):
+    def test_they_run_on_tags_and_manual_runs_only(self):
         text = WORKFLOW.read_text(encoding="utf-8")
         self.assertEqual(release_job_problems(text), [])
         job = text.split("\n  release:\n", 1)[1].split("\n  release-gate:\n", 1)[0]
@@ -745,7 +746,8 @@ class ReleaseJobs(unittest.TestCase):
         aggregate = text.split("\n  release-gate:\n", 1)[1]
         self.assertIn("    name: Release gate (every group passed)\n", aggregate)
         self.assertIn("    needs: [release]\n", aggregate)
-        self.assertIn("    if: ${{ always() && github.event_name != 'pull_request' }}\n", aggregate)
+        self.assertIn("    if: ${{ always() && (github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')) }}\n", aggregate)
+        self.assertRegex(text, r'(?m)^  push:\n    branches: \[main, "release/\*"\]\n    tags: \["v\*"\]$')
         self.assertEqual(evidence_module().AGGREGATE, "Release gate (every group passed)")
 
     def test_a_job_green_without_running_its_group_is_caught(self):
@@ -760,8 +762,10 @@ class ReleaseJobs(unittest.TestCase):
             "a fixed group": text.replace("GATEWAY_GATE_GROUP: ${{ matrix.group }}", "GATEWAY_GATE_GROUP: checks", 1),
             # The stage jobs set the same variable: plant it in the release job's.
             "no shard": "GATEWAY_GATE_SHARD: ''".join(text.rsplit("GATEWAY_GATE_SHARD: ${{ matrix.shard }}", 1)),
-            "on pull requests": text.replace("    if: github.event_name != 'pull_request'\n    strategy:",
-                                             "    strategy:", 1),
+            "on every event": text.replace("    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')\n    strategy:",
+                                           "    strategy:", 1),
+            "on every push": text.replace("    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')\n    strategy:",
+                                          "    if: github.event_name != 'pull_request'\n    strategy:", 1),
         }
         for name, planted in plants.items():
             with self.subTest(plant=name):

@@ -2,23 +2,24 @@
 """The integration of a branch into main, as one resumable pipeline.
 
 A change reaches main only through a pull request whose required checks
-passed (.github/ruleset.json). Each step can fail for its own reason; this
-runs them in order, records each step that finished under the branch's
-commit, and a second run for the same commit resumes at the step that
-failed. From the branch's worktree, with the GitHub CLI signed in:
+passed (.github/ruleset.json): the CI is the gate. Each step can fail for its
+own reason; this runs them in order, records each step that finished under
+the branch's commit, and a second run for the same commit resumes at the
+step that failed. From the branch's worktree, the change committed, with the
+GitHub CLI signed in:
 
     scripts/integration-pipeline.py --title 'TITLE' [--body-file FILE]
     scripts/integration-pipeline.py --status
     scripts/integration-pipeline.py --dry-run --title 'TITLE'
 
-    gate          scripts/quality-gate.sh local (rule 16) on the branch's
-                  commit; a tree whose sections already passed in the
-                  change's own run reuses every one of them (their records
-                  are keyed by content hash, scripts/gate_records.py)
+    tests         the tests of what the branch changes, in the isolated
+                  runner (rule 15): go test on each changed Go package, the
+                  test script of each changed script (scripts/test_<name>.py)
+                  and each changed test file; nothing else
     pull-request  squashes the branch into one commit on origin/main, by the
-                  project's neutral identity, the title as its message (the
-                  same tree the gate passed), pushes it to the branch and
-                  opens the pull request (or updates its title)
+                  project's neutral identity, the title as its message,
+                  pushes it to the branch and opens the pull request (or
+                  updates its title)
     checks        waits for the required checks on that commit; a failure
                   stops here with main untouched
     merge         fast-forwards main to that very commit and deletes the
@@ -43,12 +44,13 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
 import subprocess
 import sys
 import time
 
 ROOT = Path(__file__).resolve().parent.parent
-ORDER = ("gate", "pull-request", "checks", "merge", "site")
+ORDER = ("tests", "pull-request", "checks", "merge", "site")
 RECORDS_ENV = "INTEGRATION_PIPELINE_RECORDS"
 REPOSITORY = os.environ.get("M7GTW_PUBLIC_REPOSITORY", "m7gtw/gateway")
 # The project's neutral identity: every commit of main is its own.
@@ -80,7 +82,7 @@ def records_dir():
     configured = os.environ.get(RECORDS_ENV, "").strip()
     if configured:
         return Path(configured)
-    return Path(git("rev-parse", "--path-format=absolute", "--git-common-dir")) / "m7gtw-gate-records" / "pipeline"
+    return Path(git("rev-parse", "--path-format=absolute", "--git-common-dir")) / "m7gtw-pipeline"
 
 
 def now():
@@ -153,7 +155,7 @@ def squash(context):
     base = git("rev-parse", "origin/main")
     if subprocess.run(["git", "merge-base", "--is-ancestor", base, context["commit"]], cwd=ROOT).returncode:
         raise PipelineError("the branch is not on origin/main: rebase it (git fetch origin main && git rebase origin/main), "
-                            "then run this again; the gate reruns only what the new base changed")
+                            "then run this again")
     tree = git("rev-parse", f"{context['commit']}^{{tree}}")
     if tree == git("rev-parse", f"{base}^{{tree}}"):
         raise PipelineError("the branch changes nothing on origin/main")
@@ -162,8 +164,63 @@ def squash(context):
                env={**IDENTITY, "GIT_AUTHOR_DATE": stamp, "GIT_COMMITTER_DATE": stamp})
 
 
-def step_gate(context):
-    call(["sh", "scripts/quality-gate.sh", "local", *context.get("gate_args", [])])
+def test_commands(changed, root=None):
+    """The shell commands that test what the change touches: go test on the
+    changed Go packages, a changed test script or the test script of a
+    changed script, and a changed console or site test file."""
+    root = root or ROOT
+    packages, scripts, node = set(), set(), set()
+    for path in changed:
+        if not (root / path).is_file() or "/testdata/" in path or "node_modules/" in path:
+            continue
+        name = Path(path).name
+        if path.endswith(".go"):
+            parent = Path(path).parent.as_posix()
+            packages.add("./" + parent if parent != "." else ".")
+        elif path.startswith("scripts/") and path.count("/") == 1 and name.endswith((".py", ".sh")):
+            test = path if name.startswith("test_") and name.endswith(".py") else \
+                "scripts/test_" + name.rsplit(".", 1)[0].replace("-", "_") + ".py"
+            if (root / test).is_file():
+                scripts.add(test)
+        elif name.endswith(".test.mjs"):
+            node.add(path)
+    commands = []
+    if packages:
+        # The gateway embeds the console's build (web/dist), which the
+        # snapshot does not carry.
+        commands.append("npm --prefix web run build >/dev/null")
+        commands.append("go test -count=1 " + " ".join(sorted(packages)))
+    commands += ["python3 " + shlex.quote(test) for test in sorted(scripts)]
+    if node:
+        commands.append("node --test " + " ".join(shlex.quote(test) for test in sorted(node)))
+    return commands
+
+
+def launcher():
+    """The main checkout's scripts/sandbox.py, by the path recorded in
+    ~/.config/m7gtw-sandbox/harness (rule 15): never this tree's copy."""
+    record = Path.home() / ".config/m7gtw-sandbox/harness"
+    try:
+        lines = [line.strip() for line in record.read_text(encoding="utf-8").splitlines()
+                 if line.strip() and not line.strip().startswith("#")]
+    except OSError:
+        lines = []
+    if not lines or not lines[0].startswith("/"):
+        raise PipelineError("no main checkout recorded in ~/.config/m7gtw-sandbox/harness; record it once from the "
+                            "main checkout (python3 scripts/sandbox.py record-main)")
+    return Path(lines[0]) / "scripts/sandbox.py"
+
+
+def step_tests(context):
+    git("fetch", "--quiet", "origin", "main")
+    changed = git("diff", "--name-only", "--diff-filter=ACMR", "origin/main...HEAD").splitlines()
+    commands = test_commands(changed)
+    if not commands:
+        print("tests: nothing the change touches has tests of its own; the pull request's checks are the gate", flush=True)
+        return
+    script = "set -e\n" + "\n".join(commands)
+    print("tests: " + "; ".join(commands), flush=True)
+    call(["python3", "-I", "-S", launcher(), "run", "--", "sh", "-c", script])
 
 
 def step_pull_request(context):
@@ -248,7 +305,7 @@ def step_site(context, sleep=time.sleep, clock=time.monotonic):
     print(f"site: Deploy the site run {run_id} passed on {merged[:12]}", flush=True)
 
 
-STEPS = {"gate": step_gate, "pull-request": step_pull_request, "checks": step_checks, "merge": step_merge,
+STEPS = {"tests": step_tests, "pull-request": step_pull_request, "checks": step_checks, "merge": step_merge,
          "site": step_site}
 
 
@@ -316,7 +373,6 @@ def main(argv=None):
                                      allow_abbrev=False)
     parser.add_argument("--title", help="the pull request's title, which becomes the commit message on main")
     parser.add_argument("--body-file", type=Path, help="the pull request's description")
-    parser.add_argument("--postgres", action="store_true", help="gate with --postgres (store, migration or persistence code)")
     parser.add_argument("--from", dest="start", choices=ORDER, help="run again from this step")
     parser.add_argument("--only", choices=ORDER, help="run this step alone")
     parser.add_argument("--status", action="store_true", help="print the steps recorded for this commit")
@@ -341,8 +397,7 @@ def main(argv=None):
         if not args.title or not args.title.strip():
             raise PipelineError("--title is required: the pull request's title, the commit message on main")
         context = {"commit": commit, "branch": branch, "title": args.title.strip(),
-                   "body": args.body_file.read_text(encoding="utf-8") if args.body_file else "",
-                   "gate_args": ["--postgres"] if args.postgres else []}
+                   "body": args.body_file.read_text(encoding="utf-8") if args.body_file else ""}
         return run(context, STEPS, directory, args.start, args.only)
     except PipelineError as error:
         print(f"pipeline: {error}", file=sys.stderr)

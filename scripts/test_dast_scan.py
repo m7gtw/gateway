@@ -226,6 +226,20 @@ class Inputs(unittest.TestCase):
             self.assertIn("route:embeddings", scopes)
             self.assertNotIn("route:video", scopes)
         self.assertEqual(text.count('"route:embeddings"'), 2)
+        # A team policy holds 16 scopes: the routes the scan must reach keep
+        # theirs whatever capabilities come first (route:moderations was
+        # pushed out once, and its route answered 403).
+        capped = lambda candidate: all(line.count('"') <= 32 for line in candidate.splitlines())  # noqa: E731
+        _, widened = dast.enable_scopes(shipped_config(), capped)
+        for scopes in widened:
+            self.assertLessEqual(len(scopes), 16)
+            for scope in dast.PROVIDER_SCOPES:
+                self.assertIn(scope, scopes)
+        with self.assertRaisesRegex(dast.ScanError, "route:moderations"):
+            dast.enable_scopes(shipped_config(), lambda candidate: '"route:moderations"' not in candidate)
+        self.assertEqual({route.split(" ")[1] for route in dast.REACHES_PROVIDER},
+                         {"/v1/chat/completions", "/v1/messages", "/v1/embeddings", "/v1/moderations",
+                          "/v1/images/generations", "/v1/audio/speech", "/v1/decisions"})
         with self.assertRaisesRegex(dast.ScanError, "shipped scopes line"):
             dast.enable_scopes(shipped_config().replace('"route:*"]', '"route:chat"]'), lambda candidate: True)
         # The capability names are the gateway's own.

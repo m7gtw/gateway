@@ -259,12 +259,10 @@ class GateGroups(unittest.TestCase):
         self.assertRegex(text, r"(?m)^\s+scripts/quality-gate\.sh release$")
 
 
-# The release gate's split: the public CI runs the sections marked public_ci
-# on every push to main, in its release jobs (scripts/quality-gate.sh
-# public-release), and the release-local profile runs everything else on the
-# same commit in the isolated runner.
+# The release gate runs in the public CI's release jobs, on a release tag or
+# a manual run (scripts/quality-gate.sh public-release, one job per group or
+# shard of .github/workflows/ci.yml).
 PUBLIC_WORKFLOW = ROOT / ".github/workflows/ci.yml"
-PUBLIC_CI = re.compile(r"public_ci && section '([^']+)'")
 
 
 def evidence_module():
@@ -274,102 +272,41 @@ def evidence_module():
     return module
 
 
-def release_split_problems(text, workflow_text):
-    """What the release gate (the private profile, every group) runs that
-    neither the release-local profile here nor the public CI's release jobs
-    run: each of the CI's groups once in the public profile (its shards
-    together run the group's steps, test_a_shard_changes_only_the_sharded_command),
-    each group once in release-local."""
+def release_coverage_problems(text, workflow_text):
+    """What the public release gate (every group) runs that none of the
+    workflow's release jobs runs: each of its groups once (its shards
+    together run the group's steps, test_a_shard_changes_only_the_sharded_command)."""
     ci_groups = sorted({group for group, _shard in evidence_module().release_matrix(workflow_text)})
     tree = StubTree(text)
     try:
-        status, whole, err = tree.run("release")
+        status, whole, err = tree.run("release", profile="public")
         if status:
-            return [f"whole gate stub run failed: {err.strip()[-300:]}"]
+            return [f"whole public release gate stub run failed: {err.strip()[-300:]}"]
         covered = Counter()
-        for group in script_groups(text):
-            status, calls, err = tree.run("release", group, profile="release-local")
-            if status:
-                return [f"release-local {group} stub run failed: {err.strip()[-300:]}"]
-            covered += calls
         for group in ci_groups:
             status, calls, err = tree.run("release", group, profile="public")
             if status:
                 return [f"public-release {group} stub run failed: {err.strip()[-300:]}"]
             covered += calls
-        return [f"in the release gate but run neither here nor by the public CI: {step}"
+        return [f"in the release gate but in no release job of the workflow: {step}"
                 for step in sorted(whole - covered)]
     finally:
         tree.close()
 
 
-class ReleaseSplit(unittest.TestCase):
-    """A release runs the whole gate: the public CI's release jobs and the
-    release-local profile, on the same commit. Nothing falls between the
-    two."""
+class ReleaseCoverage(unittest.TestCase):
+    """The workflow's release jobs together run the whole public release gate."""
 
-    def test_the_two_parts_cover_the_release_gate(self):
-        self.assertEqual(release_split_problems(SCRIPT.read_text(encoding="utf-8"),
-                                                PUBLIC_WORKFLOW.read_text(encoding="utf-8")), [])
+    def test_the_release_jobs_cover_the_release_gate(self):
+        self.assertEqual(release_coverage_problems(SCRIPT.read_text(encoding="utf-8"),
+                                                   PUBLIC_WORKFLOW.read_text(encoding="utf-8")), [])
 
-    def test_a_group_dropped_from_the_public_ci_is_caught(self):
+    def test_a_group_dropped_from_the_workflow_is_caught(self):
         workflow = PUBLIC_WORKFLOW.read_text(encoding="utf-8")
         planted = re.sub(r"\n +- \{group: go-race, [^\n]*", "", workflow)
         self.assertNotEqual(planted, workflow)
-        problems = release_split_problems(SCRIPT.read_text(encoding="utf-8"), planted)
+        problems = release_coverage_problems(SCRIPT.read_text(encoding="utf-8"), planted)
         self.assertTrue(any("--race" in p for p in problems), problems)
-
-    def test_a_private_section_marked_public_ci_is_caught(self):
-        # The public tree has no site specs: marked public_ci, they would run
-        # nowhere.
-        text = SCRIPT.read_text(encoding="utf-8")
-        planted = text.replace("in_group browser && private_tree && section 'site browser specs'",
-                               "in_group browser && private_tree && public_ci && section 'site browser specs'", 1)
-        self.assertNotEqual(planted, text)
-        problems = release_split_problems(planted, PUBLIC_WORKFLOW.read_text(encoding="utf-8"))
-        self.assertTrue(any("test:docs-hosted" in p for p in problems), problems)
-
-    def test_release_local_skips_exactly_the_public_ci_sections(self):
-        text = SCRIPT.read_text(encoding="utf-8")
-        marked = PUBLIC_CI.findall(text)
-        self.assertIn("Go race round", marked)
-        self.assertIn("browser suite", marked)
-        self.assertIn("dynamic scan", marked)
-        tree = StubTree(text)
-        try:
-            status, calls, err = tree.run("release", profile="release-local")
-            self.assertEqual(status, 0, err)
-            skipped = re.findall(r"^  [a-z-]+: (.+) \(the public CI's release groups run it", tree.stdout, re.M)
-            self.assertEqual(sorted(skipped), sorted(marked))
-            # The Go rounds are the public CI's.
-            self.assertNotIn("python3 scripts/go-test-shards.py --deny-network --count=1 --timeout=60m", calls)
-            self.assertNotIn("python3 scripts/go-test-shards.py --deny-network --race --count=1 --timeout=60m", calls)
-            # The sections the public profile leaves out stay: the site specs, Semgrep.
-            for step in ("npm --prefix web run test:docs-hosted", "python3 scripts/semgrep-gate.py"):
-                self.assertEqual(calls[step], 1, step)
-        finally:
-            tree.close()
-
-    def test_release_local_belongs_to_the_release_gate(self):
-        tree = StubTree(SCRIPT.read_text(encoding="utf-8"))
-        try:
-            for mode in ("fast", "full"):
-                status, calls, err = tree.run(mode, profile="release-local")
-                self.assertEqual(status, 2, err)
-                self.assertIn("profile of the release gate", err)
-                self.assertEqual(calls, Counter())
-        finally:
-            tree.close()
-
-    def test_a_mark_belongs_to_the_section_that_follows(self):
-        """public_ci only sets a mark section() reads and clears: called
-        anywhere but right before section in a condition, it would hand its
-        mark to some later section."""
-        for number, line in enumerate(SCRIPT.read_text(encoding="utf-8").splitlines(), 1):
-            if "public_ci" in line and not line.lstrip().startswith("#") and "gate_public_ci" not in line \
-                    and line.strip() != "public_ci() {":
-                with self.subTest(line=number):
-                    self.assertRegex(line, r"&& public_ci && section '")
 
 
 if __name__ == "__main__":

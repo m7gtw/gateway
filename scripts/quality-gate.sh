@@ -22,7 +22,7 @@ gate_isolated() {
 }
 if ! gate_isolated; then
   case "$mode" in
-    pre|fix|changed|fast|local|release-local)
+    pre|fix|changed|fast|local)
       if [ "$#" -gt 0 ]; then shift; fi
       main=$(python3 -I -S -c 'import os, stat, sys
 p = os.path.join(os.environ.get("HOME", "/nonexistent"), ".config/m7gtw-sandbox/harness")
@@ -45,7 +45,7 @@ print("\n".join(r))' | head -n 1) || main=
       esac
       exec python3 -I -S "$main/scripts/sandbox.py" gate --tree "$root" --mode "$mode" "$@" ;;
     full|release|public|public-release)
-      echo "quality-gate.sh $mode runs in CI only, never on this machine (AGENTS.md rule 15): the public CI's release jobs and full.yml run it; here run scripts/quality-gate.sh release-local or changed, which run in the isolated runner" >&2
+      echo "quality-gate.sh $mode runs in CI only, never on this machine (AGENTS.md rule 15): the public CI's release jobs (on a release tag or a manual run) and full.yml run it; here run scripts/quality-gate.sh changed, which runs in the isolated runner" >&2
       exit 2 ;;
   esac
 fi
@@ -92,16 +92,11 @@ case "$mode" in
   local)
     echo 'quality-gate.sh local starts the isolated runner from this machine; inside it the gate runs as changed with GATEWAY_GATE_STAGES=local' >&2
     exit 2 ;;
-  # The part of the release gate the public CI does not run: every
-  # section but those marked public_ci in quality-gate-checks.sh, which the
-  # public repository's CI runs on the exported commit on every push to
-  # main. Run it by group, in parallel worktrees (skills/release).
-  release-local) mode=release; GATEWAY_GATE_PROFILE=release-local; export GATEWAY_GATE_PROFILE ;;
-  *) echo 'usage: scripts/quality-gate.sh [fast|full|release|changed|public|public-release|release-local|fix|pre|local [--postgres]]' >&2; exit 2 ;;
+  *) echo 'usage: scripts/quality-gate.sh [fast|full|release|changed|public|public-release|fix|pre|local [--postgres]]' >&2; exit 2 ;;
 esac
 if [ "$#" -gt 0 ]; then shift; fi
 if [ "$#" -ne 0 ]; then
-  echo 'usage: scripts/quality-gate.sh [fast|full|release|changed|public|public-release|release-local|fix|pre|local [--postgres]]' >&2
+  echo 'usage: scripts/quality-gate.sh [fast|full|release|changed|public|public-release|fix|pre|local [--postgres]]' >&2
   exit 2
 fi
 # Full/release include both complete sequential Go rounds and browser/package

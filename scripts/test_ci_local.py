@@ -421,7 +421,7 @@ json.dump(state, open(os.environ["GH_STUB_STATE"], "w"))
 
 class PublicRule(unittest.TestCase):
     """The prepared rule of the public repository: main advances only on the
-    four checks, for everyone. Prepared, never applied by a test or a gate."""
+    six checks, for everyone. Prepared, never applied by a test or a gate."""
     RULES = ROOT / ".github/ruleset.json"
 
     def test_it_requires_exactly_the_workflow_checks_with_no_bypass(self):
@@ -433,11 +433,15 @@ class PublicRule(unittest.TestCase):
         # The names the checks report under are the jobs' names; the stage
         # jobs report through the one job that needs them all.
         jobs = dict(re.findall(r"\n  ([a-z-]+):\n    name: ([^\n]+)", WORKFLOW))
+        review = re.findall(r"\n  review:\n    name: ([^\n]+)",
+                            (ROOT / ".github/workflows/dependency-review.yml").read_text(encoding="utf-8"))
         self.assertEqual(sorted(c["context"] for c in required),
-                         sorted(jobs[name] for name in ("gate", "hygiene", "private-lists", "semgrep")))
-        self.assertEqual(sorted(jobs), ["gate", "hygiene", "private-lists", "release", "release-gate", "semgrep", "stages"])
-        # The release jobs run on pushes only: required on a pull request,
-        # they would never report and hold every export.
+                         sorted([jobs[name] for name in ("gate", "hygiene", "private-lists", "semgrep", "security")] + review))
+        self.assertEqual(review, ["Dependency review"])
+        self.assertEqual(sorted(jobs), ["gate", "hygiene", "private-lists", "release", "release-gate", "security", "semgrep",
+                                        "stages"])
+        # The release jobs run on a tag or a manual run only: required on a
+        # pull request, they would never report and hold every change.
         self.assertNotIn(jobs["release-gate"], [c["context"] for c in required])
         self.assertNotIn("Release gate", " ".join(c["context"] for c in required))
         # Only GitHub Actions can report them.

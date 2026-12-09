@@ -30,7 +30,7 @@ ROOT = Path(__file__).resolve().parent.parent
 ENTRY = ROOT / "scripts/quality-gate.sh"
 CHECKS = ROOT / "scripts/quality-gate-checks.sh"
 ALLOWLIST = ROOT / "scripts/host-allowlist.txt"
-HOST_MODES = ("pre", "fix", "changed", "fast", "local", "release-local")
+HOST_MODES = ("pre", "fix", "changed", "fast", "local")
 CI_MODES = ("full", "release", "public", "public-release")
 REFUSAL = "refused on this machine's host"
 
@@ -662,14 +662,14 @@ def merged(base, extra):
 class LauncherEnvironment(unittest.TestCase):
     def test_the_gate_variables_and_the_private_lists(self):
         class Args:
-            mode, postgres, rerun = "release-local", False, False
-        env = sandbox.gate_env(Args, {"GATEWAY_GATE_GROUP": "go", "GATEWAY_GATE_SHARD": "1/2"})
-        self.assertEqual((env["SANDBOX_GATE_MODE"], env["GATEWAY_GATE_GROUP"], env["GATEWAY_GATE_SHARD"]),
-                         ("release-local", "go", "1/2"))
+            mode, postgres, rerun = "pre", False, False
+        env = sandbox.gate_env(Args, {})
+        self.assertEqual(env["SANDBOX_GATE_MODE"], "pre")
         self.assertEqual(env["GATEWAY_GATE_NO_DOCKER"], "1")
-        Args.mode = "pre"
-        with self.assertRaises(sandbox.SandboxError):
-            sandbox.gate_env(Args, {"GATEWAY_GATE_GROUP": "go"})
+        # The release gate's groups and shards are the CI's release jobs.
+        for name in ("GATEWAY_GATE_GROUP", "GATEWAY_GATE_SHARD"):
+            with self.assertRaises(sandbox.SandboxError):
+                sandbox.gate_env(Args, {name: "go"})
         with mock.patch.object(sandbox, "main_checkout", lambda *a, **k: ROOT):
             mounts, env = sandbox.private_lists(ROOT)
         # Files mounted read-only, named by path: never a value on docker's
@@ -684,9 +684,7 @@ class LauncherEnvironment(unittest.TestCase):
                          (["run", "--postgres"], ["go", "test", "--", "./api"]))
         self.assertEqual(sandbox.split_command(["gate", "--mode", "pre"]), (["gate", "--mode", "pre"], []))
 
-    def test_the_capture_reaches_only_the_advisory_hosts(self):
-        self.assertEqual(set(sandbox.CAPTURE_HOSTS), {"vuln.go.dev", "mirror.gcr.io", "storage.googleapis.com",
-                                                      "registry.npmjs.org"})
+    def test_the_gate_modes_are_the_host_modes(self):
         self.assertEqual(set(sandbox.GATE_MODES), set(HOST_MODES))
 
 
@@ -721,28 +719,8 @@ def fake_run(docker):
     return run
 
 
-class Capture(unittest.TestCase):
-    """The networked capture runs nothing of the tree under test."""
-
-    def test_the_capture_container(self):
-        docker = FakeDocker()
-        run = fake_run(docker)
-        self.assertEqual(run.capture("local-x"), "/bundle/security-inputs/local-x")
-        capture = next(c for c in docker.calls if "--name" in c and c[c.index("--name") + 1].endswith("-capture"))
-        mounts = [capture[i + 1] for i, a in enumerate(capture) if a == "--mount"]
-        self.assertTrue(any(m.startswith(f"type=bind,src={ROOT / 'scripts'},dst=/code,readonly") for m in mounts), mounts)
-        src = next(m for m in mounts if "dst=/src" in m)
-        self.assertTrue(src.endswith(",readonly") and "capture-src" in src, src)
-        self.assertFalse([m for m in mounts if "/cache/" in m], "no cache volume in the networked phase")
-        command = capture[capture.index("sha256:image") + 1:]
-        self.assertEqual(command[command.index("--") + 1:command.index("--") + 5], ["python3", "-I", "-B", "-c"])
-        self.assertIn("sys.path.insert(0, '/code')", sandbox.CAPTURE_ENTRY)
-        proxy = next(c for c in docker.calls if "/harness/allowproxy.py" in c)
-        self.assertEqual(proxy[proxy.index("--allow") + 1], ",".join(sandbox.CAPTURE_HOSTS))
-        run.cleanup()
-        self.assertTrue(any(c[:3] == ["volume", "rm", "--force"] and any("capture-out" in a for a in c) for c in docker.calls))
-
-    def test_the_capture_tools_get_the_proxy_only_in_the_runner(self):
+class SecretScanEnvironment(unittest.TestCase):
+    def test_the_secret_scan_gets_the_proxy_only_in_the_runner(self):
         secrets = load("security_secrets", ROOT / "scripts/security_secrets.py")
         proxy = {"HTTPS_PROXY": "http://proxy:3128", "npm_config_https_proxy": "http://proxy:3128", "GH_TOKEN": "t"}
         with mock.patch.dict(os.environ, dict(proxy, CI_SANDBOX="1")):
@@ -758,8 +736,8 @@ class Capture(unittest.TestCase):
 class Semgrep(unittest.TestCase):
     def test_a_deferred_scan_is_run_by_the_launcher(self):
         marker = b"gate: Semgrep over both trees: deferred to the launcher (scripts/sandbox.py scans both trees after the gate)"
-        self.assertTrue(sandbox.semgrep_needed("release-local", marker))
-        self.assertFalse(sandbox.semgrep_needed("release-local", b"gate areas: all"))
+        self.assertTrue(sandbox.semgrep_needed("changed", marker))
+        self.assertFalse(sandbox.semgrep_needed("changed", b"gate areas: all"))
         self.assertTrue(sandbox.semgrep_needed("local", b"gate areas: go security"))
 
     def test_it_fails_closed_without_the_rules_checkout(self):
@@ -1324,36 +1302,7 @@ class Printing(unittest.TestCase):
         self.assertIn("WARNING: bidirectional", errors.getvalue())
 
 
-class ReleaseLocal(unittest.TestCase):
-    def test_semgrep_cannot_be_skipped(self):
-        self.assertTrue(sandbox.semgrep_required("release-local", "all"))
-        self.assertTrue(sandbox.semgrep_required("release-local", "security"))
-        self.assertFalse(sandbox.semgrep_required("release-local", "go"))
-        self.assertFalse(sandbox.semgrep_required("local", "all"))
-        source = (ROOT / "scripts/sandbox.py").read_text(encoding="utf-8")
-        self.assertIn("if status == 0 and semgrep_required(args.mode, group) and not deferred_semgrep(output):", source)
-
-    def test_it_reads_go_mod_and_go_sum_as_sent_and_never_through_a_link(self):
-        tree = Path(tempfile.mkdtemp(prefix="modules-"))
-        self.addCleanup(shutil.rmtree, tree, ignore_errors=True)
-        (tree / "go.mod").write_text("module x\n")
-        (tree / "go.sum").write_text("")
-        run = fake_run(FakeDocker())
-        run.sent = {"go.mod": digest(b"module x\n"), "go.sum": digest(b"")}
-        sandbox.verify_modules(run, tree)
-        (tree / "go.mod").write_text("module y\n")
-        with self.assertRaises(sandbox.SandboxError):
-            sandbox.verify_modules(run, tree)
-        (tree / "go.mod").write_text("module x\n")
-        secret = tree.parent / f"{tree.name}-secret"
-        secret.write_text("")
-        self.addCleanup(secret.unlink)
-        (tree / "go.sum").unlink()
-        (tree / "go.sum").symlink_to(secret)
-        with self.assertRaises(sandbox.SandboxError) as caught:
-            sandbox.verify_modules(run, tree)
-        self.assertIn("symlink", str(caught.exception))
-
+class TreeReads(unittest.TestCase):
     def test_the_tree_files_this_machine_reads_are_plain_and_bounded(self):
         tree = Path(tempfile.mkdtemp(prefix="reads-"))
         self.addCleanup(shutil.rmtree, tree, ignore_errors=True)
@@ -1372,18 +1321,6 @@ class ReleaseLocal(unittest.TestCase):
         # A tree's image input linked to a file of this machine is not read
         # (the drift check says the inputs cannot be read).
         self.assertEqual(sandbox.image_drift(tree, ROOT), ["(the tree's image inputs cannot be read)"])
-
-    def test_it_verifies_the_module_cache_on_the_proof_image(self):
-        docker = FakeDocker()
-        run = fake_run(docker)
-        run.sent = {name: digest((ROOT / name).read_bytes()) for name in ("go.mod", "go.sum")}
-        sandbox.verify_modules(run, ROOT)
-        call = next(c for c in docker.calls if "--name" in c and c[c.index("--name") + 1].endswith("-modules"))
-        self.assertIn("sha256:proof", call)
-        self.assertEqual(call[call.index("--network") + 1], "none")
-        self.assertIn(f"type=volume,src={run.volumes['gomod']},dst=/cache/gomod,readonly", call)
-        self.assertIn("go mod verify", call[-1])
-        self.assertIn("GOPROXY=off", call)
 
     def test_a_copy_back_archive_is_capped(self):
         run = fake_run(FakeDocker(b"x" * 11))
@@ -1428,49 +1365,27 @@ class FetchNpmrc(unittest.TestCase):
 
 
 class FreshRuns(unittest.TestCase):
-    def test_sensitive_modes_take_fresh_volumes_and_release_local_reuses_nothing(self):
+    def test_run_and_site_take_fresh_volumes(self):
         # pre and fix bring back only what is proven or checked here, so they
-        # keep the shared volumes; a release's local half takes fresh ones.
-        self.assertEqual(set(sandbox.FRESH_MODES), {"release-local"})
+        # keep the shared volumes; run and site take fresh ones.
         run = sandbox.Run(FakeDocker(), ROOT, ROOT, Path(tempfile.mkdtemp()), fresh=sandbox.FRESH_VOLUMES)
         for suffix in sandbox.FRESH_VOLUMES:
             self.assertIn(run.id, run.volumes[suffix])
         for suffix in sandbox.FETCH_ONLY_CACHES:
             self.assertEqual(run.volumes[suffix], sandbox.volume_name(suffix))
 
-        class Args:
-            mode, postgres, rerun = "release-local", False, False
-        self.assertEqual(sandbox.gate_env(Args, {})["GATEWAY_GATE_RERUN"], "1")
         source = (ROOT / "scripts/sandbox.py").read_text(encoding="utf-8")
-        self.assertIn("fresh=FRESH_VOLUMES if args.mode in FRESH_MODES else ()", source)
         for command in ("command_run", "command_site"):
             body = source.split(f"def {command}(", 1)[1].split("\ndef ", 1)[0]
             self.assertIn("fresh=FRESH_VOLUMES", body, command)
 
     def test_a_tree_that_changes_the_image_inputs_is_said_in_the_verdict(self):
         """helm, kubectl, the OpenAPI validator or Playwright of the main
-        checkout ran, not the tree's: the verdict says so, and a release's
-        local half refuses."""
+        checkout ran, not the tree's: the verdict says so."""
         caveat = sandbox.drift_caveat(["scripts/ci-tools.lock.json"])
         self.assertIn("main checkout's tools", caveat)
         self.assertIn("scripts/ci-tools.lock.json", caveat)
         self.assertEqual(sandbox.drift_caveat([]), "")
-
-        @contextlib.contextmanager
-        def started(*args, **kw):
-            run = fake_run(FakeDocker())
-            run.image_drift = ["scripts/ci-tools.lock.json"]
-            yield run
-
-        class Args:
-            mode, postgres, rerun, clean, cpus, base = "release-local", False, False, False, None, "origin/main"
-
-        with mock.patch.object(sandbox, "started", started), \
-                mock.patch.object(sandbox, "private_lists", return_value=([], {})), \
-                mock.patch.object(sandbox, "prepare_tree", side_effect=AssertionError("ran")):
-            with self.assertRaises(sandbox.SandboxError) as caught:
-                sandbox.command_gate(Args, FakeDocker(), ROOT, ROOT)
-        self.assertIn("needs them merged on the main checkout first", str(caught.exception))
 
     def test_a_clean_gate_is_cold_and_the_option_is_never_ignored(self):
         seen = []

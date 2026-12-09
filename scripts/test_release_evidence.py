@@ -14,6 +14,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -109,9 +110,9 @@ class Verdict(unittest.TestCase):
         found, _ = self.find([run()], {7: jobs(attempt=1) + regressed})
         self.assertIsNone(found)
 
-    def test_only_a_passed_push_run_on_the_exact_commit(self):
+    def test_only_a_passed_tag_or_manual_run_on_the_exact_commit(self):
         for name, runs in {"pull request": [run(event="pull_request")], "other commit": [run(sha="b" * 40)],
-                           "failed run": [run(conclusion="failure")], "manual run": [run(event="workflow_dispatch")]}.items():
+                           "failed run": [run(conclusion="failure")], "schedule": [run(event="schedule")]}.items():
             with self.subTest(case=name):
                 found, reasons = self.find(runs, {7: jobs()})
                 self.assertIsNone(found)
@@ -119,6 +120,14 @@ class Verdict(unittest.TestCase):
         # The newest passing run is taken when an older one failed.
         found, _ = self.find([run(id_=7, conclusion="failure"), run(id_=9)], {9: jobs()})
         self.assertEqual(found["id"], 9)
+        # A manual run is evidence; a push to main, whose release jobs are
+        # skipped, is not.
+        found, _ = self.find([run(event="workflow_dispatch")], {7: jobs()})
+        self.assertEqual(found["id"], 7)
+        skipped = [dict(j, conclusion="skipped") if j["name"].startswith("Release gate") else j for j in jobs()]
+        found, reasons = self.find([run()], {7: skipped})
+        self.assertIsNone(found)
+        self.assertIn("skipped", reasons[0])
 
 
 class CommandLine(unittest.TestCase):
@@ -152,10 +161,11 @@ else:
 ''')
         gh.chmod(0o755)
 
-    def check(self, sha=SHA):
+    def check(self, sha=SHA, wait=None):
         (self.dir / "bin/gh.json").write_text(json.dumps(self.fixture))
         env = dict(os.environ, PATH=f"{self.dir / 'bin'}:{os.environ['PATH']}", GITHUB_STEP_SUMMARY=str(self.dir / "summary.md"))
-        return subprocess.run([sys.executable, str(SCRIPT), "check", "--repository", "o/r", "--sha", sha],
+        extra = [] if wait is None else ["--wait-minutes", str(wait)]
+        return subprocess.run([sys.executable, str(SCRIPT), "check", "--repository", "o/r", "--sha", sha, *extra],
                               env=env, capture_output=True, text=True, timeout=60)
 
     def test_passes_and_writes_the_summary(self):
@@ -163,6 +173,20 @@ else:
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertIn("push run 7 passed all", done.stdout)
         self.assertIn("passed all", (self.dir / "summary.md").read_text())
+
+    def test_waits_only_while_a_run_on_the_commit_is_going(self):
+        # Every run ended: no wait, whatever --wait-minutes says.
+        self.fixture["runs"] = [run(conclusion="failure")]
+        started = time.monotonic()
+        done = self.check(wait=5)
+        self.assertEqual(done.returncode, 1)
+        self.assertLess(time.monotonic() - started, 30)
+        self.assertNotIn("waiting", done.stderr)
+        # A run still going is not evidence; with no time left, it is said.
+        self.fixture["runs"] = [dict(run(), status="in_progress", conclusion=None)]
+        done = self.check(wait=0)
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("in_progress", done.stderr)
 
     def test_refuses_a_failed_shard_or_a_bad_sha(self):
         self.fixture["jobs"] = [dict(j, conclusion="cancelled") if j["name"] == "Release gate go 1/4" else j
@@ -204,7 +228,7 @@ else:
         self.fixture["runs"] = [run(conclusion="cancelled")]
         done = self.check()
         self.assertEqual(done.returncode, 1)
-        self.assertIn("rerun it whole: gh run rerun <run>, or push again", done.stderr)
+        self.assertIn("rerun it whole: gh run rerun <run>, or start a manual run", done.stderr)
 
 
 class Items(unittest.TestCase):

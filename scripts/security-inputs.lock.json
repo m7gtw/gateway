@@ -96,7 +96,7 @@
     ".gitleaks.toml": "5ea05791dd27979dcea24a16aa91dbdbfede03e15e441c8b27cd43c9cd2b6235",
     ".trivyignore.yaml": "0f0a683f2e9ce1526afc866b3890c206dde1e31ebc6e8c3d610087e152b1d023",
     "scripts/check-licenses.py": "488af519e9edea50d6d9266ce00ab8cdf7124846e2bc0ef29bd7badfec46daa5",
-    "scripts/security-scan.sh": "f6d27dc5f46643c7adf522cd41b74d52f6bc08c2f9e8dd211d5f5f9b882de9d3",
+    "scripts/security-scan.sh": "dbedc5f40bdaf516bb9923a19e74f67628cbc9005a8e9b17b2a58c839431c410",
     "scripts/security_replay.py": "117b436418c0dc0a8f03a12ab029ecae73905589b27b0485e5929035bb7ba0f1",
     "scripts/replay-security-inputs.py": "a6709980a7c78b028fe24c414cc89b93e64cf5637e52735d4c8dc9f57bbc6661",
     "scripts/release_assets.py": "dcbd53a0b0c88ed37c863ba374a443e110aba336824b7e3cf09e166e0efd5094",

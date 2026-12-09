@@ -13,7 +13,6 @@
 #                  export's); the launcher copies the files they changed back
 #                  into the working tree
 #   changed, fast  the gate of that name, with the test services
-#   release-local  the release gate's local half, by GATEWAY_GATE_GROUP
 #
 # Semgrep, which runs in a container of its own, is the launcher's after
 # this, when the gate says so.
@@ -22,8 +21,6 @@ cd /src
 export OPENAPI_PYTHON="$HOME/.cache/m7gtw-tooling/openapi/bin/python"
 case "${SANDBOX_GATE_MODE:-local}" in
   local) GATEWAY_GATE_STAGES=local exec sh scripts/quality-gate.sh changed ;;
-  # (release-local: the launcher ran go mod verify first, on the harness-only
-  # proof image.)
-  pre | fix | changed | fast | release-local) exec sh scripts/quality-gate.sh "$SANDBOX_GATE_MODE" ;;
+  pre | fix | changed | fast) exec sh scripts/quality-gate.sh "$SANDBOX_GATE_MODE" ;;
   *) echo "gate.sh: unknown mode ${SANDBOX_GATE_MODE}" >&2; exit 2 ;;
 esac

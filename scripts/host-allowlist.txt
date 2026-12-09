@@ -14,7 +14,7 @@
 # it there: the first block of its scripts/quality-gate.sh (it reads the record
 # and hands over), its .githooks (which call that file), and the Python of
 # scripts/ci_local.py, which chooses the launcher, and of
-# scripts/integration-pipeline.py, which starts scripts/quality-gate.sh. The threat model is an untested change in a tree (a dependency,
+# scripts/integration-pipeline.py, which starts the recorded main checkout's scripts/sandbox.py for the change's tests. The threat model is an untested change in a tree (a dependency,
 # a fixer's output, an agent's mistake), not a hostile agent with a shell,
 # which could run anything here anyway.
 scripts/sandbox.py                          the recorded main checkout's copy only: drives Docker from here (the runner never holds the socket): sends the snapshot, copies back the declared fixers' changes and the site build, runs Semgrep's pinned image and the pinned wrangler in containers of their own
@@ -22,11 +22,11 @@ scripts/quality-gate.sh                     on this machine only hands the mode 
 # The steps that need the owner's credentials and run no package code.
 git                                         commits, worktrees, pushes
 gh                                          pull requests, runs, the API
-scripts/release-evidence.py                 reads the push run through gh (standard library only)
+scripts/release-evidence.py                 reads the commit's CI runs through gh (standard library only)
 scripts/deploy-site.sh                      the recorded main checkout's copy only (it refuses any other checkout, before the token is read): the site deploy: the build runs in the runner (scripts/sandbox.py site), wrangler in a container of its own (scripts/sandbox.py wrangler); here only the sequence and its bookkeeping
 scripts/cloudflare-env.sh                   the recorded main checkout's copy only (it refuses any other checkout, before the token is read): reads the Cloudflare token; cf_api is one inline Node fetch with Node's built-ins, holding the token
 scripts/site-deploy-diff.py                 compares the build with what is live, for the upload (standard library only)
 scripts/export-public.py                    builds the export ci_local.py runs (git and the standard library); its checks, the exported tree's scripts and gitleaks, run in the runner (scripts/sandbox.py checks)
 scripts/ci-local.sh                         reproduces one public CI job: the export on this machine (scripts/export-public.py), the job in the runner
 scripts/ci_local.py                         the same, its Python half (standard library only)
-scripts/integration-pipeline.py             sequences the gate (in the runner), the pull request, its required checks, the fast-forward of main and the site deploy's run (git, gh, standard library only)
+scripts/integration-pipeline.py             sequences the change's tests (in the runner), the pull request, its required checks, the fast-forward of main and the site deploy's run (git, gh, standard library only)

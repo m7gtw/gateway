@@ -339,7 +339,7 @@ func (f *codeAssistForwarder) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 	if query != "" {
 		target += "?" + query
 	}
-	out, err := http.NewRequestWithContext(r.Context(), r.Method, target, bytes.NewReader(body))
+	out, err := http.NewRequestWithContext(r.Context(), r.Method, target, bytes.NewReader(body)) // #nosec G704 -- the person's own gateway address from the settings; the path and query are the Code Assist calls matched above
 	if err != nil {
 		googleError(w, 500, "the call could not be built")
 		return
@@ -356,7 +356,7 @@ func (f *codeAssistForwarder) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 	out.Header.Set("Authorization", authorization[0])
 	out.Header.Set(config.GatewayKeyHeader, f.settings.key)
 	out.Header.Set(f.hostName, f.settings.host)
-	resp, err := f.client.Do(out)
+	resp, err := f.client.Do(out) // #nosec G704 -- the request built above, to the person's own gateway address
 	if err != nil {
 		if r.Context().Err() == nil {
 			// The error names the gateway's address, never a credential:
@@ -495,7 +495,7 @@ func antigravity(args []string, getenv func(string) string, stdout, stderr io.Wr
 		agyArgs = args[2:]
 	}
 	fmt.Fprintf(stderr, "m7gtw: starting agy through %s with your own Google sign-in.\n", settings.gateway)
-	cmd := exec.Command(path, agyArgs...) // #nosec G204 -- agy from the person's PATH, with the arguments the person typed
+	cmd := exec.Command(path, agyArgs...) // #nosec G204 G702 -- agy from the person's PATH, with the arguments the person typed
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	cmd.Env = agyEnvironment(os.Environ(), f.URL())
 	if err := cmd.Start(); err != nil {

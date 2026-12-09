@@ -1,5 +1,5 @@
-# m7gtw: checks on every push to main (and to a release/<major>.<minor> line)
-# and every pull request.
+# m7gtw: checks on every push to main (and to a release/<major>.<minor> line),
+# every pull request and every release tag.
 #
 # The public gate (scripts/quality-gate.sh public) builds the gateway and the
 # console and runs the Go tests (the PostgreSQL ones against a database the
@@ -25,14 +25,13 @@
 # that every stage has its jobs here, that each sharded stage lists every
 # K/N once, and the cache rules below.
 #
-# A push to main (or to a release line) and a manual run also run the whole
-# release gate on this tree, in parallel jobs by group and shard (the
-# release jobs at the end); a pull request does not. A tag is released only
-# from a commit whose push run passed all of them
-# (scripts/release-evidence.py, in release.yml's version job).
+# A release tag (v*) and a manual run also run the whole release gate on this
+# tree, in parallel jobs by group and shard (the release jobs at the end); a
+# pull request and a push to main do not. A tag is released only from a
+# commit where a run passed all of them (scripts/release-evidence.py, in
+# release.yml's version job, which waits for the tag's run).
 #
-# Caches seeded by main. A push to main gates the release, so its own verdict
-# reads no cache and reuses nothing: it installs every tool afresh, builds
+# Caches seeded by main. A push to main reads no cache and reuses nothing: it installs every tool afresh, builds
 # with empty Go caches and runs every gate section (scripts/gate_records.py
 # refuses records on such a run). Once its job passed, it saves what it
 # built: the Go build and test caches, the module cache, staticcheck's cache,
@@ -48,6 +47,7 @@ name: CI
 on:
   push:
     branches: [main, "release/*"]
+    tags: ["v*"]
   pull_request:
   workflow_dispatch:
 
@@ -420,6 +420,67 @@ jobs:
           path: ~/.cache/m7gtw-tooling/hygiene-bin
           key: hygiene-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/ci-tools.lock.json', 'scripts/install-ci-tools.py', 'go.mod') }}
 
+  # The security scanners on every pull request and push, before a change
+  # is merged (a required check): scripts/security-scan.sh in its live mode,
+  # each scanner against current advisory data (govulncheck, gosec and its
+  # per-package rules, the shipped Windows and macOS targets, dead code,
+  # npm audit, gitleaks, Trivy over the lockfiles and the Dockerfile,
+  # Kubernetes and Helm, the Compose rules, zizmor, the source SBOM and its
+  # licence policy). The offline replay of a captured publication, the
+  # release's verdict, stays in the release jobs and release.yml.
+  security:
+    name: Security scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The secret scan reads the complete history.
+          fetch-depth: 0
+          persist-credentials: false
+      - id: node
+        name: Node version of the image build
+        run: |
+          version=$(sed -n 's/^FROM .*node:\([0-9][0-9.]*\)-alpine@sha256:.*/\1/p' Dockerfile)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "no pinned node image in the Dockerfile" >&2; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ steps.node.outputs.version }}
+          package-manager-cache: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14.7"
+      - name: Pinned helm
+        run: |
+          python3 scripts/install-ci-tools.py --dir "$RUNNER_TEMP/bin" helm
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      # As in the gate jobs: restored only on a pull request, exactly as a
+      # push to main installed them; a push installs afresh.
+      - id: security-tools
+        name: Pinned security tools (cache)
+        if: github.event_name == 'pull_request'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/m7gtw-tooling/bin
+          key: security-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/security-inputs.lock.json', 'scripts/install-security-tools.sh', 'go.mod') }}
+      - name: Pinned security tools
+        if: steps.security-tools.outputs.cache-hit != 'true'
+        run: scripts/install-security-tools.sh
+      - name: Dependencies and the console build (the Go analyses type-check its embed)
+        run: |
+          npm --prefix web ci --no-audit --no-fund
+          npm --prefix web run build
+          go mod download
+      - name: scripts/security-scan.sh
+        run: scripts/security-scan.sh
+
   private-lists:
     name: Personal data and other products' names (private lists)
     # Actions secrets reach neither a pull request from a fork nor one
@@ -495,11 +556,10 @@ jobs:
 
   # The release gate on the public tree (scripts/quality-gate.sh
   # public-release): every group of scripts/quality-gate-checks.sh, the long
-  # ones in shards, on every push to main or to a release line and on a
-  # manual run, never on a pull request. A pull request keeps the fast set
-  # above, whose required checks the 20 concurrent jobs of the plan would
-  # otherwise queue behind these. A tag is released only from a commit whose
-  # push run passed every one of these jobs: the tag's version job reads
+  # ones in shards, on a release tag and on a manual run, never on a pull
+  # request or a push to a branch. A pull request keeps the fast set above,
+  # the four required checks. A tag is released only from a commit where a
+  # run passed every one of these jobs: the tag's version job reads
   # them (scripts/release-evidence.py), so a group dropped here, a skipped or
   # a failed shard refuses the tag. A push reads no cache, as above: these
   # jobs are the release's evidence, so they build and install everything
@@ -508,7 +568,7 @@ jobs:
   # latest attempt.
   release:
     name: Release gate ${{ matrix.group }}${{ matrix.shard && format(' {0}', matrix.shard) || '' }}
-    if: github.event_name != 'pull_request'
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
     strategy:
       fail-fast: false
       # The account runs 20 jobs at once, and an export pull request starts
@@ -667,7 +727,7 @@ jobs:
     # shard's job did (a failed, skipped or cancelled one fails it). Not a
     # required check of a pull request, where these jobs do not run; the tag's
     # version job requires it, and every job it needs, on the tagged commit.
-    if: ${{ always() && github.event_name != 'pull_request' }}
+    if: ${{ always() && (github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')) }}
     needs: [release]
     runs-on: ubuntu-24.04
     timeout-minutes: 5

@@ -138,6 +138,12 @@ CAPABILITIES = ("audio_speech", "audio_transcriptions", "chat", "code_assist", "
 SHIPPED_SCOPES = ('    scopes: ["mcp:read", "route:*"]\n',
                   '    scopes: ["route:models", "route:chat", "route:responses", "mcp:read"]\n')
 EXTRA_SCOPES = ("route:models", "mcp:execute", "agents:invoke")
+# A team policy holds at most 16 scopes, fewer than there are capabilities:
+# the scopes the routes of REACHES_PROVIDER need are granted first, or a new
+# capability ahead of them in CAPABILITIES pushes one out and its route
+# answers 403.
+PROVIDER_SCOPES = ("route:chat", "route:messages", "route:embeddings", "route:moderations", "route:images",
+                   "route:audio_speech", "route:decisions")
 # Flags the all-flags profile leaves off although they validate: each one
 # turns the scan's own requests away until data the scan does not create
 # exists, so with it on the handlers behind it would go unattacked.
@@ -643,9 +649,13 @@ def enable_scopes(text, valid):
             raise ScanError(f"{CONFIG}: the shipped scopes line {shipped.strip()!r} changed; update SHIPPED_SCOPES in scripts/dast-scan.py")
         kept = re.findall(r'"([^"]+)"', shipped)
         line = lambda scopes: "    scopes: [" + ", ".join(f'"{scope}"' for scope in scopes) + "]\n"  # noqa: E731
-        for scope in (*(f"route:{capability}" for capability in CAPABILITIES), *EXTRA_SCOPES):
+        for scope in (*PROVIDER_SCOPES, *(f"route:{capability}" for capability in CAPABILITIES), *EXTRA_SCOPES):
             if scope not in kept and valid(text.replace(shipped, line(kept + [scope]))):
                 kept.append(scope)
+        missing = [scope for scope in PROVIDER_SCOPES if scope not in kept]
+        if missing:
+            raise ScanError(f"{CONFIG}: the scopes line {shipped.strip()!r} does not validate with {', '.join(missing)}, "
+                            "which the routes the scan must reach need")
         text = text.replace(shipped, line(kept))
         widened.append(kept)
     return text, widened

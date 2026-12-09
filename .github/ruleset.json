@@ -21,7 +21,9 @@
           {"context": "Public quality gate and Go coverage", "integration_id": 15368},
           {"context": "Secret scan, public tree rules, tracked build outputs, workflow lint", "integration_id": 15368},
           {"context": "Personal data and other products' names (private lists)", "integration_id": 15368},
-          {"context": "Semgrep CE security rules", "integration_id": 15368}
+          {"context": "Semgrep CE security rules", "integration_id": 15368},
+          {"context": "Security scan", "integration_id": 15368},
+          {"context": "Dependency review", "integration_id": 15368}
         ]
       }
     }

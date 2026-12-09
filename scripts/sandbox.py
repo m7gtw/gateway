@@ -52,7 +52,7 @@ to the harness before it is merged); any other value is refused.
     sandbox.py gate [--mode MODE] [--postgres] [--base REF]
                                                 a gate mode of this tree:
                                                 local (default), pre, fix,
-                                                changed, fast, release-local;
+                                                changed, fast;      
                                                 scripts/quality-gate.sh starts
                                                 it for every mode on this
                                                 machine (AGENTS.md rule 15)
@@ -126,11 +126,9 @@ SOURCE = "/src"
 # Written by the fetch phases alone (runner_args).
 FETCH_ONLY_CACHES = ("gomod", "npm")
 # What a run takes of its own when its result reaches this machine unproven
-# (run copies files back, site builds the upload) or a release depends on it
-# (release-local, FRESH_MODES): the tree and every cache a test could write.
-# pre and fix keep the shared ones (see FRESH_MODES). The module and npm
-# caches stay shared: only fetch phases write them, and release-local
-# verifies the module cache first (verify_modules).
+# (run copies files back, site builds the upload): the tree and every cache
+# a test could write. The gate modes keep the shared ones. The module and
+# npm caches stay shared: only fetch phases write them.
 FRESH_VOLUMES = ("src", "gobuild", "staticcheck", "records")
 # What phase one may reach, and nothing else. Hosts only: the proxy allows
 # CONNECT to port 443 of exactly these names. The Go module proxy answers
@@ -193,53 +191,18 @@ def buildkit_image(harness):
         raise SandboxError(f"the BuildKit pin is not a digest: {pinned!r}")
     return pinned
 
-# What the advisory capture of a release-local security group may reach (a
-# second fetch phase, same proxy): the Go vulnerability database, the Trivy
-# databases on Google's registry mirror (its blobs come from
-# storage.googleapis.com) and the npm registry's bulk advisory endpoint
-# (scripts/security_capture.py). Third-party scanners run there, so the
-# phase gets only these hosts.
-CAPTURE_HOSTS = ("vuln.go.dev", "mirror.gcr.io", "storage.googleapis.com", "registry.npmjs.org")
-# The capture's entry: the harness's refresh-security-inputs.py, imported
-# from /code only (-I keeps the working directory and PYTHON* variables out
-# of the path). It stages and writes the bundle on the container's tmpfs:
-# the capture requires both on one file system, and a directory descriptor
-# of a Docker volume here did not list entries made after it was opened
-# (the bundle's own verification saw none); the finished bundle is then
-# copied into the /out volume, which the gate mounts read-only.
-CAPTURE_ENTRY = (
-    "import os, runpy, shutil, sys\n"
-    "publication = sys.argv[1]\n"
-    "os.makedirs('/tmp/capture-staging', mode=0o700)\n"
-    "os.environ['TMPDIR'] = '/tmp/capture-staging'\n"
-    "sys.path.insert(0, '/code')\n"
-    "sys.argv = ['/code/refresh-security-inputs.py', '--root', '/src', '--output', '/tmp/capture/security-inputs',"
-    " '--publication', publication, '--tools', '" + HOME + "/.cache/m7gtw-tooling/bin']\n"
-    "try:\n"
-    "    runpy.run_path('/code/refresh-security-inputs.py', run_name='__main__')\n"
-    "    code = 0\n"
-    "except SystemExit as stop:\n"
-    "    code = stop.code or 0\n"
-    "if code:\n"
-    "    sys.exit(code)\n"
-    "os.makedirs('/out/security-inputs', mode=0o700, exist_ok=True)\n"
-    "shutil.copytree('/tmp/capture/security-inputs/' + publication, '/out/security-inputs/' + publication, symlinks=True)\n")
 # The gate modes the runner runs, and which of them need the test services
 # (local asks with --postgres) and which copy the fixers' changes back.
-GATE_MODES = ("local", "pre", "fix", "changed", "fast", "release-local")
-SERVICE_MODES = ("changed", "fast", "release-local")
-# The modes that take fresh volumes (FRESH_VOLUMES): a release depends on
-# their verdict, so release-local reuses no gate record and no cache a
-# test wrote (AGENTS.md rule 4: a run a release depends on reads no cache).
+GATE_MODES = ("local", "pre", "fix", "changed", "fast")
+SERVICE_MODES = ("changed", "fast")
 # pre and fix keep the shared volumes: what they bring back no longer
 # depends on them, since a formatter's output lands only when a clean
 # second container reproduces it from this machine's original (prove_formats);
-# a poisoned cache can at most make their own verdict wrong, which is not a
-# release's evidence. run and
+# a poisoned cache can at most make their own verdict wrong, which is no
+# release's evidence (the release gate runs in CI). run and
 # site take fresh volumes (their command line and their build come back
 # unproven).
 FIXING_MODES = ("pre", "fix")
-FRESH_MODES = ("release-local",)
 # The private lists the whole-tree checks and the public export's checks read
 # (PRIVATE_LISTS of the public export script): read from the main checkout's
 # ignored files and bind-mounted read-only into the containers that run the
@@ -603,7 +566,7 @@ def image(docker, tree, harness):
         print("sandbox: this tree changes the runner image's inputs (" + ", ".join(printable(d) for d in drift[:4])
               + "); the runner uses the main checkout's until the change is merged there: a check that needs the"
               " new version may fail here or pass with the old one, the verdict says it does not cover them,"
-              " release-local refuses, and the public CI builds its own",
+              " and the public CI builds its own",
               file=sys.stderr, flush=True)
     with tempfile.TemporaryDirectory(prefix=f"{PREFIX}-context-") as work:
         key = image_context(harness, Path(work))
@@ -880,29 +843,6 @@ class Run:
         self.docker.call(["volume", "create", "--label", f"{LABEL}=run", name])
         self.own_volumes.append(name)
         return name
-
-    def capture(self, publication):
-        """The release gate's advisory capture, a fetch phase of its own.
-        Nothing of the tree under test runs while the network is open: the
-        code is the harness's scripts/ (the trusted checkout), run with
-        `python3 -I -B`; the tree is a fresh copy of the snapshot in a volume
-        of its own, read-only, with no ignored file, no cache volume and no
-        __pycache__ of an earlier run; the bundle goes to another fresh
-        volume, which the gate then mounts read-only at /bundle. The proxy
-        reaches only CAPTURE_HOSTS. Returns the bundle's path in the gate."""
-        fresh, out = fresh_copy(self, "capture-src"), self.own_volume("capture-out")
-        self.open_fetch_network(CAPTURE_HOSTS)
-        env = proxy_env()
-        status, _ = self.runner("capture", ["python3", "-I", "-B", "-c", CAPTURE_ENTRY, publication], network="fetch",
-                                env=env, timeout=1800, volumes={"src": fresh}, caches=False, src_readonly=True,
-                                mounts=(f"type=bind,src={self.harness / 'scripts'},dst=/code,readonly",
-                                        f"type=volume,src={out},dst=/out"))
-        self.close_fetch_network()
-        if status:
-            raise SandboxError(f"the advisory capture (through the allowlist) failed with exit {status}; log {self.log}")
-        self.bundle_volume = out
-        # The capture makes the output folder itself, owner-only, as it requires.
-        return f"/bundle/security-inputs/{publication}"
 
     def close_fetch_network(self):
         proxy = self.name("proxy")
@@ -1226,11 +1166,6 @@ def deferred_semgrep(output):
     return DEFERRED in output
 
 
-def semgrep_required(mode, group):
-    """release-local's whole gate and its security group always run Semgrep."""
-    return mode == "release-local" and group in ("all", "security")
-
-
 def semgrep_needed(mode, output):
     """Whether the launcher scans both trees after the gate: the gate said
     it deferred Semgrep (no Docker in the runner), or, for local, the change
@@ -1332,30 +1267,6 @@ def tree_drift(private, sent):
             drift.append(f"{rel} differs")
     drift += [f"{rel} missing" for rel in sorted(set(sent) - seen)]
     return drift
-
-
-def verify_modules(run, tree):
-    """go mod verify on the harness-only image: the module cache (filled by
-    the fetch phase, read-only here) against the tree's go.mod and go.sum,
-    with no network and no toolchain download. Before a release-local gate,
-    so the module source its Go tests compile is the one go.sum names. The
-    files are read here without following a link, and must be the ones the
-    snapshot sent (run.sent): what the gate then builds with."""
-    texts = {}
-    for name in ("go.mod", "go.sum"):
-        data = read_tree_file(tree, name)
-        if run.sent.get(name) != hashlib.sha256(data).hexdigest():
-            raise SandboxError(f"{name} changed since the snapshot was sent; not verified")
-        texts[name] = data.decode("utf-8")
-    stdin = tar_texts(texts)
-    status, _ = run.runner("modules", ["sh", "-c", "mkdir -p /tmp/m && cd /tmp/m && tar -x && go mod verify"],
-                           network="none", stdin=stdin, timeout=900, volumes={"src": run.own_volume("modules")},
-                           caches=False, image=run.proof_image(),
-                           env={"GOMODCACHE": CACHES["gomod"], "GOFLAGS": "-mod=mod", "GOWORK": "off",
-                                "GOPROXY": "off", "GOTOOLCHAIN": "local"},
-                           mounts=(f"type=volume,src={run.volumes['gomod']},dst={CACHES['gomod']},readonly",))
-    if status:
-        raise SandboxError(f"go mod verify failed on the module cache (exit {status}); log {run.log}")
 
 
 def fresh_copy(run, suffix):
@@ -2016,12 +1927,12 @@ def private_lists(tree):
 
 
 def gate_env(args, environ=None):
-    """What the runner's gate reads from the launcher's call: the base, the
-    group and shard of a release-local run, a rerun."""
+    """What the runner's gate reads from the launcher's call: the base, a
+    rerun."""
     environ = os.environ if environ is None else environ
     env = {"GATEWAY_GATE_BASE": "origin/main", "SANDBOX_GATE_MODE": args.mode,
            "GATEWAY_GATE_POSTGRES": "1" if args.postgres else "",
-           "GATEWAY_GATE_RERUN": "1" if (args.rerun or getattr(args, "clean", False) or args.mode == "release-local"
+           "GATEWAY_GATE_RERUN": "1" if (args.rerun or getattr(args, "clean", False)
                                          or environ.get("GATEWAY_GATE_RERUN")) else "",
            "GATEWAY_GATE_RECORDS": CACHES["records"],
            # No Docker socket here: the gate defers what needs one (Semgrep's
@@ -2029,9 +1940,7 @@ def gate_env(args, environ=None):
            "GATEWAY_GATE_NO_DOCKER": "1"}
     for name in ("GATEWAY_GATE_GROUP", "GATEWAY_GATE_SHARD"):
         if environ.get(name):
-            if args.mode != "release-local":
-                raise SandboxError(f"{name} splits only release-local")
-            env[name] = environ[name]
+            raise SandboxError(f"{name} splits only the release gate, which runs in CI")
     return env
 
 
@@ -2039,7 +1948,7 @@ def command_gate(args, docker, tree, harness):
     """A gate mode in the runner (GATE_MODES): local, the changed gate's
     affected unit tests and private-only checks (the PostgreSQL stage with
     --postgres); pre and fix, whose file changes come back to the working
-    tree; changed, fast and release-local with the test services."""
+    tree; changed and fast with the test services."""
     if args.mode not in GATE_MODES:
         raise SandboxError(f"gate --mode must be one of {', '.join(GATE_MODES)}")
     env = gate_env(args)
@@ -2047,12 +1956,7 @@ def command_gate(args, docker, tree, harness):
     env.update(lists_env)
     # --clean: every volume of its own, the module and npm caches included
     # (a cold run, as on a new machine), nothing reused.
-    with started(docker, tree, harness, args.cpus, clean=args.clean,
-                 fresh=FRESH_VOLUMES if args.mode in FRESH_MODES else ()) as run:
-        if run.image_drift and args.mode == "release-local":
-            # A release's evidence runs the tree's own pinned tools.
-            raise SandboxError("this tree changes the runner image's inputs (" + ", ".join(map(printable, run.image_drift))
-                               + "); a release-local run needs them merged on the main checkout first")
+    with started(docker, tree, harness, args.cpus, clean=args.clean) as run:
         timings = {}
         t0 = time.monotonic()
         prepare_tree(run, args.base)
@@ -2060,28 +1964,13 @@ def command_gate(args, docker, tree, harness):
         t0 = time.monotonic()
         run.fetch("tree")
         timings["fetch"] = time.monotonic() - t0
-        group = env.get("GATEWAY_GATE_GROUP", "all")
         mounts = lists
-        if args.mode == "release-local":
-            verify_modules(run, tree)
-        if args.mode == "release-local" and group in ("all", "security"):
-            t0 = time.monotonic()
-            publication = f"local-{run.id}-{time.strftime('%Y%m%d%H%M%S', time.gmtime())}"
-            env["GATEWAY_GATE_SECURITY_BUNDLE"] = run.capture(publication)
-            mounts = (*lists, f"type=volume,src={run.bundle_volume},dst=/bundle,readonly")
-            timings["capture"] = time.monotonic() - t0
         services = args.mode in SERVICE_MODES or args.postgres
         network = run.services_up() if services else "none"
         t0 = time.monotonic()
         status, output = run.runner("gate", ["sh", "/harness/gate.sh"], network=network, env=env, timeout=14400,
                                     services=services, mounts=mounts)
         timings["gate"] = time.monotonic() - t0
-        if status == 0 and semgrep_required(args.mode, group) and not deferred_semgrep(output):
-            # A release's security group always scans both trees: a gate
-            # that did not hand the scan over skipped it.
-            print("sandbox: the release-local gate did not defer Semgrep to the launcher; the scan cannot be skipped",
-                  file=sys.stderr)
-            status = 1
         if status == 0 and semgrep_needed(args.mode, output):
             t0 = time.monotonic()
             status = run_semgrep(run, harness)
