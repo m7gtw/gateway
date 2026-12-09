@@ -1,0 +1,1843 @@
+{
+  "gateway_commit": "cf83f6fb",
+  "hardware": "Mac Mini M4 Pro (Apple Silicon, 12 cores); Docker Desktop for the 2026-10-26 rounds, OrbStack 2.2.5 (Docker 29.8.2) for the 2026-11-14 rounds; the gateway in a container with --cpus 2, upstream simulated by gwbench -mock on the same host",
+  "highlights": [
+    {
+      "label": "Overhead per request (p50, c=1, production mode)",
+      "scenario": "production-instant-c1",
+      "target": "m7gtw",
+      "column": "overhead p50"
+    },
+    {
+      "label": "Throughput with an instant upstream (c=32, production mode)",
+      "scenario": "production-instant-load",
+      "target": "m7gtw",
+      "column": "req/s",
+      "suffix": " req/s"
+    },
+    {
+      "label": "CPU per request (c=1, production mode)",
+      "scenario": "production-instant-c1",
+      "target": "m7gtw",
+      "column": "CPU ms/req",
+      "suffix": " ms"
+    },
+    {
+      "label": "Peak memory (c=1, production mode)",
+      "scenario": "production-instant-c1",
+      "target": "m7gtw",
+      "column": "peak mem"
+    }
+  ],
+  "method": "method.md",
+  "scenarios": [
+    {
+      "id": "overhead-c1",
+      "title": "Cost per request: concurrency 1, instant upstream, minimal mode",
+      "description": "With no queue, the difference from direct is the gateway's work on each call.",
+      "measured_at": "2026-10-26",
+      "source": "fair round of 2026-10-26 (gwbench Markdown output, transcribed when this page was created), commit 54414f9",
+      "table": {
+        "columns": [
+          "Target",
+          "overhead p50",
+          "p99",
+          "CPU ms/req",
+          "peak memory"
+        ],
+        "rows": [
+          [
+            "m7gtw",
+            "+0.1 ms",
+            "3.5 ms",
+            "0.09",
+            "21 MB"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "load-instant",
+      "title": "Under load: instant upstream, minimal mode",
+      "measured_at": "2026-10-26",
+      "source": "fair round of 2026-10-26 (gwbench Markdown output, transcribed when this page was created), commit 54414f9",
+      "table": {
+        "columns": [
+          "Target",
+          "c=32 p50",
+          "c=32 req/s",
+          "c=128 p50",
+          "CPU ms/req"
+        ],
+        "rows": [
+          [
+            "m7gtw",
+            "2.0 ms",
+            "13,190",
+            "6.6 ms",
+            "0.09–0.11"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "realistic-stream",
+      "title": "Realistic upstream, stream, minimal mode",
+      "description": "A TTFT of 300 ms and a token every 20 ms: the scenario of a real provider.",
+      "measured_at": "2026-10-26",
+      "source": "fair round of 2026-10-26 (gwbench Markdown output, transcribed when this page was created), commit 54414f9",
+      "table": {
+        "columns": [
+          "Target",
+          "c=8 TTFT p50",
+          "c=128 p50",
+          "c=512 p50",
+          "c=512 req/s",
+          "c=512 CPU ms/req",
+          "c=512 mem"
+        ],
+        "rows": [
+          [
+            "direct",
+            "306.1 ms",
+            "669.5 ms",
+            "644.5 ms",
+            "486",
+            "—",
+            "—"
+          ],
+          [
+            "m7gtw",
+            "307.9 ms (+1.8)",
+            "658.1 ms",
+            "638.6 ms",
+            "727",
+            "0.35",
+            "97 MB"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "production",
+      "title": "Production mode: persistence per request",
+      "description": "The gateway writes the durable receipt before inference (durable_usage), plus analytics, logs and timing, to PostgreSQL.",
+      "measured_at": "2026-10-26",
+      "source": "fair round of 2026-10-26 (gwbench Markdown output, transcribed when this page was created), commit 54414f9",
+      "table": {
+        "columns": [
+          "Target",
+          "c=1 p50",
+          "c=32 p50",
+          "c=128 req/s",
+          "realistic c=512 p50",
+          "CPU ms/req"
+        ],
+        "rows": [
+          [
+            "m7gtw (PostgreSQL)",
+            "3.6 ms",
+            "13.8 ms",
+            "2,240",
+            "684 ms (558 req/s)",
+            "0.29–0.73"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "production-instant-c1",
+      "title": "Production mode, cost per request: concurrency 1, instant upstream",
+      "description": "PostgreSQL per request; the 2026-10-26 baseline commit, the build before the memory fix and the fix (cf83f6fb) at gc_percent 200 (default) and 100 in the same alternating rounds.",
+      "measured_at": "2026-11-15",
+      "source": "gwbench, the last of five alternating repetitions of the memory re-measurement (spread over all five in [How performance is measured](method.md#memory-since-2026-10-26)); m7gtw is commit cf83f6fb at its default gc_percent 200, m7gtw-gogc100 the same binary with GOGC=100, m7gtw-c6a6ea8f the build before the memory fix and m7gtw-54414f9 the 2026-10-26 baseline, all with the same configuration",
+      "commit": "cf83f6fb",
+      "reports": [
+        {
+          "generated_at": "2026-11-15T22:55:43.262718Z",
+          "options": {
+            "requests": 3000,
+            "concurrency": 1,
+            "rounds": 3,
+            "warmup": 50,
+            "stream": false,
+            "max_tokens": 16,
+            "prompt": "Name three colors.",
+            "baseline": "direct"
+          },
+          "results": [
+            {
+              "target": "direct",
+              "requests": 3000,
+              "errors": 0,
+              "error_rate": 0,
+              "latency_ms": {
+                "mean": 0.123,
+                "p50": 0.099,
+                "p70": 0.112,
+                "p90": 0.171,
+                "p95": 0.222,
+                "p99": 0.305
+              },
+              "requests_per_second": 7901.65,
+              "output_tokens_per_second": 126426.43
+            },
+            {
+              "target": "m7gtw-54414f9",
+              "requests": 3000,
+              "errors": 0,
+              "error_rate": 0,
+              "latency_ms": {
+                "mean": 3.492,
+                "p50": 2.491,
+                "p70": 5.607,
+                "p90": 6.418,
+                "p95": 6.769,
+                "p99": 8.564
+              },
+              "requests_per_second": 285.08,
+              "output_tokens_per_second": 4561.26,
+              "overhead_p50_ms": 2.39,
+              "cpu_ms_per_request": 0.443,
+              "peak_memory_mb": 13.7
+            },
+            {
+              "target": "m7gtw-c6a6ea8f",
+              "requests": 3000,
+              "errors": 0,
+              "error_rate": 0,
+              "latency_ms": {
+                "mean": 3.432,
+                "p50": 2.526,
+                "p70": 5.053,
+                "p90": 6.318,
+                "p95": 6.669,
+                "p99": 8.071
+              },
+              "requests_per_second": 289.98,
+              "output_tokens_per_second": 4639.61,
+              "overhead_p50_ms": 2.43,
+              "cpu_ms_per_request": 0.401,
+              "peak_memory_mb": 40.5
+            },
+            {
+              "target": "m7gtw",
+              "requests": 3000,
+              "errors": 0,
+              "error_rate": 0,
+              "latency_ms": {
+                "mean": 3.362,
+                "p50": 2.635,
+                "p70": 4.311,
+                "p90": 6.22,
+                "p95": 6.656,
+                "p99": 7.836
+              },
+              "requests_per_second": 296.1,
+              "output_tokens_per_second": 4737.65,
+              "overhead_p50_ms": 2.54,
+              "cpu_ms_per_request": 0.374,
+              "peak_memory_mb": 28
+            },
+            {
+              "target": "m7gtw-gogc100",
+              "requests": 3000,
+              "errors": 0,
+              "error_rate": 0,
+              "latency_ms": {
+                "mean": 4.809,
+                "p50": 5.397,
+                "p70": 6.123,
+                "p90": 7.044,
+                "p95": 7.782,
+                "p99": 9.34
+              },
+              "requests_per_second": 207.04,
+              "output_tokens_per_second": 3312.68,
+              "overhead_p50_ms": 5.3,
+              "cpu_ms_per_request": 0.554,
+              "peak_memory_mb": 25.5
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "production-instant-load",
+      "title": "Production mode under load: instant upstream",
+      "description": "PostgreSQL per request, default pool of 10 connections; same rounds as above.",
+      "measured_at": "2026-11-15",
+      "source": "gwbench, the last of five alternating repetitions of the memory re-measurement (spread over all five in [How performance is measured](method.md#memory-since-2026-10-26)); m7gtw is commit cf83f6fb at its default gc_percent 200, m7gtw-gogc100 the same binary with GOGC=100, m7gtw-c6a6ea8f the build before the memory fix and m7gtw-54414f9 the 2026-10-26 baseline, all with the same configuration",
+      "commit": "cf83f6fb",
+      "reports": [
+        {
+          "generated_at": "2026-11-15T22:56:19.778453Z",
+          "options": {
+            "requests": 16000,
+            "concurrency": 32,
+            "rounds": 4,
+            "warmup": 50,
+            "stream": false,
+            "max_tokens": 16,
+            "prompt": "Name three colors.",
+            "baseline": "direct"
+          },
+          "results": [
+            {
+              "target": "direct",
+              "requests": 16000,
+              "errors": 0,
+              "error_rate": 0,
+              "latency_ms": {
+                "mean": 1.478,
+                "p50": 0.602,
+                "p70": 1.056,
+                "p90": 4.145,
+                "p95": 5.05,
+                "p99": 8.127
+              },
+              "requests_per_second": 18375.36,
+              "output_tokens_per_second": 294005.77
+            },
+            {
+              "target": "m7gtw-54414f9",
+              "requests": 16000,
+              "errors": 0,
+              "error_rate": 0,
+              "latency_ms": {
+                "mean": 19.718,
+                "p50": 13.47,
+                "p70": 16.278,
+                "p90": 33.581,
+                "p95": 37.79,
+                "p99": 66.299
+              },
+              "requests_per_second": 1617.37,
+              "output_tokens_per_second": 25877.84,
+              "overhead_p50_ms": 12.87,
+              "cpu_ms_per_request": 0.318,
+              "peak_memory_mb": 19.4
+            },
+            {
+              "target": "m7gtw-c6a6ea8f",
+              "requests": 16000,
+              "errors": 0,
+              "error_rate": 0,
+              "latency_ms": {
+                "mean": 19.255,
+                "p50": 13.508,
+                "p70": 15.35,
+                "p90": 32.911,
+                "p95": 36.223,
+                "p99": 50.168
+              },
+              "requests_per_second": 1652.74,
+              "output_tokens_per_second": 26443.92,
+              "overhead_p50_ms": 12.91,
+              "cpu_ms_per_request": 0.278,
+              "peak_memory_mb": 49.5
+            },
+            {
+              "target": "m7gtw",
+              "requests": 16000,
+              "errors": 0,
+              "error_rate": 0,
+              "latency_ms": {
+                "mean": 13.833,
+                "p50": 13.028,
+                "p70": 13.829,
+                "p90": 15.51,
+                "p95": 16.894,
+                "p99": 35.315
+              },
+              "requests_per_second": 2300.39,
+              "output_tokens_per_second": 36806.3,
+              "overhead_p50_ms": 12.43,
+              "cpu_ms_per_request": 0.259,
+              "peak_memory_mb": 24.7
+            },
+            {
+              "target": "m7gtw-gogc100",
+              "requests": 16000,
+              "errors": 0,
+              "error_rate": 0,
+              "latency_ms": {
+                "mean": 16.92,
+                "p50": 13.63,
+                "p70": 14.854,
+                "p90": 28.933,
+                "p95": 34.367,
+                "p99": 46.539
+              },
+              "requests_per_second": 1878.06,
+              "output_tokens_per_second": 30049.01,
+              "overhead_p50_ms": 13.03,
+              "cpu_ms_per_request": 0.281,
+              "peak_memory_mb": 19.8
+            }
+          ]
+        },
+        {
+          "generated_at": "2026-11-15T22:56:59.004805Z",
+          "options": {
+            "requests": 16000,
+            "concurrency": 128,
+            "rounds": 4,
+            "warmup": 50,
+            "stream": false,
+            "max_tokens": 16,
+            "prompt": "Name three colors.",
+            "baseline": "direct"
+          },
+          "results": [
+            {
+              "target": "direct",
+              "requests": 16000,
+              "errors": 0,
+              "error_rate": 0,
+              "latency_ms": {
+                "mean": 7.661,
+                "p50": 0.643,
+                "p70": 0.91,
+                "p90": 3.707,
+                "p95": 5.934,
+                "p99": 202.513
+              },
+              "requests_per_second": 8950.87,
+              "output_tokens_per_second": 143213.88
+            },
+            {
+              "target": "m7gtw-54414f9",
+              "requests": 16000,
+              "errors": 0,
+              "error_rate": 0,
+              "latency_ms": {
+                "mean": 81.262,
+                "p50": 53.892,
+                "p70": 63.705,
+                "p90": 135.17,
+                "p95": 152.614,
+                "p99": 359.039
+              },
+              "requests_per_second": 1556.52,
+              "output_tokens_per_second": 24904.36,
+              "overhead_p50_ms": 53.25,
+              "cpu_ms_per_request": 0.331,
+              "peak_memory_mb": 31.8
+            },
+            {
+              "target": "m7gtw-c6a6ea8f",
+              "requests": 16000,
+              "errors": 0,
+              "error_rate": 0,
+              "latency_ms": {
+                "mean": 52.361,
+                "p50": 51.927,
+                "p70": 53.665,
+                "p90": 56.822,
+                "p95": 59.242,
+                "p99": 93.033
+              },
+              "requests_per_second": 2405.89,
+              "output_tokens_per_second": 38494.24,
+              "overhead_p50_ms": 51.28,
+              "cpu_ms_per_request": 0.262,
+              "peak_memory_mb": 64.2
+            },
+            {
+              "target": "m7gtw",
+              "requests": 16000,
+              "errors": 0,
+              "error_rate": 0,
+              "latency_ms": {
+                "mean": 78.921,
+                "p50": 53.589,
+                "p70": 57.073,
+                "p90": 147.129,
+                "p95": 177.385,
+                "p99": 383.794
+              },
+              "requests_per_second": 1597.68,
+              "output_tokens_per_second": 25562.96,
+              "overhead_p50_ms": 52.95,
+              "cpu_ms_per_request": 0.283,
+              "peak_memory_mb": 40.9
+            },
+            {
+              "target": "m7gtw-gogc100",
+              "requests": 16000,
+              "errors": 0,
+              "error_rate": 0,
+              "latency_ms": {
+                "mean": 79.424,
+                "p50": 54.265,
+                "p70": 58.692,
+                "p90": 141.613,
+                "p95": 169.567,
+                "p99": 390.342
+              },
+              "requests_per_second": 1590.05,
+              "output_tokens_per_second": 25440.87,
+              "overhead_p50_ms": 53.62,
+              "cpu_ms_per_request": 0.292,
+              "peak_memory_mb": 32.2
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "production-realistic-stream",
+      "title": "Production mode, realistic upstream, stream",
+      "description": "TTFT 300 ms and a token every 20 ms, PostgreSQL per request; same rounds as above.",
+      "measured_at": "2026-11-15",
+      "source": "gwbench, the last of five alternating repetitions of the memory re-measurement (spread over all five in [How performance is measured](method.md#memory-since-2026-10-26)); m7gtw is commit cf83f6fb at its default gc_percent 200, m7gtw-gogc100 the same binary with GOGC=100, m7gtw-c6a6ea8f the build before the memory fix and m7gtw-54414f9 the 2026-10-26 baseline, all with the same configuration",
+      "commit": "cf83f6fb",
+      "reports": [
+        {
+          "generated_at": "2026-11-15T23:02:50.21908Z",
+          "options": {
+            "requests": 1600,
+            "concurrency": 32,
+            "rounds": 4,
+            "warmup": 50,
+            "stream": true,
+            "max_tokens": 16,
+            "prompt": "Name three colors.",
+            "baseline": "direct"
+          },
+          "results": [
+            {
+              "target": "direct",
+              "requests": 1600,
+              "errors": 0,
+              "error_rate": 0,
+              "latency_ms": {
+                "mean": 673.298,
+                "p50": 669.888,
+                "p70": 677.936,
+                "p90": 688.16,
+                "p95": 693.459,
+                "p99": 880.556
+              },
+              "ttft_ms": {
+                "p50": 309.97,
+                "p70": 312.703,
+                "p90": 316.08,
+                "p95": 317.493,
+                "p99": 509.23
+              },
+              "requests_per_second": 45.89,
+              "output_tokens_per_second": 734.24
+            },
+            {
+              "target": "m7gtw-54414f9",
+              "requests": 1600,
+              "errors": 0,
+              "error_rate": 0,
+              "latency_ms": {
+                "mean": 694.049,
+                "p50": 696.427,
+                "p70": 707.199,
+                "p90": 719.377,
+                "p95": 725.411,
+                "p99": 735.618
+              },
+              "ttft_ms": {
+                "p50": 322.444,
+                "p70": 327.055,
+                "p90": 333.707,
+                "p95": 337.54,
+                "p99": 345.338
+              },
+              "requests_per_second": 44.33,
+              "output_tokens_per_second": 709.33,
+              "overhead_p50_ms": 26.54,
+              "cpu_ms_per_request": 2.536,
+              "peak_memory_mb": 24.1
+            },
+            {
+              "target": "m7gtw-c6a6ea8f",
+              "requests": 1600,
+              "errors": 0,
+              "error_rate": 0,
+              "latency_ms": {
+                "mean": 691.475,
+                "p50": 683.572,
+                "p70": 702.114,
+                "p90": 722.427,
+                "p95": 731.239,
+                "p99": 894.002
+              },
+              "ttft_ms": {
+                "p50": 319.267,
+                "p70": 323.772,
+                "p90": 334.078,
+                "p95": 339.596,
+                "p99": 528.777
+              },
+              "requests_per_second": 44.48,
+              "output_tokens_per_second": 711.68,
+              "overhead_p50_ms": 13.68,
+              "cpu_ms_per_request": 2.793,
+              "peak_memory_mb": 54.5
+            },
+            {
+              "target": "m7gtw",
+              "requests": 1600,
+              "errors": 0,
+              "error_rate": 0,
+              "latency_ms": {
+                "mean": 694.58,
+                "p50": 693.646,
+                "p70": 704.581,
+                "p90": 718.001,
+                "p95": 724.506,
+                "p99": 740.327
+              },
+              "ttft_ms": {
+                "p50": 322.165,
+                "p70": 325.909,
+                "p90": 332.475,
+                "p95": 334.778,
+                "p99": 338.448
+              },
+              "requests_per_second": 44.26,
+              "output_tokens_per_second": 708.19,
+              "overhead_p50_ms": 23.76,
+              "cpu_ms_per_request": 2.74,
+              "peak_memory_mb": 32.2
+            },
+            {
+              "target": "m7gtw-gogc100",
+              "requests": 1600,
+              "errors": 0,
+              "error_rate": 0,
+              "latency_ms": {
+                "mean": 700.343,
+                "p50": 701.612,
+                "p70": 712.043,
+                "p90": 725.252,
+                "p95": 731.523,
+                "p99": 740.74
+              },
+              "ttft_ms": {
+                "p50": 322.925,
+                "p70": 327.325,
+                "p90": 333.574,
+                "p95": 336.413,
+                "p99": 340.439
+              },
+              "requests_per_second": 43.91,
+              "output_tokens_per_second": 702.62,
+              "overhead_p50_ms": 31.72,
+              "cpu_ms_per_request": 2.752,
+              "peak_memory_mb": 26.4
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "translated-instant-c1",
+      "title": "Translated cells, cost per request: concurrency 1, instant upstream",
+      "description": "Every client route against every upstream dialect of the mock, PostgreSQL per request; the 2026-10-26 baseline commit serves only the same-protocol cells.",
+      "measured_at": "2026-11-15",
+      "source": "gwbench, the last of four alternating repetitions of the translated-cells session (spread over all four in [How performance is measured](method.md#translated-cells)); m7gtw is commit 2a091a57 and m7gtw-54414f9 the 2026-10-26 baseline, which serves only the same-protocol cells; each overhead is against the direct target of the same client dialect",
+      "commit": "2a091a57",
+      "reports": [
+        {
+          "generated_at": "2026-11-15T17:57:15.882392Z",
+          "options": {
+            "requests": 3000,
+            "concurrency": 1,
+            "rounds": 3,
+            "warmup": 50,
+            "stream": false,
+            "max_tokens": 16,
+            "prompt": "Name three colors."
+          },
+          "results": [
+            {
+              "target": "direct messages",
+              "requests": 3000,
+              "errors": 0,
+              "error_rate": 0,
+              "latency_ms": {
+                "mean": 0.104,
+                "p50": 0.094,
+                "p70": 0.1,
+                "p90": 0.116,
+                "p95": 0.135,
+                "p99": 0.218
+              },
+              "requests_per_second": 9312.06,
+              "output_tokens_per_second": 148993.02
+            },
+            {
+              "target": "m7gtw chat→openai-chat",
+              "requests": 3000,
+              "errors": 0,
+              "error_rate": 0,
+              "latency_ms": {
+                "mean": 2.486,
+                "p50": 1.728,
+                "p70": 2.203,
+                "p90": 4.327,
+                "p95": 6.344,
+                "p99": 8.811
+              },
+              "requests_per_second": 399.9,
+              "output_tokens_per_second": 6398.35,
+              "overhead_p50_ms": 1.63,
+              "cpu_ms_per_request": 0.284,
+              "peak_memory_mb": 56.9
+            },
+            {
+              "target": "m7gtw-54414f9 chat→openai-chat",
+              "requests": 3000,
+              "errors": 0,
+              "error_rate": 0,
+              "latency_ms": {
+                "mean": 3.697,
+                "p50": 2.796,
+                "p70": 4.981,
+                "p90": 6.504,
+                "p95": 7.524,
+                "p99": 9.729
+              },
+              "requests_per_second": 269.28,
+              "output_tokens_per_second": 4308.45,
+              "overhead_p50_ms": 2.7,
+              "cpu_ms_per_request": 0.419,
+              "peak_memory_mb": 20.5
+            },
+            {
+              "target": "m7gtw chat→openai-responses",
+              "requests": 3000,
+              "errors": 0,
+              "error_rate": 0,
+              "latency_ms": {
+                "mean": 5.481,
+                "p50": 5.773,
+                "p70": 6.743,
+                "p90": 7.838,
+                "p95": 8.542,
+                "p99": 11.166
+              },
+              "requests_per_second": 181.66,
+              "output_tokens_per_second": 2906.51,
+              "overhead_p50_ms": 5.68,
+              "cpu_ms_per_request": 0.679,
+              "peak_memory_mb": 56.9
+            },
+            {
+              "target": "m7gtw chat→anthropic",
+              "requests": 3000,
+              "errors": 0,
+              "error_rate": 0,
+              "latency_ms": {
+                "mean": 6.463,
+                "p50": 6.22,
+                "p70": 6.825,
+                "p90": 8.104,
+                "p95": 8.942,
+                "p99": 11.941
+              },
+              "requests_per_second": 154.06,
+              "output_tokens_per_second": 2464.92,
+              "overhead_p50_ms": 6.12,
+              "cpu_ms_per_request": 0.797,
+              "peak_memory_mb": 56.5
+            },
+            {
+              "target": "m7gtw chat→gemini",
+              "requests": 3000,
+              "errors": 0,
+              "error_rate": 0,
+              "latency_ms": {
+                "mean": 6.455,
+                "p50": 6.223,
+                "p70": 6.924,
+                "p90": 8.296,
+                "p95": 9.086,
+                "p99": 11.034
+              },
+              "requests_per_second": 154.23,
+              "output_tokens_per_second": 2467.76,
+              "overhead_p50_ms": 6.13,
+              "cpu_ms_per_request": 0.844,
+              "peak_memory_mb": 56.4
+            },
+            {
+              "target": "m7gtw responses→openai-responses",
+              "requests": 3000,
+              "errors": 0,
+              "error_rate": 0,
+              "latency_ms": {
+                "mean": 7.744,
+                "p50": 5.639,
+                "p70": 6.56,
+                "p90": 8.961,
+                "p95": 11.297,
+                "p99": 28.832
+              },
+              "requests_per_second": 128.76,
+              "output_tokens_per_second": 2060.15,
+              "overhead_p50_ms": 5.54,
+              "cpu_ms_per_request": 0.725,
+              "peak_memory_mb": 56.1
+            },
+            {
+              "target": "m7gtw-54414f9 responses→openai-responses",
+              "requests": 3000,
+              "errors": 0,
+              "error_rate": 0,
+              "latency_ms": {
+                "mean": 5.727,
+                "p50": 5.684,
+                "p70": 6.007,
+                "p90": 6.708,
+                "p95": 7.425,
+                "p99": 10.032
+              },
+              "requests_per_second": 173.92,
+              "output_tokens_per_second": 2782.68,
+              "overhead_p50_ms": 5.59,
+              "cpu_ms_per_request": 0.733,
+              "peak_memory_mb": 21.2
+            },
+            {
+              "target": "m7gtw responses→openai-chat",
+              "requests": 3000,
+              "errors": 0,
+              "error_rate": 0,
+              "latency_ms": {
+                "mean": 5.17,
+                "p50": 5.539,
+                "p70": 5.903,
+                "p90": 6.997,
+                "p95": 7.867,
+                "p99": 10.151
+              },
+              "requests_per_second": 192.61,
+              "output_tokens_per_second": 3081.69,
+              "overhead_p50_ms": 5.44,
+              "cpu_ms_per_request": 0.68,
+              "peak_memory_mb": 56.3
+            },
+            {
+              "target": "m7gtw responses→anthropic",
+              "requests": 3000,
+              "errors": 0,
+              "error_rate": 0,
+              "latency_ms": {
+                "mean": 5.841,
+                "p50": 5.578,
+                "p70": 6.095,
+                "p90": 7.405,
+                "p95": 8.376,
+                "p99": 23.537
+              },
+              "requests_per_second": 170.55,
+              "output_tokens_per_second": 2728.81,
+              "overhead_p50_ms": 5.48,
+              "cpu_ms_per_request": 0.703,
+              "peak_memory_mb": 56.8
+            },
+            {
+              "target": "m7gtw responses→gemini",
+              "requests": 3000,
+              "errors": 0,
+              "error_rate": 0,
+              "latency_ms": {
+                "mean": 3.953,
+                "p50": 3.163,
+                "p70": 5.302,
+                "p90": 6.337,
+                "p95": 6.826,
+                "p99": 8.03
+              },
+              "requests_per_second": 251.58,
+              "output_tokens_per_second": 4025.23,
+              "overhead_p50_ms": 3.07,
+              "cpu_ms_per_request": 0.457,
+              "peak_memory_mb": 56.6
+            },
+            {
+              "target": "m7gtw messages→anthropic",
+              "requests": 3000,
+              "errors": 0,
+              "error_rate": 0,
+              "latency_ms": {
+                "mean": 5.436,
+                "p50": 5.478,
+                "p70": 5.976,
+                "p90": 6.83,
+                "p95": 7.576,
+                "p99": 10.311
+              },
+              "requests_per_second": 183.02,
+              "output_tokens_per_second": 2928.36,
+              "overhead_p50_ms": 5.38,
+              "cpu_ms_per_request": 0.632,
+              "peak_memory_mb": 56.6
+            },
+            {
+              "target": "m7gtw-54414f9 messages→anthropic",
+              "requests": 3000,
+              "errors": 0,
+              "error_rate": 0,
+              "latency_ms": {
+                "mean": 4.694,
+                "p50": 4.966,
+                "p70": 5.77,
+                "p90": 6.485,
+                "p95": 7.095,
+                "p99": 9.235
+              },
+              "requests_per_second": 212.02,
+              "output_tokens_per_second": 3392.3,
+              "overhead_p50_ms": 4.87,
+              "cpu_ms_per_request": 0.531,
+              "peak_memory_mb": 20.3
+            },
+            {
+              "target": "m7gtw messages→openai-chat",
+              "requests": 3000,
+              "errors": 0,
+              "error_rate": 0,
+              "latency_ms": {
+                "mean": 3.071,
+                "p50": 2.471,
+                "p70": 2.708,
+                "p90": 5.745,
+                "p95": 6.335,
+                "p99": 7.635
+              },
+              "requests_per_second": 324.03,
+              "output_tokens_per_second": 5184.51,
+              "overhead_p50_ms": 2.38,
+              "cpu_ms_per_request": 0.366,
+              "peak_memory_mb": 56.4
+            },
+            {
+              "target": "m7gtw messages→openai-responses",
+              "requests": 3000,
+              "errors": 0,
+              "error_rate": 0,
+              "latency_ms": {
+                "mean": 2.684,
+                "p50": 2.532,
+                "p70": 2.714,
+                "p90": 3.315,
+                "p95": 3.828,
+                "p99": 4.664
+              },
+              "requests_per_second": 371.02,
+              "output_tokens_per_second": 5936.27,
+              "overhead_p50_ms": 2.44,
+              "cpu_ms_per_request": 0.271,
+              "peak_memory_mb": 56.4
+            },
+            {
+              "target": "m7gtw messages→gemini",
+              "requests": 3000,
+              "errors": 0,
+              "error_rate": 0,
+              "latency_ms": {
+                "mean": 3.778,
+                "p50": 2.632,
+                "p70": 5.103,
+                "p90": 6.692,
+                "p95": 7.201,
+                "p99": 8.505
+              },
+              "requests_per_second": 263.57,
+              "output_tokens_per_second": 4217.14,
+              "overhead_p50_ms": 2.54,
+              "cpu_ms_per_request": 0.445,
+              "peak_memory_mb": 56.2
+            },
+            {
+              "target": "direct chat",
+              "requests": 3000,
+              "errors": 0,
+              "error_rate": 0,
+              "latency_ms": {
+                "mean": 0.121,
+                "p50": 0.098,
+                "p70": 0.114,
+                "p90": 0.139,
+                "p95": 0.199,
+                "p99": 0.307
+              },
+              "requests_per_second": 8056.58,
+              "output_tokens_per_second": 128905.24
+            },
+            {
+              "target": "direct responses",
+              "requests": 3000,
+              "errors": 0,
+              "error_rate": 0,
+              "latency_ms": {
+                "mean": 0.107,
+                "p50": 0.096,
+                "p70": 0.1,
+                "p90": 0.113,
+                "p95": 0.126,
+                "p99": 0.203
+              },
+              "requests_per_second": 9162.31,
+              "output_tokens_per_second": 146597.02
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "translated-instant-c32",
+      "title": "Translated cells under load: concurrency 32, instant upstream",
+      "description": "Same cells and rounds as above, default pool of 10 PostgreSQL connections.",
+      "measured_at": "2026-11-15",
+      "source": "gwbench, the last of four alternating repetitions of the translated-cells session (spread over all four in [How performance is measured](method.md#translated-cells)); m7gtw is commit 2a091a57 and m7gtw-54414f9 the 2026-10-26 baseline, which serves only the same-protocol cells; each overhead is against the direct target of the same client dialect",
+      "commit": "2a091a57",
+      "reports": [
+        {
+          "generated_at": "2026-11-15T17:58:41.181996Z",
+          "options": {
+            "requests": 8000,
+            "concurrency": 32,
+            "rounds": 4,
+            "warmup": 50,
+            "stream": false,
+            "max_tokens": 16,
+            "prompt": "Name three colors."
+          },
+          "results": [
+            {
+              "target": "direct messages",
+              "requests": 8000,
+              "errors": 0,
+              "error_rate": 0,
+              "latency_ms": {
+                "mean": 1.555,
+                "p50": 0.682,
+                "p70": 1.149,
+                "p90": 4.429,
+                "p95": 5.283,
+                "p99": 9.006
+              },
+              "requests_per_second": 19825.18,
+              "output_tokens_per_second": 317202.87
+            },
+            {
+              "target": "m7gtw chat→openai-chat",
+              "requests": 8000,
+              "errors": 0,
+              "error_rate": 0,
+              "latency_ms": {
+                "mean": 25.82,
+                "p50": 14.897,
+                "p70": 17.501,
+                "p90": 63.483,
+                "p95": 73.65,
+                "p99": 92.373
+              },
+              "requests_per_second": 1228.96,
+              "output_tokens_per_second": 19663.41,
+              "overhead_p50_ms": 14.38,
+              "cpu_ms_per_request": 0.318,
+              "peak_memory_mb": 58.7
+            },
+            {
+              "target": "m7gtw-54414f9 chat→openai-chat",
+              "requests": 8000,
+              "errors": 0,
+              "error_rate": 0,
+              "latency_ms": {
+                "mean": 39.219,
+                "p50": 15.086,
+                "p70": 19.33,
+                "p90": 85.005,
+                "p95": 137.309,
+                "p99": 231.027
+              },
+              "requests_per_second": 810.12,
+              "output_tokens_per_second": 12961.99,
+              "overhead_p50_ms": 14.57,
+              "cpu_ms_per_request": 0.438,
+              "peak_memory_mb": 23.8
+            },
+            {
+              "target": "m7gtw chat→openai-responses",
+              "requests": 8000,
+              "errors": 0,
+              "error_rate": 0,
+              "latency_ms": {
+                "mean": 21.346,
+                "p50": 14.635,
+                "p70": 15.717,
+                "p90": 18.093,
+                "p95": 25.241,
+                "p99": 192.391
+              },
+              "requests_per_second": 1490.69,
+              "output_tokens_per_second": 23851.01,
+              "overhead_p50_ms": 14.11,
+              "cpu_ms_per_request": 0.315,
+              "peak_memory_mb": 58.8
+            },
+            {
+              "target": "m7gtw chat→anthropic",
+              "requests": 8000,
+              "errors": 0,
+              "error_rate": 0,
+              "latency_ms": {
+                "mean": 15.722,
+                "p50": 14.487,
+                "p70": 15.84,
+                "p90": 20.271,
+                "p95": 24.173,
+                "p99": 47.285
+              },
+              "requests_per_second": 2019.8,
+              "output_tokens_per_second": 32316.76,
+              "overhead_p50_ms": 13.97,
+              "cpu_ms_per_request": 0.262,
+              "peak_memory_mb": 58.8
+            },
+            {
+              "target": "m7gtw chat→gemini",
+              "requests": 8000,
+              "errors": 0,
+              "error_rate": 0,
+              "latency_ms": {
+                "mean": 14.215,
+                "p50": 13.754,
+                "p70": 14.676,
+                "p90": 16.271,
+                "p95": 17.22,
+                "p99": 20.144
+              },
+              "requests_per_second": 2162.4,
+              "output_tokens_per_second": 34598.37,
+              "overhead_p50_ms": 13.23,
+              "cpu_ms_per_request": 0.263,
+              "peak_memory_mb": 58.8
+            },
+            {
+              "target": "m7gtw responses→openai-responses",
+              "requests": 8000,
+              "errors": 19,
+              "error_kinds": {
+                "status 503": 19
+              },
+              "error_rate": 0.002375,
+              "latency_ms": {
+                "mean": 21.382,
+                "p50": 13.604,
+                "p70": 14.525,
+                "p90": 16.771,
+                "p95": 24.045,
+                "p99": 225.836
+              },
+              "requests_per_second": 1257.87,
+              "output_tokens_per_second": 20125.94,
+              "overhead_p50_ms": 12.8,
+              "cpu_ms_per_request": 0.291,
+              "peak_memory_mb": 59.1
+            },
+            {
+              "target": "m7gtw-54414f9 responses→openai-responses",
+              "requests": 8000,
+              "errors": 0,
+              "error_rate": 0,
+              "latency_ms": {
+                "mean": 14.164,
+                "p50": 13.804,
+                "p70": 14.823,
+                "p90": 16.996,
+                "p95": 18.475,
+                "p99": 22.086
+              },
+              "requests_per_second": 2246.05,
+              "output_tokens_per_second": 35936.76,
+              "overhead_p50_ms": 13,
+              "cpu_ms_per_request": 0.286,
+              "peak_memory_mb": 23.9
+            },
+            {
+              "target": "m7gtw responses→openai-chat",
+              "requests": 8000,
+              "errors": 0,
+              "error_rate": 0,
+              "latency_ms": {
+                "mean": 14.524,
+                "p50": 14.151,
+                "p70": 15.209,
+                "p90": 17.412,
+                "p95": 18.953,
+                "p99": 22.681
+              },
+              "requests_per_second": 2186.25,
+              "output_tokens_per_second": 34979.96,
+              "overhead_p50_ms": 13.35,
+              "cpu_ms_per_request": 0.27,
+              "peak_memory_mb": 58.8
+            },
+            {
+              "target": "m7gtw responses→anthropic",
+              "requests": 8000,
+              "errors": 0,
+              "error_rate": 0,
+              "latency_ms": {
+                "mean": 14.612,
+                "p50": 14.311,
+                "p70": 15.237,
+                "p90": 17.154,
+                "p95": 18.449,
+                "p99": 21.694
+              },
+              "requests_per_second": 2170.54,
+              "output_tokens_per_second": 34728.59,
+              "overhead_p50_ms": 13.51,
+              "cpu_ms_per_request": 0.279,
+              "peak_memory_mb": 59.2
+            },
+            {
+              "target": "m7gtw responses→gemini",
+              "requests": 8000,
+              "errors": 0,
+              "error_rate": 0,
+              "latency_ms": {
+                "mean": 18.37,
+                "p50": 14.734,
+                "p70": 16.011,
+                "p90": 22.146,
+                "p95": 43.354,
+                "p99": 100.247
+              },
+              "requests_per_second": 1719.38,
+              "output_tokens_per_second": 27510.1,
+              "overhead_p50_ms": 13.93,
+              "cpu_ms_per_request": 0.3,
+              "peak_memory_mb": 59.1
+            },
+            {
+              "target": "m7gtw messages→anthropic",
+              "requests": 8000,
+              "errors": 0,
+              "error_rate": 0,
+              "latency_ms": {
+                "mean": 29.814,
+                "p50": 15.105,
+                "p70": 18.29,
+                "p90": 69.483,
+                "p95": 82.925,
+                "p99": 224.54
+              },
+              "requests_per_second": 1067.96,
+              "output_tokens_per_second": 17087.3,
+              "overhead_p50_ms": 14.42,
+              "cpu_ms_per_request": 0.348,
+              "peak_memory_mb": 59.1
+            },
+            {
+              "target": "m7gtw-54414f9 messages→anthropic",
+              "requests": 8000,
+              "errors": 0,
+              "error_rate": 0,
+              "latency_ms": {
+                "mean": 18.998,
+                "p50": 14.861,
+                "p70": 19.401,
+                "p90": 33.211,
+                "p95": 39.315,
+                "p99": 48.44
+              },
+              "requests_per_second": 1675.23,
+              "output_tokens_per_second": 26803.63,
+              "overhead_p50_ms": 14.18,
+              "cpu_ms_per_request": 0.288,
+              "peak_memory_mb": 23.9
+            },
+            {
+              "target": "m7gtw messages→openai-chat",
+              "requests": 8000,
+              "errors": 0,
+              "error_rate": 0,
+              "latency_ms": {
+                "mean": 20.096,
+                "p50": 14.784,
+                "p70": 17.844,
+                "p90": 36.715,
+                "p95": 41.621,
+                "p99": 56.545
+              },
+              "requests_per_second": 1580.08,
+              "output_tokens_per_second": 25281.32,
+              "overhead_p50_ms": 14.1,
+              "cpu_ms_per_request": 0.289,
+              "peak_memory_mb": 59.1
+            },
+            {
+              "target": "m7gtw messages→openai-responses",
+              "requests": 8000,
+              "errors": 0,
+              "error_rate": 0,
+              "latency_ms": {
+                "mean": 23.419,
+                "p50": 15.229,
+                "p70": 18.811,
+                "p90": 51.463,
+                "p95": 67.996,
+                "p99": 92.431
+              },
+              "requests_per_second": 1354.57,
+              "output_tokens_per_second": 21673.05,
+              "overhead_p50_ms": 14.55,
+              "cpu_ms_per_request": 0.326,
+              "peak_memory_mb": 58.8
+            },
+            {
+              "target": "m7gtw messages→gemini",
+              "requests": 8000,
+              "errors": 0,
+              "error_rate": 0,
+              "latency_ms": {
+                "mean": 29.097,
+                "p50": 15.694,
+                "p70": 18.909,
+                "p90": 67.139,
+                "p95": 79.006,
+                "p99": 111.477
+              },
+              "requests_per_second": 1093.04,
+              "output_tokens_per_second": 17488.64,
+              "overhead_p50_ms": 15.01,
+              "cpu_ms_per_request": 0.371,
+              "peak_memory_mb": 58.8
+            },
+            {
+              "target": "direct chat",
+              "requests": 8000,
+              "errors": 0,
+              "error_rate": 0,
+              "latency_ms": {
+                "mean": 1.302,
+                "p50": 0.521,
+                "p70": 0.73,
+                "p90": 3.428,
+                "p95": 4.512,
+                "p99": 8.104
+              },
+              "requests_per_second": 17034.37,
+              "output_tokens_per_second": 272549.91
+            },
+            {
+              "target": "direct responses",
+              "requests": 8000,
+              "errors": 0,
+              "error_rate": 0,
+              "latency_ms": {
+                "mean": 1.964,
+                "p50": 0.804,
+                "p70": 2.204,
+                "p90": 4.777,
+                "p95": 6.118,
+                "p99": 8.781
+              },
+              "requests_per_second": 13422.4,
+              "output_tokens_per_second": 214758.33
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "translated-realistic-stream",
+      "title": "Translated cells, realistic upstream, stream: concurrency 32",
+      "description": "TTFT 300 ms and a token every 20 ms, 16 tokens, PostgreSQL per request; same cells as above.",
+      "measured_at": "2026-11-15",
+      "source": "gwbench, the last of four alternating repetitions of the translated-cells session (spread over all four in [How performance is measured](method.md#translated-cells)); m7gtw is commit 2a091a57 and m7gtw-54414f9 the 2026-10-26 baseline, which serves only the same-protocol cells; each overhead is against the direct target of the same client dialect",
+      "commit": "2a091a57",
+      "reports": [
+        {
+          "generated_at": "2026-11-15T18:17:18.09187Z",
+          "options": {
+            "requests": 1280,
+            "concurrency": 32,
+            "rounds": 4,
+            "warmup": 50,
+            "stream": true,
+            "max_tokens": 16,
+            "prompt": "Name three colors."
+          },
+          "results": [
+            {
+              "target": "direct messages",
+              "requests": 1280,
+              "errors": 0,
+              "error_rate": 0,
+              "latency_ms": {
+                "mean": 679.693,
+                "p50": 673.962,
+                "p70": 678.836,
+                "p90": 690.262,
+                "p95": 699.793,
+                "p99": 879.334
+              },
+              "ttft_ms": {
+                "p50": 309.597,
+                "p70": 312.083,
+                "p90": 316.513,
+                "p95": 320.252,
+                "p99": 511.844
+              },
+              "requests_per_second": 46.18,
+              "output_tokens_per_second": 738.89
+            },
+            {
+              "target": "m7gtw chat→openai-chat",
+              "requests": 1280,
+              "errors": 0,
+              "error_rate": 0,
+              "latency_ms": {
+                "mean": 693.34,
+                "p50": 690.77,
+                "p70": 704.156,
+                "p90": 722.609,
+                "p95": 729.98,
+                "p99": 742.097
+              },
+              "ttft_ms": {
+                "p50": 325.219,
+                "p70": 329.801,
+                "p90": 335.231,
+                "p95": 337.942,
+                "p99": 342.889
+              },
+              "requests_per_second": 46.08,
+              "output_tokens_per_second": 737.25,
+              "overhead_p50_ms": 14.68,
+              "cpu_ms_per_request": 2.716,
+              "peak_memory_mb": 68.4
+            },
+            {
+              "target": "m7gtw-54414f9 chat→openai-chat",
+              "requests": 1280,
+              "errors": 0,
+              "error_rate": 0,
+              "latency_ms": {
+                "mean": 691.983,
+                "p50": 685.531,
+                "p70": 701.218,
+                "p90": 722.901,
+                "p95": 731.524,
+                "p99": 872.632
+              },
+              "ttft_ms": {
+                "p50": 323.813,
+                "p70": 327.923,
+                "p90": 334.282,
+                "p95": 337.324,
+                "p99": 535.48
+              },
+              "requests_per_second": 46.1,
+              "output_tokens_per_second": 737.55,
+              "overhead_p50_ms": 9.44,
+              "cpu_ms_per_request": 2.541,
+              "peak_memory_mb": 23.9
+            },
+            {
+              "target": "m7gtw chat→openai-responses",
+              "requests": 1280,
+              "errors": 0,
+              "error_rate": 0,
+              "latency_ms": {
+                "mean": 688.641,
+                "p50": 686.578,
+                "p70": 695.109,
+                "p90": 710.502,
+                "p95": 716.689,
+                "p99": 726.444
+              },
+              "ttft_ms": {
+                "p50": 322.524,
+                "p70": 325.702,
+                "p90": 331.332,
+                "p95": 333.429,
+                "p99": 338.418
+              },
+              "requests_per_second": 46.4,
+              "output_tokens_per_second": 742.4,
+              "overhead_p50_ms": 10.49,
+              "cpu_ms_per_request": 3.774,
+              "peak_memory_mb": 66.8
+            },
+            {
+              "target": "m7gtw chat→anthropic",
+              "requests": 1280,
+              "errors": 0,
+              "error_rate": 0,
+              "latency_ms": {
+                "mean": 696.074,
+                "p50": 693.564,
+                "p70": 707.624,
+                "p90": 723.286,
+                "p95": 731.113,
+                "p99": 742.224
+              },
+              "ttft_ms": {
+                "p50": 323.854,
+                "p70": 327.614,
+                "p90": 334.788,
+                "p95": 337.853,
+                "p99": 344.197
+              },
+              "requests_per_second": 45.88,
+              "output_tokens_per_second": 734.08,
+              "overhead_p50_ms": 17.48,
+              "cpu_ms_per_request": 3.641,
+              "peak_memory_mb": 67.1
+            },
+            {
+              "target": "m7gtw chat→gemini",
+              "requests": 1280,
+              "errors": 0,
+              "error_rate": 0,
+              "latency_ms": {
+                "mean": 688.528,
+                "p50": 687.574,
+                "p70": 695.795,
+                "p90": 708.077,
+                "p95": 716.918,
+                "p99": 731.133
+              },
+              "ttft_ms": {
+                "p50": 325.503,
+                "p70": 329.001,
+                "p90": 335.907,
+                "p95": 338.832,
+                "p99": 344.826
+              },
+              "requests_per_second": 46.42,
+              "output_tokens_per_second": 742.66,
+              "overhead_p50_ms": 11.49,
+              "cpu_ms_per_request": 4.149,
+              "peak_memory_mb": 67.5
+            },
+            {
+              "target": "m7gtw responses→openai-responses",
+              "requests": 1280,
+              "errors": 0,
+              "error_rate": 0,
+              "latency_ms": {
+                "mean": 695.426,
+                "p50": 693.584,
+                "p70": 704.633,
+                "p90": 719.66,
+                "p95": 725.906,
+                "p99": 737.751
+              },
+              "ttft_ms": {
+                "p50": 323.064,
+                "p70": 326.354,
+                "p90": 332.835,
+                "p95": 335.604,
+                "p99": 340.157
+              },
+              "requests_per_second": 45.93,
+              "output_tokens_per_second": 734.89,
+              "overhead_p50_ms": 18.43,
+              "cpu_ms_per_request": 2.873,
+              "peak_memory_mb": 67.7
+            },
+            {
+              "target": "m7gtw-54414f9 responses→openai-responses",
+              "requests": 1280,
+              "errors": 0,
+              "error_rate": 0,
+              "latency_ms": {
+                "mean": 689.595,
+                "p50": 686.06,
+                "p70": 698.352,
+                "p90": 714.754,
+                "p95": 720.809,
+                "p99": 729.706
+              },
+              "ttft_ms": {
+                "p50": 322.877,
+                "p70": 326.035,
+                "p90": 332.432,
+                "p95": 336.925,
+                "p99": 340.239
+              },
+              "requests_per_second": 46.32,
+              "output_tokens_per_second": 741.1,
+              "overhead_p50_ms": 10.91,
+              "cpu_ms_per_request": 2.837,
+              "peak_memory_mb": 24.5
+            },
+            {
+              "target": "m7gtw responses→openai-chat",
+              "requests": 1280,
+              "errors": 0,
+              "error_rate": 0,
+              "latency_ms": {
+                "mean": 688.801,
+                "p50": 684.939,
+                "p70": 696.756,
+                "p90": 715.928,
+                "p95": 724.271,
+                "p99": 742.081
+              },
+              "ttft_ms": {
+                "p50": 324.733,
+                "p70": 327.688,
+                "p90": 334.997,
+                "p95": 337.924,
+                "p99": 343.467
+              },
+              "requests_per_second": 46.35,
+              "output_tokens_per_second": 741.65,
+              "overhead_p50_ms": 9.79,
+              "cpu_ms_per_request": 3.429,
+              "peak_memory_mb": 63.9
+            },
+            {
+              "target": "m7gtw responses→anthropic",
+              "requests": 1280,
+              "errors": 0,
+              "error_rate": 0,
+              "latency_ms": {
+                "mean": 692.134,
+                "p50": 687.958,
+                "p70": 699.008,
+                "p90": 719.586,
+                "p95": 727.312,
+                "p99": 743.469
+              },
+              "ttft_ms": {
+                "p50": 322.84,
+                "p70": 326.416,
+                "p90": 332.401,
+                "p95": 335.006,
+                "p99": 338.986
+              },
+              "requests_per_second": 46.17,
+              "output_tokens_per_second": 738.74,
+              "overhead_p50_ms": 12.81,
+              "cpu_ms_per_request": 4.21,
+              "peak_memory_mb": 66
+            },
+            {
+              "target": "m7gtw responses→gemini",
+              "requests": 1280,
+              "errors": 0,
+              "error_rate": 0,
+              "latency_ms": {
+                "mean": 686.713,
+                "p50": 684.246,
+                "p70": 695.472,
+                "p90": 714.637,
+                "p95": 724.708,
+                "p99": 737.488
+              },
+              "ttft_ms": {
+                "p50": 326.544,
+                "p70": 330.53,
+                "p90": 337.56,
+                "p95": 340.887,
+                "p99": 345.776
+              },
+              "requests_per_second": 46.53,
+              "output_tokens_per_second": 744.5,
+              "overhead_p50_ms": 9.1,
+              "cpu_ms_per_request": 4.915,
+              "peak_memory_mb": 66.9
+            },
+            {
+              "target": "m7gtw messages→anthropic",
+              "requests": 1280,
+              "errors": 0,
+              "error_rate": 0,
+              "latency_ms": {
+                "mean": 690.156,
+                "p50": 684.968,
+                "p70": 703.109,
+                "p90": 720.402,
+                "p95": 728.136,
+                "p99": 740.269
+              },
+              "ttft_ms": {
+                "p50": 323.073,
+                "p70": 326.523,
+                "p90": 332.791,
+                "p95": 336.501,
+                "p99": 343.949
+              },
+              "requests_per_second": 46.28,
+              "output_tokens_per_second": 740.41,
+              "overhead_p50_ms": 11.01,
+              "cpu_ms_per_request": 2.603,
+              "peak_memory_mb": 66.9
+            },
+            {
+              "target": "m7gtw-54414f9 messages→anthropic",
+              "requests": 1280,
+              "errors": 0,
+              "error_rate": 0,
+              "latency_ms": {
+                "mean": 690.632,
+                "p50": 686.15,
+                "p70": 699.444,
+                "p90": 719.373,
+                "p95": 727.524,
+                "p99": 739.649
+              },
+              "ttft_ms": {
+                "p50": 325.907,
+                "p70": 329.474,
+                "p90": 337.049,
+                "p95": 339.993,
+                "p99": 344.826
+              },
+              "requests_per_second": 46.25,
+              "output_tokens_per_second": 739.97,
+              "overhead_p50_ms": 12.19,
+              "cpu_ms_per_request": 2.553,
+              "peak_memory_mb": 25
+            },
+            {
+              "target": "m7gtw messages→openai-chat",
+              "requests": 1280,
+              "errors": 0,
+              "error_rate": 0,
+              "latency_ms": {
+                "mean": 697.077,
+                "p50": 691.758,
+                "p70": 704.307,
+                "p90": 725.847,
+                "p95": 736.851,
+                "p99": 764.359
+              },
+              "ttft_ms": {
+                "p50": 326.256,
+                "p70": 330.177,
+                "p90": 338.41,
+                "p95": 341.127,
+                "p99": 350.295
+              },
+              "requests_per_second": 45.83,
+              "output_tokens_per_second": 733.35,
+              "overhead_p50_ms": 17.8,
+              "cpu_ms_per_request": 3.311,
+              "peak_memory_mb": 63
+            },
+            {
+              "target": "m7gtw messages→openai-responses",
+              "requests": 1280,
+              "errors": 0,
+              "error_rate": 0,
+              "latency_ms": {
+                "mean": 693.672,
+                "p50": 688.763,
+                "p70": 704.708,
+                "p90": 723.088,
+                "p95": 731.214,
+                "p99": 741.832
+              },
+              "ttft_ms": {
+                "p50": 323.414,
+                "p70": 326.572,
+                "p90": 333.428,
+                "p95": 336.46,
+                "p99": 342.329
+              },
+              "requests_per_second": 46.06,
+              "output_tokens_per_second": 736.94,
+              "overhead_p50_ms": 14.8,
+              "cpu_ms_per_request": 4.443,
+              "peak_memory_mb": 66.1
+            },
+            {
+              "target": "m7gtw messages→gemini",
+              "requests": 1280,
+              "errors": 0,
+              "error_rate": 0,
+              "latency_ms": {
+                "mean": 690.794,
+                "p50": 690.726,
+                "p70": 701.057,
+                "p90": 714.643,
+                "p95": 720.804,
+                "p99": 732.684
+              },
+              "ttft_ms": {
+                "p50": 325.888,
+                "p70": 329.735,
+                "p90": 338.272,
+                "p95": 341.313,
+                "p99": 346.283
+              },
+              "requests_per_second": 46.24,
+              "output_tokens_per_second": 739.92,
+              "overhead_p50_ms": 16.76,
+              "cpu_ms_per_request": 4.874,
+              "peak_memory_mb": 67.8
+            },
+            {
+              "target": "direct chat",
+              "requests": 1280,
+              "errors": 0,
+              "error_rate": 0,
+              "latency_ms": {
+                "mean": 678.76,
+                "p50": 676.087,
+                "p70": 681.374,
+                "p90": 691.297,
+                "p95": 694.823,
+                "p99": 882.94
+              },
+              "ttft_ms": {
+                "p50": 310.794,
+                "p70": 313.789,
+                "p90": 316.918,
+                "p95": 318.416,
+                "p99": 508.769
+              },
+              "requests_per_second": 46.29,
+              "output_tokens_per_second": 740.71
+            },
+            {
+              "target": "direct responses",
+              "requests": 1280,
+              "errors": 0,
+              "error_rate": 0,
+              "latency_ms": {
+                "mean": 673.544,
+                "p50": 675.15,
+                "p70": 680.974,
+                "p90": 688.851,
+                "p95": 694.485,
+                "p99": 841.457
+              },
+              "ttft_ms": {
+                "p50": 311.578,
+                "p70": 313.755,
+                "p90": 317.381,
+                "p95": 319.068,
+                "p99": 506.353
+              },
+              "requests_per_second": 47.06,
+              "output_tokens_per_second": 752.98
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "updated_at": "2026-12-05T10:11:29Z"
+}

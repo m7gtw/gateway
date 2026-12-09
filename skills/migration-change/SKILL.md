@@ -27,6 +27,7 @@ Name each case in the change's description with the test that proves it; "not ap
 6. **Identity keys.** A new unique index or `ON CONFLICT` target carries the owning organization or team and the whole natural identity; follow [identity keys and enumerated sets](../gateway-change/SKILL.md#identity-keys-and-enumerated-sets).
 7. **Rollback notes.** There are no down migrations: an older binary refuses a newer schema (`SchemaAheadError`), and a rollback means restoring the backup taken before the upgrade, or running the new release again. The change's upgrade notes (CHANGELOG, the operations page) say what the step does that a rollback cannot undo (renamed or rewritten data, a dropped or narrowed column), and the release's rollback steps (flags and fields an older binary refuses) go into `RELEASED.md`.
 
+A step on a money table also follows the [money-path change skill](../money-path-change/SKILL.md) (step 6: existing rows keep their amounts and fingerprints).
 
 ## Verify
 

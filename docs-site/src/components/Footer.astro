@@ -1,0 +1,28 @@
+---
+// Starlight's footer (page navigation, edit link, last update) with the
+// product's name and contact address under it on every page.
+import Default from "@astrojs/starlight/components/Footer.astro";
+---
+
+<Default><slot /></Default>
+<p class="site-contact">
+  <a href="https://m7gtw.com">m7gtw</a>
+  <span aria-hidden="true">·</span>
+  <a href="mailto:contact@m7gtw.com">contact@m7gtw.com</a>
+</p>
+
+<style>
+  .site-contact {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-top: 2rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--sl-color-hairline);
+    color: var(--sl-color-gray-3);
+    font-size: var(--sl-text-sm);
+  }
+  .site-contact a {
+    color: inherit;
+  }
+</style>

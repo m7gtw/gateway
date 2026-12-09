@@ -43,3 +43,7 @@ dist/
 **/__pycache__
 **/*.pyc
 
+# Private, git-ignored records never enter the build context.
+docs/internal
+docs/adr
+docs/evidence

@@ -1,0 +1,36 @@
+# Accepted dependency-health findings (scripts/check-dependency-health.py).
+#
+#   <go|npm>:<name> <rule> <reason>
+#
+# One line per dependency and rule (unscored, archived, dangerous-workflow,
+# low-score). The reason says what was reviewed instead and what limits the
+# risk. A line whose finding no longer applies fails as stale: remove it.
+# Every dependency below is also pinned to an exact version with a checksum,
+# and matched against the malicious-packages records on every change.
+
+# The YAML organization's own repository, which the archived go-yaml names as
+# its successor. Scorecard has not analysed it yet (the API answers 404).
+go:go.yaml.in/yaml/v3 unscored The maintained continuation of the parser the gateway always used, published by the YAML project itself; fixed by its go.sum checksum, and by the capability record its code uses reflection only: no network, file, exec or unsafe access.
+
+# The flagged workflow is in the upstream's own CI. It is not in the module
+# we compile: a Go module carries source files only, and ours is fixed by its
+# checksum in go.sum.
+go:github.com/ClickHouse/clickhouse-go/v2 dangerous-workflow The workflow runs in the vendor's CI, not in the code we build: the module is source only, fixed by its go.sum checksum, so only a later release could carry a compromise, and an upgrade is a reviewed commit that the malicious-packages and capability checks read first.
+
+# Frozen and tiny: it turns a string into a QR image and nothing else. Used
+# only for the MFA enrolment code (internal/gateway/native_mfa_codes.go).
+go:rsc.io/qr low-score Frozen single-purpose encoder with no dependency of its own and, by the capability record, no network, file, exec, system-call or unsafe use at all; its input is the enrolment URI the gateway itself builds; the low score is inactivity and missing repository hygiene, not a defect.
+
+# Not in Scorecard's data set (the API answers 404). All four are used only
+# to build the documentation site and the landing page; none ships in the
+# gateway binary or its image.
+npm:astro unscored Runs only when the docs site and landing are built, on the build machine, from a lockfile with integrity hashes and with install scripts off; its output is static files; nothing of it is in the gateway binary or image.
+npm:@astrojs/starlight unscored The documentation theme of the same project as astro, under the same conditions: build-time only, locked by integrity hash, install scripts off, absent from the gateway.
+npm:sharp unscored Resizes images while the site is built and never at run time; locked by integrity hash and installed without scripts, so its prebuilt binary is the one the lockfile names; absent from the gateway.
+npm:wrangler unscored The hosting provider's own deploy tool, run only by the site deploy script with a token scoped to the site's project; locked by integrity hash, install scripts off; it never touches the gateway's build or release.
+
+# Font files with a stylesheet, no executable code; the console and the
+# sites embed them at build time.
+npm:@fontsource-variable/jetbrains-mono unscored Holds font files and a stylesheet and no JavaScript, so nothing in it can run; the build copies the files and the console serves them under a policy that allows fonts from its own origin only.
+npm:@fontsource-variable/manrope unscored Holds font files and a stylesheet and no JavaScript, so nothing in it can run; the build copies the files and the console serves them under a policy that allows fonts from its own origin only.
+npm:@fontsource-variable/space-grotesk unscored Holds font files and a stylesheet and no JavaScript, so nothing in it can run; the build copies the files and the console serves them under a policy that allows fonts from its own origin only.

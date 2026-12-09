@@ -1,0 +1,225 @@
+/* The m7gtw blog: index cards, the filter, the post page. Loaded by the
+   blog's pages only, after landing.css, whose tokens it uses (--tx, --tx2,
+   --tx3, --pri, --ln, --ln2, --pt2, --deep, the three font families). The
+   layout follows the approved design proposal: a quiet
+   background, bordered panels with generous radius, an article column of
+   about 720 px. Nothing here blurs or moves the background, and on touch
+   screens nothing animates (transitions only where a mouse hovers). */
+
+.c-pg.c-quiet{background:linear-gradient(180deg,var(--bg) 0%,var(--deep) 100%)}
+.c-pg{--b-pill:var(--pri);--b-code:#03080d;--b-code-hd:#0a1620;--b-code-tx:#e6f3f7;--b-code-mu:#c9d6dc;--b-code-ln:#ffffff1f}
+:root[data-theme="light"] .c-pg{--b-pill:#044a56;--b-code:#08171e;--b-code-hd:#0f2530}
+
+/* JavaScript on: the filter is a select; off: a panel of links (Filter.astro). */
+:root:not(.m7-js) .b-js,:root.m7-js .b-nojs{display:none!important}
+
+.b-blog{padding-top:72px}
+.b-wrap{max-width:1160px}
+.b-ey{margin:0;font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--b-pill)}
+.b-head,.b-cards,.b-pages,.b-empty{max-width:820px;margin-left:auto;margin-right:auto}
+.b-h1{font-size:60px;margin-top:14px}
+.b-lead{margin:16px 0 0;max-width:680px;font-size:19px;line-height:1.55;color:var(--tx2)}
+.b-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 20px;margin-top:32px;padding-bottom:20px;border-bottom:1px solid var(--ln2)}
+.b-count{margin:0;font:13px var(--font-mono);color:var(--tx3)}
+
+/* The filter: one select (categories and tags), or the same choices as links. */
+.c-links a[aria-current="page"]{color:var(--tx);font-weight:600}
+.b-filter{display:flex;flex-wrap:wrap;align-items:center;gap:10px;min-width:0;max-width:100%}
+.b-flabel{display:inline-flex;align-items:center;gap:8px;font-weight:600;font-size:15px;color:var(--tx)}
+.b-select{appearance:none;-webkit-appearance:none;max-width:100%;min-width:0;width:320px;min-height:44px;padding:0 44px 0 18px;border:1px solid var(--ln2);border-radius:999px;color:var(--tx);font:500 15px var(--font-body);cursor:pointer;
+background:var(--pt2) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2352676f' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 16px center}
+.b-select:focus-visible,.b-card:focus-visible,.b-fpanel summary:focus-visible,.b-btn:focus-visible,.b-pn-a:focus-visible,.b-toc-m summary:focus-visible,.b-copy:focus-visible,.b-pre:focus-visible,.b-table:focus-visible{outline:2px solid var(--pri);outline-offset:2px}
+.b-select option,.b-select optgroup{color:#08171e;background:#ffffff}
+.b-fpanel{position:relative;max-width:100%}
+.b-fpanel summary{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 18px;border:1px solid var(--ln2);border-radius:999px;background:var(--pt2);font-weight:600;font-size:15px;cursor:pointer;list-style:none}
+.b-fpanel summary::-webkit-details-marker{display:none}
+.b-fbody{margin-top:8px;padding:12px 18px 16px;border:1px solid var(--ln2);border-radius:20px;background:var(--pt2);max-height:60vh;overflow:auto}
+.b-fbody ul{list-style:none;margin:0;padding:0}
+.b-fbody a{display:block;padding:10px 0;font-size:15px}
+.b-fbody a[aria-current]{font-weight:700;color:var(--pri)}
+.b-fgroup{margin:10px 0 0;font:12px var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--tx3)}
+
+/* The cards: one column, newest first; the whole card is the link. */
+.b-cards{list-style:none;padding:0;margin-top:28px;display:flex;flex-direction:column;gap:16px}
+.b-card{position:relative;display:block;padding:26px 72px 26px 28px;border:1px solid var(--ln2);border-radius:28px;background:var(--pt2)}
+.c-pg a.b-card:hover{color:inherit;border-color:var(--pri)}
+.b-card-meta{margin:0;font-size:13px;color:var(--tx2)}
+.b-card-t{margin:10px 0 0;font:500 28px/1.2 var(--font-display);letter-spacing:-.015em;text-wrap:balance;color:var(--tx)}
+.b-card-d{margin:10px 0 0;font-size:17px;line-height:1.6;color:var(--tx2)}
+.b-card-tags{margin:12px 0 0;font:13px var(--font-mono);color:var(--tx3)}
+.b-card-arrow{position:absolute;top:26px;right:26px;color:var(--tx3)}
+.c-pg a.b-card:hover .b-card-arrow{color:var(--pri)}
+.c-pg a.b-card:hover .b-card-t{text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:1px}
+@media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference){
+.b-card{transition:border-color .18s ease}
+.b-card-arrow{transition:transform .18s ease}
+.c-pg a.b-card:hover .b-card-arrow{transform:translate(2px,-2px)}
+}
+.b-draft{color:#9a3412;font-weight:700}
+.b-empty{margin-top:28px;color:var(--tx2)}
+.b-pages{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:28px;font-size:15px}
+
+.b-btn{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 18px;border:1px solid var(--ln2);border-radius:999px;font-weight:600;font-size:15px;color:var(--tx)}
+
+/* The post: header, then the article beside its table of contents. */
+.b-grid{max-width:820px;margin:0 auto}
+.b-post{min-width:0}
+.b-post-hd{max-width:820px;padding-bottom:28px;margin-bottom:32px;border-bottom:1px solid var(--ln2)}
+.b-crumb ol{display:flex;flex-wrap:wrap;gap:8px;list-style:none;margin:0 0 20px;padding:0;font-size:14px;color:var(--tx3)}
+.b-crumb li+li::before{content:"/";margin-right:8px;color:var(--tx3)}
+.b-crumb a{color:var(--tx2)}
+.b-post-h1{font-size:56px;line-height:1.06}
+.b-sum{margin:20px 0 0;font-size:21px;line-height:1.55;color:var(--tx2)}
+.b-meta{display:flex;flex-wrap:wrap;align-items:center;gap:10px 20px;list-style:none;margin:22px 0 0;padding:0;font-size:14px;color:var(--tx2)}
+.b-pill{padding:3px 10px;border:1px solid var(--ln2);border-radius:999px;font:700 12px var(--font-body);letter-spacing:.02em;color:var(--b-pill)}
+.b-meta a{font-family:var(--font-body);font-weight:600}
+
+.b-prose{max-width:720px;font-size:18px;line-height:1.75;color:var(--tx)}
+.b-prose>*{margin:22px 0 0}
+.b-prose>:first-child{margin-top:0}
+.b-prose h2{margin-top:44px;font:500 30px/1.25 var(--font-display);letter-spacing:-.015em;scroll-margin-top:96px}
+.b-prose h3{margin-top:32px;font:500 22px/1.3 var(--font-display);letter-spacing:-.01em;scroll-margin-top:96px}
+.b-prose a{color:var(--pri);text-decoration:underline;text-underline-offset:3px}
+.c-pg .b-prose a:hover{color:var(--tx)}
+.b-prose strong{font-weight:700}
+.b-prose ul,.b-prose ol{padding-left:24px}
+.b-prose li+li{margin-top:8px}
+.b-prose :not(pre)>code{padding:.1em .35em;border-radius:6px;background:var(--on,#0b2a360d);font:.86em var(--font-mono);overflow-wrap:anywhere}
+.b-prose blockquote{margin-left:0;padding-left:18px;border-left:2px solid var(--ln2);color:var(--tx2)}
+.b-prose hr{border:0;border-top:1px solid var(--ln2)}
+.b-prose img{display:block;max-width:100%;height:auto;border-radius:16px}
+.b-fig figcaption{margin-top:10px;font-size:14px;color:var(--tx3)}
+
+/* Code: a dark block in both themes, its language and a Copy button above. */
+.b-code{border:1px solid var(--b-code-ln);border-radius:20px;overflow:hidden;background:var(--b-code)}
+.b-code-hd{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:52px;padding:0 8px 0 18px;background:var(--b-code-hd);font-size:13px;color:var(--b-code-mu)}
+.b-copy{min-height:36px;min-width:76px;padding:0 14px;border:1px solid #ffffff33;border-radius:999px;background:transparent;color:#f4f8fb;font:600 13px var(--font-body);cursor:pointer}
+.b-copy:hover{background:#ffffff14}
+.b-pre{margin:0;padding:20px 22px;overflow-x:auto;font:15px/1.6 var(--font-mono);color:var(--b-code-tx);tab-size:2}
+.b-pre code{font:inherit}
+.b-pre span{color:var(--shiki-dark,inherit)}
+
+/* Callouts: "Reproduce it", note, tip, caution, danger. */
+.b-call{padding:22px 24px;border:1px solid var(--ln2);border-radius:28px;background:var(--pt2)}
+.b-call-t{display:flex;align-items:center;gap:10px;margin:0;font:500 13px var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--b-pill)}
+.b-call-b{margin-top:10px;font-size:16px;line-height:1.6;color:var(--tx2)}
+.b-call-b>*{margin:12px 0 0}
+.b-call-b>:first-child{margin-top:0}
+.b-call .b-code{border-radius:14px}
+.b-caution .b-call-t{color:#9a3412}
+.b-danger .b-call-t{color:#b42318}
+:root:not([data-theme="light"]) .b-caution .b-call-t{color:#fdba74}
+:root:not([data-theme="light"]) .b-danger .b-call-t{color:#fda29b}
+
+/* Tables scroll in their own box. */
+.b-table{overflow-x:auto;border:1px solid var(--ln2);border-radius:16px}
+.b-table table{width:100%;border-collapse:collapse;font-size:15px;line-height:1.5}
+.b-table th,.b-table td{padding:10px 14px;text-align:left;vertical-align:top;border-bottom:1px solid var(--ln)}
+.b-table th{font-weight:700;color:var(--tx)}
+.b-table tr:last-child td{border-bottom:0}
+
+.b-tags{max-width:720px;margin:36px 0 0;font:13px var(--font-mono);color:var(--tx3)}
+.b-tags span{margin-right:6px}
+.b-docs{max-width:720px;margin-top:32px}
+.b-docs h2{margin:0;font:500 22px/1.3 var(--font-display)}
+.b-docs ul{list-style:none;margin:10px 0 0;padding:0}
+.b-docs a{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--ln);font-weight:600;color:var(--pri)}
+.c-pg .b-docs a:hover{color:var(--tx)}
+.b-end{height:1px}
+
+.b-pn{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:40px}
+.b-pn-a{display:flex;flex-direction:column;gap:6px;padding:22px 24px;border:1px solid var(--ln2);border-radius:24px;background:var(--pt2)}
+.b-pn-a .c-m{font-size:13px;color:var(--tx3)}
+.b-pn-t{font:500 21px/1.3 var(--font-display);color:var(--tx)}
+.b-pn-next{align-items:flex-end;text-align:right}
+.c-pg a.b-pn-a:hover{border-color:var(--pri);color:inherit}
+.b-qs{margin-top:24px;padding:24px 28px;border:1px solid var(--ln);border-radius:28px;background:var(--pt2)}
+.b-qs p{margin:0;font-size:17px;line-height:1.6;color:var(--tx2)}
+.b-alt{display:flex;flex-wrap:wrap;gap:8px 24px;margin:24px 0 0;font-size:15px}
+.b-alt a{font-weight:600}
+
+/* Tabs: with scripts a row of buttons and one panel (only the first until
+   blog.ts takes over, so nothing moves); without, every panel under its label. */
+.b-tabs{border:1px solid var(--ln2);border-radius:20px;background:var(--pt2);overflow:hidden}
+.b-tablist{display:flex;flex-wrap:wrap;gap:4px;padding:6px;border-bottom:1px solid var(--ln)}
+.b-tablist button{min-height:44px;padding:0 16px;border:0;border-radius:14px;background:transparent;color:var(--tx2);font:600 14px var(--font-body);cursor:pointer}
+.b-tablist button.on,.b-tablist button[aria-selected="true"]{color:var(--tx);background:var(--on,#0b2a360d);box-shadow:inset 0 0 0 1px var(--ln2)}
+.b-tablist button:focus-visible,.b-tab:focus-visible,.b-lcard:focus-visible,.b-diagram-a:focus-visible,.b-related a:focus-visible,.b-author:focus-visible{outline:2px solid var(--pri);outline-offset:2px}
+.b-tab{padding:18px 20px}
+.b-tab>*{margin:12px 0 0}
+.b-tab>.b-tab-label+*{margin-top:8px}
+.b-tab .b-code{margin-left:0;margin-right:0}
+.b-tab-label{margin:0;font:500 13px var(--font-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--b-pill)}
+.b-tab+.b-tab{border-top:1px solid var(--ln)}
+:root:not(.m7-js) .b-tablist,:root.m7-js .b-tab-label{display:none}
+:root.m7-js .b-tab+.b-tab{border-top:0}
+:root.m7-js .b-tabs:not([data-ready]) .b-tab:not(:nth-child(2)){display:none}
+.b-tab[hidden]{display:none}
+
+/* Video: a self-hosted file that loads nothing until played. */
+.b-video video{display:block;width:100%;height:auto;border-radius:16px;background:#03080d}
+.b-video figcaption,.b-diagram figcaption{margin-top:10px;font-size:14px;color:var(--tx3)}
+
+/* Diagrams: a pre-rendered SVG on a light card in both themes, linked full size. */
+.b-diagram-a{display:block;padding:16px;border:1px solid var(--ln2);border-radius:20px;background:#f6f9fb}
+.b-diagram img{display:block;width:100%;height:auto;border-radius:0}
+
+/* Link cards: a docs page or a post, its title and summary read at build time. */
+.b-prose a.b-lcard{position:relative;display:flex;flex-direction:column;gap:4px;padding:18px 56px 18px 20px;border:1px solid var(--ln2);border-radius:20px;background:var(--pt2);color:var(--tx);text-decoration:none}
+.c-pg .b-prose a.b-lcard:hover{border-color:var(--pri);color:var(--tx)}
+.b-lcard-k{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--b-pill)}
+.b-lcard-t{font:500 19px/1.3 var(--font-display);overflow-wrap:anywhere}
+.b-lcard-d{font-size:15px;line-height:1.5;color:var(--tx2);overflow-wrap:anywhere}
+.b-lcard-arrow{position:absolute;top:18px;right:18px;color:var(--tx3)}
+
+/* Related posts, at the end of a post. */
+.b-related{max-width:720px;margin-top:32px}
+.b-related h2{margin:0;font:500 22px/1.3 var(--font-display)}
+.b-related ul{list-style:none;margin:10px 0 0;padding:0}
+.b-related a{display:flex;flex-direction:column;gap:2px;padding:12px 0;border-bottom:1px solid var(--ln)}
+.b-related-t{font-weight:600;color:var(--pri)}
+.b-related-d{font-size:15px;line-height:1.5;color:var(--tx2)}
+.c-pg .b-related a:hover .b-related-t{color:var(--tx)}
+.b-meta a.b-author{font-family:var(--font-mono);font-weight:400;color:var(--tx2);text-decoration:underline;text-underline-offset:3px}
+
+/* The table of contents: beside the article on wide screens, folded above it on phones. */
+.b-toc{display:none}
+.b-toc ol,.b-toc-m ol{list-style:none;margin:0;padding:0}
+.b-toc a,.b-toc-m a{display:block;color:var(--tx2);font-size:15px;line-height:1.4}
+.c-pg .b-toc a:hover,.c-pg .b-toc-m a:hover{color:var(--pri)}
+.b-d3{padding-left:14px}
+.b-toc-h{margin:0 0 10px;font:12px var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--tx3)}
+.b-toc a{padding:6px 0}
+.b-toc-m{max-width:720px;margin:0 0 32px;padding:0 18px;border:1px solid var(--ln);border-radius:20px;background:var(--pt2)}
+.b-toc-m summary{display:flex;align-items:center;min-height:48px;font-weight:700;font-size:15px;cursor:pointer}
+.b-toc-m ol{padding-bottom:12px}
+.b-toc-m a{padding:10px 0}
+@media (min-width:1100px){
+.b-grid.b-has-toc{display:grid;grid-template-columns:minmax(0,820px) 220px;gap:64px;max-width:1104px}
+.b-has-toc .b-toc{display:block;position:sticky;top:112px;align-self:start;margin-top:8px;padding-left:16px;border-left:1px solid var(--ln2)}
+.b-has-toc .b-toc-m{display:none}
+}
+
+@media (max-width:760px){
+.b-blog{padding-top:40px}
+.b-h1{font-size:40px}
+.b-lead{font-size:17px}
+.b-card{padding:22px 48px 22px 20px;border-radius:24px}
+.b-card-t{font-size:23px}
+.b-card-d{font-size:16px}
+.b-card-arrow{top:22px;right:16px}
+.b-select{width:100%}
+.b-filter,.b-flabel+.b-select{flex:1 1 100%}
+.b-post-h1{font-size:36px;line-height:1.1}
+.b-sum{font-size:18px}
+.b-meta{gap:8px 14px}
+.b-prose{font-size:17px;line-height:1.7}
+.b-prose h2{font-size:25px;margin-top:36px}
+.b-code{margin-left:-16px;margin-right:-16px;border-radius:0;border-left:0;border-right:0}
+.b-call .b-code,.b-tab .b-code{margin-left:0;margin-right:0;border-radius:12px;border:1px solid var(--b-code-ln)}
+.b-pre{padding:16px;font-size:14px}
+.b-call{padding:20px;border-radius:24px}
+.b-pn{grid-template-columns:minmax(0,1fr);gap:10px}
+.b-pn-next{align-items:flex-start;text-align:left}
+.b-qs{padding:22px 20px;border-radius:24px}
+}

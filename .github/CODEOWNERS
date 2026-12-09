@@ -43,3 +43,9 @@
 
 # Security documents.
 /SECURITY.md @m7gtw/maintainers
+/docs/secure-development.md @m7gtw/maintainers
+/docs/vulnerability-disclosure.md @m7gtw/maintainers
+/docs/security.md @m7gtw/maintainers
+/docs/security-assessment.md @m7gtw/maintainers
+/docs/ci.md @m7gtw/maintainers
+

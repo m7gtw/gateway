@@ -92,3 +92,86 @@ scripts/gate_select.py missing-path
 # Module checksums are base64: a review-item shape (an R and digits) can
 # occur inside one by chance.
 scripts/security-inputs.lock.json process-word
+
+# The benchmark and performance pages, the data they are rendered from and
+# their documentation site copies name the machine each figure was measured
+# on: they were published that way on m7gtw.com, and a figure without its
+# machine cannot be reproduced. Only these folders; elsewhere a machine is
+# described, not named.
+docs/benchmarks/* machine-name
+docs/performance/* machine-name
+docs-site/src/content/docs/benchmarks/* machine-name
+docs-site/src/content/docs/performance/* machine-name
+docs-site/public/benchmarks/* machine-name
+docs-site/public/performance/* machine-name
+
+# Catalog review and human review are product features; their pages, a
+# published post's address and their copies are named for them.
+docs/catalog-review.md process-name
+docs/human-review.md process-name
+docs-site/src/content/docs/features/catalog-review.md process-name
+docs-site/src/content/docs/features/human-review.md process-name
+docs-site/public/features/catalog-review.md process-name
+docs-site/public/features/human-review.md process-name
+site/landing/src/content/blog/en/human-review-over-traces-with-several-annotators.md process-name
+
+# "Lane" is product vocabulary in the trace pages (the swim lanes of the trace
+# view) and on the landing page (c-lanes, its background lines).
+docs/observability.md process-word
+docs/trace-explorer.md process-word
+docs-site/src/content/docs/features/observability.md process-word
+docs-site/src/content/docs/features/trace-explorer.md process-word
+docs-site/public/features/observability.md process-word
+docs-site/public/features/trace-explorer.md process-word
+site/landing/src/styles/landing.css process-word
+site/landing/src/layouts/Base.astro process-word
+
+# The semantic cache page measures a Portuguese question against its English
+# twin: product data, not a quote.
+docs/semantic-cache.md portuguese-quote
+docs-site/src/content/docs/features/semantic-cache.md portuguese-quote
+docs-site/public/features/semantic-cache.md portuguese-quote
+
+# Paths that are not files of this tree by design: inside the offline bundle
+# and the edition defaults it carries (the copies of docs/offline-bundle.md
+# and docs/edition-defaults.md), inside the documentation site's and the
+# site's build output (check-hosted.mjs, assemble.mjs), and the example tree
+# of a test fixture module.
+docs-site/src/content/docs/operate/offline-bundle.md missing-path
+docs-site/public/operate/offline-bundle.md missing-path
+docs/edition-defaults.md missing-path
+docs-site/src/content/docs/*edition-defaults.md missing-path
+docs-site/public/*edition-defaults.md missing-path
+docs-site/scripts/check-hosted.mjs missing-path
+site/scripts/assemble.mjs missing-path
+scripts/parameter_gate_fixture.py missing-path
+
+# The ignore files keep the development repository's private folders (its
+# records and design records) out of every checkout and image build; they
+# reference nothing a reader needs.
+.gitignore adr-ref
+.dockerignore internal-records
+
+# The isolated runner refuses to hand back the tracker and the operating
+# guide (AGENT_FILES) and mounts the private lists from their ignored folder;
+# its tests prove the refusal. The push tests use the tracker as a record
+# unit's sample file.
+scripts/sandbox.py internal-records
+scripts/test_host_isolation.py internal-records
+scripts/test_deploy_site.py internal-records
+
+# The export from the development repository and the tools around it (the
+# local reproduction of the public CI, the push, the integration, the
+# release-local Go round, the Semgrep gate over both trees, the change-log
+# check's public copy) name that repository's export files, which this tree
+# does not hold.
+scripts/ci_local.py missing-path
+scripts/ci-local/job.sh missing-path
+scripts/host-allowlist.txt missing-path
+scripts/integration-pipeline.py missing-path
+scripts/push-main.sh missing-path
+scripts/release_local_go.py missing-path
+scripts/semgrep-gate.py missing-path
+scripts/sandbox.py missing-path
+scripts/release_content.py missing-path
+scripts/check-release-content.py missing-path

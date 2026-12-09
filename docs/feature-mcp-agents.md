@@ -1,0 +1,34 @@
+# MCP and agents
+
+The gateway puts MCP servers, A2A agents and AG-UI agents behind the same access control as models. Agents call tools and other agents, and every tool is a door into your systems, so:
+
+- only approved tools run, per team;
+- credentials are stored in the gateway;
+- every call is logged.
+
+Each feature below is behind its own flag, documented on the page in **Learn more**.
+
+## What exists
+
+| Feature | What it does | Flag | Learn more |
+|---|---|---|---|
+| **MCP registry** | Catalog of MCP servers visible by scope | `mcp_registry` | [MCP](mcp-execution.md) |
+| **Tool execution** | Lists and calls tools on trusted servers, with per-tool permission | `mcp_execution` | [MCP](mcp-execution.md) |
+| **OpenAPI tools** | Turns the operations of an OpenAPI document into reviewed tools, with an explicit HTTP mapping and per-team approval | `mcp_openapi_tools` | [OpenAPI tools](mcp-openapi-tools.md) |
+| **Tool search** | Ranks only the tools a key may run, lexically or through an embeddings alias charged to that key | `mcp_tool_search` | [Tool search](mcp-tool-search.md) |
+| **Connect and import** | Registers a server from the console: tests it, records the schema, and approves tool by tool, per team | `mcp_connect` | [MCP](mcp-execution.md) |
+| **Per-team credentials** | Each team brings its own server credential (BYOK), encrypted | `mcp_team_credentials` | [MCP](mcp-execution.md) |
+| **Per-user OAuth** | OAuth 2.1 with PKCE on behalf of each user | `mcp_user_oauth` | [MCP](mcp-execution.md) |
+| **Health check** | Checks a server's reachability and tools on demand | `mcp_health_checks` | [MCP](mcp-execution.md) |
+| **A2A agents** | Remote agents behind the gateway, with a key and a trace | `a2a_agents` | [A2A agents](a2a-agents.md) |
+| **AG-UI agents** | Agents that stream to a user interface, behind a gateway key, with threads kept per team | `ag_ui_agents` | [AG-UI agents](ag-ui-agents.md) |
+| **Skills** | Private catalog of skills to distribute to teams | `skill_registry` | [Skills](skill-registry.md) |
+| **Skill submissions** | Members propose skills; a built-in content scan runs on every submission and publication, and an admin other than the submitter approves (publishing) or rejects; a failed scan blocks publication | `skill_submissions` | [Submissions](skill-submissions.md) |
+| **Installable skills feed** | Plugin marketplace of the published skills granted to the key's team, with per-revision archives and SHA-256, for a coding-agent client; never anonymous | `skill_marketplace` | [Skills feed](skill-marketplace.md) |
+| **Provider-native skills** | Messages requests that name skills the provider runs in its own container (`container.skills`), on native Anthropic targets only; refused before any send otherwise | `native_skills` | [Native skills](native-skills.md) |
+
+## Guarantees
+
+- **Network:** each server's address is pinned, and the gateway refuses redirects and special internal addresses (SSRF).
+- **Permissions:** a server is trusted only through operator configuration; approving it in the console does not grant trust on its own.
+- **Logs:** they record the tool and the HTTP result, never the arguments or the content.

@@ -1,0 +1,220 @@
+{
+  "updated_at": "2026-10-30T18:35:41Z",
+  "gateway_commit": "54414f9",
+  "hardware": "Mac Mini M4 Pro (Apple Silicon), Docker Desktop; each gateway in a container with --cpus 2, upstream simulated by gwbench -mock on the same host",
+  "competitors": {
+    "LiteLLM": "1.104.5",
+    "Bifrost": "2.3.2",
+    "Portkey": "1.15.2"
+  },
+  "own": "../performance/results.json",
+  "scenarios": [
+    {
+      "id": "overhead-c1",
+      "title": "Cost per request: concurrency 1, instant upstream, minimal mode",
+      "description": "With no queue, the difference from direct is the gateway's work on each call.",
+      "measured_at": "2026-10-26",
+      "source": "fair round of 2026-10-26 (gwbench Markdown output, transcribed when this page was created)",
+      "table": {
+        "columns": [
+          "Target",
+          "overhead p50",
+          "p99",
+          "CPU ms/req",
+          "peak memory"
+        ],
+        "rows": [
+          [
+            "m7gtw",
+            "+0.1 ms",
+            "3.5 ms",
+            "0.09",
+            "21 MB"
+          ],
+          [
+            "Bifrost 2.3.2",
+            "+0.2 ms",
+            "1.1 ms",
+            "0.24",
+            "188 MB"
+          ],
+          [
+            "Portkey 1.15.2",
+            "+0.4 ms",
+            "2.4 ms",
+            "0.79",
+            "128 MB"
+          ],
+          [
+            "LiteLLM 1.104.5",
+            "+3.0 ms",
+            "4.4 ms",
+            "3.06",
+            "1,463 MB"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "load-instant",
+      "title": "Under load: instant upstream, minimal mode",
+      "measured_at": "2026-10-26",
+      "source": "fair round of 2026-10-26 (gwbench Markdown output, transcribed when this page was created)",
+      "table": {
+        "columns": [
+          "Target",
+          "c=32 p50",
+          "c=32 req/s",
+          "c=128 p50",
+          "CPU ms/req"
+        ],
+        "rows": [
+          [
+            "m7gtw",
+            "2.0 ms",
+            "13,190",
+            "6.6 ms",
+            "0.09–0.11"
+          ],
+          [
+            "Bifrost 2.3.2",
+            "3.9 ms",
+            "6,669",
+            "10.5 ms",
+            "0.24–0.25"
+          ],
+          [
+            "Portkey 1.15.2",
+            "11.0 ms",
+            "2,668",
+            "42.4 ms",
+            "0.45–0.57"
+          ],
+          [
+            "LiteLLM 1.104.5",
+            "44.4 ms",
+            "712",
+            "186.9 ms",
+            "2.75–3.14"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "realistic-stream",
+      "title": "Realistic upstream, stream, minimal mode",
+      "description": "A TTFT of 300 ms and a token every 20 ms: the scenario of a real provider.",
+      "measured_at": "2026-10-26",
+      "source": "fair round of 2026-10-26 (gwbench Markdown output, transcribed when this page was created)",
+      "table": {
+        "columns": [
+          "Target",
+          "c=8 TTFT p50",
+          "c=128 p50",
+          "c=512 p50",
+          "c=512 req/s",
+          "c=512 CPU ms/req",
+          "c=512 mem"
+        ],
+        "rows": [
+          [
+            "direct",
+            "306.1 ms",
+            "669.5 ms",
+            "644.5 ms",
+            "486",
+            "—",
+            "—"
+          ],
+          [
+            "m7gtw",
+            "307.9 ms (+1.8)",
+            "658.1 ms",
+            "638.6 ms",
+            "727",
+            "0.35",
+            "97 MB"
+          ],
+          [
+            "Bifrost 2.3.2",
+            "309.3 ms (+3.2)",
+            "649.6 ms",
+            "645.4 ms",
+            "690",
+            "0.95",
+            "389 MB"
+          ],
+          [
+            "Portkey 1.15.2",
+            "342.8 ms (+36.7)",
+            "639.1 ms",
+            "724.5 ms",
+            "583",
+            "2.02",
+            "172 MB"
+          ],
+          [
+            "LiteLLM 1.104.5",
+            "323.1 ms (+17.0)",
+            "801.1 ms",
+            "2,037 ms",
+            "161",
+            "8.65",
+            "1,666 MB"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "production",
+      "title": "Production mode: persistence per request",
+      "description": "Our gateway writes the durable receipt before inference (durable_usage), plus analytics, logs and timing; LiteLLM uses PostgreSQL with batched spend logs; Bifrost, SQLite; Portkey, no persistence.",
+      "measured_at": "2026-10-26",
+      "source": "fair round of 2026-10-26 (gwbench Markdown output, transcribed when this page was created)",
+      "table": {
+        "columns": [
+          "Target",
+          "c=1 p50",
+          "c=32 p50",
+          "c=128 req/s",
+          "realistic c=512 p50",
+          "CPU ms/req"
+        ],
+        "rows": [
+          [
+            "m7gtw (PostgreSQL)",
+            "3.6 ms",
+            "13.8 ms",
+            "2,240",
+            "684 ms (558 req/s)",
+            "0.29–0.73"
+          ],
+          [
+            "LiteLLM (PostgreSQL)",
+            "3.8 ms",
+            "61.5 ms",
+            "379",
+            "2,525 ms (179 req/s)",
+            "4.1–11.1"
+          ],
+          [
+            "Bifrost (SQLite)",
+            "0.3 ms",
+            "4.9 ms",
+            "1,830",
+            "689 ms (721 req/s)",
+            "0.28–1.46"
+          ],
+          [
+            "Portkey (no persistence)",
+            "0.5 ms",
+            "14.3 ms",
+            "745",
+            "752 ms (496 req/s)",
+            "0.61–2.28"
+          ]
+        ]
+      }
+    }
+  ]
+}

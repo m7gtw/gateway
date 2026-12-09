@@ -1,0 +1,76 @@
+---
+// Theme picker: Starlight's select, with light as the theme of a
+// reader who never chose. Unlike Starlight's own, it stores nothing until the
+// reader picks, and stores "auto" as a word, so "never chose" stays
+// distinguishable from "chose to follow the system". ThemeProvider.astro
+// holds the reading rule; the console reads the same key.
+import Select from "@astrojs/starlight/components/Select.astro";
+---
+
+<starlight-theme-select>
+  <Select
+    icon="sun"
+    label={Astro.locals.t("themeSelect.accessibleLabel")}
+    options={[
+      { label: Astro.locals.t("themeSelect.dark"), selected: false, value: "dark" },
+      { label: Astro.locals.t("themeSelect.light"), selected: true, value: "light" },
+      { label: Astro.locals.t("themeSelect.auto"), selected: false, value: "auto" },
+    ]}
+    width="6.25em"
+  />
+</starlight-theme-select>
+
+{/* Inlined to avoid a flash of the wrong icon. Uses the global of ThemeProvider.astro. */}
+<script is:inline>
+  StarlightThemeProvider.updatePickers();
+</script>
+
+<script>
+  type Theme = "auto" | "dark" | "light";
+  type Provider = {
+    choice(): Theme;
+    resolve(theme: Theme): "dark" | "light";
+    updatePickers(theme?: Theme): void;
+  };
+  const provider = (window as unknown as { StarlightThemeProvider: Provider }).StarlightThemeProvider;
+
+  const parse = (value: unknown): Theme =>
+    value === "auto" || value === "dark" || value === "light" ? value : "light";
+
+  /** Show a theme: the pickers and the document. Stores nothing. */
+  function show(theme: Theme): void {
+    provider.updatePickers(theme);
+    document.documentElement.dataset.theme = provider.resolve(theme);
+  }
+
+  // The system changed while the page is open.
+  matchMedia("(prefers-color-scheme: light)").addEventListener("change", () => {
+    if (provider.choice() === "auto") show("auto");
+  });
+  // Another tab, or the console, changed the choice.
+  window.addEventListener("storage", (event) => {
+    if (event.key === null || event.key === "starlight-theme") show(provider.choice());
+  });
+
+  class StarlightThemeSelect extends HTMLElement {
+    constructor() {
+      super();
+      show(provider.choice());
+      this.querySelector("select")?.addEventListener("change", (event) => {
+        if (!(event.currentTarget instanceof HTMLSelectElement)) return;
+        const theme = parse(event.currentTarget.value);
+        const from = provider.choice();
+        try {
+          localStorage.setItem("starlight-theme", theme);
+        } catch {
+          // The choice still applies to this page.
+        }
+        show(theme);
+        // The hosted site's analytics reports the choice; nothing
+        // listens on a gateway's copy.
+        document.dispatchEvent(new CustomEvent("m7:theme-change", { detail: { theme, from } }));
+      });
+    }
+  }
+  customElements.define("starlight-theme-select", StarlightThemeSelect);
+</script>

@@ -1,0 +1,6 @@
+---
+import FilterPage from "../../../components/blog/FilterPage.astro";
+import { categoryPaths } from "../../../blog/routes";
+export const getStaticPaths = () => categoryPaths();
+---
+<FilterPage kind="category" value={Astro.params.category!} />

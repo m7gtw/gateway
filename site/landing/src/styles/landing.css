@@ -1,0 +1,993 @@
+.c-pg{--bg:#071018;--deep:#03080d;--ln:#c1e2f017;--ln2:#c1e2f02e;--tx:#f4f8fb;--tx2:#a7b6c1;--tx3:#8496a2;--pri:#6de2f1;--bot:#6de2f1;--e1:#6de2f166;--e2:#3f6fe8a6;--pt:#0b1b2b61;--pe:#ffffff2e;--rs:#e2fcff;--lane:#c1e2f00b;--pk:#6de2f1;--ao:.6;--f1:#29bfd4b3;--f2:#3f6fe8a6;--f3:#35d6a680;
+--gt:#08151e80;--gtc:#ffffff0a;--sp1:#ffffffc7;--sp2:#ffffff26;--sp4:#ffffff4d;--gin:#00000066;--gsh:#000000b3;--on:#ffffff14;--fld:#ffffff08;
+position:relative;overflow:hidden;background:var(--bg);color:var(--tx);font-family:var(--font-body);font-size:16px;line-height:1.55;-webkit-font-smoothing:antialiased}
+:root[data-theme="light"] .c-pg{--bg:#eaf1f4;--deep:#dbe6eb;--ln:#0b2a361a;--ln2:#0b2a3633;--tx:#08171e;--tx2:#3a525d;--tx3:#52676f;--pri:#066778;--bot:#29bfd4;--e1:#29bfd499;--e2:#3f6fe880;--pt:#ffffff70;--pe:#ffffffd9;--rs:#ffffff;--lane:#0b2a360d;--pk:#1aa7bc;--ao:.62;--f1:#5fd8e8cc;--f2:#8fb0ffb3;--f3:#8fe9cfb3;
+--gt:#ffffff57;--gtc:#ffffff29;--sp1:#ffffff;--sp2:#ffffff8c;--sp4:#ffffffcc;--gin:#0b2a3626;--gsh:#0b2a3659;--on:#0b2a3614;--fld:#ffffff73}
+.c-pg .c-k{--ln:#c1e2f017;--ln2:#c1e2f02e;--tx:#f4f8fb;--tx2:#a7b6c1;--tx3:#8496a2;--pri:#6de2f1;--on:#ffffff14;color:var(--tx);background:#03080d}
+.c-pg *{box-sizing:border-box}
+.c-pg a{color:inherit;text-decoration:none}
+.c-pg a:hover{color:var(--pri)}
+.c-w{position:relative;max-width:1160px;margin:0 auto;padding:0 32px}
+.c-d{font-family:var(--font-display);font-weight:400;letter-spacing:-.035em;line-height:1.04;margin:0}
+.c-h3{font:500 19px/1.3 var(--font-display);letter-spacing:-.01em;margin:0}
+.c-m{font-family:var(--font-mono)}
+.c-ey{font-size:12px;font-weight:500;letter-spacing:.16em;text-transform:uppercase;color:var(--pri)}
+.c-h2{font-size:44px}
+.c-sec{padding-top:152px}
+.c-row{display:flex;flex-wrap:wrap;gap:32px}
+
+/* Liquid glass: ::before is the clear body with a thin specular edge; ::after is a rim that bends what is behind it. */
+.c-g,.c-lb{position:relative;isolation:isolate;border-radius:var(--r,28px);box-shadow:inset 0 0 0 .5px var(--sp2),inset var(--hx,.6px) 1px .7px -.25px var(--sp1),inset calc(var(--hx,.6px) * -1) -.9px .6px -.3px var(--sp4),inset 0 -6px 10px -8px var(--gin),0 .5px 1px #00000033,0 18px 44px -22px var(--gsh)}
+.c-g::before,.c-lb::before{content:"";position:absolute;inset:0;z-index:-2;border-radius:inherit;pointer-events:none;background:var(--tint,var(--gt));
+-webkit-backdrop-filter:blur(var(--gb,12px)) saturate(190%);backdrop-filter:blur(var(--gb,12px)) saturate(190%)}
+.c-g::after,.c-lb::after{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;padding:1px;pointer-events:none;background:linear-gradient(140deg,var(--sp1),var(--e1) 26%,var(--sp2) 56%,var(--e2));
+-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
+.c-clr{--tint:var(--gtc);--gb:5px}
+.c-lb{--r:999px;--tint:var(--gtc);--gb:5px;--rim:7px;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 24px;border:0;background:transparent;font:500 15px var(--font-body);color:var(--tx);cursor:pointer}
+.c-f{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 24px;border:0;border-radius:999px;font:600 15px var(--font-body);color:#041319;cursor:pointer;background:linear-gradient(180deg,#86e8f4,#3fcbdf);box-shadow:inset 0 .5px 0 .5px #e9fdff,inset 0 -6px 10px -7px #0a6f80,0 12px 28px -14px #29bfd4b3}
+.c-pg a.c-f:hover{color:#041319;filter:brightness(1.05)}
+.c-seg{--r:999px;display:inline-flex;gap:2px;padding:5px}
+.c-seg button{min-height:44px;min-width:44px;padding:0 18px;border:0;border-radius:999px;background:transparent;color:var(--tx2);font:500 14px var(--font-body);cursor:pointer}
+.c-seg button.on{color:var(--tx);background:var(--on);box-shadow:inset 0 0 0 .5px var(--ln2)}
+
+.c-aur{position:absolute;inset:0;pointer-events:none}
+.c-aur i{position:absolute;border-radius:50%;opacity:var(--ao);will-change:transform;animation:c-a1 14s ease-in-out infinite alternate}
+.c-aur i:nth-child(2n){animation-name:c-a2;animation-duration:17s}
+.c-aur i:nth-child(3n){animation-duration:19s;animation-direction:alternate-reverse}
+.c-still .c-aur i,.c-still .c-pk{animation-play-state:paused}
+.c-cy{background:radial-gradient(closest-side,var(--f1),transparent)}
+.c-bl{background:radial-gradient(closest-side,var(--f2),transparent)}
+.c-mt{background:radial-gradient(closest-side,var(--f3),transparent)}
+@keyframes c-a1{0%{transform:translate3d(-220px,-90px,0) scale(.9,1.1) rotate(-8deg)}100%{transform:translate3d(240px,140px,0) scale(1.25,.95) rotate(10deg)}}
+@keyframes c-a2{0%{transform:translate3d(230px,110px,0) scale(1.2,.9) rotate(9deg)}100%{transform:translate3d(-240px,-130px,0) scale(.88,1.18) rotate(-10deg)}}
+
+.c-ob,.c-rail2{display:none}
+.c-rbw{background:none!important}
+.c-rbw{--ao:1}
+.c-rb{--rc:#29bfd4;position:absolute;inset:0;border-radius:50%;border:26px solid transparent;border-top-color:var(--rc);border-left-color:color-mix(in srgb,var(--rc) 45%,transparent);filter:blur(18px);opacity:var(--ro,.85)}
+.c-rb.b{--rc:#3f6fe8}.c-rb.m{--rc:#35d6a6}
+.c-rb.s{border-width:2.5px;filter:blur(.8px);border-top-color:var(--rs);border-left-color:color-mix(in srgb,var(--rs) 35%,transparent);opacity:.9}
+:root[data-theme="light"] .c-pg .c-rb{--ro:.7}
+.c-orb{background:conic-gradient(from 20deg,#6de2f1,#3f6fe8,#35d6a6,#29bfd4,#8aeef8,#3f6fe8,#6de2f1);-webkit-mask:radial-gradient(closest-side,transparent 60%,#000 72%,#000 84%,transparent 100%);mask:radial-gradient(closest-side,transparent 60%,#000 72%,#000 84%,transparent 100%);filter:blur(20px)}
+.c-orb.t{-webkit-mask:radial-gradient(closest-side,transparent 74%,#000 77%,#000 79%,transparent 83%);mask:radial-gradient(closest-side,transparent 74%,#000 77%,#000 79%,transparent 83%);filter:blur(3px)}
+.c-vN .c-lanes{background:none}.c-vN .c-pk{display:none}
+.c-vP .c-p-feat,.c-vP .c-p-perf,.c-vP .c-p-stats,.c-vW .c-p-why{position:relative;border-radius:32px;background:var(--pt);-webkit-backdrop-filter:blur(30px) saturate(170%);backdrop-filter:blur(30px) saturate(170%);box-shadow:inset 0 0 0 1px var(--pe),inset 0 1px 0 0 var(--sp1),inset 0 -24px 40px -30px var(--e2),0 40px 90px -50px #000000cc;border:0!important}
+.c-vP .c-p-feat,.c-vP .c-p-perf{padding:36px 40px}
+.c-vP .c-p-stats{padding:6px 28px 28px;border-radius:28px}
+.c-vW .c-p-why{padding:20px 44px}
+.c-vP .c-col{border-top:0}
+.c-vW .c-why-card:nth-child(-n+2){border-top-color:transparent!important}
+.c-vC .c-p-why{gap:20px!important}
+.c-vC .c-why-card{--sc:#29bfd4;position:relative;overflow:hidden;border:0!important;border-radius:26px;padding:28px 132px 30px 28px!important;background:linear-gradient(155deg,color-mix(in srgb,var(--sc) 22%,transparent),transparent 62%),var(--pt);-webkit-backdrop-filter:blur(22px) saturate(160%);backdrop-filter:blur(22px) saturate(160%);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--sc) 62%,transparent),inset 0 0 30px -8px color-mix(in srgb,var(--sc) 50%,transparent),0 0 34px -10px var(--sc)}
+.c-vC .c-why-card:nth-child(2){--sc:#3f6fe8}.c-vC .c-why-card:nth-child(3){--sc:#35d6a6}.c-vC .c-why-card:nth-child(4){--sc:#6de2f1}
+.c-vC .c-badge,.c-vF .c-fb{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:50%;font-size:13px!important;color:var(--tx)!important;background:color-mix(in srgb,var(--sc) 26%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--sc) 80%,transparent),inset 0 1px 0 #ffffff66,0 0 14px -2px var(--sc)}
+.c-vC .c-ob{display:block;position:absolute;right:26px;bottom:24px;width:84px;height:84px}
+.c-ob1{border-radius:50%;background:radial-gradient(circle at 30% 26%,#ffffffe6 0 5%,#ffffff40 11%,transparent 30%),radial-gradient(circle at 66% 78%,var(--sc) 0,transparent 55%),radial-gradient(circle at 50% 50%,#0a1a2866 40%,color-mix(in srgb,var(--sc) 55%,#071018) 100%);box-shadow:inset 0 0 0 1px #ffffff40,inset -8px -10px 18px #00000073,inset 6px 6px 14px #ffffff26,0 18px 22px -12px var(--sc)}
+.c-ob2 i,.c-ob3 i{position:absolute;display:block;border-radius:14px;background:linear-gradient(140deg,color-mix(in srgb,var(--sc) 70%,#ffffff 10%),color-mix(in srgb,var(--sc) 30%,transparent));box-shadow:inset 0 0 0 1px #ffffff73,inset 0 1px 0 #ffffffb3,0 10px 16px -8px var(--sc)}
+.c-ob2 i{left:12px;top:22px;width:60px;height:60px;transform:scaleY(.5) rotate(45deg)}
+.c-ob2 i:nth-child(1){top:36px;opacity:.5}.c-ob2 i:nth-child(2){top:22px;opacity:.75}.c-ob2 i:nth-child(3){top:8px}
+.c-ob3 i{width:50px;height:64px;top:10px;left:4px;transform:rotate(-12deg);opacity:.45}
+.c-ob3 i:nth-child(2){left:18px;transform:rotate(-4deg);opacity:.7}.c-ob3 i:nth-child(3){left:32px;transform:rotate(6deg);opacity:1}
+.c-vF .c-col{--sc:#29bfd4;border-top:0;border-radius:24px;padding:26px 26px 22px;background:linear-gradient(160deg,color-mix(in srgb,var(--sc) 18%,transparent),transparent 60%),var(--pt);-webkit-backdrop-filter:blur(22px) saturate(160%);backdrop-filter:blur(22px) saturate(160%);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--sc) 55%,transparent),inset 0 0 26px -10px var(--sc),0 0 30px -12px var(--sc);margin-bottom:20px}
+.c-vF .c-col:nth-child(2){--sc:#3f6fe8}.c-vF .c-col:nth-child(3){--sc:#35d6a6}
+.c-vR .c-rail2{--r:999px;display:flex;flex-direction:column;gap:6px;position:absolute;left:-58px;top:150px;padding:8px;z-index:2;color:var(--tx2)}
+.c-rail2 a{width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center}
+.c-pg .c-rail2 a:hover{background:var(--on);color:var(--tx)}
+.c-vS .c-f,.c-vS .c-lb{--sc:#29bfd4;position:relative;isolation:auto;min-height:54px;padding:0 30px;border-radius:999px;color:#f4f8fb;font-weight:500;background:linear-gradient(180deg,#1b2d3a 0%,#071018 34%,#03080d 64%,color-mix(in srgb,var(--sc) 85%,#03080d) 150%);box-shadow:inset 0 1.5px 1px #ffffffb8,inset 0 0 0 1px #ffffff33,inset 0 0 0 5px #ffffff12,inset 0 -3px 4px -1px var(--sc),inset 0 -16px 18px -12px var(--sc),0 16px 26px -10px var(--sc),0 4px 8px #00000073}
+.c-vS .c-lb{--sc:#3f6fe8;--tint:transparent}
+.c-pg.c-vS a.c-f:hover,.c-pg.c-vS a.c-lb:hover{color:#ffffff;filter:brightness(1.12)}
+.c-vS .c-f::before,.c-vS .c-lb::before{content:"";position:absolute;inset:auto;left:8%;right:8%;top:3px;height:38%;z-index:0;border-radius:999px;background:linear-gradient(180deg,#ffffff52,#ffffff00);-webkit-backdrop-filter:none;backdrop-filter:none;pointer-events:none}
+.c-vS .c-lb::after{display:none}
+.c-vS .c-seg{padding:6px;border-radius:999px;background:linear-gradient(180deg,#152430,#03080d 55%,#0b2440 140%);box-shadow:inset 0 1.5px 1px #ffffff8c,inset 0 0 0 1px #ffffff29,inset 0 -12px 14px -12px #3f6fe8,0 14px 24px -12px #3f6fe8cc,0 3px 6px #00000066}
+.c-vS .c-seg::before,.c-vS .c-seg::after{display:none}
+.c-vS .c-seg button{color:#a7b6c1}
+.c-vS .c-seg button.on{color:#ffffff;background:linear-gradient(180deg,#27505f,#0a2a36 55%,#29bfd4 170%);box-shadow:inset 0 1px 1px #ffffffa6,inset 0 -6px 8px -6px #6de2f1,0 6px 12px -6px #29bfd4}
+.c-pg{--bg:#050a12}:root[data-theme="light"] .c-pg{--bg:#e3ecf1}
+.c-pg{--pt:#08141f47;--gt:#08151e59;--ray1:#9cf0f9b8;--ray2:#6f9bff99;--ray3:#7fe6c88c;--rim1:#9cf0f9;--rim2:#3f6fe8b3;--rimw:#ffffff}
+:root[data-theme="light"] .c-pg{--pt:#ffffff42;--gt:#ffffff3d;--ray1:#ffffffe6;--ray2:#bfe9ffcc;--ray3:#d6fff2cc;--rim1:#1fb2c8;--rim2:#3f6fe880;--rimw:#ffffff}
+.c-ray{--ao:.5;border-radius:0!important;transform-origin:0 50%;background:linear-gradient(90deg,var(--rc),transparent 86%);-webkit-mask:linear-gradient(180deg,transparent,#000 50%,transparent);mask:linear-gradient(180deg,transparent,#000 50%,transparent);filter:blur(9px);animation-name:c-ry!important}
+:root[data-theme="light"] .c-pg .c-ray{--ao:.8}
+@keyframes c-ry{0%{transform:rotate(-2deg) scaleY(.9)}100%{transform:rotate(3deg) scaleY(1.18)}}
+.c-vL .c-p-feat,.c-vL .c-p-perf,.c-vL .c-p-stats,.c-vL .c-p-why{-webkit-backdrop-filter:blur(16px) saturate(180%);backdrop-filter:blur(16px) saturate(180%)}
+.c-vL .c-frame{position:relative;overflow:visible;-webkit-backdrop-filter:blur(16px) saturate(170%);backdrop-filter:blur(16px) saturate(170%)}
+.c-vL .c-frame>aside{border-radius:24px 0 0 24px}
+.c-vL .c-frame::before,.c-vL .c-p-feat::before,.c-vL .c-p-perf::before,.c-vL .c-p-stats::before,.c-vL .c-p-why::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:1.5px;pointer-events:none;background:radial-gradient(85% 170% at 9% 0%,var(--rimw) 0,var(--rim1) 13%,var(--rim2) 32%,transparent 60%);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
+.c-vL .c-frame::after,.c-vL .c-p-feat::after,.c-vL .c-p-perf::after,.c-vL .c-p-stats::after,.c-vL .c-p-why::after{content:"";position:absolute;left:-46%;top:-13px;width:84%;height:26px;pointer-events:none;background:linear-gradient(90deg,transparent,var(--rim2) 45%,var(--rim1) 70%,var(--rimw) 80%,transparent) center/100% 1px no-repeat,radial-gradient(30% 50% at 76% 50%,color-mix(in srgb,var(--rim2) 42%,transparent),transparent)}
+.c-pg.c-vL{--pt2:#071018b8}:root[data-theme="light"] .c-pg.c-vL{--pt2:#ffffffb3}
+.c-vL #performance > p,.c-vL .c-p-perf p{color:var(--tx2)!important}
+.c-vL .c-rb.s{opacity:.6}
+:root[data-theme="light"] .c-pg.c-vL #performance > p{color:var(--tx)!important}
+:root[data-theme="light"] .c-pg.c-vL .c-rb{--ro:.42}
+:root[data-theme="light"] .c-pg.c-vL .c-ey{color:#044a56}
+
+:root:not([data-theme="light"]) .c-pg.c-vL #top p,:root:not([data-theme="light"]) .c-pg.c-vL .c-ey{width:fit-content;border-radius:12px;background:#03080d94;box-shadow:0 0 16px 12px #03080d94}
+:root[data-theme="light"] .c-pg.c-vL .c-tbl th{color:#3a525d}
+
+.c-vL button.c-f[aria-label="Send question"],.c-vL button.c-lb[aria-label="Ask AI"]{--sc:#29bfd4;position:relative;isolation:auto;min-height:54px;padding:0 30px;border-radius:999px;color:#f4f8fb;font-weight:500;background:linear-gradient(180deg,#1b2d3a 0%,#071018 34%,#03080d 64%,color-mix(in srgb,var(--sc) 85%,#03080d) 150%);box-shadow:inset 0 1.5px 1px #ffffffb8,inset 0 0 0 1px #ffffff33,inset 0 0 0 5px #ffffff12,inset 0 -3px 4px -1px var(--sc),inset 0 -16px 18px -12px var(--sc),0 16px 26px -10px var(--sc),0 4px 8px #00000073}
+.c-vL button.c-lb[aria-label="Ask AI"]{--sc:#3f6fe8;--tint:transparent}
+.c-vL button.c-f[aria-label="Send question"]::before,.c-vL button.c-lb[aria-label="Ask AI"]::before{content:"";position:absolute;inset:auto;left:8%;right:8%;top:3px;height:38%;z-index:0;border-radius:999px;background:linear-gradient(180deg,#ffffff52,#ffffff00);-webkit-backdrop-filter:none;backdrop-filter:none;pointer-events:none}
+.c-vL button.c-lb[aria-label="Ask AI"]::after{display:none}
+.c-vL button.c-f[aria-label="Send question"]:hover,.c-vL button.c-lb[aria-label="Ask AI"]:hover{color:#ffffff;filter:brightness(1.12)}
+.c-lanes{position:absolute;inset:0;background:repeating-linear-gradient(0deg,transparent 0 63px,var(--lane) 63px 64px);pointer-events:none}
+.c-pk{position:absolute;height:3px;margin-top:-1px;border-radius:2px;background:linear-gradient(90deg,transparent,var(--pk));opacity:.85;animation:c-dr 16s ease-in-out infinite alternate}
+.c-pk.s{animation-duration:23s;animation-direction:alternate-reverse;opacity:.55}
+@keyframes c-dr{0%{transform:translateX(-60px)}100%{transform:translateX(60px)}}
+
+.c-frame{border-radius:24px;overflow:hidden;box-shadow:0 0 0 .5px #c1e2f040,0 30px 70px -40px #000000cc}
+.c-nav span{padding:7px 10px;border-radius:14px}
+.c-tbl{width:100%;border-collapse:collapse;font-size:12.5px;min-width:700px}
+.c-tbl th{text-align:left;font:500 11px var(--font-body);letter-spacing:.12em;text-transform:uppercase;color:var(--tx3);padding:10px 14px;border-bottom:1px solid var(--ln)}
+.c-tbl td{padding:11px 14px;border-bottom:1px solid var(--ln);color:var(--tx2);white-space:nowrap}
+.c-tbl .n{text-align:right;font-variant-numeric:tabular-nums}
+.c-tbl .me td{color:var(--tx)}
+.c-ok{color:#7be0b0}.c-er{color:#ffb38a}
+.c-col{flex:1 1 260px;padding:28px 32px 4px 0;border-top:1px solid var(--ln2)}
+.c-col p{margin:10px 0 0;color:var(--tx2);font-size:15px}
+.c-in{width:100%;min-height:48px;padding:12px 18px;border-radius:16px;border:0;background:var(--fld);box-shadow:inset 0 0 0 .5px var(--ln2);color:var(--tx);font:400 15px var(--font-body)}
+.c-lbl{display:flex;flex-direction:column;gap:8px;font-size:13px;font-weight:500;color:var(--tx2)}
+.c-float{animation:c-fl 3s ease-in-out infinite alternate;transform-origin:center;transform-box:fill-box}
+.c-eyes{animation:c-bl 4.8s ease-in-out infinite;transform-origin:center;transform-box:fill-box}
+@keyframes c-fl{0%{transform:translateY(3px) rotate(-2deg)}100%{transform:translateY(-5px) rotate(2deg)}}
+@keyframes c-bl{0%,44%,47%,100%{transform:scaleY(1)}45%,46%{transform:scaleY(.09)}}
+@media (prefers-reduced-motion:reduce){.c-float,.c-eyes,.c-pk,.c-aur i{animation:none} }
+@media (prefers-reduced-transparency:reduce){.c-g::before,.c-lb::before{-webkit-backdrop-filter:none;backdrop-filter:none;background:var(--deep)}.c-g::after,.c-lb::after{display:none} }
+@media (max-width:760px){
+.c-w{padding:0 16px}
+.c-links,.c-hide,.c-rail{display:none!important}
+.c-h1{font-size:44px!important}
+.c-h2{font-size:32px}
+.c-sec{padding-top:96px}
+.c-g{--r:22px}
+.c-botbig{width:220px!important;height:220px!important;right:-20px!important;top:0!important}
+.c-rp{margin-top:150px!important}
+.c-hero .c-pk{display:none}
+.c-aur i{width:420px!important;height:420px!important}
+.c-aur i.c-rbw{width:760px!important;height:300px!important}
+.c-aur i.c-ray{width:760px!important;height:90px!important}
+.c-vL .c-frame::after,.c-vL .c-p-feat::after,.c-vL .c-p-perf::after,.c-vL .c-p-stats::after,.c-vL .c-p-why::after{left:-16px;width:70%}
+.c-aur i.c-orb{width:500px!important;height:500px!important;left:8%!important}
+.c-aur i.c-orb:nth-child(-n+2){top:610px!important;left:6%!important}
+.c-ob{transform:scale(.72);transform-origin:100% 100%}
+.c-vP .c-p-feat,.c-vP .c-p-perf,.c-vW .c-p-why{padding:24px 20px!important}
+.c-vC .c-why-card{padding:22px 96px 24px 22px!important}
+.c-aur .c-xs{display:none}
+.c-col{padding-right:0}
+.c-stat{padding:18px 0!important;border-left:0!important;border-top:1px solid var(--ln)}
+}
+/* ---- Full page: extends D7. Background version B (approved design system, 2026-11-24): dimmer, softer ribbons. ---- */
+.c-pg{overflow:clip;--fr:#6de2f1;--ok:#7be0b0;--wr:#ffb38a;--pt2:#071018b8;--hl:#03080d94}
+:root[data-theme="light"] .c-pg{--fr:#066778;--ok:#0d5c3c;--wr:#8f4f1f;--pt2:#ffffffb3;--hl:transparent}
+.c-pg .c-k{--fr:#6de2f1}
+.c-aur{bottom:-14%}
+/* Dimmer and softer than design-system version B. Opacity x0.65 twice (v5, v6), blur x1.5. */
+.c-pg .c-rb{--ro:.21;filter:blur(45px)}
+:root[data-theme="light"] .c-pg .c-rb,:root[data-theme="light"] .c-pg.c-vL .c-rb{--ro:.10}
+.c-pg .c-rb.s,.c-pg.c-vL .c-rb.s{filter:blur(3px);opacity:.16}
+.c-pg .c-bl,.c-pg .c-cy{--ao:.15;filter:blur(24px)}:root[data-theme="light"] .c-pg .c-bl,:root[data-theme="light"] .c-pg .c-cy{--ao:.16}
+.c-pg .c-ray{--ao:.21;filter:blur(14px)}:root[data-theme="light"] .c-pg .c-ray{--ao:.34}
+.c-pg :focus-visible{outline:2px solid var(--fr);outline-offset:2px}
+.c-pg .c-frame :focus-visible,.c-pg .c-slab:focus-visible{outline-offset:-2px}
+/* The official m7 mark's own motion (logo-animated.svg): float 3s and blink 4.8s; under reduced motion only the blink stays. */
+.c-mfl{transform-box:fill-box;transform-origin:center;animation:c-mfl 3s ease-in-out infinite alternate}
+.c-mbl{transform-box:fill-box;transform-origin:center;animation:c-mbl 4.8s ease-in-out infinite}
+@keyframes c-mfl{0%{transform:translateY(3px) rotate(-2deg)}100%{transform:translateY(-5px) rotate(2deg)}}
+@keyframes c-mbl{0%,44%,47%,100%{transform:scaleY(1)}45%,46%{transform:scaleY(.09)}}
+@media (prefers-reduced-motion:reduce){.c-mfl{animation:none}}
+.c-sr{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.c-hdr{position:sticky;top:env(safe-area-inset-top,0px);z-index:30;padding-top:20px}
+.c-mbtn{display:none}
+.c-ibtn{width:44px;height:44px;border:0;border-radius:50%;background:transparent;color:var(--tx2);cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
+.c-menu{margin-top:8px;padding:8px;display:flex;flex-direction:column;--r:24px}
+.c-menu a{display:flex;align-items:center;min-height:48px;padding:0 18px;border-radius:16px;font-size:15px}
+.c-pg .c-menu a:hover{background:var(--on)}
+:root:not([data-theme="light"]) .c-pg .c-halo{width:fit-content;border-radius:12px;background:var(--hl);box-shadow:0 0 16px 12px var(--hl)}
+.c-lead{font-size:17px;margin:20px 0 0;color:var(--tx2)}
+:root[data-theme="light"] .c-pg .c-lead{color:var(--tx)}
+.c-note{font-size:13px;color:var(--tx2);margin:16px 0 0}
+:root[data-theme="light"] .c-pg .c-note{color:var(--tx)}
+.c-link{color:var(--pri);text-decoration:underline;text-underline-offset:3px}
+.c-pg a.c-link:hover{color:var(--tx)}
+.c-see{font:600 14px var(--font-body);color:var(--pri);text-decoration:underline;text-underline-offset:3px}
+.c-pg a.c-see{text-decoration:underline;text-underline-offset:3px}
+.c-js .c-see{margin-top:auto;padding-top:4px;width:fit-content}
+.c-dc .c-see{margin-top:auto}
+.c-pg a.c-sl:hover{color:var(--pri)}
+.c-dib{display:flex;flex-wrap:wrap;align-items:center;gap:16px 28px;margin-top:20px}
+.c-dib p{flex:1 1 420px;min-width:0;margin:0;font-size:14px;color:var(--tx2)}
+:root[data-theme="light"] .c-pg .c-dib p{color:var(--tx)}
+.c-src{font-size:12.5px;color:var(--tx2);margin:16px 0 0}
+:root[data-theme="light"] .c-pg .c-src{color:var(--tx)}
+/* Panels: D7's rim-lit panel recipe for the new sections. */
+.c-pan{position:relative;border-radius:32px;padding:36px 40px;background:var(--pt);-webkit-backdrop-filter:blur(16px) saturate(180%);backdrop-filter:blur(16px) saturate(180%);box-shadow:inset 0 0 0 1px var(--pe),inset 0 1px 0 0 var(--sp1),inset 0 -24px 40px -30px var(--e2),0 40px 90px -50px #000000cc}
+.c-pan.solid{background:var(--pt2);-webkit-backdrop-filter:blur(16px) saturate(170%);backdrop-filter:blur(16px) saturate(170%);box-shadow:inset 0 0 0 1px var(--pe),inset 0 1px 0 0 var(--sp1),0 40px 90px -50px #000000cc}
+.c-pan::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:1.5px;pointer-events:none;background:radial-gradient(85% 170% at 9% 0%,var(--rimw) 0,var(--rim1) 13%,var(--rim2) 32%,transparent 60%);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
+.c-pan::after{content:"";position:absolute;left:-46%;top:-13px;width:84%;height:26px;pointer-events:none;background:linear-gradient(90deg,transparent,var(--rim2) 45%,var(--rim1) 70%,var(--rimw) 80%,transparent) center/100% 1px no-repeat,radial-gradient(30% 50% at 76% 50%,color-mix(in srgb,var(--rim2) 42%,transparent),transparent)}
+.c-pan.quiet::after{display:none}
+.c-grid{display:grid;gap:20px;grid-template-columns:repeat(auto-fit,minmax(min(var(--min,300px),100%),1fr))}
+.c-grid>*{min-width:0}
+/* Slab buttons and the m7 ai launcher (D1 slab, as in D7), with the clip the design system asks for. */
+.c-slab{--sc:#29bfd4;position:relative;isolation:isolate;overflow:hidden;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:54px;padding:0 30px;border:0;border-radius:999px;color:#f4f8fb;font:500 15px var(--font-body);cursor:pointer;background:linear-gradient(180deg,#1b2d3a 0%,#071018 34%,#03080d 64%,color-mix(in srgb,var(--sc) 85%,#03080d) 150%);box-shadow:inset 0 1.5px 1px #ffffffb8,inset 0 0 0 1px #ffffff33,inset 0 0 0 5px #ffffff12,inset 0 -3px 4px -1px var(--sc),inset 0 -16px 18px -12px var(--sc),0 16px 26px -10px var(--sc),0 4px 8px #00000073}
+.c-slab.b{--sc:#3f6fe8}
+.c-slab::before{content:"";position:absolute;left:8%;right:8%;top:3px;height:38%;z-index:1;border-radius:999px;background:linear-gradient(180deg,#ffffff52,#ffffff00);pointer-events:none}
+.c-pg .c-slab:hover{color:#ffffff;filter:brightness(1.12)}
+.c-slab.ico{width:54px;padding:0}
+.c-slab[aria-disabled="true"]{cursor:default}
+.c-launch{position:fixed;z-index:40;right:max(20px,env(safe-area-inset-right,0px));bottom:max(20px,env(safe-area-inset-bottom,0px));width:60px;height:60px;min-height:60px;padding:0}
+.c-m7w{position:relative;display:block}
+.c-m7w>svg{position:absolute;inset:0;width:100%;height:100%}
+.c-m7w .c-m7l{display:none}
+.c-m7w.live .c-m7l{display:block}.c-m7w.live .c-m7s{display:none}
+.c-launch .c-m7w{width:36px;height:36px;pointer-events:none}
+.c-fask{position:fixed;z-index:41;right:max(20px,env(safe-area-inset-right,0px));bottom:calc(max(20px,env(safe-area-inset-bottom,0px)) + 76px);width:min(400px,calc(100% - 40px));--r:24px}
+/* Code. */
+.c-code{margin:0;padding:22px 24px 24px;font:400 13px/1.8 var(--font-mono);color:#f4f8fb;white-space:pre;overflow-x:auto;tab-size:4}
+.c-code .s{color:#9fe8f2}.c-code .c{color:#8fa1ad}.c-code .hl{display:block;margin:0 -24px;padding:0 24px}
+.c-cbar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px 10px 24px;border-bottom:1px solid #c1e2f017;font:400 12px var(--font-mono);color:#a7b6c1}
+.c-copy{min-height:44px;min-width:44px;padding:0 14px;border:0;border-radius:999px;background:#ffffff14;color:#f4f8fb;font:500 13px var(--font-body);cursor:pointer}
+.c-copy:hover{background:#ffffff24}
+/* Feature outcome, docs path. */
+.c-out{margin:12px 0 0!important;color:var(--tx)!important;font-weight:500}
+/* Capabilities (differentiators): 3 x 3 on the D7 "why" panel. */
+.c-cap{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:0 40px}
+.c-cap>div{min-width:0;padding:26px 0 26px;border-top:1px solid var(--ln2)}
+.c-cap>div:nth-child(-n+3){border-top-color:transparent}
+.c-grp{font:500 11px var(--font-body);letter-spacing:.12em;text-transform:uppercase;color:var(--tx2)}
+.c-cap h3{margin-top:10px!important}
+.c-cap p{margin:10px 0 0;color:var(--tx2);font-size:15px}
+.c-cmp{display:block;margin-top:12px;padding:10px 14px;border-radius:14px;background:var(--on);box-shadow:inset 0 0 0 .5px var(--ln2);font-size:13px!important;color:var(--tx)!important}
+.c-cmp b{font-weight:600;color:var(--pri)}
+/* Performance method box. */
+.c-mnote{margin:0;font-size:14px;line-height:1.6;color:var(--tx)}
+.c-mnote b{font-weight:600}
+.c-meth{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));gap:18px 40px;margin:20px 0 0}
+.c-meth div{min-width:0}
+.c-meth dt{font:500 11px var(--font-body);letter-spacing:.12em;text-transform:uppercase;color:var(--tx2)}
+.c-meth dd{margin:6px 0 0;font-size:14px;color:var(--tx)}
+/* Steps, docs cards, editions. */
+.c-num{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:50%;font:500 14px var(--font-mono);color:var(--tx);box-shadow:inset 0 0 0 1px var(--ln2);background:var(--on)}
+.c-step{display:flex;flex-wrap:wrap;gap:20px 40px;align-items:flex-start;padding:28px 32px}
+.c-step>.tx{flex:1 1 280px;min-width:0;display:flex;flex-direction:column;gap:12px}
+.c-step>.c-frame{flex:1.7 1 380px;min-width:0}
+.c-step p{margin:0;color:var(--tx2);font-size:15px}
+.c-step p.c-also{font-size:13.5px}
+.c-step .c-frame{border-radius:18px}
+.c-step .c-code{padding:16px 20px;font-size:12.5px}
+.c-dc{display:flex;flex-direction:column;gap:10px;padding:26px 26px 22px;border-radius:28px;min-height:100%}
+.c-pg a.c-dc:hover{color:inherit}
+.c-pg a.c-dc:hover h3{color:var(--pri)}
+.c-dc p{margin:0;color:var(--tx2);font-size:15px}
+.c-meta{font:500 11px var(--font-body);letter-spacing:.12em;text-transform:uppercase;color:var(--tx2)}
+.c-tbd{display:inline-flex;align-items:center;gap:6px;min-height:26px;padding:0 10px;border-radius:999px;border:1px dashed var(--pri);color:var(--tx);font:500 12px var(--font-body);letter-spacing:.01em;white-space:nowrap}
+.c-tbd::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--pri)}
+.c-ed{display:flex;flex-direction:column;gap:14px}
+.c-ed p{margin:0;color:var(--tx2)}
+.c-ed ul{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:10px}
+.c-ed li{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between;padding-top:10px;border-top:1px solid var(--ln);font-size:14px;color:var(--tx)}
+.c-etbl{width:100%;border-collapse:collapse;font-size:14px;min-width:560px}
+.c-etbl th,.c-etbl td{text-align:left;padding:12px 14px;border-bottom:1px solid var(--ln)}
+.c-etbl th{font:500 11px var(--font-body);letter-spacing:.12em;text-transform:uppercase;color:var(--tx2)}
+.c-etbl td{color:var(--tx)}
+/* FAQ. */
+.c-faq{display:flex;flex-direction:column}
+.c-faq details{border-top:1px solid var(--ln2)}
+.c-faq details:first-child{border-top:0}
+.c-faq summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:64px;padding:12px 0;cursor:pointer}
+.c-faq summary::-webkit-details-marker{display:none}
+.c-faq summary::after{content:"";flex:none;width:12px;height:12px;border-right:1.5px solid var(--tx2);border-bottom:1.5px solid var(--tx2);transform:rotate(45deg) translate(-3px,-3px)}
+.c-faq details[open] summary::after{transform:rotate(-135deg) translate(-3px,-3px)}
+.c-faq .a{margin:0 0 20px;color:var(--tx2);font-size:15.5px}
+/* the note under the FAQ opens m7 ai, the widget at the bottom right.
+   Its label is accent text on an accent tint: the accent-high token, which
+   holds 4.5:1 on the tint at rest and on hover in both themes; primary text
+   measured 4.47:1 at rest and 3.84:1 on hover in the light theme. */
+.c-faq-m7{margin-top:18px;font-size:15px;color:var(--tx2)}
+.c-faq-m7b{display:inline-flex;align-items:center;gap:6px;padding:2px 10px 2px 6px;border:0;border-radius:999px;font:600 inherit/1.4 var(--font-body);color:var(--color-accent-high);background:color-mix(in srgb,var(--pri) 14%,transparent);cursor:pointer;vertical-align:baseline}
+.c-faq-m7b:hover{background:color-mix(in srgb,var(--pri) 24%,transparent)}
+/* Video slot. */
+.c-vid{position:relative;aspect-ratio:16/9;max-width:100%;display:grid;place-items:center;overflow:hidden}
+/* the tour fills its 16:9 frame at any width */
+.c-vid video{display:block;width:100%;height:100%;object-fit:contain;background:#03080d}
+.c-vid .ghost{position:absolute;inset:0;padding:5% 6%;display:flex;flex-direction:column;gap:3.2%;opacity:.42;pointer-events:none}
+.c-vid .ghost i{display:block;height:6%;border-radius:8px;background:linear-gradient(90deg,#c1e2f02e,#c1e2f00a)}
+.c-vid .mid{position:relative;display:flex;flex-direction:column;align-items:center;gap:16px;padding:16px;text-align:center}
+.c-vid .ttl{font:400 34px/1.1 var(--font-display);letter-spacing:-.03em;color:#f4f8fb}
+.c-vid .sub{font-size:13px;color:#a7b6c1}
+/* Contact form. */
+.c-chk{display:flex;gap:12px;align-items:flex-start;font-size:14px;color:var(--tx)}
+.c-chk input{flex:none;width:20px;height:20px;margin:2px 0 0;accent-color:var(--pri)}
+.c-chk small{display:block;margin-top:4px;font-size:13px;color:var(--tx2)}
+.c-bph{display:flex;align-items:center;gap:14px;min-height:72px;padding:14px 18px;border-radius:16px;border:1px dashed var(--ln2);background:var(--fld);font-size:13px;color:var(--tx2)}
+.c-bph i{flex:none;width:24px;height:24px;border-radius:6px;box-shadow:inset 0 0 0 1.5px var(--tx2)}
+.c-msg{margin:0;padding:12px 16px;border-radius:16px;background:var(--on);font-size:14px;color:var(--tx)}
+:root[data-theme="light"] .c-pg .c-fine{color:var(--tx)!important}
+.c-mail{font:500 15px var(--font-mono);color:var(--tx);user-select:all}
+/* Consent banner: decline and accept are the same control, side by side. */
+.c-cb{position:fixed;z-index:42;left:max(20px,env(safe-area-inset-left,0px));bottom:max(20px,env(safe-area-inset-bottom,0px));width:min(520px,calc(100% - 40px));padding:22px 24px 20px!important;border-radius:28px!important}
+.c-cb::after{display:none}
+.c-cb p{margin:8px 0 0;font-size:14px;color:var(--tx2)}
+.c-cbt{display:flex;gap:10px;margin-top:16px}
+.c-cbt .c-lb{flex:1 1 0;min-height:48px}
+/* Legal views. */
+.c-legal{padding-top:96px}
+.c-doc{max-width:860px;margin:0 auto;padding:44px 52px 40px}
+.c-doc h2{font:500 22px/1.3 var(--font-display);letter-spacing:-.01em;margin:36px 0 0}
+.c-doc p,.c-doc li{color:var(--tx2);font-size:15.5px}
+.c-doc p{margin:12px 0 0}
+.c-doc ul{margin:12px 0 0;padding-left:20px;display:flex;flex-direction:column;gap:8px}
+.c-doc b{color:var(--tx);font-weight:600}
+.c-draft{display:flex;gap:12px;align-items:flex-start;margin-top:24px;padding:14px 18px;border-radius:16px;box-shadow:inset 0 0 0 1px var(--wr);color:var(--tx);font-size:14px}
+.c-draft::before{content:"";flex:none;margin-top:4px;width:10px;height:10px;transform:rotate(45deg);border-radius:2px;background:var(--wr)}
+.c-ph{display:inline;padding:1px 6px;border-radius:6px;border:1px dashed var(--pri);color:var(--tx);font-size:.92em;white-space:normal}
+/* Footer. */
+.c-pg .c-foot{color:var(--tx)!important}
+.c-foot a,.c-foot button{padding:12px 0}
+.c-foot button{border:0;background:none;color:inherit;font:inherit;cursor:pointer}
+.c-pg .c-foot button:hover{color:var(--pri)}
+
+/* Journey: a winding path of nine steps (3 per row, the middle row right to left). */
+.c-jn{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:56px 64px;margin-top:48px}
+.c-jn>*{min-width:0;position:relative}
+.c-jt{display:inline-flex;align-items:center;justify-self:start;gap:8px;min-height:36px;padding:0 16px;border-radius:999px;font:500 13px var(--font-body);letter-spacing:.02em;color:var(--tx);background:var(--pt2);box-shadow:inset 0 0 0 1px var(--pri)}
+.c-jt.end{justify-self:end}
+.c-js{display:flex;flex-direction:column;gap:10px;padding:24px 24px 18px;border-radius:24px;background:var(--pt2);-webkit-backdrop-filter:blur(16px) saturate(170%);backdrop-filter:blur(16px) saturate(170%);box-shadow:inset 0 0 0 1px var(--pe),inset 0 1px 0 0 var(--sp1),0 24px 60px -40px #000000b3}
+.c-js .hd{display:flex;align-items:center;gap:12px}
+.c-js .c-num{flex:none;width:32px;height:32px;font-size:13px}
+.c-js p{margin:0;color:var(--tx2);font-size:15px}
+.c-js .c-cmp{margin-top:2px}
+/* Connectors: a thin line of flowing dashes with an arrowhead, drawn in the gap toward the next step. */
+.c-jn [data-to]::after{content:"";position:absolute;pointer-events:none;background:repeating-linear-gradient(var(--jdir,90deg),var(--pri) 0 6px,transparent 6px 12px);opacity:.75;animation:c-jflow 1.2s linear infinite}
+.c-jn [data-to]::before{content:"";position:absolute;width:8px;height:8px;border-top:1.5px solid var(--pri);border-right:1.5px solid var(--pri);opacity:.9;pointer-events:none}
+.c-jn [data-to="r"]::after{left:calc(100% + 8px);top:50%;width:48px;height:1.5px;--jdir:90deg}
+.c-jn [data-to="r"]::before{left:calc(100% + 48px);top:calc(50% - 3.25px);transform:rotate(45deg)}
+.c-jn [data-to="l"]::after{right:calc(100% + 8px);top:50%;width:48px;height:1.5px;--jdir:270deg}
+.c-jn [data-to="l"]::before{right:calc(100% + 48px);top:calc(50% - 3.25px);transform:rotate(-135deg)}
+.c-jn [data-to="d"]::after{left:50%;top:calc(100% + 8px);width:1.5px;height:40px;--jdir:180deg}
+.c-jn [data-to="d"]::before{left:calc(50% - 3.25px);top:calc(100% + 40px);transform:rotate(135deg)}
+@keyframes c-jflow{from{background-position:0 0}to{background-position:12px 12px}}
+.c-still .c-jn [data-to]::after{animation:none}
+@media (prefers-reduced-motion:reduce){.c-jn [data-to]::after{animation:none}}
+.c-jn .j1{grid-area:2/1}.c-jn .j2{grid-area:2/2}.c-jn .j3{grid-area:2/3}.c-jn .j4{grid-area:3/3}.c-jn .j5{grid-area:3/2}.c-jn .j6{grid-area:3/1}.c-jn .j7{grid-area:4/1}.c-jn .j8{grid-area:4/2}.c-jn .j9{grid-area:4/3}.c-jn .j10{grid-area:5/3}
+.c-jn .c-jt{grid-area:1/1}.c-jn .c-jt.end{grid-area:5/2;align-self:center}
+
+/* Journey, tightened: about a third less height, same path; the gap above it is the standard section gap. */
+#features .c-lead{margin-top:12px}
+.c-pg .c-jn{gap:24px 36px;margin-top:22px}
+.c-pg .c-js{gap:5px;padding:14px 16px 10px;border-radius:20px}
+.c-pg .c-js .hd{gap:10px}
+.c-pg .c-js .c-num{width:28px;height:28px;font-size:12px}
+.c-pg .c-js h3{font-size:17px}
+.c-pg .c-js p{font-size:14px;line-height:1.5}
+.c-pg .c-js .c-cmp{margin-top:0;padding:0;background:none;box-shadow:none;font-size:12.5px!important;line-height:1.45}
+.c-pg .c-jt{min-height:28px;font-size:12.5px}
+.c-pg .c-jn [data-to="r"]::after{left:calc(100% + 5px);width:23px}
+.c-pg .c-jn [data-to="r"]::before{left:calc(100% + 24px)}
+.c-pg .c-jn [data-to="l"]::after{right:calc(100% + 5px);width:23px}
+.c-pg .c-jn [data-to="l"]::before{right:calc(100% + 24px)}
+.c-pg .c-jn [data-to="d"]::after{top:calc(100% + 4px);height:13px}
+.c-pg .c-jn [data-to="d"]::before{top:calc(100% + 13px)}
+/* Views and canvas parts. */
+@media (prefers-reduced-transparency:reduce){.c-pan,.c-vP .c-p-feat,.c-vP .c-p-perf,.c-vP .c-p-stats,.c-vW .c-p-why,.c-vL .c-frame{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}.c-pan,.c-vP .c-p-feat,.c-vP .c-p-perf,.c-vP .c-p-stats,.c-vW .c-p-why{background:var(--deep)!important}}
+@media (max-width:760px){
+
+.c-jn{grid-template-columns:minmax(0,1fr);gap:48px}
+.c-pg .c-jn{gap:26px}
+#features.c-sec{padding-top:64px}
+.c-jn>*{grid-area:auto!important}
+.c-jn .c-jt.end{justify-self:start}
+.c-jn [data-to]::after{left:28px!important;right:auto!important;top:calc(100% + 4px)!important;width:1.5px!important;height:15px!important;--jdir:180deg}
+.c-jn [data-to]::before{left:24.75px!important;right:auto!important;top:calc(100% + 15px)!important;transform:rotate(135deg)!important}
+.c-mbtn{display:inline-flex}
+.c-hdr .c-seg button{padding:0 12px}
+.c-pan{padding:24px 20px;border-radius:24px}
+.c-pan::after{left:-16px;width:70%}
+.c-cap>div:nth-child(-n+3){border-top-color:var(--ln2)}
+.c-cap>div:first-child{border-top-color:transparent}
+.c-doc{padding:28px 20px}
+.c-doc h1{font-size:36px!important}
+.c-vid .ttl{font-size:22px}
+.c-vid .mid{gap:10px}
+.c-step{padding:22px 20px 18px}
+.c-cbt{flex-direction:column}
+.c-cb{left:16px;bottom:16px;width:calc(100% - 32px)}
+.cb-on .c-launch{display:none}
+.c-fask{right:16px;width:calc(100% - 32px)}
+.c-legal{padding-top:56px}
+.c-code{font-size:12px;padding:18px 18px 20px}
+.c-code .hl{margin:0 -18px;padding:0 18px}
+}
+/* ---- Site build: the canvas's inline styles as classes, plus the
+   working states the canvas only drew (answers, form status, challenge). ---- */
+html,body{margin:0;background:var(--color-bg)}
+body{min-height:100vh}
+.c-defs{position:absolute;width:0;height:0;overflow:hidden}
+.m7-stop-light{stop-color:var(--color-brand-light)}.m7-stop-strong{stop-color:var(--color-brand-strong)}.m7-stop-blue{stop-color:var(--color-brand-blue)}
+.c-m7eyes{stroke:var(--color-brand-eyes)}
+.c-skip{position:absolute;left:16px;top:-60px;z-index:60;padding:10px 16px;border-radius:999px;background:var(--color-surface);color:var(--color-text);font:500 14px var(--font-body)}
+.c-skip:focus{top:12px}
+html[data-motion="off"] .c-aur i,html[data-motion="off"] .c-pk{animation-play-state:paused}
+.c-ibtn .i-play{display:none}.c-still .c-ibtn .i-play{display:block}.c-still .c-ibtn .i-pause{display:none}
+/* Header. */
+.c-hbar{--r:999px;display:flex;align-items:center;gap:12px;min-height:60px;padding:0 6px 0 22px}
+.c-brand{display:flex;align-items:center;gap:10px;flex:none}
+.c-brand span{font:500 19px var(--font-display);letter-spacing:-.02em}
+.c-links{display:flex;gap:4px;margin-left:12px;font-size:14px;color:var(--tx2)}
+.c-links a{padding:12px}
+.c-tools{margin-left:auto;display:flex;align-items:center;gap:4px;min-width:0}
+.c-menu[hidden]{display:none}
+.c-menu button{display:flex;align-items:center;min-height:48px;padding:0 18px;border:0;border-radius:16px;background:none;color:inherit;font:inherit;font-size:15px;text-align:left;cursor:pointer}
+.c-menu .c-menu-pri{color:var(--pri)}
+/* Hero. */
+.c-top{padding-top:96px}
+.c-hero-row{align-items:flex-end;gap:48px}
+.c-hero-tx{flex:1.3 1 420px;min-width:0}
+.c-h1{font-size:82px;margin-top:24px}
+.c-hero-lead{font-size:19px;color:var(--tx2);margin:28px 0 0}
+.c-hero-cta{display:flex;flex-wrap:wrap;gap:12px;margin-top:40px}
+/* the tour link stands out: a round brand play button and the label */
+.c-hero-tour{display:flex;width:fit-content;align-items:center;gap:14px;min-height:48px;margin-top:22px;font:600 16px var(--font-body);color:var(--tx);text-decoration:none}
+.c-hero-tour .c-play{display:grid;place-items:center;width:48px;height:48px;border-radius:50%;color:#041319;
+  background:radial-gradient(circle at 35% 30%,#a8f1fa 0%,#6de2f1 38%,#29bfd4 100%);box-shadow:0 0 0 6px #6de2f126,0 10px 24px -8px #29bfd4;transition:transform .2s,box-shadow .2s}
+.c-hero-tour .c-play svg{margin-left:3px}
+.c-hero-tour:hover .c-play,.c-hero-tour:focus-visible .c-play{transform:scale(1.06);box-shadow:0 0 0 9px #6de2f133,0 12px 28px -8px #29bfd4}
+.c-hero-tour:hover span:last-child{text-decoration:underline;text-underline-offset:3px}
+/* a soft radar pulse draws the eye to the tour: a ring
+   leaves the button every 2.4 s, five times (about 13 s), then stops; hover
+   or focus stops it at once; never under reduced motion */
+.c-hero-tour .c-play{position:relative}
+.c-hero-tour .c-play::after{content:"";position:absolute;inset:0;border-radius:50%;pointer-events:none;border:3px solid var(--c-tour-ring,#6de2f1);background:radial-gradient(circle,transparent 55%,color-mix(in srgb,var(--c-tour-ring,#6de2f1) 22%,transparent) 100%);opacity:0;
+  animation:c-tour-pulse 2.4s cubic-bezier(.2,.6,.3,1) 1.2s 5}
+:root[data-theme="light"] .c-hero-tour{--c-tour-ring:#1aa7bc}
+.c-hero-tour:hover .c-play::after,.c-hero-tour:focus-visible .c-play::after{animation:none}
+@keyframes c-tour-pulse{0%{transform:scale(1);opacity:1}70%{opacity:.35}100%{transform:scale(1.75);opacity:0}}
+@media (prefers-reduced-motion:reduce){.c-hero-tour .c-play{transition:none}.c-hero-tour .c-play::after{animation:none}}
+.c-hero-art{flex:1 1 340px;min-width:0;position:relative}
+.c-botbig{position:absolute;width:480px;height:480px;right:-56px;top:-262px}
+/* The request path (RequestPath.astro): the README's diagram, in the
+   colours of its light and dark variants, chosen by the site's theme. The
+   three-column layout from 761 px, the stack below. Its pulses are boxes
+   site.ts moves by transform; paused, under reduced motion or with no
+   script, there are none and the arrows stand still. */
+.c-rp{margin-top:104px;--rp-bg:#050a12;--rp-rim:#c1e2f02e;--rp-acc:#6de2f1;--rp-hd:#6de2f1;--rp-tx:#f4f8fb;--rp-tx2:#a7b6c1;--rp-sep:#8496a2;--rp-box:#08141fe6;--rp-boxl:#ffffff2e;--rp-pulse:#e2fcff}
+:root[data-theme="light"] .c-rp{--rp-bg:#e3ecf1;--rp-rim:#0b2a3633;--rp-acc:#066778;--rp-hd:#044a56;--rp-tx:#08171e;--rp-tx2:#3a525d;--rp-sep:#52676f;--rp-box:#ffffff8c;--rp-boxl:#ffffffd9;--rp-pulse:#29bfd4}
+.c-rp-l{position:relative}
+.c-rp svg{display:block;width:100%;height:auto;overflow:visible}
+.c-rp-tall{display:none}
+@media (max-width:760px){.c-rp-wide{display:none}.c-rp-tall{display:block}}
+.c-rp .fr{fill:var(--rp-bg);stroke:var(--rp-rim)}
+.c-rp .hd{font:500 10px var(--font-body);letter-spacing:1.3px;fill:var(--rp-hd);text-anchor:middle}
+.c-rp .bx{fill:var(--rp-box);stroke:var(--rp-boxl)}
+.c-rp .bx.mo{fill:none;stroke:var(--rp-tx2);stroke-opacity:.6;stroke-dasharray:5 4}
+.c-rp .ic{fill:none;stroke:var(--rp-acc);stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.c-rp .bt{font:500 13px var(--font-display);fill:var(--rp-tx)}
+.c-rp .bt.mid{text-anchor:middle}
+.c-rp .dt{font:500 12px var(--font-display);fill:var(--rp-tx)}
+.c-rp .dt.mo{fill:var(--rp-tx2)}
+.c-rp .ar{fill:none;stroke:var(--rp-acc);stroke-opacity:.45;stroke-width:1.4}
+.c-rp .ah{fill:var(--rp-acc)}
+.c-rp .nm{font:500 17px var(--font-display);letter-spacing:-.3px;fill:#f4f8fb}
+.c-rp .dv{stroke:#c1e2f02e}
+.c-rp .bu{fill:#6de2f1}.c-rp .bu.mo{fill:#a7b6c1}
+.c-rp .ct{font:400 12px var(--font-body);fill:#f4f8fb}.c-rp .ct.mo{fill:#a7b6c1}
+.c-rp .tk{stroke:var(--rp-acc);stroke-opacity:.35;stroke-width:1.2;stroke-dasharray:2 4;stroke-linecap:round}
+.c-rp .td{fill:var(--rp-acc);fill-opacity:.6}
+.c-rp .ot{font:500 13px var(--font-display);fill:var(--rp-tx)}
+.c-rp .sp{fill:var(--rp-sep)}
+.c-rp .os{font:400 11px var(--font-body);fill:var(--rp-tx2)}
+.c-rp-p{position:absolute;left:0;top:0;width:12px;height:2.4px;margin:-1.2px 0 0 -6px;border-radius:2px;background:var(--rp-pulse);opacity:0;pointer-events:none}
+.c-still .c-rp-p,html[data-motion="off"] .c-rp-p{display:none}
+@media (prefers-reduced-motion:reduce){.c-rp-p{display:none}}
+.c-p-stats{margin-top:72px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));border-top:1px solid var(--ln2)}
+.c-stat{padding:28px 24px 0;border-left:1px solid var(--ln)}
+.c-stat:first-child{padding-left:0;border-left:0}
+.c-stat .c-sl{font-size:36px;display:block}
+.c-stat>div{font-size:14px;color:var(--tx2);margin-top:8px}
+/* Console frame. */
+.c-tabwrap{display:flex;justify-content:center;position:relative;z-index:1;margin-bottom:-27px}
+.c-tabwrap-code{margin:44px 0 -27px}
+.c-kframe{display:flex;min-height:452px}
+.c-rail{width:204px;flex:none;border-right:1px solid var(--ln);padding:22px 12px;display:flex;flex-direction:column;gap:2px;font-size:13px;color:var(--tx2)}
+.c-rail .on{background:var(--on);color:var(--tx)}
+.c-rail-hd{display:flex;align-items:center;gap:8px;padding:0 10px 16px;color:var(--tx)}
+.c-rail-hd span{font:500 15px var(--font-display);padding:0}
+.c-rail-ft{margin-top:auto;padding:10px;font-size:12px;border-top:1px solid var(--ln)}
+.c-rail-ft span{padding:0}
+.c-kbody{flex:1;min-width:0;padding:44px 26px 22px}
+/* each tab fills the frame's height on desktop, its rows spread down to the
+   note at the bottom (no empty space under the data) */
+@media (min-width:761px){.c-kframe{min-height:548px}.c-rail-ft{white-space:nowrap}.c-kbody{display:flex;flex-direction:column}.c-kbody>[role=tabpanel]:not([hidden]){flex:1;display:flex;flex-direction:column}
+.c-kbody .c-budgets,.c-kbody .c-routes{flex:1;justify-content:space-between}.c-kbody .c-routes{display:flex;flex-direction:column}.c-kbody .c-knote{margin-top:auto;padding-top:14px}.c-kbody .c-scroll{flex:1}.c-kbody .c-scroll>.c-tbl{height:100%}}
+.c-khd{display:flex;flex-wrap:wrap;align-items:baseline;gap:12px;margin-bottom:14px}
+.c-khd span:first-child{font:500 19px var(--font-display)}
+.c-khd span:last-child{font-size:12px;color:var(--tx3)}
+.c-scroll{overflow-x:auto}
+.c-knote{margin:14px 0 0;font-size:12.5px;color:var(--tx3)}
+.c-pg .c-k .hi,.c-tbl .hi{color:var(--tx)}
+.c-budgets{display:flex;flex-direction:column;gap:22px;font-size:13px;color:var(--tx2);margin-top:10px}
+.c-budget-hd{display:flex;justify-content:space-between;margin-bottom:8px}
+.c-track{height:5px;border-radius:3px;background:var(--on)}
+.c-fill{height:5px;border-radius:3px;background:var(--pri)}
+.c-fill.warn{background:var(--color-status-warning)}
+.c-routes{font-size:13px;color:var(--tx2);margin-top:6px}
+.c-routes>div{display:grid;grid-template-columns:1.5ch minmax(0,1fr) auto;align-items:baseline;column-gap:12px;row-gap:6px;padding:16px 0;border-top:1px solid var(--ln)}
+.c-routes>div:last-child{border-bottom:1px solid var(--ln)}
+.c-routes .pri{color:var(--pri)}.c-routes .r{justify-self:end;text-align:right}
+.c-cbar-top{padding-top:34px}
+/* Sections. */
+.c-sec .c-h2,.c-sec h2.c-d{margin-top:16px}
+.c-mt44{margin-top:44px}
+.c-w820{}
+.c-one{--min:100%}.c-g420{--min:420px}.c-g340{--min:340px}
+.c-mta{margin-top:auto}
+/* Performance: m7gtw's own figures, big, one line of
+   context each; the comparison lives in the docs. */
+.c-perf-src{margin-top:18px}
+.c-tnote{font-size:13px;margin:14px 0 0;color:var(--tx2)}
+:root[data-theme="light"] .c-pg .c-tnote{color:var(--tx)}
+.c-dib .c-link{font-size:14px}
+.c-h3big{font-size:26px}
+.c-edcta{margin-top:6px;display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+/* m7 ai: the section's example and the floating panel. */
+.c-ask-row{gap:56px;align-items:flex-start}
+.c-ask-tx{flex:1 1 380px;min-width:0}
+.c-ask-demo{flex:1 1 420px;min-width:0}
+.c-askcard{--rim:12px;width:100%}
+.c-askhd{display:flex;align-items:center;gap:12px;padding:18px 24px;border-bottom:1px solid var(--ln)}
+.c-askttl{flex:1;min-width:0}
+.c-askttl>div:first-child{font-weight:600}
+.c-asksub{font-size:12px;color:var(--tx2)}
+.c-asklog{padding:24px 24px 12px;display:flex;flex-direction:column;gap:16px;font-size:15px}
+.c-qb{align-self:flex-end;max-width:85%;padding:10px 16px;border-radius:20px 20px 6px 20px;background:var(--on);box-shadow:inset 0 0 0 .5px var(--ln2);overflow-wrap:anywhere}
+.c-ab{max-width:92%;overflow-wrap:anywhere}
+.c-ab p{margin:0 0 10px}.c-ab p:last-child{margin-bottom:0}
+.c-pending{color:var(--tx2)}
+.c-src-link{display:inline-block;font-size:12px;margin-top:10px;color:var(--pri);text-decoration:underline;text-underline-offset:3px}
+.c-ask-src{font-size:12.5px;color:var(--tx2);margin-top:6px}
+.c-askform{display:flex;gap:8px;padding:12px}
+.c-askq{flex:1;min-width:0}
+.c-askq .c-in{border-radius:24px}
+.c-askfine{padding:0 24px 18px;font-size:12.5px;color:var(--tx2)}
+.c-fask{display:flex;flex-direction:column;max-height:min(640px,calc(100vh - 120px))}
+.c-fask[hidden]{display:none}
+.c-fask .c-askhd{padding:16px 20px}
+.c-fask .c-asklog{flex:1;min-height:0;overflow-y:auto;padding:18px 20px 6px}
+.c-askintro{margin:0}
+.c-fask .c-askfine{padding:0 20px 16px}
+.c-ts{padding:0 12px}
+.c-ts:empty{display:none}
+/* Contact. */
+.c-contact-row{gap:56px;align-items:flex-start}
+.c-contact-tx{flex:1 1 340px;min-width:0}
+.c-contact-form{flex:1 1 460px;min-width:0}
+.c-mailrow{margin-top:28px;display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.c-lb-sm{min-height:44px;padding:0 18px}
+.c-form{display:flex;flex-direction:column;gap:18px}
+.c-form textarea.c-in{resize:vertical;min-height:120px}
+.c-hp{position:absolute!important;left:-10000px;width:1px;height:1px;overflow:hidden}
+.c-ts-form{padding:0}
+.c-ts-ph{display:block;font-size:13px;color:var(--tx2)}
+.c-sendrow{display:flex;flex-wrap:wrap;gap:16px;align-items:center}
+.c-keeps{font-size:13px;color:var(--tx2)}
+.c-msg.ok{box-shadow:inset 0 0 0 1px var(--ok)}
+.c-msg[hidden]{display:none}
+button.c-f:disabled{opacity:.7;cursor:progress}
+/* Footer. */
+.c-foot{margin-top:120px;padding-top:24px;padding-bottom:104px;border-top:1px solid var(--ln);display:flex;flex-wrap:wrap;gap:0 28px;align-items:center;font-size:13.5px}
+.c-foot-brand{display:flex;align-items:center;gap:8px;font:500 15px var(--font-display)}
+.c-foot-mail{margin-left:auto;font-size:13.5px}
+.c-foot-rights{flex-basis:100%;font-size:12.5px}
+/* Legal. */
+.c-legal-h1{font-size:52px;margin-top:16px}
+.c-updated{font-size:14px;color:var(--tx2)}
+.c-doc code.c-mail{font-size:.92em}
+.c-doc button.c-lb{margin-top:8px}
+/* The analytics consent banner sits above the launcher. */
+.m7-consent{z-index:45}
+@media (max-width:760px){
+.c-h1{font-size:44px}
+.c-top{padding-top:56px}
+.c-stat{padding:18px 0!important}
+.c-kbody{padding:44px 16px 18px}
+.c-legal-h1{font-size:36px}
+.c-foot-mail{margin-left:0}
+.c-links,.c-hide{display:none!important}
+}
+.c-tbl td.c-ok{color:var(--ok)}.c-tbl td.c-er{color:var(--wr)}.c-pg .c-k{--ok:#7be0b0;--wr:#ffb38a}
+.c-src-link{display:block;width:fit-content}.c-pg a.c-link{color:var(--pri)}
+.c-ibtn.c-mbtn{display:none}
+@media (max-width:760px){.c-ibtn.c-mbtn{display:inline-flex}}
+.c-pg a.c-link,.c-pg a.c-src-link{text-decoration:underline;text-underline-offset:3px}
+.c-in::placeholder{color:var(--tx2);opacity:1}
+.c-code{white-space:pre;overflow-wrap:normal}
+.c-code .c{color:#a7b6c1}
+:root[data-theme="light"] .c-pg.c-vL .c-k .c-tbl th{color:#8496a2}
+/* The full link row needs about 960px with the language and theme controls:
+   below that the menu button takes over, so tablets never cut the header. */
+@media (max-width:960px){.c-links{display:none!important}.c-ibtn.c-mbtn{display:inline-flex}
+/* Between phone and desktop the hero stacks: the big m7 takes its phone size and
+   place, above the request path, instead of sitting over the lead text. */
+.c-botbig{width:220px!important;height:220px!important;right:-20px!important;top:0!important}
+.c-rp{margin-top:150px!important}}
+/* m7 ai open: the page behind dims and blurs, and the
+   panel is near-opaque in both themes, so the chat never competes with the
+   hero card or the numbers behind it. On a phone the panel is a bottom sheet
+   and the page stops scrolling under it. */
+.c-fask-scrim{position:fixed;inset:0;z-index:40;background:#03080dad;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+.c-fask-scrim[hidden]{display:none}
+:root[data-theme="light"] .c-fask-scrim{background:#0b2a3666}
+.c-fask{--tint:#071018f5}
+:root[data-theme="light"] .c-fask{--tint:#f4f8fbf7}
+@media (prefers-reduced-transparency:reduce){.c-fask-scrim{-webkit-backdrop-filter:none;backdrop-filter:none;background:#03080de6}}
+@media (max-width:760px){
+.c-fask{left:8px;right:8px;width:auto;bottom:max(8px,env(safe-area-inset-bottom,0px));max-height:calc(100dvh - 88px)}
+:root.c-ask-open,:root.c-ask-open body{overflow:hidden}
+}
+/* The priority number always stays beside its target; on a phone the detail
+   goes to its own line, right-aligned, for every row alike. */
+@media (max-width:760px){.c-routes>div{grid-template-columns:1.5ch minmax(0,1fr)}.c-routes .r{grid-column:2/-1}}
+/* Touch devices: no moving background and no backdrop
+   blur. A phone redrew every glass panel's blur on every frame of the drifting
+   background, so scrolling and typing stuttered. Panels take the solid
+   fallback the reduced-transparency path already uses. */
+@media (hover:none) and (pointer:coarse){
+.c-aur i,.c-rb{animation:none!important}
+.c-g::before,.c-lb::before{-webkit-backdrop-filter:none!important;backdrop-filter:none!important;background:var(--deep)!important}
+*,*::before,*::after{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+.c-pan,.c-vP .c-p-feat,.c-vP .c-p-perf,.c-vP .c-p-stats,.c-vW .c-p-why,.c-js{background:var(--deep)!important}
+.c-g::after,.c-lb::after{display:none}
+.c-fask-scrim{-webkit-backdrop-filter:none!important;backdrop-filter:none!important;background:#03080de0}
+:root[data-theme="light"] .c-fask-scrim{background:#0b2a36b0}
+}
+
+/* Footer on a phone: the brand on its own line, the links
+   in two even columns (product, then legal), the address and the rights
+   below, instead of a wrapped row that left uneven gaps. */
+@media (max-width:760px){
+.c-foot{display:grid;grid-template-columns:1fr 1fr;gap:0 16px;align-items:start;padding-bottom:120px}
+.c-foot-brand{grid-column:1/-1;padding:4px 0 12px}
+.c-foot a,.c-foot button{padding:11px 0;text-align:left;justify-self:start}
+.c-foot-mail{grid-column:1/-1;margin:12px 0 0;padding-top:16px!important;border-top:1px solid var(--ln);justify-self:stretch!important}
+.c-foot-rights{grid-column:1/-1;padding-top:8px}
+}
+/* No sideways pan on a phone. The background's light
+   rings reach 250-600 px past the right edge by design; iOS Safari still let
+   the page pan although scrollWidth read the viewport's width. On phones and
+   touch screens, where the background stands still, they are cut at their
+   own layer (overflow clip and paint containment, so composited children are
+   cut too; on a desktop the layer moves with the scroll and keeps its reach),
+   and the document clips sideways as a guard everywhere (hidden is the root's
+   fallback for a Safari without clip; body gets clip only, since hidden there
+   would end the sticky header). The big m7 sat 4 px past the edge. A field
+   under 16 px makes iOS zoom in on focus and leaves the zoomed page free to
+   pan, so fields are 16 px on phones and touch screens. */
+html{overflow-x:hidden;overflow-x:clip}
+body{overflow-x:clip}
+@media (max-width:760px),(hover:none) and (pointer:coarse){
+.c-aur{overflow:hidden;overflow:clip;contain:paint}
+.c-in{font-size:16px}
+}
+/* A step's body in its own box, so a phone can fold it under the step's
+   title; on a wide screen it is the card's lower part, the path still at the
+   bottom. */
+.c-js .bd{flex:1;display:flex;flex-direction:column;gap:inherit;min-width:0}
+.c-step .hd{display:flex;flex-direction:column;align-items:flex-start;gap:12px}
+.c-step .tx>.bd{display:flex;flex-direction:column;gap:12px}
+/* Phones: about half the length, every section kept.
+   Tighter rhythm; the nine steps fold to their titles, two by two; the
+   quickstart keeps its first step open; stats, docs cards and editions two by
+   two; the console keeps the four columns that tell the story and no longer
+   scrolls sideways; the m7 ai card without its example; the drop-in and
+   editions quickstart buttons go, since the hero carries it. Headings,
+   leads, calls to action, figures, contact and footer are centred; steps,
+   answers, code, tables and the form stay left-aligned, where centring hurts
+   reading. */
+@media (max-width:760px){
+.c-sec,#features.c-sec{padding-top:48px}
+.c-top{padding-top:28px}
+.c-h2{font-size:30px}
+.c-sec .c-h2,.c-sec h2.c-d{margin-top:10px}
+.c-lead,#features .c-lead{font-size:16px;margin-top:12px}
+.c-mt44{margin-top:24px}
+.c-note{margin-top:12px}
+.c-ey,.c-h2,.c-lead,.c-hero-lead,.c-h1{text-align:center;margin-left:auto;margin-right:auto}
+.c-hero-cta,.c-dib,.c-mailrow{justify-content:center}
+.c-hero-tour{margin-left:auto;margin-right:auto}
+/* Hero: the two buttons share a row where they fit; a smaller m7, inside the screen. */
+.c-h1{margin-top:12px}
+.c-hero-lead{font-size:17px;margin-top:16px}
+.c-hero-row{gap:20px}
+.c-hero-cta{gap:10px;margin-top:22px}
+.c-hero-cta a{min-height:46px;padding:0 16px;font-size:14.5px}
+.c-botbig{width:160px!important;height:160px!important;right:-8px!important}
+.c-rp{margin-top:108px!important}
+.c-p-stats{margin-top:28px;grid-template-columns:1fr 1fr}
+.c-vP .c-p-stats{padding:2px 14px 12px}
+.c-stat{padding:14px 6px!important;text-align:center}
+.c-stat:nth-child(-n+2){border-top:0}
+.c-stat:nth-child(2n){border-left:1px solid var(--ln)!important}
+.c-stat .c-sl{font-size:27px}
+.c-stat>div{font-size:12.5px;margin-top:4px}
+/* Console. */
+.c-kframe{min-height:0}
+.c-kbody{padding:40px 12px 14px}
+.c-khd{margin-bottom:8px}
+.c-console .c-tbl{min-width:0;font-size:11px}
+.c-console .c-tbl :is(th,td){padding:8px 6px}
+.c-console .c-tbl :is(th,td):is(:nth-child(2),:nth-child(4),:nth-child(6),:nth-child(8)){display:none}
+.c-knote{margin-top:10px}
+.c-src{margin-top:10px;text-align:center}
+/* Drop-in. */
+.c-tabwrap-code{margin:24px 0 -27px}
+#dropin .c-dib{display:none}
+.c-code{font-size:11.5px;line-height:1.65}
+/* Journey. */
+.c-pg .c-jn{gap:10px;margin-top:20px}
+.c-pg .c-jn .c-jt{min-height:26px}
+/* Performance figures: three across, the unit under the number. */
+.c-perf-src{margin-top:12px;text-align:center}
+#performance .c-dib .c-lb{text-align:center;padding:10px 22px;line-height:1.35}
+/* Quickstart. */
+.c-grid{gap:14px}
+.c-step{padding:18px 16px 16px;gap:14px}
+.c-step>.tx,.c-step .tx>.bd{gap:8px}
+.c-step .c-code{padding:12px 10px;font-size:11.5px}
+/* Docs: two by two, label, title and path. */
+.c-g420{grid-template-columns:1fr 1fr;gap:10px}
+.c-dc{padding:16px 14px 14px;border-radius:22px;gap:6px}
+.c-dc .c-h3{font-size:16.5px}
+.c-dc p{display:none}
+#docs .c-note{text-align:center}
+/* m7 ai: the card keeps its header, field and fine print. */
+.c-ask-row{gap:22px}
+.c-ask-tx{text-align:center}
+.c-askex{display:none}
+.c-askhd{padding:14px 18px}
+/* Editions side by side, without the label that repeats the title, the
+   quickstart button and the second copy of the address. */
+.c-g340{grid-template-columns:1fr 1fr;gap:10px}
+.c-pan.c-ed{padding:18px 14px;border-radius:22px;gap:10px}
+.c-ed .c-meta,.c-ed .c-mail,.c-ed .c-f{display:none}
+.c-ed p{font-size:14px;line-height:1.45}
+.c-ed .c-h3big{font-size:20px}
+.c-edcta{margin-top:auto}
+.c-ed .c-lb{min-height:44px;padding:0 16px;font-size:14px}
+#editions>.c-note{text-align:center}
+/* FAQ. */
+.c-pan.c-faq{padding:8px 18px}
+.c-faq summary{min-height:48px;padding:6px 0}
+.c-faq .c-h3{font-size:16.5px}
+.c-faq .a{margin-bottom:14px;font-size:15px}
+/* Contact: centred text; name and e-mail side by side. */
+.c-contact-row{gap:24px}
+.c-contact-tx{text-align:center}
+.c-mailrow{margin-top:18px}
+.c-form.c-pan{padding:20px 16px}
+.c-form{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.c-form>*{grid-column:1/-1;min-width:0}
+.c-form>label[for="c-name"],.c-form>label[for="c-email"]{grid-column:auto}
+.c-form textarea.c-in{min-height:84px}
+/* Footer: centred, the links in wrapped rows. */
+.c-foot{display:flex;flex-wrap:wrap;justify-content:center;gap:0 20px;margin-top:48px;padding-bottom:88px;text-align:center}
+.c-foot-brand{flex-basis:100%;justify-content:center}
+.c-pg .c-foot a,.c-pg .c-foot button{padding:10px 0;text-align:center}
+.c-foot-mail,.c-foot-rights{flex-basis:100%;text-align:center}
+}
+/* Folded steps (phones). The head script sets c-fold when scripts run, so the
+   steps are folded from the first paint and nothing moves when site.ts adds
+   the buttons; without scripts every step stays open. Journey steps sit two
+   by two, in reading order, and an open one takes the whole row; the numbers
+   carry the order, so the little arrows rest here. */
+@media (max-width:760px){
+.c-fold .hd{flex-direction:row;align-items:center;gap:10px;cursor:pointer}
+.c-fold .hd h3{flex:1;min-width:0;min-height:44px;display:flex;align-items:center}
+.c-fold .hd h3 button{all:unset;display:block;width:100%;cursor:pointer}
+.c-fold .hd h3 button:focus-visible{outline:2px solid var(--fr);outline-offset:4px;border-radius:8px}
+.c-fold .hd::after{content:"";flex:none;width:8px;height:8px;margin-right:4px;border-right:1.5px solid var(--tx2);border-bottom:1.5px solid var(--tx2);transform:rotate(45deg) translate(-2px,-2px)}
+.c-fold .c-js .hd::after{content:none}
+.c-fold .open>.hd::after,.c-fold .open>.tx>.hd::after{transform:rotate(-135deg) translate(-2px,-2px)}
+.c-fold .c-js:not(.open) .bd,.c-fold .c-step:not(.open) .bd,.c-fold .c-step:not(.open)>.c-frame{display:none}
+.c-fold .c-step:not(.open){padding:6px 16px}
+.c-fold .c-pg .c-jn{grid-template-columns:1fr 1fr;gap:8px}
+.c-fold .c-jt,.c-fold .c-js.open{grid-column:1/-1!important}
+.c-fold .c-jt{justify-self:start}
+.c-fold .c-jn [data-to]::before,.c-fold .c-jn [data-to]::after{display:none}
+.c-fold .c-pg .c-js{padding:4px 10px 4px 8px}
+.c-fold .c-pg .c-js.open{padding-bottom:12px}
+.c-fold .c-pg .c-js:not(.open) .hd{height:100%}
+.c-fold .c-pg .c-js:not(.open) h3{font-size:14.5px;line-height:1.25}
+.c-fold .c-pg .c-js:not(.open) .c-num{width:24px;height:24px;font-size:11px}
+}
+/* Scroll reveal (phones, on screen; see site.ts): 200 ms, started a fifth of
+   a screen before the block scrolls in (360 ms that
+   began on screen read as a block slow to render). Hidden only under c-rv,
+   which the head script sets when motion is on; shown at once if the script
+   never takes over (c-rv-on), never hidden under reduced motion, and never
+   in print. */
+@media screen and (max-width:760px){
+.c-rv:not([data-motion="off"]) :is(.c-stat,.c-js,.c-step,.c-dc,.c-ed){opacity:0;transform:translate3d(0,14px,0)}
+.c-rv:not(.c-rv-on) :is(.c-stat,.c-js,.c-step,.c-dc,.c-ed){animation:c-rvfb .3s 2.5s forwards}
+.c-rv.c-rv-on :is(.c-stat,.c-js,.c-step,.c-dc,.c-ed).in{opacity:1;transform:none;transition:opacity .2s ease-out var(--rvd,0ms),transform .2s cubic-bezier(.2,.7,.2,1) var(--rvd,0ms)}
+}
+@keyframes c-rvfb{to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.c-rv :is(.c-stat,.c-js,.c-step,.c-dc,.c-ed){opacity:1!important;transform:none!important;animation:none!important}}
+/* The big m7 on touch screens (it blinked slowly, as if
+   the page struggled). With the background still there, every ring, blob
+   and ray still carried will-change, so a phone kept some forty blurred
+   layers, each up to 1500 px wide, and composited them all on every frame
+   the m7 drew. There the background is one layer, painted once and never
+   repainted; the m7 is a layer of its own, so its frames redraw only its
+   own box; and the engine's clock follows the wall clock (web/src/m7). */
+@media (hover:none) and (pointer:coarse){
+.c-aur{will-change:transform}
+.c-aur i{will-change:auto}
+.c-botbig{contain:layout}
+}
+/* The m7 marks drawn from the shared symbol (header, footer, cards) float
+   and blink only while on screen: site.ts sets --m7-play on each, which the
+   symbol's copy inherits (public site rules: nothing animates out of sight). */
+.c-mfl,.c-mbl{animation-play-state:var(--m7-play,running)}
+
+/* Touch screens, nothing repaints while the page rests (on a phone
+   the big m7 still blinked choppy and slow, scrolling was not fluid, blocks
+   took a while to appear). A trace of an emulated phone found about 350
+   paints a second at rest, every one of them from motion drawn inside an
+   SVG: the live engine rewrites the big m7's outline every frame, the
+   launcher ran a second engine, and each small mark's float and blink
+   (transforms inside the symbol's copy) repainted the layer around it, the
+   header pill included, on every frame of a scroll. Here only composited
+   motion runs: transforms and opacity of whole boxes, which the compositor
+   animates on its own clock, so a dropped frame never slows them down.
+   - The big m7: no engine; the mark in two layers, body and eyes. It floats
+     (the whole box), blinks with an occasional double blink (scaleY of the
+     eyes' layer about their centre line, 52.4% down the mark) and glances
+     aside (translate of the eyes). A tap makes it hop (site.ts). The box is
+     inset so the body keeps the live bot's size (0.8 of the box).
+   - Small marks: no float or blink inside the symbol; the mark's own box
+     floats instead, and only while on screen (--m7-play).
+   - The request path's pulses: boxes moved by transform (site.ts), on every
+     screen; the journey connectors' dashes stand still.
+   - The background's light rings: a 45 px blur of 17 rings 1,300-1,600 px
+     wide is painted per tile as the page scrolls; WebKit on an iPhone
+     profile spent about 100 ms on each new 512 px row of tiles, one dropped
+     run of frames per half screen. Here each ring is a soft radial band
+     shaped by a conic mask, the same arc without a filter (no long frame).
+   Under reduced motion or with motion paused, only the blink stays. */
+.c-m7t{display:none}
+@media (hover:none) and (pointer:coarse){
+.c-botbig.c-m7w>svg{display:none}
+.c-m7t{display:block;position:absolute;inset:8.4%}
+.c-m7tf,.c-m7tg,.c-m7tb,.c-m7te{position:absolute;inset:0;display:block;width:100%;height:100%}
+.c-m7tf{animation:c-tfl 3s ease-in-out infinite alternate}
+.c-m7tg{animation:c-tgl 11s ease-in-out infinite}
+.c-m7te{transform-origin:50% 52.4%;animation:c-tbl 6.4s linear infinite}
+.c-m7tf,.c-m7tg,.c-m7te{animation-play-state:var(--m7-play,running)}
+.c-mfl,.c-mbl{animation:none}
+svg:has(>use[href="#c-bot"]){animation:c-tsf 3s ease-in-out infinite alternate;animation-play-state:var(--m7-play,running)}
+.c-jn [data-to]::after{animation:none}
+.c-still .c-m7tf,.c-still .c-m7tg,.c-still svg:has(>use[href="#c-bot"]),html[data-motion="off"] .c-m7tf,html[data-motion="off"] .c-m7tg,html[data-motion="off"] svg:has(>use[href="#c-bot"]){animation:none}
+.c-pg .c-rb:not(.s){filter:none;border:0;inset:-100px;background:radial-gradient(closest-side,transparent 48%,color-mix(in srgb,var(--rc) 10%,transparent) 61%,color-mix(in srgb,var(--rc) 30%,transparent) 74%,color-mix(in srgb,var(--rc) 10%,transparent) 87%,transparent);-webkit-mask:conic-gradient(#000,transparent 90deg 180deg,#0009 270deg,#000);mask:conic-gradient(#000,transparent 90deg 180deg,#0009 270deg,#000)}
+}
+@keyframes c-tfl{0%{transform:translateY(2.9%) rotate(-2deg) scale(1.01,.985)}100%{transform:translateY(-4.8%) rotate(2deg) scale(.995,1.01)}}
+@keyframes c-tsf{0%{transform:translateY(6%)}100%{transform:translateY(-6%)}}
+@keyframes c-tbl{0%,37%,39.8%,85%,87.4%,88.6%,91%,100%{transform:scaleY(1)}38.2%,86.2%,89.8%{transform:scaleY(.09)}}
+@keyframes c-tgl{0%,18%,37%,60%,77%,100%{transform:none}21%,34%{transform:translate(-4.5%,1%)}63%,74%{transform:translate(3.5%,-2%)}}
+@media (prefers-reduced-motion:reduce){.c-m7tf,.c-m7tg,svg:has(>use[href="#c-bot"]){animation:none!important}}
+/* Dark screens: the console frame and every code frame
+   take the slab card's treatment (the request path's m7gtw card draws
+   the same gradient), in both themes and on every
+   screen: its gradient (opaque, so no blur behind it is needed, on touch or
+   not) and its inset highlight, instead of a flat or see-through black.
+   The rim light the glass panels draw (::before, ::after) left a thin cyan
+   stroke down a frame's left edge and across its corner; screens go
+   without it. */
+.c-pg.c-vL .c-frame.c-k{background:linear-gradient(180deg,#172936 0%,#060d14 26%,#03080d 66%,#0c4353 118%);box-shadow:inset 0 2px 1px #ffffffb3,inset 0 0 0 1px #ffffff38,inset 0 0 0 8px #ffffff0f,inset 0 -3px 5px -1px #6de2f1,inset 0 -30px 34px -24px #29bfd4,0 30px 70px -40px #000000cc;-webkit-backdrop-filter:none;backdrop-filter:none}
+.c-pg.c-vL .c-frame.c-k::before,.c-pg.c-vL .c-frame.c-k::after{display:none}
+/* Code on a phone: no wrapped line and no highlight
+   bands. The samples are written to fit a 393 px screen (comments on their
+   own lines, long commands broken with a backslash, JSON over several
+   lines), and still copy as runnable code; a narrower screen scrolls inside
+   the block, never the page. The bands that mark the lines to change stay on
+   wider screens. */
+/* code blocks keep one background, no highlighted bands */
+/* #performance is the stats card now: it lands below the sticky header. */
+#performance{scroll-margin-top:96px}
+
+/* The link to every feature in the docs, under the journey. */
+.c-jall{display:flex;justify-content:center;margin:32px 0 0}
+/* The invitation under the m7 ai card. */
+.c-asknow{display:flex;justify-content:center;margin:24px 0 0}
+
+/* The journey steps, richer (the layout was right, the look was
+   plain). Static paint only: no animation, no blur, so nothing repaints on
+   touch. Each card leans from cyan (step 1) to blue (step 10) through --k. The
+   decoration sits in its own elements: the cards' ::before and ::after draw
+   the connectors between steps. */
+.c-sprite{position:absolute;width:0;height:0;overflow:hidden}
+.c-js{--jc:color-mix(in oklab,#29bfd4 calc(100% - var(--k,0) * 100%),#3f6fe8);position:relative;isolation:isolate}
+:root[data-theme="light"] .c-js{--jc:color-mix(in oklab,#0e8fa3 calc(100% - var(--k,0) * 100%),#2f5bd0)}
+.c-jbg{position:absolute;inset:0;z-index:-1;border-radius:inherit;pointer-events:none;overflow:hidden;background:radial-gradient(120% 150% at 0% 0%,color-mix(in oklab,var(--jc) 24%,transparent) 0%,transparent 58%),linear-gradient(135deg,color-mix(in oklab,var(--jc) 10%,transparent),transparent 72%)}
+.c-jbg::after{content:"";position:absolute;left:18px;right:18px;top:0;height:1px;background:linear-gradient(90deg,transparent,color-mix(in oklab,var(--jc) 80%,transparent),transparent)}
+:root[data-theme="light"] .c-jbg{background:radial-gradient(120% 150% at 0% 0%,color-mix(in oklab,var(--jc) 20%,transparent) 0%,transparent 60%),linear-gradient(135deg,color-mix(in oklab,var(--jc) 9%,transparent),transparent 72%)}
+.c-jic{position:relative;flex:none;display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:13px;color:var(--jc);background:linear-gradient(145deg,color-mix(in oklab,var(--jc) 26%,transparent),color-mix(in oklab,var(--jc) 8%,transparent));box-shadow:inset 0 0 0 1px color-mix(in oklab,var(--jc) 45%,transparent),inset 0 1px 0 #ffffff40}
+.c-jic svg{width:22px;height:22px}
+.c-jno{position:absolute;right:-6px;bottom:-5px;min-width:17px;height:17px;padding:0 4px;border-radius:999px;font:600 10px/17px var(--font-mono);text-align:center;color:#fff;background:var(--jc);box-shadow:0 0 0 2px var(--bg)}
+.c-pg .c-js .c-jic{width:36px;height:36px;border-radius:12px}
+.c-pg .c-js .c-jic svg{width:20px;height:20px}
+.c-fold .c-pg .c-js:not(.open) .c-jic{width:34px;height:34px;border-radius:11px}
+.c-fold .c-pg .c-js:not(.open) .c-jic svg{width:19px;height:19px}
+.c-jt{box-shadow:inset 0 0 0 1px color-mix(in oklab,#29bfd4 55%,transparent);background:linear-gradient(135deg,color-mix(in oklab,#29bfd4 16%,transparent),color-mix(in oklab,#3f6fe8 10%,transparent)),var(--pt2)}
+.c-jdot{flex:none;width:7px;height:7px;border-radius:50%;background:#29bfd4;box-shadow:0 0 0 3px color-mix(in oklab,#29bfd4 25%,transparent)}
+.c-jt.end .c-jdot{background:#3f6fe8;box-shadow:0 0 0 3px color-mix(in oklab,#3f6fe8 25%,transparent)}
+/* "And more…" under step 10: plain text. Desktop: the cell
+   under step 10; phones: beside "In production", under step 10. */
+.c-jmore{grid-area:6/3;align-self:start;justify-self:start;padding-left:4px;font:500 14px var(--font-body);color:var(--tx2)}
+@media (max-width:760px){
+.c-jmore{grid-area:auto!important}
+.c-fold .c-jt.end{grid-column:1!important}
+.c-fold .c-jmore{grid-column:2!important;align-self:center;padding-left:6px;font-size:13.5px}
+}
+/* The performance card's two links, one under the other,
+   both at the left on desktop and both centred on phones. */
+.c-perf-links{display:flex;flex-direction:column;align-items:flex-start;gap:10px;margin:18px 0 0;font-size:15px;text-align:left}
+@media (max-width:760px){.c-perf-links{align-items:center;text-align:center;margin-inline:auto}}
+/* What m7 ai is, where it opens and its console counterpart. */
+.c-ask-more{margin:16px 0 0;font-size:15px;color:var(--tx2)}
+@media (max-width:760px){.c-ask-more{margin-inline:auto}}
+.c-ask-more code{font:500 13px var(--font-mono)}
+
+/* Reduced motion stops the marks too: the blink and, on touch screens, the float (found by the blog suite). */
+@media (prefers-reduced-motion:reduce){.c-mfl,.c-mbl,.c-m7tf,.c-m7tg,.c-m7te,svg:has(>use[href="#c-bot"]){animation:none!important}}
+
+/* Wide screens: the ten steps in two rows of five, a snake path with no step
+   left alone in a row; the connectors follow data-w. */
+@media (min-width:1100px){
+.c-pg .c-jn{grid-template-columns:repeat(5,minmax(0,1fr));gap:24px 32px}
+.c-jn .j1{grid-area:2/1}.c-jn .j2{grid-area:2/2}.c-jn .j3{grid-area:2/3}.c-jn .j4{grid-area:2/4}.c-jn .j5{grid-area:2/5}
+.c-jn .j6{grid-area:3/5}.c-jn .j7{grid-area:3/4}.c-jn .j8{grid-area:3/3}.c-jn .j9{grid-area:3/2}.c-jn .j10{grid-area:3/1}
+.c-jn .c-jt.end{grid-area:4/1;justify-self:start}.c-jmore{grid-area:4/2;align-self:center}
+.c-pg .c-js p{font-size:13.5px}.c-pg .c-js h3{font-size:16px}
+.c-pg .c-jn [data-w]::after{left:auto;right:auto;top:auto}.c-pg .c-jn [data-w]::before{left:auto;right:auto;top:auto}
+.c-pg .c-jn [data-w="r"]::after{left:calc(100% + 4px);top:50%;width:22px;height:1.5px;--jdir:90deg}
+.c-pg .c-jn [data-w="r"]::before{left:calc(100% + 21px);top:calc(50% - 3.25px);transform:rotate(45deg)}
+.c-pg .c-jn [data-w="l"]::after{right:calc(100% + 4px);top:50%;width:22px;height:1.5px;--jdir:270deg}
+.c-pg .c-jn [data-w="l"]::before{right:calc(100% + 21px);top:calc(50% - 3.25px);transform:rotate(-135deg)}
+.c-pg .c-jn [data-w="d"]::after{left:50%;top:calc(100% + 4px);width:1.5px;height:14px;--jdir:180deg}
+.c-pg .c-jn [data-w="d"]::before{left:calc(50% - 3.25px);top:calc(100% + 13px);transform:rotate(135deg)}
+}
+/* Quickstart: the command block grows to the step's height. */
+/* ...and the commands sit at the left, in its vertical middle. */
+@media (min-width:761px){.c-step{align-items:stretch}.c-step>.c-frame{display:flex;flex-direction:column}.c-step>.c-frame>.c-code{flex:none;margin:auto 0}}
+/* The Community edition links to the repository. */
+.c-gh svg{flex:none}
+
+/* Footer, desktop: the address and the rights centred side by side under the
+   links, split by a bar; on phones they stack as before. */
+.c-foot{justify-content:center}
+.c-foot-legal{flex-basis:100%;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:14px;margin-top:10px}
+.c-foot-legal .c-foot-mail{justify-self:end}.c-foot-legal .c-foot-rights{justify-self:start}
+.c-foot-legal .c-foot-mail{margin:0;flex-basis:auto}
+.c-foot-legal .c-foot-rights{flex-basis:auto;font-size:13.5px}
+.c-foot-sep{color:var(--tx3)}
+@media (max-width:760px){
+.c-foot-legal{grid-column:1/-1;display:flex;flex-direction:column;align-items:center;gap:0;margin-top:0}
+.c-foot-legal .c-foot-mail,.c-foot-legal .c-foot-rights{flex-basis:100%;text-align:center;font-size:12.5px}
+.c-foot-sep{display:none}
+}
+
+/* The tour pop-up: a modal dialog over a dimmed, blurred page; the video as
+   large as the screen allows at 16:9. */
+.c-vdlg{width:min(1100px,calc(100vw - 32px));max-width:none;max-height:calc(100dvh - 32px);padding:0;border:0;border-radius:20px;overflow:visible;background:#03080d;color:#f4f8fb;box-shadow:0 0 0 1px #6de2f13d,0 40px 120px -20px #000000cc}
+.c-vdlg::backdrop{background:#03080dd9;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+.c-vdlg video{display:block;width:100%;max-height:calc(100dvh - 32px);aspect-ratio:16/9;border-radius:20px;background:#03080d}
+.c-vdlg-x{position:absolute;top:-52px;right:0;display:grid;place-items:center;width:44px;height:44px;border:0;border-radius:50%;color:#f4f8fb;background:#ffffff1f;cursor:pointer}
+.c-vdlg-x:hover,.c-vdlg-x:focus-visible{background:#ffffff38}
+html:has(.c-vdlg[open]){overflow:hidden}
+@media (max-width:760px){.c-vdlg{width:100vw;border-radius:0}.c-vdlg video{border-radius:0}.c-vdlg-x{right:12px}}
+@media (prefers-reduced-transparency:reduce){.c-vdlg::backdrop{-webkit-backdrop-filter:none;backdrop-filter:none;background:#03080df2}}
+
+/* The header bar stays readable over any block it scrolls past, dark video
+   included: a denser glass tint and a stronger blur. */
+.c-hbar{--tint:#08151ed1;--gb:18px}
+:root[data-theme="light"] .c-hbar{--tint:#f1f6f9eb}
+
+/* Text runs to the end of its column: no reading-width caps and no balanced
+   headings that break early. */

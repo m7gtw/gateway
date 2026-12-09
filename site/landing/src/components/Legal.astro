@@ -1,0 +1,29 @@
+---
+// A legal page: Terms of Service or Privacy, rendered
+// from site/landing/src/legal/*.md. The privacy page places the analytics
+// text (site/analytics/content) with its "change my choice" button.
+import { readFileSync } from "node:fs";
+import { COPY, LEGAL_UPDATED } from "../copy";
+import { render, analyticsSection } from "../markdown";
+import { repoPath } from "../paths";
+
+interface Props {
+  page: "terms" | "privacy";
+}
+const { page } = Astro.props;
+const t = COPY;
+const md = readFileSync(repoPath("site", "landing", "src", "legal", `${page}.en.md`), "utf8");
+const analytics = page === "privacy" ? analyticsSection(readFileSync(repoPath("site", "analytics", "content", "privacy-analytics.en.md"), "utf8"), "") : "";
+const doc = render(md, { analytics });
+---
+
+<main id="main" class="c-legal">
+  <section class="c-w" aria-labelledby="h-legal">
+    <article class="c-pan solid quiet c-doc">
+      <div class="c-ey">{t.legal.eyebrow}</div>
+      <h1 id="h-legal" class="c-d c-legal-h1">{doc.title}</h1>
+      <p class="c-updated">{t.legal.updated}: <time datetime={LEGAL_UPDATED.iso}>{LEGAL_UPDATED.text}</time></p>
+      <Fragment set:html={doc.html} />
+    </article>
+  </section>
+</main>

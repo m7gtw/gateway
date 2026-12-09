@@ -44,6 +44,10 @@ INPUTS = ("go.mod", "go.sum", "web/package.json", "web/package-lock.json",
           "scripts/check-malicious-packages.py")
 # The npm trees whose dependencies are audited: the console's, which ships.
 NPM_TREES = ("web",)
+# The documentation site is built and deployed from this repository, so its
+# dependency tree is audited here and nowhere else.
+NPM_TREES += ("docs-site",)
+INPUTS += ("docs-site/package.json", "docs-site/package-lock.json")
 GO_TOOLS = {"govulncheck": ("GOVULNCHECK", "golang.org/x/vuln"),
             "gosec": ("GOSEC", "github.com/securego/gosec/v2"),
             "golangci": ("GOLANGCI", "github.com/golangci/golangci-lint/v2"),

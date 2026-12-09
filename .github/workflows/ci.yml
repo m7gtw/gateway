@@ -398,6 +398,19 @@ jobs:
         run: python3 scripts/check-public-tree.py
       - name: No tracked build output
         run: python3 scripts/check-tracked-artifacts.py
+      # The pull request's own commits (base..head, not the merge GitHub
+      # writes), its head branch and its title, which a squash merge makes
+      # the commit message on main; values reach the shell only through env.
+      - name: No task ID in the commit messages, the branch name or the title
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          BRANCH: ${{ github.head_ref }}
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          python3 scripts/test_check_task_ids.py
+          python3 scripts/check-task-ids.py --commits "$BASE..$HEAD" --branch "$BRANCH" --title "$TITLE"
       - name: actionlint
         run: '"$HOME/.cache/m7gtw-tooling/hygiene-bin/actionlint" -no-color -shellcheck= -pyflakes= .github/workflows/*.yml'
       - name: Pinned gitleaks and actionlint (seed)

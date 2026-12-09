@@ -1,0 +1,14 @@
+# BuildKit for the runner image (scripts/sandbox.py build_image), passed
+# with --buildkitd-config so nothing of the daemon's defaults is assumed:
+# the OCI worker alone, no insecure entitlement granted by the config (buildx
+# itself adds network.host to the daemon's flags; on this builder the host
+# network is the internal one whose only exit is the allowlist proxy, and
+# the build never asks for it), no registry mirror or credential.
+debug = false
+insecure-entitlements = []
+
+[worker.oci]
+  enabled = true
+
+[worker.containerd]
+  enabled = false

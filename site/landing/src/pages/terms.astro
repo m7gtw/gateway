@@ -1,0 +1,7 @@
+---
+import Base from "../layouts/Base.astro";
+import Legal from "../components/Legal.astro";
+import { legalLd } from "../seo";
+import { COPY } from "../copy";
+---
+<Base page="terms" title={COPY.meta.termsTitle} description={COPY.meta.termsDescription} jsonLd={legalLd("terms")}><Legal page="terms" /></Base>

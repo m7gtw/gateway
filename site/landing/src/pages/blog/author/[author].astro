@@ -1,0 +1,6 @@
+---
+import FilterPage from "../../../components/blog/FilterPage.astro";
+import { authorPaths } from "../../../blog/routes";
+export const getStaticPaths = () => authorPaths();
+---
+<FilterPage kind="author" value={Astro.params.author!} />

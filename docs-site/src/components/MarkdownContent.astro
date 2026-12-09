@@ -1,0 +1,30 @@
+---
+// Starlight's MarkdownContent, plus the charts of the benchmark reproduction
+// page: its Markdown carries placeholders that src/bench-charts.mjs fills
+// from docs/benchmarks/reproduction.json; and on a page that shows a docs
+// image, its size, lazy loading and WebP (docs-site/scripts/images.mjs; npm runs the
+// build in docs-site/, whose public/ holds the images). Every other page
+// renders untouched.
+import Default from "@astrojs/starlight/components/MarkdownContent.astro";
+import { fillBenchCharts } from "../bench-charts.mjs";
+import { join } from "node:path";
+import { sizeImages } from "../../scripts/images.mjs";
+
+const route = Astro.locals.starlightRoute;
+const bench = route?.id === "benchmarks/reproduction";
+const images = String(route?.entry?.body || "").includes("/docs/images/");
+const rendered = bench || images ? await Astro.slots.render("default") : null;
+const html = rendered === null ? null : sizeImages(bench ? fillBenchCharts(rendered) : rendered, join(process.cwd(), "public"));
+---
+
+{
+  html === null ? (
+    <Default {...Astro.props}>
+      <slot />
+    </Default>
+  ) : (
+    <Default {...Astro.props}>
+      <Fragment set:html={html} />
+    </Default>
+  )
+}

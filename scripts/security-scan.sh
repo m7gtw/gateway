@@ -115,6 +115,8 @@ python3 -I -c 'import sys; sys.path.insert(0, "scripts"); import security_replay
 # packages it skips (scripts/test-support-packages.txt).
 SECURITY_TOOLS="$tools" scripts/dead-code.sh
 npm --prefix web audit --audit-level=low
+# The documentation site is built here, so its dependencies are audited here.
+npm --prefix docs-site audit --audit-level=low
 python3 scripts/security_secrets.py --tool "$tools/gitleaks"
 "$tools/trivy" fs --quiet --scanners vuln --severity HIGH,CRITICAL --exit-code 1 \
   --skip-dirs web/node_modules --skip-dirs docs-site/node_modules --skip-dirs docs-site/dist --skip-dirs docs-site/dist-hosted --skip-dirs site/landing/node_modules --skip-dirs site/landing/dist --skip-dirs site/dist --skip-dirs site/build .

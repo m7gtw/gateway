@@ -1,0 +1,7 @@
+#!/bin/sh
+set -eu
+# The gate a commit can affect: the fast gate's sections that the diff
+# against the merge-base with origin/main selects, in the isolated runner
+# (AGENTS.md rule 15). Active only where scripts/install-hooks.sh set
+# core.hooksPath (the main checkout has none today).
+"$(dirname "$0")/../scripts/quality-gate.sh" changed

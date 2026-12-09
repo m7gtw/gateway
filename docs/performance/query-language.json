@@ -1,0 +1,283 @@
+{
+ "recorded": "2026-11-25",
+ "machine": "Apple M4 Pro, macOS, databases in local containers",
+ "postgresql": "16 (owned test fixture), VACUUM (ANALYZE) after the load",
+ "analytics_store": "ClickHouse 25.12 with the shipped config.xml and users.xml",
+ "probe": "internal/gateway/trace_query_probe_test.go (TestTraceQueryLoadProbe)",
+ "runs": [
+  {
+   "engine": "database",
+   "figures": [
+    {
+     "name": "traces page: status:error",
+     "rows": 50,
+     "p50_ms": 0.63,
+     "p95_ms": 1.553,
+     "max_ms": 1.553
+    },
+    {
+     "name": "traces page: status:error OR fell_back:true",
+     "rows": 50,
+     "p50_ms": 0.809,
+     "p95_ms": 2.199,
+     "max_ms": 2.199
+    },
+    {
+     "name": "traces page: model:(chat-fast OR chat-large) -status:error duration>1s",
+     "rows": 50,
+     "p50_ms": 1.416,
+     "p95_ms": 1.663,
+     "max_ms": 1.663
+    },
+    {
+     "name": "traces page: NOT (model:chat-fast OR fell_back:true) session:*",
+     "rows": 50,
+     "p50_ms": 0.868,
+     "p95_ms": 1.475,
+     "max_ms": 1.475
+    },
+    {
+     "name": "traces page: guardrail.pii-in.outcome:masked (a span field)",
+     "rows": 50,
+     "p50_ms": 7.465,
+     "p95_ms": 8.775,
+     "max_ms": 8.775
+    },
+    {
+     "name": "traces page: http_status>=500 (a span field)",
+     "rows": 50,
+     "p50_ms": 8.193,
+     "p95_ms": 9.972,
+     "max_ms": 9.972
+    },
+    {
+     "name": "traces page: child.span.kind:tool child.status:ok (one span)",
+     "rows": 50,
+     "p50_ms": 8.426,
+     "p95_ms": 9.822,
+     "max_ms": 9.822
+    },
+    {
+     "name": "traces page: child.span.kind:tool -fell_back:true model:chat-large",
+     "rows": 50,
+     "p50_ms": 8.771,
+     "p95_ms": 10.952,
+     "max_ms": 10.952
+    },
+    {
+     "name": "traces count: status:error OR fell_back:true",
+     "rows": 5278,
+     "p50_ms": 15.438,
+     "p95_ms": 19.409,
+     "max_ms": 19.409
+    },
+    {
+     "name": "traces count: guardrail.pii-in.outcome:masked (a span field)",
+     "rows": 1371,
+     "p50_ms": 32.37,
+     "p95_ms": 82.758,
+     "max_ms": 82.758
+    },
+    {
+     "name": "traces count: child.span.kind:tool child.status:ok (one span)",
+     "rows": 6636,
+     "p50_ms": 31.801,
+     "p95_ms": 69.657,
+     "max_ms": 69.657
+    },
+    {
+     "name": "traces facet of valuation, every trace",
+     "rows": 66666,
+     "p50_ms": 12.569,
+     "p95_ms": 13.459,
+     "max_ms": 13.459
+    },
+    {
+     "name": "spans page: span.kind:provider_attempt (status:error OR duration>1500ms)",
+     "rows": 50,
+     "p50_ms": 8.482,
+     "p95_ms": 9.788,
+     "max_ms": 9.788
+    },
+    {
+     "name": "spans page: span.kind:guardrail guardrail.flagged:true parent.span.kind:request",
+     "rows": 50,
+     "p50_ms": 7.952,
+     "p95_ms": 8.859,
+     "max_ms": 8.859
+    },
+    {
+     "name": "spans page: span.kind:request child.span.kind:tool",
+     "rows": 50,
+     "p50_ms": 9.098,
+     "p95_ms": 10.446,
+     "max_ms": 10.446
+    },
+    {
+     "name": "spans count: span.kind:provider_attempt (status:error OR duration>1500ms)",
+     "rows": 24614,
+     "p50_ms": 43.416,
+     "p95_ms": 47.15,
+     "max_ms": 47.15
+    },
+    {
+     "name": "spans facet of guardrail.pii-in.outcome, every span",
+     "rows": 66666,
+     "p50_ms": 28.764,
+     "p95_ms": 34.393,
+     "max_ms": 34.393
+    },
+    {
+     "name": "spans facet of provider, model:chat-fast OR model:chat-large",
+     "rows": 44818,
+     "p50_ms": 21.824,
+     "p95_ms": 23.261,
+     "max_ms": 23.261
+    }
+   ],
+   "runs_per_case": 20,
+   "spans": 820009,
+   "teams": 4,
+   "traces": 200000,
+   "window_hours": 72,
+   "write_seconds": 11.4
+  },
+  {
+   "engine": "analytics_store",
+   "figures": [
+    {
+     "name": "traces page: status:error",
+     "rows": 50,
+     "p50_ms": 24.77,
+     "p95_ms": 51.576,
+     "max_ms": 51.576
+    },
+    {
+     "name": "traces page: status:error OR fell_back:true",
+     "rows": 50,
+     "p50_ms": 24.64,
+     "p95_ms": 32.364,
+     "max_ms": 32.364
+    },
+    {
+     "name": "traces page: model:(chat-fast OR chat-large) -status:error duration>1s",
+     "rows": 50,
+     "p50_ms": 37.858,
+     "p95_ms": 66.484,
+     "max_ms": 66.484
+    },
+    {
+     "name": "traces page: NOT (model:chat-fast OR fell_back:true) session:*",
+     "rows": 50,
+     "p50_ms": 34.552,
+     "p95_ms": 54.429,
+     "max_ms": 54.429
+    },
+    {
+     "name": "traces page: guardrail.pii-in.outcome:masked (a span field)",
+     "rows": 50,
+     "p50_ms": 32.251,
+     "p95_ms": 124.413,
+     "max_ms": 124.413
+    },
+    {
+     "name": "traces page: http_status>=500 (a span field)",
+     "rows": 50,
+     "p50_ms": 22.514,
+     "p95_ms": 29.313,
+     "max_ms": 29.313
+    },
+    {
+     "name": "traces page: child.span.kind:tool child.status:ok (one span)",
+     "rows": 50,
+     "p50_ms": 22.047,
+     "p95_ms": 28.599,
+     "max_ms": 28.599
+    },
+    {
+     "name": "traces page: child.span.kind:tool -fell_back:true model:chat-large",
+     "rows": 50,
+     "p50_ms": 24.144,
+     "p95_ms": 30.945,
+     "max_ms": 30.945
+    },
+    {
+     "name": "traces count: status:error OR fell_back:true",
+     "rows": 5278,
+     "p50_ms": 25.482,
+     "p95_ms": 46.73,
+     "max_ms": 46.73
+    },
+    {
+     "name": "traces count: guardrail.pii-in.outcome:masked (a span field)",
+     "rows": 1371,
+     "p50_ms": 24.386,
+     "p95_ms": 27.254,
+     "max_ms": 27.254
+    },
+    {
+     "name": "traces count: child.span.kind:tool child.status:ok (one span)",
+     "rows": 6636,
+     "p50_ms": 20.873,
+     "p95_ms": 23.7,
+     "max_ms": 23.7
+    },
+    {
+     "name": "traces facet of valuation, every trace",
+     "rows": 66666,
+     "p50_ms": 18.734,
+     "p95_ms": 27.749,
+     "max_ms": 27.749
+    },
+    {
+     "name": "spans page: span.kind:provider_attempt (status:error OR duration>1500ms)",
+     "rows": 50,
+     "p50_ms": 9.152,
+     "p95_ms": 23.428,
+     "max_ms": 23.428
+    },
+    {
+     "name": "spans page: span.kind:guardrail guardrail.flagged:true parent.span.kind:request",
+     "rows": 50,
+     "p50_ms": 65.954,
+     "p95_ms": 85.475,
+     "max_ms": 85.475
+    },
+    {
+     "name": "spans page: span.kind:request child.span.kind:tool",
+     "rows": 50,
+     "p50_ms": 48.793,
+     "p95_ms": 66.724,
+     "max_ms": 66.724
+    },
+    {
+     "name": "spans count: span.kind:provider_attempt (status:error OR duration>1500ms)",
+     "rows": 24614,
+     "p50_ms": 39.256,
+     "p95_ms": 68.544,
+     "max_ms": 68.544
+    },
+    {
+     "name": "spans facet of guardrail.pii-in.outcome, every span",
+     "rows": 66666,
+     "p50_ms": 38.743,
+     "p95_ms": 73.221,
+     "max_ms": 73.221
+    },
+    {
+     "name": "spans facet of provider, model:chat-fast OR model:chat-large",
+     "rows": 44818,
+     "p50_ms": 7.978,
+     "p95_ms": 54.606,
+     "max_ms": 54.606
+    }
+   ],
+   "runs_per_case": 20,
+   "spans": 820009,
+   "teams": 4,
+   "traces": 200000,
+   "window_hours": 72,
+   "write_seconds": 5.0
+  }
+ ]
+}

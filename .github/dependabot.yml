@@ -41,6 +41,8 @@ updates:
   - package-ecosystem: npm
     directories:
       - /web
+      - /docs-site
+      - /site/landing
       - /clients/typescript
       - /extensions/examples/assemblyscript-guardrail
     schedule:

@@ -1,0 +1,245 @@
+# m7gtw: deploy https://m7gtw.com (the landing pages, the docs at /docs and
+# the Pages Functions at /api/) to Cloudflare Pages, the project "m7gtw".
+#
+# On a push to main that changes what the site is built from, and manually.
+# The steps are scripts/deploy-site.sh's, split the way that script splits
+# them between the isolated runner and the upload:
+#
+#   build    scripts/build-site.sh (every offline check of the site), with no
+#            secret and no environment; site/dist and site/build go on as an
+#            artifact. The npm packages of the build run only here.
+#   deploy   in the protected environment "site", which alone holds the
+#            Cloudflare token: the build's outputs pass the same filter the
+#            runner's hand-back applies (scripts/sandbox.py extract_outputs:
+#            only the kinds of file a site build emits, no Pages worker, the
+#            exact routes file), the wrangler that docs-site/package-lock.json
+#            pins is installed alone without install scripts, and then, as
+#            the script does: the Pages project is created on first use, the
+#            D1 migrations apply (only the pending ones), the m7 ai index
+#            changes only the sections whose hash changed
+#            (site/scripts/kb-diff.mjs), and site/dist with site/functions is
+#            deployed. Pages uploads only the files whose hash it does not
+#            hold, and the deploy's output says how many it uploaded.
+#
+# A runner keeps no deploy record (scripts/site-deploy-diff.py), so every run
+# deploys; a restored record could only make a deploy skip wrongly. The D1
+# database and Email Sending account IDs are identifiers, not credentials:
+# site/wrangler.toml holds them as they are. The token reaches only the step
+# that calls Cloudflare, through its environment, and is never printed.
+#
+# Public repository only: each job's condition skips it anywhere else.
+name: Deploy the site
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "docs/**"
+      - "docs-site/**"
+      - "site/**"
+      - "api/openapi.yaml"
+      - "deploy/terraform/local/**"
+      - "web/src/m7/**"
+      - "design-tokens/**"
+      - "CHANGELOG.md"
+      - "scripts/build-site.sh"
+      - "scripts/build-hosted-docs.sh"
+      - ".github/workflows/deploy-site.yml"
+  workflow_dispatch:
+
+permissions: {}
+
+# One deploy at a time and never cancelled midway (the database would be
+# migrated ahead of the pages); GitHub keeps only the newest pending run.
+concurrency:
+  group: deploy-site
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  NO_COLOR: "1"
+  PYTHONDONTWRITEBYTECODE: "1"
+
+jobs:
+  build:
+    name: Build the site
+    if: ${{ github.repository == 'm7gtw/gateway' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: node
+        name: Node version of the image build
+        # One source: the Dockerfile's pinned node image (Dependabot moves it).
+        run: |
+          version=$(sed -n 's/^FROM .*node:\([0-9][0-9.]*\)-alpine@sha256:.*/\1/p' Dockerfile)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "no pinned node image in the Dockerfile" >&2; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      # A deploy reads no cache.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ steps.node.outputs.version }}
+          package-manager-cache: false
+      - name: scripts/build-site.sh
+        run: sh scripts/build-site.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: site-build
+          # Their common folder is site/: the artifact holds dist/ and build/.
+          path: |
+            site/dist
+            site/build
+          # site/dist/.well-known/security.txt is served.
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
+
+  deploy:
+    name: Deploy to Cloudflare Pages
+    if: ${{ github.repository == 'm7gtw/gateway' }}
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    # Holds the secrets CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_PAGES_API_TOKEN
+    # and nothing else; deploys only from main, with no required reviewer
+    # (docs/ci.md, deploying the site from CI).
+    environment: site
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: node
+        name: Node version of the image build
+        run: |
+          version=$(sed -n 's/^FROM .*node:\([0-9][0-9.]*\)-alpine@sha256:.*/\1/p' Dockerfile)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "no pinned node image in the Dockerfile" >&2; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ steps.node.outputs.version }}
+          package-manager-cache: false
+      # The runner's filter and wrangler resolution are scripts/sandbox.py's.
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14.7"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: site-build
+          path: ${{ runner.temp }}/site-build
+      - name: The build's outputs, through the runner's filter
+        run: |
+          python3 -I -B - "$RUNNER_TEMP/site-build" <<'PY'
+          import importlib.util, io, sys, tarfile
+          from pathlib import Path
+          spec = importlib.util.spec_from_file_location("sandbox", "scripts/sandbox.py")
+          sandbox = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(sandbox)
+          built = Path(sys.argv[1])
+          buffer = io.BytesIO()
+          with tarfile.open(fileobj=buffer, mode="w", format=tarfile.PAX_FORMAT) as archive:
+              for name in ("dist", "build"):
+                  if not (built / name).is_dir():
+                      sys.exit(f"deploy-site: the artifact holds no {name}/")
+                  archive.add(str(built / name), arcname=f"site/{name}", recursive=True)
+          try:
+              count = sandbox.extract_outputs(Path.cwd(), buffer.getvalue())
+          except sandbox.SandboxError as error:
+              sys.exit(f"deploy-site: {error}")
+          print(f"deploy-site: {count} files in site/dist and site/build")
+          PY
+      - name: The pinned wrangler, alone, without install scripts
+        run: |
+          mkdir -p "$RUNNER_TEMP/wrangler"
+          python3 -I -B - "$RUNNER_TEMP/wrangler" <<'PY'
+          import importlib.util, json, sys
+          from pathlib import Path
+          spec = importlib.util.spec_from_file_location("sandbox", "scripts/sandbox.py")
+          sandbox = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(sandbox)
+          lock = json.loads(Path("docs-site/package-lock.json").read_text(encoding="utf-8"))
+          manifest, locked = sandbox.wrangler_alone(lock)
+          out = Path(sys.argv[1])
+          (out / "package.json").write_text(manifest, encoding="utf-8")
+          (out / "package-lock.json").write_text(locked, encoding="utf-8")
+          PY
+          npm --prefix "$RUNNER_TEMP/wrangler" ci --ignore-scripts --no-audit --no-fund --loglevel=error
+      - name: Migrations, the m7 ai index and the deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_PAGES_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: "false"
+        run: |
+          set -euo pipefail
+          [ -n "$CLOUDFLARE_API_TOKEN" ] && [ -n "$CLOUDFLARE_ACCOUNT_ID" ] \
+            || { echo "deploy-site: the environment site lacks CLOUDFLARE_PAGES_API_TOKEN or CLOUDFLARE_ACCOUNT_ID" >&2; exit 1; }
+          project=m7gtw
+          database=m7gtw-site
+          log=$RUNNER_TEMP/deploy-log
+          mkdir -p "$log"
+          : >"$log/empty.env"
+          # From site/, as scripts/sandbox.py wrangler runs it, with an empty
+          # env file instead of any .env.
+          wrangler() (cd site && "$RUNNER_TEMP/wrangler/node_modules/.bin/wrangler" "$@" --env-file "$log/empty.env")
+
+          # The project, created the first time through the Pages API (as
+          # scripts/deploy-site.sh does, for the classic direct upload).
+          wrangler pages project list --json >"$log/projects" 2>"$log/projects.err" \
+            || { cat "$log/projects.err" >&2; echo "deploy-site: could not list the Pages projects" >&2; exit 1; }
+          found=0
+          node -e '
+            let list;
+            try { list = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")); } catch { process.exit(2); }
+            if (!Array.isArray(list)) process.exit(2);
+            process.exit(list.map((p) => p.name ?? p["Project Name"]).includes(process.argv[2]) ? 0 : 1);
+          ' "$log/projects" "$project" || found=$?
+          [ "$found" -lt 2 ] || { echo "deploy-site: the project list is not a JSON list" >&2; exit 1; }
+          if [ "$found" -eq 1 ]; then
+            printf '{"name":"%s","production_branch":"main"}' "$project" >"$log/create.json"
+            node -e '
+              fetch(`https://api.cloudflare.com/client/v4/accounts/${process.env.CLOUDFLARE_ACCOUNT_ID}/pages/projects`, {
+                method: "POST",
+                headers: { Authorization: `Bearer ${process.env.CLOUDFLARE_API_TOKEN}`, "Content-Type": "application/json" },
+                body: require("fs").readFileSync(process.argv[1]),
+              }).then((r) => r.json()).then((d) => {
+                if (!d.success) { console.error((d.errors || []).map((e) => `${e.code}: ${e.message}`).join("; ") || "refused"); process.exit(1); }
+              }).catch((e) => { console.error(e.message); process.exit(1); });
+            ' "$log/create.json"
+            echo "deploy-site: created the Pages project $project (production branch main)"
+          fi
+
+          # The pending D1 migrations, then the index sections whose hash changed.
+          wrangler d1 migrations apply "$database" --remote >"$log/migrate" 2>&1 || { cat "$log/migrate" >&2; exit 1; }
+          want=$(cat site/build/knowledge.hash)
+          case "$want" in
+            '' | *[!0-9a-f]*) echo "deploy-site: site/build/knowledge.hash is not a hex digest; nothing was deployed" >&2; exit 1 ;;
+          esac
+          wrangler d1 execute "$database" --remote --json --command "SELECT value FROM kb_meta WHERE key = 'hash'" >"$log/hash" 2>"$log/hash.err" \
+            || { cat "$log/hash.err" >&2; exit 1; }
+          have=$(node -e 'try{const d=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));process.stdout.write(d[0].results[0]?.value||"")}catch{}' "$log/hash")
+          if [ "$have" != "$want" ]; then
+            wrangler d1 execute "$database" --remote --json --command "SELECT rowid, h FROM kb_section" >"$log/sections" 2>"$log/sections.err" \
+              || { cat "$log/sections.err" >&2; exit 1; }
+            wrangler d1 execute "$database" --remote --json --command "SELECT count(*) AS n FROM kb" >"$log/count" 2>"$log/count.err" \
+              || { cat "$log/count.err" >&2; exit 1; }
+            node site/scripts/kb-diff.mjs site/build/knowledge.json "$log/sections" "$log/count" site/build/knowledge-diff.sql
+            if [ -s site/build/knowledge-diff.sql ]; then
+              wrangler d1 execute "$database" --remote --file build/knowledge-diff.sql --yes >"$log/kb" 2>&1 || { cat "$log/kb" >&2; exit 1; }
+            fi
+            echo "deploy-site: m7 ai index now at $want"
+          fi
+
+          wrangler pages deploy dist --project-name "$project" --branch main >"$log/deploy" 2>&1 \
+            || { cat "$log/deploy" >&2; echo "deploy-site: the deploy failed" >&2; exit 1; }
+          cat "$log/deploy"
+          url=$(grep -Eo "https://[A-Za-z0-9.-]+\.pages\.dev" "$log/deploy" | head -n 1)
+          [ -n "$url" ] || { echo "deploy-site: the deploy finished without a pages.dev address" >&2; exit 1; }
+          echo "deploy-site: deployed $GITHUB_SHA as $url" | tee -a "$GITHUB_STEP_SUMMARY"

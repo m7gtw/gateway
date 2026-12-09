@@ -1,0 +1,10 @@
+---
+// The feed links of every blog page's head: readers find the feeds
+// from any page, the post pages included.
+import { COPY } from "../../copy";
+const t = COPY.blog;
+---
+
+<link rel="alternate" type="application/rss+xml" title={t.feedTitle} href="/blog/rss.xml" />
+<link rel="alternate" type="application/atom+xml" title={t.feedTitle} href="/blog/atom.xml" />
+<link rel="alternate" type="application/rss+xml" title={t.releasesTitle} href="/blog/releases/rss.xml" />

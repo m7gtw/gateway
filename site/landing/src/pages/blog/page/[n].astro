@@ -1,0 +1,6 @@
+---
+import IndexPage from "../../../components/blog/IndexPage.astro";
+import { pagePaths } from "../../../blog/routes";
+export const getStaticPaths = () => pagePaths();
+---
+<IndexPage n={Number(Astro.params.n)} />

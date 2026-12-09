@@ -1,0 +1,19 @@
+{
+  "name": "m7gtw-landing",
+  "private": true,
+  "type": "module",
+  "description": "The m7gtw.com landing page, its legal pages, the blog and the m7 ai widget",
+  "license": "UNLICENSED",
+  "scripts": {
+    "build": "astro build",
+    "dev": "astro dev",
+    "new-post": "node scripts/new-post.mjs",
+    "test": "node --test test/*.test.ts"
+  },
+  "dependencies": {
+    "@fontsource-variable/jetbrains-mono": "5.2.8",
+    "@fontsource-variable/manrope": "5.3.0",
+    "@fontsource-variable/space-grotesk": "5.3.0",
+    "astro": "7.4.7"
+  }
+}

@@ -3,6 +3,52 @@ set -eu
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 mode="${1:-fast}"
 requested=$mode
+# Nothing of m7gtw runs on the development machine itself (AGENTS.md
+# rule 15). On this machine every mode
+# runs in the isolated runner and full, release and the public modes in CI
+# only, so this block comes first and does nothing else: it reads the main
+# checkout recorded once outside every repository
+# (~/.config/m7gtw-sandbox/harness, the one reader HARNESS_READER of
+# scripts/sandbox.py) and hands the mode to that checkout's launcher, never
+# this tree's copy. Isolation is never macOS, and is a GitHub-hosted runner
+# (GITHUB_ACTIONS) or the runner container (CI_SANDBOX with its harness
+# mounted at /harness); uname and the harness are named by absolute path
+# (the stub tests rewrite their copy of this file instead).
+gate_isolated() {
+  [ "$(/usr/bin/uname -s)" != Darwin ] && {
+    [ "${GITHUB_ACTIONS:-}" = true ] \
+      || { [ "${CI_SANDBOX:-}" = 1 ] && [ -f "/harness/runner.sh" ]; }
+  }
+}
+if ! gate_isolated; then
+  case "$mode" in
+    pre|fix|changed|fast|local|release-local)
+      if [ "$#" -gt 0 ]; then shift; fi
+      main=$(python3 -I -S -c 'import os, stat, sys
+p = os.path.join(os.environ.get("HOME", "/nonexistent"), ".config/m7gtw-sandbox/harness")
+try:
+    s = os.lstat(p)
+    if not stat.S_ISREG(s.st_mode) or s.st_size > 65536:
+        sys.exit(1)
+    with open(p, encoding="utf-8", errors="replace") as f:
+        t = f.read(65536)
+except OSError:
+    sys.exit(1)
+r = [x.strip() for x in t.splitlines() if x.strip() and not x.strip().startswith("#")]
+if not r or not all(x.startswith("/") for x in r):
+    sys.exit(1)
+print("\n".join(r))' | head -n 1) || main=
+      case "$main" in
+        /*) ;;
+        *) echo "quality-gate.sh: no main checkout recorded in ~/.config/m7gtw-sandbox/harness; record it once from the main checkout (python3 scripts/sandbox.py record-main)" >&2
+           exit 2 ;;
+      esac
+      exec python3 -I -S "$main/scripts/sandbox.py" gate --tree "$root" --mode "$mode" "$@" ;;
+    full|release|public|public-release)
+      echo "quality-gate.sh $mode runs in CI only, never on this machine (AGENTS.md rule 15): the public CI's release jobs and full.yml run it; here run scripts/quality-gate.sh release-local or changed, which run in the isolated runner" >&2
+      exit 2 ;;
+  esac
+fi
 # GATEWAY_GATE_STAGES makes a gate run part of itself. It belongs to a CI job
 # (one stage each) and to pre below; inherited by accident on a workstation
 # it would run one stage and print "passed", so it is refused there.
@@ -27,7 +73,7 @@ case "$mode" in
   # (scripts/release-evidence.py).
   public-release) mode=release; GATEWAY_GATE_PROFILE=public; export GATEWAY_GATE_PROFILE ;;
   # Not a gate: every fix the machine can apply (formatters, generated
-  # files, baselines that only shrink, update stamps), run before a gate so
+  # files, baselines that only shrink), run before a gate so
   # only what a person must decide is left (scripts/gate_fix.py).
   fix) shift; exec python3 "$root/scripts/gate_fix.py" "$@" ;;
   # Before a change is reported done: every fix the machine can apply, then the
@@ -38,6 +84,19 @@ case "$mode" in
   pre)
     python3 "$root/scripts/gate_fix.py" || echo 'quality-gate.sh pre: a fixer could not finish (above); the checks still run' >&2
     mode=changed; requested=pre; GATEWAY_GATE_STAGES=quick; export GATEWAY_GATE_STAGES ;;
+  # The local gate: the changed gate's affected unit tests and
+  # private-only checks, which the launcher above starts in the isolated
+  # runner (--postgres adds the PostgreSQL stage, for a store, migration or
+  # persistence change). Inside the runner it is the launcher's command
+  # (scripts/ci-local/gate.sh), never this script's.
+  local)
+    echo 'quality-gate.sh local starts the isolated runner from this machine; inside it the gate runs as changed with GATEWAY_GATE_STAGES=local' >&2
+    exit 2 ;;
+  # The part of the release gate the public CI does not run: every
+  # section but those marked public_ci in quality-gate-checks.sh, which the
+  # public repository's CI runs on the exported commit on every push to
+  # main. Run it by group, in parallel worktrees (skills/release).
+  release-local) mode=release; GATEWAY_GATE_PROFILE=release-local; export GATEWAY_GATE_PROFILE ;;
   *) echo 'usage: scripts/quality-gate.sh [fast|full|release|changed|public|public-release|release-local|fix|pre|local [--postgres]]' >&2; exit 2 ;;
 esac
 if [ "$#" -gt 0 ]; then shift; fi

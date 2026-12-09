@@ -1,0 +1,59 @@
+{
+ "about": "Hand-written copy of the two plan cards and the closing rows of the edition comparison on docs/editions.md. scripts/render-feature-flags.py merges it with the flag catalog into docs/edition-comparison.json and fails when a highlight names a flag the catalog does not know or one of the other edition. Links are relative to docs/, like a docs page.",
+ "plans": {
+  "community": {
+   "label": "Free, Apache 2.0",
+   "name": "Community",
+   "for": "The whole gateway and its console, for any team that runs its AI traffic on its own infrastructure.",
+   "deploy": "Self-hosted: Docker Compose · Kubernetes and Helm · a single Go binary",
+   "button": {"text": "Run the quickstart", "href": "quickstart.md"},
+   "highlights_lead": "Highlights",
+   "highlights": [
+    {"flag": "chat_completions", "label": "OpenAI-compatible Chat Completions"},
+    {"flag": "provider_presets", "label": "Provider presets and integrations"},
+    {"flag": "routing_strategies", "label": "Routing by cost or load"},
+    {"flag": "semantic_cache", "label": "Exact and semantic chat cache"},
+    {"flag": "budget_limits", "label": "Budgets in USD"},
+    {"flag": "rate_limits", "label": "Rate limits per key and team"},
+    {"flag": "usage_analytics", "label": "Usage analytics"},
+    {"flag": "request_logs", "label": "Request logs"},
+    {"flag": "otlp_traces", "label": "OpenTelemetry traces"},
+    {"flag": "guardrails", "label": "Guardrails on requests and answers"},
+    {"flag": "alert_rules", "label": "Alert rules"},
+    {"flag": "ui", "label": "The management console"}
+   ]
+  },
+  "enterprise": {
+   "label": "Licence key, 14-day trial",
+   "name": "Enterprise",
+   "for": "The same binary with a licence key, for organizations that need single sign-on, audit and evaluations.",
+   "deploy": "Self-hosted: Docker Compose · Kubernetes and Helm · a single Go binary",
+   "button": {"text": "Write to us", "href": "https://m7gtw.com/#contact"},
+   "link": {"text": "How the 14-day trial works", "href": "licensing.md#fourteen-day-trial"},
+   "highlights_lead": "Everything in Community, plus:",
+   "highlights": [
+    {"flag": "oidc_login", "label": "Single sign-on with OIDC"},
+    {"flag": "saml_login", "label": "Single sign-on with SAML"},
+    {"flag": "scim", "label": "SCIM provisioning"},
+    {"flag": "organizations", "label": "Organizations above teams"},
+    {"flag": "custom_roles", "label": "Custom roles"},
+    {"flag": "key_rotation", "label": "Managed key rotation"},
+    {"flag": "secret_manager", "label": "External secret managers"},
+    {"flag": "guardrail_policies", "label": "Guardrail policies"},
+    {"flag": "evals", "label": "Evals: datasets, judges and experiments"},
+    {"flag": "agent_simulation", "label": "Agent simulation"},
+    {"flag": "audit_tamper_evidence", "label": "Tamper-evident audit log"},
+    {"flag": "stored_content_redaction", "label": "Redaction of stored content"}
+   ]
+  }
+ },
+ "closing": {
+  "name": "Licence and support",
+  "rows": [
+   {"name": "Licence", "community": "Apache License 2.0", "enterprise": "m7gtw Enterprise License, on the same core", "href": "#what-each-edition-covers"},
+   {"name": "Requests, seats and nodes", "community": "No caps", "enterprise": "No caps; your subscription sets the scope", "href": "subscription-terms.md#4-scope-and-growth"},
+   {"name": "Security fixes", "community": "At the same time as Enterprise", "enterprise": "At the same time as Community", "href": "#three-promises"},
+   {"name": "Support", "community": "Docs and e-mail", "enterprise": "E-mail, with the response times the order names", "href": "subscription-terms.md#8-support-and-security-fixes"}
+  ]
+ }
+}

@@ -1,0 +1,36 @@
+# What may run on the development machine itself (AGENTS.md rule 15; owner,
+# 2026-12-07: "não quero nada rodando aqui no mac pra tudo que for
+# relacionado ao m7gtw"). Everything else that runs repository code or a
+# third-party tool runs in the isolated runner (scripts/sandbox.py: no Docker
+# socket, no home, no credential, network only in its fetch phases through
+# an allowlist) or in CI. One entry per line: what, then why it stays here.
+# scripts/test_host_isolation.py holds the gate's and the deploy's entry
+# points to this list.
+#
+# The launcher of the isolated runner. Every entry below that starts it
+# starts the recorded main checkout's copy only (~/.config/m7gtw-sandbox/
+# harness, scripts/sandbox.py record-main), with python3 -I -S, never a
+# worktree's. What still runs from a worktree's own tree when an agent starts
+# it there: the first block of its scripts/quality-gate.sh (it reads the record
+# and hands over), its .githooks (which call that file), and the Python of
+# scripts/ci_local.py and scripts/export-public.py, which choose the
+# launcher. The threat model is an untested change in a tree (a dependency,
+# a fixer's output, an agent's mistake), not a hostile agent with a shell,
+# which could run anything here anyway.
+scripts/sandbox.py                          the recorded main checkout's copy only: drives Docker from here (the runner never holds the socket): sends the snapshot, copies back the declared fixers' changes and the site build, runs Semgrep's pinned image and the pinned wrangler in containers of their own
+scripts/quality-gate.sh                     on this machine only hands the mode to scripts/sandbox.py, or refuses it
+# The steps that need the owner's credentials and run no package code.
+git                                         commits, worktrees, pushes
+gh                                          pull requests, runs, the API
+scripts/release-evidence.py                 reads the push run through gh (standard library only)
+scripts/push-main.sh                        pushes main (git; its docs gate goes through scripts/quality-gate.sh) and calls the deploy
+scripts/push_units.py                       classifies the commits push-main.sh sends (standard library only)
+scripts/gate_select.py                      imported by push_units.py for its path rules only (classify; no go command runs from there)
+scripts/deploy-site.sh                      the recorded main checkout's copy only (it refuses any other checkout, before the token is read): the site deploy: the build runs in the runner (scripts/sandbox.py site), wrangler in a container of its own (scripts/sandbox.py wrangler); here only the sequence and its bookkeeping
+scripts/cloudflare-env.sh                   the recorded main checkout's copy only (it refuses any other checkout, before the token is read): reads the Cloudflare token; cf_api is one inline Node fetch with Node's built-ins, holding the token
+scripts/site-deploy-diff.py                 compares the build with what is live, for the upload (standard library only)
+scripts/public-export/open-pull-request.sh  the export push and its pull request (git, gh)
+scripts/export-public.py                    builds the export onto the public clone for that push (git and the standard library); its checks, the exported tree's scripts and gitleaks, run in the runner (scripts/sandbox.py checks)
+scripts/ci-local.sh                         reproduces one public CI job: the export on this machine (scripts/export-public.py), the job in the runner
+scripts/ci_local.py                         the same, its Python half (standard library only)
+scripts/integration-pipeline.py             sequences the gate (in the runner), the push and the export

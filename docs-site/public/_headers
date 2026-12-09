@@ -1,0 +1,8 @@
+# Cloudflare Pages / Netlify: text and Markdown in UTF-8 (without a charset
+# the browser reads them as Latin-1 and breaks the accents of llms.txt).
+/*.txt
+  Content-Type: text/plain; charset=utf-8
+/*.md
+  Content-Type: text/markdown; charset=utf-8
+/openapi.yaml
+  Content-Type: application/yaml; charset=utf-8

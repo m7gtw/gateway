@@ -114,6 +114,44 @@ class RealTreeSelection(unittest.TestCase):
         self.assertEqual(result["go_unit"], [M + "/internal/config", GATEWAY, M + "/internal/timeoutcheck"])
         self.assertEqual(result["go_postgres"], [])
 
+    def test_a_record_selects_only_the_always_run_checks_and_its_readers(self):
+        """A docs-only change to a page the site does not publish (the
+        gate's own page) builds no site
+        and runs no browser spec: the checks that read every Markdown file
+        always run, and the Go tests that read docs/*.md still do."""
+        for path in ("docs/ci.md",):
+            with self.subTest(path=path):
+                self.assertEqual(select.classify(path), ())
+                result = self.plan(path)
+                self.assertEqual(result["areas"], ["always", "go-unit"])
+                self.assertEqual(result["go_unit"], [M + "/internal/config", M + "/internal/timeoutcheck"])
+                self.assertEqual(result["go_postgres"], [])
+        # A published page, a page's data and an image keep the docs area.
+        for path in ("docs/quickstart.md", "docs/budgets-and-tpm.md", "docs/performance/overview.md",
+                     "docs/benchmarks/analytics-store.json", "docs/images/brand/logo.svg"):
+            with self.subTest(path=path):
+                self.assertIn("docs", select.classify(path))
+        # Every published page is a file: a renamed page cannot leave a stale
+        # name that would hide it from the docs sections.
+        published = select.published_pages()
+        self.assertGreater(len(published), 100)
+        self.assertIn("docs/quickstart.md", published)
+        self.assertNotIn("docs/ci.md", published)
+
+    def test_the_page_list_is_read_from_the_navigation(self):
+        """Fail closed: where the site's page list cannot be read or is
+        empty, no page is taken for a record."""
+        scratch = Path(tempfile.mkdtemp(prefix="gate-select-nav-"))
+        self.addCleanup(shutil.rmtree, scratch, ignore_errors=True)
+        self.assertIsNone(select.published_pages(scratch))
+        for name, text, expected in (
+                ("empty", "export const navigation = [];\n", None),
+                ("listed", 'export const navigation = [{ items: ["a", "b/c"] }];\n// items: ["no"]\nexport function pages() { return ["x"]; }\n',
+                 frozenset({"docs/a.md", "docs/b/c.md"}))):
+            root = scratch / name
+            (root / "docs-site").mkdir(parents=True)
+            (root / "docs-site/navigation.mjs").write_text(text)
+            self.assertEqual(select.published_pages(root), expected, name)
 
     def test_without_a_page_list_every_page_counts_as_published(self):
         with unittest.mock.patch.object(select, "NAVIGATION", None):
@@ -298,7 +336,7 @@ class MapCheck(unittest.TestCase):
     def test_the_private_only_areas_match_the_exported_script(self):
         original = select.PRIVATE_ONLY_AREAS
         try:
-            select.PRIVATE_ONLY_AREAS = original - {"release"}
+            select.PRIVATE_ONLY_AREAS = original | {"release"}
             problems = self.check()
         finally:
             select.PRIVATE_ONLY_AREAS = original
@@ -468,10 +506,11 @@ class ChecksScriptSelection(unittest.TestCase):
 
     def test_a_site_change_runs_the_site_browser_specs_and_plain_fast_never_does(self):
         calls, _ = self.run_gate("changed", "always site")
-        if PRIVATE:
-            self.assertTrue(self.ran(calls, "check-browser.mjs chromium webkit"))
-            self.assertTrue(self.ran(calls, "build-site.sh --offline"))
-            self.assertTrue(self.ran(calls, "npm --prefix web run test:docs-hosted"))
+        # The site is part of the tree, so its specs run outside the public
+        # CI's profile wherever the tree is.
+        self.assertTrue(self.ran(calls, "check-browser.mjs chromium webkit"))
+        self.assertTrue(self.ran(calls, "build-site.sh --offline"))
+        self.assertTrue(self.ran(calls, "npm --prefix web run test:docs-hosted"))
         self.assertFalse(self.ran(calls, "test:browser"))
         self.assertFalse(self.ran(calls, "go-test-shards.py"))
         calls, _ = self.run_gate("changed", "always go go-unit")
@@ -479,13 +518,13 @@ class ChecksScriptSelection(unittest.TestCase):
         self.assertFalse(self.ran(calls, "build-site.sh"))
         # Full and release run them whatever the diff; plain fast never does
         # (its budget, rule 4), even with every area selected.
-        for mode, runs in (("fast", False), ("full", PRIVATE), ("release", PRIVATE)):
+        for mode, runs in (("fast", False), ("full", True), ("release", True)):
             with self.subTest(mode=mode):
                 calls, _ = self.run_gate(mode, "")
                 self.assertEqual(self.ran(calls, "npm --prefix web run test:docs-hosted"), runs)
                 self.assertEqual(self.ran(calls, "build-site.sh --offline"), runs)
         calls, _ = self.run_gate("changed", "")
-        self.assertEqual(self.ran(calls, "npm --prefix web run test:docs-hosted"), PRIVATE)
+        self.assertEqual(self.ran(calls, "npm --prefix web run test:docs-hosted"), True)
 
     def test_a_change_log_entry_runs_the_release_content_check(self):
         calls, _ = self.run_gate("changed", "always release")

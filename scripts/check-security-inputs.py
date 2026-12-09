@@ -81,6 +81,9 @@ REQUIRED_POLICIES = (".gitleaks.toml", ".trivyignore.yaml", "scripts/check-licen
                      # The malicious-packages check: its scanner flags and what it
                      # accepts as a verdict (its data pin is the lock's snapshots).
                      "scripts/check-malicious-packages.py")
+# The documentation site's npm settings: its dependency audit runs in this
+# repository only, where the site is built.
+REQUIRED_POLICIES += ("docs-site/.npmrc",)
 # Configuration the scanners load implicitly from where the scan runs them:
 # Trivy from the project root (its working directory), npm audit from the
 # root and the two audited packages, staticcheck from any Go package
@@ -90,6 +93,7 @@ REQUIRED_POLICIES = (".gitleaks.toml", ".trivyignore.yaml", "scripts/check-licen
 IMPLICIT_FILES = (".trivyignore", ".trivyignore.yaml", "trivy.yaml", "trivy.yml", ".npmrc",
                   "web/.npmrc", ".syft.yaml", ".syft.yml", ".syft/config.yaml",
                   ".syft/config.yml")
+IMPLICIT_FILES += ("docs-site/.npmrc",)
 SKIP_DIRS = {".git", "node_modules", "dist", "test-results", ".venv", "docs-internal"}
 STAMP = "security-inputs.stamp.json"
 ADVISORY_CONSTANTS = {"go_vulndb": "GO_DATABASE", "trivy_db": "TRIVY_DATABASE",

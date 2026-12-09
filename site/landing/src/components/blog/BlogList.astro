@@ -1,0 +1,67 @@
+---
+// A blog index page: the index and its later pages, and the static
+// page of each category and tag the filter opens. A single column of cards,
+// newest first (owner design, 2026-11-28).
+import "../../styles/blog.css";
+import Base from "../../layouts/Base.astro";
+import Card from "./Card.astro";
+import Filter from "./Filter.astro";
+import { COPY, BLOG_PATH } from "../../copy";
+import { pagePath, type Listed } from "../../blog/select";
+import { blogLd } from "../../blog/seo";
+import Feeds from "./Feeds.astro";
+
+interface Props {
+  /** The cards of this page. */
+  items: Listed[];
+  /** Every listed post (the filter's choices). */
+  all: Listed[];
+  path: string;
+  title: string;
+  description: string;
+  /** Under the heading of a filtered list: "Tag: Cloudflare". */
+  subtitle?: string;
+  currentLabel: string;
+  twin: string | null;
+  robots?: string;
+  page?: { n: number; total: number };
+  /** Under the heading of a filtered list, before the link back (an author's bio). */
+  lead?: string;
+}
+const { items, all, path, title, description, subtitle, currentLabel, twin, robots, page, lead } = Astro.props;
+const t = COPY.blog;
+const filtered = Boolean(subtitle);
+---
+
+<Base page="blog" still kind={filtered ? "list" : "index"} title={title} description={description} path={path} twin={twin} robots={robots} jsonLd={blogLd(path, title, description, items)}>
+  <Feeds slot="head" />
+  <main id="main" class="b-blog" data-m7-blog>
+    <div class="c-w b-wrap">
+      <header class="b-head">
+        <p class="b-ey c-m">{t.name}</p>
+        <h1 class="c-d b-h1">{filtered ? subtitle : t.heading}</h1>
+        {filtered && lead && <p class="b-lead">{lead}</p>}
+        <p class="b-lead">{filtered ? <a class="c-link" href={BLOG_PATH}>{t.clear}</a> : t.lead}</p>
+        <div class="b-bar">
+          <Filter all={all} current={page && page.n > 1 ? BLOG_PATH : path} currentLabel={currentLabel} />
+          {/* One quiet way to the feed; the Atom and releases feeds are named in every page's head (Feeds.astro). The block that listed every feed was confusing. */}
+          <p class="b-count">{t.count(filtered ? items.length : all.length)} · <a class="c-link" href={`${BLOG_PATH}rss.xml`} data-m7-feed="rss">RSS</a></p>
+        </div>
+      </header>
+      {items.length ? (
+        <ul class="b-cards">
+          {items.map((item) => <Card item={item} />)}
+        </ul>
+      ) : (
+        <p class="b-empty">{t.empty}</p>
+      )}
+      {page && page.total > 1 && (
+        <nav class="b-pages" aria-label={t.pages}>
+          {page.n > 1 ? <a class="c-link" href={pagePath(page.n - 1)} rel="prev">{t.newer}</a> : <span></span>}
+          <span class="c-m">{t.pageTitle(page.n)} / {page.total}</span>
+          {page.n < page.total ? <a class="c-link" href={pagePath(page.n + 1)} rel="next">{t.older}</a> : <span></span>}
+        </nav>
+      )}
+    </div>
+  </main>
+</Base>

@@ -1,0 +1,701 @@
+{
+ "recorded": "2026-11-24",
+ "machine": "Apple M4 Pro, macOS, databases in local containers",
+ "postgresql": "16 (owned test fixture), VACUUM (ANALYZE) after the load",
+ "analytics_store": "ClickHouse 25.12 with the shipped config.xml and users.xml",
+ "probe": "internal/gateway/trace_explorer_probe_test.go (TestTraceExplorerLoadProbe)",
+ "runs": [
+  {
+   "engine": "database",
+   "figures": [
+    {
+     "name": "traces: first page, 24 h, every team",
+     "rows": 50,
+     "p50_ms": 1.125,
+     "p95_ms": 1.352,
+     "max_ms": 1.352
+    },
+    {
+     "name": "traces: second page by cursor, 24 h",
+     "rows": 50,
+     "p50_ms": 1.166,
+     "p95_ms": 1.366,
+     "max_ms": 1.366
+    },
+    {
+     "name": "traces: first page, 24 h, one team",
+     "rows": 50,
+     "p50_ms": 2.681,
+     "p95_ms": 3.092,
+     "max_ms": 3.092
+    },
+    {
+     "name": "traces: status:error, 24 h",
+     "rows": 50,
+     "p50_ms": 0.677,
+     "p95_ms": 1.128,
+     "max_ms": 1.128
+    },
+    {
+     "name": "traces: model and duration>2s, 24 h",
+     "rows": 50,
+     "p50_ms": 0.977,
+     "p95_ms": 1.088,
+     "max_ms": 1.088
+    },
+    {
+     "name": "traces: first page, 7 d (all data)",
+     "rows": 50,
+     "p50_ms": 1.29,
+     "p95_ms": 2.036,
+     "max_ms": 2.036
+    },
+    {
+     "name": "traces: status:error, 7 d (all data)",
+     "rows": 50,
+     "p50_ms": 0.644,
+     "p95_ms": 0.698,
+     "max_ms": 0.698
+    },
+    {
+     "name": "traces: one trace by ID, 7 d",
+     "rows": 1,
+     "p50_ms": 15.001,
+     "p95_ms": 27.797,
+     "max_ms": 27.797
+    },
+    {
+     "name": "spans: first page, 24 h",
+     "rows": 50,
+     "p50_ms": 12.289,
+     "p95_ms": 15.215,
+     "max_ms": 15.215
+    },
+    {
+     "name": "spans: model calls in error, 24 h",
+     "rows": 50,
+     "p50_ms": 11.393,
+     "p95_ms": 12.447,
+     "max_ms": 12.447
+    },
+    {
+     "name": "spans: first page, 7 d (all data)",
+     "rows": 50,
+     "p50_ms": 13.008,
+     "p95_ms": 13.478,
+     "max_ms": 13.478
+    },
+    {
+     "name": "facets: traces, 24 h",
+     "rows": 66666,
+     "p50_ms": 77.582,
+     "p95_ms": 2809.308,
+     "max_ms": 2809.308
+    },
+    {
+     "name": "facets: traces, 7 d (all data)",
+     "rows": 200000,
+     "p50_ms": 232.534,
+     "p95_ms": 235.418,
+     "max_ms": 235.418
+    },
+    {
+     "name": "facets: spans, 24 h",
+     "rows": 273221,
+     "p50_ms": 260.077,
+     "p95_ms": 418.816,
+     "max_ms": 418.816
+    },
+    {
+     "name": "histogram: traces, 24 h",
+     "rows": 25,
+     "p50_ms": 19.747,
+     "p95_ms": 20.907,
+     "max_ms": 20.907
+    },
+    {
+     "name": "figures: traces, 24 h",
+     "rows": 66666,
+     "p50_ms": 27.143,
+     "p95_ms": 28.733,
+     "max_ms": 28.733
+    },
+    {
+     "name": "figures: traces, 7 d (all data)",
+     "rows": 200000,
+     "p50_ms": 98.761,
+     "p95_ms": 101.048,
+     "max_ms": 101.048
+    },
+    {
+     "name": "figures: spans, 24 h",
+     "rows": 273221,
+     "p50_ms": 85.866,
+     "p95_ms": 88.114,
+     "max_ms": 88.114
+    },
+    {
+     "name": "chart: traces, count by model, 24 h",
+     "rows": 66666,
+     "p50_ms": 35.228,
+     "p95_ms": 43.824,
+     "max_ms": 43.824
+    },
+    {
+     "name": "chart: traces, cost by team, 7 d (all data)",
+     "rows": 200000,
+     "p50_ms": 82.626,
+     "p95_ms": 86.163,
+     "max_ms": 86.163
+    },
+    {
+     "name": "chart: spans, mean duration by status, 24 h",
+     "rows": 273221,
+     "p50_ms": 56.727,
+     "p95_ms": 120.609,
+     "max_ms": 120.609
+    },
+    {
+     "name": "detail: one trace with its summary",
+     "rows": 4,
+     "p50_ms": 0.734,
+     "p95_ms": 1.589,
+     "max_ms": 1.589
+    },
+    {
+     "name": "detail: the Logs tab's records",
+     "rows": 0,
+     "p50_ms": 0.383,
+     "p95_ms": 0.504,
+     "max_ms": 0.504
+    }
+   ],
+   "measured_at": "2026-11-24T21:20:21.411689Z",
+   "runs_per_case": 20,
+   "spans": 820002,
+   "teams": 4,
+   "traces": 200000,
+   "window_hours": 72,
+   "write_seconds": 13.877169083
+  },
+  {
+   "engine": "analytics_store",
+   "figures": [
+    {
+     "name": "traces: first page, 24 h, every team",
+     "rows": 50,
+     "p50_ms": 16.356,
+     "p95_ms": 19.212,
+     "max_ms": 19.212
+    },
+    {
+     "name": "traces: second page by cursor, 24 h",
+     "rows": 50,
+     "p50_ms": 17.147,
+     "p95_ms": 19.585,
+     "max_ms": 19.585
+    },
+    {
+     "name": "traces: first page, 24 h, one team",
+     "rows": 50,
+     "p50_ms": 14.535,
+     "p95_ms": 18.442,
+     "max_ms": 18.442
+    },
+    {
+     "name": "traces: status:error, 24 h",
+     "rows": 50,
+     "p50_ms": 16.47,
+     "p95_ms": 22.47,
+     "max_ms": 22.47
+    },
+    {
+     "name": "traces: model and duration>2s, 24 h",
+     "rows": 50,
+     "p50_ms": 20.814,
+     "p95_ms": 27.184,
+     "max_ms": 27.184
+    },
+    {
+     "name": "traces: first page, 7 d (all data)",
+     "rows": 50,
+     "p50_ms": 17.285,
+     "p95_ms": 20.997,
+     "max_ms": 20.997
+    },
+    {
+     "name": "traces: status:error, 7 d (all data)",
+     "rows": 50,
+     "p50_ms": 17.758,
+     "p95_ms": 20.259,
+     "max_ms": 20.259
+    },
+    {
+     "name": "traces: one trace by ID, 7 d",
+     "rows": 1,
+     "p50_ms": 5.982,
+     "p95_ms": 6.749,
+     "max_ms": 6.749
+    },
+    {
+     "name": "spans: first page, 24 h",
+     "rows": 50,
+     "p50_ms": 5.962,
+     "p95_ms": 8.109,
+     "max_ms": 8.109
+    },
+    {
+     "name": "spans: model calls in error, 24 h",
+     "rows": 50,
+     "p50_ms": 6.444,
+     "p95_ms": 7.358,
+     "max_ms": 7.358
+    },
+    {
+     "name": "spans: first page, 7 d (all data)",
+     "rows": 50,
+     "p50_ms": 7.535,
+     "p95_ms": 8.859,
+     "max_ms": 8.859
+    },
+    {
+     "name": "facets: traces, 24 h",
+     "rows": 66666,
+     "p50_ms": 20.636,
+     "p95_ms": 36.734,
+     "max_ms": 36.734
+    },
+    {
+     "name": "facets: traces, 7 d (all data)",
+     "rows": 200000,
+     "p50_ms": 25.077,
+     "p95_ms": 26.901,
+     "max_ms": 26.901
+    },
+    {
+     "name": "facets: spans, 24 h",
+     "rows": 273221,
+     "p50_ms": 47.664,
+     "p95_ms": 53.597,
+     "max_ms": 53.597
+    },
+    {
+     "name": "histogram: traces, 24 h",
+     "rows": 25,
+     "p50_ms": 12.534,
+     "p95_ms": 15.632,
+     "max_ms": 15.632
+    },
+    {
+     "name": "figures: traces, 24 h",
+     "rows": 66666,
+     "p50_ms": 21.848,
+     "p95_ms": 37.062,
+     "max_ms": 37.062
+    },
+    {
+     "name": "figures: traces, 7 d (all data)",
+     "rows": 200000,
+     "p50_ms": 30.193,
+     "p95_ms": 31.763,
+     "max_ms": 31.763
+    },
+    {
+     "name": "figures: spans, 24 h",
+     "rows": 273221,
+     "p50_ms": 18.32,
+     "p95_ms": 21.155,
+     "max_ms": 21.155
+    },
+    {
+     "name": "chart: traces, count by model, 24 h",
+     "rows": 66666,
+     "p50_ms": 19.515,
+     "p95_ms": 22.491,
+     "max_ms": 22.491
+    },
+    {
+     "name": "chart: traces, cost by team, 7 d (all data)",
+     "rows": 200000,
+     "p50_ms": 20.463,
+     "p95_ms": 28.034,
+     "max_ms": 28.034
+    },
+    {
+     "name": "chart: spans, mean duration by status, 24 h",
+     "rows": 273221,
+     "p50_ms": 6.789,
+     "p95_ms": 12.425,
+     "max_ms": 12.425
+    },
+    {
+     "name": "detail: one trace with its summary",
+     "rows": 4,
+     "p50_ms": 6.561,
+     "p95_ms": 7.469,
+     "max_ms": 7.469
+    },
+    {
+     "name": "detail: the Logs tab's records",
+     "rows": 0,
+     "p50_ms": 0.371,
+     "p95_ms": 0.888,
+     "max_ms": 0.888
+    }
+   ],
+   "measured_at": "2026-11-24T21:21:20.280089Z",
+   "runs_per_case": 20,
+   "spans": 820002,
+   "teams": 4,
+   "traces": 200000,
+   "window_hours": 72,
+   "write_seconds": 3.3894859999999998
+  },
+  {
+   "engine": "database",
+   "figures": [
+    {
+     "name": "traces: first page, 24 h, every team",
+     "rows": 50,
+     "p50_ms": 4.934,
+     "p95_ms": 5.176,
+     "max_ms": 5.176
+    },
+    {
+     "name": "traces: second page by cursor, 24 h",
+     "rows": 50,
+     "p50_ms": 5.105,
+     "p95_ms": 5.443,
+     "max_ms": 5.443
+    },
+    {
+     "name": "traces: first page, 24 h, one team",
+     "rows": 50,
+     "p50_ms": 2.426,
+     "p95_ms": 15.665,
+     "max_ms": 15.665
+    },
+    {
+     "name": "traces: status:error, 24 h",
+     "rows": 50,
+     "p50_ms": 1.763,
+     "p95_ms": 2.285,
+     "max_ms": 2.285
+    },
+    {
+     "name": "traces: model and duration>2s, 24 h",
+     "rows": 50,
+     "p50_ms": 3.246,
+     "p95_ms": 3.474,
+     "max_ms": 3.474
+    },
+    {
+     "name": "traces: first page, 7 d (all data)",
+     "rows": 50,
+     "p50_ms": 4.903,
+     "p95_ms": 5.588,
+     "max_ms": 5.588
+    },
+    {
+     "name": "traces: status:error, 7 d (all data)",
+     "rows": 50,
+     "p50_ms": 1.64,
+     "p95_ms": 1.782,
+     "max_ms": 1.782
+    },
+    {
+     "name": "traces: one trace by ID, 7 d",
+     "rows": 1,
+     "p50_ms": 122.778,
+     "p95_ms": 251.006,
+     "max_ms": 251.006
+    },
+    {
+     "name": "spans: first page, 24 h",
+     "rows": 50,
+     "p50_ms": 57.402,
+     "p95_ms": 72.222,
+     "max_ms": 72.222
+    },
+    {
+     "name": "spans: model calls in error, 24 h",
+     "rows": 50,
+     "p50_ms": 50.697,
+     "p95_ms": 57.277,
+     "max_ms": 57.277
+    },
+    {
+     "name": "spans: first page, 7 d (all data)",
+     "rows": 50,
+     "p50_ms": 61.907,
+     "p95_ms": 100.763,
+     "max_ms": 100.763
+    },
+    {
+     "name": "facets: traces, 24 h",
+     "rows": 333333,
+     "p50_ms": 410.619,
+     "p95_ms": 484.796,
+     "max_ms": 484.796
+    },
+    {
+     "name": "facets: traces, 7 d (all data)",
+     "rows": 1000000,
+     "p50_ms": 1326.358,
+     "p95_ms": 1369.81,
+     "max_ms": 1369.81
+    },
+    {
+     "name": "facets: spans, 24 h",
+     "rows": 1366458,
+     "p50_ms": 1561.906,
+     "p95_ms": 1771.964,
+     "max_ms": 1771.964
+    },
+    {
+     "name": "histogram: traces, 24 h",
+     "rows": 25,
+     "p50_ms": 98.957,
+     "p95_ms": 133.078,
+     "max_ms": 133.078
+    },
+    {
+     "name": "figures: traces, 24 h",
+     "rows": 333333,
+     "p50_ms": 168.042,
+     "p95_ms": 174.531,
+     "max_ms": 174.531
+    },
+    {
+     "name": "figures: traces, 7 d (all data)",
+     "rows": 1000000,
+     "p50_ms": 679.227,
+     "p95_ms": 699.167,
+     "max_ms": 699.167
+    },
+    {
+     "name": "figures: spans, 24 h",
+     "rows": 1366458,
+     "p50_ms": 666.102,
+     "p95_ms": 711.457,
+     "max_ms": 711.457
+    },
+    {
+     "name": "chart: traces, count by model, 24 h",
+     "rows": 333333,
+     "p50_ms": 192.216,
+     "p95_ms": 209.081,
+     "max_ms": 209.081
+    },
+    {
+     "name": "chart: traces, cost by team, 7 d (all data)",
+     "rows": 1000000,
+     "p50_ms": 551.609,
+     "p95_ms": 560.296,
+     "max_ms": 560.296
+    },
+    {
+     "name": "chart: spans, mean duration by status, 24 h",
+     "rows": 1366458,
+     "p50_ms": 346.066,
+     "p95_ms": 365.178,
+     "max_ms": 365.178
+    },
+    {
+     "name": "detail: one trace with its summary",
+     "rows": 4,
+     "p50_ms": 0.622,
+     "p95_ms": 1.687,
+     "max_ms": 1.687
+    },
+    {
+     "name": "detail: the Logs tab's records",
+     "rows": 0,
+     "p50_ms": 0.33,
+     "p95_ms": 0.474,
+     "max_ms": 0.474
+    }
+   ],
+   "measured_at": "2026-11-24T21:21:40.028885Z",
+   "runs_per_case": 20,
+   "spans": 4099973,
+   "teams": 4,
+   "traces": 1000000,
+   "window_hours": 72,
+   "write_seconds": 65.886365917
+  },
+  {
+   "engine": "analytics_store",
+   "figures": [
+    {
+     "name": "traces: first page, 24 h, every team",
+     "rows": 50,
+     "p50_ms": 41.033,
+     "p95_ms": 55.051,
+     "max_ms": 55.051
+    },
+    {
+     "name": "traces: second page by cursor, 24 h",
+     "rows": 50,
+     "p50_ms": 41.745,
+     "p95_ms": 45.703,
+     "max_ms": 45.703
+    },
+    {
+     "name": "traces: first page, 24 h, one team",
+     "rows": 50,
+     "p50_ms": 36.523,
+     "p95_ms": 41.273,
+     "max_ms": 41.273
+    },
+    {
+     "name": "traces: status:error, 24 h",
+     "rows": 50,
+     "p50_ms": 43.037,
+     "p95_ms": 60.36,
+     "max_ms": 60.36
+    },
+    {
+     "name": "traces: model and duration>2s, 24 h",
+     "rows": 50,
+     "p50_ms": 62.281,
+     "p95_ms": 71.235,
+     "max_ms": 71.235
+    },
+    {
+     "name": "traces: first page, 7 d (all data)",
+     "rows": 50,
+     "p50_ms": 46.446,
+     "p95_ms": 58.232,
+     "max_ms": 58.232
+    },
+    {
+     "name": "traces: status:error, 7 d (all data)",
+     "rows": 50,
+     "p50_ms": 46.472,
+     "p95_ms": 50.958,
+     "max_ms": 50.958
+    },
+    {
+     "name": "traces: one trace by ID, 7 d",
+     "rows": 1,
+     "p50_ms": 7.097,
+     "p95_ms": 7.719,
+     "max_ms": 7.719
+    },
+    {
+     "name": "spans: first page, 24 h",
+     "rows": 50,
+     "p50_ms": 11.058,
+     "p95_ms": 12.494,
+     "max_ms": 12.494
+    },
+    {
+     "name": "spans: model calls in error, 24 h",
+     "rows": 50,
+     "p50_ms": 12.469,
+     "p95_ms": 14.426,
+     "max_ms": 14.426
+    },
+    {
+     "name": "spans: first page, 7 d (all data)",
+     "rows": 50,
+     "p50_ms": 16.339,
+     "p95_ms": 19.846,
+     "max_ms": 19.846
+    },
+    {
+     "name": "facets: traces, 24 h",
+     "rows": 333333,
+     "p50_ms": 69.633,
+     "p95_ms": 93.982,
+     "max_ms": 93.982
+    },
+    {
+     "name": "facets: traces, 7 d (all data)",
+     "rows": 1000000,
+     "p50_ms": 91.708,
+     "p95_ms": 101.554,
+     "max_ms": 101.554
+    },
+    {
+     "name": "facets: spans, 24 h",
+     "rows": 1366458,
+     "p50_ms": 67.021,
+     "p95_ms": 80.005,
+     "max_ms": 80.005
+    },
+    {
+     "name": "histogram: traces, 24 h",
+     "rows": 25,
+     "p50_ms": 37.222,
+     "p95_ms": 42.845,
+     "max_ms": 42.845
+    },
+    {
+     "name": "figures: traces, 24 h",
+     "rows": 333333,
+     "p50_ms": 73.367,
+     "p95_ms": 87.507,
+     "max_ms": 87.507
+    },
+    {
+     "name": "figures: traces, 7 d (all data)",
+     "rows": 1000000,
+     "p50_ms": 129.329,
+     "p95_ms": 145.413,
+     "max_ms": 145.413
+    },
+    {
+     "name": "figures: spans, 24 h",
+     "rows": 1366458,
+     "p50_ms": 58.502,
+     "p95_ms": 61.747,
+     "max_ms": 61.747
+    },
+    {
+     "name": "chart: traces, count by model, 24 h",
+     "rows": 333333,
+     "p50_ms": 53.479,
+     "p95_ms": 60.763,
+     "max_ms": 60.763
+    },
+    {
+     "name": "chart: traces, cost by team, 7 d (all data)",
+     "rows": 1000000,
+     "p50_ms": 58.334,
+     "p95_ms": 69.802,
+     "max_ms": 69.802
+    },
+    {
+     "name": "chart: spans, mean duration by status, 24 h",
+     "rows": 1366458,
+     "p50_ms": 9.933,
+     "p95_ms": 15.596,
+     "max_ms": 15.596
+    },
+    {
+     "name": "detail: one trace with its summary",
+     "rows": 4,
+     "p50_ms": 7.175,
+     "p95_ms": 8.407,
+     "max_ms": 8.407
+    },
+    {
+     "name": "detail: the Logs tab's records",
+     "rows": 0,
+     "p50_ms": 0.38,
+     "p95_ms": 0.675,
+     "max_ms": 0.675
+    }
+   ],
+   "measured_at": "2026-11-24T21:26:43.496218Z",
+   "runs_per_case": 20,
+   "spans": 4099973,
+   "teams": 4,
+   "traces": 1000000,
+   "window_hours": 72,
+   "write_seconds": 20.165044292
+  }
+ ]
+}

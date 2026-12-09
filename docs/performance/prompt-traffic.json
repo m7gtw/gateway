@@ -1,0 +1,100 @@
+{
+ "analytics_store": "ClickHouse 25.12",
+ "days": 30,
+ "machine": "Apple M4 Pro, macOS, databases in local containers",
+ "postgresql": "16, VACUUM (ANALYZE) after the load",
+ "probe": "internal/gateway/prompt_traffic_probe_test.go (TestPromptTrafficLoadProbe)",
+ "prompts": 40,
+ "recorded": "2026-11-25",
+ "runs": [
+  {
+   "engine": "database",
+   "rows": 2000000,
+   "figures": [
+    {
+     "name": "prompt page: one prompt, 7 days",
+     "rows": 2332,
+     "p50_ms": 123.329,
+     "p95_ms": 126.887,
+     "index": false
+    },
+    {
+     "name": "prompt page: one prompt, 30 days",
+     "rows": 10000,
+     "p50_ms": 298.548,
+     "p95_ms": 370.3,
+     "index": false
+    },
+    {
+     "name": "prompt list: requests of every prompt, 7 days",
+     "rows": 46831,
+     "p50_ms": 135.7,
+     "p95_ms": 144.675,
+     "index": false
+    },
+    {
+     "name": "prompt page: one prompt, 7 days",
+     "rows": 2332,
+     "p50_ms": 2.269,
+     "p95_ms": 2.514,
+     "index": true
+    },
+    {
+     "name": "prompt page: one prompt, 30 days",
+     "rows": 10000,
+     "p50_ms": 7.993,
+     "p95_ms": 9.188,
+     "index": true
+    },
+    {
+     "name": "prompt list: requests of every prompt, 7 days",
+     "rows": 46831,
+     "p50_ms": 56.812,
+     "p95_ms": 58.021,
+     "index": true
+    }
+   ],
+   "index_build_seconds": 0.853828792,
+   "write_seconds": 38.613213292
+  },
+  {
+   "engine": "analytics_store",
+   "rows": 2000000,
+   "figures": [
+    {
+     "name": "request log copy: one prompt, 7 days",
+     "rows": 4684,
+     "p50_ms": 3.26,
+     "p95_ms": 5.072,
+     "index": false
+    },
+    {
+     "name": "spans: request spans of one prompt, 7 days",
+     "rows": 4653,
+     "p50_ms": 5.802,
+     "p95_ms": 8.241,
+     "index": false
+    },
+    {
+     "name": "request log copy: one prompt, 7 days",
+     "rows": 4684,
+     "p50_ms": 3.649,
+     "p95_ms": 5.56,
+     "index": true
+    },
+    {
+     "name": "spans: request spans of one prompt, 7 days",
+     "rows": 4653,
+     "p50_ms": 5.787,
+     "p95_ms": 7.341,
+     "index": true
+    }
+   ],
+   "index_build_seconds": 1.7140556249999999,
+   "write_seconds": 6.8989956249999995
+  }
+ ],
+ "runs_per_case": 20,
+ "teams": 20,
+ "tracked_percent": 10
+}

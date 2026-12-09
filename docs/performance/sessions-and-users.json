@@ -1,0 +1,369 @@
+{
+ "recorded": "2026-11-26",
+ "probe": "internal/gateway/session_explorer_probe_test.go",
+ "machine": "Apple M4 Pro, PostgreSQL 16.15 and ClickHouse 25.12 in local containers",
+ "traces": 1000000,
+ "sessions": 100000,
+ "end_users": 10000,
+ "days": 30,
+ "runs_per_case": 20,
+ "runs": [
+  {
+   "engine": "database",
+   "variant": "read_time",
+   "load_seconds": 15.0,
+   "figures": [
+    {
+     "name": "sessions: first page, 24 h",
+     "rows": 51,
+     "p50_ms": 1.382,
+     "p95_ms": 1.584,
+     "max_ms": 1.584
+    },
+    {
+     "name": "sessions: first page, 7 d",
+     "rows": 51,
+     "p50_ms": 7.384,
+     "p95_ms": 13.833,
+     "max_ms": 13.833
+    },
+    {
+     "name": "sessions: first page, 30 d",
+     "rows": 51,
+     "p50_ms": 26.766,
+     "p95_ms": 47.4,
+     "max_ms": 47.4
+    },
+    {
+     "name": "sessions: first page, 30 d, one team",
+     "rows": 51,
+     "p50_ms": 17.738,
+     "p95_ms": 18.249,
+     "max_ms": 18.249
+    },
+    {
+     "name": "sessions: end_user:<one>, 30 d",
+     "rows": 10,
+     "p50_ms": 10.379,
+     "p95_ms": 12.716,
+     "max_ms": 12.716
+    },
+    {
+     "name": "sessions: session.traces>=10, 7 d",
+     "rows": 51,
+     "p50_ms": 7.283,
+     "p95_ms": 7.562,
+     "max_ms": 7.562
+    },
+    {
+     "name": "sessions: cost>0.0006, 7 d",
+     "rows": 51,
+     "p50_ms": 18.206,
+     "p95_ms": 18.547,
+     "max_ms": 18.547
+    },
+    {
+     "name": "sessions: totals, 7 d",
+     "rows": 23343,
+     "p50_ms": 4.055,
+     "p95_ms": 4.666,
+     "max_ms": 4.666
+    },
+    {
+     "name": "sessions: one session by ID",
+     "rows": 1,
+     "p50_ms": 0.155,
+     "p95_ms": 0.404,
+     "max_ms": 0.404
+    },
+    {
+     "name": "end users: first page, 24 h",
+     "rows": 51,
+     "p50_ms": 47.932,
+     "p95_ms": 49.4,
+     "max_ms": 49.4
+    },
+    {
+     "name": "end users: first page, 7 d",
+     "rows": 51,
+     "p50_ms": 407.914,
+     "p95_ms": 477.695,
+     "max_ms": 477.695
+    },
+    {
+     "name": "end users: first page, 30 d",
+     "rows": 51,
+     "p50_ms": 2067.859,
+     "p95_ms": 2111.592,
+     "max_ms": 2111.592
+    },
+    {
+     "name": "end users: first page, 30 d, one team",
+     "rows": 51,
+     "p50_ms": 577.74,
+     "p95_ms": 618.104,
+     "max_ms": 618.104
+    },
+    {
+     "name": "end users: user.sessions>=10, 30 d",
+     "rows": 51,
+     "p50_ms": 2007.697,
+     "p95_ms": 2075.734,
+     "max_ms": 2075.734
+    },
+    {
+     "name": "end users: one end user, 30 d",
+     "rows": 1,
+     "p50_ms": 0.269,
+     "p95_ms": 0.432,
+     "max_ms": 0.432
+    },
+    {
+     "name": "end users: totals, 7 d",
+     "rows": 10000,
+     "p50_ms": 305.26,
+     "p95_ms": 385.7,
+     "max_ms": 385.7
+    }
+   ]
+  },
+  {
+   "engine": "database",
+   "variant": "rollup",
+   "load_seconds": 16.4,
+   "figures": [
+    {
+     "name": "sessions: first page, 24 h",
+     "rows": 51,
+     "p50_ms": 1.341,
+     "p95_ms": 1.506,
+     "max_ms": 1.506
+    },
+    {
+     "name": "sessions: first page, 7 d",
+     "rows": 51,
+     "p50_ms": 6.823,
+     "p95_ms": 7.516,
+     "max_ms": 7.516
+    },
+    {
+     "name": "sessions: first page, 30 d",
+     "rows": 51,
+     "p50_ms": 26.17,
+     "p95_ms": 27.565,
+     "max_ms": 27.565
+    },
+    {
+     "name": "sessions: first page, 30 d, one team",
+     "rows": 51,
+     "p50_ms": 17.808,
+     "p95_ms": 18.874,
+     "max_ms": 18.874
+    },
+    {
+     "name": "sessions: end_user:<one>, 30 d",
+     "rows": 10,
+     "p50_ms": 9.375,
+     "p95_ms": 10.532,
+     "max_ms": 10.532
+    },
+    {
+     "name": "sessions: session.traces>=10, 7 d",
+     "rows": 51,
+     "p50_ms": 6.677,
+     "p95_ms": 7.13,
+     "max_ms": 7.13
+    },
+    {
+     "name": "sessions: cost>0.0006, 7 d",
+     "rows": 51,
+     "p50_ms": 16.955,
+     "p95_ms": 17.707,
+     "max_ms": 17.707
+    },
+    {
+     "name": "sessions: totals, 7 d",
+     "rows": 23343,
+     "p50_ms": 3.536,
+     "p95_ms": 3.645,
+     "max_ms": 3.645
+    },
+    {
+     "name": "sessions: one session by ID",
+     "rows": 1,
+     "p50_ms": 0.151,
+     "p95_ms": 0.251,
+     "max_ms": 0.251
+    },
+    {
+     "name": "end users: first page, 24 h",
+     "rows": 51,
+     "p50_ms": 13.246,
+     "p95_ms": 14.836,
+     "max_ms": 14.836
+    },
+    {
+     "name": "end users: first page, 7 d",
+     "rows": 51,
+     "p50_ms": 36.613,
+     "p95_ms": 40.348,
+     "max_ms": 40.348
+    },
+    {
+     "name": "end users: first page, 30 d",
+     "rows": 51,
+     "p50_ms": 76.186,
+     "p95_ms": 107.508,
+     "max_ms": 107.508
+    },
+    {
+     "name": "end users: first page, 30 d, one team",
+     "rows": 51,
+     "p50_ms": 104.156,
+     "p95_ms": 204.594,
+     "max_ms": 204.594
+    },
+    {
+     "name": "end users: user.sessions>=10, 30 d",
+     "rows": 51,
+     "p50_ms": 103.95,
+     "p95_ms": 158.552,
+     "max_ms": 158.552
+    },
+    {
+     "name": "end users: one end user, 30 d",
+     "rows": 1,
+     "p50_ms": 1.422,
+     "p95_ms": 3.946,
+     "max_ms": 3.946
+    },
+    {
+     "name": "end users: totals, 7 d",
+     "rows": 10000,
+     "p50_ms": 39.173,
+     "p95_ms": 56.189,
+     "max_ms": 56.189
+    }
+   ]
+  },
+  {
+   "engine": "analytics_store",
+   "variant": "",
+   "load_seconds": 1.2,
+   "figures": [
+    {
+     "name": "sessions: first page, 24 h",
+     "rows": 51,
+     "p50_ms": 21.681,
+     "p95_ms": 28.076,
+     "max_ms": 28.076
+    },
+    {
+     "name": "sessions: first page, 7 d",
+     "rows": 51,
+     "p50_ms": 28.41,
+     "p95_ms": 34.178,
+     "max_ms": 34.178
+    },
+    {
+     "name": "sessions: first page, 30 d",
+     "rows": 51,
+     "p50_ms": 49.35,
+     "p95_ms": 60.194,
+     "max_ms": 60.194
+    },
+    {
+     "name": "sessions: first page, 30 d, one team",
+     "rows": 51,
+     "p50_ms": 52.666,
+     "p95_ms": 60.053,
+     "max_ms": 60.053
+    },
+    {
+     "name": "sessions: end_user:<one>, 30 d",
+     "rows": 10,
+     "p50_ms": 66.622,
+     "p95_ms": 270.476,
+     "max_ms": 270.476
+    },
+    {
+     "name": "sessions: session.traces>=10, 7 d",
+     "rows": 51,
+     "p50_ms": 36.536,
+     "p95_ms": 48.412,
+     "max_ms": 48.412
+    },
+    {
+     "name": "sessions: cost>0.0006, 7 d",
+     "rows": 51,
+     "p50_ms": 32.773,
+     "p95_ms": 42.768,
+     "max_ms": 42.768
+    },
+    {
+     "name": "sessions: totals, 7 d",
+     "rows": 23343,
+     "p50_ms": 35.881,
+     "p95_ms": 47.75,
+     "max_ms": 47.75
+    },
+    {
+     "name": "sessions: one session by ID",
+     "rows": 1,
+     "p50_ms": 3.987,
+     "p95_ms": 6.838,
+     "max_ms": 6.838
+    },
+    {
+     "name": "end users: first page, 24 h",
+     "rows": 51,
+     "p50_ms": 52.198,
+     "p95_ms": 109.342,
+     "max_ms": 109.342
+    },
+    {
+     "name": "end users: first page, 7 d",
+     "rows": 51,
+     "p50_ms": 85.367,
+     "p95_ms": 95.366,
+     "max_ms": 95.366
+    },
+    {
+     "name": "end users: first page, 30 d",
+     "rows": 51,
+     "p50_ms": 212.478,
+     "p95_ms": 252.424,
+     "max_ms": 252.424
+    },
+    {
+     "name": "end users: first page, 30 d, one team",
+     "rows": 51,
+     "p50_ms": 173.745,
+     "p95_ms": 201.16,
+     "max_ms": 201.16
+    },
+    {
+     "name": "end users: user.sessions>=10, 30 d",
+     "rows": 51,
+     "p50_ms": 223.054,
+     "p95_ms": 263.93,
+     "max_ms": 263.93
+    },
+    {
+     "name": "end users: one end user, 30 d",
+     "rows": 1,
+     "p50_ms": 189.582,
+     "p95_ms": 213.329,
+     "max_ms": 213.329
+    },
+    {
+     "name": "end users: totals, 7 d",
+     "rows": 10000,
+     "p50_ms": 89.694,
+     "p95_ms": 95.181,
+     "max_ms": 95.181
+    }
+   ]
+  }
+ ]
+}

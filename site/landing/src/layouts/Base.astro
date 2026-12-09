@@ -1,0 +1,211 @@
+---
+// Shell of every m7gtw.com page outside /docs: head (SEO, GEO,
+// structured data, the theme before the first paint), the moving background
+// of the validated design (background version B), the header, the
+// footer and the m7 ai launcher with its panel. The site is in English only,
+// so a page has no language alternates and no language
+// switch. The blog passes its own address, Markdown twin, Open Graph
+// type and extra head tags (feeds, article dates) through the "head" slot.
+import "../../../../docs-site/src/styles/tokens.css";
+import "../../../analytics/src/banner.css";
+import "../styles/landing.css";
+import { staticGeometry } from "../../../../web/src/m7/staticMark";
+import { COPY, pagePath, BLOG_PATH, CONTACT_EMAIL, QUICKSTART, DOCS } from "../copy";
+
+interface Props {
+  page: "home" | "terms" | "privacy" | "blog";
+  title: string;
+  description: string;
+  jsonLd: object[];
+  /** Blog pages: the page's own address. */
+  path?: string;
+  /** Blog pages: the Markdown twin, or null when the page has none. */
+  twin?: string | null;
+  ogType?: "website" | "article";
+  /** "noindex, follow" for the filtered lists. */
+  robots?: string;
+  /** Blog pages: "index", "list" or "post" (analytics page type, scripts). */
+  kind?: string;
+  /** No moving background (the blog, for reading): no aurora, no lanes, no motion switch. */
+  still?: boolean;
+}
+const { page, title, description, jsonLd, kind, still } = Astro.props;
+const t = COPY;
+const origin = "https://m7gtw.com";
+const self = Astro.props.path ?? (page === "blog" ? BLOG_PATH : pagePath(page));
+const canonical = `${origin}${self}`;
+const twin = Astro.props.twin !== undefined ? Astro.props.twin : page === "home" ? "/index.md" : `/${page}.md`;
+const blogHome = BLOG_PATH;
+const mark = staticGeometry();
+const home = "/";
+const at = (id: string) => (page === "home" ? `#${id}` : `${home}#${id}`);
+const speculation = JSON.stringify({ prefetch: [{ where: { href_matches: [DOCS, QUICKSTART] }, eagerness: "moderate" }] });
+// "<" is escaped so no text can close the data block.
+const ld = JSON.stringify({ "@context": "https://schema.org", "@graph": jsonLd }).replace(/</g, "\\u003c");
+
+// Background ribbons, blobs and rays: positions of the approved design.
+const ribbons: [number, number, string, string, number, string][] = [
+  [1500, 560, "30%", "-120px", -18, ""], [1300, 520, "-25%", "2.2%", 24, "b"], [1600, 600, "10%", "6.5%", -8, "m"],
+  [1400, 560, "45%", "12%", 160, ""], [1500, 620, "-30%", "17%", -22, "b"], [1500, 560, "25%", "23%", 14, ""],
+  [1300, 520, "-10%", "29%", 170, "m"], [1500, 580, "40%", "34%", -14, "b"], [1500, 560, "-20%", "40%", 20, ""],
+  [1400, 560, "35%", "46%", 165, "m"], [1500, 600, "-25%", "52%", -16, "b"], [1500, 560, "30%", "58%", 12, ""],
+  [1300, 520, "-15%", "64%", 172, "m"], [1500, 580, "40%", "70%", -12, "b"], [1500, 560, "-20%", "76%", 18, ""],
+  [1400, 560, "30%", "82%", 166, "m"], [1500, 600, "-25%", "88%", -18, "b"],
+];
+const blobs: [string, number, string, string, boolean][] = [
+  ["c-bl", 760, "-14%", "3.5%", false], ["c-cy", 700, "60%", "20%", true], ["c-bl", 760, "-10%", "48%", true], ["c-cy", 700, "62%", "74%", true],
+];
+const rays: [number, number, number, number, string, number][] = [
+  [1700, 170, -150, 22, "--ray1", 0.22], [1500, 110, -120, 33, "--ray2", 0.3], [1600, 200, -170, 44, "--ray1", 0.2],
+  [1300, 90, -110, 55, "--ray3", 0.28], [1400, 140, -150, 66, "--ray2", 0.24],
+];
+---
+
+<!doctype html>
+<html lang="en" data-theme="light">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonical} />
+    {Astro.props.robots && <meta name="robots" content={Astro.props.robots} />}
+    {twin && <link rel="alternate" type="text/markdown" href={twin} title="Markdown" />}
+    <link rel="icon" href="/docs/favicon.svg" type="image/svg+xml" />
+    <meta name="theme-color" content="#e3ecf1" />
+    <meta property="og:type" content={Astro.props.ogType ?? "website"} />
+    <meta property="og:site_name" content="m7gtw" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:image" content={`${origin}/docs/og.png`} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content={t.meta.ogAlt} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:image" content={`${origin}/docs/og.png`} />
+    {/* The stored choice is the docs site's own key, so both keep one theme on m7gtw.com. Inlined: it runs before the first paint. */}
+    {/* m7-js: scripts run (the blog's filter select replaces its link panel). c-fold: phones show the steps folded from the first paint (site.ts adds the buttons). c-rv: blocks may start hidden and appear on scroll (phones), only when the script that reveals them can run and motion is on. Without scripts everything is open and visible. */}
+    <script is:inline>(()=>{const d=document.documentElement;d.classList.add("c-fold","m7-js");let s;try{s=localStorage.getItem("starlight-theme")}catch(e){}const t=s==="light"||s==="dark"?s:s==="auto"?(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark"):"light";d.dataset.theme=t;try{if(localStorage.getItem("m7-motion")==="off")d.dataset.motion="off"}catch(e){}if(d.dataset.motion!=="off"&&"IntersectionObserver"in window&&!matchMedia("(prefers-reduced-motion: reduce)").matches)d.classList.add("c-rv")})()</script>
+    <script type="application/ld+json" set:html={ld} />
+    {/* Speculation rules: a link to the docs or the Quickstart fetches its page on hover or tap-down (moderate), so the click finds it ready; on the slow-phone profile the Quickstart's LCP after a tap went from 640 to 404 ms (performance skill, 2026-11-28). HTML pages only, no side effects; browsers without the API ignore it; the landing CSP allows it by hash (assemble.mjs). */}
+    <script is:inline type="speculationrules" set:html={speculation} />
+    <slot name="head" />
+  </head>
+  <body>
+    <a class="c-skip" href="#main">{t.nav.skip}</a>
+    <div class:list={["c-pg c-vN c-vP c-vW c-vL", { "c-quiet": still }]} data-page={page} data-kind={kind}>
+      <svg width="0" height="0" class="c-defs" aria-hidden="true">
+        <defs>
+          <linearGradient id="c-m7fill" x1="0.1" y1="0.05" x2="0.9" y2="0.95">
+            <stop offset="0" class="m7-stop-light"></stop>
+            <stop offset="0.42" class="m7-stop-strong"></stop>
+            <stop offset="1" class="m7-stop-blue"></stop>
+          </linearGradient>
+        </defs>
+        <symbol id="c-bot" viewBox={mark.viewBox}>
+          <g class="c-mfl">
+            <path fill="url(#c-m7fill)" d={mark.body}></path>
+            <g class="c-m7eyes" fill="none" stroke-width={mark.eyeWidth} stroke-linecap="round">
+              {mark.eyes.map((eye) => (
+                <g class="c-mbl"><path transform={eye.transform} d={eye.d}></path></g>
+              ))}
+            </g>
+          </g>
+        </symbol>
+        {/* The same mark in two parts, body and eyes, with no motion of their own: on touch screens the big m7 moves them as two layers (landing.css, "The big m7 on touch screens"). */}
+        <symbol id="c-bot-b" viewBox={mark.viewBox}><path fill="url(#c-m7fill)" d={mark.body}></path></symbol>
+        <symbol id="c-bot-e" viewBox={mark.viewBox}>
+          <g class="c-m7eyes" fill="none" stroke-width={mark.eyeWidth} stroke-linecap="round">
+            {mark.eyes.map((eye) => (<path transform={eye.transform} d={eye.d}></path>))}
+          </g>
+        </symbol>
+      </svg>
+
+      {!still && <div class="c-aur" data-m7-aurora aria-hidden="true">
+        {ribbons.map(([w, h, l, top, r, k]) => (
+          <i class="c-rbw" data-k="0.7" data-s="1.3" style={`width:${w}px;height:${h}px;left:${l};top:${top};rotate:${r}deg`}><b class={`c-rb ${k}`}></b><b class="c-rb s"></b></i>
+        ))}
+        {blobs.map(([c, s, l, top, xs]) => (
+          <i class={`${c}${xs ? " c-xs" : ""}`} style={`width:${s}px;height:${s}px;left:${l};top:${top}`}></i>
+        ))}
+        {rays.map(([w, h, top, r, c, s]) => (
+          <i class="c-ray" data-k="0" data-s={String(s)} style={`width:${w}px;height:${h}px;left:-80px;top:${top}px;rotate:${r}deg;--rc:var(${c})`}></i>
+        ))}
+      </div>}
+      {!still && <div class="c-lanes c-hero" aria-hidden="true"></div>}
+
+      <header class="c-w c-hdr">
+        <div class="c-g c-clr c-hbar">
+          <a href={home} class="c-brand" data-m7-cta="header-home" data-m7-location="header"><svg width="28" height="28" role="img" aria-label="m7gtw"><use href="#c-bot"></use></svg><span>m7gtw</span></a>
+          <nav class="c-links" aria-label={t.nav.main}>
+            <a href={at("features")}>{t.nav.features}</a>
+            <a href={at("performance")}>{t.nav.performance}</a>
+            <a href={DOCS} data-m7-cta="header-docs" data-m7-location="header">{t.nav.docs}</a>
+            <a href={blogHome} aria-current={page === "blog" ? "page" : undefined}>{t.nav.blog}</a>
+            <a href={at("editions")}>{t.nav.editions}</a>
+            <a href={at("contact")}>{t.nav.contact}</a>
+          </nav>
+          <div class="c-tools">
+            <button type="button" class="c-ibtn" data-m7-theme aria-label={t.nav.theme} title={t.nav.theme}>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><circle cx="12" cy="12" r="8.2"></circle><path d="M12 3.8a8.2 8.2 0 0 1 0 16.4z" fill="currentColor"></path></svg>
+            </button>
+            <button type="button" class="c-ibtn c-mbtn" data-m7-menu aria-expanded="false" aria-controls="c-menu" aria-label={t.nav.menu}>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg>
+            </button>
+            <a class="c-f c-hide" href={QUICKSTART} data-m7-cta="header-quickstart" data-m7-location="header">{t.nav.start}</a>
+          </div>
+        </div>
+        <nav id="c-menu" class="c-g c-menu" aria-label={t.nav.menu} hidden>
+          <a href={at("features")}>{t.nav.features}</a>
+          <a href={at("performance")}>{t.nav.performance}</a>
+          <a href={DOCS}>{t.nav.docs}</a>
+          <a href={blogHome}>{t.nav.blog}</a>
+          <a href={at("editions")}>{t.nav.editions}</a>
+          <a href={at("contact")}>{t.nav.contact}</a>
+          <a href={QUICKSTART} class="c-menu-pri" data-m7-cta="menu-quickstart" data-m7-location="menu">{t.nav.start}</a>
+        </nav>
+      </header>
+
+      <slot />
+
+      <footer class="c-w c-foot">
+        <a href={home} class="c-foot-brand"><svg width="24" height="24" aria-hidden="true"><use href="#c-bot"></use></svg>m7gtw</a>
+        <a href={DOCS}>Docs</a>
+        <a href={QUICKSTART}>Quickstart</a>
+        <a href={blogHome}>{t.nav.blog}</a>
+        <a href="/docs/benchmarks/reproduction/">Benchmarks</a>
+        <a href="/llms.txt" class="c-m">llms.txt</a>
+        <a href={pagePath("terms")}>{t.footer.terms}</a>
+        <a href={pagePath("privacy")}>{t.footer.privacy}</a>
+        <button type="button" data-m7-consent-change>{t.footer.choices}</button>
+        {/* Pausing the background motion lives in the footer, out of the header. */}
+        {!still && <button type="button" data-m7-motion aria-pressed="false" data-pause={t.footer.pause} data-play={t.footer.play}>{t.footer.pause}</button>}
+        <div class="c-foot-legal"><a class="c-mail c-foot-mail" href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a><span class="c-foot-sep" aria-hidden="true">|</span><span class="c-foot-rights">{t.footer.rights}</span></div>
+      </footer>
+
+      <div class="c-fask-scrim" data-m7ai-scrim hidden></div>
+      <div class="c-g c-fask" id="m7ai-panel" role="dialog" aria-labelledby="m7ai-title" hidden>
+        <div class="c-askhd">
+          <svg width="28" height="28" aria-hidden="true"><use href="#c-bot"></use></svg>
+          <div class="c-askttl"><div id="m7ai-title">m7 ai</div><div class="c-asksub">{t.ask.panelSub}</div></div>
+          <button type="button" class="c-ibtn" data-m7ai-close aria-label={t.ask.close}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
+        </div>
+        <div class="c-asklog" data-m7ai-log aria-live="polite"><p class="c-askintro">{t.ask.intro}</p></div>
+        <form class="c-askform" data-m7ai-form novalidate>
+          <label class="c-askq"><span class="c-sr">{t.ask.question}</span><input class="c-in" name="q" type="text" maxlength="300" autocomplete="off" placeholder={t.ask.placeholder} required /></label>
+          <button type="submit" class="c-slab ico" aria-label={t.ask.send}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></button>
+        </form>
+        <div class="c-ts" data-m7ai-challenge></div>
+        <div class="c-fine c-askfine">{t.ask.fine}</div>
+      </div>
+      <button type="button" class="c-slab b c-launch" data-m7ai-open aria-controls="m7ai-panel" aria-expanded="false" aria-label="m7 ai">
+        <span class="c-m7w"><svg class="c-m7s" aria-hidden="true"><use href="#c-bot"></use></svg><svg class="c-m7l" data-m7-live="launcher" width="36" height="36" aria-hidden="true"></svg></span>
+      </button>
+    </div>
+    <script>
+      import "../scripts/site.ts";
+    </script>
+  </body>
+</html>

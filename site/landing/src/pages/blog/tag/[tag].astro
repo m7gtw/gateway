@@ -1,0 +1,6 @@
+---
+import FilterPage from "../../../components/blog/FilterPage.astro";
+import { tagPaths } from "../../../blog/routes";
+export const getStaticPaths = () => tagPaths();
+---
+<FilterPage kind="tag" value={Astro.params.tag!} />

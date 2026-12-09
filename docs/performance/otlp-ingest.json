@@ -1,0 +1,42 @@
+{
+ "analytics_store": "ClickHouse 25.12",
+ "machine": "Apple M4 Pro, macOS; gateway handler in process, databases in local containers",
+ "postgresql": "16.15",
+ "probe": "internal/gateway/otlp_ingest_bench_test.go (TestOTLPIngestLoadPostgres, TestOTLPIngestLoadPostgresClickHouse)",
+ "recorded": "2026-11-26",
+ "runs": [
+  {
+   "concurrency": 8,
+   "database_cpu": "PostgreSQL 40 to 175% of one core (docker stats, a second run of the same load)",
+   "engine": "database",
+   "failed": 0,
+   "max_ms": 268.351,
+   "p50_ms": 15.879,
+   "p95_ms": 20.735,
+   "p99_ms": 133.648,
+   "seconds": 11.173,
+   "spans_per_second": 44750.78,
+   "spans_per_upload": 100,
+   "stored_app_spans": 500100,
+   "uploads": 5000,
+   "uploads_per_second": 447.51
+  },
+  {
+   "concurrency": 8,
+   "database_cpu": "ClickHouse 400 to 550% of one core; PostgreSQL 3 to 12%",
+   "engine": "analytics_store",
+   "failed": 0,
+   "max_ms": 755.231,
+   "p50_ms": 62.248,
+   "p95_ms": 160.827,
+   "p99_ms": 262.466,
+   "seconds": 46.545,
+   "spans_per_second": 10742.4,
+   "spans_per_upload": 100,
+   "stored_app_spans": null,
+   "uploads": 5000,
+   "uploads_per_second": 107.42
+  }
+ ],
+ "upload": "one OTLP protobuf export of 100 spans in a new trace: an invoke_agent root, 49 chat spans with model and tokens, 50 execute_tool spans"
+}

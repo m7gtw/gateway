@@ -1,0 +1,20 @@
+---
+// Page n of the blog index: /blog/ and /blog/page/<n>/.
+import BlogList from "./BlogList.astro";
+import { COPY } from "../../copy";
+import { listed } from "../../blog/posts";
+import { paginate, pagePath } from "../../blog/select";
+import { PAGE_SIZE } from "../../blog/taxonomy";
+
+interface Props {
+  n: number;
+}
+const { n } = Astro.props;
+const t = COPY.blog;
+const all = await listed();
+const pages = paginate(all, PAGE_SIZE);
+const path = pagePath(n);
+const title = n > 1 ? `${t.title} · ${t.pageTitle(n)}` : t.title;
+---
+
+<BlogList items={pages[n - 1]} all={all} path={path} title={title} description={t.description} currentLabel={t.all} twin={n === 1 ? `${path}index.md` : null} page={{ n, total: pages.length }} />

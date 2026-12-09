@@ -1,0 +1,50 @@
+{
+ "figures": [
+  {
+   "engine": "database",
+   "case": "no_guardrail",
+   "runs": 300,
+   "p50_ms": 7.561,
+   "p95_ms": 10.15,
+   "allocs_per_request": 13040.123333333333,
+   "kib_per_request": 1121.7492708333334,
+   "provider_calls": 300,
+   "judge_calls": 0
+  },
+  {
+   "engine": "database",
+   "case": "judge_guardrail",
+   "runs": 300,
+   "p50_ms": 12.438,
+   "p95_ms": 16.64,
+   "allocs_per_request": 15112.353333333333,
+   "kib_per_request": 1280.8090364583334,
+   "provider_calls": 300,
+   "judge_calls": 300
+  },
+  {
+   "engine": "analytics_store",
+   "case": "no_guardrail",
+   "runs": 300,
+   "p50_ms": 7.203,
+   "p95_ms": 10.009,
+   "allocs_per_request": 13437.856666666667,
+   "kib_per_request": 1144.0787760416667,
+   "provider_calls": 300,
+   "judge_calls": 0
+  },
+  {
+   "engine": "analytics_store",
+   "case": "judge_guardrail",
+   "runs": 300,
+   "p50_ms": 13.053,
+   "p95_ms": 20.862,
+   "allocs_per_request": 16335.863333333333,
+   "kib_per_request": 1371.856015625,
+   "provider_calls": 300,
+   "judge_calls": 300
+  }
+ ],
+ "machine": "darwin/arm64",
+ "recorded": "2026-11-26"
+}

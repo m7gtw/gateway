@@ -1,0 +1,76 @@
+---
+// First-party analytics of the hosted docs (its contract is in the
+// maintainers' site notes). Rendered by Head.astro on the hosted build only.
+// The module is a bundled file under /docs/_astro/, so the page policy needs
+// nothing beyond 'self'; it does nothing before the load event, and the
+// tracker itself (/_m7/s.js, the Worker's) is requested 1.5 s after it.
+// Off m7gtw.com, under Do Not Track or with GPC, nothing is requested or sent.
+interface Props {
+  notFound: boolean;
+}
+const { notFound } = Astro.props;
+---
+
+{notFound && <meta name="m7-page" content="not-found" />}
+
+<script>
+  import {
+    bindClicks,
+    bindCopyButtons,
+    bindWebVitals,
+    browserEnv,
+    createAnalytics,
+    createSearchTracker,
+    trackNotFound,
+  } from "../../../site/analytics/src/index.ts";
+
+  const analytics = createAnalytics(browserEnv());
+  analytics.start();
+  bindClicks(document, analytics, ["m7gtw.com", "www.m7gtw.com"], location.origin);
+  // Field Web Vitals: one event when the page is first hidden.
+  bindWebVitals(window as unknown as Parameters<typeof bindWebVitals>[0], analytics, { pageType: "docs" });
+
+  // Expressive Code's copy buttons, marked the way bindCopyButtons reads them:
+  // the block's language and its position on the page, never its text.
+  const page = location.pathname.replace(/\/$/, "").split("/").pop() || "home";
+  document.querySelectorAll(".expressive-code").forEach((block, index) => {
+    const button = block.querySelector(".copy button");
+    if (!button) return;
+    button.setAttribute("data-m7-copy", "");
+    const lang = block.querySelector("pre[data-language]")?.getAttribute("data-language");
+    if (lang) button.setAttribute("data-m7-lang", lang);
+    button.setAttribute("data-m7-block", `${page.slice(0, 50)}-${index + 1}`);
+  });
+  bindCopyButtons(document, analytics);
+
+  if (document.querySelector('meta[name="m7-page"][content="not-found"]')) trackNotFound(analytics, location.pathname);
+
+  // Starlight's search is Pagefind's UI, mounted when the dialog first opens.
+  // The term and the result count are read from it as they settle; the
+  // tracker sends one event per settled term.
+  const search = createSearchTracker(analytics, window);
+  const results = (root: Element): number => {
+    const message = root.querySelector(".pagefind-ui__message")?.textContent || "";
+    // "12 results for v1.5" or "No results for gpt4": only a leading number
+    // is the count.
+    const count = message.match(/^\s*(\d[\d,.]*)/)?.[1];
+    return count ? Number(count.replace(/[,.]/g, "")) : 0;
+  };
+  const watch = (root: Element) =>
+    new MutationObserver(() => {
+      const input = root.querySelector<HTMLInputElement>(".pagefind-ui__search-input");
+      if (input && root.querySelector(".pagefind-ui__message")) search.update(input.value, results(root));
+    }).observe(root, { childList: true, subtree: true, characterData: true });
+  const root = document.getElementById("starlight__search");
+  if (root) watch(root);
+  document.querySelector("dialog")?.addEventListener("close", () => search.flush());
+
+  // ThemeSelect.astro announces a reader's own choice.
+  const themeName = (value: unknown) => (value === "auto" ? "system" : value === "dark" || value === "light" ? value : undefined);
+  document.addEventListener("m7:theme-change", (event) => {
+    const detail = (event as CustomEvent<{ theme: string; from: string }>).detail;
+    const theme = themeName(detail?.theme);
+    const from = themeName(detail?.from);
+    if (theme) analytics.track("theme_change", from ? { theme, from } : { theme });
+  });
+</script>

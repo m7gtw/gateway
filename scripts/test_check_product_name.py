@@ -24,9 +24,12 @@ CLEAN = {
     "README.md": "# m7gtw\n\nA self-hosted AI gateway. Other AI gateways exist.\n",
     "web/index.html": "<title>m7gtw Console</title>\n",
     "cmd/gateway/command.go": 'package main\n\nconst usage = "m7gtw, a self-hosted AI gateway"\n// AI_GATEWAY_API_KEY, preset vercel_ai_gateway, host ai-gateway.vercel.sh\n',
+    # History keeps what it said.
+    "docs/benchmarks/kit/gateways/x/definition.json": f'{{"display": "{OLD} c601184"}}\n',
     "CHANGELOG.md": f"# Changelog\n\n## [Unreleased]\n\n- The product is called m7gtw.\n\n## [0.0.1] - 2026-01-01\n\n- {OLD} starts.\n",
     # Another product whose name ends in the same words, counted exactly.
     "internal/config/provider_presets.go": f'package config\n\nvar p = preset("example_ai_gateway", "Example {OLD}")\n',
+    "docs/benchmarks/unknown-spend-and-disconnects.md": f"| Example {OLD} | 1 |\n| Other (Sample {OLD}) | 2 |\n| Example {OLD} | 3 |\n| Other (Sample {OLD}) | 4 |\n",
 }
 
 
@@ -95,6 +98,20 @@ class ProductName(unittest.TestCase):
             "internal/config/other_presets.go": [f'var p = preset("x", "Example {OLD}")\n'],
             "README.md": [f"Example {OLD} is a provider.\n"],
         }
+        compare = CLEAN["docs/benchmarks/unknown-spend-and-disconnects.md"]
+        narrow.update({
+            # A benchmark page names another product, never ours by the old name,
+            # whatever word comes before; and no more of them than the list says.
+            "docs/benchmarks/unknown-spend-and-disconnects.md": [compare + f"The {OLD} served 10 requests.\n",
+                                                                 compare + f"{OLD} served 10 requests.\n",
+                                                                 compare + f"Why {OLD} is faster.\n",
+                                                                 compare.replace(f"| Example {OLD} | 3 |\n", "")],
+            # Another product's name is allowed only in the listed files.
+            "docs/benchmarks/other.md": [f"| Example {OLD} | 1 |\n"],
+            "docs/providers.md": [f"Example {OLD} is a provider.\n"],
+            # A generator of benchmark labels is not a recorded run.
+            "docs/benchmarks/kit/scripts/gen.py": [f"display = '{OLD} build'\n"],
+        })
         for rel, texts in narrow.items():
             for number, text in enumerate(texts):
                 with self.subTest(f"{rel} #{number}"):

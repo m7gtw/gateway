@@ -1,0 +1,93 @@
+---
+// Site title with the static m7 drawn inline: the live engine's rest
+// pose, computed at build time from the console's own m7 modules, so the
+// mark here and in the console are the same shape. It floats and blinks in
+// CSS only, with no script; under reduced motion only the blink remains.
+// The brand-identity skill says where the mark is used.
+import { staticGeometry } from "../../../web/src/m7/staticMark";
+const { siteTitle, siteTitleHref } = Astro.locals.starlightRoute;
+const mark = staticGeometry();
+---
+
+<a href={siteTitleHref} class="site-title sl-flex">
+  <svg class="m7-mark" viewBox={mark.viewBox} aria-hidden="true">
+    <defs>
+      <linearGradient id="m7-title-fill" x1="0.1" y1="0.05" x2="0.9" y2="0.95">
+        <stop offset="0" class="m7-stop-light"></stop>
+        <stop offset="0.42" class="m7-stop-strong"></stop>
+        <stop offset="1" class="m7-stop-blue"></stop>
+      </linearGradient>
+    </defs>
+    <g class="m7-float">
+      <path fill="url(#m7-title-fill)" d={mark.body}></path>
+      <g class="m7-eyes" stroke-width={mark.eyeWidth}>
+        {mark.eyes.map((eye) => (
+          <g class="m7-blink">
+            <path transform={eye.transform} d={eye.d}></path>
+          </g>
+        ))}
+      </g>
+    </g>
+  </svg>
+  <span translate="no">{siteTitle}</span>
+</a>
+
+<style>
+  .site-title {
+    align-items: center;
+    gap: var(--sl-nav-gap);
+    font-size: var(--sl-text-h4);
+    font-weight: 500;
+    color: var(--color-text);
+    text-decoration: none;
+    white-space: nowrap;
+    min-width: 0;
+  }
+  span {
+    overflow: hidden;
+  }
+  .m7-mark {
+    /* bot-nav: the smallest size with both humps distinct. */
+    height: 1.75rem;
+    width: auto;
+    aspect-ratio: 1;
+    overflow: visible;
+    flex: none;
+  }
+  .m7-stop-light {
+    stop-color: var(--color-brand-light);
+  }
+  .m7-stop-strong {
+    stop-color: var(--color-brand-strong);
+  }
+  .m7-stop-blue {
+    stop-color: var(--color-brand-blue);
+  }
+  .m7-eyes {
+    fill: none;
+    stroke: var(--color-brand-eyes);
+    stroke-linecap: round;
+  }
+  /* The design system's static-mark motion: float 3s, blink 4.8s. */
+  .m7-float {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: m7-float var(--motion-bot-float) ease-in-out infinite alternate;
+  }
+  .m7-blink {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: m7-blink var(--motion-bot-blink) ease-in-out infinite;
+  }
+  @keyframes m7-float {
+    0% { transform: translateY(3px) rotate(-2deg); }
+    100% { transform: translateY(-5px) rotate(2deg); }
+  }
+  @keyframes m7-blink {
+    0%, 44%, 47%, 100% { transform: scaleY(1); }
+    45%, 46% { transform: scaleY(0.09); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .m7-float { animation: none; }
+  }
+</style>

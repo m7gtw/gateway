@@ -1,0 +1,62 @@
+{
+ "figures": [
+  {
+   "surface": "chat",
+   "messages": 49,
+   "bytes": 6983,
+   "runs": 2000,
+   "p50_ms": 0.0982,
+   "p95_ms": 0.1095,
+   "max_ms": 0.8669
+  },
+  {
+   "surface": "messages",
+   "messages": 49,
+   "bytes": 7568,
+   "runs": 2000,
+   "p50_ms": 0.122,
+   "p95_ms": 0.1675,
+   "max_ms": 1.1069
+  },
+  {
+   "surface": "responses",
+   "messages": 49,
+   "bytes": 6318,
+   "runs": 2000,
+   "p50_ms": 0.0912,
+   "p95_ms": 0.1076,
+   "max_ms": 0.3653
+  },
+  {
+   "surface": "chat",
+   "messages": 599,
+   "bytes": 87749,
+   "runs": 2000,
+   "p50_ms": 1.0699,
+   "p95_ms": 1.4738,
+   "max_ms": 2.8614
+  },
+  {
+   "surface": "messages",
+   "messages": 599,
+   "bytes": 95020,
+   "runs": 2000,
+   "p50_ms": 1.3547,
+   "p95_ms": 1.8073,
+   "max_ms": 6.1524
+  },
+  {
+   "surface": "responses",
+   "messages": 599,
+   "bytes": 79109,
+   "runs": 2000,
+   "p50_ms": 0.9627,
+   "p95_ms": 1.4383,
+   "max_ms": 1.9349
+  }
+ ],
+ "probe": "internal/gateway/trajectory_probe_test.go (TestTrajectoryDecisionProbe)",
+ "provider_calls": 0,
+ "recorded": "2026-11-25",
+ "strategy": "trajectory"
+}

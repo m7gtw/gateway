@@ -4,8 +4,7 @@
 A gate failure with a deterministic fix is not worth a person's or an
 agent's turn: the formatter, the generator or the codemod already knows the
 answer. This runs all of them, in an order where one's output is another's
-input (generators, then formatters, then the update stamps of what changed),
-and says what changed. What is left after it is what only a person can fix.
+input (generators, then formatters), and says what changed. What is left after it is what only a person can fix.
 
     scripts/quality-gate.sh fix          every fixer
     gate_fix.py --only NAME [...]        some of them
@@ -44,6 +43,31 @@ FIXERS = [
     ("sleep budget", "Go static checks", "go run ./cmd/testhygiene",
      ["go", "run", "./cmd/testhygiene", "-lower"],
      "lowers the time.Sleep budget to the current counts (refused when one grew)"),
+    ("design tokens", "documentation checks", "python3 scripts/design-tokens.py check",
+     ["python3", "scripts/design-tokens.py", "write"],
+     "regenerates the token CSS and the design-system pages from design-tokens/tokens.json"),
+    ("performance page", "documentation checks", "python3 scripts/render-performance.py --check",
+     ["python3", "scripts/render-performance.py"],
+     "regenerates the performance pages from their JSON"),
+    ("feature flag reference", "documentation checks", "python3 scripts/render-feature-flags.py --check",
+     ["python3", "scripts/render-feature-flags.py"],
+     "regenerates docs/variables.md from the flag catalog"),
+    ("analytics store benchmark page", "documentation checks",
+     "python3 scripts/bench-analytics-store.py render docs/benchmarks/analytics-store.json --page docs/benchmarks/analytics-store.md --check",
+     ["python3", "scripts/bench-analytics-store.py", "render", "docs/benchmarks/analytics-store.json",
+      "--page", "docs/benchmarks/analytics-store.md"],
+     "regenerates the benchmark page's analytics-store tables from their JSON"),
+    ("gateway store benchmark page", "documentation checks",
+     "python3 scripts/bench-gateway-store.py render docs/benchmarks/gateway-store.json --page docs/benchmarks/analytics-store.md --check",
+     ["python3", "scripts/bench-gateway-store.py", "render", "docs/benchmarks/gateway-store.json",
+      "--page", "docs/benchmarks/analytics-store.md"],
+     "regenerates the benchmark page's gateway-store tables from their JSON"),
+    ("docs site copies", "release content", "python3 scripts/check-release-content.py",
+     ["npm", "--prefix", "docs-site", "run", "sync"],
+     "copies the published pages of docs/ into the documentation site"),
+    ("changelog twins", "release content", "python3 scripts/check-release-content.py",
+     ["python3", "scripts/check-release-content.py", "--fix"],
+     "drops an unreleased changelog entry's twin that a merge left without its links"),
     ("gofmt", "Go static checks", "gofmt -l cmd internal api web scripts",
      ["gofmt", "-w", "cmd", "internal", "api", "web", "scripts"],
      "formats the Go files"),
@@ -60,15 +84,22 @@ NEEDS = {
     # build: on a fresh checkout (the isolated runner's) it fails without it.
     "timeout codemod": ("web/dist", ["npm", "--prefix", "web", "run", "build"]),
     "timeout baseline": ("web/dist", ["npm", "--prefix", "web", "run", "build"]),
+    "docs site copies": ("docs-site/node_modules", ["npm", "--prefix", "docs-site", "ci", "--offline", "--no-audit", "--no-fund"]),
 }
 
 # Checks of the gate that fail on a file's content and have no fixer, each
 # with the reason a tool cannot apply the fix.
 NOT_FIXABLE = {
+    "python3 scripts/verify-docs.py": "a missing title, a broken link or a change log section out of shape needs a person to write it",
     "python3 scripts/gate_select.py --check": "a new path needs a person to say which sections it can break",
     "go run ./cmd/loggingcheck": "a silent failure needs its owner or a reviewed rationale",
     "python3 scripts/check-security-inputs.py": "a changed security policy is re-pinned only after review (--write-policy-digests)",
     "python3 scripts/render-quota-development.py --check": "it renders and verifies; it writes no file",
+    "python3 scripts/run-quickstart.py check": "the Quickstart's run markers are written with the page",
+    "python3 scripts/check-config-parity.py": "its baseline only shrinks by closing a parity gap",
+    "python3 scripts/check-release-content.py --release-gate": "the same check as release content, for a declared version",
+    "npm --prefix docs-site run check": "a broken link is fixed in the page that holds it",
+    "python3 scripts/design-tokens.py check": "also checks contrast, which a person fixes; its stale files have the design tokens fixer",
 }
 
 
@@ -174,4 +205,10 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
+    # Nothing of m7gtw runs on the development machine itself (AGENTS.md
+    # rule 15): called directly on macOS, this refuses; scripts/quality-gate.sh
+    # runs it in the isolated runner.
+    import platform
+    if platform.system() == "Darwin":
+        sys.exit("gate_fix.py: refused on this machine (AGENTS.md rule 15); run it through scripts/quality-gate.sh, which uses the isolated runner")
     sys.exit(main())

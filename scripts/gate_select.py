@@ -74,6 +74,7 @@ EXPORT = MANIFEST = None
 # The list of what the documentation site publishes. Without it every page
 # under docs/ counts as published.
 NAVIGATION = None
+NAVIGATION = Path("docs-site/navigation.mjs")
 POSTGRES = Path("scripts/gateway-postgres-tests.py")
 BASE_ENV = "GATEWAY_GATE_BASE"
 
@@ -105,7 +106,7 @@ AREAS = {
 DERIVED = {"go-unit", "go-postgres", "export"}
 # Areas that only private-only sections of the gate name (the public tree's
 # gate has none of them); --check in the development repository proves it.
-PRIVATE_ONLY_AREAS = {"export", "guides", "release"}
+PRIVATE_ONLY_AREAS = {"export"}
 
 # First match wins. A glob's "*" stays inside one directory, "**" crosses
 # them. An empty tuple is a deliberate mapping to the always-run checks only.
@@ -146,6 +147,10 @@ RULES = (
     ("LICENSE", ("guides", "deploy")),
     # The console: web/ without its Go package files.
     ("web/*.go", ("go",)),
+    # The site's browser specs and their configuration run against the built
+    # site (site/dist/): the site's section, not the console's suite.
+    ("web/tests/docs-site/**", ("site",)),
+    ("web/playwright.docs.config.mjs", ("site",)),
     # Shared by the console and the site: the layout audit both browser
     # suites end on, the m7 engine the landing imports, and the check that
     # a suite's browsers launch.
@@ -170,6 +175,8 @@ RULES = (
     # brand images are also inputs of the design-token check.
     ("docs/design-system/**", ("docs", "design")),
     ("docs/images/brand/**", ("docs", "design")),
+    # The Python client's test reads this page (test_observability_docs.py).
+    ("docs/public-trace-api.md", ("docs", "clients")),
     ("docs/**", ("docs",)),
     ("docs-site/**", ("docs-site",)),
     ("site/**", ("site",)),
@@ -187,6 +194,10 @@ RULES = (
     (".trivyignore.yaml", ("security",)),
     (".zizmor-exceptions.yaml", ("security", "workflows")),
     ("SECURITY.md", ("guides",)),
+    ("scripts/release-content-baseline.json", ("tooling", "release")),
+    # The site's build, which its browser specs run on.
+    ("scripts/build-site.sh", ("tooling", "site")),
+    ("scripts/build-hosted-docs.sh", ("tooling", "docs-site", "site")),
     ("scripts/security*", ("security", "tooling")),
     ("scripts/test_security*", ("security", "tooling")),
     ("scripts/**", ("tooling",)),

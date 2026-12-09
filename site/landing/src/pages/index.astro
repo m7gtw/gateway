@@ -1,0 +1,7 @@
+---
+import Base from "../layouts/Base.astro";
+import Home from "../components/Home.astro";
+import { homeLd } from "../seo";
+import { COPY } from "../copy";
+---
+<Base page="home" title={COPY.meta.title} description={COPY.meta.description} jsonLd={homeLd()}><Home /></Base>

@@ -1,0 +1,129 @@
+---
+// A blog post page (the approved design proposal): breadcrumb, title,
+// summary and meta row; a table of contents beside the article on wide
+// screens and folded above it on phones, for posts with three headings or
+// more; the body (render.ts); tags as quiet text; "Read in the docs";
+// related posts; previous and next; a quiet call to the Quickstart; the
+// Markdown twin and the feed. The article column is about 720 px wide.
+import "../../styles/blog.css";
+import Base from "../../layouts/Base.astro";
+import Feeds from "./Feeds.astro";
+import { COPY, BLOG_PATH, QUICKSTART } from "../../copy";
+import { RELATED_MAX, TAGS } from "../../blog/taxonomy";
+import { AUTHORS } from "../../blog/authors";
+import { authorPath, categoryPath, neighbours, related, type Listed, type Post } from "../../blog/select";
+import { render } from "../../blog/posts";
+import { postLd } from "../../blog/seo";
+
+interface Props {
+  post: Post;
+  /** The listed posts, for previous and next. */
+  list: Listed[];
+}
+const { post, list } = Astro.props;
+const t = COPY.blog;
+const d = post.data;
+const { html, headings } = await render(post);
+const toc = headings.length >= 3;
+const day = (x: Date) => x.toISOString().slice(0, 10);
+const updated = d.updated && day(d.updated) !== day(d.date) ? day(d.updated) : "";
+const { previous, next } = neighbours(list, post);
+const more = related(list, post, RELATED_MAX);
+---
+
+<Base page="blog" still kind="post" title={`${d.title} · ${t.feedTitle}`} description={d.description} path={post.path} twin={post.twin} ogType="article" jsonLd={postLd(post)}>
+  <Fragment slot="head">
+    <meta property="article:published_time" content={day(d.date)} />
+    <meta property="article:modified_time" content={day(d.updated ?? d.date)} />
+    <meta property="article:section" content={t.categories[d.category]} />
+    {d.tags.map((tag) => <meta property="article:tag" content={TAGS[tag]} />)}
+    <Feeds />
+  </Fragment>
+  <main id="main" class="b-blog" data-m7-blog>
+    <div class="c-w b-wrap">
+      <div class:list={["b-grid", { "b-has-toc": toc }]}>
+        <article class="b-post" aria-labelledby="b-title">
+          <header class="b-post-hd">
+            <nav class="b-crumb" aria-label={t.breadcrumb}>
+              <ol>
+                <li><a href={BLOG_PATH}>{t.name}</a></li>
+                <li><a href={categoryPath(d.category)}>{t.categories[d.category]}</a></li>
+              </ol>
+            </nav>
+            <h1 id="b-title" class="c-d b-post-h1">{d.title}</h1>
+            <p class="b-sum">{d.description}</p>
+            <ul class="b-meta c-m">
+              <li class="b-pill">{t.categories[d.category]}{d.version ? ` ${d.version}` : ""}</li>
+              <li><span class="c-sr">{t.published} </span><time datetime={day(d.date)}>{day(d.date)}</time></li>
+              {updated && <li>{t.updated} <time datetime={updated}>{updated}</time></li>}
+              <li>{t.by} <a class="b-author" href={authorPath(d.author)} rel="author">{AUTHORS[d.author].name}</a></li>
+              <li>{t.minutes(post.minutes)}</li>
+              {d.draft && <li class="b-draft">{t.draft}</li>}
+            </ul>
+          </header>
+          {toc && (
+            <details class="b-toc-m">
+              <summary>{t.toc}</summary>
+              <ol>
+                {headings.map((h) => <li class={`b-d${h.depth}`}><a href={`#${h.id}`}>{h.text}</a></li>)}
+              </ol>
+            </details>
+          )}
+          <div class="b-prose" set:html={html} />
+          <p class="b-tags"><span>{t.tags}:</span> {d.tags.map((tag) => TAGS[tag]).join(" · ")}</p>
+          {d.docs.length > 0 && (
+            <section class="b-docs" aria-labelledby="b-docs-h">
+              <h2 id="b-docs-h">{t.docs}</h2>
+              <ul>
+                {d.docs.map((x) => (
+                  <li><a href={x.href}><span>{x.title}</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></a></li>
+                ))}
+              </ul>
+            </section>
+          )}
+          {more.length > 0 && (
+            <section class="b-related" aria-labelledby="b-related-h">
+              <h2 id="b-related-h">{t.related}</h2>
+              <ul>
+                {more.map((r) => (
+                  <li>
+                    <a href={r.post.path}>
+                      <span class="b-related-t">{r.post.data.title}</span>
+                      <span class="b-related-d">{r.post.data.description}</span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          <div class="b-end" data-m7-post-end data-m7-post={post.slug}></div>
+          {(previous || next) && (
+            <nav class="b-pn" aria-label={`${t.previous} / ${t.next}`}>
+              {previous ? (
+                <a class="b-pn-a" href={previous.post.path} rel="prev"><span class="c-m">{t.previous}</span><span class="b-pn-t">{previous.post.data.title}</span></a>
+              ) : <span></span>}
+              {next ? (
+                <a class="b-pn-a b-pn-next" href={next.post.path} rel="next"><span class="c-m">{t.next}</span><span class="b-pn-t">{next.post.data.title}</span></a>
+              ) : <span></span>}
+            </nav>
+          )}
+          <aside class="b-qs" aria-label={t.quickstartLink}>
+            <p>{t.quickstart} <a class="c-link" href={QUICKSTART} data-m7-cta="blog-quickstart" data-m7-location="blog-post">{t.quickstartLink}</a></p>
+          </aside>
+          <p class="b-alt">
+            <a class="c-link" href={post.twin}>{t.markdown}</a>
+            <a class="c-link" href={`${BLOG_PATH}rss.xml`} data-m7-feed="rss">{t.rss}</a>
+          </p>
+        </article>
+        {toc && (
+          <aside class="b-toc" aria-labelledby="b-toc-h">
+            <p id="b-toc-h" class="b-toc-h">{t.toc}</p>
+            <ol>
+              {headings.map((h) => <li class={`b-d${h.depth}`}><a href={`#${h.id}`}>{h.text}</a></li>)}
+            </ol>
+          </aside>
+        )}
+      </div>
+    </div>
+  </main>
+</Base>

@@ -1,0 +1,73 @@
+---
+// The blog's one filter control (owner design 2026-11-28): filtering
+// goes through a traditional control, never by clicking tag chips, so the
+// layout stays the same as tags grow. One select, with the categories and the
+// tags as two groups, opens the static page of the choice
+// (/blog/category/<c>/, /blog/tag/<t>/). Without scripts the select cannot
+// navigate, so a disclosure panel with the same choices as plain links takes
+// its place; the head script's m7-js class picks one before the first paint.
+import { COPY } from "../../copy";
+import { TAGS } from "../../blog/taxonomy";
+import { AUTHORS } from "../../blog/authors";
+import { authorPath, BLOG_ROOT, categoryPath, tagPath, facets, type Listed } from "../../blog/select";
+
+interface Props {
+  /** Every listed post, for the choices and their counts. */
+  all: Listed[];
+  /** The current filter's address, or the index's. */
+  current: string;
+  /** The current filter's name, shown on the closed panel. */
+  currentLabel: string;
+}
+const { all, current, currentLabel } = Astro.props;
+const t = COPY.blog;
+const { categories, tags, authors } = facets(all);
+const choices = {
+  categories: categories.map(([c, n]) => ({ href: categoryPath(c), label: t.categories[c as "article" | "release"], n })),
+  tags: tags.map(([tag, n]) => ({ href: tagPath(tag), label: TAGS[tag], n })),
+  authors: authors.map(([a, n]) => ({ href: authorPath(a), label: AUTHORS[a].name, n })),
+};
+const root = BLOG_ROOT;
+---
+
+<div class="b-filter">
+  <label class="b-js b-flabel" for="b-filter">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"></path></svg>
+    <span>{t.filter}</span>
+  </label>
+  <select id="b-filter" class="b-js b-select" data-m7-filter>
+    <option value={root} selected={current === root}>{t.all} ({all.length})</option>
+    <optgroup label={t.category}>
+      {choices.categories.map((c) => <option value={c.href} selected={current === c.href}>{c.label} ({c.n})</option>)}
+    </optgroup>
+    <optgroup label={t.tag}>
+      {choices.tags.map((c) => <option value={c.href} selected={current === c.href}>{c.label} ({c.n})</option>)}
+    </optgroup>
+    <optgroup label={t.author}>
+      {choices.authors.map((c) => <option value={c.href} selected={current === c.href}>{c.label} ({c.n})</option>)}
+    </optgroup>
+  </select>
+  <details class="b-nojs b-fpanel">
+    <summary>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"></path></svg>
+      <span>{t.filter}: {currentLabel}</span>
+    </summary>
+    <div class="b-fbody">
+      <ul>
+        <li><a href={root} aria-current={current === root ? "page" : undefined}>{t.all} ({all.length})</a></li>
+      </ul>
+      <p class="b-fgroup">{t.category}</p>
+      <ul>
+        {choices.categories.map((c) => <li><a href={c.href} aria-current={current === c.href ? "page" : undefined}>{c.label} ({c.n})</a></li>)}
+      </ul>
+      <p class="b-fgroup">{t.tag}</p>
+      <ul>
+        {choices.tags.map((c) => <li><a href={c.href} aria-current={current === c.href ? "page" : undefined}>{c.label} ({c.n})</a></li>)}
+      </ul>
+      <p class="b-fgroup">{t.author}</p>
+      <ul>
+        {choices.authors.map((c) => <li><a href={c.href} aria-current={current === c.href ? "page" : undefined}>{c.label} ({c.n})</a></li>)}
+      </ul>
+    </div>
+  </details>
+</div>

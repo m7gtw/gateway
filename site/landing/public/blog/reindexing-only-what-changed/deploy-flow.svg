@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 290" width="760" height="290" role="img" aria-labelledby="t">
+<title id="t">How a deploy updates the m7 ai index: unchanged docs write nothing; changed docs write only the changed sections</title>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#066778"/></marker></defs>
+<g font-family="system-ui, -apple-system, Segoe UI, sans-serif" text-anchor="middle">
+<rect x="20" y="40" width="200" height="72" rx="14" fill="#ffffff" stroke="#3a525d" stroke-width="1.2"/>
+<text x="120" y="70" font-size="15" font-weight="600" fill="#08171e">Build</text>
+<text x="120" y="92" font-size="12.5" fill="#3a525d">sections and one hash</text>
+<rect x="280" y="40" width="200" height="72" rx="14" fill="#ffffff" stroke="#3a525d" stroke-width="1.2"/>
+<text x="380" y="70" font-size="15" font-weight="600" fill="#08171e">Production deploy</text>
+<text x="380" y="92" font-size="12.5" fill="#3a525d">hash equals kb_meta?</text>
+<rect x="540" y="40" width="200" height="72" rx="14" fill="#e3f6f9" stroke="#3a525d" stroke-width="1.2"/>
+<text x="640" y="70" font-size="15" font-weight="600" fill="#08171e">Nothing is written</text>
+<text x="640" y="92" font-size="12.5" fill="#3a525d">same docs, same index</text>
+<rect x="280" y="190" width="200" height="72" rx="14" fill="#ffffff" stroke="#3a525d" stroke-width="1.2"/>
+<text x="380" y="220" font-size="15" font-weight="600" fill="#08171e">Read kb_section</text>
+<text x="380" y="242" font-size="12.5" fill="#3a525d">one hash per row</text>
+<rect x="540" y="190" width="200" height="72" rx="14" fill="#e3f6f9" stroke="#3a525d" stroke-width="1.2"/>
+<text x="640" y="220" font-size="15" font-weight="600" fill="#08171e">kb-diff.mjs</text>
+<text x="640" y="242" font-size="12.5" fill="#3a525d">writes only the difference</text>
+<g stroke="#066778" stroke-width="1.6" fill="none" marker-end="url(#a)">
+<path d="M220 76H276"/>
+<path d="M480 76H536"/>
+<path d="M380 112V186"/>
+<path d="M480 226H536"/>
+</g>
+<text x="508" y="66" font-size="12" fill="#066778">yes</text>
+<text x="396" y="154" font-size="12" fill="#066778" text-anchor="start">no</text>
+</g>
+</svg>

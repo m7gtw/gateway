@@ -1,0 +1,26 @@
+---
+// The static page of one category, tag or author: what the filter
+// opens. Kept out of search results ("noindex, follow"): it repeats the
+// index. An author's page opens with the author's bio.
+import BlogList from "./BlogList.astro";
+import { COPY } from "../../copy";
+import { TAGS } from "../../blog/taxonomy";
+import { AUTHORS } from "../../blog/authors";
+import { listed } from "../../blog/posts";
+import { authorPath, categoryPath, tagPath, type Listed } from "../../blog/select";
+
+interface Props {
+  kind: "category" | "tag" | "author";
+  value: string;
+}
+const { kind, value } = Astro.props;
+const t = COPY.blog;
+const all = await listed();
+const keep = (l: Listed) => (kind === "category" ? l.post.data.category === value : kind === "author" ? l.post.data.author === value : l.post.data.tags.includes(value));
+const items = all.filter(keep);
+const path = kind === "category" ? categoryPath(value) : kind === "author" ? authorPath(value) : tagPath(value);
+const label = kind === "category" ? t.categories[value as "article" | "release"] : kind === "author" ? AUTHORS[value].name : TAGS[value];
+const subtitle = `${kind === "category" ? t.category : kind === "author" ? t.author : t.tag}: ${label}`;
+---
+
+<BlogList items={items} all={all} path={path} title={`${subtitle} · ${t.title}`} description={`${t.description} ${subtitle}.`} subtitle={subtitle} currentLabel={label} twin={null} robots="noindex, follow" lead={kind === "author" ? AUTHORS[value].bio : undefined} />

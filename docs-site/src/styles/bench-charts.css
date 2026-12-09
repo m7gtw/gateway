@@ -1,0 +1,379 @@
+/* Charts of the benchmark reproduction page (src/bench-charts.mjs).
+   Series colors were validated with the dataviz palette validator, all pairs,
+   against the chart surface of each theme:
+     dark  #1d9db0 #d95926 #9085e9 on #0c1823: CVD dE 8.3, normal dE 16.0, contrast >= 3:1
+     light #0f8fa3 #eb6834 #6250d6 on #f7fbfc: CVD dE 14.9, normal dE 20.3, contrast >= 3:1
+   Slot 1 is the brand cyan, stepped into each theme's lightness band. Change
+   a hex only by re-running the validator on the whole set, in both themes.
+   Shapes (circle, square, diamond) repeat the series identity. */
+.bench-chart {
+  --bench-surface: #0c1823;
+  --bench-s1: #1d9db0;
+  --bench-s2: #d95926;
+  --bench-s3: #9085e9;
+  --bench-grid: #c1e2f01a;
+  --bench-axis: #c1e2f047;
+  --bench-ink: var(--sl-color-white);
+  --bench-ink-2: var(--sl-color-gray-2);
+  --bench-muted: var(--sl-color-gray-3);
+  --bench-ours: #0b3640;
+}
+:root[data-theme="light"] .bench-chart {
+  --bench-surface: #f7fbfc;
+  --bench-s1: #0f8fa3;
+  --bench-s2: #eb6834;
+  --bench-s3: #6250d6;
+  --bench-grid: #10313e1a;
+  --bench-axis: #10313e40;
+  --bench-ours: #cdeef2;
+}
+
+.sl-markdown-content .bench-chart {
+  margin: 1.5rem 0 1rem;
+  padding: 1rem 1rem 0.75rem;
+  border: 1px solid var(--sl-color-hairline);
+  border-radius: 1rem;
+  background: var(--bench-surface);
+  color: var(--bench-ink);
+  font-size: var(--sl-text-sm);
+  line-height: 1.35;
+}
+.bench-chart figcaption {
+  display: grid;
+  gap: 0.15rem;
+  margin: 0 0 0.75rem;
+}
+.bench-chart figcaption strong {
+  font-family: var(--m7-display);
+  font-size: var(--sl-text-base);
+  color: var(--bench-ink);
+}
+.bench-chart figcaption span {
+  color: var(--bench-ink-2);
+}
+.sl-markdown-content .bench-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  margin: 0 0 0.5rem;
+  padding: 0;
+  list-style: none;
+  color: var(--bench-ink-2);
+}
+.sl-markdown-content .bench-legend li {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0;
+}
+
+/* Rows: name | plot | value. On a phone the plot takes its own line. */
+.bench-plot {
+  display: grid;
+  gap: 0.15rem;
+}
+.bench-row {
+  display: grid;
+  grid-template-columns: 8.5rem minmax(0, 1fr) 9rem;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 2rem;
+  padding: 0 0.25rem;
+  border-radius: 0.5rem;
+}
+.bench-row.is-ours {
+  background: var(--bench-ours);
+}
+.bench-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.bench-name {
+  color: var(--bench-ink);
+}
+.is-ours .bench-name {
+  font-weight: 700;
+}
+.bench-ours {
+  display: inline-block;
+  margin-left: 0.25rem;
+  color: var(--bench-ink-2);
+  font-size: var(--sl-text-xs);
+}
+.bench-value {
+  color: var(--bench-ink-2);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.bench-track {
+  position: relative;
+  height: 1.5rem;
+  margin: 0 6px;
+}
+.bench-track.bench-empty {
+  display: flex;
+  align-items: center;
+  margin: 0;
+  color: var(--bench-muted);
+  font-style: italic;
+}
+.bench-gridline {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--bench-grid);
+}
+.bench-connector {
+  position: absolute;
+  top: calc(50% - 1px);
+  height: 2px;
+  border-radius: 1px;
+  background: var(--bench-axis);
+}
+.bench-dot,
+.bench-key,
+.bench-tip-key {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--bench-s1);
+}
+.bench-dot {
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  box-shadow: 0 0 0 2px var(--bench-surface);
+  cursor: default;
+}
+/* A transparent 24px hit area: the mark is a pinpoint, the target is not. */
+.bench-dot::after {
+  content: "";
+  position: absolute;
+  inset: -7px;
+}
+.bench-dot:hover,
+.bench-dot:focus-visible {
+  outline: 2px solid var(--bench-ink);
+  outline-offset: 2px;
+}
+.s2 {
+  background: var(--bench-s2);
+  border-radius: 2px;
+}
+.s3 {
+  background: var(--bench-s3);
+  border-radius: 1px;
+  transform: rotate(45deg) scale(0.9);
+}
+.bench-dot.s3 {
+  transform: translate(-50%, -50%) rotate(45deg) scale(0.9);
+}
+.bench-axis-row {
+  min-height: 1.25rem;
+  background: none;
+}
+.bench-axis {
+  position: relative;
+  height: 1.25rem;
+  margin: 0 6px;
+  border-top: 1px solid var(--bench-axis);
+}
+.bench-tick {
+  position: absolute;
+  top: 0.15rem;
+  transform: translateX(-50%);
+  color: var(--bench-muted);
+  font-size: var(--sl-text-xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.bench-unit {
+  color: var(--bench-muted);
+  font-size: var(--sl-text-xs);
+}
+
+/* Bound chooser of the throughput chart: radio buttons, no script. */
+.bench-seg {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin: 0 0 0.75rem;
+}
+.bench-seg label {
+  position: relative;
+}
+.bench-seg input {
+  position: absolute;
+  opacity: 0;
+  inset: 0;
+  margin: 0;
+  cursor: pointer;
+}
+.bench-seg span {
+  display: inline-block;
+  padding: 0.2rem 0.65rem;
+  border: 1px solid var(--sl-color-hairline-light);
+  border-radius: 999px;
+  color: var(--bench-ink-2);
+}
+.bench-seg input:checked + span {
+  border-color: var(--sl-color-accent);
+  background: var(--sl-color-accent-low);
+  color: var(--bench-ink);
+  font-weight: 600;
+}
+.bench-seg input:focus-visible + span {
+  outline: 2px solid var(--sl-color-accent);
+  outline-offset: 2px;
+}
+.bench-panel {
+  display: none;
+}
+.bench-chart:has(input[value="1ms"]:checked) .bench-panel[data-bound="1ms"],
+.bench-chart:has(input[value="5ms"]:checked) .bench-panel[data-bound="5ms"],
+.bench-chart:has(input[value="10ms"]:checked) .bench-panel[data-bound="10ms"],
+.bench-chart:has(input[value="50ms"]:checked) .bench-panel[data-bound="50ms"],
+.bench-chart:has(input[value="100ms"]:checked) .bench-panel[data-bound="100ms"],
+.bench-chart:has(input[value="none"]:checked) .bench-panel[data-bound="none"] {
+  display: block;
+}
+
+/* Served-cell matrices, one small multiple per gateway. */
+.bench-matrices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem 1.5rem;
+}
+.bench-matrix {
+  max-width: 11rem;
+  padding: 0.5rem;
+  border-radius: 0.75rem;
+}
+.bench-matrix.is-ours {
+  background: var(--bench-ours);
+}
+.bench-matrix-title {
+  margin-bottom: 0.35rem;
+}
+.bench-count {
+  color: var(--bench-ink-2);
+  font-size: var(--sl-text-xs);
+}
+.bench-mgrid {
+  display: grid;
+  grid-template-columns: 1.5rem repeat(6, 1.25rem);
+  gap: 2px;
+}
+.bench-mhead {
+  color: var(--bench-muted);
+  font-size: 0.625rem;
+  line-height: 1.25rem;
+  text-align: center;
+}
+.bench-mcell,
+.bench-mkey {
+  display: inline-block;
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: 3px;
+  box-shadow: inset 0 0 0 1px var(--bench-grid);
+}
+.bench-mkey {
+  width: 0.9rem;
+  height: 0.9rem;
+}
+.m-served {
+  background: var(--bench-s1);
+  box-shadow: none;
+}
+.m-untestable,
+.m-not_served {
+  background: repeating-linear-gradient(45deg, var(--bench-axis) 0 2px, transparent 2px 5px);
+}
+.m-pending {
+  box-shadow: inset 0 0 0 1px var(--bench-axis);
+}
+.is-pending .bench-mgrid {
+  opacity: 0.7;
+}
+.bench-mcell:hover,
+.bench-mcell:focus-visible {
+  outline: 2px solid var(--bench-ink);
+  outline-offset: 1px;
+}
+
+.bench-tip {
+  position: absolute;
+  z-index: 100;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 0.1rem 0.4rem;
+  max-width: min(20rem, calc(100vw - 16px));
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--sl-color-hairline-light);
+  border-radius: 0.5rem;
+  background: var(--sl-color-gray-6);
+  color: var(--sl-color-white);
+  font-size: var(--sl-text-xs);
+  pointer-events: none;
+  box-shadow: 0 4px 16px #0006;
+}
+.bench-tip strong {
+  grid-column: 1 / -1;
+  font-size: var(--sl-text-sm);
+}
+.bench-tip-key {
+  width: 12px;
+  height: 2px;
+  border-radius: 1px;
+  transform: none;
+}
+.bench-tip .s0 {
+  display: none;
+}
+.bench-tip {
+  --bench-s1: #1d9db0;
+  --bench-s2: #d95926;
+  --bench-s3: #9085e9;
+}
+:root[data-theme="light"] .bench-tip {
+  --bench-s1: #0f8fa3;
+  --bench-s2: #eb6834;
+  --bench-s3: #6250d6;
+}
+
+@media (max-width: 40rem) {
+  .bench-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "label value" "track track";
+    gap: 0.1rem 0.5rem;
+    padding: 0.25rem;
+  }
+  .bench-row .bench-label {
+    grid-area: label;
+  }
+  .bench-row .bench-value {
+    grid-area: value;
+  }
+  .bench-row .bench-track,
+  .bench-row .bench-axis {
+    grid-area: track;
+  }
+  .bench-axis-row .bench-label,
+  .bench-axis-row .bench-value {
+    display: none;
+  }
+  .sl-markdown-content .bench-chart {
+    padding: 0.75rem 0.5rem 0.5rem;
+  }
+}
+@media (forced-colors: active) {
+  .bench-dot,
+  .m-served {
+    forced-color-adjust: none;
+  }
+}

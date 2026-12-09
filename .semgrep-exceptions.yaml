@@ -91,7 +91,9 @@ rules:
   - id: javascript.browser.security.raw-html-join
     paths:
       - web/src/TracesPage.tsx: 1
+      - site/scripts/build-knowledge.mjs: 1
     statement: The join builds the CSV text of a traces export that the console hands to the browser as a text/csv download (a Blob with a download link), never as HTML; every cell goes through csvCell, which quotes delimiters and line breaks and neutralizes a leading formula character.
+    statement: The site build joins the sitemap's alternate links from the site's fixed origin and its three fixed page paths (assemble.mjs), and the knowledge base's benchmark summary as plain text from the repository's recorded benchmark data, which is stored as an FTS row and quoted for SQL, never rendered as HTML (build-knowledge.mjs).
   - id: javascript.lang.security.audit.detect-non-literal-regexp
     paths:
       - web/src/QuotaTemporary.ts: 1
@@ -101,7 +103,10 @@ rules:
       - web/src/providerCredentials.ts: 2
       - web/src/providerNetwork.ts: 1
       - web/src/targetWhen.ts: 1
+      - docs-site/scripts/serve-hosted.mjs: 1
+      - site/landing/src/blog/twin.ts: 1
     statement: The console builds these expressions from integers (digit and byte counts) or from the validation patterns of the gateway's own parameter catalog, the server-side source of truth for the same fields; no pattern comes from what a user types.
+    statement: The local preview server of the hosted docs compiles the path patterns of the docs build's own _headers file, with every metacharacter but * escaped; the blog's Markdown twin builds its expression from the attribute names its own code passes (href, src).
   - id: javascript.lang.security.audit.detect-redos
     paths:
       - web/src/ModelAdaptiveFields.tsx: 1
@@ -109,18 +114,44 @@ rules:
       - web/src/destinationPolicyState.ts: 1
       - web/src/monitors.ts: 1
       - web/src/topicsModel.ts: 1
+      - site/api/contact.ts: 1
+      - site/landing/src/blog/select.ts: 1
     statement: None of these expressions backtracks catastrophically, because every repetition must end in a unit suffix or a dot before the next one starts (the duration forms of alert rules, monitors and topic settings included); measured in Node with 100,000-character adversarial inputs, each test took under 1 ms. They only check what the console user types into their own form before it is sent.
+    statement: The contact form's address pattern runs only on input of at most 254 characters (the length is checked first), every repetition of its domain part starts with a literal dot and each label is bounded at 63 characters; measured in Node with 254-character adversarial addresses, each test took under 0.1 ms. The blog's slug pattern repeats groups that each start with a literal hyphen, linear on 100,000-character inputs (under 1 ms), and reads post file names at build time.
   - id: javascript.lang.security.audit.prototype-pollution.prototype-pollution-loop
     paths:
       - web/src/judgeVariables.ts: 2
     statement: The loop only reads a JSON path in a parsed document to preview a judge variable and never assigns through it; each step requires an own property (Object.hasOwn), so __proto__ and constructor resolve to nothing (web/tests/judgeVariables.test.mjs).
+  - id: javascript.lang.security.audit.unsafe-dynamic-method
+    paths:
+      - site/analytics/test/library.test.ts: 10
+    statement: The site analytics tests read the before-send hook the library installs on a fake window under its exported constant name (f.win[BEFORE_SEND]) and call it with fixed payloads; the key is never computed from input, and the file is test code that never ships.
+  - id: javascript.lang.security.audit.unknown-value-with-script-tag
+    paths:
+      - site/landing/test/blog.test.ts: 2
+    statement: The blog tests write an SVG holding a script element into their own temporary directory (mkdtemp) to prove the renderer refuses it; the directory name is the only unknown value, nothing is served, and the file is test code that never ships.
   - id: javascript.lang.security.html-in-template-string
     paths:
+      - docs-site/scripts/edition-comparison.mjs: 23
+      - docs-site/scripts/check-hosted.mjs: 3
+      - docs-site/scripts/hosted-finish.mjs: 1
+      - docs-site/scripts/images.mjs: 2
+      - docs-site/scripts/sync-docs.mjs: 1
+      - docs-site/src/bench-charts.mjs: 26
+      - site/landing/src/blog/feeds.ts: 26
+      - site/landing/src/blog/render.ts: 1
+      - site/landing/src/blog/select.ts: 1
+      - site/landing/src/markdown.ts: 6
+      - site/landing/test/blog.test.ts: 1
+      - site/scripts/assemble.mjs: 5
+      - site/scripts/check-site.mjs: 6
+      - web/scripts/export-brand-mark.mjs: 4
       - web/src/EvalsPage.tsx: 1
       - web/src/SkillMarketplacePanel.tsx: 1
       - web/scripts/check-bundle-budget.mjs: 2
       - web/src/m7/staticMark.ts: 8
     statement: The documentation site renders these at build time from versioned files, passing every text value through esc() or JSON.stringify and interpolating only numbers and fixed tokens otherwise. staticMark.ts draws the m7 mark's SVG from computed geometry (numbers) and the brand color tokens of design-tokens/tokens.json or the console's own stylesheet, and a label escaped for its attribute (tests/staticMark.test.mjs); the console uses it only as an image/svg+xml favicon data URL, and export-brand-mark.mjs writes it into repository files at build time and screenshots it in a local browser. The marketplace and evaluation-review strings are JSX text that React escapes. check-bundle-budget.mjs inlines the console's own built script and stylesheet into its built index.html in memory, as web/inline.go does, only to measure the page's size; the result is never served or written.
+    statement: The site and docs build checks (check-hosted.mjs, hosted-finish.mjs, assemble.mjs, check-site.mjs, select.ts, render.ts) put angle-bracketed words such as <style>, <h1>, <svg> or <slug> into their own error messages for the terminal, or build the strings they look for in the built pages from a fixed language code, the site's fixed origin and the page's own address (a sitemap <loc> entry). images.mjs re-emits the attributes of an <img> tag of the docs build's own output with its pixel size and the path of a WebP file it wrote. feeds.ts writes the blog's RSS and Atom feeds with every text value through xml(), links from the site's fixed origin and post paths whose slugs must match ^[a-z0-9]+(-[a-z0-9]+)*$, and dates. markdown.ts renders the legal pages and the analytics notice from repository files, escaping the text before adding its own tags and keeping only root-relative or https links. assemble.mjs writes the sitemaps from the fixed origin and the canonical addresses the built pages declare, which it requires to start with that origin. The launch kit's render.mjs and export-brand-mark.mjs load their own SVG, CSS and PNG files into a local headless browser to screenshot or print them. blog.test.ts wraps fixed SVG fragments in a test; that file is test code that never ships. The edition comparison builds its table from the repository's generated capability JSON, every value escaped before it enters the markup.
   - id: python.lang.security.audit.dangerous-os-exec-audit
     paths:
       - scripts/certify-npx.py: 1
@@ -137,6 +168,15 @@ rules:
       - scripts/record-provider-calls.py: 3
       - scripts/fuzz-targets.py: 3
       - clients/python/m7gtw_prompts/agent_eval.py: 1
+      - scripts/integration-pipeline.py: 2
+      - scripts/ci_local.py: 3
+      - scripts/sandbox.py: 12
+      - scripts/release_local_go.py: 1
+      - scripts/anthropic-translation-profile.py: 1
+      - scripts/bench-analytics-store.py: 2
+      - scripts/bench-gateway-store.py: 4
+      - scripts/check-terraform-local.py: 4
+      - scripts/semgrep-gate.py: 3
       - scripts/certify-npx.py: 2
       - scripts/certify-prompt-sdk.py: 1
       - scripts/certify-runtime.py: 6
@@ -149,6 +189,7 @@ rules:
       - scripts/gateway-postgres-tests.py: 2
       - scripts/go-test-shards.py: 3
       - scripts/prepare-offline-bundle.py: 1
+      - scripts/run-quickstart.py: 4
       - scripts/security_replay.py: 2
       - scripts/semgrep-scan.py: 1
       - scripts/verify-managed-postgres-gateway.py: 1
@@ -156,22 +197,35 @@ rules:
       - scripts/verify-sdk-compat.py: 1
       - scripts/verify_npx_package.py: 5
     statement: Developer and gate tooling that runs binaries it built or tools pinned in the repository, always as an argument vector without a shell; the arguments come from the repository and the developer's own command line, never from a network peer. The validation kits run the same way the gateway build of the run, the Node.js and Python pinned by SHA-256 in inputs.lock.json, and their sibling scripts. The Compose check builds and runs its own Go checker with git's file list; the Quickstart runner runs the shell blocks of https://m7gtw.com/docs/start/quickstart/, a repository file, plus docker and git with argument vectors it builds itself. The Python SDK's agent evaluation runner runs a command check from the caller's own task definitions, as an argument vector without a shell, in the trial's workspace, with the variables whose names look like credentials removed from its environment; the argument vector never comes from the gateway or a model. The flag audit runs the gateway binary it built in its own work folder and docker with its fixed service names and ports; the PostgreSQL test runner runs the Go test binaries it compiled, with -test.run built from their own -test.list output, each name passed through re.escape. The fuzz runner calls the Go toolchain on the repository's own packages and fuzz targets it listed from the test sources (building each package's instrumented test binary first, then fuzzing each target); the Go round runner runs `go test` (wrapped by the network deny when asked) with packages and test names from `go list`; the recording command runs the pinned gitleaks, the repository's private-data check and `go test` on the planned packages. The security-input check runs the pinned tools it verifies (their version commands) by absolute path from the tooling directory. The workflow lint runs the pinned zizmor on the repository's own workflow files, as an argument vector. The gate records read git (rev-parse, ls-files) for the repository they key, as an argument vector. The deprecated-API check runs `go list` and the pinned staticcheck on the repository's own modules and build configurations, as argument vectors.
+    statement: The local Terraform check runs terraform, k3d, kubectl and docker with argument vectors it builds from its own fixed names and the temporary folders it created. The isolated runner's launcher (scripts/sandbox.py) runs docker, docker buildx and git (with fsmonitor and hooks off) with argument vectors it builds from fixed flags, its own container, builder and network names and the pinned image digests, re-executes the recorded main checkout's launcher with `python3 -I -S`, and bounds every proof's output and time; the export runs its checks through that launcher and the pinned gitleaks with an environment of PATH, the locale and the private lists only; ci_local starts the recorded launcher by absolute path; and the repository's own semgrep-scan.py and sandbox.py inside the runner; the Dependabot port runs git and the package managers on the repository with argument vectors from its own plan. The release-local Go runner runs `go test -race` on the packages and test names it derived from the export manifest and `go list`, as an argument vector. The export runs this repository's public checks and the pinned gitleaks in the tree it wrote. The Semgrep gate runs git on this repository and the rules checkout, docker for the pinned image, and scripts/semgrep-scan.py on the two trees it wrote.
     statement: Developer and gate tooling that runs binaries it built or tools pinned in the repository, always as an argument vector without a shell; the arguments come from the repository and the developer's own command line, never from a network peer. The validation kits run the same way the gateway build of the run, the Node.js and Python pinned by SHA-256 in inputs.lock.json, and their sibling scripts. The Compose check builds and runs its own Go checker with git's file list; the Quickstart runner runs the shell blocks of https://m7gtw.com/docs/start/quickstart/, a repository file, plus docker and git with argument vectors it builds itself. The Python SDK's agent evaluation runner runs a command check from the caller's own task definitions, as an argument vector without a shell, in the trial's workspace, with the variables whose names look like credentials removed from its environment; the argument vector never comes from the gateway or a model. The flag audit runs the gateway binary it built in its own work folder and docker with its fixed service names and ports; the PostgreSQL test runner runs the Go test binaries it compiled, with -test.run built from their own -test.list output, each name passed through re.escape. The network-denial preparer builds cmd/denynet, runs its -prove, and runs the gate command line it was given with the wrapper's path in DENYNET.
   - id: python.lang.security.audit.dangerous-subprocess-use-tainted-env-args
     paths:
       - scripts/check-go-capabilities.py: 1
       - scripts/record-provider-calls.py: 1
       - scripts/go-test-shards.py: 2
+      - scripts/sandbox.py: 1
       - scripts/certify-npx.py: 1
     statement: The Windows validation probes build the child's environment themselves (a minimal PATH, generated test secrets) and read only SystemRoot from their own process to locate System32 binaries (PowerShell, the run's gateway.exe, the pinned node.exe); every program runs as an argument vector without a shell, and nothing reaches them from a network peer. The Go round runner passes the environment the network deny builds from the current one (proxy variables removed); the recording command passes the current environment plus the private list's path to the repository's own check. Neither takes a command or argument from that environment. The isolated runner's launcher re-runs itself inside the runner with the environment it built (no credential variable), and takes no command or argument from it. The export passes its checks an environment it builds (PATH, the locale, the private lists' paths) and takes no command or argument from it.
   - id: python.lang.security.audit.regex_dos
     paths:
       - scripts/gate_records.py: 1
+      - scripts/check-release-content.py: 1
+      - scripts/release_content.py: 2
+      - scripts/check-docs-coverage.py: 1
     statement: The gate records parse the repository's own gate script (section headers), never outside input; the pattern's only repetition is separated by literal words.
+    statement: METHODS_BEFORE only ever sees the 80 characters before a route in a repository document (line[m.start()-80:m.start()]), so its backtracking is bounded by a constant; the input is never a network peer's. The release-content check reads the repository's CHANGELOGs; the slug and task-list patterns repeat only across literal separators (a hyphen, a comma), so no input backtracks super-linearly. The release-content check's trailing-links pattern reads one change-log line of the repository; its repetition alternates literal link shapes, so the backtracking is bounded by the line.
   - id: python.lang.security.audit.dynamic-urllib-use-detected
     paths:
       - scripts/check-malicious-packages.py: 2
+      - scripts/check-dependency-health.py: 2
+      - scripts/anthropic-translation-profile.py: 2
       - scripts/flag-integrity-audit.py: 2
       - scripts/install-ci-tools.py: 1
       - scripts/refresh-codex-catalog.py: 1
     statement: Developer tooling that fetches fixed https origins (a pinned release URL from a lock, the public catalog source) or the loopback gateway it started itself (the flag audit's http://127.0.0.1 on a port it reserved, with fixed paths); the scheme and host never come from outside input. The validation kits call the gateway, and Vault, through the operator's own kubectl port-forward on 127.0.0.1, or the gateway the Windows probe started on loopback.
+    statement: The Windows host's cost script reads the Cloud Billing Catalog API at its fixed https address, adding only the page token the API itself returned.
+  - id: python.lang.security.use-defused-xml
+    paths:
+      - scripts/render-feature-table.py: 1
+    statement: The feature table renderer imports only xml.sax.saxutils.escape, to escape the text it writes into the document it builds; it parses no XML, so no external entity or expansion can reach it.

@@ -63,7 +63,7 @@ class GateEntrypointTests(unittest.TestCase):
                        GATE_ENTRYPOINT_RECORD=str(record), GATE_ENTRYPOINT_EXIT=child_exit,
                        GATEWAY_GATE_PROFILE="public",
                        # The isolated runner's marks: on the host the entry
-                       # point starts the runner instead (AGENTS.md rule 16).
+                       # point starts the runner instead (AGENTS.md rule 15).
                        CI_SANDBOX="1")
             result = subprocess.run(
                 ["sh", str(entry), *arguments],

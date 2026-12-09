@@ -1,0 +1,34 @@
+# Cloudflare Pages project of https://m7gtw.com. No secrets here: the D1
+# database and Email Sending account IDs below are identifiers, not
+# credentials; the deploy token and the account ID it authenticates with come
+# from the deploy's environment (.github/workflows/deploy-site.yml, and
+# scripts/deploy-site.sh until the CI deploy is proven); TURNSTILE_SECRET,
+# IP_HASH_KEY and EMAIL_SENDING_TOKEN live in the Pages project's secret
+# store. These bindings apply to the production and the preview deployments
+# alike.
+name = "m7gtw"
+pages_build_output_dir = "./dist"
+compatibility_date = "2026-11-01"
+
+# Contact submissions, rate-limit buckets, daily counters, refused-question
+# hashes and the m7 ai knowledge index (site/migrations/).
+[[d1_databases]]
+binding = "DB"
+database_name = "m7gtw-site"
+database_id = "8768e191-0970-44e2-8750-890e3aeb3da7"
+migrations_dir = "migrations"
+
+# m7 ai's model, @cf/openai/gpt-oss-20b, on the account's Workers AI free
+# allocation (site/api/ask.ts stops at ASK_DAILY_LIMIT before it).
+[ai]
+binding = "AI"
+
+[vars]
+ASK_DAILY_LIMIT = "120"
+CONTACT_DAILY_LIMIT = "100"
+CONTACT_NOTIFY_TO = "contact@m7gtw.com"
+# The contact form e-mails each stored message through Cloudflare Email Sending
+# from the onboarded subdomain notify.m7gtw.com (kept apart from the root
+# domain's own mail records); the token is the Pages secret EMAIL_SENDING_TOKEN.
+CONTACT_NOTIFY_FROM = "site@notify.m7gtw.com"
+EMAIL_ACCOUNT_ID = "100610a68a58096d2a43b355b881cd9e"

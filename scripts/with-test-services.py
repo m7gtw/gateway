@@ -340,4 +340,10 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
+    # Nothing of m7gtw runs on the development machine itself (AGENTS.md
+    # rule 15): called directly on macOS, this refuses; scripts/quality-gate.sh
+    # runs it in the isolated runner.
+    import platform
+    if platform.system() == "Darwin":
+        sys.exit("with-test-services.py: refused on this machine (AGENTS.md rule 15); run it through scripts/quality-gate.sh, which uses the isolated runner")
     sys.exit(main())

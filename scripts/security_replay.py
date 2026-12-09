@@ -70,6 +70,9 @@ LOCK = "scripts/security-inputs.lock.json"
 DARWIN_PROFILE = "(version 1)(allow default)(deny network*)"
 SCANNERS = (*GO_TOOLS, "trivy", "syft", "zizmor")
 NPM_TREES = ("web",)
+# The documentation site's dependency tree is audited where it is built:
+# in this repository only (scripts/security_capture.py).
+NPM_TREES += ("docs-site",)
 NPM_SETTINGS = {"audit_level": "low", "package_lock_only": True, "include": ["dev", "optional", "peer"],
                 "ignore_scripts": True, "fetch_retries": 0, "fetch_timeout_ms": 120000}
 NPM_POLICY = ("low", "moderate", "high", "critical")

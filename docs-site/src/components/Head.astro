@@ -1,0 +1,87 @@
+---
+// Starlight's head, plus:
+// - on every build, a link to the page's Markdown twin (sync-docs.mjs writes
+//   one per page), so an agent that lands on the HTML finds the plain text;
+// - on the hosted build (m7gtw.com/docs), structured data: Organization,
+//   WebSite and SoftwareApplication on the home page, TechArticle and a
+//   BreadcrumbList elsewhere; and the first-party analytics, loaded
+//   after the page by Analytics.astro. JSON-LD is a data block, not a script,
+//   so the page policy does not need to allow it.
+import Default from "@astrojs/starlight/components/Head.astro";
+import Analytics from "./Analytics.astro";
+import { navigation } from "../../navigation.mjs";
+import { buildTarget, SITE_ORIGIN } from "../../scripts/target.mjs";
+
+const route = Astro.locals.starlightRoute;
+const id = route.id === "index" ? "" : route.id;
+const base = import.meta.env.BASE_URL.replace(/\/$/, "");
+const notFound = id === "404";
+const twin = id && !notFound ? `${base}/${id}.md` : null;
+const hosted = buildTarget() === "hosted";
+
+const title = route.entry.data.title;
+const description = route.entry.data.description;
+const pageUrl = new URL(Astro.url.pathname, SITE_ORIGIN).href;
+const home = `${SITE_ORIGIN}${base}/`;
+const organization = {
+  "@type": "Organization",
+  "@id": `${SITE_ORIGIN}/#organization`,
+  name: "m7gtw",
+  url: `${SITE_ORIGIN}/`,
+  logo: `${SITE_ORIGIN}${base}/logo.png`,
+  email: "contact@m7gtw.com",
+};
+
+let graph = [];
+if (hosted && !notFound && id === "") {
+  graph = [
+    organization,
+    { "@type": "WebSite", "@id": `${home}#website`, name: "m7gtw documentation", url: home, inLanguage: "en", publisher: { "@id": organization["@id"] } },
+    {
+      "@type": "SoftwareApplication",
+      name: "m7gtw",
+      description,
+      url: `${SITE_ORIGIN}/`,
+      applicationCategory: "DeveloperApplication",
+      operatingSystem: "Linux, macOS, Windows",
+      publisher: { "@id": organization["@id"] },
+    },
+  ];
+} else if (hosted && !notFound) {
+  // Home, the section's first page when it is not this one, then the page.
+  const section = id.split("/")[0];
+  const crumbs = [{ name: "m7gtw docs", item: home }];
+  if (section === "api" && id !== "api") crumbs.push({ name: "API reference", item: `${home}api/` });
+  else if (section !== "api") {
+    // A section has no page of its own; its crumb opens its first page.
+    const entry = navigation.find((s) => s.slug === section);
+    const first = entry && (entry.items?.[0] ?? entry.groups?.[0]?.items[0]);
+    const slug = first && first.split("/").pop().toLowerCase().replace(/[^a-z0-9_\- ]/g, "").replace(/ /g, "-");
+    if (slug && `${section}/${slug}` !== id) crumbs.push({ name: entry.label, item: `${home}${section}/${slug}/` });
+  }
+  crumbs.push({ name: title, item: pageUrl });
+  graph = [
+    {
+      "@type": "TechArticle",
+      headline: title,
+      ...(description ? { description } : {}),
+      url: pageUrl,
+      inLanguage: "en",
+      isPartOf: { "@type": "WebSite", "@id": `${home}#website`, name: "m7gtw documentation", url: home },
+      publisher: organization,
+    },
+    {
+      "@type": "BreadcrumbList",
+      itemListElement: crumbs.map((c, i) => ({ "@type": "ListItem", position: i + 1, name: c.name, item: c.item })),
+    },
+  ];
+}
+// "<" is escaped so no text of a page can close the data block.
+const jsonLd = graph.length ? JSON.stringify({ "@context": "https://schema.org", "@graph": graph }).replace(/</g, "\\u003c") : null;
+---
+
+<Default />
+{twin && <link rel="alternate" type="text/markdown" href={twin} />}
+{hosted && notFound && <meta name="robots" content="noindex" />}
+{jsonLd && <script type="application/ld+json" set:html={jsonLd} />}
+{hosted && <Analytics notFound={notFound} />}

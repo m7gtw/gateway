@@ -52,6 +52,7 @@ A change to how the gateway talks to a provider is verified with real calls to t
 - **The shape of a real-call test.** It lives in a `*_realcall_test.go` file and reaches the provider only through `internal/realcall`: the session runs only with `GATEWAY_TEST_REAL_CALLS=1` and a `GATEWAY_TEST_REAL_CALL_TASK`, charges each billable call to that task's ledger at its plan's bound, and refuses a call past `GATEWAY_TEST_REAL_CALL_CEILING_USD` before it is sent. Every variable of a live run carries the `GATEWAY_TEST_REAL_` prefix, which the gate's fixture refuses (`reject_paid_opt_ins` in `scripts/test_services.py`), so a paid call never runs inside a gate; `TestPaidCallsGoThroughTheSession` fails a test that reads a key or decides to spend on its own. Keys come from the environment or, with `GATEWAY_TEST_REAL_KEYS_FILE`, the keys file as data; a key never reaches argv, a log, a trace, a screenshot or a recording. A recorded call replays offline in the fast gate; re-record with `python3 scripts/record-provider-calls.py --task <task> --keys-file <keys file>`.
 - **What the real call proves.** That the provider accepts the request the gateway now sends and that the gateway reads its real answer: the status, the text or tool call, the usage fields and, for a stream, the terminal event. Keep what it returned as a recording (above) so the deterministic tests replay the same shape.
 
+Usage, valuation and anything a caller is billed also follow the [money-path change skill](../money-path-change/SKILL.md).
 
 ## Verify
 

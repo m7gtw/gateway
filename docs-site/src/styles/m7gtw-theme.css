@@ -1,0 +1,335 @@
+/* m7gtw design system on the documentation site. The values come from the
+   design tokens (design-tokens/tokens.json, rendered into tokens.css, the
+   first customCss entry), the same ones the console reads; this layer only
+   maps them onto Starlight's variables and carries no color of its own
+   (scripts/design-tokens.py checks it). Starlight's variables are declared
+   once on :root: var() resolves on the element, so the light theme follows
+   the tokens' :root[data-theme="light"] values without a second block. */
+
+:root {
+  --sl-font: var(--font-body);
+  --sl-font-mono: var(--font-mono);
+  --m7-display: var(--font-display);
+  --sl-color-accent-low: var(--color-accent-low);
+  --sl-color-accent: var(--color-accent);
+  --sl-color-accent-high: var(--color-accent-high);
+  --sl-color-white: var(--color-text);
+  --sl-color-gray-1: var(--color-text-high);
+  --sl-color-gray-2: var(--color-text-body);
+  --sl-color-gray-3: var(--color-text-soft);
+  --sl-color-gray-4: var(--color-line-contrast);
+  --sl-color-gray-5: var(--color-surface-strong);
+  --sl-color-gray-6: var(--color-surface-raised);
+  --sl-color-black: var(--color-bg);
+  /* The bar under the header on a phone ("On this page") is opaque: text
+     scrolls behind it. */
+  --sl-color-bg-nav: var(--color-bg);
+  --sl-color-bg-sidebar: transparent;
+  --sl-color-hairline: var(--color-line);
+  --sl-color-hairline-light: var(--color-line-strong);
+  /* States: Starlight's asides and badges use these hues (note = blue,
+     tip = purple, caution = orange, danger = red). */
+  --sl-color-green-low: var(--color-success-low);
+  --sl-color-green: var(--color-success);
+  --sl-color-green-high: var(--color-success-text);
+  --sl-color-orange-low: var(--color-warning-low);
+  --sl-color-orange: var(--color-warning);
+  --sl-color-orange-high: var(--color-warning-text);
+  --sl-color-red-low: var(--color-danger-low);
+  --sl-color-red: var(--color-danger);
+  --sl-color-red-high: var(--color-danger-text);
+  --sl-color-blue-low: var(--color-info-low);
+  --sl-color-blue: var(--color-info);
+  --sl-color-blue-high: var(--color-info-text);
+  --sl-color-purple-low: var(--color-secondary-low);
+  --sl-color-purple: var(--color-secondary);
+  --sl-color-purple-high: var(--color-secondary);
+  /* Type scale: the same steps as Starlight's defaults, now owned by the tokens. */
+  --sl-text-2xs: var(--font-size-2xs);
+  --sl-text-xs: var(--font-size-xs);
+  --sl-text-sm: var(--font-size-sm);
+  --sl-text-base: var(--font-size-base);
+  --sl-text-lg: var(--font-size-lg);
+  --sl-text-xl: var(--font-size-xl);
+  --sl-text-2xl: var(--font-size-2xl);
+  --sl-text-3xl: var(--font-size-3xl);
+  --sl-text-4xl: var(--font-size-4xl);
+  --sl-text-5xl: var(--font-size-5xl);
+  --sl-text-6xl: var(--font-size-6xl);
+  --sl-line-height: var(--line-height-body);
+  --sl-line-height-headings: var(--line-height-tight);
+  /* The header floats as a glass pill; the layout keeps the room it and
+     its top gap take. */
+  --sl-nav-height: 5.25rem;
+}
+/* Starlight's dark theme has no gray-7 (cards and code fall back to gray-6),
+   so only the light theme maps it. */
+:root[data-theme="light"] {
+  --sl-color-gray-7: var(--color-bg-deep);
+}
+
+h1,
+h2,
+h3,
+.site-title {
+  font-family: var(--m7-display);
+  letter-spacing: var(--letter-spacing-display);
+}
+/* Titles in the display face at weight 400, tight and balanced; smaller
+   headings at 500. Long-form body text keeps the site's own reading size
+   and leading. */
+.sl-markdown-content h1,
+h1#_top,
+.sl-markdown-content h2,
+.hero h1 {
+  font-weight: var(--font-weight-regular);
+  line-height: var(--line-height-display);
+  text-wrap: balance;
+}
+.sl-markdown-content h3,
+.sl-markdown-content h4,
+.site-title {
+  font-weight: var(--font-weight-medium);
+  letter-spacing: var(--letter-spacing-heading);
+}
+.site-title {
+  color: var(--color-text);
+}
+
+/* The background field, static and behind everything: two diffuse blobs
+   and one light ribbon (background version B: the opacity and blur tokens
+   are the dimmer, softer set). */
+body {
+  background: var(--sl-color-black);
+}
+body::before,
+body::after {
+  content: "";
+  position: fixed;
+  z-index: -1;
+  pointer-events: none;
+}
+body::before {
+  inset: 0;
+  opacity: var(--opacity-blob);
+  background:
+    radial-gradient(
+      360px 360px at calc(-10% + 360px) 160px,
+      var(--color-field-blue),
+      transparent
+    ),
+    radial-gradient(
+      360px 360px at calc(72% + 360px) 60px,
+      var(--color-field-cyan),
+      transparent
+    );
+}
+body::after {
+  width: 1300px;
+  height: 520px;
+  left: 66%;
+  top: 140px;
+  rotate: -12deg;
+  border-radius: 50%;
+  border: var(--size-ribbon-width) solid transparent;
+  border-top-color: var(--color-brand-strong);
+  border-left-color: color-mix(
+    in srgb,
+    var(--color-brand-strong) 45%,
+    transparent
+  );
+  filter: blur(var(--blur-ribbon));
+  opacity: var(--opacity-ribbon);
+}
+@media (max-width: 50em) {
+  body::after {
+    scale: 0.5;
+  }
+}
+
+/* Glass is for the header, the cards and the asides only. The header is
+   clear liquid glass: tint and blur, a masked gradient edge, inner light. */
+header.header {
+  inset-inline-start: 1rem;
+  width: calc(100% - 2rem);
+  top: 0.75rem;
+  height: 3.75rem;
+  isolation: isolate;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--color-glass-tint-clear);
+  box-shadow: var(--shadow-glass);
+  backdrop-filter: blur(var(--blur-nav)) saturate(var(--saturate-glass));
+  -webkit-backdrop-filter: blur(var(--blur-nav)) saturate(var(--saturate-glass));
+}
+/* Behind the pill, a frosted band as wide as the window and as tall as the
+   room the header takes: text scrolling under the header stays out of the
+   gaps around the pill and does not read through the clear glass. */
+header.header::before {
+  content: "";
+  position: absolute;
+  z-index: -2;
+  inset: -0.75rem -1rem;
+  pointer-events: none;
+  background: var(--color-bg);
+  -webkit-mask: linear-gradient(var(--color-shadow) 78%, transparent);
+  mask: linear-gradient(var(--color-shadow) 78%, transparent);
+}
+/* Where the "On this page" bar sits right under the header (below
+   Starlight's lg breakpoint, 72rem), the band stays opaque down to it: its
+   fading lower edge let a line of text show between the two (seen
+   on an iPhone). Opaque, not blurred: touch screens get no
+   backdrop blur (AGENTS.md, public site). */
+@media (max-width: 71.99rem) {
+  body:has(mobile-starlight-toc) header.header::before {
+    -webkit-mask: none;
+    mask: none;
+  }
+}
+header.header::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  padding: var(--size-edge-width);
+  pointer-events: none;
+  background: linear-gradient(
+    140deg,
+    var(--color-specular-strong),
+    var(--color-edge-cyan) 26%,
+    var(--color-specular-soft) 56%,
+    var(--color-edge-blue)
+  );
+  -webkit-mask:
+    linear-gradient(var(--color-shadow) 0 0) content-box,
+    linear-gradient(var(--color-shadow) 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(var(--color-shadow) 0 0) content-box exclude,
+    linear-gradient(var(--color-shadow) 0 0);
+}
+@media (prefers-reduced-transparency: reduce) {
+  header.header {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background: var(--color-bg-deep);
+  }
+  header.header::after {
+    display: none;
+  }
+}
+/* The navigation sits on the open ground, without a chrome fill or a rule. */
+.sidebar-pane,
+.right-sidebar {
+  border: 0;
+}
+/* Starlight gives the fixed "On this page" column the window's width from
+   where it starts, so its box ran past the right edge of the window (found
+   in a layout audit); it ends at the edge instead. */
+@media (min-width: 72rem) {
+  .right-sidebar {
+    width: auto;
+    inset-inline-end: 0;
+  }
+}
+.sidebar-content a[aria-current="page"] {
+  border-radius: var(--radius-item);
+  background: var(--color-fill-on);
+  box-shadow: var(--shadow-hairline);
+  color: var(--color-text);
+}
+
+/* Cards and asides: the solid panel tint with its one-pixel edge. */
+.card,
+.sl-link-card,
+.starlight-aside {
+  border: 0;
+  border-radius: var(--radius-glass);
+  background: var(--color-glass);
+  box-shadow: var(--shadow-panel-solid);
+  backdrop-filter: blur(var(--blur-panel)) saturate(var(--saturate-panel-solid));
+  -webkit-backdrop-filter: blur(var(--blur-panel))
+    saturate(var(--saturate-panel-solid));
+}
+.starlight-aside {
+  border-radius: var(--radius-frame);
+}
+@media (prefers-reduced-transparency: reduce) {
+  .card,
+  .sl-link-card,
+  .starlight-aside {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
+/* The one primary action is the cyan gradient with the dark label; the
+   secondary is clear glass. */
+.sl-link-button.primary {
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(
+    180deg,
+    var(--color-primary-fill-from),
+    var(--color-primary-fill-to)
+  );
+  box-shadow: var(--shadow-button-primary);
+  color: var(--color-on-primary);
+}
+.sl-link-button.primary:hover {
+  color: var(--color-on-primary);
+  filter: brightness(1.05);
+}
+.sl-link-button.secondary {
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--color-glass-tint-clear);
+  box-shadow:
+    var(--shadow-glass),
+    inset 0 0 0 1px var(--color-line-strong);
+  color: var(--color-text);
+}
+
+/* Code keeps an opaque ground, in JetBrains Mono. */
+.sl-markdown-content code:not(pre code) {
+  border-radius: 6px;
+  background: var(--color-fill-on);
+  color: var(--color-text);
+}
+.expressive-code .frame pre {
+  border-radius: var(--radius-field);
+}
+
+/* Feature tables: the description gets the room, flag names wrap
+   instead of squeezing it. */
+.sl-markdown-content table td:nth-child(2) {
+  min-width: 11rem;
+}
+/* Tables are most of a long page (305 on the API evals page, 14,000
+   elements): the browser lays out and paints only the ones near the screen.
+   On the slow-phone profile the long tasks of the benchmark reproduction
+   page fell from 339 to 51 ms of blocking, and typing in search from 152 to
+   80 ms (performance skill, 2026-11-28). The tables already scroll inside
+   their own box (display: block, overflow: auto), so the containment clips
+   nothing; find in page and anchors still reach them; print lays out all.
+   The first three tables are left out: one in the first screen was laid out
+   at the placeholder height first and moved the text under it (CLS 0.002 on
+   desktop); none of the 40 pages with the most tables shifts without them. */
+@media screen {
+  .sl-markdown-content table:nth-of-type(n + 4):not(:where(.not-content *)) {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 320px;
+  }
+}
+/* The menu button sits inside the header pill, not on its edge: the pill is
+   inset 1rem from the window, so the button keeps 0.625rem inside it.
+   The theme button sits just left of it. */
+@media (max-width: 49.99rem) {
+  .sl-menu-button {
+    inset-inline-end: 1.625rem;
+  }
+  header.header .header {
+    padding-inline-end: calc(var(--sl-menu-button-size) * 2 + 1.25rem);
+  }
+}

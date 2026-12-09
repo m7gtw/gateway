@@ -1,0 +1,5 @@
+# Files that may name other products, read by scripts/check-neutral-names.py.
+# One glob per line (fnmatch, matched against the path from the repository
+# root); "#" starts a comment. Each entry is a reviewed decision; keep its
+# date and reason next to it.
+

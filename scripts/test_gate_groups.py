@@ -166,7 +166,9 @@ class GateGroups(unittest.TestCase):
             runs["security"] = tree.run("release", "security")
             for name, (status, calls, err) in runs.items():
                 self.assertEqual(status, 0, f"{name}: {err[-300:]}")
-                self.assertEqual(calls[test], 1, name)
+                # Its offline test needs the export, so the gate runs it only
+                # where the export is (a private-only line of the gate).
+                self.assertEqual(calls[test], 1 if (ROOT / "scripts/export-public.py").is_file() else 0, name)
                 self.assertEqual(calls[step], 0 if name == "fast" else 1, name)
         finally:
             tree.close()

@@ -1,0 +1,225 @@
+{
+ "recorded": "2026-11-25",
+ "machine": "Apple M4 Pro, macOS, databases in local containers",
+ "postgresql": "16.15 in a container, VACUUM (ANALYZE) after the load",
+ "analytics_store": "ClickHouse 25.12 in a container, default settings",
+ "probe": "internal/gateway/topics_probe_test.go (TestTopicsLoadProbe)",
+ "runs": [
+  {
+   "assignments": 100000,
+   "cohort": 20000,
+   "dimensions": 1024,
+   "engine": "database",
+   "figures": [
+    {
+     "name": "fit: read the cohort (20000 summaries of 1024 dimensions)",
+     "rows": 20000,
+     "p50_ms": 221.108,
+     "p95_ms": 264.604,
+     "max_ms": 264.604
+    },
+    {
+     "name": "fit: cluster the cohort (in the gateway, one core)",
+     "rows": 40,
+     "p50_ms": 4022.178,
+     "p95_ms": 4070.201,
+     "max_ms": 4070.201
+    },
+    {
+     "name": "fit: project the cohort to two dimensions",
+     "rows": 20000,
+     "p50_ms": 2491.312,
+     "p95_ms": 2552.865,
+     "max_ms": 2552.865
+    },
+    {
+     "name": "fit: publish 40 topics and 20000 assignments (one transaction)",
+     "rows": 20000,
+     "p50_ms": 752.895,
+     "p95_ms": 752.895,
+     "max_ms": 752.895
+    },
+    {
+     "name": "serving rule: place one unit among the topics",
+     "rows": 1,
+     "p50_ms": 0.034,
+     "p95_ms": 0.044,
+     "max_ms": 0.044
+    },
+    {
+     "name": "topics table: the figures of 40 topics, last 24 hours",
+     "rows": 41,
+     "p50_ms": 85.243,
+     "p95_ms": 90.19,
+     "max_ms": 90.19
+    },
+    {
+     "name": "topics table: the same figures, last 72 hours",
+     "rows": 41,
+     "p50_ms": 239.032,
+     "p95_ms": 278.312,
+     "max_ms": 278.312
+    },
+    {
+     "name": "explorer page: topic.id of the largest topic",
+     "rows": 50,
+     "p50_ms": 309.859,
+     "p95_ms": 501.713,
+     "max_ms": 501.713
+    },
+    {
+     "name": "explorer count: topic.id of the largest topic",
+     "rows": 2500,
+     "p50_ms": 307.744,
+     "p95_ms": 344.682,
+     "max_ms": 344.682
+    },
+    {
+     "name": "explorer page: topic.intent:outlier",
+     "rows": 50,
+     "p50_ms": 318.371,
+     "p95_ms": 395.898,
+     "max_ms": 395.898
+    },
+    {
+     "name": "explorer count: topic.intent:* status:error",
+     "rows": 2923,
+     "p50_ms": 35.181,
+     "p95_ms": 50.859,
+     "max_ms": 50.859
+    },
+    {
+     "name": "explorer count: topic.intent:none",
+     "rows": 0,
+     "p50_ms": 345.627,
+     "p95_ms": 384.449,
+     "max_ms": 384.449
+    },
+    {
+     "name": "topic detail: the model deployments of the largest topic",
+     "rows": 6,
+     "p50_ms": 134.13,
+     "p95_ms": 150.425,
+     "max_ms": 150.425
+    }
+   ],
+   "measured_at": "2026-11-25T12:47:57.398915Z",
+   "mirror_seconds": 0,
+   "runs_per_case": 20,
+   "spans": 410078,
+   "teams": 1,
+   "topics": 40,
+   "traces": 100000,
+   "window_hours": 72,
+   "write_seconds": 9.997549583
+  },
+  {
+   "assignments": 100000,
+   "cohort": 20000,
+   "dimensions": 1024,
+   "engine": "analytics_store",
+   "figures": [
+    {
+     "name": "fit: read the cohort (20000 summaries of 1024 dimensions)",
+     "rows": 20000,
+     "p50_ms": 386.645,
+     "p95_ms": 467.244,
+     "max_ms": 467.244
+    },
+    {
+     "name": "fit: cluster the cohort (in the gateway, one core)",
+     "rows": 40,
+     "p50_ms": 6026.876,
+     "p95_ms": 6525.517,
+     "max_ms": 6525.517
+    },
+    {
+     "name": "fit: project the cohort to two dimensions",
+     "rows": 20000,
+     "p50_ms": 2891.48,
+     "p95_ms": 2971.011,
+     "max_ms": 2971.011
+    },
+    {
+     "name": "fit: publish 40 topics and 20000 assignments (one transaction)",
+     "rows": 20000,
+     "p50_ms": 1290.002,
+     "p95_ms": 1290.002,
+     "max_ms": 1290.002
+    },
+    {
+     "name": "serving rule: place one unit among the topics",
+     "rows": 1,
+     "p50_ms": 0.015,
+     "p95_ms": 0.109,
+     "max_ms": 0.109
+    },
+    {
+     "name": "topics table: the figures of 40 topics, last 24 hours",
+     "rows": 41,
+     "p50_ms": 143.34,
+     "p95_ms": 194.396,
+     "max_ms": 194.396
+    },
+    {
+     "name": "topics table: the same figures, last 72 hours",
+     "rows": 41,
+     "p50_ms": 154.07,
+     "p95_ms": 195.277,
+     "max_ms": 195.277
+    },
+    {
+     "name": "explorer page: topic.id of the largest topic",
+     "rows": 50,
+     "p50_ms": 88.282,
+     "p95_ms": 128.177,
+     "max_ms": 128.177
+    },
+    {
+     "name": "explorer count: topic.id of the largest topic",
+     "rows": 2500,
+     "p50_ms": 93.761,
+     "p95_ms": 132.426,
+     "max_ms": 132.426
+    },
+    {
+     "name": "explorer page: topic.intent:outlier",
+     "rows": 50,
+     "p50_ms": 99.606,
+     "p95_ms": 133.951,
+     "max_ms": 133.951
+    },
+    {
+     "name": "explorer count: topic.intent:* status:error",
+     "rows": 2923,
+     "p50_ms": 165.652,
+     "p95_ms": 194.875,
+     "max_ms": 194.875
+    },
+    {
+     "name": "explorer count: topic.intent:none",
+     "rows": 0,
+     "p50_ms": 152.175,
+     "p95_ms": 217.144,
+     "max_ms": 217.144
+    },
+    {
+     "name": "topic detail: the model deployments of the largest topic",
+     "rows": 6,
+     "p50_ms": 99.516,
+     "p95_ms": 162.483,
+     "max_ms": 162.483
+    }
+   ],
+   "measured_at": "2026-11-25T12:49:57.101699Z",
+   "mirror_seconds": 5.37083475,
+   "runs_per_case": 20,
+   "spans": 410078,
+   "teams": 1,
+   "topics": 40,
+   "traces": 100000,
+   "window_hours": 72,
+   "write_seconds": 3.93900025
+  }
+ ]
+}

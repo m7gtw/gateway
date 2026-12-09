@@ -1,0 +1,29 @@
+---
+// One post on an index (owner design 2026-11-28): the date and the
+// category on one mono line, the title, a one-line summary, the tags as plain
+// text and an arrow; the whole card is one link to the post.
+import { COPY } from "../../copy";
+import { TAGS } from "../../blog/taxonomy";
+import type { Listed } from "../../blog/select";
+
+interface Props {
+  item: Listed;
+}
+const { item } = Astro.props;
+const t = COPY.blog;
+const { post } = item;
+const day = post.data.date.toISOString().slice(0, 10);
+---
+
+<li class="b-li">
+  <a class="b-card" href={post.path} data-m7-cta="blog-card" data-m7-location="blog-index">
+    <p class="b-card-meta c-m">
+      <time datetime={day}>{day}</time><span aria-hidden="true"> · </span><span>{t.categories[post.data.category]}</span>
+      {post.data.draft && (<><span aria-hidden="true"> · </span><span class="b-draft">{t.draft}</span></>)}
+    </p>
+    <h2 class="b-card-t">{post.data.title}</h2>
+    <p class="b-card-d">{post.data.description}</p>
+    <p class="b-card-tags">{post.data.tags.map((tag) => TAGS[tag]).join(" · ")}</p>
+    <svg class="b-card-arrow" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"></path></svg>
+  </a>
+</li>

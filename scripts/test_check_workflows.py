@@ -29,7 +29,7 @@ import unittest
 ROOT = Path(__file__).resolve().parent.parent
 TOOLS = Path(os.environ.get("SECURITY_TOOLS") or Path.home() / ".cache/m7gtw-tooling/bin")
 SHA = "3d3c42e5aac5ba805825da76410c181273ba90b1"
-PUBLIC_ONLY = ("codeql.yml", "scorecard.yml", "dependency-review.yml", "github-release.yml")
+PUBLIC_ONLY = ("codeql.yml", "scorecard.yml", "dependency-review.yml", "github-release.yml", "deploy-site.yml")
 
 # Every classic mistake at once: an attacker-controlled title expanded into a
 # shell, a privileged trigger checking out the pull request's code, a write-all
@@ -314,10 +314,8 @@ class PublicWorkflows(unittest.TestCase):
         text = workflow_text("dependency-review.yml")
         self.assertEqual(sorted(folded(text, "allow-licenses")), sorted(licenses.SHIPPED_OK))
         # The build-only exceptions: exactly the packages of the build-only
-        # trees the public repository holds whose license only the
-        # build-only policy allows. It holds none today (the documentation
-        # site and the landing are built, and audited, in the development
-        # repository), so the workflow allows no package by name.
+        # trees the public repository holds (the documentation site and the
+        # landing) whose license only the build-only policy allows.
         build_only = licenses.BUILD_ONLY_OK - licenses.SHIPPED_OK
         expected = set()
         for lock in public_build_only_locks(licenses):
@@ -374,14 +372,17 @@ class DependabotConfig(unittest.TestCase):
                     # Dependabot accepts only default-days for these.
                     self.assertNotIn("semver-", block)
 
-    def test_the_documentation_site_stays_private(self):
-        # Where the file lists the documentation site, it sits in a block the
-        # export removes; the exported file does not list it at all. The
-        # markers are built here so this test is not one itself.
-        begin, end = "# private-only:" + "begin", "# private-only:" + "end"
+    def test_every_npm_lock_file_is_updated(self):
+        # Every npm tree with a lock file, the documentation site and the
+        # landing included, gets its update pull requests.
         npm = self.entries()["npm"]
-        if "/docs-site" in npm:
-            self.assertRegex(npm, re.escape(begin) + r"\n\s+- /docs-site\n\s+" + re.escape(end))
+        listed = set(re.findall(r"(?m)^      - (/\S*)$", npm.split("    directories:\n", 1)[1].split("    schedule:", 1)[0]))
+        locks = subprocess.run(["git", "ls-files", "--", "*package-lock.json"], cwd=ROOT, capture_output=True, text=True,
+                               check=True).stdout.split()
+        self.assertTrue(locks)
+        for lock in locks:
+            with self.subTest(lock=lock):
+                self.assertIn("/" + lock.rsplit("/package-lock.json", 1)[0] if "/" in lock else "/", listed)
 
 
 if __name__ == "__main__":

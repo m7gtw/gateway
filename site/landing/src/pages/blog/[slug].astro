@@ -1,0 +1,7 @@
+---
+import BlogPost from "../../components/blog/BlogPost.astro";
+import { postPaths } from "../../blog/routes";
+export const getStaticPaths = () => postPaths();
+const { post, list } = Astro.props;
+---
+<BlogPost post={post} list={list} />

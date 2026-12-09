@@ -1,0 +1,339 @@
+/* The edition comparison of /docs/operate/editions/: two plan cards
+   and one comparison card, drawn by docs-site/scripts/edition-comparison.mjs. Glass
+   for the cards, as everywhere on the site; the table's header stays on top
+   while it scrolls, opaque so the rows pass under it; the Enterprise column
+   carries a faint primary tint for its whole height. Colours, radii, shadows
+   and sizes come only from the design tokens (scripts/design-tokens.py). */
+
+.m7-editions {
+  margin-top: var(--space-4);
+}
+.m7-ed-intro {
+  margin: 0 0 var(--space-4);
+  color: var(--color-text-body);
+  font-size: var(--font-size-lg);
+}
+
+/* Two plan cards side by side; one above the other on a phone. */
+.m7-ed-plans {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr));
+  gap: var(--space-4);
+}
+.m7-ed-plan,
+.m7-ed-card {
+  border-radius: var(--radius-glass);
+  background: var(--color-glass);
+  box-shadow: var(--shadow-panel-solid);
+  backdrop-filter: blur(var(--blur-panel)) saturate(var(--saturate-panel-solid));
+  -webkit-backdrop-filter: blur(var(--blur-panel)) saturate(var(--saturate-panel-solid));
+}
+/* The rows of the two cards line up (label, name, text, buttons, the
+   highlights) whatever their lengths: each card spans nine rows of the
+   shared grid. */
+.m7-ed-plan {
+  display: grid;
+  grid-row: span 9;
+  grid-template-rows: subgrid;
+  row-gap: 0;
+  align-content: start;
+  padding: var(--space-6);
+}
+.m7-ed-plan > * {
+  align-self: start;
+}
+.m7-ed-plan--enterprise {
+  background-image: linear-gradient(var(--color-primary-a12), var(--color-primary-a12));
+}
+.m7-ed-label {
+  margin: 0;
+  color: var(--color-eyebrow);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: var(--letter-spacing-eyebrow);
+  text-transform: uppercase;
+}
+.m7-ed-name {
+  margin: var(--space-2) 0 0;
+  color: var(--color-text);
+  font-family: var(--font-display);
+  font-size: var(--font-size-3xl);
+  font-weight: var(--font-weight-regular);
+  letter-spacing: var(--letter-spacing-display);
+  line-height: var(--line-height-display);
+}
+.m7-ed-for {
+  margin: var(--space-3) 0 0;
+  color: var(--color-text-body);
+}
+.m7-ed-deploy {
+  margin: var(--space-2) 0 0;
+  color: var(--color-text-soft);
+  font-size: var(--font-size-sm);
+}
+.m7-ed-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  margin: var(--space-5) 0 0;
+}
+/* The site's primary button (m7gtw-theme.css, .sl-link-button.primary). */
+.m7-ed-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--size-control);
+  padding: 0 var(--space-6);
+  border-radius: var(--radius-pill);
+  background: linear-gradient(180deg, var(--color-primary-fill-from), var(--color-primary-fill-to));
+  box-shadow: var(--shadow-button-primary);
+  color: var(--color-on-primary);
+  font-weight: var(--font-weight-semibold);
+  text-decoration: none;
+}
+.m7-ed-button:hover {
+  color: var(--color-on-primary);
+  filter: brightness(1.05);
+}
+/* The secondary action: clear glass (.sl-link-button.secondary). */
+.m7-ed-button--secondary,
+.m7-ed-col-button {
+  background: var(--color-glass-tint-clear);
+  box-shadow: var(--shadow-glass), inset 0 0 0 1px var(--color-line-strong);
+  color: var(--color-text);
+}
+.m7-ed-button--secondary:hover {
+  color: var(--color-primary);
+  filter: none;
+}
+.m7-ed-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--size-tap-target);
+  color: var(--color-text-soft);
+  font-size: var(--font-size-sm);
+}
+.m7-ed-link:hover {
+  color: var(--color-primary);
+}
+.m7-ed-lead {
+  margin: var(--space-6) 0 0;
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-line);
+  color: var(--color-text);
+  font-weight: var(--font-weight-semibold);
+}
+.m7-ed-highlights {
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.m7-ed-highlights li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--color-primary);
+}
+.m7-ed-highlights a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2rem;
+  color: var(--color-text-body);
+  text-decoration: none;
+}
+.m7-ed-highlights a:hover,
+.m7-ed-feature:hover {
+  color: var(--color-primary);
+  text-decoration: underline;
+}
+.m7-ed-check {
+  flex: none;
+}
+.m7-ed-more {
+  margin: var(--space-3) 0 0;
+  font-size: var(--font-size-sm);
+}
+.m7-ed-more a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--size-tap-target);
+  color: var(--color-text-soft);
+}
+
+/* The comparison card. overflow: clip rounds the corners without making
+   the card a scroll box, so the header can stick to the window. */
+.m7-ed-card {
+  margin-top: var(--space-8);
+  overflow: clip;
+}
+.m7-ed-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+  font-size: var(--font-size-sm);
+}
+.m7-ed-table col.m7-ed-community,
+.m7-ed-table col.m7-ed-enterprise {
+  width: 10.5rem;
+}
+.m7-ed-table th,
+.m7-ed-table td {
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--color-line);
+  text-align: start;
+  vertical-align: middle;
+}
+.m7-ed-table td {
+  text-align: center;
+  color: var(--color-primary);
+}
+.m7-ed-table td.m7-ed-text {
+  color: var(--color-text-body);
+  font-size: var(--font-size-xs);
+  hyphens: auto;
+  overflow-wrap: break-word;
+}
+.m7-ed-table .m7-ed-enterprise {
+  background: var(--color-primary-a12);
+}
+/* The header row: the plan names and their buttons, opaque, under the
+   site header (and the "On this page" bar on a phone) while the table
+   scrolls. */
+.m7-ed-table thead th {
+  position: sticky;
+  top: calc(var(--sl-nav-height) + var(--sl-mobile-toc-height));
+  z-index: 1;
+  padding-block: var(--space-4);
+  background: var(--color-bg);
+  border-bottom: 1px solid var(--color-line-strong);
+  color: var(--color-text-soft);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: var(--letter-spacing-overline);
+  text-transform: uppercase;
+  vertical-align: bottom;
+}
+.m7-ed-table thead th.m7-ed-plan-col {
+  text-align: center;
+  text-transform: none;
+  letter-spacing: normal;
+}
+/* Opaque in the Enterprise column too: its tint is laid over the ground,
+   or the rows would show through. */
+.m7-ed-table thead th.m7-ed-enterprise {
+  background: linear-gradient(var(--color-primary-a1f), var(--color-primary-a1f)), var(--color-bg);
+}
+.m7-ed-col-name {
+  display: block;
+  color: var(--color-text);
+  font-family: var(--font-display);
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-medium);
+}
+.m7-ed-col-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--size-tap-target);
+  margin-top: var(--space-2);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-pill);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.m7-ed-col-button:hover {
+  color: var(--color-primary);
+}
+.m7-ed-col-button--primary {
+  background: linear-gradient(180deg, var(--color-primary-fill-from), var(--color-primary-fill-to));
+  box-shadow: var(--shadow-button-primary);
+  color: var(--color-on-primary);
+}
+.m7-ed-col-button--primary:hover {
+  color: var(--color-on-primary);
+  filter: brightness(1.05);
+}
+/* An area of the gateway: a band across the table. */
+.m7-ed-table .m7-ed-band th {
+  padding-block: var(--space-4) var(--space-2);
+  background: var(--color-fill-on);
+  color: var(--color-text);
+  font-family: var(--font-display);
+  font-size: var(--font-size-base);
+  font-weight: var(--font-weight-medium);
+}
+.m7-ed-table tbody th[scope="row"] {
+  font-weight: var(--font-weight-regular);
+}
+.m7-ed-feature {
+  display: block;
+  color: var(--color-text);
+  text-decoration: none;
+}
+.m7-ed-none {
+  color: var(--color-text-faint);
+}
+/* "core": a word beside the mark, never colour alone. */
+.m7-ed-core {
+  display: block;
+  color: var(--color-text-soft);
+  font-size: var(--font-size-xs);
+  line-height: 1;
+}
+.m7-ed-note {
+  margin: var(--space-3) 0 0;
+  color: var(--color-text-soft);
+  font-size: var(--font-size-sm);
+}
+.m7-ed-check {
+  vertical-align: middle;
+}
+.m7-editions a:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+.m7-ed-card a:focus-visible {
+  outline-offset: -2px;
+}
+
+/* Phones: the plan columns stay, narrower; the header keeps the names and
+   leaves the buttons to the cards above it. */
+@media (max-width: 40rem) {
+  .m7-ed-plan {
+    padding: var(--space-5);
+  }
+  .m7-ed-table col.m7-ed-community,
+  .m7-ed-table col.m7-ed-enterprise {
+    width: 5.25rem;
+  }
+  .m7-ed-table th,
+  .m7-ed-table td {
+    padding: var(--space-3) var(--space-2);
+  }
+  .m7-ed-table tbody th[scope="row"],
+  .m7-ed-table thead th.m7-ed-feature-col,
+  .m7-ed-table .m7-ed-band th {
+    padding-inline-start: var(--space-4);
+  }
+  .m7-ed-col-name {
+    font-size: var(--font-size-xs);
+  }
+  .m7-ed-col-button {
+    display: none;
+  }
+  .m7-ed-table td.m7-ed-text {
+    padding-inline: var(--space-1);
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .m7-ed-plan,
+  .m7-ed-card {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}

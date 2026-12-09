@@ -42,6 +42,8 @@ OLD = re.compile(r"A[Ii][ \t\u00a0]*\n?[ \t\u00a0>#/*]*G(?:ateway|ATEWAY)\b|Gate
 
 # Path prefixes (a trailing slash means the whole directory).
 HISTORY = (
+    # Recorded benchmark runs: the label each run was published under.
+    "docs/benchmarks/kit/gateways/",
     # This check and its test name what they look for.
     "scripts/check-product-name.py",
     "scripts/test_check_product_name.py",
@@ -51,6 +53,9 @@ RELEASED_HEADING = re.compile(r"^## \[?v?\d+\.\d+")
 # Path -> how many times another product's name ending in these words appears.
 OTHER = {
     "internal/config/provider_presets.go": 1,
+    "docs/benchmarks/unknown-spend-and-disconnects.md": 4,
+    "docs-site/src/content/docs/benchmarks/unknown-spend-and-disconnects.md": 4,
+    "docs-site/public/benchmarks/unknown-spend-and-disconnects.md": 4,
 }
 BEFORE = re.compile(r"[A-Z][A-Za-z0-9]* $")
 # Earlier machine names in any letter case, assembled so this file does not

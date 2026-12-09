@@ -1,0 +1,27 @@
+# Guardrails
+
+Guardrails inspect text before it goes to the provider and, if you want, the response before it goes back to the app, and they mask what is sensitive or block the request. A prompt with a customer's CPF, an API key pasted by mistake or a toxic response should not go out, or come back, unchecked.
+
+This page is the overview; every setting, flag and limit is on [Guardrails](guardrails.md).
+
+## What is available
+
+| Feature | What it does | Flag | Learn more |
+|---|---|---|---|
+| **Local detectors** | Email, CPF, CNPJ, card (with Luhn), phone, IPv4, API keys and your own RE2 patterns, with no external call | `guardrails` | [How to turn it on](guardrails.md#how-to-turn-it-on) |
+| **Mask or block** | `mask` replaces the match with a placeholder; `block` refuses the request | `guardrails` | [Guardrails](guardrails.md) |
+| **Monitor mode** | Records what a guardrail would do on real traffic without acting on it | `guardrails` | [Monitor mode](guardrails.md#monitor-mode-try-a-guardrail-before-enforcing-it) |
+| **Input and output** | On input for Chat, Messages, Responses and Conversations; on output for non-stream answers, where a blocked answer becomes a refusal in the route's own shape | `guardrails` | [Inspecting the answer](guardrails.md#inspecting-the-answer-output-stage) |
+| **Streamed answers** | Output guardrails inspect streamed answers in bounded windows | `guardrail_streaming` | [Inspecting streamed answers](guardrails.md#inspecting-streamed-answers) |
+| **Per-team policies** | Sets of guardrails applied per team or model, with ready-made templates | `guardrail_policies` | [Policies](guardrails.md#policies-per-team-key-or-model) |
+| **Guardrails a request adds** | A key adds selectable guardrails to one request with a header | `request_guardrails` | [Guardrails a request adds](guardrails.md#guardrails-a-request-adds) |
+| **Simulator** | Tests a policy against a text before you turn it on | `guardrail_management` | [Guardrails](guardrails.md) |
+| **Integrations** | Azure AI Content Safety, Presidio, Lakera Guard, Bedrock Guardrails, model-based moderation and any service that speaks the generic guardrail API, on the request, the answer or both | `guardrails` | [External services](guardrails.md#external-services) |
+| **Judge guardrails** | One of your evaluators decides, at input or output | `judge_guardrails` | [Judge guardrails](judge-guardrails.md) |
+| **Catalog with metrics** | Precision and recall of each detector, measured against datasets | `guardrail_management` | [Catalog with metrics](guardrails.md#catalog-with-metrics) |
+| **Compliance** | Runs the guardrail stack against a dataset with the expected result and shows where it fails | `guardrail_compliance` | [Compliance testing](guardrails.md#compliance-testing) |
+
+## Limits
+
+- The output of **streams** goes through the guardrails only with `guardrail_streaming`. Without it, while an external service checks an alias's answers, its streamed requests are refused instead of passing unchecked.
+- The evaluated text never goes to logs or telemetry; only the counts of findings do.
