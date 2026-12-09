@@ -21,6 +21,7 @@ import { readFileSync, writeFileSync, readdirSync, statSync, rmSync, cpSync, exi
 import { join, dirname } from "node:path";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
+import { inlineScripts } from "../../docs-site/scripts/html-scripts.mjs";
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const docs = join(repo, "docs-site", "dist-hosted");
@@ -49,12 +50,8 @@ const walk = (dir) => {
 };
 walk(landing);
 
-// Executable inline scripts of the landing pages, allowed by hash only.
-const inlineScripts = (text) =>
-  [...text.matchAll(/<script(\s[^>]*)?>([\s\S]*?)<\/script>/g)]
-    .filter(([, attrs = ""]) => !/\ssrc=/.test(attrs) && !/type="application\/(ld\+)?json"/.test(attrs))
-    .map(([, , body]) => body)
-    .filter(Boolean);
+// Executable inline scripts of the landing pages, allowed by hash only
+// (inlineScripts, found as the HTML tokenizer finds them).
 const hashes = new Set();
 for (const file of html) {
   const text = readFileSync(file, "utf8");

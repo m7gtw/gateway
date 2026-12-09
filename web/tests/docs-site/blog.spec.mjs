@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { inlineScripts } from "../../../docs-site/scripts/html-scripts.mjs";
 import { publishedPosts, taxonomyNumber, withTag } from "./blog-content.mjs";
 
 // The m7gtw blog as Cloudflare Pages serves it (site/dist/, built by
@@ -331,12 +332,7 @@ test("the CSP holds: the landing policy, and every inline script by its hash", a
     expect(csp, path).toContain("default-src 'none'");
     expect(csp, path).not.toMatch(/script-src[^;]*'unsafe-inline'/);
     const html = await response.text();
-    const inline = [...html.matchAll(/<script(\s[^>]*)?>([\s\S]*?)<\/script>/g)]
-      .filter(
-        ([, attrs = ""]) =>
-          !/\ssrc=/.test(attrs) && !/application\/(ld\+)?json/.test(attrs),
-      )
-      .map(([, , body]) => body);
+    const inline = inlineScripts(html);
     for (const body of inline) {
       const digest = createHash("sha256").update(body).digest("base64");
       expect(csp, `${path}: inline script without its hash`).toContain(

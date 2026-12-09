@@ -14,6 +14,7 @@ import { join, dirname } from "node:path";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { SITE_ORIGIN } from "./target.mjs";
+import { inlineScripts } from "./html-scripts.mjs";
 
 const root = join(dirname(dirname(fileURLToPath(import.meta.url))), "dist-hosted");
 const docs = join(root, "docs");
@@ -29,13 +30,10 @@ const walk = (dir) => {
 };
 walk(docs);
 
-// Executable inline scripts, by hash. A data block (JSON-LD) does not run and
-// needs no source; anything that does run without a hash is refused.
-export const inlineScripts = (html) =>
-  [...html.matchAll(/<script(\s[^>]*)?>([\s\S]*?)<\/script>/g)]
-    .filter(([, attrs = ""]) => !/\ssrc=/.test(attrs) && !/type="application\/(ld\+)?json"/.test(attrs))
-    .map(([, , body]) => body)
-    .filter(Boolean);
+// Executable inline scripts, by hash (html-scripts.mjs finds them as the
+// HTML tokenizer does). A data block (JSON-LD) does not run and needs no
+// source; anything that does run without a hash is refused.
+export { inlineScripts };
 const hashes = new Set();
 for (const file of htmlFiles) {
   const html = readFileSync(file, "utf8");

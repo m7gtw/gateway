@@ -20,10 +20,16 @@ export function screenAnswer(raw: unknown): Screened {
   // The model's own refusal, anywhere in the answer: nothing else is shown.
   if (/\bNO_ANSWER\b/.test(text)) return { ok: false, reason: "no_answer" };
   if (LEAKS.some((r) => r.test(text))) return { ok: false, reason: "leak" };
+  // HTML goes entirely, repeated until no tag is left: "<<b>script>" loses
+  // its <b> and must not leave a <script> behind.
+  let previous: string;
+  do {
+    previous = text;
+    text = text.replace(/<\/?[a-z!][^>]*>/gi, "");
+  } while (text !== previous);
   text = text
-    // Images and HTML go entirely; a beacon or a tag never reaches the page.
+    // Images go too; a beacon never reaches the page.
     .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
-    .replace(/<\/?[a-z!][^>]*>/gi, "")
     // Markdown links keep their words; the address only when it is ours.
     .replace(/\[([^\]]{0,200})\]\(\s*([^)\s]*)[^)]*\)/g, (_, label: string, href: string) => (allowedLink(href) ? `${label} (${href})` : label))
     // Bare addresses of other sites are dropped.

@@ -38,8 +38,12 @@ export function safeMarkdown(text) {
     .join("");
 }
 
-/** One line for a table cell. */
-const cell = (text) => safeMarkdown(String(text ?? "").replace(/\s*\n\s*/g, " ")).replace(/\|/g, "\\|");
+/** One line for a table cell: a pipe would end the cell, so it is escaped,
+ * and a backslash right before one too, or it would escape that escape. */
+const cell = (text) =>
+  [...safeMarkdown(String(text ?? "").replace(/\s*\n\s*/g, " "))]
+    .map((c, i, all) => (c === "|" ? "\\|" : c === "\\" && all[i + 1] === "|" ? "\\\\" : c))
+    .join("");
 
 const code = (text) => {
   const t = String(text);

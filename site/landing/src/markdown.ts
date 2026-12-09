@@ -8,6 +8,18 @@ const escape = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").rep
 /** A link is kept only to this site (a root-relative path) or to https. */
 const safeHref = (href: string) => (/^(\/(?!\/)|https:\/\/)/.test(href) ? href : null);
 
+/** The sources' HTML comments removed, repeated until none is left, so
+ * text around a removed comment can never join into a new "<!--". */
+export function stripComments(md: string): string {
+  let out = md;
+  let previous: string;
+  do {
+    previous = out;
+    out = out.replace(/<!--[\s\S]*?-->/g, "");
+  } while (out !== previous);
+  return out;
+}
+
 export function inline(text: string): string {
   let out = escape(text);
   out = out.replace(/`([^`]+)`/g, '<code class="c-mail">$1</code>');
@@ -30,8 +42,7 @@ export interface Rendered {
 
 /** Renders a document whose first line is "# Title"; the title is returned apart. */
 export function render(md: string, slots: Record<string, string> = {}): Rendered {
-  const lines = md
-    .replace(/<!--[\s\S]*?-->/g, "")
+  const lines = stripComments(md)
     .split("\n")
     // The source's own stamp; the page shows its date in its header.
     .filter((l) => !/^\*\*Last updated:\*\*/.test(l));
@@ -73,8 +84,7 @@ export function render(md: string, slots: Record<string, string> = {}): Rendered
 
 /** The analytics section (site/analytics/content): its body, without the heading and the stamp. */
 export function analyticsSection(md: string, button: string): string {
-  const body = md
-    .replace(/<!--[\s\S]*?-->/g, "")
+  const body = stripComments(md)
     .split("\n")
     .filter((l) => !/^# /.test(l) && !/^\*\*Last updated:\*\*/.test(l))
     .join("\n");
@@ -87,8 +97,7 @@ export function analyticsSection(md: string, button: string): string {
 
 /** The analytics section as Markdown, for the page's .md twin. */
 export function analyticsMarkdown(md: string): string {
-  return md
-    .replace(/<!--[\s\S]*?-->/g, "")
+  return stripComments(md)
     .split("\n")
     .filter((l) => !/^# /.test(l) && !/^\*\*Last updated:\*\*/.test(l) && !/^\[[^\]]+\]\s*$/.test(l))
     .join("\n")

@@ -18,6 +18,7 @@ import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
 import { brotliCompressSync, gzipSync } from "node:zlib";
 import { SITE_ORIGIN } from "./target.mjs";
+import { scriptElements } from "./html-scripts.mjs";
 
 const root = join(dirname(dirname(fileURLToPath(import.meta.url))), "dist-hosted");
 const problems = [];
@@ -79,7 +80,7 @@ for (const page of pages) {
     if (!/rel="canonical"/.test(tag)) fail(`${rel}: loads from another origin: ${tag.slice(0, 120)}`);
   }
   if (/<style[\s>]/.test(html)) fail(`${rel}: has a <style> element`);
-  for (const [, attrs = "", body] of html.matchAll(/<script(\s[^>]*)?>([\s\S]*?)<\/script>/g)) {
+  for (const { attrs, body } of scriptElements(html)) {
     if (/\ssrc=/.test(attrs) || !body) continue;
     if (/type="application\/ld\+json"/.test(attrs)) {
       try {
@@ -169,7 +170,7 @@ const budget = (address) => {
   };
   const js = [
     ...[...html.matchAll(/<script\b[^>]*\ssrc="([^"]+)"/g)].flatMap(([, src]) => modules(src)),
-    ...[...html.matchAll(/<script(\s[^>]*)?>([\s\S]*?)<\/script>/g)].filter(([, a = "", b]) => b && !/src=|ld\+json/.test(a)).map(([, , b]) => size(Buffer.from(b))),
+    ...scriptElements(html).filter(({ attrs, body }) => body && !/src=|ld\+json/.test(attrs)).map(({ body }) => size(Buffer.from(body))),
   ];
   const css = [...html.matchAll(/<link rel="stylesheet" href="([^"]+)"(?![^>]*media="print")/g)].map(([, href]) => size(readFileSync(fileOf(href))));
   return { js: sum(js), css: sum(css) };

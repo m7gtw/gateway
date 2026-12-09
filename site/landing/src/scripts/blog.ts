@@ -20,10 +20,12 @@ export function initBlog(analytics: Analytics): void {
     set.dataset.ready = "";
   });
 
-  // The filter select opens the static page of the choice.
+  // The filter select opens the static page of the choice: a path of this
+  // site only, set as the location's path, so no value can name a scheme.
   document.querySelectorAll<HTMLSelectElement>("[data-m7-filter]").forEach((select) =>
     select.addEventListener("change", () => {
-      if (select.value && select.value !== location.pathname) location.assign(select.value);
+      const target = new URL(select.value, location.href);
+      if (target.origin === location.origin && target.pathname !== location.pathname) location.pathname = target.pathname;
     }),
   );
 

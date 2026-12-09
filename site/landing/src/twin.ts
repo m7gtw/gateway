@@ -8,7 +8,17 @@ import { analyticsMarkdown } from "./markdown";
 import { repoPath } from "./paths";
 
 const ORIGIN = "https://m7gtw.com";
-const strip = (html: string) => html.replace(/<a [^>]*href="([^"]+)"[^>]*>([^<]*)<\/a>/g, "[$2]($1)").replace(/<\/?b>/g, "**").replace(/<[^>]+>/g, "");
+// Links and bold become Markdown; every other tag goes, repeated until none
+// is left, so the text around a removed tag never joins into a new one.
+const strip = (html: string) => {
+  let out = html.replace(/<a [^>]*href="([^"]+)"[^>]*>([^<]*)<\/a>/g, "[$2]($1)").replace(/<\/?b>/g, "**");
+  let previous: string;
+  do {
+    previous = out;
+    out = out.replace(/<[^>]+>/g, "");
+  } while (out !== previous);
+  return out;
+};
 
 export function homeMarkdown(): string {
   const t = COPY;

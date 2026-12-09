@@ -29,15 +29,26 @@ const MIN = 700;
 // The design-system pages describe this site's own look, not the gateway.
 const SKIP = new Set(["design"]);
 
+/** `pattern` removed from `text` until none is left, so the text around a
+ * removed match never joins into a new one ("<<b>script>"). */
+function removeAll(text, pattern) {
+  let out = text;
+  let previous;
+  do {
+    previous = out;
+    out = out.replace(pattern, "");
+  } while (out !== previous);
+  return out;
+}
+
 /** Markdown to the plain text the index keeps: no code walls, links as words. */
 function plain(md) {
-  return md
-    .replace(/<!--[\s\S]*?-->/g, "")
+  const text = removeAll(md, /<!--[\s\S]*?-->/g)
     .replace(/^\*\*Last updated:\*\*.*$/gm, "")
     .replace(/```[^\n]*\n([\s\S]*?)```/g, (_, code) => (code.length > 600 ? "[code example in the page]\n" : `${code}\n`))
     .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
-    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
-    .replace(/<[^>]+>/g, "")
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1");
+  return removeAll(text, /<[^>]+>/g)
     .replace(/^\s*\|?\s*:?-{3,}.*$/gm, "")
     .replace(/[ \t]+/g, " ")
     .replace(/\n{3,}/g, "\n\n")

@@ -24,6 +24,7 @@ import { join, dirname, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
 import { brotliCompressSync, gzipSync } from "node:zlib";
+import { scriptElements } from "../../docs-site/scripts/html-scripts.mjs";
 // The blog renderer's own SVG rule, so a diagram is held to one check.
 const { svgProblems } = await import("../landing/src/blog/render.ts");
 
@@ -140,7 +141,7 @@ for (const address of [...pages, ...blogPages]) {
     if (!/rel="(?:canonical|alternate)"/.test(tag) && !/property="og:/.test(tag)) fail(`${address}: loads from another origin: ${tag.slice(0, 120)}`);
   }
   let faq = false;
-  for (const [, attrs = "", body] of html.matchAll(/<script(\s[^>]*)?>([\s\S]*?)<\/script>/g)) {
+  for (const { attrs, body } of scriptElements(html)) {
     if (/\ssrc=/.test(attrs) || !body) continue;
     if (/type="application\/ld\+json"/.test(attrs)) {
       try {
@@ -232,7 +233,7 @@ for (const address of ["/", "/blog/", ...(firstPost ? [firstPost] : [])]) {
   };
   let js = { br: 0, gzip: 0 };
   for (const [, src] of html.matchAll(/<script\b[^>]*\ssrc="([^"]+)"/g)) js = add(js, mod(src));
-  for (const [, a = "", b] of html.matchAll(/<script(\s[^>]*)?>([\s\S]*?)<\/script>/g)) if (b && !/src=|ld\+json/.test(a)) js = add(js, size(Buffer.from(b)));
+  for (const { attrs, body } of scriptElements(html)) if (body && !/src=|ld\+json/.test(attrs)) js = add(js, size(Buffer.from(body)));
   let css = { br: 0, gzip: 0 };
   for (const [, href] of html.matchAll(/<link rel="stylesheet" href="([^"]+)"/g)) css = add(css, size(readFileSync(fileOf(href))));
   const htmlSize = size(Buffer.from(html));
