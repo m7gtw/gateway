@@ -54,7 +54,7 @@ WORKFLOW = next(path for path in (ROOT / "scripts/public-export/ci.yml", ROOT / 
 
 
 @functools.lru_cache(maxsize=None)
-def run(profile, stages=None, mode="fast", owed=None, result_wanted=False, marker=True, shard=None, extra=()):
+def run(profile, stages=None, mode="fast", owed=None, result_wanted=False, marker=True, shard=None, extra=(), failing=(), slow=()):
     tmp = Path(tempfile.mkdtemp(prefix="public-gate-"))
     try:
         (tmp / "scripts").mkdir()
@@ -72,6 +72,19 @@ def run(profile, stages=None, mode="fast", owed=None, result_wanted=False, marke
             # owed", with the marker the runner writes for it.
             stub += ('case "$*" in *{}*) [ -z "$STUB_NO_MARKER" ] && [ -n "$GATEWAY_TEST_CLEANUP_OWED_FILE" ] && '
                      ': > "$GATEWAY_TEST_CLEANUP_OWED_FILE"; exit 75 ;; esac\n').format(owed)
+        # The records step: its stand-in writes what the run may reuse and
+        # defer (RECORDS_REUSABLE, RECORDS_DEFERRABLE), as gate_records.py
+        # prepare does.
+        stub += ('case "$*" in *"gate_records.py prepare"*) s=$(printf "%s\\n" "$@" | sed -n "/^--state$/{n;p;}"); '
+                 'printf "%s" "$RECORDS_REUSABLE" > "$s/reusable"; printf "%s" "$RECORDS_DEFERRABLE" > "$s/deferrable" ;; esac\n')
+        for pattern in slow:
+            # The command whose arguments hold this text takes a while, says
+            # so on its output and logs its end.
+            stub += ('case "$*" in *"{0}"*) echo "slow output of {0}"; sleep 2; '
+                     'printf "%s\\n" "done {0}" >> "{1}" ;; esac\n').format(pattern, log)
+        for pattern in failing:
+            # The command whose arguments hold this text fails, after logging.
+            stub += 'case "$*" in *"{}"*) exit 1 ;; esac\n'.format(pattern)
         for name in set(re.findall(r"scripts/([A-Za-z0-9_.-]+\.sh)", text)) - {"quality-gate-checks.sh"}:
             path = tmp / "scripts" / name
             path.write_text(stub.replace('$(basename "$0")', "scripts/" + name), encoding="utf-8")
@@ -100,6 +113,9 @@ def run(profile, stages=None, mode="fast", owed=None, result_wanted=False, marke
         env.update(dict(extra))
         result = subprocess.run(["sh", str(tmp / "scripts/quality-gate-checks.sh"), mode], env=env,
                                 capture_output=True, text=True, timeout=60)
+        if failing or slow:
+            calls = tuple(l for l in log.read_text().splitlines() if l and l != "date +%s" and "scripts/gate_records.py" not in l)
+            return result, calls
         if owed or result_wanted:
             return result
         if result.returncode != 0:
@@ -264,9 +280,10 @@ class OwedCleanup(unittest.TestCase):
         self.assertIn("gate: FAILED in stage postgres, section PostgreSQL and analytics store", result.stderr)
 
     def test_a_failed_test_run_is_a_failed_section(self):
-        text = SCRIPT.read_text(encoding="utf-8")
-        block = text.split("section 'PostgreSQL and analytics store'", 1)[1].split("\nfi\n", 1)[0]
-        self.assertIn('elif [ "$gate_owed" != 0 ]; then\n    exit "$gate_owed"', block)
+        result, _calls = run("public", failing=("gateway-postgres-tests.py",))
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("gate: FAILED in stage postgres, section PostgreSQL and analytics store", result.stderr)
+        self.assertNotIn("gate: PostgreSQL and analytics store passed in", result.stdout)
 
     def test_an_owed_cleanup_is_finished_before_the_first_stage(self):
         text = SCRIPT.read_text(encoding="utf-8")
@@ -275,6 +292,135 @@ class OwedCleanup(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("a cleanup owed by an earlier run still fails", result.stderr)
         self.assertNotIn("gate stage static", result.stdout)
+
+
+class StaticListsEveryFailure(unittest.TestCase):
+    """The static stage runs every selected section and lists every failure
+    in one run; every later stage stops at its first failure, and
+    the console's dependencies and build, which later sections read, stop
+    the gate at once."""
+
+    def test_two_static_failures_are_both_listed_and_the_stage_runs_to_its_end(self):
+        result, calls = run("public", failing=("check-product-name.py", "format:check"))
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("gate: FAILED in stage static, section whole-tree invariants", result.stderr)
+        self.assertIn("gate: FAILED in stage static, section console format", result.stderr)
+        self.assertIn("gate: FAILED in stage static: 2 section(s) failed; every other selected section of the stage ran:"
+                      "\n  whole-tree invariants\n  console format", result.stderr)
+        text = "\n".join(calls)
+        # The whole-tree invariants stopped at their own failing command...
+        self.assertNotIn("check-engine-names.py", text)
+        # ...and every later section of the stage ran, the build included.
+        for later in ("cmd/loggingcheck", "npm --prefix web run build", "cmd/timeoutcheck", "dead-code.sh",
+                      "deprecated-api.py"):
+            self.assertIn(later, text)
+        # The stage failed at its end: no unit test ran.
+        self.assertNotIn("gate stage unit", result.stdout)
+        self.assertNotIn("test_test_services.py", text)
+        self.assertIn("gate: selection map passed in", result.stdout)
+
+    def test_a_unit_failure_stops_at_once(self):
+        result, calls = run("public", failing=("test_test_services.py",))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("gate: FAILED in stage unit, section gate runner and fixtures", result.stderr)
+        self.assertNotIn("static stage runs its other sections", result.stderr)
+        self.assertNotIn("test_go_test_shards.py", "\n".join(calls))
+        self.assertNotIn("test_gate_select.py", "\n".join(calls))
+
+    def test_a_failed_console_build_stops_the_gate_and_names_the_earlier_failures(self):
+        result, calls = run("public", failing=("check-product-name.py", "web run build"))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("gate: FAILED in stage static, section console build", result.stderr)
+        self.assertIn("gate: FAILED in stage static: 1 section(s) failed; every other selected section of the stage ran:"
+                      "\n  whole-tree invariants", result.stderr)
+        self.assertNotIn("cmd/timeoutcheck", "\n".join(calls))
+
+    def test_every_static_section_but_the_producers_goes_on_after_a_failure(self):
+        """A new static section that forgets the wrapper would stop the stage
+        again; the console's dependencies and build must not have it."""
+        text = SCRIPT.read_text(encoding="utf-8")
+        static = text.split("\nstage static\n", 1)[1].split("\nstage unit\n", 1)[0]
+        import gate_records
+        for name, _areas, body in gate_records.sections("stage static\n" + static):
+            with self.subTest(section=name):
+                wrapped = body.lstrip("\n").startswith("gate_try; (set -e\n") and "\n); gate_tried $?\nfi" in body
+                self.assertEqual(wrapped, name not in ("console dependencies", "console build"), body[:200])
+
+
+class PostgresBesideTheBrowserStage(unittest.TestCase):
+    """The PostgreSQL section runs in the background beside the
+    browser-export stage; its lines carry a prefix, the gate waits for
+    it, and a failure on either side fails the gate with both results."""
+
+    @unittest.skipUnless(IN_PRIVATE_TREE, "private repository only: the public fast gate has no browser-export step")
+    def test_the_browser_export_stage_runs_while_the_postgresql_section_does(self):
+        result, calls = run("private", slow=("gateway-postgres-tests.py",))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        order = [c for c in calls if "gateway-postgres-tests.py" in c or "export-public.py --check" in c]
+        self.assertEqual(len(order), 3, calls)
+        self.assertIn("with-test-services.py", order[0])
+        self.assertIn("export-public.py --check", order[1])
+        self.assertEqual(order[2], "done gateway-postgres-tests.py")
+        self.assertIn("postgres | slow output of gateway-postgres-tests.py", result.stdout)
+        self.assertIn("gate stage postgres: its PostgreSQL section goes on in the background", result.stdout)
+        self.assertRegex(result.stdout, r"gate: PostgreSQL and analytics store passed in [0-9]+s")
+        # The browser-export stage ran before the wait, and its last
+        # section was closed before it: the wait is in no section's time.
+        self.assertLess(result.stdout.index("gate stage browser-export"),
+                        result.stdout.index("gate: waiting for PostgreSQL and analytics store"))
+        self.assertLess(result.stdout.index("gate: public export passed in"),
+                        result.stdout.index("gate: waiting for PostgreSQL and analytics store"))
+
+    @unittest.skipUnless(IN_PRIVATE_TREE, "private repository only: the public fast gate has no browser-export step")
+    def test_a_browser_export_failure_still_reports_the_postgresql_result(self):
+        result, calls = run("private", failing=("export-public.py",), slow=("gateway-postgres-tests.py",))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("gate: FAILED in stage browser-export, section public export", result.stderr)
+        self.assertIn("done gateway-postgres-tests.py", calls)
+        self.assertIn("gate: PostgreSQL and analytics store passed in", result.stdout)
+
+    def test_a_postgresql_failure_fails_the_gate_after_the_browser_export_stage(self):
+        result, calls = run("private" if IN_PRIVATE_TREE else "public", failing=("gateway-postgres-tests.py",))
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("gate: FAILED in stage postgres, section PostgreSQL and analytics store", result.stderr)
+        if IN_PRIVATE_TREE:
+            self.assertTrue(any("export-public.py --check" in c for c in calls))
+
+
+class DeferredProducers(unittest.TestCase):
+    """a producer with a pass on identical inputs (the console build)
+    is deferred; it runs right before the first later section that runs,
+    and not at all when every later section is reused."""
+
+    @staticmethod
+    def records(reused_but=()):
+        import gate_records
+        names = [n for n, _a, _b in gate_records.sections(SCRIPT.read_text(encoding="utf-8"))]
+        reusable = "".join(f"{n}\trun R1 at T1, commit abc, report /r.json\n" for n in names
+                           if n not in gate_records.NEVER_REUSED and n not in reused_but)
+        return (("RECORDS_REUSABLE", reusable), ("RECORDS_DEFERRABLE", "console build\trun R1 at T1, commit abc, report /r.json\n"))
+
+    def test_everything_reused_builds_nothing(self):
+        result, calls = run("public", slow=("never-matches",), extra=self.records())
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("gate: static: console build deferred, inputs unchanged since run R1", result.stdout)
+        self.assertNotIn("npm --prefix web run build", "\n".join(calls))
+        self.assertFalse([c for c in calls if c.startswith(("go ", "npm "))], calls)
+
+    def test_a_later_section_that_runs_gets_the_build_first(self):
+        result, calls = run("public", slow=("never-matches",), extra=self.records(reused_but=("timeout policy",)))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        steps = [c for c in calls if "web run build" in c or "cmd/timeoutcheck" in c]
+        self.assertEqual(len(steps), 2, calls)
+        self.assertIn("web run build", steps[0])
+        self.assertIn("gate: static: console build (deferred until now: a later section runs)", result.stdout)
+        self.assertIn("gate: console build passed in", result.stdout)
+
+    def test_a_failed_deferred_build_stops_the_gate(self):
+        result, calls = run("public", failing=("web run build",), extra=self.records(reused_but=("timeout policy",)))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("gate: FAILED in stage static, section console build (deferred)", result.stderr)
+        self.assertNotIn("cmd/timeoutcheck", "\n".join(calls))
 
 
 class BeforeDelivery(unittest.TestCase):

@@ -161,10 +161,28 @@ def sections(text):
 def mode_class(body, mode):
     """A body that reads $mode runs mode-specific commands; otherwise fast and
     changed run the same steps, and full and release the same (with their
-    service fixtures)."""
+    service fixtures). The checks script runs changed as fast with a
+    selection, so a body that reads $mode sees fast in both."""
     if "$mode" in body:
-        return mode
+        return "fast" if mode == "changed" else mode
     return "fast" if mode in ("fast", "changed") else "full"
+
+
+def plan_inputs(plan_text):
+    """What a section that reads the selection plan depends on: the Go
+    packages of the Go round and of the PostgreSQL step. Not the base, the
+    merge base, the changed paths or the reasons: the same packages on the
+    same inputs are the same run, so a branch's run and the batch gate's on the
+    merged tree share their keys even when the base moved."""
+    if not plan_text:
+        return ""
+    try:
+        plan = json.loads(plan_text)
+    except ValueError:
+        return plan_text
+    if not isinstance(plan, dict):
+        return plan_text
+    return json.dumps({k: plan.get(k) for k in ("go_unit", "go_postgres")}, sort_keys=True)
 
 
 def go_closure(packages, roots):
@@ -250,7 +268,7 @@ def section_keys(text, ids, packages, mode, env, plan_text="", readers=None, exp
         keys[name] = digest({
             "section": name,
             "mode": mode_class(body, mode),
-            "plan": plan_text if "gate_plan" in body else "",
+            "plan": plan_inputs(plan_text) if "gate_plan" in body else "",
             "env": env,
             "inputs": digest(sorted((p, ids[p]) for p in inputs)),
         })
@@ -287,14 +305,17 @@ def prepare(args):
     run = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex[:8]
     (state / "run.json").write_text(json.dumps({"run": run, "mode": args.mode, "keys": keys,
                                                 "stages": stages(text)}), encoding="utf-8")
-    lines = []
+    lines, deferrable = [], []
     fresh = os.environ.get(RERUN_ENV) == "1" or gates_a_release()
     if not fresh:
         for name, key in keys.items():
-            record = None if name in NEVER_REUSED else load_record(directory, key, repo)
+            record = load_record(directory, key, repo)
             if record:
-                lines.append(f"{name}\t{evidence(record)}")
+                # A producer with a pass is deferred, not reused: the gate
+                # runs it before the first later section that runs.
+                (deferrable if name in NEVER_REUSED else lines).append(f"{name}\t{evidence(record)}")
     (state / "reusable").write_text("".join(line + "\n" for line in lines), encoding="utf-8")
+    (state / "deferrable").write_text("".join(line + "\n" for line in deferrable), encoding="utf-8")
     forced = ""
     if gates_a_release():
         forced = " (a CI run a release depends on: nothing reused)"
@@ -351,10 +372,30 @@ def commit(args):
     except (OSError, AttributeError):
         load = None
     report.write_text(json.dumps({"run": run["run"], "mode": run["mode"], "status": args.status, "commit": head,
-                                  "dirty": dirty, "time": now, "partial": partial, "load": load, "sections": rows}, indent=1) + "\n",
+                                  "dirty": dirty, "time": now, "partial": partial, "load": load,
+                                  "failed": [row["section"] for row in rows if row["result"] == "failed"],
+                                  "sections": rows}, indent=1) + "\n",
                       encoding="utf-8")
     print(table(rows, run, args.status, report, partial))
+    reused_all = all_reused(rows)
+    if str(args.status) == "0" and reused_all:
+        print("gate: every section of this run was reused: its inputs equal those of the passing run(s) "
+              + "; ".join(reused_all) + ". Nothing ran; cite that run (no gate in double)")
     return 0
+
+
+def all_reused(rows):
+    """The runs whose evidence a run reused, when it ran nothing at all (no
+    section passed or failed here and at least one was reused); else []."""
+    if any(r["result"] in ("passed", "failed") for r in rows):
+        return []
+    sources = []
+    for row in rows:
+        if row["result"] == "reused" and row.get("source"):
+            source = row["source"].split(", report ")[0]
+            if source not in sources:
+                sources.append(source)
+    return sources
 
 
 # The budget of a fast or changed run: never under the floor, twice the
@@ -410,6 +451,9 @@ def estimate(mode, selected, times, text, load=None, cpus=None):
             untimed.append(name)
         by_stage[stage_of.get(name, "")] = by_stage.get(stage_of.get(name, ""), 0) + seconds
     total = sum(by_stage.values())
+    # The PostgreSQL section runs beside the browser-export stage:
+    # the shorter of the two adds nothing to the wall-clock time.
+    total -= min(by_stage.get("postgres", 0), by_stage.get("browser-export", 0))
     factor = 1.0
     if load is not None and cpus:
         factor = min(3.0, max(1.0, load / cpus))
@@ -495,6 +539,11 @@ def table(rows, run, status, report, partial=""):
     def seconds(row):
         return f"{row['seconds']} s" if row["result"] in ("passed", "failed") or (not row["section"] and row["seconds"]) else ""
     verdict = "passed" if str(status) == "0" else "FAILED"
+    # The static stage runs on past a failure: one run can fail in
+    # several sections, and the verdict names them all.
+    failed = [row["section"] for row in rows if row["result"] == "failed"]
+    if failed:
+        verdict += f" in {len(failed)} section{'s' if len(failed) > 1 else ''} ({', '.join(failed)})"
     if partial:
         verdict = f"PARTIAL ({partial}), {verdict}"
     lines = [f"gate status: run {run['run']}, {run['mode']}, {verdict}; report {report}",

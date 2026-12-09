@@ -16,6 +16,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -134,6 +135,14 @@ class Estimate(unittest.TestCase):
         # 1800 s never fitted it: twice the estimate plus the margin.
         self.assertEqual(whole["budget"], 2 * sum(self.TIMES.values()) + records.BUDGET_MARGIN)
         self.assertGreater(whole["budget"], 1800)
+
+    def test_the_postgresql_and_browser_stages_overlap(self):
+        """They run side by side: the shorter adds nothing. The browser
+        section is one both trees have: the public export drops the site's."""
+        times = dict(self.TIMES, **{"browser suite": 400})
+        both = records.estimate("changed", None, times, self.TEXT)
+        self.assertEqual(both["stages"]["browser-export"], 400)
+        self.assertEqual(both["seconds"], sum(times.values()) - 400)
 
     def test_a_small_selection_keeps_the_floor(self):
         small = records.estimate("changed", {"always", "console"}, self.TIMES, self.TEXT)
@@ -330,12 +339,148 @@ class RoundTrip(unittest.TestCase):
                 report = json.loads(Path(re.search(r"; report (\S+)", output.getvalue()).group(1)).read_text())
                 self.assertEqual(bool(report["partial"]), bool(stages))
 
+    def test_several_failed_sections_of_one_run(self):
+        """The static stage runs on past a failure: the run's status,
+        its report and its records hold every failed section, and the passes
+        between them still become evidence."""
+        state, _ = self.prepare("several")
+        (state / "passed").write_text("selection map\t1\nOpenAPI contract\t3\n", encoding="utf-8")
+        (state / "failed").write_text("whole-tree invariants\t9\nconsole format\t5\n", encoding="utf-8")
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            records.main(["commit", "--state", str(state), "--status", "1"])
+        text = output.getvalue()
+        self.assertIn("FAILED in 2 sections (whole-tree invariants, console format)", text)
+        self.assertRegex(text, r"\n    whole-tree invariants\s+failed\s+9 s")
+        self.assertRegex(text, r"\n    console format\s+failed\s+5 s")
+        report = json.loads(Path(re.search(r"; report (\S+)", text).group(1)).read_text(encoding="utf-8"))
+        self.assertEqual(report["failed"], ["whole-tree invariants", "console format"])
+        _, reusable = self.prepare("after-several")
+        self.assertEqual(sorted(line.split("\t")[0] for line in reusable.splitlines()),
+                         ["OpenAPI contract", "selection map"])
+
     def test_a_failed_section_is_not_recorded(self):
         state, _ = self.prepare("failing")
         (state / "passed").write_text("selection map\t1\n", encoding="utf-8")
         records.main(["commit", "--state", str(state), "--status", "1"])
         _, reusable = self.prepare("after")
         self.assertEqual([line.split("\t")[0] for line in reusable.splitlines()], ["selection map"])
+
+
+class NoGateInDouble(unittest.TestCase):
+    """The batch gate on a merge that changes nothing a branch's
+    passing run read reuses every section (the producers deferred), and a
+    merge that brings a main commit the branch lacked runs what it touched.
+    Real merges in a scratch repository; the sections' keys from its trees."""
+
+    @classmethod
+    def setUpClass(cls):
+        packages, env = select.go_packages(), records.environment("private")
+        cls.patches = [mock.patch.object(select, "go_packages", lambda *a: packages),
+                       mock.patch.object(records, "environment", lambda *a: env),
+                       mock.patch.dict(os.environ, {"GITHUB_ACTIONS": ""})]
+        for patch in cls.patches:
+            patch.start()
+        cls.names = [name for name, _areas, _body in records.sections((ROOT / select.CHECKS).read_text(encoding="utf-8"))]
+
+    @classmethod
+    def tearDownClass(cls):
+        for patch in cls.patches:
+            patch.stop()
+
+    def setUp(self):
+        self.scratch = Path(tempfile.mkdtemp(prefix="gate-double-"))
+        self.addCleanup(shutil.rmtree, self.scratch, ignore_errors=True)
+        patcher = mock.patch.dict(os.environ, {records.RECORDS_ENV: str(self.scratch / "records")})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        os.environ.pop(records.RERUN_ENV, None)
+        self.repo = self.scratch / "repo"
+        self.git("init", "-q", "-b", "main", str(self.repo), cwd=self.scratch)
+        self.write({"web/src/app.ts": "export const a = 1;\n", "internal/config/a.go": "package config\n",
+                    "clients/python/m.py": "x = 1\n", "docs/a.md": "# A\n"})
+        self.commit("c0")
+
+    def git(self, *args, cwd=None):
+        return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.org", "-c", "commit.gpgsign=false",
+                               *args], cwd=cwd or self.repo, check=True, capture_output=True, text=True).stdout
+
+    def write(self, files):
+        for rel, text in files.items():
+            (self.repo / rel).parent.mkdir(parents=True, exist_ok=True)
+            (self.repo / rel).write_text(text, encoding="utf-8")
+
+    def commit(self, message):
+        self.git("add", "-A")
+        self.git("commit", "-qm", message)
+        return self.git("rev-parse", "HEAD").strip()
+
+    def ids(self):
+        out = {}
+        for entry in self.git("ls-files", "-s", "-z").split("\0"):
+            if entry:
+                meta, path = entry.split("\t", 1)
+                out[path] = meta.split()[1]
+        return out
+
+    def gate(self, name, merge_base, passed=False):
+        """A local (changed) run's records step on the repository's current
+        tree: the sections reused and deferred; with passed, every section
+        passes and is recorded."""
+        plan = self.scratch / f"{name}.plan.json"
+        plan.write_text(json.dumps({"areas": ["go"], "base": "origin/main", "merge_base": merge_base,
+                                    "changed": ["internal/config/a.go"], "go_unit": ["internal/config"],
+                                    "go_postgres": []}), encoding="utf-8")
+        state = self.scratch / name
+        with mock.patch.object(records, "file_ids", self.ids):
+            records.main(["prepare", "--state", str(state), "--mode", "changed", "--plan", str(plan)])
+            if passed:
+                (state / "passed").write_text("".join(f"{n}\t1\n" for n in self.names), encoding="utf-8")
+                with contextlib.redirect_stdout(io.StringIO()):
+                    records.main(["commit", "--state", str(state), "--status", "0"])
+        names = lambda f: {line.split("\t")[0] for line in (state / f).read_text(encoding="utf-8").splitlines()}
+        return names("reusable"), names("deferrable")
+
+    def test_a_lane_that_contains_main_merged_reuses_every_section(self):
+        c0 = self.git("rev-parse", "HEAD").strip()
+        self.write({"web/src/app.ts": "export const a = 2;\n"})
+        c1 = self.commit("main moves: a console change")
+        self.git("checkout", "-q", "-b", "feature", c0)
+        self.write({"internal/config/a.go": "package config\n\nconst B = 1\n"})
+        self.commit("the branch's change")
+        self.git("merge", "-q", "--no-edit", "main")  # the branch brings main in before its run
+        self.gate("feature", c1, passed=True)
+        self.git("checkout", "-q", "main")
+        self.git("merge", "-q", "--no-ff", "--no-edit", "feature")
+        # The base moved meanwhile: the merge base differs, the packages do not.
+        reusable, deferrable = self.gate("merged", self.git("rev-parse", "HEAD~1").strip())
+        self.assertEqual(reusable | deferrable, set(self.names))
+        self.assertEqual(deferrable, records.NEVER_REUSED & set(self.names))
+        # And the run that reuses everything says so, citing the branch's run.
+        state = self.scratch / "merged"
+        (state / "reused").write_text("".join(f"{n}\trun R1 at T1, commit abc, report /r.json\n" for n in self.names))
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            records.main(["commit", "--state", str(state), "--status", "0"])
+        self.assertIn("gate: every section of this run was reused: its inputs equal those of the passing run(s) "
+                      "run R1 at T1, commit abc", output.getvalue())
+
+    def test_a_lane_missing_a_main_commit_runs_what_that_commit_touched(self):
+        c0 = self.git("rev-parse", "HEAD").strip()
+        self.git("checkout", "-q", "-b", "feature")
+        self.write({"internal/config/a.go": "package config\n\nconst B = 1\n"})
+        self.commit("the branch's change")
+        self.gate("feature", c0, passed=True)
+        self.git("checkout", "-q", "main")
+        self.write({"web/src/app.ts": "export const a = 2;\n"})
+        self.commit("main moves: a console change the branch never saw")
+        self.git("merge", "-q", "--no-ff", "--no-edit", "feature")
+        reusable, deferrable = self.gate("merged", c0)
+        for touched in ("console format", "console unit tests", "selection map", "whole-tree invariants"):
+            self.assertNotIn(touched, reusable | deferrable)
+        self.assertNotIn("console build", deferrable)
+        # What the console change cannot reach keeps the branch's evidence.
+        self.assertIn("clients", reusable)
 
 
 if __name__ == "__main__":

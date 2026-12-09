@@ -36,12 +36,22 @@ VERIFIES = re.compile(r"(?:\s--check\b|\s-check\b|\scheck$|format:check|^gofmt -
                       r"check-release-content\.py)")
 
 
+# A producer section (the console build, the documentation site) runs its
+# commands from a function, so the gate can defer it until a later section
+# needs its output: its commands are the function's.
+FUNCTION = re.compile(r"^(gate_[a-z_]+)\(\) \{\n(.*?)^\}", re.M | re.S)
+
+
 def section_commands():
     """{section: [command lines]} of the gate's checks script."""
     out = {}
+    functions = dict(FUNCTION.findall(CHECKS))
     for name, _areas, body in gate_records.sections(CHECKS):
         lines = []
+        expanded = []
         for line in body.splitlines():
+            expanded += functions.get(line.strip(), line).splitlines()
+        for line in expanded:
             line = line.strip()
             line = re.sub(r"^unformatted=\$\((.*)\)$", r"\1", line)
             if line.startswith(("python3 ", "go run ", "npm ", "gofmt ", "node ")):
