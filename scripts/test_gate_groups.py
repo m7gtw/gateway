@@ -19,7 +19,6 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
-import sys
 import tempfile
 import unittest
 
@@ -260,13 +259,11 @@ class GateGroups(unittest.TestCase):
         self.assertRegex(text, r"(?m)^\s+scripts/quality-gate\.sh release$")
 
 
-# The development repository's split of the release gate: the public
-# CI runs the sections marked public_ci on the exported commit, in its
-# release jobs (scripts/quality-gate.sh public-release), and the release-local
-# profile runs everything else here. Neither the profile nor the export's
-# manifest is in the public tree.
-PUBLIC_WORKFLOW = ROOT / "scripts/public-export/ci.yml"
-IN_PRIVATE_TREE = (ROOT / "scripts/export-public.py").is_file()
+# The release gate's split: the public CI runs the sections marked public_ci
+# on every push to main, in its release jobs (scripts/quality-gate.sh
+# public-release), and the release-local profile runs everything else on the
+# same commit in the isolated runner.
+PUBLIC_WORKFLOW = ROOT / ".github/workflows/ci.yml"
 PUBLIC_CI = re.compile(r"public_ci && section '([^']+)'")
 
 
@@ -306,11 +303,10 @@ def release_split_problems(text, workflow_text):
         tree.close()
 
 
-@unittest.skipUnless(IN_PRIVATE_TREE, "the development repository's release split")
 class ReleaseSplit(unittest.TestCase):
-    """A release runs the whole gate: the public CI's release jobs on the
-    exported commit, the release-local profile here on the commit it was
-    exported from. Nothing falls between the two."""
+    """A release runs the whole gate: the public CI's release jobs and the
+    release-local profile, on the same commit. Nothing falls between the
+    two."""
 
     def test_the_two_parts_cover_the_release_gate(self):
         self.assertEqual(release_split_problems(SCRIPT.read_text(encoding="utf-8"),
@@ -345,16 +341,12 @@ class ReleaseSplit(unittest.TestCase):
             self.assertEqual(status, 0, err)
             skipped = re.findall(r"^  [a-z-]+: (.+) \(the public CI's release groups run it", tree.stdout, re.M)
             self.assertEqual(sorted(skipped), sorted(marked))
-            # In place of the Go rounds: the Go tests the export changes.
-            self.assertEqual(calls["python3 scripts/release_local_go.py run"], 1)
+            # The Go rounds are the public CI's.
+            self.assertNotIn("python3 scripts/go-test-shards.py --deny-network --count=1 --timeout=60m", calls)
             self.assertNotIn("python3 scripts/go-test-shards.py --deny-network --race --count=1 --timeout=60m", calls)
-            # The private steps stay: the site specs, the export, Semgrep.
+            # The sections the public profile leaves out stay: the site specs, Semgrep.
             for step in ("npm --prefix web run test:docs-hosted", "python3 scripts/semgrep-gate.py"):
                 self.assertEqual(calls[step], 1, step)
-            # The whole private profile's Go round already runs them.
-            status, whole, err = tree.run("release")
-            self.assertEqual(status, 0, err)
-            self.assertEqual(whole["python3 scripts/release_local_go.py run"], 0)
         finally:
             tree.close()
 
@@ -378,160 +370,6 @@ class ReleaseSplit(unittest.TestCase):
                     and line.strip() != "public_ci() {":
                 with self.subTest(line=number):
                     self.assertRegex(line, r"&& public_ci && section '")
-
-
-# What the export leaves out of the trees the public_ci sections read (Go,
-# the console, the clients, the deployment files, the contract, the
-# configuration), each with the reason none of those sections needs it.
-NOT_EXPORTED = (
-    ("**_docs_test.go", "read the documentation; scripts/release_local_go.py runs them here"),
-    ("web/tests/*.docs.test.mjs", "console unit tests reading the documentation; that section runs here"),
-    ("web/tests/docs-site/**", "the site's browser specs, a private section"),
-    ("web/playwright.docs.config.mjs", "the site's browser specs, a private section"),
-    ("web/tests/video/**", "the presentation video's tooling, in no gate"),
-    ("web/scripts/export-brand-mark.mjs", "the brand assets' tooling, in no gate"),
-    ("clients/python/tests/test_*_docs.py", "a client test reading the documentation; that section runs here"),
-    ("deploy/validation/**", "the qualification campaigns; the fixtures read only deploy/validation/test-services"),
-)
-# Exported files the export rewrites (a private-only block) under those trees.
-REWRITTEN = (
-    ("**/AGENTS.md", "area guides: no public_ci section reads them, and the Go tests that read a "
-                     "file are scripts/release_local_go.py's"),
-)
-INPUT_ROOTS = ("api/", "cmd/", "clients/", "config/", "deploy/", "ee/", "extensions/", "internal/", "release/", "web/")
-
-
-def public_ci_input_problems(paths, exported, private_blocks):
-    """Inputs of the public_ci sections the public tree does not hold as
-    they are here: a file left out without one of the reasons above, or an
-    exported one the export rewrites (a private-only block)."""
-    export = export_module()
-    allowed = [export.glob_regex(glob) for glob, _reason in NOT_EXPORTED]
-    rewritable = [export.glob_regex(glob) for glob, _reason in REWRITTEN]
-    problems = []
-    for path in paths:
-        # Go files of the root module (a nested module, such as a benchmark
-        # kit's, is in no Go round), and everything under the input trees.
-        if not (path.startswith(INPUT_ROOTS) or path in ("go.mod", "go.sum")
-                or (path.endswith(".go") and not any(path.startswith(m) for m in nested_modules(paths)))):
-            continue
-        if path not in exported:
-            if not any(rx.match(path) for rx in allowed):
-                problems.append(f"left out of the export, read by a public_ci section: {path}")
-        elif path in private_blocks and not any(rx.match(path) for rx in rewritable):
-            problems.append(f"rewritten by the export (a private-only block): {path}")
-    return problems
-
-
-IMPORT = re.compile(r"^\s*(?:import ([A-Za-z_][\w, ]*)|from ([A-Za-z_]\w*) import )", re.M)
-SOURCED = re.compile(r"^\s*(?:\.|source)\s+\"?(?:\$\{?\w+\}?/)*([\w./-]+\.sh)\"?", re.M)
-
-
-def script_closure(scripts, root=ROOT):
-    """The scripts and, transitively, the repository scripts they load: a
-    Python import (import x, import x, y, from x import ...) of a module in
-    scripts/, and a shell script sourced with . or source."""
-    pending, seen = list(scripts), set()
-    while pending:
-        script = pending.pop()
-        if script in seen or not (root / script).is_file():
-            continue
-        seen.add(script)
-        source = (root / script).read_text(encoding="utf-8")
-        if script.endswith(".py"):
-            for plain, origin in IMPORT.findall(source):
-                for module in ([m.strip() for m in plain.split(",")] if plain else [origin]):
-                    candidate = f"scripts/{module.split(' ')[0]}.py"
-                    if (root / candidate).is_file():
-                        pending.append(candidate)
-        else:
-            # Sourced, or run by path: every script a shell script names.
-            names = SOURCED.findall(source) + re.findall(r"scripts/[\w.-]+\.(?:py|sh)", source)
-            for name in names:
-                candidate = name if name.startswith("scripts/") else f"scripts/{Path(name).name}"
-                if (root / candidate).is_file():
-                    pending.append(candidate)
-    return seen
-
-
-def gate_records_module():
-    if str(ROOT / "scripts") not in sys.path:
-        sys.path.insert(0, str(ROOT / "scripts"))
-    spec = importlib.util.spec_from_file_location("gate_records", ROOT / "scripts/gate_records.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-def nested_modules(paths):
-    return tuple(p[: -len("go.mod")] for p in paths if p.endswith("/go.mod"))
-
-
-def export_module():
-    spec = importlib.util.spec_from_file_location("export_public", ROOT / "scripts/export-public.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-@unittest.skipUnless(IN_PRIVATE_TREE, "the export's manifest")
-class PublicCiInputs(unittest.TestCase):
-    """A section marked public_ci runs only on the exported commit, so its
-    inputs there must be the ones here."""
-
-    def tree(self):
-        export = export_module()
-        paths = subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.split()
-        manifest = export.parse_manifest((ROOT / "scripts/public-export/manifest.txt").read_text(encoding="utf-8"))
-        exported = set(export.select(paths, manifest).values())
-        blocks = set(subprocess.run(["git", "grep", "-l", "private-only" + ":begin"], cwd=ROOT,
-                                    capture_output=True, text=True).stdout.split())
-        return paths, exported, blocks
-
-    def test_the_public_tree_holds_their_inputs_unchanged(self):
-        self.assertEqual(public_ci_input_problems(*self.tree()), [])
-
-    def test_a_go_file_left_out_or_rewritten_is_caught(self):
-        paths, exported, blocks = self.tree()
-        planted = sorted(paths) + ["internal/gateway/secret_private.go"]
-        self.assertEqual(public_ci_input_problems(planted, exported, blocks),
-                         ["left out of the export, read by a public_ci section: internal/gateway/secret_private.go"])
-        rewritten = next(p for p in sorted(exported) if p.startswith("internal/") and p.endswith(".go"))
-        self.assertEqual(public_ci_input_problems(paths, exported, blocks | {rewritten}),
-                         [f"rewritten by the export (a private-only block): {rewritten}"])
-
-    def test_the_closure_follows_every_way_a_script_loads_another(self):
-        scratch = Path(tempfile.mkdtemp(prefix="closure-"))
-        self.addCleanup(shutil.rmtree, scratch, ignore_errors=True)
-        (scratch / "scripts").mkdir()
-        files = {"a.py": "import b, c\nfrom d import x\nimport os\n", "b.py": "", "c.py": "", "d.py": "",
-                 "run.sh": '. "$root/scripts/lib.sh"\nsource scripts/other.sh\npython3 scripts/tool.py\n',
-                 "lib.sh": "", "other.sh": "", "tool.py": ""}
-        for name, text in files.items():
-            (scratch / "scripts" / name).write_text(text, encoding="utf-8")
-        self.assertEqual(script_closure({"scripts/a.py", "scripts/run.sh"}, root=scratch),
-                         {f"scripts/{n}" for n in files})
-
-    def test_the_scripts_they_run_are_exported_unchanged(self):
-        """The scripts a public_ci section's body names, and the ones those
-        import, are in the public tree without a private-only block."""
-        text = SCRIPT.read_text(encoding="utf-8")
-        _paths, exported, blocks = self.tree()
-        scripts = set()
-        for name in PUBLIC_CI.findall(text):
-            body = text.split(f"section '{name}'", 1)[1].split("\nfi\n", 1)[0]
-            scripts |= set(re.findall(r"scripts/[A-Za-z0-9_.-]+\.(?:py|sh)", body))
-            # What a section runs through another tool (the browser suite's
-            # console preview, through npm): the gate records' extra inputs.
-            scripts |= {p for p in gate_records_module().EXTRA.get(name, {}).get("paths", []) if p.startswith("scripts/")}
-        scripts = script_closure(scripts)
-        self.assertIn("scripts/with-console-preview.py", scripts)
-        self.assertIn("scripts/go-test-shards.py", scripts)
-        self.assertIn("scripts/deny_network.py", scripts)
-        for script in sorted(scripts):
-            with self.subTest(script=script):
-                self.assertIn(script, exported)
-                self.assertNotIn(script, blocks)
 
 
 if __name__ == "__main__":

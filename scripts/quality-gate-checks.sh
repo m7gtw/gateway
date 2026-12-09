@@ -87,7 +87,7 @@ fi
 # private_tree below. The release-local profile (scripts/quality-gate.sh
 # release-local) is the part of the release gate that stays on the machine
 # that cuts the release: every section but those marked public_ci, which the
-# public CI's release groups run on the exported commit.
+# public CI's release groups run on the same commit.
 profile="${GATEWAY_GATE_PROFILE:-private}"
 case "$profile" in
   private | public) ;;
@@ -305,7 +305,7 @@ section() {
   if [ "$profile" = release-local ] && [ "$gate_public_ci" = 1 ]; then
     gate_public_ci=
     gate_skipped="$gate_skipped
-  $stage_name: $gate_section (the public CI's release groups run it on the exported commit)"
+  $stage_name: $gate_section (the public CI's release groups run it on the same commit)"
     return 1
   fi
   gate_public_ci=
@@ -883,9 +883,6 @@ python3 scripts/test_public_gate.py
 python3 scripts/test_gate_fix.py
 if private_tree; then
 python3 scripts/test_gate_groups.py
-# The release's local half: which Go tests the export changes, from
-# planted packages and the real tree's package list; about two seconds.
-python3 scripts/test_release_local_go.py
 # Nothing runs on the development machine itself (AGENTS.md rule 15): the
 # entry point's hand-off, the checks' host guard (each planted missing), the
 # fixers' copy-back and the site build's outputs; about two seconds.
@@ -1103,17 +1100,6 @@ if in_group go && public_ci && section 'Go round' go-unit; then
   else
     python3 scripts/go-test-shards.py --deny-network ${gate_plan:+--plan "$gate_plan"} "$@"
   fi
-fi
-# The Go tests whose files the public tree does not hold as they are here:
-# the *_docs_test.go files the export leaves out, and the tests that read a
-# file it leaves out, rewrites or replaces with a public variant (the change
-# logs, the README). The public CI's Go rounds never run them as they are
-# here, so the release-local profile, which leaves those rounds to the public
-# CI, runs exactly them, network denied (scripts/release_local_go.py).
-# About a dozen small packages whole and three dozen tests by name; the other
-# profiles' Go round already runs them.
-if [ "$profile" = release-local ] && in_group go && section 'Go tests the export changes' go-unit docs release tooling; then
-  python3 scripts/release_local_go.py run
 fi
 
 stage postgres

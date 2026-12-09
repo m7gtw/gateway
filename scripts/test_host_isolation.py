@@ -366,7 +366,7 @@ class ChecksGuard(unittest.TestCase):
                 self.assertIn(REFUSAL, done.stderr)
 
     def test_the_directly_callable_scripts_refuse_macos(self):
-        for script in ("scripts/gate_fix.py", "scripts/with-test-services.py", "scripts/release_local_go.py"):
+        for script in ("scripts/gate_fix.py", "scripts/with-test-services.py"):
             with self.subTest(script=script):
                 text = (ROOT / script).read_text(encoding="utf-8")
                 main = text.split('if __name__ == "__main__":', 1)[1]
