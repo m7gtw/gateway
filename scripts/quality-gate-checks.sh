@@ -153,7 +153,8 @@ in_group() {
   return 1
 }
 # Stages and sections. The gate runs in five stages, cheapest first,
-# and stops at the first failure (set -e): static checks, the unit tests of
+# and stops at the first failure (set -e), apart from the static stage, which
+# runs all its sections and lists every failure at its end: static checks, the unit tests of
 # the tooling, the console and the clients, the Go round, the PostgreSQL and
 # analytics-store tests, then the browser suite, the export and the
 # packaging. Each section names the areas whose change can break what it
@@ -188,6 +189,62 @@ gate_reused() {
   [ -n "$gate_state" ] && [ -f "$gate_state/reusable" ] || return 0
   awk -F '\t' -v name="$1" '$1 == name { print $2; exit }' "$gate_state/reusable"
 }
+# The producers: sections whose output later sections read (the console's
+# build, which every Go package that embeds it and the browser specs need;
+# the documentation site, whose build the landing's link check reads). They
+# are never reused outright, but with a pass on identical inputs they are
+# deferred: they run right before the first later section that runs,
+# and not at all when every later section is reused. So a gate on a tree
+# whose inputs equal a passing run's (the batch gate on a merge that
+# brought nothing new) reuses every section and ends in seconds. Their
+# commands live in functions, which a deferred run calls later; each command
+# returns its failure explicitly, because a deferred producer runs inside
+# section(), where set -e is ignored.
+gate_console_build() {
+  npm --prefix web run build || return
+  # The public CI only: every file's time from its content, the build's
+  # included, so Go's test-result cache, restored from the run that seeded
+  # it, matches a package whose inputs did not change (it compares times,
+  # and a fresh checkout has new ones). About a second;
+  # scripts/normalize-mtimes.py.
+  if [ "${GATEWAY_GATE_CONTENT_MTIMES:-}" = 1 ]; then
+    python3 scripts/normalize-mtimes.py || return
+  fi
+}
+gate_producer() {
+  case "$1" in
+    'console build') echo gate_console_build ;;
+  esac
+}
+gate_deferrable() {
+  [ -n "$gate_state" ] && [ -f "$gate_state/deferrable" ] || return 0
+  awk -F '\t' -v name="$1" '$1 == name { print $2; exit }' "$gate_state/deferrable"
+}
+gate_deferred=
+gate_run_deferred() {
+  [ -n "$gate_deferred" ] || return 0
+  gate_deferred_now=$gate_deferred
+  gate_deferred=
+  # One name per line, in the order the script reached them.
+  printf '%s\n' "$gate_deferred_now" | sed '/^$/d' > "$gate_state/deferred-now"
+  while IFS= read -r gate_name; do
+    gate_clock
+    section_name=$gate_name
+    section_start=$gate_now
+    echo "gate: $stage_name: $gate_name (deferred until now: a later section runs)"
+    gate_producer_status=0
+    $(gate_producer "$gate_name") < /dev/null || gate_producer_status=$?
+    if [ "$gate_producer_status" != 0 ]; then
+      gate_clock
+      echo "gate: FAILED in stage $stage_name, section $gate_name (deferred), after $((gate_now - section_start))s" >&2
+      python3 scripts/gate_fix.py --hint "$gate_name" >&2 || true
+      printf '%s\t%s\n' "$gate_name" "$((gate_now - section_start))" >> "$gate_state/failed"
+      section_name=
+      exit "$gate_producer_status"
+    fi
+    close_section
+  done < "$gate_state/deferred-now"
+}
 close_section() {
   if [ -n "$section_name" ]; then
     gate_clock
@@ -220,6 +277,18 @@ section() {
   $stage_name: $gate_section (reused: $gate_evidence)"
       return 1
     fi
+    gate_evidence=$(gate_deferrable "$gate_section")
+    if [ -n "$gate_evidence" ] && [ -n "$(gate_producer "$gate_section")" ]; then
+      echo "gate: $stage_name: $gate_section deferred, inputs unchanged since $gate_evidence; it runs only before a later section that runs"
+      printf '%s\t%s\n' "$gate_section" "$gate_evidence" >> "$gate_state/reused"
+      gate_deferred="$gate_deferred
+$gate_section"
+      gate_skipped="$gate_skipped
+  $stage_name: $gate_section (deferred, then reused: $gate_evidence)"
+      return 1
+    fi
+    # A section runs: what it may read from a deferred producer is built first.
+    gate_run_deferred
     gate_clock
     section_name=$gate_section
     section_start=$gate_now
@@ -233,10 +302,96 @@ section() {
   fi
   return 1
 }
+# The static stage lists every failure in one run: its sections are
+# cheap and independent, and a batch used to need one round of about two
+# minutes per failure. Each body runs in a subshell that stops at its own
+# first failure (set -e inside; `set +e` around it, because set -e is ignored
+# in a subshell that is part of a condition or an && / || list); the failure
+# is printed with its fix and recorded, and the stage goes on. The stage
+# fails at its end, naming every failed section. The console's dependencies
+# and build stay outside: what follows them reads their output, so their
+# failure still ends the gate at once. Every later stage stops at its first
+# failure (the PostgreSQL and browser stages cost minutes, and later stages
+# build on earlier ones).
+gate_static_failed=
+gate_try() {
+  set +e
+}
+gate_tried() {
+  gate_try_status=$1
+  set -e
+  [ "$gate_try_status" = 0 ] && return 0
+  gate_clock
+  echo "gate: FAILED in stage $stage_name, section $section_name, after $((gate_now - section_start))s (exit $gate_try_status); the static stage runs its other sections and fails at its end" >&2
+  python3 scripts/gate_fix.py --hint "$section_name" >&2 || true
+  if [ -n "$gate_state" ]; then
+    printf '%s\t%s\n' "$section_name" "$((gate_now - section_start))" >> "$gate_state/failed"
+  fi
+  gate_report="$gate_report
+  $((gate_now - section_start))s	$stage_name: $section_name FAILED"
+  gate_static_failed="$gate_static_failed
+  $section_name"
+  # Not passed: close_section has nothing left to record.
+  section_name=
+}
+gate_static_verdict() {
+  [ -n "$gate_static_failed" ] || return 0
+  gate_static_count=$(printf '%s\n' "$gate_static_failed" | grep -c .)
+  echo "gate: FAILED in stage static: $gate_static_count section(s) failed; every other selected section of the stage ran:$gate_static_failed" >&2
+}
+# The PostgreSQL section in the background (stage postgres, below): wait for
+# it, then close it as the main shell closes a section: its time from its
+# own start to its own end, passed or failed (with the fix hint), the
+# "passed, cleanup owed" case as before. Returns its status.
+gate_bg_pid=
+gate_join_postgres() {
+  [ -n "$gate_bg_pid" ] || return 0
+  echo "gate: waiting for $gate_bg_section (in the background since the postgres stage)"
+  wait "$gate_bg_pid" || true
+  gate_bg_pid=
+  gate_bg_status=1
+  gate_bg_end=0
+  if [ -f "$gate_bg_dir/postgres.status" ]; then
+    read -r gate_bg_status gate_bg_end < "$gate_bg_dir/postgres.status" || true
+  fi
+  case "$gate_bg_status" in '' | *[!0-9]*) gate_bg_status=1 ;; esac
+  case "$gate_bg_end" in '' | *[!0-9]*) gate_bg_end=$gate_bg_start ;; esac
+  gate_bg_seconds=$((gate_bg_end - gate_bg_start))
+  [ "$gate_bg_seconds" -ge 0 ] || gate_bg_seconds=0
+  if [ "$gate_bg_status" = 0 ] || { [ "$gate_bg_status" = 75 ] && [ -f "$GATEWAY_TEST_CLEANUP_OWED_FILE" ]; }; then
+    echo "gate: $gate_bg_section passed in ${gate_bg_seconds}s"
+    if [ -n "$gate_state" ]; then
+      printf '%s\t%s\n' "$gate_bg_section" "$gate_bg_seconds" >> "$gate_state/passed"
+    fi
+    gate_report="$gate_report
+  ${gate_bg_seconds}s	postgres: $gate_bg_section"
+    [ "$gate_bg_status" = 0 ] && return 0
+    rm -f "$GATEWAY_TEST_CLEANUP_OWED_FILE"
+    # The tests passed; the teardown of their services failed after its
+    # retries. The pass is recorded as a pass, so a rerun reuses it, and the
+    # gate fails for the cleanup alone, which the next run finishes first.
+    echo 'gate: FAILED on the cleanup of the test services only. The PostgreSQL tests passed and are recorded; run the gate again: it finishes the cleanup and reuses the pass' >&2
+    return 1
+  fi
+  echo "gate: FAILED in stage postgres, section $gate_bg_section, after ${gate_bg_seconds}s" >&2
+  python3 scripts/gate_fix.py --hint "$gate_bg_section" >&2 || true
+  if [ -n "$gate_state" ]; then
+    printf '%s\t%s\n' "$gate_bg_section" "$gate_bg_seconds" >> "$gate_state/failed"
+  fi
+  return "$gate_bg_status"
+}
 stage() {
   close_section
   gate_clock
-  if [ -n "$stage_name" ]; then
+  if [ "$stage_name" = static ] && [ -n "$gate_static_failed" ]; then
+    gate_static_verdict
+    gate_static_failed=
+    stage_name=
+    exit 1
+  fi
+  if [ "$stage_name" = postgres ] && [ -n "$gate_bg_pid" ]; then
+    echo "gate stage postgres: its PostgreSQL section goes on in the background"
+  elif [ -n "$stage_name" ]; then
     echo "gate stage $stage_name passed in $((gate_now - stage_start))s"
     gate_report="$gate_report
   $((gate_now - stage_start))s	stage $stage_name"
@@ -256,6 +411,14 @@ gate_exit() {
     if [ -n "$gate_state" ]; then
       printf '%s\t%s\n' "$section_name" "$((gate_now - section_start))" >> "$gate_state/failed"
     fi
+    section_name=
+  fi
+  # A static section had failed before the one that stopped the gate.
+  gate_static_verdict
+  # A failure while the PostgreSQL section runs in the background: its
+  # result is still wanted (one round instead of two), so the gate waits.
+  if [ -n "$gate_bg_pid" ]; then
+    gate_join_postgres || { [ "$gate_status" != 0 ] || gate_status=1; }
   fi
   echo "gate areas: $selected_areas"
   # The status view:
@@ -334,9 +497,12 @@ stage static
 # take seconds. The selection map itself is one of them: every tracked path,
 # area and Go package maps to a section, so selection never drops a path.
 if in_group checks && section 'selection map' always; then
+gate_try; (set -e
 python3 scripts/gate_select.py --check
+); gate_tried $?
 fi
 if in_group checks && section 'whole-tree invariants' always; then
+gate_try; (set -e
 # What may leave this repository: personal data, other products' names
 # and the public tree's rules. Each check fails closed under CI without its
 # private list (secrets PRIVATE_DATA_VALUES and NEUTRAL_NAMES_LIST).
@@ -353,6 +519,7 @@ python3 scripts/check-engine-names.py
 python3 scripts/check-tracked-artifacts.py
 python3 scripts/check-pinned-deps.py
 python3 scripts/check-security-inputs.py
+); gate_tried $?
 fi
 # The GitHub Actions security lint: the pinned zizmor over every workflow
 # (.github/ and the public repository's own in scripts/public-export/),
@@ -361,9 +528,11 @@ fi
 # second. The tool is the pinned one or the step fails naming
 # scripts/install-security-tools.sh; it never skips.
 if in_group security && section 'workflow lint' workflows security tooling; then
+gate_try; (set -e
 python3 scripts/test_check_workflows.py
 python3 scripts/check-security-inputs.py --tools "${SECURITY_TOOLS:-$HOME/.cache/m7gtw-tooling/bin}" --only zizmor
 python3 scripts/check-workflows.py
+); gate_tried $?
 fi
 # Known malicious packages, which no vulnerability scan reports: every Go
 # module and npm package the repository locks, matched offline by the pinned
@@ -374,6 +543,7 @@ fi
 # recent snapshot. The tool and the snapshot are the pinned ones or the step
 # fails naming scripts/install-security-tools.sh; it never skips.
 if in_group security && section 'malicious packages' security tooling console docs-site site clients go deploy; then
+gate_try; (set -e
 python3 scripts/test_check_malicious_packages.py
 python3 scripts/check-security-inputs.py --tools "${SECURITY_TOOLS:-$HOME/.cache/m7gtw-tooling/bin}" --only osvscanner
 if [ "$mode" = release ]; then
@@ -381,6 +551,7 @@ if [ "$mode" = release ]; then
 else
   python3 scripts/check-malicious-packages.py
 fi
+); gate_tried $?
 fi
 # Capabilities of Go dependencies (scripts/check-go-capabilities.py): what
 # each dependency module's own code can do (network, files, running programs,
@@ -392,6 +563,7 @@ fi
 # accepted reason, or on a record left stale. Full and release analyse
 # always and require the record to equal the result (about 6 s).
 if in_group security && section 'dependency capabilities' go security tooling; then
+gate_try; (set -e
 python3 scripts/check-security-inputs.py --tools "${SECURITY_TOOLS:-$HOME/.cache/m7gtw-tooling/bin}" --only capslock
 if [ "$mode" = full ] || [ "$mode" = release ]; then
   # go list loads package web, whose embed needs web/dist; a clean checkout
@@ -402,11 +574,14 @@ if [ "$mode" = full ] || [ "$mode" = release ]; then
 else
   python3 scripts/check-go-capabilities.py
 fi
+); gate_tried $?
 fi
 # Its tests plant a dependency that starts running a program and opening a
 # socket, with the real capslock (9 s): only the check itself can break them.
 if in_group security && section 'dependency capability tooling' security tooling; then
+gate_try; (set -e
 python3 scripts/test_check_go_capabilities.py
+); gate_tried $?
 fi
 # The dynamic scan's contracts that need no scanner (scripts/dast-scan.py):
 # its verdict over planted reports, its exceptions format, the three changes
@@ -414,9 +589,12 @@ fi
 # tenth of a second; the scan itself runs in the last stage of full and
 # release.
 if in_group security && section 'dynamic scan contracts' security tooling api go deploy; then
+gate_try; (set -e
 python3 scripts/test_dast_scan.py
+); gate_tried $?
 fi
 if in_group checks && section 'Go static checks' go console tooling; then
+gate_try; (set -e
 # The host build never compiles Windows-only files: type-check them and their
 # tests, so the Windows mounted-file reader cannot rot unseen.
 GOOS=windows GOARCH=amd64 go vet ./internal/securefile/ ./internal/config/
@@ -438,15 +616,19 @@ if [ -n "$unformatted" ]; then
   echo "fix: gofmt -w cmd internal api web scripts" >&2
   exit 1
 fi
+); gate_tried $?
 fi
 if in_group checks && section 'OpenAPI contract' api go tooling; then
+gate_try; (set -e
 if [ -n "${OPENAPI_PYTHON:-}" ]; then
   "$OPENAPI_PYTHON" scripts/verify-openapi.py api/openapi.yaml
 else
   echo 'SKIP complete OpenAPI semantic validation: no locked environment at ~/.cache/m7gtw-tooling/openapi and OPENAPI_PYTHON is unset (scripts/openapi-validation-requirements.lock); required for release.' >&2
 fi
+); gate_tried $?
 fi
 if in_group checks && section 'deployment manifests' deploy go tooling; then
+gate_try; (set -e
 python3 scripts/render-quota-development.py --check
 python3 -m json.tool deploy/observability/gateway.json >/dev/null
 kubectl kustomize . >/dev/null
@@ -454,8 +636,10 @@ kubectl kustomize deploy/observability >/dev/null
 kubectl kustomize deploy/datastore >/dev/null
 scripts/verify-kustomize-database.sh
 scripts/verify-helm-chart.sh
+); gate_tried $?
 fi
 if in_group security && section 'Compose rules' deploy security go tooling; then
+gate_try; (set -e
 # Compose misconfiguration: Trivy has no Compose checks, so the
 # project's own rules (internal/composecheck, tested in the Go rounds) over
 # every Compose file and the one the offline bundle writes, minus
@@ -463,25 +647,21 @@ if in_group security && section 'Compose rules' deploy security go tooling; then
 # the release replay runs it again for the publication's verdict. Its test
 # proves the gate checks the offline document the preparer really writes.
 python3 scripts/check-compose.py
+); gate_tried $?
 fi
 if [ ! -d web/node_modules ] && section 'console dependencies' always; then
   npm --prefix web ci --ignore-scripts --no-audit --no-fund
 fi
 if in_group checks && section 'console format' console; then
+gate_try; (set -e
 npm --prefix web run format:check
+); gate_tried $?
 fi
 # Build before the unit tests: the preview-wrapper tests run the real wrapper,
 # which refuses a missing or stale web/dist, so a fresh checkout failed.
 # Every group compiles the gateway or serves the console, so each builds it.
 if section 'console build' console go go-unit go-postgres deploy tooling design docs docs-site api site; then
-npm --prefix web run build
-# The public CI only: every file's time from its content, the build's
-# included, so Go's test-result cache, restored from the run that seeded it,
-# matches a package whose inputs did not change (it compares times, and a
-# fresh checkout has new ones). About a second; scripts/normalize-mtimes.py.
-if [ "${GATEWAY_GATE_CONTENT_MTIMES:-}" = 1 ]; then
-  python3 scripts/normalize-mtimes.py
-fi
+gate_console_build
 fi
 # Fixed timeouts: no literal-duration timeout or deadline in
 # internal/gateway, internal/store or ee/ outside a named helper or a
@@ -492,7 +672,9 @@ fi
 # type-checks the gateway, which imports the package that embeds web/dist,
 # so on a fresh checkout it cannot run before the build. About a second warm.
 if in_group checks && section 'timeout policy' go tooling; then
+gate_try; (set -e
 go run ./cmd/timeoutcheck
+); gate_tried $?
 fi
 # No dead code: deadcode and staticcheck U1000, the
 # release scan's own check, in every mode, so unused code fails the change
@@ -501,9 +683,11 @@ fi
 # seconds with warm caches, thirty with empty ones. The tools are the pinned ones or the step
 # fails naming scripts/install-security-tools.sh; it never skips.
 if in_group security && section 'dead code' go tooling; then
+gate_try; (set -e
 python3 scripts/test_dead_code.py
 python3 scripts/check-security-inputs.py --tools "${SECURITY_TOOLS:-$HOME/.cache/m7gtw-tooling/bin}" --only deadcode --only staticcheck
 scripts/dead-code.sh
+); gate_tried $?
 fi
 # No deprecated API: staticcheck SA1019 over every Go module, tests
 # included, each file analysed by a build that compiles it (windows, the
@@ -516,6 +700,7 @@ fi
 # fast gate names the file it leaves. The tool is the pinned one; it never
 # skips.
 if in_group security && section 'deprecated API' go tooling; then
+gate_try; (set -e
 python3 scripts/test_deprecated_api.py
 python3 scripts/check-security-inputs.py --tools "${SECURITY_TOOLS:-$HOME/.cache/m7gtw-tooling/bin}" --only staticcheck
 if [ "$mode" = fast ]; then
@@ -523,6 +708,7 @@ python3 scripts/deprecated-api.py --fast
 else
 python3 scripts/deprecated-api.py
 fi
+); gate_tried $?
 fi
 
 stage unit
@@ -690,23 +876,31 @@ stage postgres
 # PostgreSQL, in parallel parts. Full and release already run every group
 # above against their fixtures. The nested runner's grace (4 s) and cleanup
 # (10 s) fit the 30 s shutdown budget this gate's runner hands its child.
+# The section runs in the background, beside the browser-export
+# stage: they share no state (the PostgreSQL tests use the services on the
+# runner's loopback, the browser specs a built site and a loopback port of
+# their own) and were the two longest steps of a broad batch, one after the
+# other (481 s and 442 s on a batch of 96 files). Its lines carry the prefix
+# "postgres | "; the gate waits for it after the browser-export stage, or
+# as soon as anything fails, and records its own time and result. Where the
+# browser-export stage has nothing to run, the wait comes at once.
 if [ "$mode" = fast ] && section 'PostgreSQL and analytics store' go-postgres; then
-  gate_owed=0
-  GATEWAY_TEST_CLEANUP_OWED_FILE="${gate_state:-${TMPDIR:-/tmp}}/cleanup-owed.$$"
+  gate_bg_dir=${gate_state:-$(mktemp -d "${TMPDIR:-/tmp}/m7gtw-gate-postgres.XXXXXX")}
+  GATEWAY_TEST_CLEANUP_OWED_FILE="$gate_bg_dir/cleanup-owed.$$"
   export GATEWAY_TEST_CLEANUP_OWED_FILE
-  rm -f "$GATEWAY_TEST_CLEANUP_OWED_FILE"
-  python3 scripts/with-test-services.py --shutdown-grace-seconds 4 --cleanup-timeout-seconds 10 -- python3 scripts/gateway-postgres-tests.py --deny-network ${gate_plan:+--plan "$gate_plan"} ${shard:+--shard "$shard"} || gate_owed=$?
-  if [ "$gate_owed" = 75 ] && [ -f "$GATEWAY_TEST_CLEANUP_OWED_FILE" ]; then
-    rm -f "$GATEWAY_TEST_CLEANUP_OWED_FILE"
-    # The tests passed; the teardown of their services failed after its
-    # retries. The pass is recorded as a pass, so a rerun reuses it, and the
-    # gate fails for the cleanup alone, which the next run finishes first.
-    close_section
-    echo 'gate: FAILED on the cleanup of the test services only. The PostgreSQL tests passed and are recorded; run the gate again: it finishes the cleanup and reuses the pass' >&2
-    exit 1
-  elif [ "$gate_owed" != 0 ]; then
-    exit "$gate_owed"
-  fi
+  rm -f "$GATEWAY_TEST_CLEANUP_OWED_FILE" "$gate_bg_dir/postgres.status"
+  gate_try
+  { (set -e
+  python3 scripts/with-test-services.py --shutdown-grace-seconds 4 --cleanup-timeout-seconds 10 -- python3 scripts/gateway-postgres-tests.py --deny-network ${gate_plan:+--plan "$gate_plan"} ${shard:+--shard "$shard"}
+  ); gate_bg_exit=$?; gate_clock; echo "$gate_bg_exit $gate_now" > "$gate_bg_dir/postgres.status"; } 2>&1 \
+    | while IFS= read -r gate_line || [ -n "$gate_line" ]; do printf 'postgres | %s\n' "$gate_line"; done &
+  gate_bg_pid=$!
+  set -e
+  gate_bg_section=$section_name
+  gate_bg_start=$section_start
+  # The main shell no longer owns the section: gate_join_postgres closes it.
+  section_name=
+  echo "gate: postgres: $gate_bg_section runs in the background beside the browser-export stage; its lines start with 'postgres | '"
 fi
 if [ "$mode" = full ] || [ "$mode" = release ]; then
   if in_group package && public_ci && section 'module checksums' go; then go mod verify; fi
@@ -795,4 +989,9 @@ if { [ "$mode" = full ] || [ "$mode" = release ]; } && in_group package && publi
     echo 'SKIP official SDK compatibility: set SDK_PYTHON to an isolated Python with the hashed test lock installed.'
   fi
 fi
+# The PostgreSQL section, if it ran in the background, ends before the gate
+# does; the last foreground section is closed first, so the wait is not
+# counted in its time.
+close_section
+gate_join_postgres || exit $?
 stage ''
