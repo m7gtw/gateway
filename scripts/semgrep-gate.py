@@ -46,13 +46,23 @@ LOCK = "scripts/ci-tools.lock.json"
 IDENTITY = {"GIT_AUTHOR_NAME": "m7gtw", "GIT_AUTHOR_EMAIL": "noreply@m7gtw.com",
             "GIT_COMMITTER_NAME": "m7gtw", "GIT_COMMITTER_EMAIL": "noreply@m7gtw.com"}
 
-spec = importlib.util.spec_from_file_location("export_public", Path(__file__).resolve().with_name("export-public.py"))
-export = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(export)
+# Where the export exists, the repository it publishes from differs from the
+# tree it publishes, and both are scanned. Where it does not (this public
+# repository, developed in place), the snapshot is the one tree the CI scans.
+EXPORT = Path(__file__).resolve().with_name("export-public.py")
+if EXPORT.is_file():
+    spec = importlib.util.spec_from_file_location("export_public", EXPORT)
+    export = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(export)
+else:
+    export = None
 
 
 class GateError(Exception):
     pass
+
+
+REFUSED = export.Refused if export else GateError
 
 
 def rules_dir():
@@ -127,10 +137,43 @@ def snapshot():
         return git("commit-tree", "--no-gpg-sign", tree, "-p", "HEAD", "-m", "working tree scanned by the gate", env=env)
 
 
+def tree_entries(rev):
+    """path -> (mode, kind, sha) of every entry of rev's tree."""
+    entries = {}
+    for item in git("ls-tree", "-r", "-z", "--full-tree", rev).split("\0"):
+        if item:
+            meta, path = item.split("\t", 1)
+            mode, kind, sha = meta.split()
+            entries[path] = (mode, kind, sha)
+    return entries
+
+
+def read_blobs(shas):
+    proc = subprocess.run(["git", "cat-file", "--batch"], cwd=ROOT, input="\n".join(shas).encode() + b"\n",
+                          check=True, capture_output=True)
+    data, blobs, i = proc.stdout, {}, 0
+    for sha in shas:
+        end = data.index(b"\n", i)
+        _, _, size = data[i:end].split()
+        start = end + 1
+        blobs[sha] = data[start:start + int(size)]
+        i = start + int(size) + 1
+    return blobs
+
+
+def write_trees(commit, out):
+    """{tree name: file count} of the trees the CIs scan, written under out:
+    the snapshot as "private" and the export's tree as "public" where the
+    export exists; else the snapshot alone, as "public"."""
+    if export is None:
+        return {"public": write_private(commit, out / "public")}
+    return {"private": write_private(commit, out / "private"), "public": export.build(commit, out / "public")[1]}
+
+
 def write_private(commit, out):
     """Every file of the snapshot, as a checkout of it would hold."""
-    entries = export.tree_entries(commit)
-    blobs = export.read_blobs(sorted({sha for mode, kind, sha in entries.values() if kind == "blob"}))
+    entries = tree_entries(commit)
+    blobs = read_blobs(sorted({sha for mode, kind, sha in entries.values() if kind == "blob"}))
     written = 0
     for path, (mode, kind, sha) in entries.items():
         # A nested repository is a gitlink, which a checkout leaves empty.
@@ -162,9 +205,8 @@ def check(output, docker):
     started = time.monotonic()
     commit = snapshot()
     with tempfile.TemporaryDirectory(prefix="semgrep-trees-") as work:
-        trees = {"private": Path(work) / "private", "public": Path(work) / "public"}
-        files = {"private": write_private(commit, trees["private"])}
-        files["public"] = export.build(commit, trees["public"])[1]
+        files = write_trees(commit, Path(work))
+        trees = {name: Path(work) / name for name in files}
         failed = []
         for name, tree in trees.items():
             shutil.rmtree(output / name, ignore_errors=True)
@@ -180,7 +222,7 @@ def check(output, docker):
     if failed:
         raise GateError(f"the scan of the {' and '.join(failed)} tree failed ({elapsed:.0f} s); "
                         f"reports in {output}")
-    print(f"semgrep gate: both trees passed in {elapsed:.0f} s (snapshot {commit[:12]})")
+    print(f"semgrep gate: {' and '.join(trees)} tree passed in {elapsed:.0f} s (snapshot {commit[:12]})")
 
 
 def main(argv=None):
@@ -195,7 +237,7 @@ def main(argv=None):
         else:
             check(args.output.resolve(), args.docker)
         return 0
-    except (GateError, export.Refused, subprocess.CalledProcessError, OSError, ValueError, KeyError) as error:
+    except (GateError, REFUSED, subprocess.CalledProcessError, OSError, ValueError, KeyError) as error:
         print(f"semgrep gate: {error}", file=sys.stderr)
         return 1
 

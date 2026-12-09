@@ -5,17 +5,20 @@ Stand-in steps on a scratch record directory: a failure stops the run and a
 second run for the same commit resumes at the failed step without repeating
 the ones that finished; another commit starts at the first step; --from and
 --only repeat on purpose; a step never runs before the ones it depends on.
-The real steps are checked for their order and for the export's own
-idempotency (a clone that already holds the commit's public tree is not
-exported twice). Offline; nothing is pushed.
+The real steps: the squash is one commit by the neutral identity on
+origin/main with the branch's tree, the same every time (a scratch
+repository); the checks wait for every required check and stop on the first
+that fails; the site step waits only when the change touches the site's
+inputs. Offline; nothing is pushed.
 """
 import contextlib
 import importlib.util
 import io
 import json
+import os
 from pathlib import Path
 import shutil
-import sys
+import subprocess
 import tempfile
 import unittest
 from unittest import mock
@@ -37,6 +40,8 @@ class Resume(unittest.TestCase):
         def make(name):
             def step(context):
                 self.ran.append(name)
+                if name == "pull-request":
+                    context["squashed"] = "s" * 40
                 if name in self.failing:
                     raise pipeline.PipelineError(f"{name} broke")
             return step
@@ -44,29 +49,31 @@ class Resume(unittest.TestCase):
 
     def go(self, commit="c" * 40, **kw):
         self.ran = []
+        self.context = {"commit": commit}
         out = io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
-            status = pipeline.run({"commit": commit}, self.steps(), self.records, **kw)
+            status = pipeline.run(self.context, self.steps(), self.records, **kw)
         return status, out.getvalue()
 
     def test_a_failure_resumes_at_the_failed_step_for_the_same_commit(self):
-        self.failing = {"export"}
+        self.failing = {"checks"}
         status, output = self.go()
         self.assertEqual(status, 1)
-        self.assertEqual(self.ran, ["gate", "ci-local", "push", "export"])
-        self.assertIn("FAILED at export: export broke", output)
-        self.assertIn("it resumes at export", output)
+        self.assertEqual(self.ran, ["gate", "pull-request", "checks"])
+        self.assertIn("FAILED at checks: checks broke", output)
+        self.assertIn("it resumes at checks", output)
         state = json.loads((self.records / ("c" * 40 + ".json")).read_text())
         self.assertEqual({name: step["status"] for name, step in state["steps"].items()},
-                         {"gate": "done", "ci-local": "done", "push": "done", "export": "failed"})
+                         {"gate": "done", "pull-request": "done", "checks": "failed"})
 
         self.failing = set()
         status, output = self.go()
         self.assertEqual(status, 0, output)
-        self.assertEqual(self.ran, ["export", "public-ci"])
+        self.assertEqual(self.ran, ["checks", "merge", "site"])
+        # What the squash made reaches the resumed steps through the record.
+        self.assertEqual(self.context["squashed"], "s" * 40)
         self.assertIn("gate already done", output)
         self.assertIn("is integrated", output)
-        # Finished: a third run repeats nothing.
         status, _ = self.go()
         self.assertEqual((status, self.ran), (0, []))
 
@@ -78,21 +85,19 @@ class Resume(unittest.TestCase):
 
     def test_from_and_only_repeat_on_purpose(self):
         self.go()
-        status, _ = self.go(start="push")
-        self.assertEqual((status, self.ran), (0, ["push", "export", "public-ci"]))
-        status, _ = self.go(only="ci-local")
-        self.assertEqual((status, self.ran), (0, ["ci-local"]))
+        status, _ = self.go(start="checks")
+        self.assertEqual((status, self.ran), (0, ["checks", "merge", "site"]))
+        status, _ = self.go(only="gate")
+        self.assertEqual((status, self.ran), (0, ["gate"]))
 
     def test_a_step_never_runs_before_the_ones_it_follows(self):
         (self.records / ("c" * 40 + ".json")).write_text(json.dumps(
             {"commit": "c" * 40, "steps": {"gate": {"status": "done", "time": "t", "seconds": 1},
-                                           "push": {"status": "done", "time": "t", "seconds": 1}}}))
+                                           "checks": {"status": "done", "time": "t", "seconds": 1}}}))
         status, _ = self.go()
-        # ci-local was never recorded: it runs, and so does what follows it
-        # that is not done; push is not repeated.
-        self.assertEqual((status, self.ran), (0, ["ci-local", "export", "public-ci"]))
+        self.assertEqual((status, self.ran), (0, ["pull-request", "merge", "site"]))
         with self.assertRaises(pipeline.PipelineError):
-            pipeline.run({"commit": "e" * 40}, {"push": lambda context: None}, self.records, only="gate")
+            pipeline.run({"commit": "e" * 40}, {"merge": lambda context: None}, self.records, only="gate")
 
     def test_a_damaged_or_foreign_record_is_no_record(self):
         (self.records / ("c" * 40 + ".json")).write_text("{broken")
@@ -104,78 +109,134 @@ class Resume(unittest.TestCase):
         self.assertEqual(self.ran, list(pipeline.ORDER))
 
     def test_status_lists_every_step(self):
-        self.failing = {"push"}
+        self.failing = {"merge"}
         self.go()
         text = pipeline.status_text(pipeline.load("c" * 40, self.records))
         self.assertRegex(text, r"gate\s+done at ")
-        self.assertRegex(text, r"push\s+FAILED at .*: push broke")
-        self.assertRegex(text, r"public-ci\s+pending")
+        self.assertRegex(text, r"merge\s+FAILED at .*: merge broke")
+        self.assertRegex(text, r"site\s+pending")
 
 
-class Overrides(unittest.TestCase):
-    def test_an_override_of_the_clean_linux_record_is_in_the_summary(self):
-        base = Path(tempfile.mkdtemp(prefix="pipeline-"))
-        self.addCleanup(shutil.rmtree, base, ignore_errors=True)
-        records = base / "pipeline"
-        (base / "ci-local").mkdir()
-        (base / "ci-local/overrides.log").write_text(
-            json.dumps({"commit": "c" * 40, "time": "T", "what": "the push of main", "reason": "Docker is down"}) + "\n"
-            + json.dumps({"commit": "d" * 40, "time": "T", "what": "the push of main", "reason": "another commit"}) + "\n")
-        out = io.StringIO()
-        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
-            status = pipeline.run({"commit": "c" * 40}, {name: (lambda context: None) for name in pipeline.ORDER}, records)
-        self.assertEqual(status, 0)
-        self.assertIn("OVERRIDE of the clean-Linux record at T for the push of main: Docker is down", out.getvalue())
-        self.assertNotIn("another commit", out.getvalue())
-        self.assertIn("OVERRIDE", pipeline.status_text(pipeline.load("c" * 40, records), records))
-        self.assertNotIn("OVERRIDE", pipeline.status_text(pipeline.load("e" * 40, records), records))
+class Squash(unittest.TestCase):
+    """A scratch repository with an origin/main and a branch of two commits."""
+
+    def setUp(self):
+        self.repo = Path(tempfile.mkdtemp(prefix="pipeline-squash-"))
+        self.addCleanup(shutil.rmtree, self.repo, ignore_errors=True)
+        env = {**os.environ, "GIT_AUTHOR_NAME": "Someone", "GIT_AUTHOR_EMAIL": "someone@example.com",
+               "GIT_COMMITTER_NAME": "Someone", "GIT_COMMITTER_EMAIL": "someone@example.com",
+               "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
+        self.env = env
+
+        def run(*args):
+            return subprocess.run(["git", *args], cwd=self.repo, env=env, check=True, capture_output=True,
+                                  text=True).stdout.strip()
+        self.sh = run
+        run("init", "-q", "-b", "main")
+        (self.repo / "a").write_text("1\n")
+        run("add", "a")
+        run("commit", "-q", "-m", "base")
+        run("update-ref", "refs/remotes/origin/main", "HEAD")
+        run("checkout", "-q", "-b", "change")
+        for text in ("2\n", "3\n"):
+            (self.repo / "a").write_text(text)
+            run("commit", "-q", "-am", "step")
+        patcher = mock.patch.object(pipeline, "ROOT", self.repo)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def squash(self):
+        with mock.patch.dict(os.environ, {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}):
+            return pipeline.squash({"commit": self.sh("rev-parse", "HEAD"), "title": "A change"})
+
+    def test_one_commit_on_origin_main_by_the_neutral_identity_with_the_branch_s_tree(self):
+        squashed = self.squash()
+        self.assertEqual(self.sh("rev-parse", f"{squashed}^"), self.sh("rev-parse", "origin/main"))
+        self.assertEqual(self.sh("rev-parse", f"{squashed}^{{tree}}"), self.sh("rev-parse", "HEAD^{tree}"))
+        self.assertEqual(self.sh("show", "-s", "--format=%an <%ae>|%cn <%ce>|%s", squashed),
+                         "m7gtw <noreply@m7gtw.com>|m7gtw <noreply@m7gtw.com>|A change")
+        # The same tree on the same base is the same commit: a rerun pushes nothing new.
+        self.assertEqual(self.squash(), squashed)
+
+    def test_a_branch_behind_origin_main_or_empty_is_refused(self):
+        self.sh("checkout", "-q", "main")
+        (self.repo / "b").write_text("x\n")
+        self.sh("add", "b")
+        self.sh("commit", "-q", "-m", "elsewhere")
+        self.sh("update-ref", "refs/remotes/origin/main", "HEAD")
+        self.sh("checkout", "-q", "change")
+        with self.assertRaisesRegex(pipeline.PipelineError, "rebase"):
+            self.squash()
+        self.sh("reset", "-q", "--hard", "origin/main")
+        with self.assertRaisesRegex(pipeline.PipelineError, "changes nothing"):
+            self.squash()
 
 
-class RealSteps(unittest.TestCase):
-    def test_the_order_is_gate_reproduction_push_export_public_ci(self):
-        self.assertEqual(pipeline.ORDER, ("gate", "ci-local", "push", "export", "public-ci"))
-        self.assertEqual(set(pipeline.STEPS), set(pipeline.ORDER))
+class Checks(unittest.TestCase):
+    REQUIRED = pipeline.required_checks()
 
-    def calls(self, step, context, tree_matches=False):
-        made = []
-        with mock.patch.object(pipeline, "call", lambda command, cwd=pipeline.ROOT: made.append([str(part) for part in command])), \
-                mock.patch.object(pipeline, "git", lambda *args, cwd=None: "t" * 40), \
-                mock.patch.object(pipeline, "public_tree", lambda commit: "t" * 40 if tree_matches else "u" * 40), \
+    def wait(self, answers):
+        answers = iter(answers)
+        slept = []
+        with mock.patch.object(pipeline, "check_states", lambda context: next(answers)), \
                 contextlib.redirect_stdout(io.StringIO()):
-            pipeline.STEPS[step](context)
-        return made
+            pipeline.step_checks({"branch": "b"}, sleep=slept.append, clock=lambda: 0)
+        return slept
 
-    def test_each_step_runs_the_script_it_names(self):
-        context = {"commit": "c" * 40, "clone": Path("/clone"), "message": "export: x", "by_pull_request": False}
-        self.assertEqual(self.calls("gate", context), [["sh", "scripts/quality-gate.sh", "local"]])
-        self.assertEqual(self.calls("ci-local", context), [["sh", "scripts/ci-local.sh", "--rev", "c" * 40]])
-        self.assertEqual(self.calls("push", context), [["sh", "scripts/push-main.sh"]])
-        export = self.calls("export", context)
-        self.assertEqual(export[0][1:], ["scripts/export-public.py", "--rev", "c" * 40, "--onto", "/clone", "--message", "export: x"])
-        self.assertEqual(export[1], ["git", "push", "origin", "HEAD:main"])
+    def test_the_four_required_checks_are_the_ruleset_s(self):
+        self.assertEqual(len(self.REQUIRED), 4)
+        self.assertIn("Semgrep CE security rules", self.REQUIRED)
 
-    def test_an_exported_tree_is_not_exported_twice(self):
-        context = {"commit": "c" * 40, "clone": Path("/clone"), "message": "export: x", "by_pull_request": False}
-        self.assertEqual(self.calls("export", context, tree_matches=True), [["git", "push", "origin", "HEAD:main"]])
+    def test_it_waits_until_every_required_check_passed(self):
+        passed = {name: "pass" for name in self.REQUIRED}
+        partial = {**passed, self.REQUIRED[0]: "pending"}
+        # No report yet, then one still pending, then all four (a check
+        # that is not required may stay pending).
+        slept = self.wait([{}, partial, {**passed, "CodeQL": "pending"}])
+        self.assertEqual(len(slept), 2)
 
-    def test_by_pull_request_the_public_ci_replaces_ci_local(self):
-        """The pull request's CI is the one full Linux run."""
-        self.assertEqual(list(pipeline.pipeline_steps(True)), ["gate", "push", "export"])
-        self.assertEqual(list(pipeline.pipeline_steps(False)), list(pipeline.ORDER))
+    def test_a_failed_required_check_stops_with_main_untouched(self):
+        failing = {name: "pass" for name in self.REQUIRED}
+        failing[self.REQUIRED[1]] = "fail"
+        with self.assertRaisesRegex(pipeline.PipelineError, "main was not moved"):
+            self.wait([failing])
 
-    def test_by_pull_request_the_export_waits_for_the_checks_itself(self):
-        context = {"commit": "c" * 40, "clone": Path("/clone"), "message": "export: x", "by_pull_request": True}
-        self.assertEqual(self.calls("export", context),
-                         [["sh", "scripts/public-export/open-pull-request.sh", "/clone", "export: x", "c" * 40]])
+    def test_it_gives_up_after_its_limit(self):
+        ticks = iter([0, pipeline.CHECKS_MINUTES * 60 + 1])
+        with mock.patch.object(pipeline, "check_states", lambda context: {}), \
+                contextlib.redirect_stdout(io.StringIO()), \
+                self.assertRaisesRegex(pipeline.PipelineError, "not passed after"):
+            pipeline.step_checks({"branch": "b"}, sleep=lambda s: None, clock=lambda: next(ticks))
 
-    def test_it_refuses_a_branch_that_is_not_main(self):
-        errors = io.StringIO()
-        with mock.patch.object(pipeline, "git", lambda *args, cwd=None: "c" * 40), \
-                mock.patch.object(pipeline.subprocess, "run", lambda *a, **kw: mock.Mock(stdout="feature\n", returncode=0)), \
-                contextlib.redirect_stderr(errors):
-            status = pipeline.main(["--public-clone", "/clone", "--message", "m"])
-        self.assertEqual(status, 2)
-        self.assertIn("not main", errors.getvalue())
+
+class Site(unittest.TestCase):
+    def test_the_site_paths_are_the_deploy_workflow_s(self):
+        globs = pipeline.site_paths()
+        self.assertIn("site/**", globs)
+        self.assertIn("CHANGELOG.md", globs)
+        self.assertTrue(pipeline.touches_site(["site/landing/src/x.ts"], globs))
+        self.assertTrue(pipeline.touches_site(["CHANGELOG.md"], globs))
+        self.assertFalse(pipeline.touches_site(["internal/gateway/x.go", "sitemap.md", "CHANGELOG.md.bak"], globs))
+
+    def test_a_change_outside_the_site_waits_for_no_deploy(self):
+        with mock.patch.object(pipeline, "git", lambda *args, **kw: "internal/x.go"), \
+                mock.patch.object(pipeline, "gh", side_effect=AssertionError("no run is looked up")), \
+                contextlib.redirect_stdout(io.StringIO()) as out:
+            pipeline.step_site({"merged": "m" * 40})
+        self.assertIn("no deploy", out.getvalue())
+
+
+class Main(unittest.TestCase):
+    def test_it_refuses_main_and_a_missing_title(self):
+        for branch, args, expected in (("main\n", ["--title", "x"], "never on main"),
+                                       ("change\n", [], "--title is required")):
+            errors = io.StringIO()
+            with mock.patch.object(pipeline, "git", lambda *a, **kw: "" if a[0] == "status" else "c" * 40), \
+                    mock.patch.object(pipeline.subprocess, "run", lambda *a, **kw: mock.Mock(stdout=branch, returncode=0)), \
+                    contextlib.redirect_stderr(errors):
+                status = pipeline.main(args)
+            self.assertEqual(status, 2)
+            self.assertIn(expected, errors.getvalue())
 
 
 if __name__ == "__main__":

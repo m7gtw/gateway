@@ -1258,7 +1258,13 @@ def run_semgrep(run, harness):
                                 run.proof_image(), "tar", "-C", "/src/.sandbox-out/semgrep", "-cf", "-", "."])
         with tarfile.open(fileobj=io.BytesIO(copy.stdout), mode="r:") as archive:
             archive.extractall(work / "trees", filter="data")
-        drift = tree_drift(work / "trees" / "private", run.sent)
+        # The snapshot's tree: "private" where an export builds a second,
+        # public tree from it; alone, "public" (scripts/semgrep-gate.py).
+        names = [name for name in ("private", "public") if (work / "trees" / name).is_dir()]
+        if not names:
+            print("sandbox: the runner wrote no tree for Semgrep", file=sys.stderr)
+            return 1
+        drift = tree_drift(work / "trees" / names[0], run.sent)
         if drift:
             print("sandbox: the private tree Semgrep would scan is not the snapshot that was sent: "
                   + ", ".join(drift[:10]), file=sys.stderr)
@@ -1279,7 +1285,7 @@ def run_semgrep(run, harness):
             except (OSError, ValueError):
                 pass
         failed = []
-        for name in ("private", "public"):
+        for name in names:
             print(f"sandbox: Semgrep over the {name} tree", flush=True)
             result = subprocess.run([sys.executable, "-I", str(harness / "scripts/semgrep-scan.py"), "--rules", str(rules),
                                      "--source", str(work / "trees" / name), "--output", str(work / "out" / name),

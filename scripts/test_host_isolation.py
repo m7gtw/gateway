@@ -195,7 +195,6 @@ class EntryPoint(unittest.TestCase):
 INLINE_ALLOWED = {
     "scripts/deploy-site.sh": ("node -e", "parses wrangler's JSON answers with Node's built-ins"),
     "scripts/cloudflare-env.sh": ("node -e", "cf_api: one fetch to Cloudflare's API with the token, Node's built-ins"),
-    "scripts/public-export/open-pull-request.sh": ("python3 -I -c", "reads the ruleset's required checks (standard library)"),
 }
 SHELL_CALL = re.compile(r"(?:^\s*|[;&|(`]\s*|\$\(\s*|\bexec\s+|\bif\s+!?\s*|\bthen\s+)"
                         r"(python3|node|npm|npx|go|sh|bash|wrangler)\b([^\n;|&)]*)", re.M)
@@ -279,7 +278,7 @@ class HostEntryPoints(unittest.TestCase):
                           "could not reach api.cloudflare.com"])
         self.assertEqual(sandbox.proxy_refusals(""), [])
 
-    SHELL = ["scripts/push-main.sh", "scripts/deploy-site.sh", "scripts/cloudflare-env.sh", "scripts/ci-local.sh"]
+    SHELL = ["scripts/deploy-site.sh", "scripts/cloudflare-env.sh", "scripts/ci-local.sh"]
 
     def test_they_run_only_what_the_allowlist_names(self):
         allowed = allowlisted()
@@ -290,13 +289,13 @@ class HostEntryPoints(unittest.TestCase):
 
     def test_a_planted_call_is_caught(self):
         allowed = allowlisted()
-        text = (ROOT / "scripts/push-main.sh").read_text(encoding="utf-8")
+        text = (ROOT / "scripts/ci-local.sh").read_text(encoding="utf-8")
         for plant, expected in (("npm --prefix web ci\n", "runs npm"), ("go test ./...\n", "runs go"),
                                 ("python3 scripts/evil.py\n", "scripts/evil.py"),
                                 ("node -e 'x'\n", "inline node"),
                                 ("node docs-site/scripts/x.mjs\n", "docs-site/scripts/x.mjs")):
             with self.subTest(plant=plant):
-                problems = host_call_problems("scripts/push-main.sh", text + plant, allowed)
+                problems = host_call_problems("scripts/ci-local.sh", text + plant, allowed)
                 self.assertTrue(any(expected in p for p in problems), problems)
 
     def test_the_python_entry_points_start_only_listed_scripts(self):
@@ -781,10 +780,10 @@ class Semgrep(unittest.TestCase):
         """The gate on a merge that changes nothing a branch's passing run
         read scans nothing again; another byte of a tree or of the rules
         scans."""
-        def trees(text):
+        def trees(text, names):
             data = io.BytesIO()
             with tarfile.open(fileobj=data, mode="w") as out:
-                for tree in ("private", "public"):
+                for tree in names:
                     info = tarfile.TarInfo(f"./{tree}/a.go")
                     info.size = len(text)
                     out.addfile(info, io.BytesIO(text))
@@ -803,8 +802,8 @@ class Semgrep(unittest.TestCase):
                 return subprocess.CompletedProcess(command, 0)
             return real(command, **kw)
 
-        def once(text):
-            run = fake_run(FakeDocker(trees(text)))
+        def once(text, names=("private", "public")):
+            run = fake_run(FakeDocker(trees(text, names)))
             run.sent = {"a.go": hashlib.sha256(text).hexdigest()}
             before = len(scans)
             with mock.patch.dict(os.environ, {"SEMGREP_RULES": str(rules)}), \
@@ -823,6 +822,9 @@ class Semgrep(unittest.TestCase):
         self.assertEqual(once(b"package b\n")[0], 0, "the rules' .git is not an input")
         (rules / "go.yml").write_text("rules: [x]\n")
         self.assertEqual(once(b"package b\n")[0], 2)
+        # Without an export the snapshot is the one tree, written as public:
+        # scanned once, and held to the files sent like the private one.
+        self.assertEqual(once(b"package c\n", ("public",))[0], 1)
 
     def test_the_container_is_hardened_and_the_lock_is_the_scripts_own(self):
         scan = load("semgrep_scan", ROOT / "scripts/semgrep-scan.py")

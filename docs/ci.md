@@ -185,21 +185,21 @@ Branch protection and required status checks are not available for this private 
 
 ### The public repository's main advances only on green
 
-**Applied 2026-12-07.** The export reaches the public repository as a pull request, and public `main` moves only to a commit whose four checks passed. The two pieces:
+**Applied 2026-12-07.** Every change reaches `main` as a pull request, and `main` moves only to a commit whose four checks passed. The two pieces:
 
-1. **The export as a pull request**, the export's `open-pull-request.sh CLONE MESSAGE [REV]` in the development repository: exports onto a branch `export/<commit>` of the clone (every public check of the export; no clean-Linux record is asked for, because this pull request's CI is that run), pushes it, opens the pull request, waits for the required checks (`gh pr checks --required --watch`) and only then fast-forwards `main` to the very commit the checks passed on. The pull request is never merged with a button: a merge, squash or rebase would write a commit by a person's account, and every commit of the public history is the export's own, by the neutral identity. Pushing the checked commit keeps its hash and closes the pull request as merged. A failed check stops before `main` is touched.
+1. **The integration**, `scripts/integration-pipeline.py --title TITLE` from the change's branch (one resumable pipeline; `--status` shows its steps): the gate (`scripts/quality-gate.sh local`, its sections reused from the change's own run when the tree is the same), the squash of the branch into one commit on `origin/main` by the neutral identity with the title as its message, the push of that commit to the branch and the pull request, the wait for the required checks, the fast-forward of `main` to the very commit the checks passed on, and, when the commit changes the site's inputs, the wait for `Deploy the site`. The pull request is never merged with a button: GitHub's merge, squash or rebase writes a commit by the account that presses it, and every commit of this repository is the neutral identity's. Pushing the checked commit keeps its hash and closes the pull request as merged. A failed check stops before `main` is touched; the same command resumes at the step that failed.
 2. **The rule**, `.github/ruleset.json`, applied by `.github/apply-ruleset.sh --apply` (without `--apply` it prints what it would send): on the default branch, no deletion, no force push, and four required status checks reported by GitHub Actions only: `Public quality gate and Go coverage`, `Secret scan, public tree rules, tracked build outputs, workflow lint`, `Personal data and other products' names (private lists)` and `Semgrep CE security rules`. `bypass_actors` is empty: administrators are held to it too. `scripts/test_ci_local.py` fails when the names drift from the workflow's jobs.
 
 **The order it was applied in**, by a maintainer with an administrator's GitHub CLI session:
 
-1. Export once with `open-pull-request.sh` while the rule does not exist yet, and confirm the four checks report on the pull request under exactly those names (the private-lists job runs there because the branch is in the repository).
+1. Open one pull request while the rule does not exist yet, and confirm the four checks report on the pull request under exactly those names (the private-lists job runs there because the branch is in the repository).
 2. `.github/apply-ruleset.sh` to read what would be created, then `--apply`. A second run answers "nothing to change".
 3. Confirm with a direct push of an unchecked commit to a scratch clone's `main`: GitHub must refuse it, with no "Bypassed" line.
-4. From then on `scripts/integration-pipeline.py --by-pull-request` is the integration's export step.
+4. From then on `scripts/integration-pipeline.py` is the integration.
 
 To verify at step 1, because it cannot be tested without the repository: that the fast-forward push of a commit whose required checks already passed is accepted under the rule (GitHub documents that a commit must pass its checks on another branch before it is pushed to the protected one).
 
-**Pull requests are squash-merged.** A pull request on the public repository becomes one commit on `main` whose message is the pull request's title, so the title describes the change as a commit message would. The hygiene job (`Secret scan, public tree rules, tracked build outputs, workflow lint`) fails a pull request whose commits, head branch or title carry a task ID (`scripts/check-task-ids.py --commits BASE..HEAD --branch BRANCH --title TITLE`, with the public tree rules' pattern, lowercase included); the public tree rules fail a file that does.
+**Pull requests are squash-merged.** A pull request becomes one commit on `main` whose message is the pull request's title (the pipeline's squash, above), so the title describes the change as a commit message would. The hygiene job (`Secret scan, public tree rules, tracked build outputs, workflow lint`) fails a pull request whose commits, head branch or title carry a task ID (`scripts/check-task-ids.py --commits BASE..HEAD --branch BRANCH --title TITLE`, with the public tree rules' pattern, lowercase included); the public tree rules fail a file that does.
 
 ## Versions: release candidates and the final release
 

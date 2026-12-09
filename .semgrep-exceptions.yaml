@@ -168,7 +168,7 @@ rules:
       - scripts/record-provider-calls.py: 3
       - scripts/fuzz-targets.py: 3
       - clients/python/m7gtw_prompts/agent_eval.py: 1
-      - scripts/integration-pipeline.py: 2
+      - scripts/integration-pipeline.py: 1
       - scripts/ci_local.py: 3
       - scripts/sandbox.py: 12
       - scripts/release_local_go.py: 1

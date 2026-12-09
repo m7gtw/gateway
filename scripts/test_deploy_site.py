@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""scripts/deploy-site.sh deploys only what changed; scripts/push-main.sh deploys after every push.
+"""scripts/deploy-site.sh deploys only what changed.
 
 The real deploy-site.sh, cloudflare-env.sh and site-deploy-diff.py run in a
 scratch repository with a stand-in build (it copies a source folder to
@@ -10,9 +10,7 @@ with no change deploys and uploads nothing; a change prints what was added,
 changed and removed and uploads only those files; a Functions source counts;
 a deploy made elsewhere, --full and a lost record redeploy; a failed list or
 deploy fails the script and keeps the record; the preview prints one address;
-the token never reaches argv or the output. push-main.sh refuses another
-branch or a dirty tree, pushes, deploys, and fails loudly when the deploy
-fails after the push. Offline, about ten seconds.
+the token never reaches argv or the output. Offline, about ten seconds.
 """
 import json
 import os
@@ -100,8 +98,8 @@ WRANGLER = textwrap.dedent('''\
 ''' % TOKEN)
 
 
-# push-main.sh commits too (its --publish-only path cherry-picks): the
-# identity is the test's own, never the workstation's. Without it the tests
+# The scratch repository's commits carry the test's own
+# identity, never the workstation's. Without it the tests
 # passed on macOS, whose git invents an address from the host name, and
 # failed in a clean Linux home (the isolated runner's first run).
 IDENTITY = {"GIT_AUTHOR_NAME": "test", "GIT_AUTHOR_EMAIL": "test@example.com",

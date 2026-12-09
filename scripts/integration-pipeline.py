@@ -1,65 +1,79 @@
 #!/usr/bin/env python3
-"""The integration of a commit of main, as one resumable pipeline.
+"""The integration of a branch into main, as one resumable pipeline.
 
-Integrating main is a fixed sequence, each step of which can fail for its
-own reason: the gate, the clean-Linux run of the public CI, the push (with
-the site deploy), the export to the public repository, the public CI. A
-failure at the fourth step used to mean starting again at the first. This
-runs them in order, records each step that finished under the commit, and a
-second run for the same commit resumes at the step that failed:
+A change reaches main only through a pull request whose required checks
+passed (.github/ruleset.json). Each step can fail for its own reason; this
+runs them in order, records each step that finished under the branch's
+commit, and a second run for the same commit resumes at the step that
+failed. From the branch's worktree, with the GitHub CLI signed in:
 
-    scripts/integration-pipeline.py --public-clone DIR --message 'export: ...'
+    scripts/integration-pipeline.py --title 'TITLE' [--body-file FILE]
     scripts/integration-pipeline.py --status
-    scripts/integration-pipeline.py --dry-run --public-clone DIR --message M
+    scripts/integration-pipeline.py --dry-run --title 'TITLE'
 
-    gate        scripts/quality-gate.sh local, the gate every change runs on its
-                final commit (rule 16), so a merge whose inputs equal a
-                change's passing run reuses every section (its sections are themselves
-                reused by content hash, scripts/gate_records.py)
-    ci-local    scripts/ci-local.sh: the public CI's jobs in the isolated
-                runner, recorded under the exported tree's hash; not a step
-                with --by-pull-request, whose public CI is that run
-    push        scripts/push-main.sh: pushes main, deploys the site (only
-                what changed)
-    export      scripts/export-public.py --onto the public clone, then the
-                push of the public main; skipped when the clone already
-                holds this commit's public tree. With --by-pull-request it
-                is scripts/public-export/open-pull-request.sh instead, which
-                moves public main only after the required checks passed
-    public-ci   waits for the public CI's run on the exported commit; when
-                a job failed, rerun only that job (gh run rerun RUN
-                --failed) and run this again
+    gate          scripts/quality-gate.sh local (rule 16) on the branch's
+                  commit; a tree whose sections already passed in the
+                  change's own run reuses every one of them (their records
+                  are keyed by content hash, scripts/gate_records.py)
+    pull-request  squashes the branch into one commit on origin/main, by the
+                  project's neutral identity, the title as its message (the
+                  same tree the gate passed), pushes it to the branch and
+                  opens the pull request (or updates its title)
+    checks        waits for the required checks on that commit; a failure
+                  stops here with main untouched
+    merge         fast-forwards main to that very commit and deletes the
+                  branch: GitHub shows the pull request merged. Not a merge
+                  button: a merge, squash or rebase on GitHub writes a commit
+                  by the account that presses it, and every commit of this
+                  repository is the neutral identity's (the private-lists
+                  job reads each pushed commit's author and committer)
+    site          when the commit changes what the site is built from (the
+                  paths of .github/workflows/deploy-site.yml), waits for
+                  that workflow's run on it
 
-The record is keyed by the commit: another commit starts at the first step,
-and nothing is carried over. --from STEP runs again from a step that is
-recorded as done; --only STEP runs one. The steps are idempotent by
-themselves (a pushed commit is not pushed twice, an exported tree is not
-committed twice), so repeating one is safe; the record only saves the time.
+The record is keyed by the branch's commit: another commit starts at the
+first step. --from STEP runs again from a step recorded as done; --only STEP
+runs one. Every step is idempotent by itself (the squash of the same tree on
+the same base is the same commit, a pushed commit is not pushed twice), so
+repeating one is safe; the record only saves the time.
 """
 import argparse
 import datetime
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import time
 
 ROOT = Path(__file__).resolve().parent.parent
-ORDER = ("gate", "ci-local", "push", "export", "public-ci")
+ORDER = ("gate", "pull-request", "checks", "merge", "site")
 RECORDS_ENV = "INTEGRATION_PIPELINE_RECORDS"
-PUBLIC_REPOSITORY = os.environ.get("M7GTW_PUBLIC_REPOSITORY", "m7gtw/gateway")
+REPOSITORY = os.environ.get("M7GTW_PUBLIC_REPOSITORY", "m7gtw/gateway")
+# The project's neutral identity: every commit of main is its own.
+IDENTITY = {"GIT_AUTHOR_NAME": "m7gtw", "GIT_AUTHOR_EMAIL": "noreply@m7gtw.com",
+            "GIT_COMMITTER_NAME": "m7gtw", "GIT_COMMITTER_EMAIL": "noreply@m7gtw.com"}
+POLL_SECONDS = int(os.environ.get("M7GTW_CHECK_POLL_SECONDS", "15"))
+CHECKS_MINUTES = 60
+FAILED = {"fail", "cancel"}
 
 
 class PipelineError(Exception):
     pass
 
 
-def git(*args, cwd=ROOT):
-    result = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True)
+def git(*args, cwd=None, env=None):
+    result = subprocess.run(["git", *args], cwd=cwd or ROOT, capture_output=True, text=True,
+                            env=None if env is None else {**os.environ, **env})
     if result.returncode:
         raise PipelineError(f"git {' '.join(args)} failed: {result.stderr.strip()[-300:]}")
     return result.stdout.strip()
+
+
+def gh(*args):
+    result = subprocess.run(["gh", *args], cwd=ROOT, capture_output=True, text=True)
+    return result.returncode, result.stdout, result.stderr.strip()[-300:]
 
 
 def records_dir():
@@ -91,121 +105,174 @@ def save(state, directory):
     os.replace(scratch, path)
 
 
-def call(command, cwd=ROOT):
+def call(command, cwd=None):
     """A step's command: its output is the user's; a failure stops the step."""
     print("+ " + " ".join(str(part) for part in command), flush=True)
-    result = subprocess.run([str(part) for part in command], cwd=cwd)
+    result = subprocess.run([str(part) for part in command], cwd=cwd or ROOT)
     if result.returncode:
         raise PipelineError(f"{command[0]} exited {result.returncode}")
 
 
-def public_tree(commit):
-    out = subprocess.run([sys.executable, str(ROOT / "scripts/ci_local.py"), "tree", "--rev", commit], cwd=ROOT,
-                         capture_output=True, text=True)
-    if out.returncode:
-        raise PipelineError("cannot compute the commit's public tree: " + out.stderr.strip()[-300:])
-    return out.stdout.strip()
+def required_checks(ruleset=None):
+    rules = json.loads((ruleset or ROOT / ".github/ruleset.json").read_text(encoding="utf-8"))["rules"]
+    names = sorted(check["context"] for rule in rules if rule["type"] == "required_status_checks"
+                   for check in rule["parameters"]["required_status_checks"])
+    if not names:
+        raise PipelineError(".github/ruleset.json requires no check")
+    return names
+
+
+def site_paths(workflow=None):
+    """The push paths of .github/workflows/deploy-site.yml, read without a
+    YAML library (the development machine's python3 has none): the list
+    under on.push.paths."""
+    lines = (workflow or ROOT / ".github/workflows/deploy-site.yml").read_text(encoding="utf-8").splitlines()
+    start = next((i for i, line in enumerate(lines) if line.strip() == "paths:"), None)
+    if start is None:
+        raise PipelineError("deploy-site.yml lists no push paths")
+    paths = []
+    for line in lines[start + 1:]:
+        item = re.match(r'\s+-\s+"?([^"\s]+)"?\s*$', line)
+        if not item:
+            break
+        paths.append(item.group(1))
+    return paths
+
+
+def touches_site(changed, globs):
+    for path in changed:
+        for glob in globs:
+            if glob.endswith("/**") and path.startswith(glob[:-2]) or path == glob:
+                return True
+    return False
+
+
+def squash(context):
+    """One commit on origin/main with the branch's tree, by the neutral
+    identity: the same tree and base always give the same commit."""
+    base = git("rev-parse", "origin/main")
+    if subprocess.run(["git", "merge-base", "--is-ancestor", base, context["commit"]], cwd=ROOT).returncode:
+        raise PipelineError("the branch is not on origin/main: rebase it (git fetch origin main && git rebase origin/main), "
+                            "then run this again; the gate reruns only what the new base changed")
+    tree = git("rev-parse", f"{context['commit']}^{{tree}}")
+    if tree == git("rev-parse", f"{base}^{{tree}}"):
+        raise PipelineError("the branch changes nothing on origin/main")
+    stamp = git("show", "-s", "--format=%cI", context["commit"])
+    return git("commit-tree", tree, "-p", base, "-m", context["title"],
+               env={**IDENTITY, "GIT_AUTHOR_DATE": stamp, "GIT_COMMITTER_DATE": stamp})
 
 
 def step_gate(context):
-    call(["sh", "scripts/quality-gate.sh", "local"])
+    call(["sh", "scripts/quality-gate.sh", "local", *context.get("gate_args", [])])
 
 
-def step_ci_local(context):
-    call(["sh", "scripts/ci-local.sh", "--rev", context["commit"]])
-
-
-def step_push(context):
-    call(["sh", "scripts/push-main.sh"])
-
-
-def step_export(context):
-    clone, message = context["clone"], context["message"]
-    if context["by_pull_request"]:
-        # Exports, opens the pull request, waits for the required checks and
-        # only then moves public main: it covers the next step too.
-        call(["sh", "scripts/public-export/open-pull-request.sh", clone, message, context["commit"]])
+def step_pull_request(context):
+    git("fetch", "--quiet", "origin", "main")
+    squashed = squash(context)
+    context["squashed"] = squashed
+    call(["git", "push", "--force-with-lease", "origin", f"{squashed}:refs/heads/{context['branch']}"])
+    status, out, _ = gh("pr", "view", context["branch"], "--repo", REPOSITORY, "--json", "number,state", "--jq", ".state")
+    if status == 0 and out.strip() == "OPEN":
+        call(["gh", "pr", "edit", context["branch"], "--repo", REPOSITORY, "--title", context["title"]])
         return
-    if git("rev-parse", "HEAD^{tree}", cwd=clone) == public_tree(context["commit"]):
-        print("export: the public clone already holds this commit's public tree; not exported again")
-    else:
-        call([sys.executable, "scripts/export-public.py", "--rev", context["commit"], "--onto", clone, "--message", message])
-    call(["git", "push", "origin", "HEAD:main"], cwd=clone)
+    body = context.get("body") or "main is fast-forwarded to this commit once its required checks pass."
+    call(["gh", "pr", "create", "--repo", REPOSITORY, "--base", "main", "--head", context["branch"],
+          "--title", context["title"], "--body", body])
 
 
-def step_public_ci(context):
-    exported = git("rev-parse", "HEAD", cwd=context["clone"])
-    deadline = time.monotonic() + 600
+def check_states(context):
+    status, out, err = gh("pr", "checks", context["branch"], "--repo", REPOSITORY, "--json", "name,bucket")
+    # gh answers 8 while checks are pending, and an error before the first
+    # report; the JSON is printed all the same once there is one.
+    try:
+        return {check["name"]: check["bucket"] for check in json.loads(out or "[]")}
+    except ValueError:
+        raise PipelineError(f"gh pr checks gave no JSON (exit {status}): {err}")
+
+
+def step_checks(context, sleep=time.sleep, clock=time.monotonic):
+    required = required_checks()
+    deadline = clock() + CHECKS_MINUTES * 60
     while True:
-        listed = subprocess.run(["gh", "run", "list", "--repo", PUBLIC_REPOSITORY, "--workflow", "ci.yml", "--commit", exported,
-                                 "--json", "databaseId,status,conclusion", "--limit", "1"], capture_output=True, text=True)
-        if listed.returncode:
-            raise PipelineError("gh run list failed: " + listed.stderr.strip()[-300:])
-        runs = json.loads(listed.stdout or "[]")
+        states = check_states(context)
+        failed = [name for name in required if states.get(name) in FAILED]
+        if failed:
+            raise PipelineError(f"required check failed: {'; '.join(failed)}. main was not moved. Fix it on the branch "
+                                "and run this again, or rerun only the failed job (gh run rerun RUN --failed) and "
+                                "run this again with --from checks")
+        missing = [name for name in required if states.get(name) != "pass"]
+        if not missing:
+            print(f"checks: the {len(required)} required checks passed", flush=True)
+            return
+        if clock() > deadline:
+            raise PipelineError(f"required checks not passed after {CHECKS_MINUTES} minutes: {'; '.join(missing)}")
+        print(f"checks: waiting for {'; '.join(missing)}", flush=True)
+        sleep(POLL_SECONDS)
+
+
+def step_merge(context):
+    squashed = context.get("squashed") or git("rev-parse", f"origin/{context['branch']}")
+    git("fetch", "--quiet", "origin", "main", context["branch"])
+    if git("rev-parse", f"origin/{context['branch']}") != squashed:
+        raise PipelineError("the pull request's branch moved after its checks: run this again with --from pull-request")
+    if subprocess.run(["git", "merge-base", "--is-ancestor", "origin/main", squashed], cwd=ROOT).returncode:
+        raise PipelineError("main moved since the squash: rebase the branch on origin/main and run this again")
+    call(["git", "push", "origin", f"{squashed}:refs/heads/main"])
+    call(["git", "push", "origin", "--delete", context["branch"]])
+    context["merged"] = squashed
+    print(f"merge: main is at {squashed}", flush=True)
+
+
+def step_site(context, sleep=time.sleep, clock=time.monotonic):
+    merged = context.get("merged") or git("rev-parse", "origin/main")
+    changed = git("diff-tree", "--no-commit-id", "--name-only", "-r", f"{merged}^", merged).splitlines()
+    if not touches_site(changed, site_paths()):
+        print("site: the change does not touch what the site is built from; no deploy", flush=True)
+        return
+    deadline = clock() + 600
+    while True:
+        status, out, err = gh("run", "list", "--repo", REPOSITORY, "--workflow", "deploy-site.yml", "--commit", merged,
+                              "--json", "databaseId", "--limit", "1")
+        if status:
+            raise PipelineError("gh run list failed: " + err)
+        runs = json.loads(out or "[]")
         if runs:
             break
-        if time.monotonic() > deadline:
-            raise PipelineError(f"the public CI started no run for {exported[:12]} within ten minutes")
-        time.sleep(15)
-    run = str(runs[0]["databaseId"])
-    watched = subprocess.run(["gh", "run", "watch", run, "--repo", PUBLIC_REPOSITORY, "--exit-status", "--interval", "30"])
-    if watched.returncode:
-        raise PipelineError(f"public CI run {run} did not pass. Rerun only the failed jobs: "
-                            f"gh run rerun {run} --repo {PUBLIC_REPOSITORY} --failed; then run this pipeline again, "
-                            "which resumes here")
-    print(f"public-ci: run {run} passed on {exported[:12]}")
+        if clock() > deadline:
+            raise PipelineError(f"Deploy the site started no run for {merged[:12]} within ten minutes")
+        sleep(POLL_SECONDS)
+    run_id = str(runs[0]["databaseId"])
+    if subprocess.run(["gh", "run", "watch", run_id, "--repo", REPOSITORY, "--exit-status", "--interval", "30"]).returncode:
+        raise PipelineError(f"Deploy the site run {run_id} failed: read its log, fix the cause, then rerun it "
+                            f"(gh run rerun {run_id} --repo {REPOSITORY} --failed) and run this with --only site")
+    print(f"site: Deploy the site run {run_id} passed on {merged[:12]}", flush=True)
 
 
-STEPS = {"gate": step_gate, "ci-local": step_ci_local, "push": step_push, "export": step_export,
-         "public-ci": step_public_ci}
+STEPS = {"gate": step_gate, "pull-request": step_pull_request, "checks": step_checks, "merge": step_merge,
+         "site": step_site}
 
 
-def pipeline_steps(by_pull_request):
-    """The steps of a run. By pull request, the pull request's public CI is
-    the clean Linux run: no ci-local step before the push, and
-    the export step waits for that CI before public main moves."""
-    steps = dict(STEPS)
-    if by_pull_request:
-        del steps["ci-local"]
-        del steps["public-ci"]
-    return steps
-
-
-def overrides(commit, directory):
-    """The emergency overrides of the clean-Linux record logged for this
-    commit (scripts/ci_local.py): a summary never leaves one out."""
-    log = directory.parent / "ci-local" / "overrides.log"
-    found = []
-    try:
-        for line in log.read_text(encoding="utf-8").splitlines():
-            entry = json.loads(line)
-            if entry.get("commit") == commit:
-                found.append(f"  OVERRIDE of the clean-Linux record at {entry.get('time')} for {entry.get('what')}: {entry.get('reason')}")
-    except (OSError, ValueError):
-        pass
-    return found
-
-
-def status_text(state, directory=None):
+def status_text(state):
     lines = [f"integration of {state['commit'][:12]}:"]
     for name in ORDER:
         done = state["steps"].get(name)
         if not done:
-            lines.append(f"  {name:<10} pending")
+            lines.append(f"  {name:<12} pending")
         elif done["status"] == "done":
-            lines.append(f"  {name:<10} done at {done['time']} ({done['seconds']} s)")
+            lines.append(f"  {name:<12} done at {done['time']} ({done['seconds']} s)")
         else:
-            lines.append(f"  {name:<10} FAILED at {done['time']}: {done.get('error', '')}")
-    if directory is not None:
-        lines += overrides(state["commit"], directory)
+            lines.append(f"  {name:<12} FAILED at {done['time']}: {done.get('error', '')}")
     return "\n".join(lines)
 
 
 def run(context, steps=None, directory=None, start=None, only=None):
-    """Runs the steps not yet done for the commit; returns the exit status."""
+    """Runs the steps not yet done for the commit; returns the exit status.
+    What a step learns for the next ones (the squashed and the merged
+    commit) is kept in the record, so a resumed run has it."""
     steps = STEPS if steps is None else steps
     directory = directory or records_dir()
     state = load(context["commit"], directory)
+    context.update(state.get("context", {}))
     names = [name for name in ORDER if name in steps]
     for chosen in (start, only):
         if chosen is not None and chosen not in names:
@@ -236,22 +303,20 @@ def run(context, steps=None, directory=None, start=None, only=None):
                   f"it resumes at {name} for commit {context['commit'][:12]}", file=sys.stderr)
             return 1
         state["steps"][name] = {"status": "done", "time": now(), "seconds": int(time.monotonic() - started)}
+        state["context"] = {key: context[key] for key in ("squashed", "merged") if key in context}
         save(state, directory)
         print(f"pipeline: {name} done in {state['steps'][name]['seconds']} s", flush=True)
     if only is None:
         print(f"pipeline: done; {context['commit'][:12]} is integrated")
-    for line in overrides(context["commit"], directory):
-        print("pipeline:" + line[1:], file=sys.stderr)
     return 0
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter,
                                      allow_abbrev=False)
-    parser.add_argument("--public-clone", type=Path, help="a clean clone of the public repository, on its main")
-    parser.add_argument("--message", help="the export commit's message")
-    parser.add_argument("--by-pull-request", action="store_true",
-                        help="export through a pull request (scripts/public-export/open-pull-request.sh)")
+    parser.add_argument("--title", help="the pull request's title, which becomes the commit message on main")
+    parser.add_argument("--body-file", type=Path, help="the pull request's description")
+    parser.add_argument("--postgres", action="store_true", help="gate with --postgres (store, migration or persistence code)")
     parser.add_argument("--from", dest="start", choices=ORDER, help="run again from this step")
     parser.add_argument("--only", choices=ORDER, help="run this step alone")
     parser.add_argument("--status", action="store_true", help="print the steps recorded for this commit")
@@ -262,21 +327,23 @@ def main(argv=None):
         directory = records_dir()
         if args.status or args.dry_run:
             state = load(commit, directory)
-            print(status_text(state, directory))
+            print(status_text(state))
             if args.dry_run:
                 pending = [name for name in ORDER if state["steps"].get(name, {}).get("status") != "done"]
                 print("would run: " + (", ".join(pending) if pending else "nothing"))
             return 0
-        branch = subprocess.run(["git", "symbolic-ref", "--quiet", "--short", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
-        if branch != "main":
-            raise PipelineError(f"on '{branch or 'a detached HEAD'}', not main: the pipeline integrates main")
+        branch = subprocess.run(["git", "symbolic-ref", "--quiet", "--short", "HEAD"], cwd=ROOT, capture_output=True,
+                                text=True).stdout.strip()
+        if not branch or branch == "main":
+            raise PipelineError(f"on '{branch or 'a detached HEAD'}': run this on the change's branch, never on main")
         if git("status", "--porcelain"):
             raise PipelineError("the tree has uncommitted changes: every step runs on the commit")
-        if not args.public_clone or not args.message:
-            raise PipelineError("--public-clone and --message are required (the export's clone and commit message)")
-        context = {"commit": commit, "clone": args.public_clone.resolve(), "message": args.message,
-                   "by_pull_request": args.by_pull_request}
-        return run(context, pipeline_steps(args.by_pull_request), directory, args.start, args.only)
+        if not args.title or not args.title.strip():
+            raise PipelineError("--title is required: the pull request's title, the commit message on main")
+        context = {"commit": commit, "branch": branch, "title": args.title.strip(),
+                   "body": args.body_file.read_text(encoding="utf-8") if args.body_file else "",
+                   "gate_args": ["--postgres"] if args.postgres else []}
+        return run(context, STEPS, directory, args.start, args.only)
     except PipelineError as error:
         print(f"pipeline: {error}", file=sys.stderr)
         return 2

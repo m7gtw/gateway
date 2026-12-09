@@ -31,13 +31,15 @@ def main(argv):
     sys.path.insert(0, str(SCRIPTS))
     spec.loader.exec_module(gate)
     # The tree is /src whoever's code reads it.
-    gate.ROOT = gate.export.ROOT = ROOT
+    gate.ROOT = ROOT
+    if gate.export:
+        gate.export.ROOT = ROOT
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)
     commit = gate.snapshot()
-    private = gate.write_private(commit, out / "private")
-    public = gate.export.build(commit, out / "public")[1]
-    print(f"semgrep trees: private {private} files, public {public} files (snapshot {commit[:12]})")
+    files = gate.write_trees(commit, out)
+    print("semgrep trees: " + ", ".join(f"{name} {count} files" for name, count in files.items())
+          + f" (snapshot {commit[:12]})")
     return 0
 
 

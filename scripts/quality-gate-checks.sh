@@ -949,7 +949,7 @@ python3 scripts/test_check_sleep_budget_growth.py
 fi
 fi
 # The release-content check's tests build scratch Git repositories (about
-# 4 s); the deploy test drives scripts/deploy-site.sh and scripts/push-main.sh
+# 4 s); the deploy test drives scripts/deploy-site.sh
 # with a stand-in wrangler (about 9 s).
 if in_group checks && private_tree && section 'release content tooling' release site tooling; then
 python3 scripts/test_check_release_content.py

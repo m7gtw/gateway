@@ -168,8 +168,6 @@ scripts/test_deploy_site.py internal-records
 scripts/ci_local.py missing-path
 scripts/ci-local/job.sh missing-path
 scripts/host-allowlist.txt missing-path
-scripts/integration-pipeline.py missing-path
-scripts/push-main.sh missing-path
 scripts/release_local_go.py missing-path
 scripts/semgrep-gate.py missing-path
 scripts/sandbox.py missing-path
