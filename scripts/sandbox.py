@@ -63,8 +63,8 @@ to the harness before it is merged); any other value is refused.
     sandbox.py site                             the site build (scripts/
                                                 build-site.sh), its outputs
                                                 back for the deploy upload
-    sandbox.py job --source CLONE --job JOB     one public CI job on an
-                                                exported clone (ci-local)
+    sandbox.py job --source CLONE --job JOB     one public CI job on a
+                                                commit's clone (ci-local)
     sandbox.py prove                            the isolation proof, in full
     sandbox.py image                            build (once per inputs) and
                                                 print the runner image
@@ -1162,7 +1162,7 @@ def prepare_tree(run, base):
 
 
 def prepare_clone(run, clone):
-    """A fresh clone of an exported public tree at /src (ci-local): nothing
+    """A fresh clone of one commit at /src (ci-local): nothing
     of an earlier run is kept, as on a hosted runner."""
     with tempfile.TemporaryDirectory(prefix=f"{PREFIX}-bundle-") as work:
         bundle = Path(work) / "history.bundle"
@@ -2492,7 +2492,7 @@ def job_env(clean):
 
 
 def command_job(args, docker, tree, harness):
-    """One public CI job on an exported clone (scripts/ci_local.py)."""
+    """One public CI job on a clone of one commit (scripts/ci_local.py)."""
     clone = Path(args.source).resolve()
     entry = json.loads(args.entry) if args.entry else {}
     with started(docker, clone, harness, args.cpus, clean=args.clean) as run:
@@ -2614,7 +2614,7 @@ def main(argv=None):
     parser.add_argument("--postgres", action="store_true", help="gate: run the PostgreSQL stage too (store, migration "
                         "and persistence changes)")
     parser.add_argument("--rerun", action="store_true", help="gate: reuse no gate section")
-    parser.add_argument("--source", help="job: the exported clone")
+    parser.add_argument("--source", help="job: the clone of the commit")
     parser.add_argument("--job", help="job: the workflow job")
     parser.add_argument("--entry", help="job: the job's matrix entry as JSON (stage, shard)")
     parser.add_argument("--clean", action="store_true",

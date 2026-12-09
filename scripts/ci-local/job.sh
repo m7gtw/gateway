@@ -1,8 +1,8 @@
 #!/bin/bash
 # One job of the public CI workflow in the isolated runner (scripts/sandbox.py
 # job, which scripts/ci-local.sh calls): the steps of
-# scripts/public-export/ci.yml for that job, in the same order, on a fresh
-# clone of the exported tree at /src.
+# .github/workflows/ci.yml for that job, in the same order, on a fresh
+# clone of the commit at /src.
 #
 #   job.sh hygiene|JOB      JOB: a job of the workflow's stage matrix
 #                           (static, unit, go-1, postgres-2, ...)
@@ -21,7 +21,7 @@ set -euo pipefail
 job=${1:?usage: job.sh hygiene or a job of the stage matrix}
 step() { printf '\nci-local [%s]: %s\n' "$job" "$*"; }
 
-step 'checkout (a fresh clone of the exported commit at /src: tracked files only, no build output, no ignored folder)'
+step 'checkout (a fresh clone of the commit at /src: tracked files only, no build output, no ignored folder)'
 cd /src
 RUNNER_TEMP=$(mktemp -d /tmp/runner.XXXXXX)
 export RUNNER_TEMP

@@ -300,24 +300,5 @@ class DeploySite(unittest.TestCase):
         self.assertIn("usage", result.stderr)
 
 
-PUSH_DEPLOY_STUB = """#!/bin/sh
-echo "deploy ran at $(git rev-parse --short HEAD)" >> "$DEPLOY_STUB_LOG"
-exit "${DEPLOY_STUB_EXIT:-0}"
-"""
-
-
-# Stands for scripts/ci_local.py: records how it was asked and answers as told.
-CI_LOCAL_STUB = """import os, sys
-open(os.environ["CI_LOCAL_STUB_LOG"], "a").write(" ".join(sys.argv[1:]) + "\\n")
-if os.environ.get("CI_LOCAL_STUB_EXIT", "0") != "0":
-    sys.stderr.write("ci-local: no clean-Linux pass for the public tree\\n")
-sys.exit(int(os.environ.get("CI_LOCAL_STUB_EXIT", "0")))
-"""
-
-
-
-
-
-
 if __name__ == "__main__":
     unittest.main()

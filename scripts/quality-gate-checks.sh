@@ -245,6 +245,9 @@ gate_documentation_site() {
     npm --prefix docs-site ci --offline --no-audit --no-fund || return
   fi
   npm --prefix docs-site run build || return
+  # The search index is the same bytes however the file system lists the
+  # pages: two index builds of a few pages compared, about a second.
+  node --test docs-site/test/*.test.mjs || return
   npm --prefix docs-site run check
 }
 gate_producer() {

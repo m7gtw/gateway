@@ -93,7 +93,7 @@ def main():
         if result.returncode:
             raise SystemExit("prepare: clone failed: " + result.stderr.strip()[-400:])
         if git("rev-parse", "HEAD").strip() != meta["head"]:
-            raise SystemExit("prepare: the clone is not at the exported commit")
+            raise SystemExit("prepare: the clone is not at the commit asked for")
         print(f"prepare: fresh clone of {meta['head'][:12]} at {SOURCE}")
         return 0
     if not (SOURCE / ".git").is_dir():

@@ -2,12 +2,11 @@
 """The public CI, reproduced on this machine, job by job.
 
 A failure the public CI finds costs a CI round; the same failure reproduced
-here costs minutes and can be rerun alone. scripts/ci-local.sh builds the public tree
-from a commit with the export (scripts/export-public.py, every public check
-included), then runs the jobs of the public workflow
-(scripts/public-export/ci.yml) in a clean Linux container, each on a fresh
-clone of that tree: no console build, no git-ignored folder, no file the
-export leaves out, Linux instead of macOS. The jobs are the workflow's:
+here costs minutes and can be rerun alone. scripts/ci-local.sh runs the jobs
+of the public workflow (.github/workflows/ci.yml) on a commit of this
+repository in a clean Linux container, each on a fresh clone of that commit:
+no console build, no git-ignored folder, no uncommitted change, Linux
+instead of macOS. The jobs are the workflow's:
 
     static, unit, go-K,      scripts/quality-gate.sh public, one stage or
     postgres-K               shard each, as the workflow's stage matrix
@@ -17,20 +16,16 @@ export leaves out, Linux instead of macOS. The jobs are the workflow's:
                              tracked build output, actionlint
 
 The workflow's two other jobs run elsewhere on this machine: the private
-lists (personal data, other products' names) are checked by the export
-itself, with the lists required, and Semgrep over the public tree by
-scripts/semgrep-gate.py in the full gate.
+lists (personal data, other products' names) and Semgrep in the gate
+(scripts/quality-gate.sh local, in the isolated runner).
 
-A job that passes is recorded under the hash of the exported tree (the Git
-tree object the public commit will have), so a second run for the same tree
-runs nothing and a failed run resumes at the job that failed. When every job
-has passed, the tree has a pass record: the direct export onto the public
-clone's main refuses a commit without one (an export onto an export/
-branch, for a pull request, does not: its CI is the run).
+A job that passes is recorded under the hash of the commit's tree (its Git
+tree object), so a second run for the same tree runs nothing and a failed
+run resumes at the job that failed.
 
     ci-local.sh [run] [--rev REV] [--clean] [--rerun] [--job NAME]... [--cpus N]
-    ci-local.sh check [--rev REV]   exit 0 only when REV's public tree passed
-    ci-local.sh tree [--rev REV]    the public tree hash of REV
+    ci-local.sh check [--rev REV]   exit 0 only when REV's tree passed every job
+    ci-local.sh tree [--rev REV]    the tree hash of REV
 
 The default run mirrors a pull request run of the workflow: dependency and
 Go caches in Docker volumes, and gate sections that passed on identical
@@ -41,16 +36,14 @@ Every job runs in the isolated runner (scripts/sandbox.py): the main
 checkout's launcher, an unprivileged read-only container with no Docker
 socket, no network in the test phase and none of this machine's
 credentials; the PostgreSQL jobs' services are started by the launcher on
-the runner's own loopback. Since the export goes by pull request, the
-public CI on that pull request is the one full Linux run and
-scripts/push-main.sh no longer asks for this record: ci-local is the tool
-that reproduces a public CI failure here, job by job.
+the runner's own loopback. Nothing requires a pass before a push: the CI on
+the pull request is the one full Linux run, and ci-local is the tool that
+reproduces one of its failures here, job by job.
 """
 import argparse
 import datetime
 import fcntl
 import hashlib
-import importlib.util
 import json
 import os
 from pathlib import Path
@@ -63,11 +56,7 @@ import time
 
 ROOT = Path(__file__).resolve().parent.parent
 CONTEXT = ROOT / "scripts/ci-local"
-# The public CI workflow: in the development repository, the export's copy
-# (written as .github/workflows/ci.yml of the public tree); in the public
-# tree, that file itself.
-WORKFLOW = next((p for p in (ROOT / "scripts/public-export/ci.yml", ROOT / ".github/workflows/ci.yml") if p.is_file()),
-                ROOT / ".github/workflows/ci.yml")
+WORKFLOW = ROOT / ".github/workflows/ci.yml"
 MATRIX_JOB = re.compile(r"^ +- \{job: ([a-z0-9-]+), stage: ", re.M)
 
 
@@ -91,7 +80,6 @@ def workflow_jobs(text):
 JOBS = workflow_jobs(WORKFLOW.read_text(encoding="utf-8"))
 ORDER = tuple(JOBS)
 RECORDS_ENV = "CI_LOCAL_RECORDS"
-OVERRIDE_ENV = "CI_LOCAL_OVERRIDE"
 
 
 class CILocalError(Exception):
@@ -113,33 +101,25 @@ def records_dir():
     return common / "m7gtw-gate-records" / "ci-local"
 
 
-def export_module():
-    spec = importlib.util.spec_from_file_location("export_public", ROOT / "scripts/export-public.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-def public_tree(rev="HEAD"):
-    """(commit, tree hash) of the public tree the export builds from a
-    commit: the files as the export writes them, staged the way the export
-    stages them. No check runs; the hash only names the content."""
-    export = export_module()
-    tmp = Path(tempfile.mkdtemp(prefix="m7gtw-ci-local-tree-"))
+def public_tree(rev="HEAD", root=ROOT):
+    """(commit, tree hash) of a commit: the tree is what the public CI
+    checks out, so its hash names the content a pass covers."""
     try:
-        out = tmp / "public"
-        out.mkdir()
-        try:
-            commit, _count = export.build(rev, out)
-        except export.Refused as error:
-            raise CILocalError(f"the export refuses {rev}: {error}") from None
-        except subprocess.CalledProcessError as error:
-            raise CILocalError(f"cannot read {rev}: {(error.stderr or b'').decode(errors='replace').strip()[-200:]}") from None
-        git("init", "-q", "-b", "main", cwd=out)
-        git("add", "-A", cwd=out)
-        return commit, git("write-tree", cwd=out)
-    finally:
-        shutil.rmtree(tmp, ignore_errors=True)
+        return git("rev-parse", f"{rev}^{{commit}}", cwd=root), git("rev-parse", f"{rev}^{{tree}}", cwd=root)
+    except CILocalError:
+        raise CILocalError(f"cannot read {rev}: not a commit of {root}") from None
+
+
+def clone_tree(rev, out, root=ROOT):
+    """A fresh clone of the commit at out, its history included (the
+    hygiene job's secret scan reads it, as the workflow's checkout with
+    fetch-depth 0 does), its objects borrowed from this repository rather
+    than copied. Returns (commit, tree)."""
+    commit, tree = public_tree(rev, root)
+    common = git("rev-parse", "--path-format=absolute", "--git-common-dir", cwd=root)
+    git("clone", "--quiet", "--shared", "--no-checkout", common, str(out), cwd=root)
+    git("-c", "advice.detachedHead=false", "checkout", "--quiet", "--detach", commit, cwd=out)
+    return commit, tree
 
 
 def load_record(tree, directory=None):
@@ -228,49 +208,16 @@ def now():
 
 
 def check(rev="HEAD", directory=None):
-    """(ok, message): whether rev's public tree has a pass record."""
+    """(ok, message): whether rev's tree has a pass record."""
     commit, tree = public_tree(rev)
     record = load_record(tree, directory)
     if passed(record):
         when = max(record["jobs"][job]["time"] for job in ORDER)
-        return True, (f"ci-local: public tree {tree[:12]} of {commit[:12]} passed the clean-Linux run "
+        return True, (f"ci-local: tree {tree[:12]} of {commit[:12]} passed the clean-Linux run "
                       f"(last job at {when})")
     missing = [job for job in ORDER if not job_passed(record, job)]
-    return False, (f"ci-local: no clean-Linux pass for the public tree {tree[:12]} of {commit[:12]} "
+    return False, (f"ci-local: no clean-Linux pass for the tree {tree[:12]} of {commit[:12]} "
                    f"(missing: {', '.join(missing)}). Run: scripts/ci-local.sh --rev {commit[:12]}")
-
-
-def override(reason, what, rev="HEAD", directory=None):
-    """Record an emergency override, never silent: who skipped the record,
-    for which commit, why. Returns the line written."""
-    reason = " ".join(reason.split())
-    if len(reason) < 10:
-        raise CILocalError(f"{OVERRIDE_ENV} needs the reason in words (at least 10 characters)")
-    directory = directory or records_dir()
-    directory.mkdir(parents=True, exist_ok=True)
-    line = json.dumps({"time": now(), "what": what, "commit": git("rev-parse", rev), "reason": reason}, sort_keys=True)
-    with (directory / "overrides.log").open("a", encoding="utf-8") as log:
-        log.write(line + "\n")
-    return line
-
-
-def require(what, rev="HEAD", directory=None, environ=None):
-    """The enforcement push-main.sh and the export call: 0 when rev's public
-    tree passed, or when an override with its reason is logged; 1 otherwise."""
-    environ = os.environ if environ is None else environ
-    ok, message = check(rev, directory)
-    if ok:
-        print(message)
-        return 0
-    reason = environ.get(OVERRIDE_ENV, "").strip()
-    if reason:
-        line = override(reason, what, rev, directory)
-        print(f"{message}\nci-local: OVERRIDDEN by {OVERRIDE_ENV}, logged in "
-              f"{(directory or records_dir()) / 'overrides.log'}: {line}", file=sys.stderr)
-        return 0
-    print(f"{message}\nci-local: {what} refused. An emergency override is {OVERRIDE_ENV}='<why>' "
-          "(logged with the commit and the reason).", file=sys.stderr)
-    return 1
 
 
 class Sandbox:
@@ -308,27 +255,17 @@ class Sandbox:
         return status
 
 
-def export_tree(rev, out):
-    """The public repository as the export publishes it: one commit by the
-    neutral identity, every public check passed. Returns (commit, tree)."""
-    result = subprocess.run([sys.executable, str(ROOT / "scripts/export-public.py"), "--rev", rev, "--out", str(out),
-                             "--commit", "--message", "ci-local"], cwd=ROOT)
-    if result.returncode:
-        raise CILocalError("the export refused the commit: fix the finding above (the public CI would fail on it too)")
-    return git("rev-parse", f"{rev}^{{commit}}"), git("rev-parse", "HEAD^{tree}", cwd=out)
-
-
-def run(rev="HEAD", jobs=None, clean=False, rerun=False, cpus=None, docker=None, export=export_tree, directory=None):
+def run(rev="HEAD", jobs=None, clean=False, rerun=False, cpus=None, docker=None, clone=clone_tree, directory=None):
     docker = docker or Sandbox()
     directory = directory or records_dir()
     jobs = [job for job in ORDER if not jobs or job in jobs]
     tmp = Path(tempfile.mkdtemp(prefix="m7gtw-ci-local-"))
     locks = []
     try:
-        source = tmp / "public"
-        commit, tree = export(rev, source)
+        source = tmp / "clone"
+        commit, tree = clone(rev, source)
         record = load_record(tree, directory)
-        print(f"ci-local: public tree {tree[:12]} of {commit[:12]}; jobs: {' '.join(jobs)}"
+        print(f"ci-local: tree {tree[:12]} of {commit[:12]}; jobs: {' '.join(jobs)}"
               f"{' (clean: no cache, nothing reused)' if clean else ''}")
         todo = []
         for job in jobs:
@@ -369,7 +306,7 @@ def run(rev="HEAD", jobs=None, clean=False, rerun=False, cpus=None, docker=None,
                 return 1
             print(f"ci-local: job {job} passed in {seconds} s")
         if passed(record):
-            print(f"ci-local: PASSED. Public tree {tree[:12]} of {commit[:12]} has its clean-Linux pass record "
+            print(f"ci-local: PASSED. Tree {tree[:12]} of {commit[:12]} has its clean-Linux pass record "
                   f"({directory / (tree + '.json')})")
         return 0
     finally:
@@ -381,13 +318,12 @@ def run(rev="HEAD", jobs=None, clean=False, rerun=False, cpus=None, docker=None,
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter,
                                      allow_abbrev=False)
-    parser.add_argument("command", nargs="?", default="run", choices=("run", "check", "tree", "require"))
-    parser.add_argument("--rev", default="HEAD", help="the commit to export (default HEAD; never the working tree)")
+    parser.add_argument("command", nargs="?", default="run", choices=("run", "check", "tree"))
+    parser.add_argument("--rev", default="HEAD", help="the commit to run (default HEAD; never the working tree)")
     parser.add_argument("--clean", action="store_true", help="like a push run: no cache volume, no reused gate section")
     parser.add_argument("--rerun", action="store_true", help="run the jobs again even with a pass for this tree")
     parser.add_argument("--job", action="append", choices=ORDER, help="only this job (repeatable)")
     parser.add_argument("--cpus", help="limit the container's CPUs (docker run --cpus)")
-    parser.add_argument("--what", default="the push", help="with require: what is being gated, for the message")
     args = parser.parse_args(argv)
     # The run's own lines and the container's share one stream, in order.
     sys.stdout.reconfigure(line_buffering=True)
@@ -399,8 +335,6 @@ def main(argv=None):
             ok, message = check(args.rev)
             print(message, file=sys.stdout if ok else sys.stderr)
             return 0 if ok else 1
-        if args.command == "require":
-            return require(args.what, args.rev)
         return run(args.rev, args.job, args.clean, args.rerun, args.cpus)
     except CILocalError as error:
         print(f"ci-local: {error}", file=sys.stderr)

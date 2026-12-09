@@ -1,9 +1,11 @@
 import { defineConfig } from "astro/config";
 import starlight from "@astrojs/starlight";
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { navigation } from "./navigation.mjs";
 import { apiAreas } from "./scripts/api-reference.mjs";
 import { buildTarget, SITE_ORIGIN } from "./scripts/target.mjs";
+import { writeSearchIndex } from "./scripts/search-index.mjs";
 
 // gateway (default) or hosted (scripts/target.mjs). The hosted build is
 // m7gtw.com/docs: it knows its public address, so Starlight writes canonical
@@ -29,6 +31,19 @@ const fontDisplayOptional = {
     },
   },
 };
+// After Starlight's search index (its own build:done hook, which runs first):
+// the same index written from the pages in path order, so that one commit
+// builds the same bytes on every checkout (scripts/search-index.mjs).
+const sortedSearchIndex = {
+  name: "sorted-search-index",
+  hooks: {
+    "astro:build:done": async ({ dir, logger }) => {
+      const pages = await writeSearchIndex(fileURLToPath(dir));
+      logger.info(`search index written again from ${pages} HTML files in path order`);
+    },
+  },
+};
+
 const areas = apiAreas(readFileSync(new URL("../api/openapi.yaml", import.meta.url), "utf8"));
 
 // A page in a subdirectory of docs/ is named by its file name (sync-docs.mjs).
@@ -159,5 +174,6 @@ export default defineConfig({
         ],
       })),
     }),
+    sortedSearchIndex,
   ],
 });

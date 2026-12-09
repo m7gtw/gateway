@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
 """The local reproduction of the public CI (scripts/ci_local.py).
 
-Offline: Docker and the export are stand-ins. The tests hold the record
-rules (a pass is keyed by the exported tree's hash; a second run runs
-nothing; a failed run resumes at the job that failed; another tree has no
-pass; a clean run does not accept a cached pass), the enforcement
-(scripts/push-main.sh and the export refuse a commit without a pass; an
-override needs a reason and is logged), and the three things that would let
-the container drift from the workflow: its image's pins, the workflow's
+Offline: Docker is a stand-in. The tests hold the record rules (a pass is
+keyed by the commit's tree hash; a second run runs nothing; a failed run
+resumes at the job that failed; another tree has no pass; a clean run does
+not accept a cached pass), the clone each job runs on (the commit asked
+for, with its history, nothing uncommitted), and the three things that would
+let the container drift from the workflow: its image's pins, the workflow's
 steps, and the workflow's jobs. The jobs run through the isolated runner's
 launcher (scripts/sandbox.py, its own tests in scripts/test_sandbox.py).
 """
@@ -90,13 +89,13 @@ class Records(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.records, ignore_errors=True)
         self.tree = "a" * 40
 
-    def export(self, rev, out):
+    def clone(self, rev, out):
         return "c" * 40, self.tree
 
     def run_ci(self, docker, **kw):
         out = io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
-            status = ci.run(docker=docker, export=self.export, directory=self.records, **kw)
+            status = ci.run(docker=docker, clone=self.clone, directory=self.records, **kw)
         return status, out.getvalue()
 
     def test_a_pass_is_recorded_under_the_tree_and_a_second_run_runs_nothing(self):
@@ -164,12 +163,12 @@ class Records(unittest.TestCase):
             def run_job(self, job, *args):
                 if job == "hygiene":
                     with outer.assertRaises(ci.CILocalError) as refused:
-                        ci.run(docker=FakeDocker(), export=lambda rev, out: ("d" * 40, "b" * 40), directory=outer.records)
+                        ci.run(docker=FakeDocker(), clone=lambda rev, out: ("d" * 40, "b" * 40), directory=outer.records)
                     outer.assertIn("another ci-local run", str(refused.exception))
                     # A clean run uses no volume and may run beside it.
                     beside = FakeDocker()
                     with contextlib.redirect_stdout(io.StringIO()):
-                        ci.run(docker=beside, export=lambda rev, out: ("d" * 40, "b" * 40), directory=outer.records, clean=True)
+                        ci.run(docker=beside, clone=lambda rev, out: ("d" * 40, "b" * 40), directory=outer.records, clean=True)
                     outer.assertEqual(beside.ran, list(ci.ORDER))
                 return super().run_job(job, *args)
 
@@ -205,59 +204,65 @@ class Records(unittest.TestCase):
         self.assertFalse(ci.passed(ci.load_record(self.tree, self.records)))
 
 
-class Enforcement(unittest.TestCase):
+def git(cwd, *args):
+    return subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, check=True).stdout.strip()
+
+
+class Clone(unittest.TestCase):
+    """The jobs run on a clone of the commit, straight from this repository."""
+
     def setUp(self):
-        self.records = Path(tempfile.mkdtemp(prefix="ci-local-"))
-        self.addCleanup(shutil.rmtree, self.records, ignore_errors=True)
-        patcher = mock.patch.object(ci, "public_tree", lambda rev="HEAD": ("c" * 40, "a" * 40))
-        patcher.start()
-        self.addCleanup(patcher.stop)
-        patcher = mock.patch.object(ci, "git", lambda *args, **kw: "c" * 40)
-        patcher.start()
-        self.addCleanup(patcher.stop)
+        self.scratch = Path(tempfile.mkdtemp(prefix="ci-local-clone-"))
+        self.addCleanup(shutil.rmtree, self.scratch, ignore_errors=True)
+        self.repo = self.scratch / "repo"
+        self.repo.mkdir()
+        git(self.repo, "init", "-q", "-b", "main")
+        for name, value in (("user.name", "test"), ("user.email", "test@example.invalid"), ("commit.gpgsign", "false")):
+            git(self.repo, "config", name, value)
+        (self.repo / "a.txt").write_text("one\n")
+        git(self.repo, "add", "a.txt")
+        git(self.repo, "commit", "-q", "-m", "first")
+        self.first = git(self.repo, "rev-parse", "HEAD")
+        (self.repo / "a.txt").write_text("two\n")
+        git(self.repo, "commit", "-q", "-am", "second")
+        # Uncommitted and ignored files are not the commit's.
+        (self.repo / "a.txt").write_text("uncommitted\n")
+        (self.repo / "loose.txt").write_text("untracked\n")
 
-    def require(self, environ):
-        out = io.StringIO()
-        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
-            status = ci.require("the push of main", directory=self.records, environ=environ)
-        return status, out.getvalue()
+    def test_the_clone_is_the_commit_asked_for_with_its_history(self):
+        out = self.scratch / "clone"
+        commit, tree = ci.clone_tree("HEAD~1", out, root=self.repo)
+        self.assertEqual(commit, self.first)
+        self.assertEqual(tree, git(self.repo, "rev-parse", "HEAD~1^{tree}"))
+        self.assertEqual(git(out, "rev-parse", "HEAD"), self.first)
+        self.assertEqual((out / "a.txt").read_text(), "one\n")
+        self.assertFalse((out / "loose.txt").exists())
+        self.assertEqual(git(out, "status", "--porcelain"), "")
+        # The bundle the launcher sends holds HEAD and its history.
+        self.assertEqual(git(out, "rev-list", "--count", "HEAD"), "1")
+        commit, _ = ci.clone_tree("HEAD", self.scratch / "head", root=self.repo)
+        self.assertEqual(git(self.scratch / "head", "rev-list", "--count", "HEAD"), "2")
+        self.assertEqual((self.scratch / "head/a.txt").read_text(), "two\n")
 
-    def record(self, jobs):
-        ci.save_record({"tree": "a" * 40, "jobs": {job: {"result": "passed", "time": "2026-12-06T03:00:00+00:00",
-                                                         "mode": "cached", "seconds": 1, "harness": ci.harness()} for job in jobs}}, self.records)
+    def test_a_name_that_is_no_commit_is_refused(self):
+        with self.assertRaises(ci.CILocalError) as refused:
+            ci.clone_tree("no-such-branch", self.scratch / "none", root=self.repo)
+        self.assertIn("cannot read no-such-branch", str(refused.exception))
+        self.assertFalse((self.scratch / "none").exists())
 
-    def test_refused_without_a_pass_and_allowed_with_one(self):
-        status, output = self.require({})
-        self.assertEqual(status, 1)
-        self.assertIn("no clean-Linux pass", output)
-        self.assertIn("scripts/ci-local.sh --rev cccccccccccc", output)
-        self.assertIn("the push of main refused", output)
-        # Some jobs are not a pass.
-        self.record(["hygiene", "static", "unit"])
-        status, output = self.require({})
-        self.assertEqual(status, 1)
-        self.assertIn("missing: " + ", ".join(ci.ORDER[3:]), output)
-        self.record(ci.ORDER)
-        status, output = self.require({})
-        self.assertEqual(status, 0, output)
-        self.assertFalse((self.records / "overrides.log").exists())
-
-    def test_an_override_needs_its_reason_and_is_logged(self):
-        with self.assertRaises(ci.CILocalError):
-            self.require({ci.OVERRIDE_ENV: "now"})
-        self.assertFalse((self.records / "overrides.log").exists())
-        status, output = self.require({ci.OVERRIDE_ENV: "Docker is down and the site fix cannot wait"})
-        self.assertEqual(status, 0)
-        self.assertIn("OVERRIDDEN", output)
-        entry = json.loads((self.records / "overrides.log").read_text().splitlines()[-1])
-        self.assertEqual(entry["reason"], "Docker is down and the site fix cannot wait")
-        self.assertEqual(entry["what"], "the push of main")
-        self.assertEqual(entry["commit"], "c" * 40)
-        # A second override appends; the log is never rewritten.
-        self.require({ci.OVERRIDE_ENV: "the same emergency, the next commit"})
-        self.assertEqual(len((self.records / "overrides.log").read_text().splitlines()), 2)
-
-
+    def test_check_names_the_missing_jobs_and_the_command(self):
+        records = self.scratch / "records"
+        commit, tree = ci.public_tree("HEAD", root=self.repo)
+        with mock.patch.object(ci, "public_tree", lambda rev="HEAD": (commit, tree)):
+            ok, message = ci.check(directory=records)
+            self.assertFalse(ok)
+            self.assertIn("missing: " + ", ".join(ci.ORDER), message)
+            self.assertIn(f"scripts/ci-local.sh --rev {commit[:12]}", message)
+            ci.save_record({"tree": tree, "jobs": {job: {"result": "passed", "time": "2026-12-09T03:00:00+00:00",
+                                                         "harness": ci.harness()} for job in ci.ORDER}}, records)
+            ok, message = ci.check(directory=records)
+            self.assertTrue(ok, message)
+            self.assertIn("passed the clean-Linux run", message)
 
 
 class Container(unittest.TestCase):
@@ -317,7 +322,7 @@ class Container(unittest.TestCase):
         self.assertIn('npm --prefix "$project" ci --ignore-scripts', files["fetch"])
         # Reporting and cache steps change no verdict.
         # The task-ID step reads a pull request's commits, head branch and title,
-        # which an exported tree has none of.
+        # which a clone of one commit has none of.
         unmirrored = {"Coverage report", "Coverage profile of the shard", "Every stage passed",
                       "No task ID in the commit messages, the branch name or the title"}
         jobs = re.split(r"\n  (?=[a-z-]+:\n    name: )", WORKFLOW.split("\njobs:\n", 1)[1])

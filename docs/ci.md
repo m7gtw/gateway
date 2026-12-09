@@ -109,7 +109,7 @@ A push to `main` (or to a release line) gates the release: the tag workflow requ
 3. The next export pull request is the measurement. Per job, the same `gh run view` line; the wall time from the run's `createdAt` to the required job's `completedAt`. In each job's log, `Cache restored from key:` for every restore step; in the Go shards, `gh run view <run> --log --job <id> | grep -c '(cached)'` against the packages run; in `static` and `unit`, the line `gate records: N of M sections have a pass on identical inputs`.
 4. Report the numbers against the estimates above before step 2 of the plan starts. A job far over its estimate: its log's section times (`gate: <section> passed in Ns`) say where.
 
-**Rerunning a failure.** Rerun only the failed job with `gh run rerun <run> --failed`. To reproduce it on this machine, `scripts/ci-local.sh --job <job>` runs that job of the workflow on the exported tree in the isolated runner. Nothing runs it before a push: the pull request's CI is the one full Linux run.
+**Rerunning a failure.** Rerun only the failed job with `gh run rerun <run> --failed`. To reproduce it on this machine, `scripts/ci-local.sh --job <job>` runs that job of the workflow on a clone of the commit in the isolated runner. Nothing runs it before a push: the pull request's CI is the one full Linux run.
 
 ## Reading the results
 
