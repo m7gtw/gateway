@@ -69,6 +69,7 @@ func copyStreamWithUsage(ctx context.Context, w http.ResponseWriter, src io.Read
 // event at a time, so the filter holds at most the event being received.
 func copyStreamFiltered(ctx context.Context, w http.ResponseWriter, src io.Reader, profile string, valuation *valuationAttempt, filter streamFilter, quota ...*quotaRequest) streamUsageResult {
 	observer := newStreamUsageObserver(profile)
+	observer.envelope = codeAssistEnvelope(ctx)
 	if u, _ := ctx.Value(usageContextKey{}).(*usageState); u != nil {
 		observer.tools.on = u.tools.count
 	}
@@ -265,6 +266,9 @@ type streamUsageObserver struct {
 	// response model other than the rate's.
 	valuation                    *valuationAttempt
 	profile, status, termination string
+	// envelope: each event wraps the profile's event in a Code Assist
+	// envelope, opened before it is read (codeAssistInner).
+	envelope                     bool
 	line, data                   []byte
 	event                        string
 	firstLine, afterCR, hasData  bool
@@ -638,6 +642,10 @@ func (o *streamUsageObserver) consumeLine() {
 }
 func (o *streamUsageObserver) consumeEvent() {
 	data := bytes.TrimSpace(o.data)
+	if o.envelope {
+		// A Code Assist event: the Gemini answer is its response member.
+		data = codeAssistInner(data)
+	}
 	if o.quota != nil {
 		o.quota.observe(data, o.event)
 	}

@@ -193,6 +193,12 @@ func TestProviderAdminExistingProtocolsPostgres(t *testing.T) {
 				p["base_url"] = "https://polly.us-east-1.amazonaws.com"
 				p["auth"] = config.ProviderAuth{Type: "aws_sigv4", Region: "us-east-1", Service: "polly", Credential: "cli", Profile: "dev"}
 				secret = ""
+			case "code_assist":
+				// Only a person's own plan: no secret, the client's sign-in.
+				editLiveConfig(s, func(c *config.Config) { c.Features[config.SubscriptionPassthroughFlag] = true })
+				p["base_url"] = "https://daily-cloudcode-pa.googleapis.com"
+				p["auth"] = config.ProviderAuth{Type: config.AuthClientSubscription}
+				secret = ""
 			case "watsonx":
 				p["base_url"] = "https://us-south.ml.cloud.ibm.com"
 				p["auth"] = config.ProviderAuth{Type: "ibm_iam", Project: "12345678-90ab-cdef-1234-567890abcdef"}

@@ -473,6 +473,7 @@ var featurePlanScopes = map[string]string{
 	"request_ceilings":                  "operator",
 	"provider_static_labels":            "operator",
 	SubscriptionPassthroughFlag:         "operator",
+	"google_code_assist":                "inference",
 	"provider_metrics_scrape":           "operator",
 	"provider_request_labels":           "operator",
 	"local_inference":                   "operator",

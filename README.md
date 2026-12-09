@@ -8,7 +8,7 @@
 
 m7gtw is written in Go and runs on your own infrastructure. Your apps and agents call one gateway, in the OpenAI, Anthropic or Gemini format or over MCP, A2A and AG-UI, and m7gtw routes each call to a model provider, a tool server or an agent. It handles cost, budgets, guardrails, evals and traces along the way, and keeps its records in your PostgreSQL. No request passes through our servers.
 
-<p align="center"><a href="https://m7gtw.com">Website</a> · <a href="https://m7gtw.com/docs/">Docs</a> · <a href="https://m7gtw.com/docs/start/quickstart/">Quickstart</a> · <a href="https://m7gtw.com/docs/features/">All features</a> · <a href="https://m7gtw.com/docs/api/">API reference</a> · <a href="https://m7gtw.com/docs/benchmarks/reproduction/">Benchmarks</a> · <a href="https://m7gtw.com/llms.txt">llms.txt</a></p>
+<p align="center"><a href="https://m7gtw.com">Website</a> · <a href="https://m7gtw.com/docs/">Docs</a> · <a href="https://m7gtw.com/docs/start/quickstart/">Quickstart</a> · <a href="https://m7gtw.com/docs/features/">All features</a> · <a href="https://m7gtw.com/docs/features/supported-clients/">Supported clients</a> · <a href="https://m7gtw.com/docs/api/">API reference</a> · <a href="https://m7gtw.com/docs/benchmarks/reproduction/">Benchmarks</a> · <a href="https://m7gtw.com/llms.txt">llms.txt</a></p>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset=".github/readme/request-path-dark.svg">
@@ -36,7 +36,7 @@ docker compose --env-file deploy/docker/.env.local \
   -f deploy/docker/compose.yaml up --no-build -d --wait
 ```
 
-Instead of an API key, you can use your own provider plan: Claude Code signed in with a Claude plan, or Codex signed in with a ChatGPT plan, through [subscription passthrough](https://m7gtw.com/docs/features/subscription-passthrough/) (flag `subscription_passthrough`, off by default). The client keeps its own sign-in and sends your gateway key in `X-Gateway-Key`. A plan serves only the person who owns it, never a team.
+Instead of an API key, you can use your own provider plan: Claude Code signed in with a Claude plan, Codex signed in with a ChatGPT plan, or the Antigravity CLI signed in with a Google Antigravity plan (flag `google_code_assist` too, at the risk of Google's terms, which the docs spell out), through [subscription passthrough](https://m7gtw.com/docs/features/subscription-passthrough/) (flag `subscription_passthrough`, off by default). The client keeps its own sign-in and sends your gateway key in `X-Gateway-Key`. A plan serves only the person who owns it, never a team.
 
 Then make the first call with the client key the script wrote:
 

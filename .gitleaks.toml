@@ -43,6 +43,9 @@ regexes = [
   '''CREDENTIALS_UNRESOLVED_SECOND''',
   '''POOL_CAPTURE_SECONDARY''',
   '''samlKeyRSAOAEP11''',
+  # The name of the variable that holds the Antigravity forwarder's gateway
+  # key (cmd/gateway/antigravity.go and its tests), not a key.
+  '''(?i)M7GTW_ANTIGRAVITY_KEY''',
 ]
 
 [[allowlists]]

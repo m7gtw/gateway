@@ -5,7 +5,7 @@
 // the person already has are kept. The plan sign-in stays in the official
 // client; the commands never touch it.
 
-export type CodingClient = "claude_code" | "codex";
+export type CodingClient = "claude_code" | "codex" | "antigravity";
 export type ClientSystem = "posix" | "windows";
 
 export const codingClients: {
@@ -29,6 +29,13 @@ export const codingClients: {
     signIn: "codex login",
     start: "codex --profile m7gtw",
   },
+  {
+    id: "antigravity",
+    label: "Antigravity",
+    plan: "Google Antigravity",
+    signIn: "agy",
+    start: "gateway antigravity",
+  },
 ];
 
 export const clientSystems: { id: ClientSystem; label: string }[] = [
@@ -36,11 +43,13 @@ export const clientSystems: { id: ClientSystem; label: string }[] = [
   { id: "windows", label: "Windows PowerShell" },
 ];
 
-// The scopes a key for the client needs: its inference route and the
-// model list both clients read.
+// The scopes a key for the client needs: its inference route, and the
+// model list Claude Code and Codex read. Antigravity reads its models from
+// Google through the same route.
 export const clientScopes: Record<CodingClient, string[]> = {
   claude_code: ["route:messages", "route:models"],
   codex: ["route:responses", "route:models"],
+  antigravity: ["route:code_assist"],
 };
 
 export type ConnectValues = {
@@ -51,6 +60,10 @@ export type ConnectValues = {
   // Codex only: the alias the profile selects; omitted when unknown, and
   // Codex then uses its own default model.
   model?: string;
+  // Antigravity only: the gateway's release, whose executable the command
+  // installs; omitted when the gateway names none, and the command then
+  // says where to get it.
+  version?: string;
 };
 
 // Values go into single-quoted shell and PowerShell strings and into JSON
@@ -78,12 +91,15 @@ function originShapeValid(origin: string): boolean {
 }
 const keyShape = /^[A-Za-z0-9_-]{8,256}$/;
 const modelShape = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/;
+const versionShape =
+  /^[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}(-[0-9A-Za-z.]{1,32})?$/;
 
 export function connectValuesValid(values: ConnectValues): boolean {
   return (
     originShapeValid(values.origin) &&
     keyShape.test(values.key) &&
-    (values.model === undefined || modelShape.test(values.model))
+    (values.model === undefined || modelShape.test(values.model)) &&
+    (values.version === undefined || versionShape.test(values.version))
   );
 }
 
@@ -124,6 +140,10 @@ export function setupCommand(
     return system === "posix"
       ? claudePosix(values.origin, values.key)
       : claudeWindows(values.origin, values.key);
+  if (client === "antigravity")
+    return system === "posix"
+      ? antigravityPosix(values.origin, values.key, values.version)
+      : antigravityWindows(values.origin, values.key, values.version);
   const url = values.origin + "/v1";
   return system === "posix"
     ? codexPosix(url, values.key, values.model)
@@ -386,5 +406,142 @@ ${profile}
   } else { Write-Host 'M7GTW_GATEWAY_KEY is already saved; nothing changed.' }
   $env:M7GTW_GATEWAY_KEY = $key
   if (Test-Path (Join-Path $dir 'app-server-daemon\\app-server.pid')) { Write-Host 'Note: Codex keeps a shared background server on this machine. One started before this setup has no key: restart it from a new terminal, or start Codex with --no-daemon.' }
+}`;
+}
+
+// Antigravity's CLI (agy) cannot add a header, so the gateway's own
+// executable runs a forwarder on 127.0.0.1 that agy is pointed at
+// (`gateway antigravity`, which starts agy with CLOUD_CODE_URL set). The
+// command writes the gateway's address and the key in files of their own,
+// for their owner only (~/.config/m7gtw/gateway-url and antigravity-key;
+// not the Codex setup's gateway-key, so each client keeps its own key and
+// scopes), and installs the executable of this gateway's release in
+// ~/.config/m7gtw/bin when no executable of that release is there, checked
+// against the release's SHA256SUMS before it is kept.
+export const releaseBase = "https://github.com/m7gtw/gateway/releases/download";
+const installBinaryDocs = "https://m7gtw.com/docs/install-binary/";
+
+// Where the command installs the executable, as each shell names it.
+export const antigravityStart: Record<ClientSystem, string> = {
+  posix: "~/.config/m7gtw/bin/gateway antigravity",
+  windows: '& "$env:USERPROFILE\\.config\\m7gtw\\bin\\gateway.exe" antigravity',
+};
+
+function antigravityPosix(
+  origin: string,
+  key: string,
+  version?: string,
+): string {
+  const install = version
+    ? `# The gateway executable of this release runs the local forwarder.
+if [ -x "$bin" ] && "$bin" version 2>/dev/null | grep -q "\\"version\\":\\"$M7GTW_VERSION\\""; then
+  echo "$bin is already version $M7GTW_VERSION; nothing changed."
+else
+  case "$(uname -s)-$(uname -m)" in
+    Linux-x86_64) target=linux-amd64 ;;
+    Linux-aarch64|Linux-arm64) target=linux-arm64 ;;
+    Darwin-x86_64) target=darwin-amd64 ;;
+    Darwin-arm64) target=darwin-arm64 ;;
+    *) echo "m7gtw: no release build for $(uname -s) $(uname -m); see ${installBinaryDocs}"; exit 1 ;;
+  esac
+  base='${releaseBase}'/v$M7GTW_VERSION
+  archive="m7gtw-$M7GTW_VERSION-$target.tar.gz"
+  work="$(mktemp -d)" || exit 1
+  trap 'rm -rf "$work"' EXIT
+  if ! curl -fsSL -o "$work/$archive" "$base/$archive" || ! curl -fsSL -o "$work/SHA256SUMS" "$base/SHA256SUMS"; then
+    echo "m7gtw: release $M7GTW_VERSION has no $target build to download. Get the gateway executable as ${installBinaryDocs} says and put it at $bin."
+    exit 1
+  fi
+  want="$(awk -v f="$archive" '$2 == f || $2 == "*" f { print $1 }' "$work/SHA256SUMS")"
+  if command -v sha256sum >/dev/null 2>&1; then got="$(sha256sum "$work/$archive" | awk '{ print $1 }')"; else got="$(shasum -a 256 "$work/$archive" | awk '{ print $1 }')"; fi
+  if [ -z "$want" ] || [ "$want" != "$got" ]; then
+    echo "m7gtw: the download does not match the release's SHA256SUMS; nothing was installed."
+    exit 1
+  fi
+  tar -xzf "$work/$archive" -C "$work" || exit 1
+  mkdir -p "$dir/bin" || exit 1
+  cp "$work/m7gtw-$M7GTW_VERSION-$target/gateway" "$bin.new" && chmod 700 "$bin.new" && mv "$bin.new" "$bin" || exit 1
+  echo "Installed the gateway executable $M7GTW_VERSION at $bin"
+fi`
+    : `# The gateway executable runs the local forwarder.
+if [ ! -x "$bin" ]; then
+  echo "Get the gateway executable as ${installBinaryDocs} says and put it at $bin."
+fi`;
+  return `sh <<'M7GTW'
+# m7gtw: connect Antigravity to this gateway. Safe to run again.
+umask 077
+M7GTW_URL='${origin}'
+M7GTW_KEY='${key}'${version ? `\nM7GTW_VERSION='${version}'` : ""}
+dir="$HOME/.config/m7gtw"
+bin="$dir/bin/gateway"
+mkdir -p "$dir" || exit 1
+# Each value goes in a file of its own, for its owner only, written by
+# the shell itself: no program receives the key in its arguments.
+save() {
+  if [ -f "$dir/$1" ] && [ "$(cat "$dir/$1")" = "$2" ]; then
+    echo "$dir/$1 already holds this $3; nothing changed."
+  else
+    printf '%s\\n' "$2" > "$dir/$1" || exit 1
+    echo "Wrote the $3 to $dir/$1"
+  fi
+  chmod 600 "$dir/$1" || exit 1
+}
+save gateway-url "$M7GTW_URL" address
+save antigravity-key "$M7GTW_KEY" key
+${install}
+echo "Next: sign in to Antigravity in agy, then start it through the gateway: $bin antigravity"
+M7GTW`;
+}
+
+// PowerShell 5.1 and 7. The text holds no empty line (see codexProfile).
+function antigravityWindows(
+  origin: string,
+  key: string,
+  version?: string,
+): string {
+  const install = version
+    ? `  $current = $null
+  if (Test-Path $bin) { try { $current = (& $bin version | ConvertFrom-Json).version } catch { $current = $null } }
+  if ($current -ceq $version) { Write-Host "$bin is already version $version; nothing changed." } else {
+    $target = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'windows-arm64' } else { 'windows-amd64' }
+    $base = '${releaseBase}/v' + $version
+    $archive = "m7gtw-$version-$target.zip"
+    $work = Join-Path ([IO.Path]::GetTempPath()) ('m7gtw-' + [guid]::NewGuid())
+    New-Item -ItemType Directory -Path $work | Out-Null
+    try {
+      try {
+        Invoke-WebRequest -UseBasicParsing "$base/$archive" -OutFile (Join-Path $work $archive)
+        Invoke-WebRequest -UseBasicParsing "$base/SHA256SUMS" -OutFile (Join-Path $work 'SHA256SUMS')
+      } catch { Write-Host "m7gtw: release $version has no $target build to download. Get the gateway executable as ${installBinaryDocs} says and put it at $bin."; return }
+      $want = Get-Content (Join-Path $work 'SHA256SUMS') | ForEach-Object { $f = $_ -split '\\s+'; if ($f[1] -ceq $archive -or $f[1] -ceq "*$archive") { $f[0] } } | Select-Object -First 1
+      $got = (Get-FileHash -Algorithm SHA256 (Join-Path $work $archive)).Hash
+      if (-not $want -or $want -ne $got) { Write-Host "m7gtw: the download does not match the release's SHA256SUMS; nothing was installed."; return }
+      try {
+        Expand-Archive -Path (Join-Path $work $archive) -DestinationPath $work -ErrorAction Stop
+        New-Item -ItemType Directory -Force -Path (Split-Path $bin) -ErrorAction Stop | Out-Null
+        Copy-Item (Join-Path $work "m7gtw-$version-$target\\gateway.exe") "$bin.new" -Force -ErrorAction Stop
+        Move-Item "$bin.new" $bin -Force -ErrorAction Stop
+      } catch { Write-Host "m7gtw: the gateway executable could not be installed at $bin (is gateway antigravity still running?): $($_.Exception.Message)"; return }
+      Write-Host "Installed the gateway executable $version at $bin"
+    } finally { Remove-Item -Recurse -Force $work }
+  }`
+    : `  if (-not (Test-Path $bin)) { Write-Host "Get the gateway executable as ${installBinaryDocs} says and put it at $bin." }`;
+  return `& {
+  # m7gtw: connect Antigravity to this gateway. Safe to run again.
+  $url = '${origin}'
+  $key = '${key}'${version ? `\n  $version = '${version}'` : ""}
+  $ProgressPreference = 'SilentlyContinue'
+  $dir = Join-Path $env:USERPROFILE '.config\\m7gtw'
+  $bin = Join-Path $dir 'bin\\gateway.exe'
+  New-Item -ItemType Directory -Force -Path $dir | Out-Null
+  foreach ($entry in @(@('gateway-url', $url, 'address'), @('antigravity-key', $key, 'key'))) {
+    $file = Join-Path $dir $entry[0]
+    if ((Test-Path $file) -and [IO.File]::ReadAllText($file).TrimEnd() -ceq $entry[1]) { Write-Host "$file already holds this $($entry[2]); nothing changed." } else {
+      [IO.File]::WriteAllText($file, $entry[1] + "\`n", (New-Object System.Text.UTF8Encoding $false))
+      Write-Host "Wrote the $($entry[2]) to $file"
+    }
+  }
+${install}
+  Write-Host "Next: sign in to Antigravity in agy, then start it through the gateway: & '$bin' antigravity"
 }`;
 }

@@ -260,3 +260,71 @@ func TestSubscriptionConnectionTakesNoDollarRate(t *testing.T) {
 		t.Errorf("a dollar rate for a plan connection: %v", err)
 	}
 }
+
+// The Antigravity profile: Google's two Code Assist hosts and nothing else,
+// the code_assist capability on its own connection only, and a Google
+// access token told from an API key or an ID token.
+func TestCodeAssistSubscriptionProfile(t *testing.T) {
+	base := Provider{ID: "antigravity-plan", Protocol: "code_assist", BaseURL: "https://cloudcode-pa.googleapis.com", Auth: &ProviderAuth{Type: AuthClientSubscription}}
+	for _, url := range []string{"https://cloudcode-pa.googleapis.com", "https://daily-cloudcode-pa.googleapis.com"} {
+		p := base
+		p.BaseURL = url
+		if err := ValidateProviderAuth(p); err != nil {
+			t.Errorf("%s: %v", url, err)
+		}
+	}
+	// Google's pre-production hosts are in the client's binary; none is
+	// ever a destination.
+	for _, url := range []string{"https://cloudcode-pa.sandbox.googleapis.com", "https://autopush-cloudcode-pa.sandbox.googleapis.com", "https://preprod-daily-cloudcode-pa.sandbox.googleapis.com", "https://generativelanguage.googleapis.com", "https://cloudcode-pa.googleapis.com/v1internal", "http://cloudcode-pa.googleapis.com", "https://cloudcode-pa.googleapis.com.example.net"} {
+		p := base
+		p.BaseURL = url
+		if err := ValidateProviderAuth(p); err == nil {
+			t.Errorf("%s: accepted", url)
+		}
+	}
+	keyed := base
+	keyed.Auth, keyed.APIKeyEnv = nil, "GOOGLE_API_KEY"
+	if err := ValidateProviderAuth(keyed); err == nil {
+		t.Error("a code_assist connection with a key of its own: accepted")
+	}
+	c := &Config{
+		Version:   1,
+		Features:  map[string]bool{SubscriptionPassthroughFlag: true, "google_code_assist": true, "gemini_generate_content": true},
+		Providers: []Provider{base, {ID: "gemini", Protocol: "gemini", BaseURL: "https://generativelanguage.googleapis.com", APIKeyEnv: "GEMINI_API_KEY"}},
+		Models:    []Model{{ID: "gemini-plan", Capabilities: []string{"code_assist"}, Targets: []Target{{Provider: "antigravity-plan", Model: "gemini-plan"}}}},
+	}
+	if err := c.ValidateSubscriptionPassthrough(); err != nil {
+		t.Fatal(err)
+	}
+	for name, model := range map[string]Model{
+		"code_assist on a keyed Gemini connection": {ID: "gemini-keyed", Capabilities: []string{"code_assist"}, Targets: []Target{{Provider: "gemini", Model: "gemini-2.5-pro"}}},
+		"another capability on the plan":           {ID: "gemini-plan-2", Capabilities: []string{"generate_content"}, Targets: []Target{{Provider: "antigravity-plan", Model: "gemini-plan"}}},
+	} {
+		bad := *c
+		bad.Models = append(slices.Clone(c.Models), model)
+		if err := bad.ValidateSubscriptionPassthrough(); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	profile, ok := SubscriptionProfileFor("code_assist")
+	if !ok || profile.ID != "antigravity" || profile.Hosts[0] != "cloudcode-pa.googleapis.com" {
+		t.Fatalf("profile %+v", profile)
+	}
+	token := "ya" + "29." + "made-up-access"
+	for credential, want := range map[string]bool{
+		"Bearer " + token:                     true,
+		"Bearer " + "AIza" + "made-up-key":    false,
+		"Bearer " + "eyJ" + "made.up.idtoken": false,
+		"Bearer " + "ya" + "29.":              false,
+		"Basic " + token:                      false,
+	} {
+		if got := profile.PlanSignIn("", credential); got != want {
+			t.Errorf("%q: %v", credential, got)
+		}
+	}
+	for method, want := range map[string]string{"streamGenerateContent": "metered", "generateContent": "metered", "loadCodeAssist": "relayed", "countTokens": "relayed", "writeTrajectoryAcls": "relayed", "proxyCommand": "", "generateChat": "", "": ""} {
+		if got := profile.MethodClass(method); got != want {
+			t.Errorf("%s: %q", method, got)
+		}
+	}
+}

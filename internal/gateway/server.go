@@ -566,6 +566,10 @@ type usageState struct {
 	// headers, as name=value pairs (relaySubscriptionResponse); recorded on
 	// the request span beside subscription.
 	planUsage string
+	// codeAssistMethod is the Code Assist method a call to the
+	// /code-assist/ route named (code_assist.go), refused calls included;
+	// its request log line carries it, so a 404 names what agy asked for.
+	codeAssistMethod string
 	// ceiling is the request's effective request ceiling, resolved
 	// once at admission and applied again to every attempt.
 	ceiling         *requestCeiling
@@ -903,6 +907,7 @@ func (s *Server) Handler() http.Handler {
 	s.conversationRoutes(mux)
 	s.containerRoutes(mux)
 	s.subscriptionRoutes(mux)
+	s.codeAssistRoutes(mux)
 	mux.HandleFunc("POST /v1/messages/count_tokens", s.tokenCount("messages", "anthropic", "/messages/count_tokens"))
 	mux.HandleFunc("POST /v1/responses/input_tokens", s.tokenCount("responses", "openai", "/responses/input_tokens"))
 	for _, op := range operations {
@@ -1238,7 +1243,11 @@ func (s *Server) Handler() http.Handler {
 			if traceparentIgnored {
 				traceparentAttr = slog.String("traceparent", "ignored_malformed")
 			}
-			s.log.LogAttrs(r.Context(), slog.LevelInfo, "request", slog.String("request_id", id), slog.String("correlation_id", id), slog.String("trace_id", span.TraceID), slog.String("span_id", span.SpanID), slog.String("method", r.Method), slog.String("route", route), slog.Int("status", status), slog.Int64("duration_ms", time.Since(started).Milliseconds()), slog.String("principal", usage.principal), slog.String("key_id", usage.keyID), slog.String("team", usage.team), slog.String("operation", usage.operation), slog.String("model", usage.model), slog.String("organization_id", usage.organization), requestedAttr, timeoutAttr, adminAuthAttr, clientIPAttr, traceparentAttr)
+			var codeAssistAttr slog.Attr
+			if usage.codeAssistMethod != "" {
+				codeAssistAttr = slog.String("code_assist_method", usage.codeAssistMethod)
+			}
+			s.log.LogAttrs(r.Context(), slog.LevelInfo, "request", slog.String("request_id", id), slog.String("correlation_id", id), slog.String("trace_id", span.TraceID), slog.String("span_id", span.SpanID), slog.String("method", r.Method), slog.String("route", route), slog.Int("status", status), slog.Int64("duration_ms", time.Since(started).Milliseconds()), slog.String("principal", usage.principal), slog.String("key_id", usage.keyID), slog.String("team", usage.team), slog.String("operation", usage.operation), slog.String("model", usage.model), slog.String("organization_id", usage.organization), requestedAttr, timeoutAttr, adminAuthAttr, clientIPAttr, traceparentAttr, codeAssistAttr)
 			// Without a trace exporter the span has no reader.
 			if s.tracer != nil {
 				var firstChunk *float64

@@ -1,0 +1,43 @@
+& {
+  # m7gtw: connect Antigravity to this gateway. Safe to run again.
+  $url = 'https://gateway.example.com'
+  $key = 'GATEWAY_KEY_VALUE'
+  $version = '0.1.0'
+  $ProgressPreference = 'SilentlyContinue'
+  $dir = Join-Path $env:USERPROFILE '.config\m7gtw'
+  $bin = Join-Path $dir 'bin\gateway.exe'
+  New-Item -ItemType Directory -Force -Path $dir | Out-Null
+  foreach ($entry in @(@('gateway-url', $url, 'address'), @('antigravity-key', $key, 'key'))) {
+    $file = Join-Path $dir $entry[0]
+    if ((Test-Path $file) -and [IO.File]::ReadAllText($file).TrimEnd() -ceq $entry[1]) { Write-Host "$file already holds this $($entry[2]); nothing changed." } else {
+      [IO.File]::WriteAllText($file, $entry[1] + "`n", (New-Object System.Text.UTF8Encoding $false))
+      Write-Host "Wrote the $($entry[2]) to $file"
+    }
+  }
+  $current = $null
+  if (Test-Path $bin) { try { $current = (& $bin version | ConvertFrom-Json).version } catch { $current = $null } }
+  if ($current -ceq $version) { Write-Host "$bin is already version $version; nothing changed." } else {
+    $target = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'windows-arm64' } else { 'windows-amd64' }
+    $base = 'https://github.com/m7gtw/gateway/releases/download/v' + $version
+    $archive = "m7gtw-$version-$target.zip"
+    $work = Join-Path ([IO.Path]::GetTempPath()) ('m7gtw-' + [guid]::NewGuid())
+    New-Item -ItemType Directory -Path $work | Out-Null
+    try {
+      try {
+        Invoke-WebRequest -UseBasicParsing "$base/$archive" -OutFile (Join-Path $work $archive)
+        Invoke-WebRequest -UseBasicParsing "$base/SHA256SUMS" -OutFile (Join-Path $work 'SHA256SUMS')
+      } catch { Write-Host "m7gtw: release $version has no $target build to download. Get the gateway executable as https://m7gtw.com/docs/install-binary/ says and put it at $bin."; return }
+      $want = Get-Content (Join-Path $work 'SHA256SUMS') | ForEach-Object { $f = $_ -split '\s+'; if ($f[1] -ceq $archive -or $f[1] -ceq "*$archive") { $f[0] } } | Select-Object -First 1
+      $got = (Get-FileHash -Algorithm SHA256 (Join-Path $work $archive)).Hash
+      if (-not $want -or $want -ne $got) { Write-Host "m7gtw: the download does not match the release's SHA256SUMS; nothing was installed."; return }
+      try {
+        Expand-Archive -Path (Join-Path $work $archive) -DestinationPath $work -ErrorAction Stop
+        New-Item -ItemType Directory -Force -Path (Split-Path $bin) -ErrorAction Stop | Out-Null
+        Copy-Item (Join-Path $work "m7gtw-$version-$target\gateway.exe") "$bin.new" -Force -ErrorAction Stop
+        Move-Item "$bin.new" $bin -Force -ErrorAction Stop
+      } catch { Write-Host "m7gtw: the gateway executable could not be installed at $bin (is gateway antigravity still running?): $($_.Exception.Message)"; return }
+      Write-Host "Installed the gateway executable $version at $bin"
+    } finally { Remove-Item -Recurse -Force $work }
+  }
+  Write-Host "Next: sign in to Antigravity in agy, then start it through the gateway: & '$bin' antigravity"
+}

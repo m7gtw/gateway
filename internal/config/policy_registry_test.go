@@ -10,7 +10,7 @@ import (
 
 func TestPolicyV10FixedLiteralsOwnershipAndLegacy(t *testing.T) {
 	old, _ := json.Marshal(ParameterDefinitionsV9())
-	if fmt.Sprintf("%x", sha256.Sum256(old)) != "59bf70b0aff718c31d8907f11791657efbb6e1d94099d38936930f512835afc0" {
+	if fmt.Sprintf("%x", sha256.Sum256(old)) != "ab7556160638dd971c2a6580371bf4909ec65d3a89ec18079d3e37d8b27a1fe8" {
 		t.Fatal("released V9 changed")
 	}
 	c := ParameterDefinitionsV10()

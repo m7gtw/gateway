@@ -87,6 +87,7 @@ const config = {
     realtime: "realtime",
     ocr: "ocr",
     fine_tuning: "fine_tuning",
+    code_assist: "google_code_assist",
   },
   version: 4,
   admin_role: "admin",

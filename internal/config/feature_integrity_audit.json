@@ -1703,6 +1703,10 @@
   "class": "free",
   "evidence": "integrity audit, shipped: same data; budget: same data"
  },
+ "google_code_assist": {
+  "class": "free",
+  "evidence": "The route exists only for a client_subscription connection of the code_assist protocol, which requires subscription_passthrough; the integrity audit's requests use no such connection, so the flag changes nothing they record. What a Code Assist request records (tokens from response.usageMetadata, the covered valuation with no amount, no dollar budget charge, token ceilings counted) and that the flag off answers 404 and leaves every other route as before is checked by TestCodeAssistPassthroughPostgres"
+ },
  "subscription_passthrough": {
   "class": "free",
   "evidence": "integrity audit, shipped: same data (duration_ms only, a clock); budget: same data (duration_ms only). The audit's requests use no client_subscription connection, which the flag only admits; what such a request records (tokens, the covered valuation with no amount, the list price apart, no dollar budget charge, token ceilings counted) is checked by TestSubscriptionPassthroughPostgres, where the flag off refuses the alias and serves every other request as before"

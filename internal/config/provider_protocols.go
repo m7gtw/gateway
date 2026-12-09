@@ -4,7 +4,7 @@ package config
 var providerProtocols = [...]string{
 	"openai", "anthropic", "gemini", "systemone", "cloudflare_ai", "runway", "bedrock",
 	"cohere", "elevenlabs", "deepgram", "stability", "replicate", "fal", "bfl", "sagemaker", "oci",
-	"polly", "azure_speech", "watsonx", "sap_ai_core", "triton",
+	"polly", "azure_speech", "watsonx", "sap_ai_core", "triton", "code_assist",
 }
 
 func KnownProviderProtocol(protocol string) bool {

@@ -158,7 +158,9 @@ func quotaProfileWire(c *config.Config, m *config.Model, capability string, payl
 		a.OutputTokens, estimate, reason = quotaMessagesRequest(c, body)
 		a.ReasoningBounded = true
 	case "generate_content":
-		if !c.Features["quota_native_protocols"] || provider.Protocol != "gemini" {
+		// A Code Assist call carries a GenerateContentRequest under its
+		// "request" member, which is the payload measured here.
+		if !c.Features["quota_native_protocols"] || provider.Protocol != "gemini" && provider.Protocol != "code_assist" {
 			return a, "unsupported_provider_or_profile"
 		}
 		a.OutputTokens, estimate, reason = quotaGeminiRequest(body)

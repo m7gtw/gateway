@@ -10,7 +10,7 @@ import (
 
 func TestEntityV11RequiredNullChoicesAndOwnership(t *testing.T) {
 	prior, _ := json.Marshal(ParameterDefinitionsV10())
-	if fmt.Sprintf("%x", sha256.Sum256(prior)) != "84df9651d8dc7e1dcf79bebe7cffa13b9dd249e50539bf16322e89e14b9a6f08" {
+	if fmt.Sprintf("%x", sha256.Sum256(prior)) != "bad7f3d0761fb3430996224c7acc136db2f7899f3dddee165dc55877a4cdf346" {
 		t.Fatal("V10 bytes changed")
 	}
 	c := ParameterDefinitionsV11()

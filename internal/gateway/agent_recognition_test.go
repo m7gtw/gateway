@@ -390,6 +390,48 @@ func TestBuiltinAgentClientsAreValidRules(t *testing.T) {
 	}
 }
 
+// agy, through the Code Assist route: the gateway reads the envelope's
+// "request" member, a Gemini request. The User-Agent is the one agy 1.5.27
+// sent in the owner's real run (2026-12-08); the session field is the one
+// agy's embedded request descriptor declares (session_id, sessionId in
+// JSON). The body below is made up: the run captured header and member
+// names, not a body.
+func TestRecognizeAntigravity(t *testing.T) {
+	h := http.Header{}
+	h.Set("User-Agent", "antigravity/cli/1.5.27 (aidev_client; os_type=darwin; arch=arm64; cl=1039158183; auth_method=consumer)")
+	body := func(session string) map[string]json.RawMessage {
+		inner := `{"contents":[{"role":"user","parts":[{"text":"Say hello in five words"}]}],"systemInstruction":{"parts":[{"text":"made-up system"}]}` + session + `}`
+		var out map[string]json.RawMessage
+		if err := json.Unmarshal([]byte(inner), &out); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	cfg := &config.AgentRecognitionConfig{}
+	for name, tc := range map[string]struct{ session, run, basis string }{
+		"protobuf JSON name": {`,"sessionId":"made-up-session-0001"`, "made-up-session-0001", "client"},
+		"proto field name":   {`,"session_id":"made-up-session-0002"`, "made-up-session-0002", "client"},
+		"no session":         {"", "derived", "derived"},
+	} {
+		run := recognizeAgentRun(cfg, testAgentKey, testAgentScope, h, "generate_content", body(tc.session), "")
+		if run == nil {
+			t.Fatalf("%s: agy's request is not recognized", name)
+		}
+		runID := run.runID
+		if strings.HasPrefix(runID, "derived-") {
+			runID = "derived"
+		}
+		if run.client != "antigravity" || run.clientBasis != "user_agent" || runID != tc.run || run.runBasis != tc.basis || run.turn != 1 || run.taskHash == "" {
+			t.Errorf("%s: %+v", name, run)
+		}
+	}
+	// Another client's name is not taken for agy.
+	h.Set("User-Agent", "GeminiCLI/0.71.1/gemini-3.1-pro-preview (linux; arm64; terminal)")
+	if run := recognizeAgentRun(cfg, testAgentKey, testAgentScope, h, "generate_content", body(""), ""); run == nil || run.client != "gemini-cli" {
+		t.Fatalf("Gemini CLI: %+v", run)
+	}
+}
+
 // A sealed task opens only as the task of its own run, team and
 // organization, under the key that wrapped it.
 func TestAgentTaskSealIsBoundToItsRun(t *testing.T) {

@@ -31,11 +31,18 @@ var commands = map[string]bool{"validate": true, "edition": true, "keygen": true
 // text. The executable and its commands keep their machine names.
 const productName = "m7gtw"
 
-const usage = productName + ", a self-hosted AI gateway\nusage: gateway [validate|edition|keygen|healthcheck|version|migrate [--check]|reencrypt (--check|--apply --offline)|content-rewrap (--check|--apply [--unused-current-key])|native-mfa-reset --principal <id> --apply|source-of-truth (--plan|--apply <digest>)|import-identities --file <path> (--dry-run|--apply)|audit-verify [--expect <seq>:<sha256>] [--expect-anchor <seq>:<sha256>]|topics <command>]\n"
+const usage = productName + ", a self-hosted AI gateway\nusage: gateway [validate|edition|keygen|healthcheck|version|migrate [--check]|reencrypt (--check|--apply --offline)|content-rewrap (--check|--apply [--unused-current-key])|native-mfa-reset --principal <id> --apply|source-of-truth (--plan|--apply <digest>)|import-identities --file <path> (--dry-run|--apply)|audit-verify [--expect <seq>:<sha256>] [--expect-anchor <seq>:<sha256>]|topics <command>|antigravity [--serve | -- <agy arguments>]]\n"
 
 // refuseArguments rejects an unknown command or extra arguments before any
 // environment is read, so `gateway --help` or a typo never starts the server.
 func refuseArguments(args []string, stderr io.Writer) bool {
+	if len(args) > 0 && args[0] == "antigravity" {
+		if validAntigravityArguments(args) {
+			return false
+		}
+		fmt.Fprint(stderr, antigravityUsage)
+		return true
+	}
 	if len(args) > 0 && args[0] == "topics" {
 		if validTopicsArguments(args) {
 			return false

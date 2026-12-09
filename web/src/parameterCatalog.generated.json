@@ -1382,7 +1382,8 @@
         "azure_speech",
         "watsonx",
         "sap_ai_core",
-        "triton"
+        "triton",
+        "code_assist"
       ],
       "presence": "required",
       "sources": [
@@ -1632,7 +1633,8 @@
           "type": "client_subscription",
           "protocols": [
             "anthropic",
-            "openai"
+            "openai",
+            "code_assist"
           ],
           "options": [],
           "credentials": [],

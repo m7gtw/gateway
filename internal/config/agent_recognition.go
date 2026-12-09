@@ -203,6 +203,17 @@ var builtinAgentClients = []AgentClientRule{
 		Source:                  "Gemini CLI source at v0.71.1 (packages/core/src/core/contentGenerator.ts, prompts/snippets.ts); requests of Gemini CLI 0.71.1 in API key mode observed 2026-11-25",
 	},
 	{
+		// agy reaches the gateway only through the Code Assist route
+		// (subscription passthrough), which hands recognition the
+		// envelope's "request" member, a Gemini request: the session field
+		// is read there. agy encodes it as protobuf JSON (sessionId);
+		// session_id is the field's own name.
+		Name:              "antigravity",
+		UserAgentPrefixes: []string{"antigravity/cli/"},
+		RunBodyFields:     []string{"sessionId", "session_id"},
+		Source:            "requests of the Antigravity CLI (agy) 1.5.27 on a personal Antigravity plan observed 2026-12-08 (User-Agent, envelope members); the session field read in the request descriptor agy 1.5.27 embeds (google.cloud.aiplatform GenerateContentRequest.session_id)",
+	},
+	{
 		Name:                    "opencode",
 		UserAgentPrefixes:       []string{"opencode/"},
 		RunHeaders:              []string{"x-opencode-session-id", "x-opencode-session"},

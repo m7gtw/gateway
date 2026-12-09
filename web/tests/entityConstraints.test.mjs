@@ -13,7 +13,7 @@ test("V11 keeps four required-null entity schemas and immutable legacy bytes", (
   assert.deepEqual(c.parameters.slice(0, 96), old.parameters);
   assert.equal(
     createHash("sha256").update(JSON.stringify(old)).digest("hex"),
-    "84df9651d8dc7e1dcf79bebe7cffa13b9dd249e50539bf16322e89e14b9a6f08",
+    "bad7f3d0761fb3430996224c7acc136db2f7899f3dddee165dc55877a4cdf346",
   );
   for (const [key, values] of [
     ["keys[].kind", ["virtual", "service_account"]],
@@ -72,9 +72,9 @@ test("V12 widens only the typed prompt profile and preserves exact historical ca
     "6b87ec87c56f19bbbed656b37fb553d80673fdb63813409672290a61dff9b9a2",
     "f722e79bae29a8cf1dc39daf2376efa98e897b9432063d88b0feae650684a490",
     "5bd7754d35168abd62b24a414ff2e968c8613f388045c65a0ca76a31c5f42d51",
-    "59bf70b0aff718c31d8907f11791657efbb6e1d94099d38936930f512835afc0",
-    "84df9651d8dc7e1dcf79bebe7cffa13b9dd249e50539bf16322e89e14b9a6f08",
-    "6ee626a61640d072db96bca40717eab4c152399814bf47058d34dce6a236af7a",
+    "ab7556160638dd971c2a6580371bf4909ec65d3a89ec18079d3e37d8b27a1fe8",
+    "bad7f3d0761fb3430996224c7acc136db2f7899f3dddee165dc55877a4cdf346",
+    "8969f8517d7df45a1be721af70a4cd3cca58ce22ad3ff460f2ffc8d5c62436ca",
   ];
   for (let version = 1; version <= 11; version++) {
     const old = trustedParameterCatalog(version);

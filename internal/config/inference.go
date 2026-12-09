@@ -26,6 +26,9 @@ var InferenceCapabilityFlags = map[string]string{
 	"realtime":             "realtime",
 	"ocr":                  "ocr",
 	"fine_tuning":          "fine_tuning",
+	// Google Code Assist, the API Antigravity's official client calls
+	// with its own plan sign-in (subscription passthrough only).
+	"code_assist": "google_code_assist",
 }
 
 // InferenceEnabled fails closed for an omitted flag or an unknown capability.

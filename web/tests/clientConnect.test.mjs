@@ -19,6 +19,7 @@ import {
   codexModel,
   connectValuesValid,
   plainHTTPElsewhere,
+  releaseBase,
   setupCommand,
 } from "../src/clientConnect.ts";
 
@@ -33,10 +34,12 @@ const values = { origin, key, model: "gpt-5-codex" };
 // the key replaced by a marker. A change to a command changes its golden
 // file on purpose (UPDATE_GOLDEN=1 rewrites them).
 const golden = new URL("./client-connect/", import.meta.url);
-for (const client of ["claude_code", "codex"])
+for (const client of ["claude_code", "codex", "antigravity"])
   for (const system of ["posix", "windows"])
     test(`${client} on ${system}: the command matches its golden file`, () => {
-      const command = setupCommand(client, system, values).replaceAll(
+      const v =
+        client === "antigravity" ? { ...values, version: "0.1.0" } : values;
+      const command = setupCommand(client, system, v).replaceAll(
         key,
         "GATEWAY_KEY_VALUE",
       );
@@ -55,6 +58,8 @@ test("values that could break out of a quoted string give no command", () => {
     { origin, key: "short" },
     { origin, key, model: 'gpt"5' },
     { origin, key, model: "gpt 5" },
+    { origin, key, version: "0.1.0'; rm -rf ~" },
+    { origin, key, version: "latest" },
   ]) {
     assert.equal(connectValuesValid(bad), false, JSON.stringify(bad));
     assert.equal(setupCommand("codex", "posix", bad), null);
@@ -70,6 +75,7 @@ test("values that could break out of a quoted string give no command", () => {
     "route:models",
   ]);
   assert.deepEqual(clientScopes.codex, ["route:responses", "route:models"]);
+  assert.deepEqual(clientScopes.antigravity, ["route:code_assist"]);
 });
 
 test("the Codex profile names no model when none is known", () => {
@@ -316,8 +322,12 @@ const parseToml = (path) =>
 // some hosts end a multi-line block at one. Found on a real Windows host:
 // the Codex profile lost its empty line and the next run rewrote the file.
 test("the Windows commands hold no empty line", () => {
-  for (const client of ["claude_code", "codex"])
-    for (const v of [values, { origin, key }]) {
+  for (const client of ["claude_code", "codex", "antigravity"])
+    for (const v of [
+      values,
+      { origin, key },
+      { origin, key, version: "0.1.0" },
+    ]) {
       const command = setupCommand(client, "windows", v);
       assert.equal(/^\s*$/m.test(command), false, client);
     }
@@ -587,7 +597,7 @@ test("new files hold the key for their owner only", () => {
 });
 
 test("an internal host name with an underscore gets a command", () => {
-  for (const client of ["claude_code", "codex"])
+  for (const client of ["claude_code", "codex", "antigravity"])
     for (const system of ["posix", "windows"])
       assert.ok(
         setupCommand(client, system, {
@@ -652,4 +662,171 @@ test("plain HTTP to another machine is pointed out", () => {
     "http://console.localhost",
   ])
     assert.equal(plainHTTPElsewhere(origin), false, origin);
+});
+
+// Antigravity: the command is run against a release on disk (a file: URL in
+// place of the release page), with the tools it may use, twice.
+const releaseTools = [
+  "curl",
+  "tar",
+  "gzip",
+  "mktemp",
+  "mv",
+  "sha256sum",
+  "shasum",
+];
+const releaseVersion = "0.1.0";
+
+function fakeRelease(root, { corrupt = false, missing = false } = {}) {
+  const os = platform() === "darwin" ? "darwin" : "linux";
+  const machine = spawnSync("uname", ["-m"], {
+    encoding: "utf8",
+  }).stdout.trim();
+  const arch = machine === "x86_64" ? "amd64" : "arm64";
+  const name = `m7gtw-${releaseVersion}-${os}-${arch}`;
+  const dir = join(root, "release", `v${releaseVersion}`);
+  const stage = join(root, "stage", name);
+  mkdirSync(dir, { recursive: true });
+  mkdirSync(stage, { recursive: true });
+  writeFileSync(
+    join(stage, "gateway"),
+    `#!/bin/sh\nprintf '%s\\n' '{"product":"m7gtw","version":"${releaseVersion}"}'\n`,
+  );
+  chmodSync(join(stage, "gateway"), 0o755);
+  const archive = `${name}.tar.gz`;
+  assert.equal(
+    spawnSync("tar", [
+      "-czf",
+      join(dir, archive),
+      "-C",
+      join(root, "stage"),
+      name,
+    ]).status,
+    0,
+  );
+  const sum = spawnSync(
+    "/bin/sh",
+    [
+      "-c",
+      `(sha256sum "$1" 2>/dev/null || shasum -a 256 "$1") | awk '{print $1}'`,
+      "sh",
+      join(dir, archive),
+    ],
+    { encoding: "utf8" },
+  ).stdout.trim();
+  writeFileSync(
+    join(dir, "SHA256SUMS"),
+    `${corrupt ? "0".repeat(64) : sum}  ${archive}\n`,
+  );
+  if (missing) rmSync(join(dir, archive));
+  return "file://" + join(root, "release");
+}
+
+function antigravityBox() {
+  const box = sandbox(null);
+  for (const name of releaseTools) {
+    const path = which(name);
+    if (!path) continue;
+    writeFileSync(
+      join(box.root, "bin", name),
+      `#!/bin/sh\nprintf '%s\\n' "${name} $*" >> '${join(box.root, "argv.log")}'\nexec '${path}' "$@"\n`,
+    );
+    chmodSync(join(box.root, "bin", name), 0o755);
+  }
+  return box;
+}
+
+const antigravityCommand = (
+  base,
+  v = { origin, key, version: releaseVersion },
+) => setupCommand("antigravity", "posix", v).replaceAll(releaseBase, base);
+
+test("Antigravity: a clean machine, twice", () => {
+  const box = antigravityBox();
+  try {
+    const command = antigravityCommand(fakeRelease(box.root));
+    const first = box.run(command);
+    assert.equal(first.status, 0, first.out);
+    const dir = join(box.home, ".config", "m7gtw");
+    assert.equal(read(join(dir, "gateway-url")), origin + "\n");
+    assert.equal(read(join(dir, "antigravity-key")), key + "\n");
+    for (const file of ["gateway-url", "antigravity-key"])
+      assert.equal(statSync(join(dir, file)).mode & 0o777, 0o600, file);
+    // The Codex setup's key file is not touched.
+    assert.equal(existsSync(keyFile(box.home)), false);
+    const bin = join(dir, "bin", "gateway");
+    assert.match(first.out, /Installed the gateway executable 0\.1\.0/);
+    assert.match(
+      spawnSync(bin, ["version"], { encoding: "utf8" }).stdout,
+      /"version":"0\.1\.0"/,
+    );
+    assert.match(
+      first.out,
+      /Next: sign in to Antigravity in agy, then start it through the gateway: .*\/\.config\/m7gtw\/bin\/gateway antigravity/,
+    );
+    const again = box.run(command);
+    assert.equal(again.status, 0, again.out);
+    assert.match(again.out, /already holds this address; nothing changed/);
+    assert.match(again.out, /already holds this key; nothing changed/);
+    assert.match(again.out, /is already version 0\.1\.0; nothing changed/);
+    assert.doesNotMatch(box.programs(), new RegExp(key));
+  } finally {
+    box.done();
+  }
+});
+
+test("Antigravity: a download that does not match SHA256SUMS installs nothing", () => {
+  const box = antigravityBox();
+  try {
+    const result = box.run(
+      antigravityCommand(fakeRelease(box.root, { corrupt: true })),
+    );
+    assert.equal(result.status, 1, result.out);
+    assert.match(
+      result.out,
+      /does not match the release's SHA256SUMS; nothing was installed/,
+    );
+    assert.equal(
+      existsSync(join(box.home, ".config", "m7gtw", "bin", "gateway")),
+      false,
+    );
+  } finally {
+    box.done();
+  }
+});
+
+test("Antigravity: a release without the build says where to get it", () => {
+  const box = antigravityBox();
+  try {
+    const result = box.run(
+      antigravityCommand(fakeRelease(box.root, { missing: true })),
+    );
+    assert.equal(result.status, 1, result.out);
+    assert.match(
+      result.out,
+      /has no (linux|darwin)-(amd64|arm64) build to download\. Get the gateway executable as https:\/\/m7gtw\.com\/docs\/install-binary\/ says/,
+    );
+  } finally {
+    box.done();
+  }
+});
+
+test("Antigravity: without the gateway's version, the command says where to get the executable", () => {
+  const box = antigravityBox();
+  try {
+    const command = setupCommand("antigravity", "posix", { origin, key });
+    assert.doesNotMatch(command, /curl|M7GTW_VERSION/);
+    const result = box.run(command);
+    assert.equal(result.status, 0, result.out);
+    assert.match(
+      result.out,
+      /Get the gateway executable as https:\/\/m7gtw\.com\/docs\/install-binary\/ says/,
+    );
+    assert.equal(
+      read(join(box.home, ".config", "m7gtw", "antigravity-key")),
+      key + "\n",
+    );
+  } finally {
+    box.done();
+  }
 });

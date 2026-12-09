@@ -348,6 +348,7 @@ var featureEditions = map[string]string{
 	"provider_request_labels":           "community",
 	"provider_static_labels":            "community",
 	SubscriptionPassthroughFlag:         "community",
+	"google_code_assist":                "community",
 	"proxy_pools":                       "community",
 	"public_hub_agents":                 "community",
 	"public_hub_mcp_servers":            "community",

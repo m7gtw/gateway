@@ -215,6 +215,8 @@ export function KeysPage({
     !!config && invalidBootstrapSnapshots.has(config);
   const [keys, setKeys] = useState<ManagedKey[]>([]);
   const [teams, setTeams] = useState<Team[]>([]);
+  // Whether the team list was read: an empty list means "no team" only then.
+  const [teamsLoaded, setTeamsLoaded] = useState(false);
   // Rows show the team name the filter shows; a team the list does not hold keeps its ID.
   const teamName = (id: string) => teams.find((t) => t.id === id)?.name || id;
   const [busy, setBusy] = useState(false);
@@ -362,10 +364,14 @@ export function KeysPage({
       if (paginated || !canReadTeams) return;
       try {
         const t = await api<{ data: Team[] }>("/teams");
-        if (authority.current.scope === scope) setTeams(t.data);
+        if (authority.current.scope === scope) {
+          setTeams(t.data);
+          setTeamsLoaded(true);
+        }
       } catch {
         if (authority.current.scope === scope) {
           setTeams([]);
+          setTeamsLoaded(false);
           setMessage(
             "Team catalog unavailable. Existing keys remain available; reload before creating a key.",
           );
@@ -668,6 +674,7 @@ export function KeysPage({
             .filter((t) => !t.disabled_at && mayKeyAction(t.id, "keys:create"))
             .map((t) => ({ id: t.id, name: t.name }))}
           paginated={paginated}
+          teamsLoaded={teamsLoaded}
           issuableTeams={issuableTeams}
           canCreate={
             entitySchemaValid &&

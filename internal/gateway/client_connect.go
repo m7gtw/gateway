@@ -26,10 +26,15 @@ import (
 const clientConnectWindow = 7 * 24 * time.Hour
 
 type clientConnectView struct {
-	SubscriptionPassthrough bool                           `json:"subscription_passthrough"`
-	Clients                 map[string]clientConnectClient `json:"clients"`
-	Team                    *clientConnectTeam             `json:"team,omitempty"`
-	Key                     *clientConnectKey              `json:"key,omitempty"`
+	SubscriptionPassthrough bool `json:"subscription_passthrough"`
+	// GatewayVersion is this gateway's own release (the binary's, never an
+	// exported service.version override): the Antigravity setup
+	// installs the executable of the same release, whose antigravity
+	// command runs the local forwarder. Absent when the build has none.
+	GatewayVersion string                         `json:"gateway_version,omitempty"`
+	Clients        map[string]clientConnectClient `json:"clients"`
+	Team           *clientConnectTeam             `json:"team,omitempty"`
+	Key            *clientConnectKey              `json:"key,omitempty"`
 }
 
 // clientConnectClient says whether the gateway can serve a client at all:
@@ -143,7 +148,7 @@ func (s *Server) clientConnect(w http.ResponseWriter, r *http.Request) {
 	c := s.current(r)
 	session, _ := s.readSession(r)
 	plans := planAliases(c)
-	out := clientConnectView{SubscriptionPassthrough: c.Features[config.SubscriptionPassthroughFlag], Clients: map[string]clientConnectClient{}}
+	out := clientConnectView{SubscriptionPassthrough: c.Features[config.SubscriptionPassthroughFlag], GatewayVersion: c.Telemetry.BuildVersion(), Clients: map[string]clientConnectClient{}}
 	for _, p := range config.SubscriptionProfiles() {
 		route := len(p.Capabilities) > 0
 		for _, capability := range p.Capabilities {

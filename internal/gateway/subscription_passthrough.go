@@ -82,9 +82,9 @@ type (
 
 // subscriptionRouteProtocol is the protocol whose profile a route's clients
 // use: the Messages routes are the Anthropic client's, the Responses route
-// the OpenAI client's. A route with no profile ("models") only takes the
+// the OpenAI client's, the Code Assist route the Antigravity client's. A route with no profile ("models") only takes the
 // gateway key from X-Gateway-Key and drops the credential beside it.
-var subscriptionRouteProtocol = map[string]string{"messages": "anthropic", "responses": "openai"}
+var subscriptionRouteProtocol = map[string]string{"messages": "anthropic", "responses": "openai", "code_assist": "code_assist"}
 
 // maxSubscriptionQuery bounds the query string relayed to the provider.
 const maxSubscriptionQuery = 1024

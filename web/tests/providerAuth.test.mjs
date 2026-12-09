@@ -168,7 +168,7 @@ test("protocol picker exactly matches the administrative OpenAPI protocol enum",
     new Set(providerProtocols.map(([id]) => id)),
     new Set(match[1].split(",").map((x) => x.trim())),
   );
-  assert.equal(providerProtocols.length, 21);
+  assert.equal(providerProtocols.length, 22);
 });
 
 test("invalid edited values produce an actionable validation error without echoing metadata", () => {
