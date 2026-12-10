@@ -384,7 +384,7 @@ class Container(unittest.TestCase):
         self.assertEqual(clean[1:5], ["-I", "-S", str(ROOT / "scripts/sandbox.py"), "job"])
         self.assertIn("--clean", clean)
         self.assertNotIn("--clean", cached)
-        self.assertEqual(json.loads(cached[cached.index("--entry") + 1]), {"stage": "postgres", "shard": "2/4"})
+        self.assertEqual(json.loads(cached[cached.index("--entry") + 1]), {"stage": "postgres", "shard": "2/2"})
         self.assertEqual(cached[cached.index("--cpus") + 1], "4")
         self.assertEqual(cached[cached.index("--timeout") + 1], str(ci.JOBS["postgres-2"] * 60))
         # The launcher gives the two runs their environments.

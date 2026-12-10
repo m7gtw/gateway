@@ -502,8 +502,8 @@ class Stages(unittest.TestCase):
         # A stage, or a shard, the workflow dropped would be a part of the
         # gate CI never runs.
         for planted in (re.sub(r"\n *- \{job: unit,[^\n]*", "", text),
-                        re.sub(r"\n *- \{job: postgres-3,[^\n]*", "", text),
-                        text.replace("shard: 2/3", "shard: 3/3", 1)):
+                        re.sub(r"\n *- \{job: postgres-2,[^\n]*", "", text),
+                        text.replace("job: postgres-2, stage: postgres, shard: 2/2", "job: postgres-2, stage: postgres, shard: 1/2", 1)):
             self.assertNotEqual(planted, text)
             self.assertNotEqual(matrix_problems(planted, with_steps), [])
 
@@ -730,8 +730,8 @@ class ReleaseJobs(unittest.TestCase):
         text = WORKFLOW.read_text(encoding="utf-8")
         self.assertEqual(release_groups_problems(SCRIPT.read_text(encoding="utf-8"), text), [])
         for planted in (re.sub(r"\n +- \{group: package,[^\n]*", "", text),
-                        re.sub(r"\n +- \{group: dynamic-scan, shard: 2/4,[^\n]*", "", text),
-                        text.replace("{group: dynamic-scan, shard: 2/4,", "{group: dynamic-scan, shard: 1/4,", 1)):
+                        re.sub(r"\n +- \{group: dynamic-scan, shard: 2/3,[^\n]*", "", text),
+                        text.replace("{group: dynamic-scan, shard: 2/3,", "{group: dynamic-scan, shard: 1/3,", 1)):
             with self.subTest(planted=len(planted)):
                 self.assertNotEqual(planted, text)
                 self.assertNotEqual(release_groups_problems(SCRIPT.read_text(encoding="utf-8"), planted), [])

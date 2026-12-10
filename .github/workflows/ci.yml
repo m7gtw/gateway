@@ -8,14 +8,15 @@
 # or checked again on main or at the tag.
 #
 #   Gate jobs        scripts/quality-gate.sh public: static (two jobs),
-#                    unit, the Go round (three shards) and PostgreSQL (four),
+#                    unit, the Go round and PostgreSQL (two jobs),
 #                    and "Public quality gate and Go coverage" over them
 #   hygiene          secret scan, public tree rules, workflow lint
 #   Security scan    scripts/security-scan.sh, live advisory data, two jobs
 #   private lists    personal data and other products' names
 #   Semgrep          the pinned rules
 #   Release gate     scripts/quality-gate.sh public-release: the dynamic
-#                    scan (two profiles), the security and package groups
+#                    scan (three jobs), the security group and the package
+#                    group (two jobs)
 #   Release build    the linux/amd64 and linux/arm64 image and the binaries
 #                    of six targets at the version release/next-version
 #                    declares, each platform's fresh security publication
@@ -100,13 +101,9 @@ jobs:
           - {job: static-1, stage: static, shard: 1/2, cache: static, seed: false, records: true}
           - {job: static-2, stage: static, shard: 2/2, cache: static, seed: true, records: true}
           - {job: unit, stage: unit, shard: "", cache: unit, seed: true, records: true}
-          - {job: go-1, stage: go, shard: 1/3, cache: go-1, seed: true, records: false}
-          - {job: go-2, stage: go, shard: 2/3, cache: go-2, seed: true, records: false}
-          - {job: go-3, stage: go, shard: 3/3, cache: go-3, seed: true, records: false}
-          - {job: postgres-1, stage: postgres, shard: 1/4, cache: postgres, seed: true, records: false}
-          - {job: postgres-2, stage: postgres, shard: 2/4, cache: postgres, seed: false, records: false}
-          - {job: postgres-3, stage: postgres, shard: 3/4, cache: postgres, seed: false, records: false}
-          - {job: postgres-4, stage: postgres, shard: 4/4, cache: postgres, seed: false, records: false}
+          - {job: go, stage: go, shard: "", cache: go, seed: true, records: true}
+          - {job: postgres-1, stage: postgres, shard: 1/2, cache: postgres, seed: true, records: false}
+          - {job: postgres-2, stage: postgres, shard: 2/2, cache: postgres, seed: false, records: false}
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     permissions:
@@ -630,9 +627,11 @@ jobs:
   # other, and the evidence check reads each job's latest attempt.
   #
   # The groups every pull request runs, by group and shard: 6 jobs, each
-  # within about ten minutes (dynamic-scan by profile and pass: 1/4 the
-  # self-test and the shipped profile's inference pass, 2/4 its admin pass,
-  # 3/4 and 4/4 the same with every flag on). The race round and the fuzzing run
+  # within about ten minutes (dynamic-scan by pass: 1/3 the self-test and
+  # both profiles' inference passes, 2/3 the shipped profile's admin pass,
+  # 3/3 the all-flags one; package in two). A pull request's run stays
+  # within the account's 20 jobs at once, CodeQL's two and the dependency
+  # review included, so no long job waits for a runner. The race round and the fuzzing run
   # daily on main (daily.yml), with the browser suite. Longest first: queued
   # jobs start roughly in the order they are listed.
   # scripts/test_public_gate.py checks that every group of
@@ -645,12 +644,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {group: dynamic-scan, shard: 1/4, timeout: 30}
-          - {group: dynamic-scan, shard: 2/4, timeout: 30}
-          - {group: dynamic-scan, shard: 3/4, timeout: 30}
-          - {group: dynamic-scan, shard: 4/4, timeout: 30}
+          - {group: dynamic-scan, shard: 1/3, timeout: 30}
+          - {group: dynamic-scan, shard: 2/3, timeout: 30}
+          - {group: dynamic-scan, shard: 3/3, timeout: 30}
           - {group: security, shard: "", timeout: 30}
-          - {group: package, shard: "", timeout: 30}
+          - {group: package, shard: 1/2, timeout: 30}
+          - {group: package, shard: 2/2, timeout: 30}
     runs-on: ubuntu-24.04
     timeout-minutes: ${{ matrix.timeout }}
     permissions:

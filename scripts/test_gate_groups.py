@@ -229,7 +229,7 @@ class GateGroups(unittest.TestCase):
                         expected[runner + suffix[group]] = 1
                     self.assertEqual(sharded, expected)
             for group, shard in (("checks", "1/2"), ("security", "1/2"), ("go", "3/2"), ("go", "0/2"),
-                                 ("dynamic-scan", "1/2"), ("dynamic-scan", "5/4"),
+                                 ("dynamic-scan", "1/2"), ("dynamic-scan", "4/3"), ("package", "1/3"), ("package", "3/2"),
                                  ("go", "1"), ("browser", "a/b"), ("go", "1/2 --run=x"), (None, "1/2")):
                 with self.subTest(group=group, shard=shard):
                     status, calls, _ = tree.run("release", group, shard)
@@ -250,17 +250,39 @@ class GateGroups(unittest.TestCase):
                                if "--profile" in c for p in ("admin", "inference"))
             self.assertEqual(sum(1 for c in whole.elements() if "--self-test" in c), 1)
             covered, self_tests = [], 0
-            for shard in ("1/4", "2/4", "3/4", "4/4"):
+            for shard in ("1/3", "2/3", "3/3"):
                 status, calls, err = tree.run("release", "dynamic-scan", shard)
                 self.assertEqual(status, 0, err)
                 scans = [c for c in calls.elements() if "dast-scan.py" in c]
                 self_tests += sum(1 for c in scans if "--self-test" in c)
                 passes = [(re.search(r"--profile (\S+)", c).group(1), re.search(r"--pass (\S+)", c).group(1))
                           for c in scans if "--profile" in c]
-                self.assertEqual(len(passes), 1, scans)
+                # The inference passes together, each admin pass alone.
+                self.assertEqual(sorted(p for _, p in passes), ["inference", "inference"] if shard == "1/3" else ["admin"], scans)
                 covered += passes
             self.assertEqual(sorted(covered), unsharded)
             self.assertEqual(self_tests, 1)
+        finally:
+            tree.close()
+
+    def test_the_package_shards_split_its_sections(self):
+        # Each section whole in one of two jobs: together exactly the group.
+        tree = StubTree(SCRIPT.read_text(encoding="utf-8"))
+        try:
+            status, whole, err = tree.run("release", "package")
+            self.assertEqual(status, 0, err)
+            shards = []
+            for shard in ("1/2", "2/2"):
+                status, calls, err = tree.run("release", "package", shard)
+                self.assertEqual(status, 0, err)
+                shards.append(calls)
+            # What both run is the setup every job repeats; the rest is each
+            # section once.
+            common = shards[0] & shards[1]
+            self.assertEqual(shards[0] + shards[1] - common, whole)
+            self.assertTrue(shards[0] - common and shards[1] - common)
+            self.assertIn("go vet ./...", " ".join(tree.run("release", "package", "1/2")[1]))
+            self.assertNotIn("go vet ./...", " ".join(tree.run("release", "package", "2/2")[1]))
         finally:
             tree.close()
 

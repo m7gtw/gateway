@@ -42,9 +42,10 @@ fi
 # the browser suite through Playwright's --shard, the Go rounds
 # through go-test-shards.py --shard, whose own tests prove its shards cover
 # the plan exactly once, the fuzzing through fuzz-targets.py --shard (each
-# target in one shard), and the dynamic scan by profile and pass (1/4 the
-# self-test and the shipped profile's inference pass, 2/4 its admin pass,
-# 3/4 and 4/4 the same with every flag on). Only those five groups of the
+# target in one shard), the dynamic scan by pass (1/3 the self-test and
+# both profiles' inference passes, 2/3 the shipped profile's admin pass, 3/3
+# the all-flags one) and the package group by section (package_shard_wanted,
+# below). Only those six groups of the
 # release gate take it,
 # and the static, go and postgres stages of the fast gate, one stage per job
 # (GATEWAY_GATE_STAGES, below): the public CI splits the Go round with
@@ -56,13 +57,19 @@ if [ -n "$shard" ]; then
   if [ "$mode" = release ]; then
     case "$group" in
       browser | go | go-race | fuzz) ;;
-      dynamic-scan)
+      package)
         case "$shard" in
-          1/4 | 2/4 | 3/4 | 4/4) ;;
-          *) echo 'GATEWAY_GATE_SHARD splits the dynamic-scan group in four: 1/4 to 4/4' >&2; exit 2 ;;
+          1/2 | 2/2) ;;
+          *) echo 'GATEWAY_GATE_SHARD splits the package group in two: 1/2 or 2/2' >&2; exit 2 ;;
         esac
         ;;
-      *) echo 'GATEWAY_GATE_SHARD splits only the browser, go, go-race, fuzz and dynamic-scan groups of the release gate' >&2; exit 2 ;;
+      dynamic-scan)
+        case "$shard" in
+          1/3 | 2/3 | 3/3) ;;
+          *) echo 'GATEWAY_GATE_SHARD splits the dynamic-scan group in three: 1/3 to 3/3' >&2; exit 2 ;;
+        esac
+        ;;
+      *) echo 'GATEWAY_GATE_SHARD splits only the browser, go, go-race, fuzz, package and dynamic-scan groups of the release gate' >&2; exit 2 ;;
     esac
   elif [ "$mode" != fast ]; then
     echo 'GATEWAY_GATE_SHARD splits only the release gate and the fast gate' >&2
@@ -184,6 +191,17 @@ stage_wanted() {
 # (Go static checks, timeout policy, dead code, deprecated API: about eight
 # of the stage's thirteen minutes on a cold cache), 1/2 every other section.
 # Each section runs in one shard, whole, so both still record and reuse.
+# The package group in two CI jobs: 1/2 the module checksums, go vet, the
+# hot-path guards and the SDK compatibility (about three minutes), 2/2 the
+# load profile and the packages (about four). Each section runs whole in one.
+package_shard_wanted() {
+  [ "$group" = package ] && [ -n "$shard" ] || return 0
+  case "$1" in
+    'console dependencies' | 'console build') return 0 ;;
+    'load profile' | 'packages') [ "$shard" = 2/2 ] ;;
+    *) [ "$shard" = 1/2 ] ;;
+  esac
+}
 static_shard_wanted() {
   [ "$stages" = static ] && [ -n "$shard" ] || return 0
   case "$1" in
@@ -336,6 +354,11 @@ section() {
     if ! stage_wanted "$gate_section"; then
       gate_skipped="$gate_skipped
   $stage_name: $gate_section (another stage's job: GATEWAY_GATE_STAGES=$stages)"
+      return 1
+    fi
+    if ! package_shard_wanted "$gate_section"; then
+      gate_skipped="$gate_skipped
+  $stage_name: $gate_section (the other package job: GATEWAY_GATE_SHARD=$shard)"
       return 1
     fi
     if ! static_shard_wanted "$gate_section"; then
@@ -1265,8 +1288,8 @@ fi
 # the longest job of the release. Needs Docker and the owned
 # PostgreSQL; neither is ever skipped. Each profile scans for eight to
 # thirteen minutes in two passes (inference, then admin, each on a gateway
-# and database of its own), so the release jobs run one pass each, in four
-# shards; unsharded, everything runs here.
+# and database of its own), so the release jobs run them in three shards,
+# the two admin passes alone; unsharded, everything runs here.
 if { [ "$mode" = full ] || [ "$mode" = release ]; } && in_group dynamic-scan && section 'dynamic scan' go api security tooling deploy; then
   case "$shard" in
     '')
@@ -1274,15 +1297,15 @@ if { [ "$mode" = full ] || [ "$mode" = release ]; } && in_group dynamic-scan && 
       python3 scripts/dast-scan.py --profile shipped --report test-results/dast/shipped
       python3 scripts/dast-scan.py --profile all-flags --report test-results/dast/all-flags
       ;;
-    # One pass each: each profile's floors are judged over its two passes'
-    # reports by the CI job that reads them (dast-scan.py --judge).
-    1/4)
+    # One or two passes each: each profile's floors are judged over its two
+    # passes' reports by the CI job that reads them (dast-scan.py --judge).
+    1/3)
       python3 scripts/dast-scan.py --self-test
       python3 scripts/dast-scan.py --profile shipped --pass inference --report test-results/dast/shipped-inference
+      python3 scripts/dast-scan.py --profile all-flags --pass inference --report test-results/dast/all-flags-inference
       ;;
-    2/4) python3 scripts/dast-scan.py --profile shipped --pass admin --report test-results/dast/shipped-admin ;;
-    3/4) python3 scripts/dast-scan.py --profile all-flags --pass inference --report test-results/dast/all-flags-inference ;;
-    4/4) python3 scripts/dast-scan.py --profile all-flags --pass admin --report test-results/dast/all-flags-admin ;;
+    2/3) python3 scripts/dast-scan.py --profile shipped --pass admin --report test-results/dast/shipped-admin ;;
+    3/3) python3 scripts/dast-scan.py --profile all-flags --pass admin --report test-results/dast/all-flags-admin ;;
   esac
 fi
 if [ "$mode" = release ] && in_group security && section 'security scan' security; then
