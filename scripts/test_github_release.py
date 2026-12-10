@@ -41,25 +41,10 @@ class Fixture(unittest.TestCase):
 
 
 class Check(Fixture):
-    def test_notes_and_changelog_entry_pass(self):
-        self.assertEqual(module.check(self.root, "v1.2.3"), "1.2.3")
-
-    def test_missing_or_empty_notes_refuse(self):
-        (self.root / "release/notes/v1.2.3.md").write_text("\n \n")
-        with self.assertRaisesRegex(module.Refused, "release/notes/v1.2.3.md is missing or empty"):
-            module.check(self.root, "v1.2.3")
+    def test_a_release_tag_passes_with_nothing_written_before_it(self):
         (self.root / "release/notes/v1.2.3.md").unlink()
-        with self.assertRaisesRegex(module.Refused, "missing or empty"):
-            module.check(self.root, "v1.2.3")
-
-    def test_missing_changelog_entry_refuses(self):
-        # Only a version heading counts: a mention in prose or a longer version does not.
-        (self.root / "CHANGELOG.md").write_text("## [Unreleased]\n\n- prepares 1.2.3\n\n## [1.2.30] - 2026-12-05\n")
-        with self.assertRaisesRegex(module.Refused, r"no '## \[1.2.3\]' entry"):
-            module.check(self.root, "v1.2.3")
-        (self.root / "CHANGELOG.md").unlink()
-        with self.assertRaisesRegex(module.Refused, "no '## "):
-            module.check(self.root, "v1.2.3")
+        (self.root / "CHANGELOG.md").write_text("## [Unreleased]\n")
+        self.assertEqual(module.check(self.root, "v1.2.3"), "1.2.3")
 
     def test_tag_forms(self):
         for bad in ("1.2.3", "v1.2", "v1.2.3-beta.1", "v1.2.3-rc.0", "v1.2.3\n", ""):
@@ -72,9 +57,22 @@ class Check(Fixture):
     def test_command_exit_status(self):
         with contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(io.StringIO()) as err:
             self.assertEqual(module.main(["check", "--tag", "v1.2.3", "--root", str(self.root)]), 0)
-            self.assertEqual(module.main(["check", "--tag", "v9.9.9", "--root", str(self.root)]), 1)
+            self.assertEqual(module.main(["check", "--tag", "1.2.3", "--root", str(self.root)]), 1)
         self.assertEqual(out.getvalue(), "1.2.3\n")
-        self.assertIn("release/notes/v9.9.9.md is missing", err.getvalue())
+        self.assertIn("is not a release tag", err.getvalue())
+
+
+class Notes(Fixture):
+    def test_the_notes_file_then_the_version_s_section_then_unreleased(self):
+        self.assertEqual(module.notes(self.root, "v1.2.3"), NOTES)
+        (self.root / "release/notes/v1.2.3.md").unlink()
+        self.assertEqual(module.notes(self.root, "v1.2.3"), "- x\n")
+        # Nothing prepared: what the tagged commit has under [Unreleased],
+        # never another version's section.
+        (self.root / "CHANGELOG.md").write_text("## [Unreleased]\n\n### Added\n\n- y\n\n## [1.2.30] - 2026-12-05\n\n- z\n")
+        self.assertEqual(module.notes(self.root, "v1.2.3"), "### Added\n\n- y\n")
+        (self.root / "CHANGELOG.md").write_text("## [Unreleased]\n\n## [1.2.2] - 2026-12-01\n\n- old\n")
+        self.assertIn("No change is recorded", module.notes(self.root, "v1.2.3"))
 
 
 class Body(Fixture):
@@ -162,11 +160,10 @@ echo https://github.com/m7gtw/gateway/releases/tag/v1.2.3
             self.run_create("error")
         self.assertFalse(any(c.startswith("release create") for c in self.calls()))
 
-    def test_missing_notes_refuse_before_any_call(self):
+    def test_without_a_notes_file_the_change_log_is_the_body(self):
         (self.root / "release/notes/v1.2.3.md").unlink()
-        with self.assertRaisesRegex(module.Refused, "missing or empty"):
-            self.run_create("missing")
-        self.assertEqual(self.calls(), [])
+        self.run_create("missing")
+        self.assertEqual((self.root / "sent.md").read_text().split("\n", 1)[0], "- x")
 
 
 IDENTITY = "https://github.com/m7gtw/gateway/.github/workflows/release.yml@refs/tags/v1.2.3"

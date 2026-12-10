@@ -17,17 +17,19 @@ COPY --from=frontend /src/web/dist ./web/dist
 RUN go run ./cmd/edition -out /edition
 # The context has no .git, so the builder states the source: scripts/build-image.sh
 # passes the commit and whether the tree had changes. Left empty, the image
-# reports revision "unknown" and no modified field. The version is the NPX
-# package's, as in the native build scripts.
+# reports revision "unknown" and no modified field. The version is the
+# release's, from its tag (GATEWAY_VERSION, set by the release build), else
+# the NPX package's, as in the native build scripts.
 # -s -w drop the symbol table and DWARF (about 13 MB of the compressed image):
 # panic stack traces and pprof keep function, file and line from the runtime's
 # own tables; only a debugger attached to the shipped binary loses symbols.
+ARG GATEWAY_VERSION=""
 ARG GATEWAY_REVISION=""
 ARG GATEWAY_MODIFIED=""
 ARG TARGETOS
 ARG TARGETARCH
 RUN case "$GATEWAY_MODIFIED" in ""|true|false) ;; *) echo "GATEWAY_MODIFIED must be true, false or empty" >&2; exit 1;; esac \
- && version=$(sed -n 's/^ *"version": *"\([^"]*\)".*/\1/p' deploy/npx/package.json) \
+ && version=${GATEWAY_VERSION:-$(sed -n 's/^ *"version": *"\([^"]*\)".*/\1/p' deploy/npx/package.json)} \
  && test -n "$version" \
  && CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -buildvcs=false \
     -ldflags "-s -w -X main.version=$version -X main.revision=$GATEWAY_REVISION -X main.modified=$GATEWAY_MODIFIED" \

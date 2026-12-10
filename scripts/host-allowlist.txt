@@ -10,15 +10,16 @@
 # The launcher of the isolated runner. Every entry below that starts it
 # starts the recorded main checkout's copy only (~/.config/m7gtw-sandbox/
 # harness, scripts/sandbox.py record-main), with python3 -I -S, never a
-# worktree's. What still runs from a worktree's own tree when an agent starts
-# it there: the first block of its scripts/quality-gate.sh (it reads the record
-# and hands over), its .githooks (which call that file), and the Python of
+# worktree's. There is no local gate: scripts/quality-gate.sh refuses every
+# mode here (the gate is the pull request's CI). What still runs from a
+# worktree's own tree when an agent starts it there: the first block of its
+# scripts/quality-gate.sh (the refusal), and the Python of
 # scripts/ci_local.py, which chooses the launcher, and of
 # scripts/integration-pipeline.py, which starts the recorded main checkout's scripts/sandbox.py for the change's tests. The threat model is an untested change in a tree (a dependency,
 # a fixer's output, an agent's mistake), not a hostile agent with a shell,
 # which could run anything here anyway.
-scripts/sandbox.py                          the recorded main checkout's copy only: drives Docker from here (the runner never holds the socket): sends the snapshot, copies back the declared fixers' changes and the site build, runs Semgrep's pinned image and the pinned wrangler in containers of their own
-scripts/quality-gate.sh                     on this machine only hands the mode to scripts/sandbox.py, or refuses it
+scripts/sandbox.py                          the recorded main checkout's copy only: drives Docker from here (the runner never holds the socket): sends the snapshot, copies back what a run declares it writes and the site build, runs the pinned wrangler in a container of its own
+scripts/quality-gate.sh                     on this machine only refuses: every mode runs in CI
 # The steps that need the owner's credentials and run no package code.
 git                                         commits, worktrees, pushes
 gh                                          pull requests, runs, the API

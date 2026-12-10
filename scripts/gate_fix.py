@@ -1,18 +1,21 @@
 #!/usr/bin/env python3
-"""Apply every fix the machine can apply (scripts/quality-gate.sh fix).
+"""Apply every fix the machine can apply, in the isolated runner.
 
 A gate failure with a deterministic fix is not worth a person's or an
 agent's turn: the formatter, the generator or the codemod already knows the
 answer. This runs all of them, in an order where one's output is another's
 input (generators, then formatters), and says what changed. What is left after it is what only a person can fix.
 
-    scripts/quality-gate.sh fix          every fixer
+    gate_fix.py                          every fixer
     gate_fix.py --only NAME [...]        some of them
     gate_fix.py --list                   the fixers, with the checks they answer
     gate_fix.py --hint SECTION           the fix commands of one gate section
 
 Every fixer names the gate section and the check command it answers; when
-that section fails, the gate prints its fix commands (--hint).
+that section fails, the gate prints its fix commands (--hint). On the
+development machine it runs only as one command in the isolated runner,
+which copies back the files it may write:
+python3 -I -S "$(sed -n 1p ~/.config/m7gtw-sandbox/harness)/scripts/sandbox.py" run --writes GLOB -- python3 scripts/gate_fix.py
 scripts/test_gate_fix.py holds the list complete: a check of the gate with a
 write mode has a fixer here, or a stated reason why no tool can fix it.
 
@@ -134,7 +137,7 @@ def hint(section):
     lines = [f"  {command_text(command)}    ({what})" for _name, where, _check, command, what in FIXERS if where == section]
     if not lines:
         return ""
-    return ("gate: a deterministic fix may apply to this section; run scripts/quality-gate.sh fix, or only:\n"
+    return ("gate: a deterministic fix may apply to this section (scripts/gate_fix.py, in the isolated runner):\n"
             + "\n".join(lines))
 
 
@@ -176,7 +179,7 @@ def run(root, only=None):
     if failed:
         print(f"fix: {len(failed)} fixer(s) could not finish: {', '.join(failed)}. What they report above is for a person.", file=sys.stderr)
         return 1
-    print("fix: done; run scripts/quality-gate.sh changed for what is left")
+    print("fix: done; the pull request's CI judges what is left")
     return 0
 
 
@@ -206,9 +209,9 @@ def main(argv=None):
 
 if __name__ == "__main__":
     # Nothing of m7gtw runs on the development machine itself (AGENTS.md
-    # rule 15): called directly on macOS, this refuses; scripts/quality-gate.sh
+    # rule 15): called directly on macOS, this refuses; scripts/sandbox.py run
     # runs it in the isolated runner.
     import platform
     if platform.system() == "Darwin":
-        sys.exit("gate_fix.py: refused on this machine (AGENTS.md rule 15); run it through scripts/quality-gate.sh, which uses the isolated runner")
+        sys.exit("gate_fix.py: refused on this machine (AGENTS.md rule 15); run it in the isolated runner: scripts/sandbox.py run --writes GLOB -- python3 scripts/gate_fix.py")
     sys.exit(main())

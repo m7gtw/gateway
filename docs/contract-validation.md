@@ -14,7 +14,6 @@
 | --- | --- |
 | `scripts/quality-gate.sh release`, and the `checks` group of the full suite in CI | Always: the gate refuses to start without the locked interpreter |
 | The fast gate in CI (every push and pull request) | Always: the job provisions the locked environment before the gate |
-| `scripts/quality-gate.sh fast` or `full` on a workstation | When the locked environment exists (below); otherwise the gate prints an explicit `SKIP` on standard error and keeps the Go checks |
 
 The gate finds the interpreter in `OPENAPI_PYTHON`, or, when that is unset, at `~/.cache/m7gtw-tooling/openapi/bin/python`. It never installs packages from the network. The check and its tests take about 50 seconds (8 s for the document, 40 s for the inverse tests, measured on 2026-12-04 with the 2.73 MiB contract).
 

@@ -82,13 +82,13 @@ class GateEntrypointTests(unittest.TestCase):
     def test_supported_profiles_forward_finite_aggregate_budget_and_exact_worker(self):
         for arguments, mode, budget in (([], "fast", "1800"), (["fast"], "fast", "1800"),
                                         (["full"], "full", "14400"), (["release"], "release", "14400"),
-                                        (["changed"], "changed", "1800"), (["public"], "fast", "4800")):
+                                        (["public"], "fast", "4800")):
             with self.subTest(mode=mode, arguments=arguments):
                 result, forwarded = self.invoke_entrypoint(arguments)
                 self.assertEqual(result.returncode, 0)
-                # fast and changed ask the runner to raise the floor to what
+                # fast asks the runner to raise the floor to what
                 # earlier runs took; the public, full and release budgets are fixed.
-                estimated = ["--budget-from-records"] if arguments in ([], ["fast"], ["changed"]) else []
+                estimated = ["--budget-from-records"] if arguments in ([], ["fast"]) else []
                 self.assertEqual(forwarded, [
                     str(services.ROOT / "scripts/with-test-services.py"), "--gate-mode", mode,
                     "--command-timeout-seconds", budget, *estimated, "--", "sh",

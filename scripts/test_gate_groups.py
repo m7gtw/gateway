@@ -229,11 +229,30 @@ class GateGroups(unittest.TestCase):
                         expected[runner + suffix[group]] = 1
                     self.assertEqual(sharded, expected)
             for group, shard in (("checks", "1/2"), ("security", "1/2"), ("go", "3/2"), ("go", "0/2"),
+                                 ("dynamic-scan", "1/3"), ("dynamic-scan", "3/3"),
                                  ("go", "1"), ("browser", "a/b"), ("go", "1/2 --run=x"), (None, "1/2")):
                 with self.subTest(group=group, shard=shard):
                     status, calls, _ = tree.run("release", group, shard)
                     self.assertEqual(status, 2)
                     self.assertEqual(calls, Counter())
+        finally:
+            tree.close()
+
+    def test_the_dynamic_scan_shards_split_its_profiles(self):
+        # 1/2 the self-test and the shipped profile, 2/2 every flag on:
+        # together exactly the unsharded group.
+        tree = StubTree(SCRIPT.read_text(encoding="utf-8"))
+        try:
+            status, whole, err = tree.run("release", "dynamic-scan")
+            self.assertEqual(status, 0, err)
+            parts = Counter()
+            for shard in ("1/2", "2/2"):
+                status, calls, err = tree.run("release", "dynamic-scan", shard)
+                self.assertEqual(status, 0, err)
+                scans = [c for c in calls if "dast-scan.py" in c]
+                self.assertEqual(len(scans), 2 if shard == "1/2" else 1, scans)
+                parts += Counter(scans)
+            self.assertEqual(parts, Counter(c for c in whole.elements() if "dast-scan.py" in c))
         finally:
             tree.close()
 
@@ -259,9 +278,9 @@ class GateGroups(unittest.TestCase):
         self.assertRegex(text, r"(?m)^\s+scripts/quality-gate\.sh release$")
 
 
-# The release gate runs in the public CI's release jobs, on a release tag or
-# a manual run (scripts/quality-gate.sh public-release, one job per group or
-# shard of .github/workflows/ci.yml).
+# The release gate runs in the public CI's release jobs, on every push to main
+# and on a manual run (scripts/quality-gate.sh public-release, one job per
+# group or shard of .github/workflows/ci.yml).
 PUBLIC_WORKFLOW = ROOT / ".github/workflows/ci.yml"
 
 

@@ -58,9 +58,12 @@ class Matrix(unittest.TestCase):
         checks = CHECKS.read_text(encoding="utf-8")
         plants = {
             "group dropped": re.sub(r"\n +- \{group: security,[^\n]*", "", text),
-            "shard dropped": re.sub(r"\n +- \{group: go, shard: 2/4,[^\n]*", "", text),
-            "shard twice": text.replace("{group: go-race, shard: 4/5,", "{group: go-race, shard: 3/5,", 1),
-            "shard counts differ": text.replace("{group: browser, shard: 6/6,", "{group: browser, shard: 6/7,", 1),
+            "shard dropped": re.sub(r"\n +- \{group: go-race, shard: 2/7,[^\n]*", "", text),
+            "shard twice": text.replace("{group: go-race, shard: 4/7,", "{group: go-race, shard: 3/7,", 1),
+            "shard counts differ": text.replace("{group: browser, shard: 5/5,", "{group: browser, shard: 5/6,", 1),
+            # checks and go run in the same run's Gate jobs, not here.
+            "a group the public release gate does not run": text.replace(
+                "{group: package, shard: \"\",", "{group: checks, shard: \"\",", 1),
             "unknown group": text.replace("{group: package,", "{group: packaging,", 1),
             "no release job": text.replace("\n  release:\n", "\n  later:\n", 1),
         }
@@ -69,8 +72,8 @@ class Matrix(unittest.TestCase):
                 self.assertNotEqual(planted, text)
                 with self.assertRaises(evidence.EvidenceError):
                     evidence.expected_jobs(planted, checks)
-        # A group the gate adds without a job.
-        grown = checks.replace("all | checks |", "all | lint | checks |", 1)
+        # A group the public release gate adds without a job.
+        grown = checks.replace('public_release_groups="go-race ', 'public_release_groups="lint go-race ', 1)
         self.assertNotEqual(grown, checks)
         with self.assertRaises(evidence.EvidenceError):
             evidence.expected_jobs(text, grown)
@@ -87,9 +90,9 @@ class Verdict(unittest.TestCase):
     def test_a_failed_skipped_or_missing_job_is_not_evidence(self):
         names = expected()
         cases = {
-            "failed shard": [dict(j, conclusion="failure") if j["name"] == "Release gate go-race 2/5" else j for j in jobs()],
+            "failed shard": [dict(j, conclusion="failure") if j["name"] == "Release gate go-race 2/7" else j for j in jobs()],
             "skipped aggregate": [dict(j, conclusion="skipped") if j["name"] == evidence.AGGREGATE else j for j in jobs()],
-            "missing shard": [j for j in jobs() if j["name"] != "Release gate browser 3/6"],
+            "missing shard": [j for j in jobs() if j["name"] != "Release gate browser 3/5"],
             "still running": [dict(j, status="in_progress", conclusion=None) if j["name"] == names[0] else j for j in jobs()],
         }
         for name, listed in cases.items():
@@ -99,10 +102,10 @@ class Verdict(unittest.TestCase):
                 self.assertTrue(reasons and reasons[0].startswith("run 7: "), reasons)
 
     def test_a_shard_rerun_alone_counts_by_its_latest_attempt(self):
-        first = [dict(j, conclusion="failure") if j["name"] == "Release gate browser 4/6" else j for j in jobs(attempt=1)]
+        first = [dict(j, conclusion="failure") if j["name"] == "Release gate browser 4/5" else j for j in jobs(attempt=1)]
         # gh run rerun --failed: attempt 2 reruns the failed shard and the
         # aggregate that needs it; the others keep their attempt-1 result.
-        second = [j for j in jobs(attempt=2) if j["name"] in ("Release gate browser 4/6", evidence.AGGREGATE)]
+        second = [j for j in jobs(attempt=2) if j["name"] in ("Release gate browser 4/5", evidence.AGGREGATE)]
         found, reasons = self.find([run()], {7: first + second})
         self.assertEqual((found["id"], reasons), (7, []))
         # And the other way round: passed first, failed when rerun.
@@ -110,7 +113,7 @@ class Verdict(unittest.TestCase):
         found, _ = self.find([run()], {7: jobs(attempt=1) + regressed})
         self.assertIsNone(found)
 
-    def test_only_a_passed_tag_or_manual_run_on_the_exact_commit(self):
+    def test_only_a_passed_push_or_manual_run_on_the_exact_commit(self):
         for name, runs in {"pull request": [run(event="pull_request")], "other commit": [run(sha="b" * 40)],
                            "failed run": [run(conclusion="failure")], "schedule": [run(event="schedule")]}.items():
             with self.subTest(case=name):
@@ -120,8 +123,10 @@ class Verdict(unittest.TestCase):
         # The newest passing run is taken when an older one failed.
         found, _ = self.find([run(id_=7, conclusion="failure"), run(id_=9)], {9: jobs()})
         self.assertEqual(found["id"], 9)
-        # A manual run is evidence; a push to main, whose release jobs are
-        # skipped, is not.
+        # The push to main that carries the release jobs is evidence, and
+        # so is a manual run; a run whose release jobs were skipped is not.
+        found, _ = self.find([run()], {7: jobs()})
+        self.assertEqual(found["id"], 7)
         found, _ = self.find([run(event="workflow_dispatch")], {7: jobs()})
         self.assertEqual(found["id"], 7)
         skipped = [dict(j, conclusion="skipped") if j["name"].startswith("Release gate") else j for j in jobs()]
@@ -189,11 +194,11 @@ else:
         self.assertIn("in_progress", done.stderr)
 
     def test_refuses_a_failed_shard_or_a_bad_sha(self):
-        self.fixture["jobs"] = [dict(j, conclusion="cancelled") if j["name"] == "Release gate go 1/4" else j
+        self.fixture["jobs"] = [dict(j, conclusion="cancelled") if j["name"] == "Release gate go-race 1/7" else j
                                 for j in self.fixture["jobs"]]
         done = self.check()
         self.assertEqual(done.returncode, 1)
-        self.assertIn("Release gate go 1/4: cancelled", done.stderr)
+        self.assertIn("Release gate go-race 1/7: cancelled", done.stderr)
         self.assertIn("gh run rerun", done.stderr)
         self.assertEqual(self.check(sha="HEAD").returncode, 1)
 

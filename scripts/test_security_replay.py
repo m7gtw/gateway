@@ -262,8 +262,10 @@ class SourceIdentity(Fixture):
 
 
 class NpmReplay(Fixture):
-    def tree(self, report=None, code=0, lockdoc=None, settings=None, deps=1, counts=None):
+    def tree(self, report=None, code=0, lockdoc=None, settings=None, deps=1, counts=None, exceptions="rules:\n"):
         root, data = self.dir / "root", self.dir / "bundle"
+        root.mkdir(parents=True, exist_ok=True)
+        (root / ".npm-audit-exceptions.yaml").write_text(exceptions)
         for t in replay.NPM_TREES:
             (root / t).mkdir(parents=True, exist_ok=True)
             (root / t / "package-lock.json").write_text(json.dumps(lockdoc or npm_lock()))
@@ -286,6 +288,23 @@ class NpmReplay(Fixture):
             ok, detail = replay.check_npm(*self.tree(npm_report(severity), code=1))
             self.assertFalse(ok, severity)
             self.assertEqual(detail["web"]["findings"], ["fixture"])
+
+    def test_an_accepted_advisory_passes_only_in_its_tree(self):
+        # The fixture's advisory, given a GitHub ID, accepted in the
+        # documentation site's tree only: the console's report still fails.
+        report = npm_report("moderate")
+        report["vulnerabilities"]["fixture"]["via"][0]["url"] = "https://github.com/advisories/GHSA-4x64-245j-54h4"
+        accepted = ("rules:\n  - id: GHSA-4x64-245j-54h4\n    paths:\n" + "".join(
+            f"      - {t}: 1\n" for t in replay.NPM_TREES) + "    statement: accepted in the fixture for this test only\n")
+        ok, detail = replay.check_npm(*self.tree(report, code=1, exceptions=accepted))
+        self.assertTrue(ok)
+        self.assertEqual(detail["refused"], 0)
+        docs_only = accepted.replace("      - web: 1\n", "")
+        ok, detail = replay.check_npm(*self.tree(report, code=1, exceptions=docs_only))
+        self.assertFalse(ok)
+        self.assertEqual(detail["refused"], 1)
+        with self.assertRaisesRegex(replay.ReplayError, "exceptions"):
+            replay.check_npm(*self.tree(report, code=1, exceptions="not the format\n"))
 
     def test_info_only_passes(self):
         ok, _ = replay.check_npm(*self.tree(npm_report("info"), code=0))
@@ -977,10 +996,16 @@ class ReleaseBinaries(Fixture):
         with self.assertRaisesRegex(replay.ReplayError, "differ from their declared SHA256SUMS"):
             self.check()
 
-    def test_the_tree_declares_the_version_and_the_scan_passes_only_its_options(self):
-        self.assertRegex(replay.declared_version(ROOT), r"^[0-9]+\.[0-9]+\.[0-9]+")
-        with self.assertRaisesRegex(replay.ReplayError, "declares no release version"):
-            replay.declared_version(self.dir)
+    def test_the_assets_name_the_version_and_the_scan_passes_only_its_options(self):
+        # The tag states the version: the scan reads it from the files the
+        # release built, never from the tree.
+        self.assertEqual(replay.assets_version(self.assets), self.VERSION)
+        with self.assertRaisesRegex(replay.ReplayError, "name no single version"):
+            replay.assets_version(self.dir)
+        sums = self.assets / "SHA256SUMS"
+        sums.write_text(sums.read_text() + "0" * 64 + "  m7gtw-9.9.9-openapi.yaml\n")
+        with self.assertRaisesRegex(replay.ReplayError, "name no single version"):
+            replay.assets_version(self.assets)
         text = (ROOT / "scripts/security-scan.sh").read_text()
         check = text[text.index("image_args() {"):text.index("case \"${1:-}\" in")]
         body = check + 'image_args "$@"\necho accepted\n'
@@ -1006,6 +1031,86 @@ class ReleaseBinaries(Fixture):
                            (["b", "--modcache", "/m", *image], ["--bundle", "b", "--tools", "T", "--modcache", "/m", *image]),
                            (["b", "--modcache"], None), (["b", *image, "--modcache", "/m"], None)):
             result = subprocess.run(["sh", "-c", body, "sh", "--replay", *args], capture_output=True, text=True)
+            self.assertEqual(result.stdout.splitlines() if result.returncode == 0 else None, argv, args)
+
+
+
+class Scopes(Fixture):
+    """The release workflow replays only what it ships (the artifacts
+    scope); every other check stays in the full replay."""
+
+    def run_replay(self, scope, image=True, assets=True):
+        from unittest import mock
+        called = []
+
+        def check(name):
+            def run(*_args, **_kwargs):
+                called.append(name)
+                detail = {"name": name}
+                if name == "syft":
+                    sbom = self.private / "sbom-source.cdx.json"
+                    sbom.write_text("{}")
+                    detail["sbom"] = str(sbom)
+                return True, detail
+            return run
+
+        bundle_dir = self.dir / "bundle"
+        bundle_dir.mkdir(exist_ok=True)
+        (bundle_dir / "manifest.json").write_text("{}")
+        names = ("govulncheck", "gosec", "gosec_packages", "deadcode", "staticcheck", "gitleaks", "npm",
+                 "trivy_fs", "trivy_config", "trivy_helm", "compose", "zizmor", "syft", "image", "binaries")
+        patches = [mock.patch.object(replay, "check_" + n, check(n)) for n in names]
+        patches += [mock.patch.object(replay, "check_bundle", return_value={"source": dict(SOURCE)}),
+                    mock.patch.object(replay, "prepare_modcache"),
+                    mock.patch.object(replay, "trivy_cache", return_value=self.private),
+                    mock.patch.object(replay, "platform_packages", side_effect=lambda *a: called.append("platforms") or ["./cmd/gateway"]),
+                    mock.patch.object(replay.Runner, "run"),
+                    mock.patch.object(replay, "assets_version", return_value="0.0.0")]
+        for patch in patches:
+            patch.start()
+        try:
+            report = replay.replay(ROOT, bundle_dir, self.tools, self.dir / "out", network="allow",
+                                   toolchain=TOOLCHAIN, scope=scope,
+                                   image=self.dir / "a.tar" if image else None, image_sha256="0" * 64 if image else None,
+                                   assets=self.dir / "assets" if assets else None,
+                                   assets_sha256="0" * 64 if assets else None, assets_arch="amd64" if assets else None)
+        finally:
+            for patch in patches:
+                patch.stop()
+        return report, called
+
+    def test_the_artifacts_scope_runs_only_the_sbom_the_image_and_the_binaries(self):
+        report, called = self.run_replay("artifacts")
+        self.assertEqual(sorted(report["checks"]), ["binaries", "image", "syft"])
+        self.assertEqual(sorted(called), ["binaries", "image", "syft"])
+        self.assertEqual((report["scope"], report["go_platforms"], report["verdict"]), ("artifacts", [], "pass"))
+        # The full replay still runs every check, the platform analyses too.
+        report, called = self.run_replay("all")
+        self.assertIn("platforms", called)
+        self.assertEqual(len(report["checks"]), 13 + 3 * len(replay.GO_PLATFORMS) + 2)
+        self.assertTrue(set(replay.ARTIFACT_CHECKS) < set(report["checks"]))
+
+    def test_the_artifacts_scope_needs_both_artifacts_and_a_known_scope(self):
+        for image, assets in ((False, True), (True, False), (False, False)):
+            with self.subTest(image=image, assets=assets), \
+                    self.assertRaisesRegex(replay.ReplayError, "needs the image archive and the release assets"):
+                self.run_replay("artifacts", image, assets)
+        with self.assertRaisesRegex(replay.ReplayError, "scope must be"):
+            self.run_replay("source")
+
+    def test_the_scan_passes_the_artifacts_scope_only_after_the_publication(self):
+        text = (ROOT / "scripts/security-scan.sh").read_text()
+        case = text[text.index("  --publication)"):text.index("    ;;", text.index("  --publication)"))]
+        case = case.replace("python3 scripts/refresh-security-inputs.py", ": ").replace(
+            "exec python3 scripts/replay-security-inputs.py", "printf '%s\\n'")
+        body = (text[text.index("image_args() {"):text.index("case \"${1:-}\" in")] + 'tools=T\ncase "$1" in\n'
+                + case + "\n    ;;\nesac\n")
+        image = ["--image-archive", "a.tar", "--image-sha256", "0" * 64]
+        bundle = ["--bundle", "test-results/security-inputs/p", "--tools", "T"]
+        for args, argv in ((["p"], [*bundle, "--scope", "all"]),
+                           (["p", "--artifacts-only", *image], [*bundle, "--scope", "artifacts", *image]),
+                           (["p", *image, "--artifacts-only"], None)):
+            result = subprocess.run(["sh", "-c", body, "sh", "--publication", *args], capture_output=True, text=True)
             self.assertEqual(result.stdout.splitlines() if result.returncode == 0 else None, argv, args)
 
 

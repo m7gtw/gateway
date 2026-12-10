@@ -96,9 +96,9 @@
     ".gitleaks.toml": "5ea05791dd27979dcea24a16aa91dbdbfede03e15e441c8b27cd43c9cd2b6235",
     ".trivyignore.yaml": "0f0a683f2e9ce1526afc866b3890c206dde1e31ebc6e8c3d610087e152b1d023",
     "scripts/check-licenses.py": "488af519e9edea50d6d9266ce00ab8cdf7124846e2bc0ef29bd7badfec46daa5",
-    "scripts/security-scan.sh": "dbedc5f40bdaf516bb9923a19e74f67628cbc9005a8e9b17b2a58c839431c410",
-    "scripts/security_replay.py": "117b436418c0dc0a8f03a12ab029ecae73905589b27b0485e5929035bb7ba0f1",
-    "scripts/replay-security-inputs.py": "a6709980a7c78b028fe24c414cc89b93e64cf5637e52735d4c8dc9f57bbc6661",
+    "scripts/security-scan.sh": "fe86d86b775d740bc122ecf5af3989321ac2e1deedfb3550a28e420fb9fe24f8",
+    "scripts/security_replay.py": "0829145860d3a0ed397f3df4c587673f822acefba13d9a17f178cf215e0b1f19",
+    "scripts/replay-security-inputs.py": "8e5e9e96275061eae22f1ab9c5297f4e41b84b1cfe15e8513feca5ba5fcdedf8",
     "scripts/release_assets.py": "dcbd53a0b0c88ed37c863ba374a443e110aba336824b7e3cf09e166e0efd5094",
     "scripts/dead-code.sh": "fc59ac7bb3a0235ebb2b90c5b48358f431a6d545c4bc326facfeaeb85072d3da",
     "scripts/dead-code-allow.txt": "42be06628add4990a7c6cd5f230ee02bebdd14f90bedbcbeb812b4b72a08f7e5",
@@ -117,7 +117,9 @@
     "internal/lazyregexp/lazyregexp.go": "5add76888a4825d8c178df87623d9433a0557c5876041817f9f464cd5bd6e29f",
     "scripts/check-workflows.py": "266e82ba04926477f99975ac359bcbebb98ac4f2cefed0fb719b2a22763fdfa2",
     ".zizmor-exceptions.yaml": "7c0b4fd3975c169053603e23b5283773040d4e0e1deac14af69ddc1a909811ad",
-    "scripts/check-malicious-packages.py": "1b1d6ba5bd658dd8974b25faff7830daafd30addcaa6b5562dba9dbbf6af455d"
+    "scripts/check-malicious-packages.py": "1b1d6ba5bd658dd8974b25faff7830daafd30addcaa6b5562dba9dbbf6af455d",
+    "scripts/npm_audit.py": "b8ce9c20833cef541fc797a5725a2371cb34ec5a18b2285f183451364b061486",
+    ".npm-audit-exceptions.yaml": "40cc9c67e91404f13827b4b3ea380e19ca4e50867e8c2df7c1df0654acb45324"
   },
   "advisories": {
     "go_vulndb": {"source": "https://vuln.go.dev/vulndb.zip", "pin": "publication_manifest"},

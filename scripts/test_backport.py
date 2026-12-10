@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Contracts of scripts/backport.sh: a release line is opened from the
-newest final tag of its major.minor, fixes are cherry-picked with -x, the
-fast gate runs, and nothing is pushed."""
+newest final tag of its major.minor, fixes are cherry-picked with -x, no
+gate runs here (the pull request's CI is the gate), and nothing is pushed."""
 import os
 from pathlib import Path
 import shutil
@@ -56,7 +56,7 @@ class Backport(unittest.TestCase):
         self.assertIn("(cherry picked from commit " + self.fix + ")", git(self.repo, "log", "-1", "--format=%B"))
         self.assertEqual((self.repo / "app.txt").read_text(), "v1\npatch\nsecurity\n")
         self.assertFalse((self.repo / "feature.txt").exists(), "a feature of main reached the line")
-        self.assertEqual((self.repo / "gate.out").read_text().strip(), "gate-ran")
+        self.assertFalse((self.repo / "gate.out").exists(), "a gate ran on this machine")
         # Nothing was pushed.
         self.assertEqual(subprocess.run(["git", "-C", str(self.origin), "rev-parse", "--verify", "-q", "release/1.4"],
                                         capture_output=True).returncode, 1)

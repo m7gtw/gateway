@@ -43,19 +43,17 @@ every repository, in ~/.config/m7gtw-sandbox/harness (first line; `sandbox.py
 record-main` run from the main checkout writes it), never derived from a
 tree: a tree's .git can name any directory as its common one, so "the parent
 of the Git common dir" would let a self-clone or an edited .git file be its
-own harness. scripts/quality-gate.sh starts this file by that recorded path,
-not the tree's copy, so a change that edits it changes nothing that runs here.
+own harness. scripts/integration-pipeline.py starts this file by that
+recorded path, not the tree's copy, so a change that edits it changes
+nothing that runs here.
 M7GTW_SANDBOX_HARNESS=DIR runs another harness on purpose, said loudly, only
 when that file lists DIR too (a line a maintainer adds by hand to try a change
 to the harness before it is merged); any other value is refused.
 
-    sandbox.py gate [--mode MODE] [--postgres] [--base REF]
-                                                a gate mode of this tree:
-                                                local (default), pre, fix,
-                                                changed, fast;      
-                                                scripts/quality-gate.sh starts
-                                                it for every mode on this
-                                                machine (AGENTS.md rule 15)
+There is no gate here: the gate is the pull request's CI (AGENTS.md rule
+16). Before it, scripts/integration-pipeline.py runs the tests of what a
+change touches through `run`.
+
     sandbox.py run --writes GLOB [--postgres] -- COMMAND...
                                                 one command in the runner; the
                                                 files it changed on the
@@ -127,7 +125,7 @@ SOURCE = "/src"
 FETCH_ONLY_CACHES = ("gomod", "npm")
 # What a run takes of its own when its result reaches this machine unproven
 # (run copies files back, site builds the upload): the tree and every cache
-# a test could write. The gate modes keep the shared ones. The module and
+# a test could write. The CI jobs it reproduces (job) keep the shared ones. The module and
 # npm caches stay shared: only fetch phases write them.
 FRESH_VOLUMES = ("src", "gobuild", "staticcheck", "records")
 # What phase one may reach, and nothing else. Hosts only: the proxy allows
@@ -191,18 +189,7 @@ def buildkit_image(harness):
         raise SandboxError(f"the BuildKit pin is not a digest: {pinned!r}")
     return pinned
 
-# The gate modes the runner runs, and which of them need the test services
-# (local asks with --postgres) and which copy the fixers' changes back.
-GATE_MODES = ("local", "pre", "fix", "changed", "fast")
-SERVICE_MODES = ("changed", "fast")
-# pre and fix keep the shared volumes: what they bring back no longer
-# depends on them, since a formatter's output lands only when a clean
-# second container reproduces it from this machine's original (prove_formats);
-# a poisoned cache can at most make their own verdict wrong, which is no
-# release's evidence (the release gate runs in CI). run and
-# site take fresh volumes (their command line and their build come back
-# unproven).
-FIXING_MODES = ("pre", "fix")
+
 # The private lists the whole-tree checks and the public export's checks read
 # (PRIVATE_LISTS of the public export script): read from the main checkout's
 # ignored files and bind-mounted read-only into the containers that run the
@@ -503,14 +490,6 @@ def image_drift(tree, harness):
     except (OSError, ValueError, KeyError, SandboxError):
         return ["(the tree's image inputs cannot be read)"]
     return sorted(rel for rel in ours if ours[rel] != theirs.get(rel))
-
-
-def drift_caveat(drift):
-    """What a verdict does not cover when the tree changes image inputs."""
-    if not drift:
-        return ""
-    return (", with the main checkout's tools, not the versions this tree pins for "
-            + ", ".join(printable(d) for d in drift) + " (the verdict does not cover those)")
 
 
 def image_context(harness, out):
@@ -1150,139 +1129,6 @@ def started(docker, tree, harness, cpus=None, clean=False, fresh=(), lock="run.l
 
 
 # ------------------------------------------------------------------ commands
-
-def semgrep_wanted(output):
-    match = re.search(rb"^gate areas: (.*)$", output, re.M)
-    if not match:
-        return False
-    areas = match.group(1).decode(errors="replace").split()
-    return "all" in areas or "security" in areas
-
-
-DEFERRED = b"Semgrep over both trees: deferred to the launcher"
-
-
-def deferred_semgrep(output):
-    return DEFERRED in output
-
-
-def semgrep_needed(mode, output):
-    """Whether the launcher scans both trees after the gate: the gate said
-    it deferred Semgrep (no Docker in the runner), or, for local, the change
-    selects the security area."""
-    return deferred_semgrep(output) or (mode == "local" and semgrep_wanted(output))
-
-
-def run_semgrep(run, harness):
-    """Semgrep over both trees. The trees are written by the harness's own
-    scripts (mounted at /code) in a fresh copy of the snapshot, never in the
-    /src the gate's tests ran in, and the private tree must hold exactly the
-    files that were sent (run.sent); this launcher then scans them with the
-    harness's semgrep-scan.py, whose container has no network."""
-    volume = fresh_copy(run, "semgrep-src")
-    status, _ = run.runner("semgrep-trees", ["python3", "-I", "-B", "/harness/semgrep_trees.py", "/src/.sandbox-out/semgrep"],
-                           network="none", timeout=900, volumes={"src": volume}, caches=False,
-                           env={"SANDBOX_SCRIPTS": "/code"}, image=run.proof_image(),
-                           mounts=(f"type=bind,src={harness / 'scripts'},dst=/code,readonly",))
-    if status:
-        return status
-    with tempfile.TemporaryDirectory(prefix=f"{PREFIX}-semgrep-") as work:
-        work = Path(work)
-        copy = run.docker.call(["run", "--rm", "--network", "none", "--user", USER, "--read-only", "--cap-drop", "ALL",
-                                "--mount", f"type=volume,src={volume},dst={SOURCE},readonly",
-                                run.proof_image(), "tar", "-C", "/src/.sandbox-out/semgrep", "-cf", "-", "."])
-        with tarfile.open(fileobj=io.BytesIO(copy.stdout), mode="r:") as archive:
-            archive.extractall(work / "trees", filter="data")
-        # The snapshot's tree: "private" where an export builds a second,
-        # public tree from it; alone, "public" (scripts/semgrep-gate.py).
-        names = [name for name in ("private", "public") if (work / "trees" / name).is_dir()]
-        if not names:
-            print("sandbox: the runner wrote no tree for Semgrep", file=sys.stderr)
-            return 1
-        drift = tree_drift(work / "trees" / names[0], run.sent)
-        if drift:
-            print("sandbox: the private tree Semgrep would scan is not the snapshot that was sent: "
-                  + ", ".join(drift[:10]), file=sys.stderr)
-            return 1
-        rules = Path(os.environ.get("SEMGREP_RULES") or Path.home() / ".cache/m7gtw-tooling/semgrep-rules")
-        # A pass on identical inputs is reused: the trees as written,
-        # the rules checkout, the scanner script and its lock (which pins the
-        # image). The gate on a merge that changes nothing a branch's
-        # passing run read then scans nothing again.
-        key = semgrep_key(work / "trees", rules, harness)
-        record = state_dir() / "semgrep-passes" / f"{key}.json" if key else None
-        if record and record.is_file():
-            try:
-                earlier = json.loads(record.read_text(encoding="utf-8"))
-                print(f"sandbox: Semgrep over both trees reused: the trees, the rules and the scanner equal those of "
-                      f"the pass of run {earlier.get('run', '?')} at {earlier.get('time', '?')}", flush=True)
-                return 0
-            except (OSError, ValueError):
-                pass
-        failed = []
-        for name in names:
-            print(f"sandbox: Semgrep over the {name} tree", flush=True)
-            result = subprocess.run([sys.executable, "-I", str(harness / "scripts/semgrep-scan.py"), "--rules", str(rules),
-                                     "--source", str(work / "trees" / name), "--output", str(work / "out" / name),
-                                     "--docker", run.docker.binary, "--pull", "never"])
-            if result.returncode:
-                failed.append(name)
-        if failed:
-            print(f"sandbox: Semgrep failed on the {' and '.join(failed)} tree", file=sys.stderr)
-            return 1
-        if record:
-            record.parent.mkdir(parents=True, exist_ok=True)
-            record.write_text(json.dumps({"key": key, "run": run.id,
-                                          "time": time.strftime("%Y-%m-%dT%H:%M:%S%z")}) + "\n", encoding="utf-8")
-    return 0
-
-
-def semgrep_key(trees, rules, harness):
-    """The content hash of what a Semgrep pass depends on, or None when the
-    rules checkout is missing (the scan then fails closed by itself): every
-    file of both trees and of the rules checkout (its .git left out), by path
-    and bytes, and the harness's scanner script and its lock."""
-    if not Path(rules).is_dir():
-        return None
-    digest = hashlib.sha256()
-    for base in (Path(trees), Path(rules)):
-        for path in sorted(p for p in base.rglob("*") if p.is_file() and not p.is_symlink()
-                           and ".git" not in p.relative_to(base).parts):
-            digest.update(path.relative_to(base).as_posix().encode() + b"\0"
-                          + hashlib.sha256(path.read_bytes()).digest())
-        digest.update(b"\1")
-    for rel in ("scripts/semgrep-scan.py", "scripts/ci-tools.lock.json"):
-        digest.update(rel.encode() + b"\0" + hashlib.sha256((Path(harness) / rel).read_bytes()).digest())
-    return digest.hexdigest()
-
-
-def tree_drift(private, sent):
-    """How a written private tree differs from the files sent: a file it
-    holds that was not sent, holds with other bytes, or lacks."""
-    drift, seen = [], set()
-    for path in sorted(p for p in Path(private).rglob("*") if p.is_file() and not p.is_symlink()):
-        rel = path.relative_to(private).as_posix()
-        seen.add(rel)
-        if sent.get(rel) != hashlib.sha256(path.read_bytes()).hexdigest():
-            drift.append(f"{rel} differs")
-    drift += [f"{rel} missing" for rel in sorted(set(sent) - seen)]
-    return drift
-
-
-def fresh_copy(run, suffix):
-    """A volume of this run alone holding the snapshot that was sent, and
-    nothing a test wrote: what a phase after the tests reads instead of
-    /src."""
-    volume = run.own_volume(suffix)
-    # The harness-only image writes it: the runner's image, which the tree's
-    # locks build, never touches what this machine then trusts.
-    status, _ = run.runner(f"{suffix}-prepare", ["python3", "-I", "/harness/prepare.py"], network="none",
-                           stdin=run.stream(), quick_probe=False, timeout=900, volumes={"src": volume}, caches=False,
-                           image=run.proof_image())
-    if status:
-        raise SandboxError(f"preparing a fresh copy of the tree failed (exit {status}); log {run.log}")
-    return volume
-
 
 class FixError(SandboxError):
     pass
@@ -1926,68 +1772,6 @@ def private_lists(tree):
     return tuple(mounts), env
 
 
-def gate_env(args, environ=None):
-    """What the runner's gate reads from the launcher's call: the base, a
-    rerun."""
-    environ = os.environ if environ is None else environ
-    env = {"GATEWAY_GATE_BASE": "origin/main", "SANDBOX_GATE_MODE": args.mode,
-           "GATEWAY_GATE_POSTGRES": "1" if args.postgres else "",
-           "GATEWAY_GATE_RERUN": "1" if (args.rerun or getattr(args, "clean", False)
-                                         or environ.get("GATEWAY_GATE_RERUN")) else "",
-           "GATEWAY_GATE_RECORDS": CACHES["records"],
-           # No Docker socket here: the gate defers what needs one (Semgrep's
-           # container) to this launcher.
-           "GATEWAY_GATE_NO_DOCKER": "1"}
-    for name in ("GATEWAY_GATE_GROUP", "GATEWAY_GATE_SHARD"):
-        if environ.get(name):
-            raise SandboxError(f"{name} splits only the release gate, which runs in CI")
-    return env
-
-
-def command_gate(args, docker, tree, harness):
-    """A gate mode in the runner (GATE_MODES): local, the changed gate's
-    affected unit tests and private-only checks (the PostgreSQL stage with
-    --postgres); pre and fix, whose file changes come back to the working
-    tree; changed and fast with the test services."""
-    if args.mode not in GATE_MODES:
-        raise SandboxError(f"gate --mode must be one of {', '.join(GATE_MODES)}")
-    env = gate_env(args)
-    lists, lists_env = private_lists(tree)
-    env.update(lists_env)
-    # --clean: every volume of its own, the module and npm caches included
-    # (a cold run, as on a new machine), nothing reused.
-    with started(docker, tree, harness, args.cpus, clean=args.clean) as run:
-        timings = {}
-        t0 = time.monotonic()
-        prepare_tree(run, args.base)
-        timings["prepare"] = time.monotonic() - t0
-        t0 = time.monotonic()
-        run.fetch("tree")
-        timings["fetch"] = time.monotonic() - t0
-        mounts = lists
-        services = args.mode in SERVICE_MODES or args.postgres
-        network = run.services_up() if services else "none"
-        t0 = time.monotonic()
-        status, output = run.runner("gate", ["sh", "/harness/gate.sh"], network=network, env=env, timeout=14400,
-                                    services=services, mounts=mounts)
-        timings["gate"] = time.monotonic() - t0
-        if status == 0 and semgrep_needed(args.mode, output):
-            t0 = time.monotonic()
-            status = run_semgrep(run, harness)
-            timings["semgrep"] = time.monotonic() - t0
-        if args.mode in FIXING_MODES:
-            # The fixers ran even when a check failed after them: their
-            # changes come back either way, as on a workstation.
-            status = copy_back(run, tree) or status
-        print("sandbox: " + ", ".join(f"{k} {v:.0f} s" for k, v in timings.items()) + f"; log {run.log}", flush=True)
-        caveat = drift_caveat(run.image_drift)
-        if status:
-            print(f"sandbox: the {args.mode} gate FAILED (exit {status}) in the isolated runner{caveat}", file=sys.stderr)
-            return 1
-        print(f"sandbox: the {args.mode} gate passed in the isolated runner{caveat}")
-        return 0
-
-
 # What the site build hands back to the deploy upload on this machine: the
 # Pages directory and the knowledge index (scripts/build-site.sh).
 SITE_OUTPUTS = ("site/dist", "site/build")
@@ -2479,7 +2263,7 @@ def command_clean(args, docker, tree, harness):
     return 0
 
 
-COMMANDS = {"gate": command_gate, "site": command_site, "run": command_run, "wrangler": command_wrangler,
+COMMANDS = {"site": command_site, "run": command_run, "wrangler": command_wrangler,
             "checks": command_checks, "kbdiff": command_kbdiff, "job": command_job, "prove": command_prove, "image": command_image,
             "clean": command_clean}
 
@@ -2497,17 +2281,14 @@ def main(argv=None):
                                      allow_abbrev=False)
     parser.add_argument("command", choices=sorted(COMMANDS))
     parser.add_argument("--tree", help="the checkout under test (default: the current directory's)")
-    parser.add_argument("--mode", default="local", choices=GATE_MODES, help="gate: the gate mode to run in the runner")
     parser.add_argument("--base", default=os.environ.get("GATEWAY_GATE_BASE") or "origin/main",
-                        help="gate: the base the change is measured against")
-    parser.add_argument("--postgres", action="store_true", help="gate: run the PostgreSQL stage too (store, migration "
-                        "and persistence changes)")
-    parser.add_argument("--rerun", action="store_true", help="gate: reuse no gate section")
+                        help="run, site: the base whose history the runner's copy keeps")
+    parser.add_argument("--postgres", action="store_true", help="run: start the test services for the command")
     parser.add_argument("--source", help="job: the clone of the commit")
     parser.add_argument("--job", help="job: the workflow job")
     parser.add_argument("--entry", help="job: the job's matrix entry as JSON (stage, shard)")
     parser.add_argument("--clean", action="store_true",
-                        help="job, gate: volumes of the run's own, no cache and nothing reused (a push run, a cold run)")
+                        help="job: volumes of the run's own, no cache and nothing reused (a push run, a cold run)")
     parser.add_argument("--timeout", type=int, help="job: seconds before the job is stopped")
     parser.add_argument("--cpus", help="limit the runner's CPUs")
     parser.add_argument("--dir", help="checks: the exported tree to check")
@@ -2523,9 +2304,9 @@ def main(argv=None):
             print(f"sandbox: {printable(str(error))}", file=sys.stderr)
             return 2
     args = parser.parse_args(options)
-    if args.clean and args.command not in ("job", "gate"):
+    if args.clean and args.command != "job":
         # An option a command ignores would report a cold run that was not.
-        parser.error(f"--clean applies to job and gate, not {args.command}")
+        parser.error(f"--clean applies to job, not {args.command}")
     args.command_line = command_line
     sys.stdout.reconfigure(line_buffering=True)
     try:

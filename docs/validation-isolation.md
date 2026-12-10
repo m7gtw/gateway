@@ -8,13 +8,10 @@ Each integration gate owns its PostgreSQL, Redis, Memcached and ClickHouse fixtu
 
 ## Run a gate or an integration command
 
-```sh
-scripts/quality-gate.sh changed
-scripts/quality-gate.sh fast
-scripts/quality-gate.sh full
-OPENAPI_PYTHON=/absolute/path/to/locked-venv/bin/python scripts/quality-gate.sh release
+The gate modes run in CI only (`fast`, `full` and `release`, and the public repository's `public` and `public-release`); on a workstation `scripts/quality-gate.sh` refuses every mode and names the one path: a branch, `python3 scripts/integration-pipeline.py`, the pull request's CI. An integration command runs in the isolated runner with the owned services:
 
-python3 scripts/with-test-services.py -- go test -count=1 ./internal/store ./internal/gateway
+```sh
+python3 -I -S "$(sed -n 1p ~/.config/m7gtw-sandbox/harness)/scripts/sandbox.py" run --postgres -- go test -count=1 ./internal/store ./internal/gateway
 ```
 
 The supported gate entry supplies a finite **aggregate command budget**: 1800 seconds for `fast`, 14400 seconds (four hours) for `full` and `release`. This bounds the whole sequential checks process, including builds, browser tests and both Go passes. The generic `with-test-services.py` command keeps its 1800-second default and existing explicit `--command-timeout-seconds` override. An aggregate deadline is separate from an individual Go invocation's timeout: in `full` and `release`, `scripts/go-test-shards.py --timeout=60m` bounds each `go test` invocation (Go's default of 10 minutes cut the store package's PostgreSQL tests on a 2-vCPU GitHub runner; they took 9.4 minutes, 13 with the race detector, in a 2-CPU Linux container), while `fast` keeps Go's default. It does not promise that every nested check can consume its maximum simultaneously. Group inventory, sequential fail-first execution, assertions, shutdown grace and cleanup remain unchanged.
@@ -51,7 +48,7 @@ Unset `GATEWAY_TEST_DATABASE_URL`, `GATEWAY_TEST_REDIS_URL`, `GATEWAY_TEST_MEMCA
 
 Within the owned fixture, the gateway package runs in deterministic sequential groups of at most 64 top-level entries. The test runner inventories tests, examples and fuzz seed entries, verifies coverage without duplicates, and preserves the normal per-invocation timeout and failure status. It does not run database groups concurrently, retry a failed group or omit one. Other packages are tested separately; release keeps uncached execution and full/release retain race coverage. A cumulative timeout in a growing package is not a passing result or a reason to weaken its test assertions.
 
-An internal `scripts/quality-gate-checks.sh` retains the check sequence and is not an independent supported entry point. Keep using `quality-gate.sh`, including from hooks/CI. The shared parent repository's `hooksPath` is never changed by this workflow.
+An internal `scripts/quality-gate-checks.sh` retains the check sequence and is not an independent supported entry point. CI calls `quality-gate.sh`; no Git hook runs a gate.
 
 ## Defaults and controls
 

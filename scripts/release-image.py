@@ -2,12 +2,12 @@
 """Release helpers of the tag workflow. Standard library only.
 
   version --tag vX.Y.Z[-rc.N]
-      Prints X.Y.Z[-rc.N] when the tag names exactly the version this tree
-      declares: deploy/npx/package.json "version" (what the binary and the
-      image report) and the Helm chart's version and appVersion (the image
-      tag the chart deploys). Anything else fails, so a tag cannot publish an
-      image under a version the repository does not state. Release
-      candidates (-rc.N) stay private; the final vX.Y.Z goes public.
+      Prints X.Y.Z[-rc.N], the release's version: the tag is the one place
+      a version is stated. The builds stamp it into the binaries and the
+      image, and the chart is packaged with it as version and appVersion, so
+      no file of the tree has to be bumped before a tag. Anything but a
+      release tag fails. Release candidates (-rc.N) stay private; the final
+      vX.Y.Z goes public.
 
   split ARCHIVE OUT_DIR
       Reads the multi-platform OCI archive written by `docker buildx build
@@ -56,26 +56,12 @@ class ReleaseError(Exception):
     pass
 
 
-def declared_versions(root):
-    """The version the tree declares, in each place that names it."""
-    package = json.loads((root / "deploy/npx/package.json").read_text(encoding="utf-8"))["version"]
-    chart = (root / "deploy/helm/gateway/Chart.yaml").read_text(encoding="utf-8")
-    field = lambda name: (lambda m: m.group(1) if m else None)(
-        re.search(r"(?m)^" + name + r":\s*[\"']?([^\s\"']+)", chart))
-    return {"deploy/npx/package.json version": package,
-            "deploy/helm/gateway/Chart.yaml version": field("version"),
-            "deploy/helm/gateway/Chart.yaml appVersion": field("appVersion")}
-
-
-def version(tag, root=ROOT):
+def version(tag):
     if "+" in (tag or ""):
         raise ReleaseError("build metadata (+...) is not part of a release tag")
     match = TAG.fullmatch(tag or "")
     if not match:
         raise ReleaseError("the tag must be v<major>.<minor>.<patch> or v<major>.<minor>.<patch>-rc.<n>")
-    for where, declared in declared_versions(root).items():
-        if declared != match[1]:
-            raise ReleaseError(f"{where} is {declared}, the tag says {match[1]}")
     return match[1]
 
 

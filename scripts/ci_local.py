@@ -15,9 +15,9 @@ instead of macOS. The jobs are the workflow's:
     hygiene                  secret scan over the history, public tree rules,
                              tracked build output, actionlint
 
-The workflow's two other jobs run elsewhere on this machine: the private
-lists (personal data, other products' names) and Semgrep in the gate
-(scripts/quality-gate.sh local, in the isolated runner).
+The workflow's two other jobs, the private lists (personal data, other
+products' names) and Semgrep, run in the pull request's CI only (there is no
+local gate).
 
 A job that passes is recorded under the hash of the commit's tree (its Git
 tree object), so a second run for the same tree runs nothing and a failed

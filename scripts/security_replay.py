@@ -17,8 +17,10 @@ Checks, each with a normalized evidence digest so two runs can be compared:
   staticcheck  U1000 without tests
   gitleaks     project history, exact index and deliverable working tree
   npm          the recorded full npm audit reports, re-validated against the
-               current locks; low or higher fails (npm audit --offline is never
-               evidence of safety)
+               current locks; low or higher fails unless
+               .npm-audit-exceptions.yaml accepts every advisory behind it
+               (scripts/npm_audit.py; npm audit --offline is never evidence of
+               safety)
   trivy-fs     HIGH/CRITICAL vulnerabilities from the bundle's database
   trivy-config MEDIUM+ misconfigurations from the bundle's checks (never the
                scanner's embedded fallback), minus .trivyignore.yaml
@@ -44,6 +46,13 @@ Checks, each with a normalized evidence digest so two runs can be compared:
                (linux, darwin, windows), read out of the archives of a
                release-assets directory whose SHA256SUMS digest is given:
                each one's build settings, then Trivy and Syft over it
+
+The artifacts scope (scope="artifacts") runs only syft, image and binaries:
+the release workflow's verdict on what it ships, beside a CI run on the same
+commit whose Security scan job ran every source check (the public CI runs
+scripts/security-scan.sh on every push, and scripts/release-evidence.py
+accepts a tag only when that whole run passed). The capture, its integrity,
+the network denial and go mod verify are the same in both scopes.
 """
 
 import hashlib
@@ -63,19 +72,21 @@ from security_bundle import BundleError, canonical_json, digest_file, strict_jso
 from security_capture import GO_TOOLS, inputs as capture_inputs, source_identity
 from security_secrets import environment as git_environment
 from security_npm_report import validate as validate_npm
+import npm_audit
 from test_process import Cancellation, run_owned
 
 ROOT = Path(__file__).resolve().parent.parent
 LOCK = "scripts/security-inputs.lock.json"
 DARWIN_PROFILE = "(version 1)(allow default)(deny network*)"
 SCANNERS = (*GO_TOOLS, "trivy", "syft", "zizmor")
+SCOPES = ("all", "artifacts")
+ARTIFACT_CHECKS = ("syft", "image", "binaries")
 NPM_TREES = ("web",)
 # The documentation site's dependency tree is audited where it is built:
 # in this repository only (scripts/security_capture.py).
 NPM_TREES += ("docs-site",)
 NPM_SETTINGS = {"audit_level": "low", "package_lock_only": True, "include": ["dev", "optional", "peer"],
                 "ignore_scripts": True, "fetch_retries": 0, "fetch_timeout_ms": 120000}
-NPM_POLICY = ("low", "moderate", "high", "critical")
 SKIP_DIRS = ("web/node_modules", "docs-site/node_modules", "docs-site/dist", "docs-site/dist-hosted", "site/landing/node_modules", "site/landing/dist", "site/dist", "site/build", "test-results")
 # The configuration verdict covers the deploy files Trivy has checks for: the
 # Dockerfile, the Kubernetes manifests (Kustomize base, overlays, profiles,
@@ -576,7 +587,7 @@ def check_gitleaks(r, tools):
 
 
 def check_npm(root, bundle, manifest):
-    verdict, summary = True, {}
+    summary, reports = {}, {}
     for tree in NPM_TREES:
         recorded = manifest["sources"]["npm"].get(tree) or {}
         if recorded.get("settings") != NPM_SETTINGS:
@@ -589,11 +600,17 @@ def check_npm(root, bundle, manifest):
             raise ReplayError("recorded npm audit report does not match the current lock") from None
         if checked["dependencies"] != recorded.get("dependencies") or checked["vulnerabilities"] != recorded.get("vulnerabilities"):
             raise ReplayError("recorded npm audit summary disagrees with its report")
-        counted = sum(checked["vulnerabilities"][k] for k in NPM_POLICY)
-        verdict = verdict and counted == 0
+        reports[tree] = report
         summary[tree] = {"dependencies": checked["dependencies"], "vulnerabilities": checked["vulnerabilities"],
                          "findings": sorted(report["vulnerabilities"])}
-    return verdict, summary
+    # Low or higher fails, unless the reviewed exceptions accept every
+    # advisory behind the finding in its tree (exact counts, none stale).
+    try:
+        problems = npm_audit.verdict(reports, npm_audit.load(root))
+    except npm_audit.AuditError:
+        raise ReplayError("npm audit exceptions are unreadable or do not match the report") from None
+    summary["refused"] = len(problems)
+    return not problems, summary
 
 
 def trivy_cache(bundle, private, cancellation):
@@ -962,12 +979,19 @@ BINARY_ARCHES = ("amd64", "arm64")
 BINARY_MAIN = "github.com/m7gtw/gateway/cmd/gateway"
 
 
-def declared_version(root):
+def assets_version(assets):
+    """The release's version, as its files name it (the OpenAPI document,
+    m7gtw-<version>-openapi.yaml, listed once in SHA256SUMS): the tag states
+    it, not the tree. release_assets.verify then holds every file to it."""
     try:
-        version = strict_json((Path(root) / "deploy/npx/package.json").read_bytes())["version"]
-        return release_assets.check_version(version)
-    except (OSError, BundleError, ValueError, KeyError, TypeError, release_assets.AssetError):
-        raise ReplayError("the tree declares no release version") from None
+        listed, _ = release_assets.read_sums(assets)
+        found = {m.group(1) for name in listed
+                 if (m := re.fullmatch(re.escape(release_assets.PRODUCT) + r"-(.+)-openapi\.yaml", name))}
+        if len(found) != 1:
+            raise ReplayError("the release assets name no single version")
+        return release_assets.check_version(found.pop())
+    except release_assets.AssetError:
+        raise ReplayError("the release assets name no single version") from None
 
 
 def declared_toolchain(root):
@@ -1068,11 +1092,16 @@ def check_binaries(r, tools, cache, private, assets, sums_sha256, arch, version,
 
 def replay(root, bundle, tools, output, *, modcache=None, image=None, image_sha256=None,
            assets=None, assets_sha256=None, assets_arch=None,
-           network="deny", cancellation=None, toolchain=None):
+           network="deny", cancellation=None, toolchain=None, scope="all"):
     cancellation = cancellation or Cancellation()
     root, bundle, tools, output = (Path(p).absolute() for p in (root, bundle, tools, output))
     if network not in ("deny", "allow"):
         raise ReplayError("network must be deny or allow")
+    if scope not in SCOPES:
+        raise ReplayError("scope must be all or artifacts")
+    if scope == "artifacts" and (image is None or assets is None):
+        # Without both artifacts the scope would judge almost nothing.
+        raise ReplayError("the artifacts scope needs the image archive and the release assets")
     if toolchain is None:
         # The pinned-input check (implicit scanner configuration, tool stamp)
         # belongs to the verdict, also when this script runs on its own.
@@ -1089,9 +1118,9 @@ def replay(root, bundle, tools, output, *, modcache=None, image=None, image_sha2
             modcache = private / "modcache"
             prepare_modcache(root, modcache, private, cancellation)
         env = go_environment(private, Path(modcache).resolve())
-        report = {"publication": bundle.name, "manifest_sha256": manifest_sha256, "network": network,
+        report = {"publication": bundle.name, "manifest_sha256": manifest_sha256, "network": network, "scope": scope,
                   "source": manifest["source"], "go_target": {"GOOS": "linux", "GOARCH": GOARCH, "CGO_ENABLED": "0"},
-                  "go_platforms": [{"GOOS": goos, "GOARCH": goarch} for goos, goarch in GO_PLATFORMS],
+                  "go_platforms": [{"GOOS": goos, "GOARCH": goarch} for goos, goarch in GO_PLATFORMS] if scope == "all" else [],
                   "platform": {"os": platform.system(), "architecture": platform.machine()}, "checks": {}}
         if network == "deny":
             report["network_probe"] = prove_network_denied(env, cancellation)
@@ -1114,7 +1143,9 @@ def replay(root, bundle, tools, output, *, modcache=None, image=None, image_sha2
                   ("compose", lambda: check_compose(r, private, root)),
                   ("zizmor", lambda: check_zizmor(r, tools, private, root)),
                   ("syft", lambda: check_syft(r, tools, private, root))]
-        for goos, goarch in GO_PLATFORMS:
+        if scope == "artifacts":
+            checks = [(name, run) for name, run in checks if name in ARTIFACT_CHECKS]
+        for goos, goarch in GO_PLATFORMS if scope == "all" else ():
             tag = goos + "-" + goarch
             packages = platform_packages(r, goos, goarch)
             checks += [("govulncheck-" + tag, lambda t=(goos, goarch): check_govulncheck(r, tools, bundle, manifest, *t)),
@@ -1124,7 +1155,7 @@ def replay(root, bundle, tools, output, *, modcache=None, image=None, image_sha2
         if image is not None:
             checks.append(("image", lambda: check_image(r, tools, cache, private, image, image_sha256, cancellation)))
         if assets is not None:
-            version = declared_version(root)
+            version = assets_version(assets)
             checks.append(("binaries", lambda: check_binaries(r, tools, cache, private, assets, assets_sha256,
                                                               assets_arch, version, cancellation)))
         cancellation.check()

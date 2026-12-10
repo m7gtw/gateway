@@ -43,6 +43,9 @@ if [ "$job" = hygiene ]; then
   python3 scripts/security_secrets.py --tool "$tooling/hygiene-bin/gitleaks"
   step 'public tree rules'
   python3 scripts/check-public-tree.py
+  step 'no local gate'
+  python3 scripts/test_check_no_local_gate.py
+  python3 scripts/check-no-local-gate.py
   step 'no tracked build output'
   python3 scripts/check-tracked-artifacts.py
   step 'actionlint'

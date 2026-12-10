@@ -12,9 +12,11 @@ stage CI uses (GATEWAY_GATE_STAGES): the stages' runs add up to exactly the
 whole gate, each step in one stage, and the public workflow has a job for
 every stage that has a step, and a job for every shard of a sharded stage
 (GATEWAY_GATE_SHARD). It holds the workflow's cache rules (restored only on a
-pull request, saved only by a push to main whose job passed, the setup
-actions' own caches off) and runs the required job's verdict step, which
-fails on any result but success. Offline; nothing real runs.
+pull request but the pinned security tools, saved only by a push to main
+whose job passed, the setup actions' own caches off), runs the required
+job's verdict step, which fails on any result but success, and proves that
+what the public release gate leaves to the same run's other jobs is what
+those jobs run. Offline; nothing real runs.
 """
 from collections import Counter
 import functools
@@ -54,7 +56,8 @@ WORKFLOW = next(path for path in (ROOT / "scripts/public-export/ci.yml", ROOT / 
 
 
 @functools.lru_cache(maxsize=None)
-def run(profile, stages=None, mode="fast", owed=None, result_wanted=False, marker=True, shard=None, extra=(), failing=(), slow=()):
+def run(profile, stages=None, mode="fast", owed=None, result_wanted=False, marker=True, shard=None, extra=(), failing=(), slow=(),
+        script_text=None, with_cwd=False):
     tmp = Path(tempfile.mkdtemp(prefix="public-gate-"))
     try:
         (tmp / "scripts").mkdir()
@@ -64,9 +67,13 @@ def run(profile, stages=None, mode="fast", owed=None, result_wanted=False, marke
         (tmp / "docs-site/node_modules").mkdir(parents=True)
         log = tmp / "calls.log"
         log.write_text("")
-        text = SCRIPT.read_text(encoding="utf-8")
+        text = SCRIPT.read_text(encoding="utf-8") if script_text is None else script_text
         (tmp / "scripts/quality-gate-checks.sh").write_text(text, encoding="utf-8")
         stub = '#!/bin/sh\nprintf "%s\\n" "$(basename "$0") $(printf "%s" "$*" | tr "\\n" " ")" >> "{}"\n'.format(log)
+        if with_cwd:
+            # Each command with the directory it runs in: the same argv in
+            # another directory (go vet ./... of a client) is another check.
+            stub = stub.replace('"$(basename "$0") ', '"[$PWD] $(basename "$0") ')
         if owed:
             # The command that holds this text answers "passed, cleanup
             # owed", with the marker the runner writes for it.
@@ -423,74 +430,27 @@ class DeferredProducers(unittest.TestCase):
         self.assertNotIn("cmd/timeoutcheck", "\n".join(calls))
 
 
-class BeforeDelivery(unittest.TestCase):
-    """scripts/quality-gate.sh pre: the fixers, then the static checks the
-    change's diff selects that need no console build."""
+class NoLocalGate(unittest.TestCase):
+    """There is no local gate: the checks script knows only the CI modes,
+    and the entry point offers no mode to a workstation."""
 
-    def test_quick_runs_the_static_checks_ahead_of_the_build_and_nothing_else(self):
-        calls = run("private", "quick", mode="changed")
-        text = "\n".join(calls)
-        for expected in ("gate_select.py --check", "check-product-name.py", "gofmt -l", "format:check", "cmd/loggingcheck"):
-            self.assertIn(expected, text)
-        for later in ("npm --prefix web run build", "cmd/timeoutcheck", "dead-code.sh", "go-test-shards.py",
-                      "gateway-postgres-tests.py", "npm --prefix web test"):
-            self.assertNotIn(later, text)
+    def test_the_local_modes_are_gone(self):
+        for mode in ("changed", "pre", "local", "fix"):
+            with self.subTest(mode=mode):
+                done = run("private", mode=mode, result_wanted=True)
+                self.assertEqual(done.returncode, 2)
+                self.assertIn("usage: scripts/quality-gate.sh [fast|full|release]", done.stderr)
+        for stages in ("quick", "local"):
+            with self.subTest(stages=stages), self.assertRaises(AssertionError) as raised:
+                run("private", stages, "fast")
+            self.assertIn("names static, unit, go, postgres and browser-export", str(raised.exception))
 
-    @unittest.skipUnless(IN_PRIVATE_TREE, "private repository only")
-    def test_quick_runs_the_public_export_checks(self):
-        """They failed late seven times on 2026-12-07, at the
-        end of a batch's gate; they need no build, so pre runs them."""
-        calls = "\n".join(run("private", "quick", mode="changed"))
-        self.assertIn("scripts/export-public.py --check", calls)
-
-    def test_quick_belongs_to_the_changed_gate(self):
-        with self.assertRaises(AssertionError) as raised:
-            run("private", "quick", mode="fast")
-        self.assertIn("quality-gate.sh pre", str(raised.exception))
-
-    def test_pre_fixes_first_then_checks(self):
-        entry = (ROOT / "scripts/quality-gate.sh").read_text(encoding="utf-8")
-        block = entry.split("  pre)\n", 1)[1].split(";;", 1)[0]
-        self.assertLess(block.index("gate_fix.py"), block.index("GATEWAY_GATE_STAGES=quick"))
-        self.assertIn("mode=changed", block)
-
-
-class LocalMode(unittest.TestCase):
-    """scripts/quality-gate.sh local: the changed gate in the
-    isolated runner, every selected section but the PostgreSQL stage (opt
-    in), the public export (pre's) and Semgrep (the launcher's)."""
-
-    @unittest.skipUnless(IN_PRIVATE_TREE, "private repository only")
-    def test_local_runs_the_unit_tests_and_private_checks_without_postgres(self):
-        calls = "\n".join(run("private", "local", mode="changed", extra=(("CI_SANDBOX", "1"),)))
-        for expected in ("go-test-shards.py", "npm --prefix web test", "npm --prefix web run build",
-                         "npm --prefix docs-site run build", "check-product-name.py"):
-            self.assertIn(expected, calls)
-        for absent in ("gateway-postgres-tests.py", "export-public.py --check", "semgrep-gate.py"):
-            self.assertNotIn(absent, calls)
-
-    def test_postgres_is_opt_in(self):
-        calls = "\n".join(run("private", "local", mode="changed",
-                               extra=(("CI_SANDBOX", "1"), ("GATEWAY_GATE_POSTGRES", "1"))))
-        self.assertIn("gateway-postgres-tests.py", calls)
-        self.assertNotIn("export-public.py --check", calls)
-
-    def test_local_runs_only_in_the_isolated_runner_and_only_as_changed(self):
-        outside = run("private", "local", mode="changed", result_wanted=True, extra=(("CI_SANDBOX", ""),))
-        self.assertEqual(outside.returncode, 2)
-        # The development repository's host guard refuses first; the public
-        # tree's stage check otherwise.
-        self.assertTrue("isolated runner only" in outside.stderr or "refused on this machine's host" in outside.stderr,
-                        outside.stderr)
-        fast = run("private", "local", mode="fast", result_wanted=True, extra=(("CI_SANDBOX", "1"),))
-        self.assertEqual(fast.returncode, 2)
-
-    @unittest.skipUnless(IN_PRIVATE_TREE, "private repository only")
-    def test_the_entry_point_hands_local_to_the_launcher(self):
+    def test_the_entry_point_hands_nothing_to_a_launcher(self):
         entry = (ROOT / "scripts/quality-gate.sh").read_text(encoding="utf-8")
         block = entry.split("if ! gate_isolated; then\n", 1)[1].split("\nfi\n", 1)[0]
-        self.assertIn("pre|fix|changed|fast|local)", block)
-        self.assertIn('scripts/sandbox.py" gate --tree "$root" --mode "$mode"', block)
+        self.assertNotIn("sandbox.py", entry)
+        self.assertIn("integration-pipeline.py", block)
+        self.assertIn("exit 2", block)
 
 
 class Stages(unittest.TestCase):
@@ -559,7 +519,7 @@ class Stages(unittest.TestCase):
 
     def test_only_the_fast_gate_is_split_and_only_by_its_stages(self):
         for stages, mode, message in (("static lint", "fast", "names static, unit, go, postgres and browser-export"),
-                                      ("static", "changed", "splits only the fast gate")):
+                                      ("static", "full", "splits only the fast gate")):
             with self.subTest(stages=stages, mode=mode):
                 with self.assertRaises(AssertionError) as raised:
                     run("private", stages, mode)
@@ -579,6 +539,10 @@ def field(step, name):
 
 
 PULL_REQUEST = "github.event_name == 'pull_request'"
+# The one cache every event restores: the pinned security tools, by the
+# exact key of their pins and installer, which only a passed push to main
+# saves (a pull request's caches never reach main or a tag).
+TOOLS_KEY = "security-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/security-inputs.lock.json', 'scripts/install-security-tools.sh', 'go.mod') }}"
 
 
 def cache_problems(text):
@@ -595,7 +559,8 @@ def cache_problems(text):
         for step in steps(text, job):
             uses, condition = field(step, "uses"), field(step, "if")
             if uses.startswith("actions/cache/restore@"):
-                if PULL_REQUEST not in condition:
+                pinned_tools = field(step, "key") == TOOLS_KEY and "restore-keys" not in step
+                if PULL_REQUEST not in condition and not pinned_tools:
                     problems.append(f"{job}: a restore a push can run: {field(step, 'name')}")
                 restores.append(step)
             elif uses.startswith("actions/cache/save@"):
@@ -646,6 +611,14 @@ class Caches(unittest.TestCase):
                                            "          go-version-file: go.mod\n", 1),
             "seed of a push to any branch": text.replace("github.event_name == 'push' && github.ref == 'refs/heads/main'",
                                                          "github.event_name == 'push'", 1),
+            # The pinned tools only by their exact key: a fallback could
+            # restore tools of other pins.
+            "tools with a fallback key": text.replace("          key: " + TOOLS_KEY + "\n      - name: Pinned security tools\n",
+                                                      "          key: " + TOOLS_KEY + "\n          restore-keys: security-tools-\n"
+                                                      "      - name: Pinned security tools\n", 1),
+            "tools of other pins": text.replace("          key: " + TOOLS_KEY + "\n      - name: Pinned security tools\n",
+                                                "          key: security-tools-${{ runner.os }}\n"
+                                                "      - name: Pinned security tools\n", 1),
         }
         for name, planted in plants.items():
             with self.subTest(plant=name):
@@ -694,13 +667,12 @@ def release_job_problems(text):
     """How a release job could pass without running its group: the job may
     fail and still pass (continue-on-error), the gate step can be skipped or
     its failure swallowed, the group or shard is not the matrix's, or the job
-    runs on other events than a release tag or a manual run (on a pull
-    request it would hold the required checks)."""
+    runs on a pull request (where it would hold the required checks)."""
     problems = []
     job = text.split("\n  release:\n", 1)[1].split("\n  release-gate:\n", 1)[0]
     head = job.split("\n    steps:\n", 1)[0]
-    if "\n    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')\n" not in "\n" + head + "\n":
-        problems.append("the job's condition is not 'a release tag or a manual run'")
+    if "\n    if: github.event_name != 'pull_request'\n" not in "\n" + head + "\n":
+        problems.append("the job's condition is not 'every event but a pull request'")
     if "continue-on-error" in job:
         problems.append("continue-on-error")
     gate = [step for step in steps(text, "release") if "scripts/quality-gate.sh public-release" in step and "run:" in step]
@@ -720,7 +692,7 @@ def release_job_problems(text):
 
 
 class ReleaseJobs(unittest.TestCase):
-    """The public CI runs the whole release gate on a release tag and on a
+    """The public CI runs the release gate on every push to main and on a
     manual run, by group and shard, and a tag is released only from a commit
     where every one of those jobs passed (scripts/release-evidence.py)."""
 
@@ -728,26 +700,34 @@ class ReleaseJobs(unittest.TestCase):
         text = WORKFLOW.read_text(encoding="utf-8")
         self.assertEqual(release_groups_problems(SCRIPT.read_text(encoding="utf-8"), text), [])
         for planted in (re.sub(r"\n +- \{group: package,[^\n]*", "", text),
-                        re.sub(r"\n +- \{group: go-race, shard: 3/5,[^\n]*", "", text),
-                        text.replace("{group: browser, shard: 2/6,", "{group: browser, shard: 1/6,", 1)):
+                        re.sub(r"\n +- \{group: go-race, shard: 3/7,[^\n]*", "", text),
+                        text.replace("{group: browser, shard: 2/5,", "{group: browser, shard: 1/5,", 1)):
             with self.subTest(planted=len(planted)):
                 self.assertNotEqual(planted, text)
                 self.assertNotEqual(release_groups_problems(SCRIPT.read_text(encoding="utf-8"), planted), [])
 
-    def test_they_run_on_tags_and_manual_runs_only(self):
+    def test_they_run_on_pushes_and_manual_runs_never_on_pull_requests(self):
         text = WORKFLOW.read_text(encoding="utf-8")
         self.assertEqual(release_job_problems(text), [])
         job = text.split("\n  release:\n", 1)[1].split("\n  release-gate:\n", 1)[0]
         self.assertIn("fail-fast: false", job)
-        # No cache at all: these jobs are the release's evidence.
-        self.assertNotIn("actions/cache", job)
-        # A bounded share of the account's 20 concurrent jobs.
-        self.assertRegex(job, r"\n      max-parallel: 1[0-4]\n")
+        # These jobs are the release's evidence: no cache but the pinned
+        # security tools, by their exact key (Caches above).
+        restores = re.findall(r"uses: actions/cache[^\n]*\n(?:\s+with:\n)?((?:\s{10}[^\n]*\n)*)", job)
+        self.assertEqual([re.search(r"key: ([^\n]+)", r).group(1) for r in restores], [TOOLS_KEY])
+        self.assertNotIn("actions/cache/save", job)
+        # At most 17 jobs, all at once: a cap would only delay the last wave.
+        self.assertLessEqual(len(evidence_module().release_matrix(text)), 17)
+        self.assertNotRegex(job, r"\n +max-parallel:")
         aggregate = text.split("\n  release-gate:\n", 1)[1]
         self.assertIn("    name: Release gate (every group passed)\n", aggregate)
         self.assertIn("    needs: [release]\n", aggregate)
-        self.assertIn("    if: ${{ always() && (github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')) }}\n", aggregate)
-        self.assertRegex(text, r'(?m)^  push:\n    branches: \[main, "release/\*"\]\n    tags: \["v\*"\]$')
+        self.assertIn("    if: ${{ always() && github.event_name != 'pull_request' }}\n", aggregate)
+        # The workflow runs on pushes to main and release lines, pull requests
+        # and manual runs; a tag runs no gate of its own (release.yml reads
+        # the push's run).
+        self.assertRegex(text, r'(?m)^  push:\n    branches: \[main, "release/\*"\]\n  pull_request:\n  workflow_dispatch:\n')
+        self.assertNotIn("tags:", text.split("\njobs:\n", 1)[0])
         self.assertEqual(evidence_module().AGGREGATE, "Release gate (every group passed)")
 
     def test_a_job_green_without_running_its_group_is_caught(self):
@@ -762,10 +742,10 @@ class ReleaseJobs(unittest.TestCase):
             "a fixed group": text.replace("GATEWAY_GATE_GROUP: ${{ matrix.group }}", "GATEWAY_GATE_GROUP: checks", 1),
             # The stage jobs set the same variable: plant it in the release job's.
             "no shard": "GATEWAY_GATE_SHARD: ''".join(text.rsplit("GATEWAY_GATE_SHARD: ${{ matrix.shard }}", 1)),
-            "on every event": text.replace("    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')\n    strategy:",
+            "on every event": text.replace("    if: github.event_name != 'pull_request'\n    strategy:",
                                            "    strategy:", 1),
-            "on every push": text.replace("    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')\n    strategy:",
-                                          "    if: github.event_name != 'pull_request'\n    strategy:", 1),
+            "on pull requests too": text.replace("    if: github.event_name != 'pull_request'\n    strategy:",
+                                                 "    if: always()\n    strategy:", 1),
         }
         for name, planted in plants.items():
             with self.subTest(plant=name):
@@ -792,6 +772,92 @@ class ReleaseJobs(unittest.TestCase):
     def test_the_tag_requires_the_evidence(self):
         release = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
         self.assertIn('python3 scripts/release-evidence.py check --repository "$REPOSITORY" --sha "$GITHUB_SHA"', release)
+
+
+# What the public release gate leaves to the same CI run's other jobs, with
+# where they run it. Everything else it leaves out must be a command the
+# public fast gate's jobs run.
+LEFT_TO_OTHER_JOBS = {
+    # The fast gate's Go jobs (every package, no service), its PostgreSQL
+    # jobs (the gateway package, the Enterprise modules that drive a
+    # gateway and the analytics store, with every service) and the go-race
+    # group (every test with every service, race detector on).
+    "python3 scripts/go-test-shards.py --deny-network --count=1 --timeout=60m": "go-race",
+    # The Security scan job: the same scanners, rules and policies, live.
+    "scripts/security-scan.sh --publication stub": "security",
+}
+
+
+def all_groups_text():
+    """The gate as if the public release gate ran every group and left
+    nothing to the other jobs: the baseline of what it leaves out."""
+    text = SCRIPT.read_text(encoding="utf-8")
+    groups = re.search(r"^  all \| ([a-z| -]+)\) ;;$", text, re.M).group(1).replace("|", " ").split()
+    listed = re.search(r'^public_release_groups="[a-z -]+"$', text, re.M).group(0)
+    covered = '  [ "$profile" = public ] && [ "$mode" = release ] || return 1\n'
+    assert text.count(covered) == 1
+    return text.replace(listed, 'public_release_groups="' + " ".join(groups) + '"', 1).replace(covered, "  return 1\n", 1)
+
+
+def left_out_problems(script_text=None, workflow_text=None):
+    """Each command the public release gate leaves out that the public fast
+    gate does not run, and each named exception whose job is gone."""
+    workflow_text = workflow_text or WORKFLOW.read_text(encoding="utf-8")
+    everything = Counter(run("public", mode="release", extra=RELEASE_ENV, script_text=all_groups_text(), with_cwd=True))
+    kept = Counter(run("public", mode="release", extra=RELEASE_ENV, script_text=script_text, with_cwd=True))
+    fast = set(run("public", script_text=script_text, with_cwd=True))
+    problems = []
+    for command in sorted(everything - kept):
+        if command in fast:
+            continue
+        if command.split("] ", 1)[1] not in LEFT_TO_OTHER_JOBS or not command.startswith("[<tmp>] "):
+            problems.append(f"left out of the release gate and run by no fast gate job: {command}")
+    # The exceptions' jobs: go-race stays a release group, the Security scan
+    # job runs the live scan on every event, and the fast gate keeps its Go
+    # and PostgreSQL jobs.
+    text = script_text or SCRIPT.read_text(encoding="utf-8")
+    if "go-race" not in re.search(r'^public_release_groups="([a-z -]+)"$', text, re.M).group(1).split():
+        problems.append("the race round is no public release group")
+    security = workflow_text.split("\n  security:\n", 1)[1].split("\n  private-lists:\n", 1)[0]
+    if "\n    if:" in security.split("\n    steps:\n", 1)[0] or "\n        run: scripts/security-scan.sh\n" not in security:
+        problems.append("the Security scan job does not run scripts/security-scan.sh on every event")
+    if {stage for _job, stage, *_ in matrix(workflow_text)} < {"go", "postgres", "static", "unit"}:
+        problems.append("the fast gate lost a stage job")
+    return problems
+
+
+class ReleaseLeavesOnlyWhatTheRunRuns(unittest.TestCase):
+    """The public release gate does not run twice what the same run's other
+    jobs run on the same commit; it leaves out nothing else."""
+
+    def test_what_the_release_gate_leaves_out_runs_in_the_same_run(self):
+        self.assertEqual(left_out_problems(), [])
+        # Something left out really is left out: the checks group and the
+        # dead code section run in the fast gate's jobs only.
+        kept = run("public", mode="release", extra=RELEASE_ENV)
+        self.assertNotIn("scripts/dead-code.sh", kept)
+        self.assertNotIn("python3 scripts/gate_select.py --check", kept)
+        self.assertIn("python3 scripts/fuzz-targets.py --fuzztime 20s", kept)
+
+    def test_a_release_only_command_left_out_is_caught(self):
+        text = SCRIPT.read_text(encoding="utf-8")
+        # The release-only form of a check marked as covered: the fast gate
+        # runs another command, so leaving it out loses it.
+        covered = "'workflow lint' | 'dependency capability tooling'"
+        planted = text.replace(covered, "'malicious packages' | " + covered, 1)
+        self.assertNotEqual(planted, text)
+        problems = left_out_problems(planted)
+        self.assertTrue(any("check-malicious-packages.py --release" in p for p in problems), problems)
+        # A group dropped from the public release gate whose commands the
+        # fast gate does not run.
+        planted = text.replace('public_release_groups="go-race package ', 'public_release_groups="go-race ', 1)
+        self.assertNotEqual(planted, text)
+        self.assertTrue(any("go vet ./..." in p for p in left_out_problems(planted)))
+        # The Security scan job made conditional.
+        workflow = WORKFLOW.read_text(encoding="utf-8")
+        planted = workflow.replace("    name: Security scan\n", "    name: Security scan\n    if: github.event_name == 'pull_request'\n", 1)
+        self.assertNotEqual(planted, workflow)
+        self.assertTrue(any("Security scan" in p for p in left_out_problems(workflow_text=planted)))
 
 
 if __name__ == "__main__":

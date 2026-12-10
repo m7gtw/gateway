@@ -306,7 +306,7 @@ class PublicWorkflows(unittest.TestCase):
         writers = sorted(job for job, block in release.items() if "contents: write" in block)
         self.assertEqual(writers, ["release-page"])
         self.assertIn("needs: [version, publish]", release["release-page"])
-        self.assertIn("github-release.py check --tag", release["version"])
+        self.assertIn("release-image.py version --tag", release["version"])
         self.assertIn("github-release.py create --tag", release["release-page"])
 
     def test_dependency_review_mirrors_the_license_policy(self):

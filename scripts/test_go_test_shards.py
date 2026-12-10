@@ -206,25 +206,64 @@ class Shards(unittest.TestCase):
                 "groups": [[f"Test{g:02}{i}" for i in range(3)] for g in range(groups)]}
 
     def units(self, part):
-        return ([(0, tuple(part["other_packages"]))] if part["other_packages"] else []) + \
+        return [(0, (p,)) for p in part["other_packages"]] + \
             [(n, tuple(g)) for n, g in zip(part["group_numbers"], part["groups"])]
 
+    def weights(self, groups):
+        return {"packages": {"github.com/m7gtw/gateway/a": 30, "github.com/m7gtw/gateway/b": 5},
+                "gateway_groups": {str(n): (100 if n == 2 else 10) for n in range(1, groups + 1)}}
+
     def test_shards_partition_the_plan_exactly_once(self):
-        for groups in (1, 2, 3, 7, 35):
-            whole = self.plan(groups)
-            expected = self.units(module.select_shard(whole, (1, 1)))
-            for count in range(2, min(groups + 1, 8) + 1):
-                with self.subTest(groups=groups, count=count):
-                    seen = [u for k in range(1, count + 1) for u in self.units(module.select_shard(whole, (k, count)))]
-                    self.assertEqual(sorted(seen), sorted(expected))
-                    self.assertEqual(len(seen), len(set(seen)))
+        for weights in (None, "recorded"):
+            for groups in (1, 2, 3, 7, 35):
+                whole = self.plan(groups)
+                recorded = self.weights(groups) if weights else None
+                expected = self.units(module.select_shard(whole, (1, 1), recorded))
+                for count in range(2, min(groups + 2, 8) + 1):
+                    with self.subTest(weights=weights, groups=groups, count=count):
+                        seen = [u for k in range(1, count + 1)
+                                for u in self.units(module.select_shard(whole, (k, count), recorded))]
+                        self.assertEqual(sorted(seen), sorted(expected))
+                        self.assertEqual(len(seen), len(set(seen)))
+
+    def test_recorded_times_balance_the_shards(self):
+        # 2 + 7 units: group 2 (100 s) alone, the others spread so no shard
+        # holds more than the longest unit.
+        whole, recorded = self.plan(7), self.weights(7)
+        loads = []
+        for k in (1, 2, 3):
+            part = module.select_shard(whole, (k, 3), recorded)
+            loads.append(sum(recorded["packages"][p] for p in part["other_packages"])
+                         + sum(recorded["gateway_groups"][str(n)] for n in part["group_numbers"]))
+        self.assertEqual(loads, [100, 50, 45])
+        self.assertEqual(module.select_shard(whole, (1, 3), recorded)["group_numbers"], [2])
+        # A unit the record does not name weighs its kind's median: the
+        # same plan and record always give the same shards.
+        partial = {"packages": {}, "gateway_groups": {"1": 10, "2": 100, "3": 10}}
+        self.assertEqual(module.select_shard(whole, (1, 3), partial), module.select_shard(whole, (1, 3), partial))
+        self.assertEqual(module.select_shard(whole, (1, 3), partial)["group_numbers"], [2])
+
+    def test_the_recorded_times_must_be_seconds(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "times.json"
+            self.assertIsNone(module.load_weights(path))
+            for body in ("{", "[]", '{"packages": {}}', '{"packages": {"a": "1"}, "gateway_groups": {}}',
+                         '{"packages": {"a": -1}, "gateway_groups": {}}', '{"packages": {"a": true}, "gateway_groups": {}}'):
+                with self.subTest(body=body):
+                    path.write_text(body)
+                    with self.assertRaises(module.InventoryError):
+                        module.load_weights(path)
+            path.write_text('{"packages": {"a": 1.5}, "gateway_groups": {"1": 2}}')
+            self.assertEqual(module.load_weights(path), {"packages": {"a": 1.5}, "gateway_groups": {"1": 2}})
+        # The repository's own record loads.
+        self.assertIsNotNone(module.load_weights())
 
     def test_a_shard_with_nothing_to_run_fails(self):
         with self.assertRaises(module.InventoryError):
-            module.select_shard(self.plan(2), (4, 4))
+            module.select_shard(self.plan(1), (4, 4))
         empty = {**self.plan(2), "other_packages": []}
         with self.assertRaises(module.InventoryError):
-            module.select_shard(empty, (1, 3))
+            module.select_shard(empty, (3, 3))
 
     def test_shard_spec_is_strict(self):
         self.assertEqual(module.shard_spec("2/4"), (2, 4))
@@ -236,20 +275,23 @@ class Shards(unittest.TestCase):
         whole = self.plan(7)
         with patch.object(module.subprocess, "run", return_value=completed()) as run, \
                 contextlib.redirect_stdout(io.StringIO()) as out:
+            # Equal weights: a, b, then the groups, each to the least loaded
+            # shard; shard 3 gets groups 1 and 5.
             self.assertEqual(module.run_groups(module.select_shard(whole, (3, 4)), []), 0)
-        self.assertIn("Go gateway group 2/7:", out.getvalue())
+        self.assertIn("Go gateway group 1/7:", out.getvalue())
         self.assertIn("Go gateway group 5/7:", out.getvalue())
         patterns = [c.args[0][-2] for c in run.call_args_list]
-        self.assertEqual(patterns, ["^(" + "|".join(whole["groups"][n - 1]) + ")$" for n in (2, 5)])
+        self.assertEqual(patterns, ["^(" + "|".join(whole["groups"][n - 1]) + ")$" for n in (1, 5)])
 
     def test_shard_reaches_main_and_list(self):
         output = io.StringIO()
         with patch.dict(os.environ, {"GOFLAGS": ""}), patch.object(module, "plan", return_value=self.plan(3)), \
-                contextlib.redirect_stdout(output):
+                patch.object(module, "load_weights", return_value=None), contextlib.redirect_stdout(output):
             self.assertEqual(module.main(["--list", "--shard", "1/2"]), 0)
         listed = json.loads(output.getvalue())
-        self.assertEqual(listed["groups"], [])
-        self.assertEqual(listed["other_packages"], ["github.com/m7gtw/gateway/a", "github.com/m7gtw/gateway/b"])
+        # Equal weights: a and groups 1 and 3 here, b and group 2 in 2/2.
+        self.assertEqual(listed["group_numbers"], [1, 3])
+        self.assertEqual(listed["other_packages"], ["github.com/m7gtw/gateway/a"])
 
 
 if __name__ == "__main__":

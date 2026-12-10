@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Select the gate sections a change can affect.
 
-scripts/quality-gate.sh changed runs the fast gate with only the sections the
+A selection plan names only the sections the
 change can break. This script decides them from the diff between the working
 tree (committed, staged, unstaged and untracked files) and a base: the
 merge-base of HEAD with GATEWAY_GATE_BASE, or with origin/main when that is
@@ -120,7 +120,6 @@ RULES = (
     # The README's images: read by nothing but the README.
     (".github/readme/**", ("guides", "docs")),
     (".github/**", ALL),
-    (".githooks/**", ALL),
     ("scripts/quality-gate.sh", ALL),
     ("scripts/quality-gate-checks.sh", ALL),
     # The selection's own script: its map is checked on every change and its
@@ -191,6 +190,7 @@ RULES = (
     (".gitleaks.toml", ("security",)),
     (".semgrepignore", ("security",)),
     (".semgrep-exceptions.yaml", ("security",)),
+    (".npm-audit-exceptions.yaml", ("security",)),
     (".trivyignore.yaml", ("security",)),
     (".zizmor-exceptions.yaml", ("security", "workflows")),
     ("SECURITY.md", ("guides",)),

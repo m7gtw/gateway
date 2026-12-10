@@ -1,5 +1,5 @@
-# m7gtw: checks on every push to main (and to a release/<major>.<minor> line),
-# every pull request and every release tag.
+# m7gtw: checks on every push to main (and to a release/<major>.<minor> line)
+# and every pull request.
 #
 # The public gate (scripts/quality-gate.sh public) builds the gateway and the
 # console and runs the Go tests (the PostgreSQL ones against a database the
@@ -25,21 +25,29 @@
 # that every stage has its jobs here, that each sharded stage lists every
 # K/N once, and the cache rules below.
 #
-# A release tag (v*) and a manual run also run the whole release gate on this
-# tree, in parallel jobs by group and shard (the release jobs at the end); a
-# pull request and a push to main do not. A tag is released only from a
-# commit where a run passed all of them (scripts/release-evidence.py, in
-# release.yml's version job, which waits for the tag's run).
+# A push to main (or to a release line) and a manual run also run the release
+# gate on this tree, in parallel jobs by group and shard (the release jobs at
+# the end); a pull request does not. Those jobs leave out what this same run's
+# other jobs already run on the same commit (scripts/quality-gate-checks.sh,
+# public_release_groups and fast_covered). A tag is released only from a
+# commit where one run passed every job, the release jobs included
+# (scripts/release-evidence.py, in release.yml's evidence job, which waits
+# for the push's run while it is still going): the tag runs no gate itself.
 #
-# Caches seeded by main. A push to main reads no cache and reuses nothing: it installs every tool afresh, builds
-# with empty Go caches and runs every gate section (scripts/gate_records.py
-# refuses records on such a run). Once its job passed, it saves what it
-# built: the Go build and test caches, the module cache, staticcheck's cache,
-# the pinned tools, the npm cache and the records of the gate sections that
-# passed. A pull request (an export arrives as one, on a new branch each time)
-# restores them, falling back to its own earlier run's and then to main's
-# latest, and saves only its gate records, scoped to it. Before the Go tests
-# the gate sets every file's time from its content
+# Caches seeded by main. A push to main reads no cache and reuses nothing but
+# the pinned security tools: it builds with empty Go caches and runs every
+# gate section (scripts/gate_records.py refuses records on such a run). The
+# pinned security tools are restored on every event, by an exact key of
+# their lock, their installer and go.mod: only a push to main whose job
+# passed saves them, so what a run restores is what such a push installed
+# and verified from the same pins (a pull request's caches are its own and
+# never reach main or a tag). Once its job passed, a push to main saves what
+# it built: the Go build and test caches, the module cache, staticcheck's
+# cache, the pinned tools, the npm cache and the records of the gate
+# sections that passed. A pull request (an export arrives as one, on a new
+# branch each time) restores them, falling back to its own earlier run's and
+# then to main's latest, and saves only its gate records, scoped to it.
+# Before the Go tests the gate sets every file's time from its content
 # (GATEWAY_GATE_CONTENT_MTIMES, scripts/normalize-mtimes.py), so Go's
 # test-result cache serves every package whose inputs did not change.
 name: CI
@@ -47,7 +55,6 @@ name: CI
 on:
   push:
     branches: [main, "release/*"]
-    tags: ["v*"]
   pull_request:
   workflow_dispatch:
 
@@ -190,11 +197,11 @@ jobs:
           npm --prefix web ci --no-audit --no-fund
           go mod download
       # Only the static and unit stages run the scanners and the dead code
-      # checks. A push installs them afresh: they decide the verdict the
-      # release depends on, so it never runs binaries from a cache.
+      # checks. On every event, exactly as a passed push to main installed
+      # them from the same pins (no fallback key); a miss installs them.
       - id: security-tools
         name: Pinned security tools (cache)
-        if: github.event_name == 'pull_request' && (matrix.stage == 'static' || matrix.stage == 'unit')
+        if: matrix.stage == 'static' || matrix.stage == 'unit'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/m7gtw-tooling/bin
@@ -396,6 +403,12 @@ jobs:
         run: python3 scripts/security_secrets.py --tool "$HOME/.cache/m7gtw-tooling/hygiene-bin/gitleaks"
       - name: Public tree rules (records, Portuguese quotes, links, contributor guide)
         run: python3 scripts/check-public-tree.py
+      # The gate runs in CI only: nothing may offer or instruct a local gate
+      # run (AGENTS.md rule 15).
+      - name: No local gate
+        run: |
+          python3 scripts/test_check_no_local_gate.py
+          python3 scripts/check-no-local-gate.py
       - name: No tracked build output
         run: python3 scripts/check-tracked-artifacts.py
       # The pull request's own commits (base..head, not the merge GitHub
@@ -426,8 +439,10 @@ jobs:
   # per-package rules, the shipped Windows and macOS targets, dead code,
   # npm audit, gitleaks, Trivy over the lockfiles and the Dockerfile,
   # Kubernetes and Helm, the Compose rules, zizmor, the source SBOM and its
-  # licence policy). The offline replay of a captured publication, the
-  # release's verdict, stays in the release jobs and release.yml.
+  # licence policy). On a push to main this job is the source scan the release
+  # relies on: the release gate does not repeat it, and release.yml's scan
+  # job replays, from a fresh capture with the network denied, only what the
+  # release ships (the image, the binaries and the source SBOM).
   security:
     name: Security scan
     runs-on: ubuntu-24.04
@@ -461,11 +476,11 @@ jobs:
         run: |
           python3 scripts/install-ci-tools.py --dir "$RUNNER_TEMP/bin" helm
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
-      # As in the gate jobs: restored only on a pull request, exactly as a
-      # push to main installed them; a push installs afresh.
+      # As in the gate jobs: on every event, exactly as a passed push to main
+      # installed them from the same pins; a miss installs them (about four
+      # minutes of this job's fourteen when measured).
       - id: security-tools
         name: Pinned security tools (cache)
-        if: github.event_name == 'pull_request'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/m7gtw-tooling/bin
@@ -555,63 +570,58 @@ jobs:
           fi
 
   # The release gate on the public tree (scripts/quality-gate.sh
-  # public-release): every group of scripts/quality-gate-checks.sh, the long
-  # ones in shards, on a release tag and on a manual run, never on a pull
-  # request or a push to a branch. A pull request keeps the fast set above,
-  # the four required checks. A tag is released only from a commit where a
-  # run passed every one of these jobs: the tag's version job reads
-  # them (scripts/release-evidence.py), so a group dropped here, a skipped or
-  # a failed shard refuses the tag. A push reads no cache, as above: these
-  # jobs are the release's evidence, so they build and install everything
-  # afresh. A failed shard reruns alone (gh run rerun <run> --failed): the
-  # jobs hand nothing to each other, and the evidence check reads each job's
-  # latest attempt.
+  # public-release) on every push to main or to a release line and on a
+  # manual run, never on a pull request (it is no required check): the
+  # groups of public_release_groups, the long ones in shards. The rest of the
+  # release gate is this run's other jobs, on the same commit
+  # (scripts/quality-gate-checks.sh says which and why). A tag is released
+  # only from a commit where a run passed every job: the tag's evidence job
+  # reads them (scripts/release-evidence.py), so a group dropped here, a
+  # skipped or a failed shard refuses the tag. A push reads no cache but the
+  # pinned security tools, as above: these jobs are the release's evidence,
+  # so they build and install everything else afresh. A failed shard reruns
+  # alone (gh run rerun <run> --failed): the jobs hand nothing to each other,
+  # and the evidence check reads each job's latest attempt.
   release:
     name: Release gate ${{ matrix.group }}${{ matrix.shard && format(' {0}', matrix.shard) || '' }}
-    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name != 'pull_request'
     strategy:
       fail-fast: false
-      # The account runs 20 jobs at once, and an export pull request starts
-      # 15 (the 12 of this workflow, code scanning's two, the dependency
-      # review). Unbounded, these 19 jobs held every slot for about 20
-      # minutes after a push, so an export opened then waited for them: its
-      # six minutes became about 27. At 12 at a time, 8 slots stay for
-      # everything else; once the push's own fast jobs end (most within 8
-      # minutes), a pull request gets 7 or 8 slots and finishes in about two
-      # waves (about 12 minutes), while the push's release jobs take about
-      # 32 minutes instead of 21 (a scheduled estimate). Fewer than
-      # 10 costs the push much more (8: about 45 minutes) for little gain.
-      max-parallel: 12
+      # 17 jobs, sized from the run of 2026-12-10 to end within about 12
+      # minutes of starting: the race round (66 minutes of work) in 7 shards
+      # balanced by scripts/go-test-times.json, the browser suite (19 minutes
+      # per shard in 6 with 2 workers) in 5 with 4 Playwright workers each,
+      # each dynamic-scan profile (8 minutes) alone, the fuzzing (10) apart
+      # from the other package checks (8). No max-parallel: the account runs
+      # 20 jobs at once and this run's other jobs end within about 10
+      # minutes, so a cap would only make the last wave later.
       matrix:
-        # GATEWAY_GATE_GROUP and GATEWAY_GATE_SHARD (K/N). Shard 1 of a Go
-        # group runs every package but the gateway, the others its groups
-        # (scripts/go-test-shards.py); the browser shards are Playwright's.
-        # Longest first: at most 12 run at once (above), and queued jobs
-        # start roughly in the order they are listed, so the long ones
-        # should not wait behind short ones (an assumption until the first
-        # push measures it).
-        # scripts/test_public_gate.py checks every group of the gate is here
-        # and each sharded group lists every K/N of one N once.
+        # GATEWAY_GATE_GROUP and GATEWAY_GATE_SHARD (K/N). The Go shards
+        # split the packages and the gateway's groups by recorded time
+        # (scripts/go-test-shards.py); the browser shards are Playwright's;
+        # dynamic-scan 1/2 is the self-test and the shipped profile, 2/2
+        # every flag on. Longest first: queued jobs start roughly in the
+        # order they are listed. scripts/test_public_gate.py checks every
+        # group of public_release_groups is here and each sharded group lists
+        # every K/N of one N once.
         include:
-          - {group: go-race, shard: 1/5, timeout: 90}
-          - {group: go-race, shard: 2/5, timeout: 90}
-          - {group: go-race, shard: 3/5, timeout: 90}
-          - {group: go-race, shard: 4/5, timeout: 90}
-          - {group: go-race, shard: 5/5, timeout: 90}
-          - {group: package, shard: "", timeout: 60}
-          - {group: security, shard: "", timeout: 60}
-          - {group: dynamic-scan, shard: "", timeout: 60}
-          - {group: go, shard: 1/4, timeout: 60}
-          - {group: go, shard: 2/4, timeout: 60}
-          - {group: go, shard: 3/4, timeout: 60}
-          - {group: go, shard: 4/4, timeout: 60}
-          - {group: checks, shard: "", timeout: 60}
-          - {group: browser, shard: 1/6, timeout: 60}
-          - {group: browser, shard: 2/6, timeout: 60}
-          - {group: browser, shard: 3/6, timeout: 60}
-          - {group: browser, shard: 4/6, timeout: 60}
-          - {group: browser, shard: 5/6, timeout: 60}
-          - {group: browser, shard: 6/6, timeout: 60}
+          - {group: go-race, shard: 1/7, timeout: 30}
+          - {group: go-race, shard: 2/7, timeout: 30}
+          - {group: go-race, shard: 3/7, timeout: 30}
+          - {group: go-race, shard: 4/7, timeout: 30}
+          - {group: go-race, shard: 5/7, timeout: 30}
+          - {group: go-race, shard: 6/7, timeout: 30}
+          - {group: go-race, shard: 7/7, timeout: 30}
+          - {group: browser, shard: 1/5, timeout: 30}
+          - {group: browser, shard: 2/5, timeout: 30}
+          - {group: browser, shard: 3/5, timeout: 30}
+          - {group: browser, shard: 4/5, timeout: 30}
+          - {group: browser, shard: 5/5, timeout: 30}
+          - {group: dynamic-scan, shard: 1/2, timeout: 30}
+          - {group: dynamic-scan, shard: 2/2, timeout: 30}
+          - {group: security, shard: "", timeout: 30}
+          - {group: fuzz, shard: "", timeout: 30}
+          - {group: package, shard: "", timeout: 30}
     runs-on: ubuntu-24.04
     timeout-minutes: ${{ matrix.timeout }}
     permissions:
@@ -648,12 +658,6 @@ jobs:
         run: |
           python3 scripts/install-ci-tools.py --dir "$RUNNER_TEMP/bin" helm kubectl
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
-      - name: Locked Python environment (OpenAPI semantics)
-        if: matrix.group == 'checks'
-        run: |
-          python3 -m venv "$RUNNER_TEMP/openapi"
-          "$RUNNER_TEMP/openapi/bin/python" -m pip install --require-hashes --only-binary=:all: -r scripts/openapi-validation-requirements.lock
-          echo "OPENAPI_PYTHON=$RUNNER_TEMP/openapi/bin/python" >> "$GITHUB_ENV"
       - name: Locked Python environment (official SDKs)
         if: matrix.group == 'package'
         run: |
@@ -664,8 +668,17 @@ jobs:
         run: |
           npm --prefix web ci --no-audit --no-fund
           go mod download
-      - name: Pinned security tools
+      # As in the gate jobs above: exactly as a passed push to main
+      # installed them from the same pins; a miss installs them.
+      - id: security-tools
+        name: Pinned security tools (cache)
         if: matrix.group == 'security'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/m7gtw-tooling/bin
+          key: security-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/security-inputs.lock.json', 'scripts/install-security-tools.sh', 'go.mod') }}
+      - name: Pinned security tools
+        if: matrix.group == 'security' && steps.security-tools.outputs.cache-hit != 'true'
         run: scripts/install-security-tools.sh
       - name: Test service images (pinned by digest)
         # Every release group runs with the owned PostgreSQL, Redis,
@@ -684,11 +697,11 @@ jobs:
         env:
           GATEWAY_GATE_GROUP: ${{ matrix.group }}
           GATEWAY_GATE_SHARD: ${{ matrix.shard }}
-          # The browser suite runs in the runner's Google Chrome.
+          # The browser suite runs in the runner's Google Chrome, with a
+          # worker per vCPU of the runner (web/playwright.config.ts).
           PLAYWRIGHT_CHANNEL: chrome
+          PLAYWRIGHT_WORKERS: "4"
         run: |
-          SECURITY_PUBLICATION="ci-${GITHUB_SHA:0:12}-$(date -u +%Y%m%d%H%M%S)"
-          export SECURITY_PUBLICATION
           scripts/quality-gate.sh public-release
       # The Playwright report (traces, screenshots and the error context of
       # each failed test) and the raw output, only when a browser shard failed.
@@ -701,33 +714,14 @@ jobs:
             web/test-results
           if-no-files-found: ignore
           retention-days: 7
-      # What the security publication judged, as the full suite keeps it:
-      # the replay's network-denial proofs, the source SBOM and the SHA-256
-      # of each advisory input manifest.
-      - name: Security evidence
-        if: ${{ !cancelled() && matrix.group == 'security' }}
-        run: |
-          mkdir -p "$RUNNER_TEMP/evidence"
-          cp test-results/security/replay-*-deny.json test-results/security/sbom-source.cdx.json "$RUNNER_TEMP/evidence/" 2>/dev/null || true
-          for manifest in test-results/security-inputs/*/manifest.json; do
-            [ -f "$manifest" ] && sha256sum "$manifest" >> "$RUNNER_TEMP/evidence/manifest.sha256"
-          done
-          true
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: ${{ !cancelled() && matrix.group == 'security' }}
-        with:
-          name: release-gate-security-evidence
-          path: ${{ runner.temp }}/evidence
-          if-no-files-found: ignore
-          retention-days: 30
 
   release-gate:
     name: Release gate (every group passed)
     # The release's one verdict: it passes only when every group's and
     # shard's job did (a failed, skipped or cancelled one fails it). Not a
     # required check of a pull request, where these jobs do not run; the tag's
-    # version job requires it, and every job it needs, on the tagged commit.
-    if: ${{ always() && (github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')) }}
+    # evidence job requires it, and every job it needs, on the tagged commit.
+    if: ${{ always() && github.event_name != 'pull_request' }}
     needs: [release]
     runs-on: ubuntu-24.04
     timeout-minutes: 5

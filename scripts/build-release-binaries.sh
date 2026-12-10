@@ -5,8 +5,9 @@
 # (scripts/release_assets.py). Nothing is uploaded.
 # usage: scripts/build-release-binaries.sh OUT_DIR [VERSION]
 #   OUT_DIR   a new directory for the assets
-#   VERSION   the version the caller expects (the tag's, without the v); the
-#             build fails when the tree declares another one
+#   VERSION   the release's version (the tag's, without the v), stamped into
+#             every executable and the file names; without it, the version
+#             deploy/npx/package.json declares (rehearsals)
 #
 # The same build as the image's (Dockerfile): CGO off, -trimpath, no VCS
 # stamp read from the checkout, symbols stripped, and the version, the commit
@@ -38,11 +39,12 @@ if [ -n "$status" ]; then
 else
   modified=false
 fi
-version=$(sed -n 's/^ *"version": *"\([^"]*\)".*/\1/p' deploy/npx/package.json)
-if [ -z "$version" ]; then echo 'deploy/npx/package.json declares no version' >&2; exit 1; fi
-if [ -n "$expected" ] && [ "$expected" != "$version" ]; then
-  echo "the tree declares version $version, not $expected" >&2
-  exit 1
+if [ -n "$expected" ]; then
+  # The tag is the one place a release's version is stated.
+  version=$expected
+else
+  version=$(sed -n 's/^ *"version": *"\([^"]*\)".*/\1/p' deploy/npx/package.json)
+  if [ -z "$version" ]; then echo 'deploy/npx/package.json declares no version' >&2; exit 1; fi
 fi
 work=$(mktemp -d)
 restore=false
@@ -72,14 +74,30 @@ fi
 if [ ! -f web/dist/index.html ]; then echo 'web/dist is missing' >&2; exit 1; fi
 echo "console built in $(( $(date +%s) - began ))s" >&2
 go run ./cmd/edition -out "$work/edition" >&2
+# The six targets build at once: one at a time took 56 s each (5.6 minutes
+# of the release's 7-minute binaries job), most of it in single-threaded
+# links. The builds are reproducible (-trimpath, no VCS stamp, the commit's
+# time), so the order changes nothing; each one's log is printed after it,
+# and any failure fails the script.
+mkdir -p "$work/logs"
+pids=
 set -- linux amd64 linux arm64 darwin amd64 darwin arm64 windows amd64 windows arm64
 while [ "$#" -gt 0 ]; do
   goos="$1"; goarch="$2"; shift 2
   extension=''; if [ "$goos" = windows ]; then extension='.exe'; fi
-  started=$(date +%s)
-  CGO_ENABLED=0 GOOS="$goos" GOARCH="$goarch" go build -trimpath -buildvcs=false -ldflags "-s -w -X main.version=$version -X main.revision=$revision -X main.modified=$modified" -o "$work/binaries/$goos-$goarch/gateway$extension" ./cmd/gateway >&2
-  echo "$goos/$goarch built in $(( $(date +%s) - started ))s" >&2
+  (
+    started=$(date +%s)
+    CGO_ENABLED=0 GOOS="$goos" GOARCH="$goarch" go build -trimpath -buildvcs=false -ldflags "-s -w -X main.version=$version -X main.revision=$revision -X main.modified=$modified" -o "$work/binaries/$goos-$goarch/gateway$extension" ./cmd/gateway >&2
+    echo "$goos/$goarch built in $(( $(date +%s) - started ))s" >&2
+  ) > "$work/logs/$goos-$goarch.log" 2>&1 &
+  pids="$pids $!:$goos-$goarch"
 done
+failed=
+for entry in $pids; do
+  if ! wait "${entry%%:*}"; then failed="$failed ${entry#*:}"; fi
+  cat "$work/logs/${entry#*:}.log" >&2
+done
+if [ -n "$failed" ]; then echo "release binaries failed to build:$failed" >&2; exit 1; fi
 sums=$(python3 -I scripts/release_assets.py pack --binaries "$work/binaries" --edition "$work/edition" \
   --version "$version" --epoch "$SOURCE_DATE_EPOCH" --out "$out")
 # The builder's own executable, read back out of its archive, must say what

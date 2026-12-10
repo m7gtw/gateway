@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""scripts/quality-gate.sh fix (scripts/gate_fix.py).
+"""The fixers of the gate (scripts/gate_fix.py).
 
 The list of fixers is held to the gate: every fixer names a real section and
 a check that section runs, and every check of the gate that has a write mode
@@ -94,12 +94,13 @@ class Registry(unittest.TestCase):
     def test_the_gate_prints_the_fix_of_a_failed_section(self):
         self.assertIn('python3 scripts/gate_fix.py --hint "$section_name"', CHECKS)
         text = fix.hint("console format")
-        self.assertIn("scripts/quality-gate.sh fix", text)
+        self.assertIn("scripts/gate_fix.py", text)
         self.assertIn("npm --prefix web run format", text)
         self.assertEqual(fix.hint("Go round"), "")
-        # The gate's own entry point runs it.
+        # The gate's entry point offers no fix mode: the fixers run as one
+        # command in the isolated runner.
         entry = (ROOT / "scripts/quality-gate.sh").read_text(encoding="utf-8")
-        self.assertIn('fix) shift; exec python3 "$root/scripts/gate_fix.py" "$@" ;;', entry)
+        self.assertNotIn("gate_fix.py", entry)
 
 
 def git(root, *args):

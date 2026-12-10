@@ -10,7 +10,8 @@
 #   staticcheck  U1000 without tests: unused constants, variables, types and
 #                fields, which deadcode does not see (both through
 #                scripts/dead-code.sh, which every gate mode also runs)
-#   npm audit    the console and the documentation site
+#   npm audit    the console and the documentation site, minus the advisories
+#                .npm-audit-exceptions.yaml accepts (scripts/npm_audit.py)
 #   gitleaks     secrets in this project's git history and uncommitted changes
 #   govulncheck and gosec again for the shipped windows/amd64, darwin/arm64
 #                and darwin/amd64 binaries
@@ -29,12 +30,16 @@
 # below before any scan.
 #
 # Ship verdicts:
-#   --publication <id> [--image-archive <tar> --image-sha256 <hex>]
+#   --publication <id> [--artifacts-only] [--image-archive <tar> --image-sha256 <hex>]
 #                 [--release-assets <dir> --release-assets-sha256 <hex> --release-arch <arch>]
 #       a new publication: capture current public advisory data into the
 #       immutable bundle test-results/security-inputs/<id> (network), then
 #       replay every scanner against exactly that bundle with the network
-#       denied (scripts/replay-security-inputs.py). The release gate runs this.
+#       denied (scripts/replay-security-inputs.py). --artifacts-only replays
+#       only the source SBOM and its licence policy, the image and the
+#       binaries, and needs both: the release workflow's scan job, beside a
+#       CI run on the same commit whose Security scan job ran every source
+#       check (security_replay.py, the artifacts scope).
 #   --replay <bundle dir> [--modcache <dir>] [--image-archive ... --image-sha256 ...]
 #       historical replay of an existing bundle; it reproduces that verdict
 #       and never authorizes a new publication. --modcache replays on an
@@ -66,12 +71,17 @@ image_args() {
 }
 case "${1:-}" in
   --publication)
-    [ -n "${2:-}" ] || { echo "usage: security-scan.sh --publication <id> [--image-archive <tar> --image-sha256 <hex>] [--release-assets <dir> --release-assets-sha256 <hex> --release-arch <arch>]" >&2; exit 2; }
+    [ -n "${2:-}" ] || { echo "usage: security-scan.sh --publication <id> [--artifacts-only] [--image-archive <tar> --image-sha256 <hex>] [--release-assets <dir> --release-assets-sha256 <hex> --release-arch <arch>]" >&2; exit 2; }
     publication=$2
     shift 2
+    scope=all
+    if [ "${1:-}" = --artifacts-only ]; then
+      scope=artifacts
+      shift
+    fi
     image_args "$@"
     python3 scripts/refresh-security-inputs.py --publication "$publication" --tools "$tools"
-    exec python3 scripts/replay-security-inputs.py --bundle "test-results/security-inputs/$publication" --tools "$tools" "$@"
+    exec python3 scripts/replay-security-inputs.py --bundle "test-results/security-inputs/$publication" --tools "$tools" --scope "$scope" "$@"
     ;;
   --replay)
     [ -n "${2:-}" ] || { echo "usage: security-scan.sh --replay <bundle dir> [--modcache <dir>] [--image-archive <tar> --image-sha256 <hex>] [--release-assets <dir> --release-assets-sha256 <hex> --release-arch <arch>]" >&2; exit 2; }
@@ -123,9 +133,8 @@ python3 -I -c 'import sys; sys.path.insert(0, "scripts"); import security_replay
 # its accepted findings (scripts/dead-code-allow.txt) and the test-support
 # packages it skips (scripts/test-support-packages.txt).
 SECURITY_TOOLS="$tools" scripts/dead-code.sh
-npm --prefix web audit --audit-level=low
 # The documentation site is built here, so its dependencies are audited here.
-npm --prefix docs-site audit --audit-level=low
+python3 scripts/npm_audit.py web docs-site
 python3 scripts/security_secrets.py --tool "$tools/gitleaks"
 "$tools/trivy" fs --quiet --scanners vuln --severity HIGH,CRITICAL --exit-code 1 \
   --skip-dirs web/node_modules --skip-dirs docs-site/node_modules --skip-dirs docs-site/dist --skip-dirs docs-site/dist-hosted --skip-dirs site/landing/node_modules --skip-dirs site/landing/dist --skip-dirs site/dist --skip-dirs site/build .

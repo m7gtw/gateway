@@ -157,7 +157,9 @@ PROCESS = re.compile("|".join([
     r"\bconfront(?:ed|ing|ation|ations|s)?\b",
     r"\binventory slices?\b", r"\binternal slices?\b",
     r"\bbranch integration\b", r"\baccepted child\b", r"\btask regressions?\b",
-    r"\b[Rr]\d{2,3}[ _-]?[Rr]eview", r"\b[Rr]\d{2,3}\b",
+    # The last group of a GitHub advisory ID (GHSA-xxxx-xxxx-r942) is not a
+    # review round.
+    r"\b[Rr]\d{2,3}[ _-]?[Rr]eview", r"(?<!GHSA-[2-9cfghjmpqrvwx]{4}-[2-9cfghjmpqrvwx]{4}-)\b[Rr]\d{2,3}\b",
     r"\(owner policy\b", r"\bowner policy of\b", r"\bthe owner'?s (?:\w+ )?decisions\b",
     r"\b(?:the|our) owner'?s (?:organi[sz]ation|account|machine|disk|computer|subscription|workspace)\b",
     r"\b(?:other|reference|competing) gateways'? (?:code|source)\b",

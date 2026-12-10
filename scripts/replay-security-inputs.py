@@ -32,6 +32,8 @@ def main():
                         help="directory of release assets (scripts/build-release-binaries.sh) whose binaries to scan")
     parser.add_argument("--release-assets-sha256", help="SHA-256 of its SHA256SUMS")
     parser.add_argument("--release-arch", choices=("amd64", "arm64"), help="the architecture whose binaries to scan")
+    parser.add_argument("--scope", choices=("all", "artifacts"), default="all",
+                        help="artifacts: only the source SBOM, the image and the binaries (the release workflow)")
     parser.add_argument("--network", choices=("deny", "allow"), default="deny",
                         help="allow only to compare evidence; a ship verdict is always deny")
     args = parser.parse_args()
@@ -47,7 +49,7 @@ def main():
                         image=args.image_archive, image_sha256=args.image_sha256,
                         assets=args.release_assets, assets_sha256=args.release_assets_sha256,
                         assets_arch=args.release_arch,
-                        network=args.network, cancellation=cancellation)
+                        network=args.network, cancellation=cancellation, scope=args.scope)
     except RunCancelled as error:
         print("security replay cancelled; no ship verdict", file=sys.stderr)
         return 128 + error.signum

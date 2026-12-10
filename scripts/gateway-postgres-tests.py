@@ -189,7 +189,7 @@ def main(argv=None):
     # (scripts/deny_network.py).
     parser.add_argument("--deny-network", action="store_true",
                         help="run every part with outbound network denied, loopback and the owned services excepted")
-    # scripts/quality-gate.sh changed: only the packages the change affects.
+    # A selection plan (scripts/gate_select.py): only the packages it names.
     parser.add_argument("--plan", help="run only the go_postgres packages of this selection plan (JSON)")
     # The public CI: one of N parallel jobs (the fast gate's GATEWAY_GATE_SHARD).
     parser.add_argument("--shard", type=shard_spec, metavar="K/N",

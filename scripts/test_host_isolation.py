@@ -30,8 +30,10 @@ ROOT = Path(__file__).resolve().parent.parent
 ENTRY = ROOT / "scripts/quality-gate.sh"
 CHECKS = ROOT / "scripts/quality-gate-checks.sh"
 ALLOWLIST = ROOT / "scripts/host-allowlist.txt"
-HOST_MODES = ("pre", "fix", "changed", "fast", "local")
-CI_MODES = ("full", "release", "public", "public-release")
+# Every mode the entry point knows, and those it used to offer a
+# workstation: on this machine each one is refused, none is handed anywhere.
+CI_MODES = ("fast", "full", "release", "public", "public-release")
+FORMER_HOST_MODES = ("pre", "fix", "changed", "local")
 REFUSAL = "refused on this machine's host"
 
 
@@ -54,55 +56,40 @@ def host_env(**extra):
     return env
 
 
-def entry_calls(text, mode, *args, recorded=True):
-    """Run a copy of the entry point on the host as a worktree's, with a
-    stand-in launcher in the recorded main checkout (a HOME of the test's
-    own) and a worktree copy that would leave a mark if it ran; returns
-    (status, stderr, the launcher's argv or None, every recorded call, the
-    worktree's root)."""
+def entry_calls(text, mode, *args):
+    """Run a copy of the entry point on the host as a worktree's, with
+    stand-ins for every script it could start (a recorded main checkout's
+    launcher included) that leave a mark if they run; returns (status,
+    stderr, the marks left)."""
     scratch = Path(tempfile.mkdtemp(prefix="host-entry-"))
     try:
         work, main, home = scratch / "work", scratch / "main", scratch / "home"
         for root in (work, main):
             (root / "scripts").mkdir(parents=True)
         (work / "scripts/quality-gate.sh").write_text(as_mac(text, scratch), encoding="utf-8")
-        record = scratch / "launcher.json"
-        stand_in = ("import json, sys\n"
-                    f"open({str(record)!r}, 'w').write(json.dumps(sys.argv[1:]))\n")
-        work_mark = scratch / "worktree-launcher-ran"
-        (main / "scripts/sandbox.py").write_text(stand_in, encoding="utf-8")
-        (work / "scripts/sandbox.py").write_text(f"open({str(work_mark)!r}, 'w').write('ran')\nprint('WORKTREE')\n",
+        marks = scratch / "marks"
+        marks.mkdir()
+        for root, name in ((main, "sandbox.py"), (work, "sandbox.py"), (work, "with-test-services.py"),
+                           (work, "gate_fix.py"), (work, "quality-gate-checks.sh")):
+            (root / "scripts" / name).write_text(f"open({str(marks / (root.name + '-' + name))!r}, 'w').write('ran')\n",
                                                  encoding="utf-8")
-        for name in ("with-test-services.py", "gate_fix.py"):
-            (work / "scripts" / name).write_text(stand_in, encoding="utf-8")
-        if recorded:
-            (home / ".config/m7gtw-sandbox").mkdir(parents=True)
-            (home / ".config/m7gtw-sandbox/harness").write_text(f"# the main checkout\n{main}\n")
+        (home / ".config/m7gtw-sandbox").mkdir(parents=True)
+        (home / ".config/m7gtw-sandbox/harness").write_text(f"# the main checkout\n{main}\n")
         done = subprocess.run(["sh", str(work / "scripts/quality-gate.sh"), mode, *args], env=host_env(HOME=str(home)),
                               capture_output=True, text=True, timeout=30)
-        assert not work_mark.exists(), "the worktree's own launcher ran on the host"
-        called = json.loads(record.read_text()) if record.exists() else None
-        launched = called if called and called[:1] == ["gate"] else None
-        return done.returncode, done.stderr, launched, called, work
+        return done.returncode, done.stderr, sorted(m.name for m in marks.iterdir())
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
 
 
 def entry_problems(text):
-    """How the entry point could run something on the host: a host mode not
-    handed to the launcher (with its mode), or a CI-only mode not refused."""
+    """How the entry point could run a gate on the host: a mode, the CI's or
+    one a workstation used to get, not refused, or something started."""
     problems = []
-    for mode in HOST_MODES:
-        status, _err, launched, called, scratch = entry_calls(text, mode)
-        handed = (launched is not None and "--mode" in launched and "--tree" in launched
-                  and launched[launched.index("--mode") + 1:][:1] == [mode]
-                  and launched[launched.index("--tree") + 1:][:1] == [str(scratch)])
-        if not handed:
-            problems.append(f"{mode}: not handed to the isolated runner ({called})")
-    for mode in CI_MODES:
-        status, err, _launched, called, _scratch = entry_calls(text, mode)
-        if status != 2 or "runs in CI only" not in err or called is not None:
-            problems.append(f"{mode}: not refused on the host (exit {status}, called {called})")
+    for mode in CI_MODES + FORMER_HOST_MODES:
+        status, err, marks = entry_calls(text, mode)
+        if status != 2 or "runs in CI only" not in err or "integration-pipeline.py" not in err or marks:
+            problems.append(f"{mode}: not refused on the host (exit {status}, ran {marks})")
     return problems
 
 
@@ -135,7 +122,7 @@ def checks_host_problems(text):
             env = host_env(PATH=f"{scratch / 'bin'}:/usr/bin:/bin", GATEWAY_GATE_RUNNER="fast", **extra)
             done = subprocess.run(["sh", str(scratch / "scripts/quality-gate-checks.sh"), "fast"], env=env,
                                   capture_output=True, text=True, timeout=30)
-            if done.returncode != 2 or REFUSAL not in done.stderr or "scripts/quality-gate.sh" not in done.stderr:
+            if done.returncode != 2 or REFUSAL not in done.stderr or "integration-pipeline.py" not in done.stderr:
                 problems.append(f"{label}: not refused (exit {done.returncode})")
             if log.exists() and log.read_text().strip():
                 problems.append(f"{label}: ran {log.read_text().split()[:2]} before refusing")
@@ -146,48 +133,20 @@ def checks_host_problems(text):
 
 
 class EntryPoint(unittest.TestCase):
-    def test_every_host_mode_goes_to_the_runner_and_the_ci_modes_are_refused(self):
+    def test_every_mode_is_refused_on_the_host_and_nothing_starts(self):
         self.assertEqual(entry_problems(ENTRY.read_text(encoding="utf-8")), [])
 
-    def test_local_keeps_its_arguments(self):
-        _status, _err, launched, _called, scratch = entry_calls(ENTRY.read_text(encoding="utf-8"), "local", "--postgres")
-        self.assertEqual(launched, ["gate", "--tree", str(scratch), "--mode", "local", "--postgres"])
-
-    def test_the_worktree_s_own_launcher_never_runs_on_the_host(self):
-        """A worktree's scripts/sandbox.py that would print on import is never
-        executed: the entry starts the recorded main checkout's, and with
-        nothing recorded it stops."""
-        status, err, launched, _called, work = entry_calls(ENTRY.read_text(encoding="utf-8"), "pre")
-        self.assertEqual(status, 0, err)
-        self.assertEqual(launched, ["gate", "--tree", str(work), "--mode", "pre"])
-        self.assertNotIn("WORKTREE", err)
-        status, err, launched, called, _work = entry_calls(ENTRY.read_text(encoding="utf-8"), "pre", recorded=False)
-        self.assertEqual(status, 2)
-        self.assertIn("no main checkout recorded", err)
-        self.assertIsNone(called)
-
-    def test_a_tree_s_copy_as_the_launcher_is_caught(self):
-        text = ENTRY.read_text(encoding="utf-8")
-        planted = text.replace('exec python3 -I -S "$main/scripts/sandbox.py"', 'exec python3 "$root/scripts/sandbox.py"', 1)
-        self.assertNotEqual(planted, text)
-        with self.assertRaises(AssertionError):
-            entry_calls(planted, "pre")
-
-    def test_a_missing_handoff_is_caught(self):
+    def test_a_missing_refusal_is_caught(self):
         text = ENTRY.read_text(encoding="utf-8")
         planted = text.replace("if ! gate_isolated; then", "if false; then", 1)
         self.assertNotEqual(planted, text)
         problems = entry_problems(planted)
-        self.assertTrue(any("not handed to the isolated runner" in p for p in problems), problems)
         self.assertTrue(any("not refused on the host" in p for p in problems), problems)
 
-    def test_the_handoff_runs_only_what_the_allowlist_names(self):
-        allowed = {line.split()[0] for line in ALLOWLIST.read_text(encoding="utf-8").splitlines()
-                   if line.strip() and not line.startswith("#")}
-        block = ENTRY.read_text(encoding="utf-8").split("if ! gate_isolated; then", 1)[1].split("\nfi\n", 1)[0]
-        for script in re.findall(r"scripts/[\w.-]+", block):
-            self.assertIn(script, allowed)
-        self.assertIn("scripts/sandbox.py", allowed)
+    def test_the_entry_point_starts_no_launcher(self):
+        # The gate is the pull request's CI: nothing hands a mode to the
+        # isolated runner any more.
+        self.assertNotIn("sandbox.py", ENTRY.read_text(encoding="utf-8"))
 
 
 # Inline code the host entry points run, each with the reason it may: no
@@ -660,16 +619,7 @@ def merged(base, extra):
 
 
 class LauncherEnvironment(unittest.TestCase):
-    def test_the_gate_variables_and_the_private_lists(self):
-        class Args:
-            mode, postgres, rerun = "pre", False, False
-        env = sandbox.gate_env(Args, {})
-        self.assertEqual(env["SANDBOX_GATE_MODE"], "pre")
-        self.assertEqual(env["GATEWAY_GATE_NO_DOCKER"], "1")
-        # The release gate's groups and shards are the CI's release jobs.
-        for name in ("GATEWAY_GATE_GROUP", "GATEWAY_GATE_SHARD"):
-            with self.assertRaises(sandbox.SandboxError):
-                sandbox.gate_env(Args, {name: "go"})
+    def test_the_private_lists(self):
         with mock.patch.object(sandbox, "main_checkout", lambda *a, **k: ROOT):
             mounts, env = sandbox.private_lists(ROOT)
         # Files mounted read-only, named by path: never a value on docker's
@@ -682,10 +632,13 @@ class LauncherEnvironment(unittest.TestCase):
     def test_a_command_after_the_separator_is_kept_whole(self):
         self.assertEqual(sandbox.split_command(["run", "--postgres", "--", "go", "test", "--", "./api"]),
                          (["run", "--postgres"], ["go", "test", "--", "./api"]))
-        self.assertEqual(sandbox.split_command(["gate", "--mode", "pre"]), (["gate", "--mode", "pre"], []))
+        self.assertEqual(sandbox.split_command(["site"]), (["site"], []))
 
-    def test_the_gate_modes_are_the_host_modes(self):
-        self.assertEqual(set(sandbox.GATE_MODES), set(HOST_MODES))
+    def test_there_is_no_gate_command(self):
+        # The gate is the pull request's CI (AGENTS.md rule 16).
+        self.assertNotIn("gate", sandbox.COMMANDS)
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            sandbox.main(["gate"])
 
 
 class FakeDocker:
@@ -734,76 +687,6 @@ class SecretScanEnvironment(unittest.TestCase):
 
 
 class Semgrep(unittest.TestCase):
-    def test_a_deferred_scan_is_run_by_the_launcher(self):
-        marker = b"gate: Semgrep over both trees: deferred to the launcher (scripts/sandbox.py scans both trees after the gate)"
-        self.assertTrue(sandbox.semgrep_needed("changed", marker))
-        self.assertFalse(sandbox.semgrep_needed("changed", b"gate areas: all"))
-        self.assertTrue(sandbox.semgrep_needed("local", b"gate areas: go security"))
-
-    def test_it_fails_closed_without_the_rules_checkout(self):
-        trees = io.BytesIO()
-        with tarfile.open(fileobj=trees, mode="w") as out:
-            for tree in ("private", "public"):
-                info = tarfile.TarInfo(f"./{tree}/a.go")
-                data = b"package a\n"
-                info.size = len(data)
-                out.addfile(info, io.BytesIO(data))
-        run = fake_run(FakeDocker(trees.getvalue()))
-        empty = Path(tempfile.mkdtemp(prefix="no-rules-"))
-        self.addCleanup(shutil.rmtree, empty, ignore_errors=True)
-        with mock.patch.dict(os.environ, {"SEMGREP_RULES": str(empty)}):
-            self.assertEqual(sandbox.run_semgrep(run, ROOT), 1)
-
-    def test_a_pass_on_identical_inputs_is_reused_and_nothing_else(self):
-        """The gate on a merge that changes nothing a branch's passing run
-        read scans nothing again; another byte of a tree or of the rules
-        scans."""
-        def trees(text, names):
-            data = io.BytesIO()
-            with tarfile.open(fileobj=data, mode="w") as out:
-                for tree in names:
-                    info = tarfile.TarInfo(f"./{tree}/a.go")
-                    info.size = len(text)
-                    out.addfile(info, io.BytesIO(text))
-            return data.getvalue()
-        home = Path(tempfile.mkdtemp(prefix="semgrep-home-"))
-        rules = home / "rules"
-        (rules / ".git").mkdir(parents=True)
-        (rules / "go.yml").write_text("rules: []\n")
-        self.addCleanup(shutil.rmtree, home, ignore_errors=True)
-        scans = []
-        real = subprocess.run
-
-        def scan(command, **kw):
-            if any(str(c).endswith("semgrep-scan.py") for c in command):
-                scans.append(command)
-                return subprocess.CompletedProcess(command, 0)
-            return real(command, **kw)
-
-        def once(text, names=("private", "public")):
-            run = fake_run(FakeDocker(trees(text, names)))
-            run.sent = {"a.go": hashlib.sha256(text).hexdigest()}
-            before = len(scans)
-            with mock.patch.dict(os.environ, {"SEMGREP_RULES": str(rules)}), \
-                    mock.patch.object(sandbox.Path, "home", lambda: home), \
-                    mock.patch.object(sandbox.subprocess, "run", scan), \
-                    contextlib.redirect_stdout(io.StringIO()) as out:
-                self.assertEqual(sandbox.run_semgrep(run, ROOT), 0)
-            return len(scans) - before, out.getvalue()
-
-        self.assertEqual(once(b"package a\n")[0], 2)
-        again, said = once(b"package a\n")
-        self.assertEqual(again, 0)
-        self.assertIn("Semgrep over both trees reused", said)
-        self.assertEqual(once(b"package b\n")[0], 2)
-        (rules / ".git" / "HEAD").write_text("moved\n")
-        self.assertEqual(once(b"package b\n")[0], 0, "the rules' .git is not an input")
-        (rules / "go.yml").write_text("rules: [x]\n")
-        self.assertEqual(once(b"package b\n")[0], 2)
-        # Without an export the snapshot is the one tree, written as public:
-        # scanned once, and held to the files sent like the private one.
-        self.assertEqual(once(b"package c\n", ("public",))[0], 1)
-
     def test_the_container_is_hardened_and_the_lock_is_the_scripts_own(self):
         scan = load("semgrep_scan", ROOT / "scripts/semgrep-scan.py")
         command = scan.scan_command("docker", "img@sha256:1", Path("/t"), Path("/r"), Path("/o"), "never")
@@ -1366,8 +1249,8 @@ class FetchNpmrc(unittest.TestCase):
 
 class FreshRuns(unittest.TestCase):
     def test_run_and_site_take_fresh_volumes(self):
-        # pre and fix bring back only what is proven or checked here, so they
-        # keep the shared volumes; run and site take fresh ones.
+        # run and site take fresh volumes: what they bring back is their
+        # command's, unproven.
         run = sandbox.Run(FakeDocker(), ROOT, ROOT, Path(tempfile.mkdtemp()), fresh=sandbox.FRESH_VOLUMES)
         for suffix in sandbox.FRESH_VOLUMES:
             self.assertIn(run.id, run.volumes[suffix])
@@ -1379,46 +1262,12 @@ class FreshRuns(unittest.TestCase):
             body = source.split(f"def {command}(", 1)[1].split("\ndef ", 1)[0]
             self.assertIn("fresh=FRESH_VOLUMES", body, command)
 
-    def test_a_tree_that_changes_the_image_inputs_is_said_in_the_verdict(self):
-        """helm, kubectl, the OpenAPI validator or Playwright of the main
-        checkout ran, not the tree's: the verdict says so."""
-        caveat = sandbox.drift_caveat(["scripts/ci-tools.lock.json"])
-        self.assertIn("main checkout's tools", caveat)
-        self.assertIn("scripts/ci-tools.lock.json", caveat)
-        self.assertEqual(sandbox.drift_caveat([]), "")
-
-    def test_a_clean_gate_is_cold_and_the_option_is_never_ignored(self):
-        seen = []
-
-        def started(*args, **kw):
-            seen.append(kw)
-            raise sandbox.SandboxError("stop here")
-
-        class Args:
-            mode, postgres, rerun, clean, cpus, base = "pre", False, False, True, None, "origin/main"
-
-        with mock.patch.object(sandbox, "started", started), \
-                mock.patch.object(sandbox, "private_lists", return_value=([], {})):
-            with self.assertRaises(sandbox.SandboxError):
-                sandbox.command_gate(Args, FakeDocker(), ROOT, ROOT)
-        self.assertTrue(seen[0]["clean"])
-        self.assertEqual(sandbox.gate_env(Args, {})["GATEWAY_GATE_RERUN"], "1")
+    def test_clean_is_the_job_s_and_never_ignored(self):
         # A command that would ignore it refuses it.
         errors = io.StringIO()
         with mock.patch.object(sandbox.sys, "stderr", errors), self.assertRaises(SystemExit):
             sandbox.main(["run", "--clean", "--", "true"])
-        self.assertIn("--clean applies to job and gate, not run", errors.getvalue())
-
-    def test_the_semgrep_trees_must_be_the_snapshot_sent(self):
-        private = Path(tempfile.mkdtemp(prefix="trees-"))
-        self.addCleanup(shutil.rmtree, private, ignore_errors=True)
-        (private / "a.go").write_bytes(b"package a\n")
-        sent = {"a.go": digest(b"package a\n")}
-        self.assertEqual(sandbox.tree_drift(private, sent), [])
-        (private / "a.go").write_bytes(b"package a // rewritten by a test\n")
-        (private / "b.go").write_bytes(b"x")
-        drift = sandbox.tree_drift(private, dict(sent, **{"c.go": "0"}))
-        self.assertEqual(drift, ["a.go differs", "b.go differs", "c.go missing"])
+        self.assertIn("--clean applies to job, not run", errors.getvalue())
 
 
 def registry(entry):

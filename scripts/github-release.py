@@ -7,18 +7,19 @@ workflow's GITHUB_TOKEN, so the page's author is the Actions bot, never a
 person's account.
 
   check --tag vX.Y.Z[-rc.N] [--final-only]
-      Fails unless the tree holds the release's notes, release/notes/<tag>.md
-      (not empty), and CHANGELOG.md has a "## [X.Y.Z]" entry. The tag
-      workflow's version job runs it before anything is built. Prints the
-      version.
+      Fails unless the tag is a release tag; prints the version. Nothing has
+      to be written before a tag: the notes come from the change log.
 
   body --tag ... [--record release.json]
-      Prints the page's body: the notes, byte for byte, then (with the
-      publish job's record) the published digests: the image index, each
+      Prints the page's body: the notes, then (with the publish job's record)
+      the published digests: the image index, each
       platform manifest and the Helm chart; and, when the record lists the
       release's files (the binaries, the OpenAPI document, the SBOM and
       SHA256SUMS), each file with its SHA-256 and the commands that verify a
-      download.
+      download. The notes are, of the tagged tree: release/notes/<tag>.md
+      when it exists (the releases before notes came from the change log),
+      else CHANGELOG.md's "## [X.Y.Z]" section when one was written, else its
+      [Unreleased] section, what the tagged commit says is new.
 
   create --tag ... [--record release.json] [--record-sha256 HEX]
          [--assets DIR] [--final-only] [--repo OWNER/NAME]
@@ -71,16 +72,35 @@ def notes_path(root, tag):
     return Path(root) / "release/notes" / f"{tag}.md"
 
 
-def check(root, tag, final_only=False):
-    version = version_of(tag, final_only)
-    notes = notes_path(root, tag)
-    if not notes.is_file() or not notes.read_text(encoding="utf-8").strip():
-        raise Refused(f"release/notes/{tag}.md is missing or empty: write the release notes before tagging")
+def changelog_section(text, heading):
+    """The body of the change log section whose heading starts with
+    heading ("## [Unreleased]", "## [1.2.3]"), up to the next "## [", or
+    None when there is no such section."""
+    match = re.search(r"(?m)^" + re.escape(heading) + r"(?: - [0-9]{4}-[0-9]{2}-[0-9]{2})?\s*$", text)
+    if not match:
+        return None
+    rest = text[match.end():]
+    end = re.search(r"(?m)^## \[", rest)
+    return (rest[:end.start()] if end else rest).strip()
+
+
+def notes(root, tag):
+    """The release's notes, from the tagged tree (see body above)."""
+    version = version_of(tag)
+    path = notes_path(root, tag)
+    if path.is_file() and path.read_text(encoding="utf-8").strip():
+        return path.read_text(encoding="utf-8")
     changelog = Path(root) / "CHANGELOG.md"
     text = changelog.read_text(encoding="utf-8") if changelog.is_file() else ""
-    if not re.search(r"(?m)^## \[" + re.escape(version) + r"\](?: - [0-9]{4}-[0-9]{2}-[0-9]{2})?\s*$", text):
-        raise Refused(f"CHANGELOG.md has no '## [{version}]' entry: close [Unreleased] before tagging")
-    return version
+    for heading in (f"## [{version}]", "## [Unreleased]"):
+        section = changelog_section(text, heading)
+        if section:
+            return section + "\n"
+    return "No change is recorded in CHANGELOG.md for this release.\n"
+
+
+def check(root, tag, final_only=False):
+    return version_of(tag, final_only)
 
 
 def digests(record):
@@ -182,10 +202,10 @@ def check_assets(assets, directory):
 
 
 def body(root, tag, record=None, repo=None):
-    notes = notes_path(root, tag).read_text(encoding="utf-8")
+    text = notes(root, tag)
     if record is None:
-        return notes
-    text = notes + ("" if notes.endswith("\n") else "\n") + digests(record)
+        return text
+    text = text + ("" if text.endswith("\n") else "\n") + digests(record)
     assets = asset_list(record)
     return text + (downloads(assets, repo) if assets else "")
 

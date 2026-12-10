@@ -157,12 +157,31 @@ func TestSandboxDeniesHostAccessAndBoundsResources(t *testing.T) {
 	}
 }
 
+// isolationLimits takes the per-call time limit out of a test about
+// isolation. The limit counts on the wall clock from the start of Invoke,
+// instance creation included: under the race detector, on a runner busy
+// with other packages, one call outran the usual 500 ms and came back empty
+// (StatusTimeout), and an assertion about which team saw what failed for a
+// reason that has nothing to do with isolation. The time limit has its own
+// test (TestSandboxDeniesHostAccessAndBoundsResources); here it is the
+// longest a manifest may declare, a minute, so only a call hung for that long
+// reaches it, and every call's status is asserted: a call cut by any limit
+// fails naming its status instead of passing unseen or failing as a leak.
+func isolationLimits() (Ceilings, Manifest) {
+	c := ceilings()
+	c.MaxTimeout = time.Minute
+	m := manifest("adversary", true)
+	m.Limits.TimeoutMS = int(c.MaxTimeout / time.Millisecond)
+	return c, m
+}
+
 func TestFreshInstancePerCallIsolatesTenants(t *testing.T) {
 	adv := module(t, "adversary")
 	s := newSigner(t)
-	e := NewEngine(ceilings())
+	limits, m := isolationLimits()
+	e := NewEngine(limits)
 	defer e.Close(context.Background())
-	p := load(t, e, s, manifest("adversary", true), adv)
+	p := load(t, e, s, m, adv)
 	var wg sync.WaitGroup
 	errs := make(chan error, 40)
 	for i := range 40 {
@@ -171,8 +190,16 @@ func TestFreshInstancePerCallIsolatesTenants(t *testing.T) {
 			defer wg.Done()
 			team := fmt.Sprintf("team-%d", i%8)
 			want := fmt.Sprintf("payload of call %d for %s", i, team)
-			if out := call(p, team, `{"mode":"echo","echo":"`+want+`"}`); out.Status == StatusOK && string(out.Output) != want {
-				errs <- fmt.Errorf("%s saw %q", team, out.Output)
+			// A call either runs and sees only its own input, or is refused
+			// by the concurrency ceilings before it starts.
+			switch out := call(p, team, `{"mode":"echo","echo":"`+want+`"}`); out.Status {
+			case StatusOK:
+				if string(out.Output) != want {
+					errs <- fmt.Errorf("%s saw %q", team, out.Output)
+				}
+			case StatusRefusedTeam, StatusRefusedGlobal:
+			default:
+				errs <- fmt.Errorf("%s: call ended %s", team, out.Status)
 			}
 		}()
 	}
@@ -195,13 +222,14 @@ func TestFreshInstancePerCallIsolatesTenants(t *testing.T) {
 	}
 	a := p.Invoke(context.Background(), Invocation{Team: "team-a", Input: []byte(`{"mode":"http","url":"https://allowed.example/x","secret":"API_TOKEN"}`), HTTP: resolve("team-a")})
 	b := p.Invoke(context.Background(), Invocation{Team: "team-b", Input: []byte(`{"mode":"http","url":"https://allowed.example/x","secret":"API_TOKEN"}`), HTTP: resolve("team-b")})
-	if !strings.Contains(string(a.Output), "for team-a") || !strings.Contains(string(b.Output), "not allowed") || b.HTTPDenied != 1 {
-		t.Fatal(string(a.Output), string(b.Output), b.HTTPDenied)
+	if a.Status != StatusOK || b.Status != StatusOK || !strings.Contains(string(a.Output), "for team-a") ||
+		!strings.Contains(string(b.Output), "not allowed") || b.HTTPDenied != 1 {
+		t.Fatal(a.Status, string(a.Output), b.Status, string(b.Output), b.HTTPDenied)
 	}
 	// No network at all when the invocation carries no egress.
 	none := call(p, "team-a", `{"mode":"http","url":"https://allowed.example/x"}`)
-	if !strings.Contains(string(none.Output), "not granted") {
-		t.Fatal(string(none.Output))
+	if none.Status != StatusOK || !strings.Contains(string(none.Output), "not granted") {
+		t.Fatal(none.Status, string(none.Output))
 	}
 }
 

@@ -6,8 +6,8 @@ if [ "${GATEWAY_GATE_RUNNER:-}" != "$mode" ]; then
   echo "Use scripts/quality-gate.sh; checks require the owned runner." >&2
   exit 2
 fi
-if [ "$mode" != fast ] && [ "$mode" != full ] && [ "$mode" != release ] && [ "$mode" != changed ]; then
-  echo 'usage: scripts/quality-gate.sh [fast|full|release|changed]' >&2
+if [ "$mode" != fast ] && [ "$mode" != full ] && [ "$mode" != release ]; then
+  echo 'usage: scripts/quality-gate.sh [fast|full|release]' >&2
   exit 2
 fi
 # Nothing of m7gtw runs on the development machine itself (AGENTS.md rule
@@ -20,18 +20,10 @@ fi
 # (the stub tests rewrite their copy of this file).
 if [ "$(/usr/bin/uname -s)" = Darwin ] || { [ "${GITHUB_ACTIONS:-}" != true ] \
     && ! { [ "${CI_SANDBOX:-}" = 1 ] && [ -f "/harness/runner.sh" ]; }; }; then
-  echo "gate: refused on this machine's host: the gate runs only in the isolated runner or in CI. Run scripts/quality-gate.sh pre, changed, fast or local (each starts the isolated runner, scripts/sandbox.py); full and release run in CI." >&2
+  echo "gate: refused on this machine's host: the gate runs in CI only. Commit the change on a branch and run python3 scripts/integration-pipeline.py --title TITLE; the pull request's CI is the gate." >&2
   exit 2
 fi
-# changed is the fast gate restricted to the sections the change can
-# affect (scripts/gate_select.py decides them from the diff); every other mode
-# runs every section. Below, it is the fast gate with a selection.
-selecting=0
 gate_requested=$mode
-if [ "$mode" = changed ]; then
-  mode=fast
-  selecting=1
-fi
 # GATEWAY_GATE_GROUP splits the release gate into parallel parts for CI
 # (.github/workflows/full.yml). Each step below belongs to a
 # group, and the groups' union is exactly the whole gate; unset or "all" runs
@@ -39,17 +31,19 @@ fi
 # the workflow runs every group.
 group="${GATEWAY_GATE_GROUP:-all}"
 case "$group" in
-  all | checks | package | security | dynamic-scan | browser | go | go-race) ;;
-  *) echo 'GATEWAY_GATE_GROUP must be all, checks, package, security, dynamic-scan, browser, go or go-race' >&2; exit 2 ;;
+  all | checks | package | fuzz | security | dynamic-scan | browser | go | go-race) ;;
+  *) echo 'GATEWAY_GATE_GROUP must be all, checks, package, fuzz, security, dynamic-scan, browser, go or go-race' >&2; exit 2 ;;
 esac
 if [ "$group" != all ] && [ "$mode" != release ]; then
   echo 'GATEWAY_GATE_GROUP splits only the release gate' >&2
   exit 2
 fi
 # GATEWAY_GATE_SHARD=K/N splits one group further into N parallel CI jobs:
-# the browser suite through Playwright's --shard and the Go rounds
+# the browser suite through Playwright's --shard, the Go rounds
 # through go-test-shards.py --shard, whose own tests prove its shards cover
-# the plan exactly once. Only those three groups of the release gate take it,
+# the plan exactly once, and the dynamic scan by profile (1/2 the self-test
+# and the shipped profile, 2/2 every flag on). Only those four groups of the
+# release gate take it,
 # and the go and postgres stages of the fast gate, one stage per job
 # (GATEWAY_GATE_STAGES, below): the public CI splits the Go round with
 # go-test-shards.py --shard and the PostgreSQL step with
@@ -59,9 +53,15 @@ if [ -n "$shard" ]; then
   if [ "$mode" = release ]; then
     case "$group" in
       browser | go | go-race) ;;
-      *) echo 'GATEWAY_GATE_SHARD splits only the browser, go and go-race groups of the release gate' >&2; exit 2 ;;
+      dynamic-scan)
+        case "$shard" in
+          1/2 | 2/2) ;;
+          *) echo 'GATEWAY_GATE_SHARD splits the dynamic-scan group in two: 1/2 or 2/2' >&2; exit 2 ;;
+        esac
+        ;;
+      *) echo 'GATEWAY_GATE_SHARD splits only the browser, go, go-race and dynamic-scan groups of the release gate' >&2; exit 2 ;;
     esac
-  elif [ "$mode" != fast ] || [ "$selecting" = 1 ]; then
+  elif [ "$mode" != fast ]; then
     echo 'GATEWAY_GATE_SHARD splits only the release gate and the fast gate' >&2
     exit 2
   else
@@ -79,8 +79,8 @@ fi
 # GATEWAY_GATE_PROFILE=public is the gate of the public repository: a profile
 # of fast (scripts/quality-gate.sh public, on every pull request and push) and
 # of release (scripts/quality-gate.sh public-release, the release groups the
-# public CI runs on a release tag or a manual run, one job per group or
-# shard), never of full or changed.
+# public CI runs on every push to main and on a manual run, one job per group or
+# shard), never of full.
 # In the development repository the default profile also runs the steps whose
 # inputs never leave it (the documentation, the docs site, the landing, the
 # benchmark pages, the qualification campaigns and their tooling), each marked
@@ -90,12 +90,52 @@ case "$profile" in
   private | public) ;;
   *) echo 'GATEWAY_GATE_PROFILE must be private or public' >&2; exit 2 ;;
 esac
-if [ "$profile" = public ] && { [ "$mode" = full ] || [ "$selecting" = 1 ]; }; then
+if [ "$profile" = public ] && [ "$mode" = full ]; then
   echo 'the public profile is a profile of the fast and release gates' >&2
   exit 2
 fi
 private_tree() {
   [ "$profile" != public ]
+}
+# The public release gate (scripts/quality-gate.sh public-release, the release
+# jobs of .github/workflows/ci.yml) runs on every push to main, in the same
+# CI run as the public fast gate's jobs and the Security scan job, on the same
+# commit. A push restores no cache and no gate record, so those jobs run every
+# section, and scripts/release-evidence.py accepts a commit only when that
+# whole run passed. What they already run is not run twice:
+#   checks  every section of the group runs in the public fast gate with the
+#           same commands (its static and unit jobs)
+#   go      the Go round without the race detector: the fast gate's Go jobs
+#           run every package (a test that needs a service skips there), its
+#           PostgreSQL jobs run the gateway package, the Enterprise modules
+#           that drive a gateway and the analytics store with every service,
+#           and the go-race group runs every test with every service under
+#           the race detector (the only race-tagged file, in internal/gateway,
+#           loosens one time bound that the PostgreSQL jobs hold without it)
+#   and, of the security group, the sections fast_covered names below.
+# scripts/test_gate_groups.py proves that every command the public release
+# gate leaves out is one the public fast gate runs, or one of the two whose
+# coverage is stated here (the Go round and the security scan).
+public_release_groups="go-race package fuzz security dynamic-scan browser"
+if [ "$profile" = public ] && [ "$mode" = release ] && [ "$group" != all ]; then
+  case " $public_release_groups " in
+    *" $group "*) ;;
+    *) echo "GATEWAY_GATE_GROUP=$group: the public release gate runs $public_release_groups; the CI run's Gate jobs run the rest" >&2; exit 2 ;;
+  esac
+fi
+# fast_covered NAME: a security section the public release gate leaves to
+# the same run's jobs: the public fast gate runs it with the same commands,
+# or (the security scan) the Security scan job runs the same scanners, rules
+# and policies over the same commit (scripts/security-scan.sh with live
+# advisory data instead of a captured bundle; the release workflow's scan
+# job still captures a bundle and replays the shipped artifacts' checks with
+# the network denied).
+fast_covered() {
+  [ "$profile" = public ] && [ "$mode" = release ] || return 1
+  case "$1" in
+    'workflow lint' | 'dependency capability tooling' | 'dynamic scan contracts' | 'Compose rules' | 'dead code' | 'security scan') return 0 ;;
+  esac
+  return 1
 }
 # GATEWAY_GATE_STAGES runs only the named stages of the fast gate (static,
 # unit, go, postgres, browser-export; unset or "all" runs every one), so CI can
@@ -105,29 +145,8 @@ private_tree() {
 # proves the stages' union is the whole gate and that the public workflow
 # runs every stage that has a step.
 stages="${GATEWAY_GATE_STAGES:-all}"
-gate_past_build=0
-# "quick" is the author's check before delivery (scripts/quality-gate.sh pre):
-# of the sections the change selects, the static ones that need no console
-# build, which answer in about a minute, and the public export's checks
-# when an exported path changed (on 2026-12-07 they failed late seven
-# times, at the end of a batch's gate; they need no build either).
-# "local" is the changed gate in the isolated runner (scripts/quality-gate.sh
-# local): every selected section but the PostgreSQL stage (run only
-# with GATEWAY_GATE_POSTGRES=1, which the launcher's --postgres sets with the
-# services), the public export (pre's, on the host, where the private lists
-# are) and Semgrep (a container of its own, which the launcher runs after
-# the gate when the change selects it).
-if [ "$stages" = quick ] || [ "$stages" = local ]; then
-  if [ "$selecting" != 1 ]; then
-    echo "GATEWAY_GATE_STAGES=$stages is a part of the changed gate (scripts/quality-gate.sh pre or local)" >&2
-    exit 2
-  fi
-  if [ "$stages" = local ] && [ -z "${CI_SANDBOX:-}" ]; then
-    echo 'GATEWAY_GATE_STAGES=local runs in the isolated runner only (scripts/quality-gate.sh local)' >&2
-    exit 2
-  fi
-elif [ "$stages" != all ]; then
-  if [ "$mode" != fast ] || [ "$selecting" = 1 ]; then
+if [ "$stages" != all ]; then
+  if [ "$mode" != fast ]; then
     echo 'GATEWAY_GATE_STAGES splits only the fast gate' >&2
     exit 2
   fi
@@ -140,25 +159,18 @@ elif [ "$stages" != all ]; then
 fi
 stage_wanted() {
   [ "$stages" = all ] && return 0
-  if [ "$stages" = quick ]; then
-    case "$1" in 'console build') gate_past_build=1 ;; 'public export') return 0 ;; esac
-    [ "$stage_name" = static ] && [ "$gate_past_build" = 0 ] && return 0
-    return 1
-  fi
-  if [ "$stages" = local ]; then
-    case "$1" in 'public export' | 'Semgrep over both trees') return 1 ;; esac
-    if [ "$stage_name" = postgres ] && [ "${GATEWAY_GATE_POSTGRES:-}" != 1 ]; then
-      return 1
-    fi
-    return 0
-  fi
   case "$1" in 'console dependencies' | 'console build') return 0 ;; esac
   case " $stages " in *" $stage_name "*) return 0 ;; esac
   return 1
 }
 in_group() {
-  [ "$group" = all ] && return 0
-  for name in "$@"; do [ "$name" = "$group" ] && return 0; done
+  for name in "$@"; do
+    if [ "$group" = all ] || [ "$name" = "$group" ]; then
+      # The public release gate runs only its own groups (above).
+      if [ "$profile" != public ] || [ "$mode" != release ]; then return 0; fi
+      case " $public_release_groups " in *" $name "*) return 0 ;; esac
+    fi
+  done
   return 1
 }
 # Stages and sections. The gate runs in five stages, cheapest first,
@@ -167,11 +179,10 @@ in_group() {
 # the tooling, the console and the clients, the Go round, the PostgreSQL and
 # analytics-store tests, then the browser suite, the export and the
 # packaging. Each section names the areas whose change can break what it
-# guards (scripts/gate_select.py lists them); fast, full and release select
-# every area, changed only the ones the diff touches. Every section prints its
+# guards (scripts/gate_select.py lists them; the gate records use them to
+# reuse a pass on identical inputs); every mode runs every area. Every section prints its
 # time and every stage a summary, so a slow step is visible in any log.
 selected_areas=all
-gate_plan=
 gate_state=
 gate_report=
 gate_skipped=
@@ -283,18 +294,15 @@ section() {
   gate_section=$1
   shift
   if affects "$@"; then
+    if fast_covered "$gate_section"; then
+      echo "gate: $stage_name: $gate_section runs in this CI run's Gate and Security scan jobs, not again here"
+      gate_skipped="$gate_skipped
+  $stage_name: $gate_section (run by this CI run's Gate and Security scan jobs)"
+      return 1
+    fi
     if ! stage_wanted "$gate_section"; then
       gate_skipped="$gate_skipped
   $stage_name: $gate_section (another stage's job: GATEWAY_GATE_STAGES=$stages)"
-      return 1
-    fi
-    # The isolated runner has no Docker (its launcher sets
-    # GATEWAY_GATE_NO_DOCKER): Semgrep's container is the launcher's, which
-    # scans both trees after the gate when this line says so.
-    if [ "${GATEWAY_GATE_NO_DOCKER:-}" = 1 ] && [ "$gate_section" = 'Semgrep over both trees' ]; then
-      echo "gate: $gate_section: deferred to the launcher (scripts/sandbox.py scans both trees after the gate)"
-      gate_skipped="$gate_skipped
-  $stage_name: $gate_section (deferred to the launcher)"
       return 1
     fi
     gate_evidence=$(gate_reused "$gate_section")
@@ -479,8 +487,11 @@ fi
 if [ -z "${OPENAPI_PYTHON:-}" ] && [ -n "${HOME:-}" ] && [ -x "$HOME/.cache/m7gtw-tooling/openapi/bin/python" ]; then
   OPENAPI_PYTHON="$HOME/.cache/m7gtw-tooling/openapi/bin/python"
 fi
-if [ "$mode" = release ] && in_group checks && [ -z "${OPENAPI_PYTHON:-}" ]; then
-  echo 'release gate requires OPENAPI_PYTHON with locked semantic-validation tools from scripts/openapi-validation-requirements.lock' >&2
+# The public fast gate runs only in CI, whose gate jobs all install it, and
+# the public release gate leaves the OpenAPI sections to it: there it may not
+# skip them either.
+if { { [ "$mode" = release ] && in_group checks; } || { [ "$profile" = public ] && [ "$mode" = fast ]; }; } && [ -z "${OPENAPI_PYTHON:-}" ]; then
+  echo 'the release gate and the public gate require OPENAPI_PYTHON with locked semantic-validation tools from scripts/openapi-validation-requirements.lock' >&2
   exit 2
 fi
 if [ "$mode" = release ] && { [ -z "${GATEWAY_TEST_REDIS_URL:-}" ] || [ -z "${GATEWAY_TEST_MEMCACHED_ADDRESS:-}" ]; }; then
@@ -496,18 +507,10 @@ have = subprocess.run(["go", "env", "GOVERSION"], capture_output=True, text=True
 key = lambda v: [int(x) for x in re.findall(r"[0-9]+", v)]
 if want and key(have) < key(want[1]):
     sys.exit("Go " + have + " is older than the go.mod toolchain " + want[1] + "; put Go " + want[1] + " or newer first on PATH")'
-# The selection: what the diff against the base (GATEWAY_GATE_BASE, else
-# origin/main) can affect. The plan file names the Go packages of the Go round
-# and of the PostgreSQL step; it is written under the checkout's gate lock.
-if [ "$selecting" = 1 ]; then
-  gate_plan="$PWD/.quality-gate-plan.json"
-  selected_areas=$(python3 scripts/gate_select.py --plan "$gate_plan" --areas)
-  [ -n "$selected_areas" ] || selected_areas=all
-fi
 # A CI shard runs part of a section: it neither records nor reuses.
 if [ -z "$shard" ]; then
   gate_state=$(mktemp -d "${TMPDIR:-/tmp}/m7gtw-gate.XXXXXX")
-  python3 scripts/gate_records.py prepare --state "$gate_state" --mode "$gate_requested" ${gate_plan:+--plan "$gate_plan"}
+  python3 scripts/gate_records.py prepare --state "$gate_state" --mode "$gate_requested"
 fi
 
 # A cleanup an earlier run owed: its tests passed and are recorded, only the
@@ -555,6 +558,8 @@ python3 scripts/check-engine-names.py
 python3 scripts/check-tracked-artifacts.py
 python3 scripts/check-pinned-deps.py
 python3 scripts/check-security-inputs.py
+# The gate runs in CI only: nothing offers or instructs a local gate run.
+python3 scripts/check-no-local-gate.py
 ); gate_tried $?
 fi
 # They read every Markdown file, the Go configuration, the console and the
@@ -851,7 +856,7 @@ if in_group checks && section 'gate selection, records and fixers' tooling selec
 python3 -m unittest discover -s scripts -p test_gate_select.py
 python3 scripts/test_gate_records.py
 python3 scripts/test_public_gate.py
-# The fixers of scripts/quality-gate.sh fix: every check with a write mode
+# The fixers of scripts/gate_fix.py: every check with a write mode
 # has one, and the runner fixes a planted file. Half a second.
 python3 scripts/test_gate_fix.py
 if private_tree; then
@@ -916,6 +921,7 @@ python3 scripts/test_check_engine_names.py
 python3 scripts/test_bootstrap_local_secrets.py
 python3 scripts/test_check_tracked_artifacts.py
 python3 scripts/test_check_pinned_deps.py
+python3 scripts/test_check_no_local_gate.py
 if private_tree; then
 python3 scripts/test_check_neutral_names.py
 python3 scripts/test_check_sleep_budget_growth.py
@@ -991,6 +997,8 @@ else
   SECURITY_REPLAY_REQUIRE_DENIAL=1 python3 -m unittest discover -s scripts -p 'test_security_replay.py'
 fi
 python3 scripts/test_check_compose.py
+# The npm audit verdict and its exceptions, on planted reports; offline.
+python3 scripts/test_npm_audit.py
 # Every security gate input (scanners, module checksums, archive digests,
 # rule sets, advisory sources) is pinned; full/release also prove the
 # installed scanners are the pinned ones.
@@ -1063,15 +1071,14 @@ go_timeout=60m
 # The shard selector is one argument (empty without a shard), so the Go
 # rounds below run unchanged when it is unset.
 set -- ${shard:+--shard "$shard"}
-# The selected round (changed) takes its packages from the plan; Go's test
-# cache still skips any whose inputs are unchanged.
+# Go's test cache skips any package whose inputs are unchanged.
 if in_group go && section 'Go round' go-unit; then
   if [ "$mode" = release ]; then
     python3 scripts/go-test-shards.py --deny-network --count=1 --timeout="$go_timeout" "$@"
   elif [ "$mode" = full ]; then
     python3 scripts/go-test-shards.py --deny-network --timeout="$go_timeout"
   else
-    python3 scripts/go-test-shards.py --deny-network ${gate_plan:+--plan "$gate_plan"} "$@"
+    python3 scripts/go-test-shards.py --deny-network "$@"
   fi
 fi
 
@@ -1097,7 +1104,7 @@ if [ "$mode" = fast ] && section 'PostgreSQL and analytics store' go-postgres; t
   rm -f "$GATEWAY_TEST_CLEANUP_OWED_FILE" "$gate_bg_dir/postgres.status"
   gate_try
   { (set -e
-  python3 scripts/with-test-services.py --shutdown-grace-seconds 4 --cleanup-timeout-seconds 10 -- python3 scripts/gateway-postgres-tests.py --deny-network ${gate_plan:+--plan "$gate_plan"} ${shard:+--shard "$shard"}
+  python3 scripts/with-test-services.py --shutdown-grace-seconds 4 --cleanup-timeout-seconds 10 -- python3 scripts/gateway-postgres-tests.py --deny-network ${shard:+--shard "$shard"}
   ); gate_bg_exit=$?; gate_clock; echo "$gate_bg_exit $gate_now" > "$gate_bg_dir/postgres.status"; } 2>&1 \
     | while IFS= read -r gate_line || [ -n "$gate_line" ]; do printf 'postgres | %s\n' "$gate_line"; done &
   gate_bg_pid=$!
@@ -1144,13 +1151,11 @@ stage browser-export
 # m7gtw.com in real browsers: the landing, legal, blog and docs pages as
 # Cloudflare Pages serves them (site/dist/, built here from the tree with its
 # offline checks), in Chromium and, for the phone checks, in WebKit on two
-# iPhone profiles (web/playwright.docs.config.mjs). Full and release run it,
-# and changed when the site, the docs and their build or tokens change; plain
-# fast does not, to keep its budget (about 5.7 minutes; rule 4): the one
-# section changed runs that fast skips. These specs once ran in no gate,
+# iPhone profiles (web/playwright.docs.config.mjs). Full and release run it;
+# fast does not, to keep its budget (about 5.7 minutes; rule 4). These specs once ran in no gate,
 # and 31 of their 101 tests failed unseen. Browsers are an explicit setup;
 # a missing one fails here.
-if { [ "$mode" = full ] || [ "$mode" = release ] || [ "$selecting" = 1 ]; } && in_group browser && private_tree && section 'site browser specs' site docs docs-site design; then
+if { [ "$mode" = full ] || [ "$mode" = release ]; } && in_group browser && private_tree && section 'site browser specs' site docs docs-site design; then
   PLAYWRIGHT_BROWSERS_PATH="${PLAYWRIGHT_BROWSERS_PATH:-$PWD/web/.playwright-browsers}"
   export PLAYWRIGHT_BROWSERS_PATH
   node web/scripts/check-browser.mjs chromium webkit
@@ -1199,8 +1204,9 @@ if { [ "$mode" = full ] || [ "$mode" = release ]; } && in_group package && secti
 fi
 # A failing fuzz input is written under the package's testdata/fuzz,
 # printed, and fails the step; fixed, it is committed and every Go round
-# replays it.
-if { [ "$mode" = full ] || [ "$mode" = release ]; } && in_group package && section 'fuzzing' go; then
+# replays it. A group of its own: 20 s per target is about ten minutes,
+# which made the package group the longest release job (18 minutes).
+if { [ "$mode" = full ] || [ "$mode" = release ]; } && in_group fuzz && section 'fuzzing' go; then
   python3 scripts/fuzz-targets.py --fuzztime 20s
 fi
 
@@ -1218,11 +1224,17 @@ fi
 # minutes when measured (the self-test 16 s), so full and release
 # only, in a group of its own: next to the security group's scanners it was
 # the longest job of the release. Needs Docker and the owned
-# PostgreSQL; neither is ever skipped.
+# PostgreSQL; neither is ever skipped. Each profile scans for about eight
+# minutes, so the release jobs run them in two shards (1/2 the self-test and
+# the shipped profile, 2/2 every flag on); unsharded, both run here.
 if { [ "$mode" = full ] || [ "$mode" = release ]; } && in_group dynamic-scan && section 'dynamic scan' go api security tooling deploy; then
-  python3 scripts/dast-scan.py --self-test
-  python3 scripts/dast-scan.py --profile shipped --report test-results/dast/shipped
-  python3 scripts/dast-scan.py --profile all-flags --report test-results/dast/all-flags
+  if [ "$shard" != 2/2 ]; then
+    python3 scripts/dast-scan.py --self-test
+    python3 scripts/dast-scan.py --profile shipped --report test-results/dast/shipped
+  fi
+  if [ "$shard" != 1/2 ]; then
+    python3 scripts/dast-scan.py --profile all-flags --report test-results/dast/all-flags
+  fi
 fi
 if [ "$mode" = release ] && in_group security && section 'security scan' security; then
   scripts/security-scan.sh --publication "${SECURITY_PUBLICATION:-release-$(git rev-parse --short=12 HEAD)-$(date -u +%Y%m%d%H%M%S)}"

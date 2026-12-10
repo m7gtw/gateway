@@ -41,7 +41,9 @@ INPUTS = ("go.mod", "go.sum", "web/package.json", "web/package-lock.json",
           # The reader of the release archives the binaries check scans.
           "scripts/release_assets.py",
           # The malicious-packages check (its data pin is in the lock above).
-          "scripts/check-malicious-packages.py")
+          "scripts/check-malicious-packages.py",
+          # The npm audit verdict and its accepted advisories.
+          "scripts/npm_audit.py", ".npm-audit-exceptions.yaml")
 # The npm trees whose dependencies are audited: the console's, which ships.
 NPM_TREES = ("web",)
 # The documentation site is built and deployed from this repository, so its

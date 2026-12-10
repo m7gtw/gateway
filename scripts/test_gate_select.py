@@ -459,38 +459,6 @@ class ChecksScriptSelection(unittest.TestCase):
     def ran(self, calls, fragment):
         return any(fragment in call for call in calls)
 
-    def test_docs_only_runs_the_static_and_docs_sections(self):
-        calls, out = self.run_gate("changed", "always docs")
-        self.assertTrue(self.ran(calls, "gate_select.py --check"))
-        self.assertTrue(self.ran(calls, "check-private-data.py") or not PRIVATE)
-        self.assertFalse(self.ran(calls, "go-test-shards.py"))
-        self.assertFalse(self.ran(calls, "gateway-postgres-tests.py"))
-        self.assertFalse(self.ran(calls, "export-public.py"))
-        self.assertFalse(self.ran(calls, "clients/python/tests"))
-        self.assertFalse(self.ran(calls, "dead-code.sh"))
-        if PRIVATE:
-            self.assertTrue(self.ran(calls, "verify-docs.py"))
-            self.assertTrue(self.ran(calls, "npm --prefix docs-site run build"))
-        self.assertIn("not affected by the change or reused, skipped:", out)
-        self.assertIn("gate areas: always docs", out)
-        self.assertIn("gate summary:", out)
-
-    def test_a_go_change_passes_the_plan_to_both_go_steps(self):
-        calls, _ = self.run_gate("changed", "always go go-unit go-postgres")
-        rounds = [c for c in calls if "go-test-shards.py" in c]
-        self.assertEqual(len(rounds), 1)
-        self.assertIn("--plan", rounds[0])
-        self.assertTrue(any("gateway-postgres-tests.py" in c and "--plan" in c for c in calls))
-        self.assertTrue(self.ran(calls, "npm --prefix web run build"))
-        self.assertFalse(self.ran(calls, "npm --prefix docs-site run build"))
-        self.assertFalse(self.ran(calls, "clients/python/tests"))
-        self.assertTrue(self.ran(calls, "dead-code.sh"))
-
-    def test_an_empty_answer_selects_everything(self):
-        calls, _ = self.run_gate("changed", "")
-        self.assertTrue(self.ran(calls, "go-test-shards.py"))
-        self.assertTrue(self.ran(calls, "gateway-postgres-tests.py"))
-
     def test_a_section_with_a_pass_on_identical_inputs_is_reused(self):
         # scripts/gate_records.py prepare lists it (test_gate_records.py
         # proves when); the gate skips it, says whose evidence, runs the rest.
@@ -504,43 +472,17 @@ class ChecksScriptSelection(unittest.TestCase):
         calls, out = self.run_gate("full", "")
         self.assertTrue(self.ran(calls, "test:browser"))
 
-    def test_a_site_change_runs_the_site_browser_specs_and_plain_fast_never_does(self):
-        calls, _ = self.run_gate("changed", "always site")
+    def test_the_site_browser_specs_run_in_full_and_release_and_never_in_fast(self):
         # The site is part of the tree, so its specs run outside the public
-        # CI's profile wherever the tree is.
-        self.assertTrue(self.ran(calls, "check-browser.mjs chromium webkit"))
-        self.assertTrue(self.ran(calls, "build-site.sh --offline"))
-        self.assertTrue(self.ran(calls, "npm --prefix web run test:docs-hosted"))
-        self.assertFalse(self.ran(calls, "test:browser"))
-        self.assertFalse(self.ran(calls, "go-test-shards.py"))
-        calls, _ = self.run_gate("changed", "always go go-unit")
-        self.assertFalse(self.ran(calls, "test:docs-hosted"))
-        self.assertFalse(self.ran(calls, "build-site.sh"))
-        # Full and release run them whatever the diff; plain fast never does
-        # (its budget, rule 4), even with every area selected.
+        # CI's profile wherever the tree is; plain fast never runs them (its
+        # budget, rule 4).
         for mode, runs in (("fast", False), ("full", True), ("release", True)):
             with self.subTest(mode=mode):
                 calls, _ = self.run_gate(mode, "")
                 self.assertEqual(self.ran(calls, "npm --prefix web run test:docs-hosted"), runs)
                 self.assertEqual(self.ran(calls, "build-site.sh --offline"), runs)
-        calls, _ = self.run_gate("changed", "")
-        self.assertEqual(self.ran(calls, "npm --prefix web run test:docs-hosted"), True)
 
-    def test_a_change_log_entry_runs_the_release_content_check(self):
-        calls, _ = self.run_gate("changed", "always release")
-        if PRIVATE:
-            self.assertTrue(self.ran(calls, "check-release-content.py"))
-            self.assertTrue(self.ran(calls, "test_check_release_content.py"))
-        self.assertFalse(self.ran(calls, "check-workflows.py"))
-        self.assertFalse(self.ran(calls, "go-test-shards.py"))
-
-    def test_a_workflow_lint_input_runs_the_workflow_lint(self):
-        calls, _ = self.run_gate("changed", "always security workflows")
-        self.assertTrue(self.ran(calls, "check-workflows.py"))
-        self.assertTrue(self.ran(calls, "--only zizmor"))
-        self.assertFalse(self.ran(calls, "check-release-content.py"))
-
-    def test_fast_full_and_release_ignore_any_selection(self):
+    def test_no_mode_selects(self):
         for mode in ("fast", "full", "release"):
             with self.subTest(mode=mode):
                 calls, out = self.run_gate(mode, "always docs")

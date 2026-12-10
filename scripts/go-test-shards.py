@@ -15,6 +15,11 @@ import deny_network
 
 ROOT = Path(__file__).resolve().parent.parent
 GATEWAY = "github.com/m7gtw/gateway/internal/gateway"
+# Recorded durations that balance the CI shards (select_shard): seconds per
+# package and per gateway group, from a release gate's race round. Only the
+# balance depends on them, never what runs; refresh them when a shard runs
+# much longer than the others.
+TIMES = ROOT / "scripts/go-test-times.json"
 GROUP_SIZE = 64
 RUNNABLE = "^(Test|Example|Fuzz)"
 # Opt-in coverage profiles: the CI push workflow sets it; the gate
@@ -109,23 +114,65 @@ def shard_spec(value):
     return int(match.group(1)), int(match.group(2))
 
 
-def select_shard(inventory, shard):
-    """The part of the plan one CI job runs. Shard 1 runs every
-    package but the gateway; shards 2..N take the gateway groups round
-    robin. The shards together are exactly the plan, each unit once
-    (scripts/test_go_test_shards.py proves it), and a shard with nothing to
-    run is an error, never a silent pass."""
+def load_weights(path=TIMES):
+    """The recorded durations (scripts/go-test-times.json), or None when
+    there is no record: the shards then balance by count. A record that
+    is not numbers is an error, never ignored."""
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError) as error:
+        raise InventoryError(f"unreadable test times {path}: {error}") from None
+    weights = {}
+    for kind in ("packages", "gateway_groups"):
+        table = data.get(kind) if isinstance(data, dict) else None
+        if not isinstance(table, dict) or not all(
+                isinstance(k, str) and isinstance(v, (int, float)) and not isinstance(v, bool) and v >= 0
+                for k, v in table.items()):
+            raise InventoryError(f"{path}: {kind} must map names to seconds")
+        weights[kind] = table
+    return weights
+
+
+def select_shard(inventory, shard, weights=None):
+    """The part of the plan one CI job runs. The units are each package
+    other than the gateway and each gateway group; with recorded durations
+    (load_weights) the longest unit goes first to the shard with the least
+    time so far, so the shards end close together; without, every unit
+    weighs the same. A unit the record does not name weighs the median of
+    its kind's recorded ones. The shards together are exactly the plan, each
+    unit once (scripts/test_go_test_shards.py proves it), and a shard with
+    nothing to run is an error, never a silent pass."""
     index, count = shard
     groups = inventory["groups"]
     numbers = list(range(1, len(groups) + 1))
     whole = {**inventory, "group_numbers": numbers, "group_total": len(groups)}
     if count == 1:
         return whole
-    if index == 1:
-        part = {**whole, "groups": [], "group_numbers": []}
-    else:
-        chosen = [n for n in numbers if (n - 1) % (count - 1) == index - 2]
-        part = {**whole, "other_packages": [], "groups": [groups[n - 1] for n in chosen], "group_numbers": chosen}
+    tables = weights or {"packages": {}, "gateway_groups": {}}
+
+    def weigh(table, key):
+        if key in table:
+            return float(table[key])
+        known = sorted(float(v) for v in table.values())
+        return known[len(known) // 2] if known else 1.0
+
+    units = [(weigh(tables["packages"], p), 0, i, ("package", p)) for i, p in enumerate(inventory["other_packages"])]
+    units += [(weigh(tables["gateway_groups"], str(n)), 1, n, ("group", n)) for n in numbers]
+    # Longest first, then packages before groups, then the plan's order:
+    # the same plan and record always give the same shards.
+    units.sort(key=lambda unit: (-unit[0], unit[1], unit[2]))
+    loads = [0.0] * count
+    chosen = [[] for _ in range(count)]
+    for weight, _kind, _order, unit in units:
+        target = min(range(count), key=lambda k: (loads[k], k))
+        loads[target] += weight
+        chosen[target].append(unit)
+    mine = chosen[index - 1]
+    packages = [p for p in inventory["other_packages"] if ("package", p) in mine]
+    picked = sorted(n for kind, n in mine if kind == "group")
+    part = {**whole, "other_packages": packages, "groups": [groups[n - 1] for n in picked], "group_numbers": picked}
     if not part["other_packages"] and not part["groups"]:
         raise InventoryError(f"shard {index}/{count} has nothing to run")
     return part
@@ -170,7 +217,7 @@ def main(argv=None):
     parser.add_argument("--shard", type=shard_spec, metavar="K/N",
                         help="run only the K-th of N parts of the plan (CI)")
     parser.add_argument("--list", action="store_true", help="print the complete plan without executing tests")
-    # scripts/quality-gate.sh changed: only the packages the change affects
+    # A selection plan (scripts/gate_select.py): only the packages it names
     # (scripts/gate_select.py); Go's test cache still applies within them.
     parser.add_argument("--plan", help="run only the go_unit packages of this selection plan (JSON)")
     # The hermetic gate passes it: every go test runs inside cmd/denynet,
@@ -194,7 +241,7 @@ def main(argv=None):
             print(f"Go round: {len(inventory['other_packages'])} selected packages"
                   f"{' and the gateway package' if inventory['groups'] else ''}", flush=True)
         if args.shard:
-            inventory = select_shard(inventory, args.shard)
+            inventory = select_shard(inventory, args.shard, load_weights())
         if args.list:
             print(json.dumps(inventory, ensure_ascii=False, sort_keys=True))
             return 0

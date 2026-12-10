@@ -316,6 +316,7 @@ class Container(unittest.TestCase):
             "Pinned gitleaks and actionlint": ("image", "--dir /opt/m7gtw-tooling/hygiene-bin gitleaks actionlint"),
             "Secret scan (history, index and working tree)": ("job", "python3 scripts/security_secrets.py --tool"),
             "Public tree rules (records, Portuguese quotes, links, contributor guide)": ("job", "python3 scripts/check-public-tree.py"),
+            "No local gate": ("job", "python3 scripts/check-no-local-gate.py"),
             "No tracked build output": ("job", "python3 scripts/check-tracked-artifacts.py"),
             "actionlint": ("job", "-no-color -shellcheck= -pyflakes= .github/workflows/*.yml"),
         }

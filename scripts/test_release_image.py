@@ -15,14 +15,6 @@ module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 
 
-def tree(base, package, chart, chart_version=None):
-    (base / "deploy/npx").mkdir(parents=True)
-    (base / "deploy/helm/gateway").mkdir(parents=True)
-    (base / "deploy/npx/package.json").write_text(json.dumps({"name": "x", "version": package}))
-    (base / "deploy/helm/gateway/Chart.yaml").write_text(
-        f"apiVersion: v2\nversion: {chart_version or chart}\nappVersion: {chart}\n")
-
-
 def blob(blobs, data, media):
     digest = "sha256:" + hashlib.sha256(data).hexdigest()
     blobs[digest] = data
@@ -54,32 +46,16 @@ def layout(path, platforms, corrupt=False, extra=None):
 
 
 class Version(unittest.TestCase):
-    def check(self, declared, tag, chart_version=None):
-        with tempfile.TemporaryDirectory() as temporary:
-            base = Path(temporary)
-            tree(base, declared, declared, chart_version)
-            return module.version(tag, base)
-
-    def test_release_candidates(self):
-        self.assertEqual(self.check("0.0.1-rc.1", "v0.0.1-rc.1"), "0.0.1-rc.1")
-        self.assertEqual(self.check("1.10.0-rc.12", "v1.10.0-rc.12"), "1.10.0-rc.12")
-        for declared, tag in [("0.0.1-rc.1", "v0.0.1-rc.2"),   # another candidate
-                              ("0.0.1-rc.1", "v0.0.1"),        # the final, not declared
-                              ("0.0.1", "v0.0.1-rc.1"),        # a candidate of a final tree
-                              ("0.0.1-rc", "v0.0.1-rc"),       # rc without a number
-                              ("0.0.1-rc.0", "v0.0.1-rc.0"),   # numbers start at 1
-                              ("0.0.1-rc.01", "v0.0.1-rc.01"),  # leading zero
-                              ("0.0.1-beta.1", "v0.0.1-beta.1"),  # only rc
-                              ("0.0.1-rc.1", "v0.0.1-rc.1+build.5"),  # build metadata
-                              ("0.0.1+build.5", "v0.0.1+build.5"),
-                              ("01.0.0", "v01.0.0")]:
+    def test_release_candidates_and_finals(self):
+        self.assertEqual(module.version("v0.0.1-rc.1"), "0.0.1-rc.1")
+        self.assertEqual(module.version("v1.10.0-rc.12"), "1.10.0-rc.12")
+        self.assertEqual(module.version("v0.1.1"), "0.1.1")
+        for tag in ("v0.0.1-rc", "v0.0.1-rc.0", "v0.0.1-rc.01", "v0.0.1-beta.1", "v0.0.1-rc.1+build.5",
+                    "v0.0.1+build.5", "v01.0.0"):
             with self.assertRaises(module.ReleaseError, msg=tag):
-                self.check(declared, tag)
+                module.version(tag)
         with self.assertRaisesRegex(module.ReleaseError, "build metadata"):
-            self.check("0.0.1-rc.1", "v0.0.1-rc.1+meta")
-        # The chart's own version must say the same.
-        with self.assertRaisesRegex(module.ReleaseError, "Chart.yaml version"):
-            self.check("0.0.1-rc.1", "v0.0.1-rc.1", chart_version="0.1.0")
+            module.version("v0.0.1-rc.1+meta")
 
     def test_release_line_of_a_tag(self):
         self.assertEqual(module.line("v1.4.2"), "release/1.4")
@@ -89,19 +65,14 @@ class Version(unittest.TestCase):
                 module.line(bad)
         self.assertEqual(module.main(["line", "--tag", "v2.0.1"]), 0)
 
-    def test_tag_must_match_both_declarations(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            base = Path(temporary)
-            tree(base, "0.0.1", "0.0.1")
-            self.assertEqual(module.version("v0.0.1", base), "0.0.1")
-            for tag in ("v0.0.2", "0.0.1", "v0.0.1\n", "v0.0.1; echo", "refs/tags/v0.0.1", "", "v1"):
-                with self.assertRaises(module.ReleaseError, msg=tag):
-                    module.version(tag, base)
-        with tempfile.TemporaryDirectory() as temporary:
-            base = Path(temporary)
-            tree(base, "0.0.1", "0.0.0-dev")
-            with self.assertRaises(module.ReleaseError):
-                module.version("v0.0.1", base)
+    def test_the_tag_is_the_version_whatever_the_tree_declares(self):
+        # No declaration of the tree is compared: the builds take the
+        # tag's version (scripts/build-release-binaries.sh, the image's
+        # GATEWAY_VERSION, the chart's --version and --app-version).
+        self.assertNotIn("package.json", Path(module.__file__).read_text(encoding="utf-8"))
+        for tag in ("0.0.1", "v0.0.1\n", "v0.0.1; echo", "refs/tags/v0.0.1", "", "v1"):
+            with self.assertRaises(module.ReleaseError, msg=tag):
+                module.version(tag)
 
 
 class Split(unittest.TestCase):

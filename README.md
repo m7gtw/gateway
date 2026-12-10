@@ -117,14 +117,9 @@ You need Go 1.26+, Node 22+ and PostgreSQL 16+. Build the console before the fir
 npm --prefix web ci && npm --prefix web run build
 ```
 
-Then run the checks with `sh scripts/quality-gate.sh public`. It builds the gateway and the console, runs the Go tests (the PostgreSQL ones against a database it starts and removes), the console and client tests, and the static checks. CI runs the same gate on every push and pull request. Never commit a token or a provider key.
+The checks are `scripts/quality-gate.sh public`, which CI runs on every push and pull request. It builds the gateway and the console, runs the Go tests (the PostgreSQL ones against a database it starts and removes), the console and client tests, and the static checks. Never commit a token or a provider key.
 
-In this repository, the maintainers' gate also checks the documentation site and the landing:
-
-- `sh scripts/quality-gate.sh changed` while you work and before handing a change off (what the change can affect);
-- `fast` on a merged batch;
-- `full` before a merge;
-- `release` before publishing.
+The gate runs in CI only: on a workstation the script refuses and names the one path, a branch, then `python3 scripts/integration-pipeline.py --title TITLE` (it runs the tests of what the change touches in the isolated runner and opens the pull request), then the pull request's CI. A push to `main` also runs the release gate.
 
 The [validation runner](docs/validation-isolation.md) supplies isolated PostgreSQL and cache fixtures. Maintainers also read the [architecture](docs/architecture.md). The docs site build is `npm --prefix docs-site ci && npm --prefix docs-site run build`.
 

@@ -4,6 +4,9 @@
 # the per-platform archives and then pushes the same blobs.
 # usage: scripts/build-release-image.sh OUT_DIR [SOURCE_URL]
 #
+# RELEASE_VERSION is the release's version (the tag's, without the v), which
+# the image's binary reports; unset, the NPX package's (rehearsals).
+#
 # RELEASE_TRUST_KEYS names the vendor's public licence keys for an official
 # build: the tree must be clean first, then the file is placed for the build
 # and restored after, so the image still records an unmodified commit.
@@ -42,6 +45,7 @@ export SOURCE_DATE_EPOCH
 mkdir -p "$out"
 set -- --builder "$BUILDX_BUILDER" --platform linux/amd64,linux/arm64 \
   --provenance=false --sbom=false \
+  --build-arg "GATEWAY_VERSION=${RELEASE_VERSION:-}" \
   --build-arg "GATEWAY_REVISION=$revision" --build-arg "GATEWAY_MODIFIED=$modified" \
   --output "type=oci,dest=$out/image.oci.tar,rewrite-timestamp=true"
 # The source label links a new GHCR package to its repository before the

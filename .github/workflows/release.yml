@@ -1,18 +1,24 @@
 # m7gtw: release of a v* tag.
 #
-#   version   the tag names the version the tree declares, on a commit of
-#             main (or of its release/<major>.<minor> line) whose push
-#             workflow passed, every release group and shard included
+#   version   the tag's version (the one place it is stated: the builds
+#             stamp it), on a commit of main (or of its
+#             release/<major>.<minor> line)
+#   evidence  the push's CI run on that commit already passed, every
+#             release group and shard included; refused at once otherwise
 #   image     linux/amd64 + linux/arm64 image by Go cross-compilation,
 #             split into one archive per platform; nothing is pushed
 #   binaries  the gateway for linux, darwin and windows on amd64 and arm64,
 #             by the same Go cross-compilation, in one archive per target,
 #             with the OpenAPI document and SHA256SUMS; nothing is uploaded
 #             to the release yet (scripts/build-release-binaries.sh)
-#   scan      per platform, in parallel: a fresh security publication, its
-#             offline replay with that platform's archive and with the three
-#             binaries of that architecture, the image SBOM; the amd64 leg
-#             keeps the source SBOM the replay judged and states its SHA-256
+#   scan      per platform, in parallel: a fresh security publication and
+#             its offline replay, with the network denied, of what ships:
+#             that platform's archive (Trivy and Syft), the three binaries of
+#             that architecture (build settings, Trivy and Syft) and the
+#             source SBOM with its licence policy; the image SBOM. The source
+#             scanners ran in the CI run the evidence job reads (its Security
+#             scan job, same commit); docs/ci.md lists what runs where. The
+#             amd64 leg keeps the source SBOM and states its SHA-256
 #   publish   push of exactly the scanned index to ghcr.io as a private
 #             package, the digest checked before and after; when the
 #             repository is public, the keyless signature, the SBOM
@@ -24,10 +30,10 @@
 #             both checked against the digests the publish job stated
 #             (scripts/github-release.py)
 #
-# The release gate is not part of a tag run: the push workflow runs it on
-# this tree before the tag (ci.yml, the release jobs), and the version job
-# refuses a commit where any of its jobs did not pass. A private
-# repository's run signs nothing, since Sigstore's public log would name it.
+# The release gate is not part of a tag run: the push to main runs it on this
+# tree before the tag (ci.yml, the release jobs), and the evidence job refuses
+# a commit where any job of that run did not pass. A private repository's run
+# signs nothing, since Sigstore's public log would name it.
 #
 # Only the publish job holds packages: write, id-token: write and
 # attestations: write, and it runs no project test or build; only the
@@ -84,11 +90,10 @@ jobs:
           # Event fields reach the shell only through the environment.
           TAG: ${{ github.ref_name }}
         run: |
+          # The tag is the one place the version is stated: the builds stamp
+          # it, the chart is packaged with it, and the release page takes its
+          # notes from the change log of this commit (scripts/github-release.py).
           version=$(python3 scripts/release-image.py version --tag "$TAG")
-          # The release page needs its notes, release/notes/<tag>.md, and the
-          # change log its "## [<version>]" entry: refused before anything
-          # is built rather than after the image is public.
-          python3 scripts/github-release.py check --tag "$TAG" >/dev/null
           # Only a commit already on main is released, or one on the tag's
           # release line, release/<major>.<minor> (prepared; no line
           # is open today)...
@@ -102,11 +107,10 @@ jobs:
   evidence:
     name: Release gate passed on this commit
     # Runs beside the image and binaries builds, which do not need it: only
-    # the publish job waits for both, so the build time hides inside the
-    # release gate's (about 35 minutes) instead of following it.
+    # the publish job waits for both. It never waits for a gate.
     needs: version
     runs-on: ubuntu-24.04
-    timeout-minutes: 100
+    timeout-minutes: 10
     permissions:
       contents: read
       actions: read # this commit's CI runs and their release jobs
@@ -124,9 +128,11 @@ jobs:
           # (scripts/release-evidence.py reads the commit's own matrix and
           # gate groups and each job's latest attempt; a group missing from
           # the matrix, or a job skipped, failed or absent, refuses the tag).
-          # The release jobs run on the tag's own push: this waits for that
-          # run (or takes a manual run that already passed on the commit).
-          python3 scripts/release-evidence.py check --repository "$REPOSITORY" --sha "$GITHUB_SHA" --wait-minutes 90
+          # The release jobs run on the push to main of this commit: a tag is
+          # accepted only on a commit whose run already passed (or a manual
+          # run that passed on it), and refused at once otherwise; rerun this
+          # workflow once that run has passed.
+          python3 scripts/release-evidence.py check --repository "$REPOSITORY" --sha "$GITHUB_SHA"
 
   image:
     name: Multi-arch image (nothing pushed)
@@ -153,6 +159,8 @@ jobs:
         env:
           BUILDX_BUILDER: release
           SOURCE_URL: ${{ github.server_url }}/${{ github.repository }}
+          # The tag's version, which the image's binary reports.
+          RELEASE_VERSION: ${{ needs.version.outputs.version }}
         run: |
           # The official build carries the vendor's public licence key, so
           # it enforces the editions; source builds keep the empty
@@ -276,9 +284,20 @@ jobs:
         # --map-root-user`, which Ubuntu 24.04's AppArmor default refuses; the
         # runner VM is discarded after the job.
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      # Exactly as a passed push to main installed them from the same pins
+      # (ci.yml: only such a push saves this key); a miss installs them,
+      # about four minutes. check-security-inputs.py --tools, which the
+      # replay runs, checks them against the lock either way.
+      - id: security-tools
+        name: Pinned security tools (cache)
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/m7gtw-tooling/bin
+          key: security-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/security-inputs.lock.json', 'scripts/install-security-tools.sh', 'go.mod') }}
       - name: Pinned security tools
+        if: steps.security-tools.outputs.cache-hit != 'true'
         run: scripts/install-security-tools.sh
-      - name: Console build (the Go analyses compile the embedded console)
+      - name: Console build (the source SBOM reads the tree as the gate builds it)
         run: |
           npm --prefix web ci --no-audit --no-fund
           npm --prefix web run build
@@ -310,11 +329,13 @@ jobs:
           [[ "$SUMS_SHA256" =~ ^[0-9a-f]{64}$ ]] || { echo "no SHA256SUMS digest from the binaries job" >&2; exit 1; }
           img="$RUNNER_TEMP/image"
           publication="image-$ARCHIVE-${GITHUB_SHA:0:12}-$(date -u +%Y%m%d%H%M%S)"
-          # A new capture of current advisory data, then the replay of every
-          # check with the network denied, this platform's archive included,
-          # and the linux, darwin and windows binaries of this architecture,
-          # read out of the release archives.
-          scripts/security-scan.sh --publication "$publication" \
+          # A new capture of current advisory data, then the replay with the
+          # network denied of what ships: this platform's archive, the linux,
+          # darwin and windows binaries of this architecture read out of the
+          # release archives, and the source SBOM with its licence policy.
+          # The source scanners ran on this commit in the push's CI run
+          # (its Security scan job), which the evidence job requires.
+          scripts/security-scan.sh --publication "$publication" --artifacts-only \
             --image-archive "$img/$ARCHIVE.oci.tar" --image-sha256 "$ARCHIVE_SHA256" \
             --release-assets "$RUNNER_TEMP/assets" --release-assets-sha256 "$SUMS_SHA256" --release-arch "${ARCHIVE#linux-}"
           mkdir -p "$RUNNER_TEMP/evidence"

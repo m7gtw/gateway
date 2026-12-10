@@ -343,22 +343,22 @@ class Harness(unittest.TestCase):
                 mock.patch.dict(sandbox.COMMANDS, commands), \
                 mock.patch.dict(os.environ, {}, clear=False):
             os.environ.pop("M7GTW_SANDBOX_REEXEC", None)
-            self.assertEqual(sandbox.main(["gate", "--mode", "pre"]), 0)
+            self.assertEqual(sandbox.main(["site"]), 0)
             (command, env), = seen
             self.assertEqual(command[:4], [sys.executable, "-I", "-S", str(other / "scripts/sandbox.py")])
-            self.assertEqual(command[4:], ["gate", "--mode", "pre", "--tree", str(self.worktree)])
+            self.assertEqual(command[4:], ["site", "--tree", str(self.worktree)])
             self.assertEqual(env["M7GTW_SANDBOX_REEXEC"], "1")
             os.environ["M7GTW_SANDBOX_REEXEC"] = "1"
             errors = io.StringIO()
             with contextlib.redirect_stderr(errors):
-                self.assertEqual(sandbox.main(["gate", "--mode", "pre"]), 2)
+                self.assertEqual(sandbox.main(["site"]), 2)
             self.assertIn("is not the harness's", errors.getvalue())
             self.assertEqual(len(seen), 1)
 
     def test_one_reader_of_the_record_everywhere(self):
         """The shell entry points, ci_local.py and export-public.py hold the
         launcher's HARNESS_READER text, and it reads as recorded_harnesses."""
-        for path in ("scripts/quality-gate.sh", "scripts/cloudflare-env.sh"):
+        for path in ("scripts/cloudflare-env.sh",):
             text = (ROOT / path).read_text()
             self.assertIn("python3 -I -S -c '" + sandbox.HARNESS_READER + "'", text, path)
         readers = ["scripts/ci_local.py"]

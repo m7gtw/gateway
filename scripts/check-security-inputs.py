@@ -80,7 +80,9 @@ REQUIRED_POLICIES = (".gitleaks.toml", ".trivyignore.yaml", "scripts/check-licen
                      "scripts/check-workflows.py", ".zizmor-exceptions.yaml",
                      # The malicious-packages check: its scanner flags and what it
                      # accepts as a verdict (its data pin is the lock's snapshots).
-                     "scripts/check-malicious-packages.py")
+                     "scripts/check-malicious-packages.py",
+                     # The npm audit verdict and its accepted advisories.
+                     "scripts/npm_audit.py", ".npm-audit-exceptions.yaml")
 # The documentation site's npm settings: its dependency audit runs in this
 # repository only, where the site is built.
 REQUIRED_POLICIES += ("docs-site/.npmrc",)

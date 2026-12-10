@@ -129,7 +129,7 @@ class TaskIDsAndProcess(unittest.TestCase):
 
     def test_task_id_lookalikes_pass(self):
         for line in ('c.DefaultDraft(jsonschema.Draft2020)', 'x := "20261125T120000Z"', 'm := "t3.medium"',
-                     'tls.VersionTLS12', 'gpu := "T4"'):
+                     'tls.VersionTLS12', 'gpu := "T4"', "// GHSA-2xp8-p559-r942 is accepted"):
             with self.subTest(line=line):
                 self.assertEqual(self.rules({"a.go": line + "\n"}), set())
 
@@ -153,7 +153,7 @@ class TaskIDsAndProcess(unittest.TestCase):
                      f"// S3b, the {own}'s three decisions", "// Review round: x", "// Second review round: x", "// Review fixes: x",
                      "// (independent review D1-D3)", 'test("independent quota review x")', "// the references were confr" + "onted",
                      "// a confr" + "ontation found", "// internal slices", "// branch integr" + "ation", "// accepted child evidence",
-                     "// all general task regressions", 'test("independent r91 curl")',
+                     "// all general task regressions", 'test("independent r91 curl")', "// fixed in r942, see GHSA-2xp8-p559-x942",
                      f"// the {own}'s organi" + "zation returned no records yet", f"// on the {own}'s machine",
                      "// the older spellings other gate" + "ways' code shows"):
             with self.subTest(line=line):

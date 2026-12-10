@@ -1,27 +1,31 @@
 #!/usr/bin/env python3
 """A release is tagged only on a commit where a CI run passed every release group.
 
-The public CI (.github/workflows/ci.yml) runs the whole release gate on a
-release tag's push and on a manual run: one job per group of
-scripts/quality-gate-checks.sh, the long groups in shards, and an aggregate
-job that passes only when every one of them did. This script is the check the
-tag's version job runs (release.yml), and the one a person runs before
-tagging:
+The public CI (.github/workflows/ci.yml) runs the release gate on every push
+to main (or to a release line) and on a manual run: one job per group of the
+public release gate (public_release_groups in scripts/quality-gate-checks.sh),
+the long groups in shards, and an aggregate job that passes only when every
+one of them did, beside the same run's fast gate and scanner jobs, which run
+the rest of the release gate on the same commit. A tag runs no gate: this
+script is the check the release's evidence job runs (release.yml), and the
+one a person runs before tagging:
 
     release-evidence.py check --repository OWNER/REPO --sha SHA [--wait-minutes N]
 
-With --wait-minutes, a commit whose runs are still going (the tag's own run
-starts with the version job) is asked again every minute until one passes,
-every run on it ended, or the time is up.
+With --wait-minutes, a commit whose run is still going (the push's, when the
+tag follows the merge closely) is asked again every minute until one passes,
+every run on it ended, or the time is up; a run that ended without passing
+refuses at once.
 
-It reads, at that exact commit, the workflow's release matrix and the gate's
-list of groups, and fails closed unless:
+It reads, at that exact commit, the workflow's release matrix and the public
+release gate's list of groups, and fails closed unless:
 
-- the matrix holds every group of the gate, and each sharded group every K/N
-  of one N exactly once (a group or shard dropped from the workflow would be
-  a part of the gate no run proves);
-- a completed run of the workflow on that commit, from a push (the tag's)
-  or a manual run, concluded success, and
+- the matrix holds every group of the public release gate, and each sharded
+  group every K/N of one N exactly once (a group or shard dropped from the
+  workflow would be a part of the gate no run proves);
+- a completed run of the workflow on that commit, from a push or a manual
+  run, concluded success (every job of it: the fast gate, the scanners and
+  the release jobs), and
   its latest attempt of every expected job (each group or shard, and the
   aggregate) concluded success. A job that was skipped, cancelled, failed or
   is missing is not evidence.
@@ -54,11 +58,10 @@ JOB = "release"
 AGGREGATE = "Release gate (every group passed)"
 SHA = re.compile(r"[0-9a-f]{40}")
 REPOSITORY = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
-# The events whose runs carry the release jobs: a tag's push and a manual run.
-# A push to a branch runs the workflow too, without them: its run is read and
-# reports them missing or skipped.
+# The events whose runs carry the release jobs: a push to main (or to a
+# release line) and a manual run. A pull request's run has none.
 EVENTS = ("push", "workflow_dispatch")
-GROUPS = re.compile(r"^\s*all \| ([a-z| -]+)\) ;;$", re.M)
+GROUPS = re.compile(r'^public_release_groups="([a-z -]+)"$', re.M)
 ENTRY = re.compile(r'^ +- \{group: ([a-z-]+), shard: "?([0-9/]*)"?, timeout: [0-9]+\}$', re.M)
 
 
@@ -70,11 +73,11 @@ class EvidenceError(Exception):
 
 
 def gate_groups(checks_text):
-    """The groups of GATEWAY_GATE_GROUP, from the gate's own refusal list."""
+    """The groups of the public release gate, from the gate's own list."""
     found = GROUPS.search(checks_text)
-    if not found:
-        raise EvidenceError(f"{CHECKS} names no gate groups")
-    return [group.strip() for group in found.group(1).split("|")]
+    if not found or not found.group(1).split():
+        raise EvidenceError(f"{CHECKS} names no public release groups")
+    return found.group(1).split()
 
 
 def release_matrix(workflow_text):
@@ -226,7 +229,7 @@ def evidence(repository, sha, lines=gh_lines, read=gh_file):
 
     run, reasons = find_evidence(runs, jobs_of, sha, expected)
     if run is None:
-        # No run yet (the tag's starts with the version job), or one still going.
+        # No run yet (a manual run just started), or one still going.
         own = [r for r in runs if r.get("head_sha") == sha and r.get("event") in EVENTS]
         pending = not own or any(r.get("status") != "completed" for r in own)
         raise EvidenceError(f"no run on {sha} passed every release group: " + " | ".join(reasons)

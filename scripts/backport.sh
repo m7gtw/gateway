@@ -29,7 +29,8 @@ else
   echo "backport: opened $BRANCH from $BASE"
 fi
 for commit in "$@"; do
-  git cherry-pick -x "$commit" || { echo "backport: $commit does not apply cleanly; resolve, git cherry-pick --continue, then rerun the gate" >&2; exit 1; }
+  git cherry-pick -x "$commit" || { echo "backport: $commit does not apply cleanly; resolve, then git cherry-pick --continue" >&2; exit 1; }
 done
-sh scripts/quality-gate.sh fast
+# The gate is the pull request's CI (AGENTS.md rule 16): open the backport's
+# pull request through scripts/integration-pipeline.py.
 echo "backport: $BRANCH is ready locally; push it, wait for its push checks, then tag the next patch on it"
