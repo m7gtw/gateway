@@ -437,12 +437,15 @@ class PublicRule(unittest.TestCase):
         review = re.findall(r"\n  review:\n    name: ([^\n]+)",
                             (ROOT / ".github/workflows/dependency-review.yml").read_text(encoding="utf-8"))
         self.assertEqual(sorted(c["context"] for c in required),
-                         sorted([jobs[name] for name in ("gate", "hygiene", "private-lists", "semgrep", "security")] + review))
+                         sorted([jobs[name] for name in ("gate", "hygiene", "private-lists", "semgrep", "security",
+                                                          "browser-gate")] + review))
         self.assertEqual(review, ["Dependency review"])
-        self.assertEqual(sorted(jobs), ["gate", "hygiene", "private-lists", "release", "release-gate", "security", "semgrep",
-                                        "stages"])
-        # The release jobs run on a tag or a manual run only: required on a
-        # pull request, they would never report and hold every change.
+        self.assertEqual(sorted(jobs), ["browser", "browser-gate", "browser-plan", "gate", "hygiene", "private-lists", "release",
+                                        "release-gate", "security", "semgrep", "stages"])
+        # The release jobs run on a push or a manual run only: required on a
+        # pull request, they would never report and hold every change. The
+        # browser suite reports through its one job, which always runs on a
+        # pull request.
         self.assertNotIn(jobs["release-gate"], [c["context"] for c in required])
         self.assertNotIn("Release gate", " ".join(c["context"] for c in required))
         # Only GitHub Actions can report them.

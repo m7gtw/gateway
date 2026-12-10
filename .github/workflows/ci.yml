@@ -569,6 +569,128 @@ jobs:
             cat "$RUNNER_TEMP/semgrep/summary.md" >> "$GITHUB_STEP_SUMMARY"
           fi
 
+  # The console's browser suite on a pull request whose change can affect
+  # it (scripts/browser-suite-needed.py: the console, the site or docs, or a
+  # Go package the console preview builds on), in 8 shards of 2 Playwright
+  # workers (about 12 minutes each). It left the release gate: a change that
+  # cannot affect it does not wait for it. "Browser suite" is the one
+  # required check: it passes when the suite was not needed or every shard
+  # passed.
+  browser-plan:
+    name: Browser suite needed
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      needed: ${{ steps.plan.outputs.needed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - id: plan
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          needed=$(python3 scripts/browser-suite-needed.py --base "$BASE")
+          echo "needed=$needed" >> "$GITHUB_OUTPUT"
+          echo "Browser suite needed: $needed" >> "$GITHUB_STEP_SUMMARY"
+
+  browser:
+    name: Browser suite ${{ matrix.shard }}
+    needs: browser-plan
+    if: needs.browser-plan.outputs.needed == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1/8, 2/8, 3/8, 4/8, 5/8, 6/8, 7/8, 8/8]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: node
+        name: Node version of the image build
+        run: |
+          version=$(sed -n 's/^FROM .*node:\([0-9][0-9.]*\)-alpine@sha256:.*/\1/p' Dockerfile)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "no pinned node image in the Dockerfile" >&2; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ steps.node.outputs.version }}
+          package-manager-cache: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14.7"
+      - name: Dependencies (explicit setup; the gate never downloads)
+        run: |
+          npm --prefix web ci --no-audit --no-fund
+          go mod download
+      - name: Test service images (pinned by digest)
+        run: |
+          compose=deploy/validation/test-services/compose.yaml
+          images=$(sed -nE 's/^[[:space:]]*image:[[:space:]]*\$\{[A-Z_]+:-([^}]+@sha256:[0-9a-f]{64})\}[[:space:]]*$/\1/p' "$compose" | sort -u)
+          printf '%s\n' "$images" | while read -r image; do docker pull --quiet "$image"; done
+      - name: Allow unprivileged user namespaces
+        # Chrome's sandbox and the Go tests' network denial use them; Ubuntu
+        # 24.04 refuses them by default. The runner VM is discarded after.
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: The browser suite (one shard)
+        env:
+          GATEWAY_GATE_GROUP: browser
+          GATEWAY_GATE_SHARD: ${{ matrix.shard }}
+          PLAYWRIGHT_CHANNEL: chrome
+        run: scripts/quality-gate.sh public-release
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ failure() }}
+        with:
+          name: playwright-report-${{ strategy.job-index }}
+          path: |
+            web/playwright-report
+            web/test-results
+          if-no-files-found: ignore
+          retention-days: 7
+
+  browser-gate:
+    name: Browser suite
+    if: ${{ always() && github.event_name == 'pull_request' }}
+    needs: [browser-plan, browser]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Not needed, or every shard passed
+        env:
+          PLAN: ${{ needs.browser-plan.result }}
+          NEEDED: ${{ needs.browser-plan.outputs.needed }}
+          RESULT: ${{ needs.browser.result }}
+        run: |
+          if [ "$PLAN" != success ]; then
+            echo "::error::the browser suite plan did not pass ($PLAN)"
+            exit 1
+          fi
+          if [ "$NEEDED" = false ]; then
+            echo "The change cannot affect the browser suite: not run."
+            exit 0
+          fi
+          if [ "$RESULT" != success ]; then
+            echo "::error::a browser shard did not pass ($RESULT); rerun only the failed job: gh run rerun $GITHUB_RUN_ID --failed"
+            exit 1
+          fi
+
   # The release gate on the public tree (scripts/quality-gate.sh
   # public-release) on every push to main or to a release line and on a
   # manual run, never on a pull request (it is no required check): the
@@ -587,11 +709,10 @@ jobs:
     if: github.event_name != 'pull_request'
     strategy:
       fail-fast: false
-      # 20 jobs, sized from the runs of 2026-12-10 to end within about 12
+      # 12 jobs, sized from the runs of 2026-12-10 to end within about 12
       # minutes of starting: the race round (66 minutes of work) in 7 shards
-      # balanced by scripts/go-test-times.json, the browser suite (19 minutes
-      # per shard in 6 with 2 workers) in 8 with 2 workers each (4 workers on
-      # the 4-vCPU runner took 24 minutes a shard and timed tests out),
+      # balanced by scripts/go-test-times.json (the browser suite runs on
+      # the pull request: the browser jobs below),
       # each dynamic-scan profile (8 minutes) alone, the fuzzing (10) apart
       # from the other package checks (8). No max-parallel: the account runs
       # 20 jobs at once and this run's other jobs end within about 10
@@ -613,14 +734,6 @@ jobs:
           - {group: go-race, shard: 5/7, timeout: 30}
           - {group: go-race, shard: 6/7, timeout: 30}
           - {group: go-race, shard: 7/7, timeout: 30}
-          - {group: browser, shard: 1/8, timeout: 30}
-          - {group: browser, shard: 2/8, timeout: 30}
-          - {group: browser, shard: 3/8, timeout: 30}
-          - {group: browser, shard: 4/8, timeout: 30}
-          - {group: browser, shard: 5/8, timeout: 30}
-          - {group: browser, shard: 6/8, timeout: 30}
-          - {group: browser, shard: 7/8, timeout: 30}
-          - {group: browser, shard: 8/8, timeout: 30}
           - {group: dynamic-scan, shard: 1/2, timeout: 30}
           - {group: dynamic-scan, shard: 2/2, timeout: 30}
           - {group: security, shard: "", timeout: 30}

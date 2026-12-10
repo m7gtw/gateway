@@ -701,7 +701,7 @@ class ReleaseJobs(unittest.TestCase):
         self.assertEqual(release_groups_problems(SCRIPT.read_text(encoding="utf-8"), text), [])
         for planted in (re.sub(r"\n +- \{group: package,[^\n]*", "", text),
                         re.sub(r"\n +- \{group: go-race, shard: 3/7,[^\n]*", "", text),
-                        text.replace("{group: browser, shard: 2/8,", "{group: browser, shard: 1/8,", 1)):
+                        text.replace("{group: go-race, shard: 2/7,", "{group: go-race, shard: 1/7,", 1)):
             with self.subTest(planted=len(planted)):
                 self.assertNotEqual(planted, text)
                 self.assertNotEqual(release_groups_problems(SCRIPT.read_text(encoding="utf-8"), planted), [])
@@ -716,8 +716,8 @@ class ReleaseJobs(unittest.TestCase):
         restores = re.findall(r"uses: actions/cache[^\n]*\n(?:\s+with:\n)?((?:\s{10}[^\n]*\n)*)", job)
         self.assertEqual([re.search(r"key: ([^\n]+)", r).group(1) for r in restores], [TOOLS_KEY])
         self.assertNotIn("actions/cache/save", job)
-        # At most 20 jobs, all at once: a cap would only delay the last wave.
-        self.assertLessEqual(len(evidence_module().release_matrix(text)), 20)
+        # At most 16 jobs, all at once: a cap would only delay the last wave.
+        self.assertLessEqual(len(evidence_module().release_matrix(text)), 16)
         self.assertNotRegex(job, r"\n +max-parallel:")
         aggregate = text.split("\n  release-gate:\n", 1)[1]
         self.assertIn("    name: Release gate (every group passed)\n", aggregate)
@@ -785,6 +785,10 @@ LEFT_TO_OTHER_JOBS = {
     "python3 scripts/go-test-shards.py --deny-network --count=1 --timeout=60m": "go-race",
     # The Security scan job: the same scanners, rules and policies, live.
     "scripts/security-scan.sh --publication stub": "security",
+    # The pull request's browser jobs (GATEWAY_GATE_GROUP=browser), when
+    # the change can affect the console (scripts/browser-suite-needed.py).
+    "node web/scripts/check-browser.mjs": "browser",
+    "npm --prefix web run test:browser": "browser",
 }
 
 
@@ -823,6 +827,9 @@ def left_out_problems(script_text=None, workflow_text=None):
         problems.append("the Security scan job does not run scripts/security-scan.sh on every event")
     if {stage for _job, stage, *_ in matrix(workflow_text)} < {"go", "postgres", "static", "unit"}:
         problems.append("the fast gate lost a stage job")
+    browser = workflow_text.split("\n  browser:\n", 1)[-1].split("\n  browser-gate:\n", 1)[0]
+    if "GATEWAY_GATE_GROUP: browser" not in browser or "scripts/quality-gate.sh public-release" not in browser:
+        problems.append("no pull request job runs the browser suite")
     return problems
 
 

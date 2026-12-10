@@ -60,7 +60,7 @@ class Matrix(unittest.TestCase):
             "group dropped": re.sub(r"\n +- \{group: security,[^\n]*", "", text),
             "shard dropped": re.sub(r"\n +- \{group: go-race, shard: 2/7,[^\n]*", "", text),
             "shard twice": text.replace("{group: go-race, shard: 4/7,", "{group: go-race, shard: 3/7,", 1),
-            "shard counts differ": text.replace("{group: browser, shard: 8/8,", "{group: browser, shard: 8/9,", 1),
+            "shard counts differ": text.replace("{group: go-race, shard: 7/7,", "{group: go-race, shard: 7/8,", 1),
             # checks and go run in the same run's Gate jobs, not here.
             "a group the public release gate does not run": text.replace(
                 "{group: package, shard: \"\",", "{group: checks, shard: \"\",", 1),
@@ -92,7 +92,7 @@ class Verdict(unittest.TestCase):
         cases = {
             "failed shard": [dict(j, conclusion="failure") if j["name"] == "Release gate go-race 2/7" else j for j in jobs()],
             "skipped aggregate": [dict(j, conclusion="skipped") if j["name"] == evidence.AGGREGATE else j for j in jobs()],
-            "missing shard": [j for j in jobs() if j["name"] != "Release gate browser 3/8"],
+            "missing shard": [j for j in jobs() if j["name"] != "Release gate go-race 3/7"],
             "still running": [dict(j, status="in_progress", conclusion=None) if j["name"] == names[0] else j for j in jobs()],
         }
         for name, listed in cases.items():
@@ -102,10 +102,10 @@ class Verdict(unittest.TestCase):
                 self.assertTrue(reasons and reasons[0].startswith("run 7: "), reasons)
 
     def test_a_shard_rerun_alone_counts_by_its_latest_attempt(self):
-        first = [dict(j, conclusion="failure") if j["name"] == "Release gate browser 4/8" else j for j in jobs(attempt=1)]
+        first = [dict(j, conclusion="failure") if j["name"] == "Release gate go-race 4/7" else j for j in jobs(attempt=1)]
         # gh run rerun --failed: attempt 2 reruns the failed shard and the
         # aggregate that needs it; the others keep their attempt-1 result.
-        second = [j for j in jobs(attempt=2) if j["name"] in ("Release gate browser 4/8", evidence.AGGREGATE)]
+        second = [j for j in jobs(attempt=2) if j["name"] in ("Release gate go-race 4/7", evidence.AGGREGATE)]
         found, reasons = self.find([run()], {7: first + second})
         self.assertEqual((found["id"], reasons), (7, []))
         # And the other way round: passed first, failed when rerun.

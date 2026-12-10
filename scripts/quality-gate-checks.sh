@@ -116,9 +116,13 @@ private_tree() {
 # scripts/test_gate_groups.py proves that every command the public release
 # gate leaves out is one the public fast gate runs, or one of the two whose
 # coverage is stated here (the Go round and the security scan).
-public_release_groups="go-race package fuzz security dynamic-scan browser"
+public_release_groups="go-race package fuzz security dynamic-scan"
+# The console's browser suite runs on the pull request instead, in jobs of
+# its own when the change can affect it (ci.yml, the browser jobs;
+# scripts/browser-suite-needed.py): no release job runs it.
+public_pull_request_groups="browser"
 if [ "$profile" = public ] && [ "$mode" = release ] && [ "$group" != all ]; then
-  case " $public_release_groups " in
+  case " $public_release_groups $public_pull_request_groups " in
     *" $group "*) ;;
     *) echo "GATEWAY_GATE_GROUP=$group: the public release gate runs $public_release_groups; the CI run's Gate jobs run the rest" >&2; exit 2 ;;
   esac
@@ -166,9 +170,13 @@ stage_wanted() {
 in_group() {
   for name in "$@"; do
     if [ "$group" = all ] || [ "$name" = "$group" ]; then
-      # The public release gate runs only its own groups (above).
+      # The public release gate runs only its own groups (above), and a
+      # pull request's browser jobs name theirs.
       if [ "$profile" != public ] || [ "$mode" != release ]; then return 0; fi
       case " $public_release_groups " in *" $name "*) return 0 ;; esac
+      if [ "$group" != all ]; then
+        case " $public_pull_request_groups " in *" $name "*) return 0 ;; esac
+      fi
     fi
   done
   return 1
