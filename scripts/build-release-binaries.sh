@@ -21,6 +21,15 @@
 # scripts/build-release-image.sh. RELEASE_BINARIES_ALLOW_MODIFIED=1 lets a
 # local rehearsal build a modified tree; the executables say so.
 # GATEWAY_SKIP_UI_BUILD=1 reuses an existing web/dist (rehearsals only).
+#
+# The release build splits in two steps, so its jobs end within minutes (all
+# six at once took eight to ten minutes on a 4-vCPU runner):
+#   RELEASE_BINARIES_GOOS=linux|darwin|windows builds only that system's two
+#       executables into OUT_DIR/<goos>-<arch>/ and packs nothing; stdout's one
+#       line is the SHA-256 of their sorted `sha256sum` listing
+#   RELEASE_BINARIES_FROM=DIR packs the six executables DIR holds (the three
+#       jobs' outputs, checked by the caller against their listings) instead
+#       of building them, then runs the host's one as below
 # Needs Go, Node.js with npm, Python 3 and git.
 set -eu
 cd "$(dirname "$0")/.."
@@ -65,15 +74,22 @@ export SOURCE_DATE_EPOCH
 # Ambient build flags must not change the executables.
 unset GOFLAGS
 began=$(date +%s)
-if [ "${GATEWAY_SKIP_UI_BUILD:-0}" != 1 ]; then
+only=${RELEASE_BINARIES_GOOS:-}
+from=${RELEASE_BINARIES_FROM:-}
+case "$only" in '' | linux | darwin | windows) ;; *) echo 'RELEASE_BINARIES_GOOS must be linux, darwin or windows' >&2; exit 2 ;; esac
+if [ -n "$only" ] && [ -n "$from" ]; then echo 'RELEASE_BINARIES_GOOS and RELEASE_BINARIES_FROM do not combine' >&2; exit 2; fi
+# Packing executables built elsewhere needs no console: they embed it.
+if [ -z "$from" ] && [ "${GATEWAY_SKIP_UI_BUILD:-0}" != 1 ]; then
   # Stdout carries one line only, the digest at the end: the tools' own
   # output goes to stderr.
   npm --prefix web ci --no-audit --no-fund >&2
   npm --prefix web run build >&2
 fi
-if [ ! -f web/dist/index.html ]; then echo 'web/dist is missing' >&2; exit 1; fi
-echo "console built in $(( $(date +%s) - began ))s" >&2
-go run ./cmd/edition -out "$work/edition" >&2
+if [ -z "$from" ]; then
+  if [ ! -f web/dist/index.html ]; then echo 'web/dist is missing' >&2; exit 1; fi
+  echo "console built in $(( $(date +%s) - began ))s" >&2
+fi
+if [ -z "$only" ]; then go run ./cmd/edition -out "$work/edition" >&2; fi
 # The six targets build at once: one at a time took 56 s each (5.6 minutes
 # of the release's 7-minute binaries job), most of it in single-threaded
 # links. The builds are reproducible (-trimpath, no VCS stamp, the commit's
@@ -82,8 +98,16 @@ go run ./cmd/edition -out "$work/edition" >&2
 mkdir -p "$work/logs"
 pids=
 set -- linux amd64 linux arm64 darwin amd64 darwin arm64 windows amd64 windows arm64
+if [ -n "$from" ]; then
+  # The executables come from the build jobs; nothing is built here.
+  set --
+  [ -d "$from" ] || { echo "RELEASE_BINARIES_FROM: $from is not a directory" >&2; exit 1; }
+  mkdir -p "$work/binaries"
+  cp -R "$from"/. "$work/binaries/"
+fi
 while [ "$#" -gt 0 ]; do
   goos="$1"; goarch="$2"; shift 2
+  if [ -n "$only" ] && [ "$goos" != "$only" ]; then continue; fi
   extension=''; if [ "$goos" = windows ]; then extension='.exe'; fi
   (
     started=$(date +%s)
@@ -98,6 +122,14 @@ for entry in $pids; do
   cat "$work/logs/${entry#*:}.log" >&2
 done
 if [ -n "$failed" ]; then echo "release binaries failed to build:$failed" >&2; exit 1; fi
+if [ -n "$only" ]; then
+  mkdir -p "$out"
+  cp -R "$work/binaries"/. "$out/"
+  listing=$(cd "$out" && find . -type f | LC_ALL=C sort | xargs sha256sum | sha256sum | cut -d' ' -f1)
+  echo "release executables of $version for $only built in $(( $(date +%s) - began ))s; listing $listing" >&2
+  echo "$listing"
+  exit 0
+fi
 sums=$(python3 -I scripts/release_assets.py pack --binaries "$work/binaries" --edition "$work/edition" \
   --version "$version" --epoch "$SOURCE_DATE_EPOCH" --out "$out")
 # The builder's own executable, read back out of its archive, must say what

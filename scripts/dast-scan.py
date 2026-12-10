@@ -122,6 +122,9 @@ MAX_UNAVAILABLE_SHARE = 0.01
 ALL_FLAGS_SETTINGS = "\nmcp_execution:\n  protocol_version: auto\n"
 MIN_FLAGS_ON_SHARE = 0.85
 PROFILES = ("shipped", "all-flags")
+# The two passes (passes() below), each a CI job of its own with --pass: the
+# same rules and floors, judged on the part of the contract the pass attacks.
+PASSES = ("inference", "admin")
 # The alias of the shipped configuration the scan calls. The contract's model
 # fields carry no example, so ZAP would send a made-up name that every route
 # refuses with 403 before its handler runs: the copy of the contract ZAP
@@ -307,6 +310,14 @@ def unreported(report, exceptions, flaky):
         seen.setdefault(identifier, set()).update(where)
     return [f"{entry['id']} on {path}" for entry in exceptions if entry["flaky"] == flaky
             for path in sorted(set(entry["paths"]) - seen.get(entry["id"], set()))]
+
+
+def stale_failures(report, exceptions):
+    """An accepted entry nothing reports is stale: judged on the all-flags
+    profile (an operation behind a flag answers 404 in the shipped one), over
+    both passes."""
+    return [f"{EXCEPTIONS}: {entry} is accepted but ZAP did not report it; remove it, or mark it 'flaky: true' with the reason in its statement"
+            for entry in unreported(report, exceptions, flaky=False)]
 
 
 def coverage(log):
@@ -808,7 +819,10 @@ def scan(args):
         raise ScanError("the dynamic scan needs the owned test PostgreSQL (GATEWAY_TEST_DATABASE_URL); run it under scripts/with-test-services.py")
     exceptions = parse_exceptions((ROOT / EXCEPTIONS).read_text(encoding="utf-8"))
     spec = without_header_parameters(with_scan_alias(without_stops((ROOT / OPENAPI).read_text(encoding="utf-8"))))
-    declared = operations(spec)
+    selected = (args.pass_,) if args.pass_ else PASSES
+    parts = [(name, part) for name, part in passes(spec) if name in selected]
+    # The operations this run attacks: the import floor is judged on them.
+    declared = sum(operations(part) for _, part in parts)
     if declared < 1:
         raise ScanError(f"{OPENAPI}: no operation found")
     docker("version", timeout=30)
@@ -824,7 +838,7 @@ def scan(args):
             # inference API first, then the admin API. In one pass the attack
             # on the admin API changes policies and keys, and the inference
             # routes attacked after it are refused before their handlers.
-            for name, part in passes(spec):
+            for name, part in parts:
                 work_pass = work / name
                 work_pass.mkdir()
                 with Database(database_url, f"{run}_{name}") as database, \
@@ -853,47 +867,98 @@ def scan(args):
             provider.shutdown()
         report = {"site": [site for part in reports for site in part.get("site", [])]}
         output, log = "\n".join(outputs), "\n".join(logs)
+        count = imported(output)
+        stats = {"profile": args.profile, "passes": list(selected), "imported": count, "declared": declared,
+                 "provider_reached": Provider.reached}
         if args.report:
             args.report.mkdir(parents=True, exist_ok=True)
             (args.report / "zap-report.json").write_text(json.dumps(report, indent=1), encoding="utf-8")
             (args.report / "zap-output.txt").write_text(output, encoding="utf-8")
             (args.report / "gateway.log").write_text(log, encoding="utf-8")
+            (args.report / "scan.json").write_text(json.dumps(stats), encoding="utf-8")
             (args.report / "coverage.json").write_text(json.dumps({route: sorted(statuses) for route, statuses in sorted(coverage(log).items())}, indent=1), encoding="utf-8")
+    # What each request or run shows on its own: an alert not accepted, a
+    # 5xx other than 503, a crash, a panic, a credential the attack broke.
     failures, informational, accepted = verdict(report, exceptions)
-    more, requests, unavailable = server_errors(log)
-    failures += more
-    routes = coverage(log)
-    more, reached, total = coverage_failures(routes, args.profile, Provider.reached)
-    failures += more
-    # An accepted entry nothing reports is stale. Only the all-flags profile
-    # can say so: an operation behind a flag answers 404 in the shipped one.
-    if args.profile == "all-flags":
-        failures += [f"{EXCEPTIONS}: {entry} is accepted but ZAP did not report it; remove it, or mark it 'flaky: true' with the reason in its statement"
-                     for entry in unreported(report, exceptions, flaky=False)]
+    failures += [f for f in server_errors(log)[0] if not f.startswith(("the gateway answered 503", "the gateway logged no request"))]
     if crashed:
         failures.append("the gateway stopped answering during the scan")
     if PANIC.search(log):
         failures.append("the gateway logged a panic during the scan")
     if not crashed:
         failures += after_failures
-    count = imported(output)
-    if count is None or count < declared * MIN_IMPORTED_SHARE:
-        failures.append(f"ZAP imported {count} URLs of {declared} operations (at least {MIN_IMPORTED_SHARE:.0%} required): the scan did not cover the contract")
+    whole = set(selected) == set(PASSES)
+    if whole:
+        # The profile's floors (503 share, routes reached, 2xx routes, the
+        # provider, imported operations, stale accepted entries), over both
+        # passes. A run of one pass leaves them to --judge over both passes'
+        # reports (the CI's jobs of the two passes, then one job that reads
+        # both): judged on one pass, a floor set for both would not hold.
+        more, summary = judge(args.profile, report, log, Provider.reached, count, declared, exceptions)
+        failures += more
     seconds = int(time.monotonic() - started)
     if failures:
         raise ScanError("\n".join(failures) + f"\n{len(failures)} dynamic-scan finding(s) in {seconds}s ({args.profile} profile); fix the gateway, or accept a false positive in {EXCEPTIONS}")
-    quiet = unreported(report, exceptions, flaky=True)
-    if quiet:
-        print("flaky accepted alerts not reported by this run: " + "; ".join(quiet))
-    print(f"coverage ({args.profile}): {reached} of {total} routes answered beyond {', '.join(map(str, NOT_REACHED))}; "
-          f"{sum(1 for statuses in routes.values() if any(200 <= c < 300 for c in statuses))} answered 2xx; "
-          f"{Provider.reached} requests reached the stand-in provider; alias capabilities: {', '.join(gateway.capabilities)}")
+    print(f"alias capabilities: {', '.join(gateway.capabilities)}")
     if args.profile == "all-flags":
         print(f"all-flags profile: {len(gateway.flags_on)} flags turned on; left off, needing a service or trust setting: "
               + (", ".join(gateway.flags_off) or "none"))
-    print(f"dynamic scan ({args.profile}) passed in {seconds}s: {count} URLs imported from {declared} operations, {requests} requests "
-          f"({unavailable} answered 503, none another 5xx), no alert of risk low or higher outside {accepted} accepted, "
-          f"{informational} not judged")
+    if whole:
+        print(summary)
+    print(f"dynamic scan ({args.profile}, {' and '.join(selected)} pass{'es' if whole else ''}) passed in {seconds}s: {count} URLs imported, "
+          f"no alert of risk low or higher outside {accepted} accepted, {informational} not judged"
+          + ("" if whole else "; the profile's floors are judged over both passes (--judge)"))
+
+
+def judge(profile, report, log, provider_reached, count, declared, exceptions):
+    """(failures, summary): a profile's floors over both passes."""
+    failures = [f for f in server_errors(log)[0] if f.startswith(("the gateway answered 503", "the gateway logged no request"))]
+    _, requests, unavailable = server_errors(log)
+    routes = coverage(log)
+    more, reached, total = coverage_failures(routes, profile, provider_reached)
+    failures += more
+    # An accepted entry nothing reports is stale. Only the all-flags profile
+    # can say so: an operation behind a flag answers 404 in the shipped one.
+    if profile == "all-flags":
+        failures += stale_failures(report, exceptions)
+    if count is None or count < declared * MIN_IMPORTED_SHARE:
+        failures.append(f"ZAP imported {count} URLs of {declared} operations (at least {MIN_IMPORTED_SHARE:.0%} required): the scan did not cover the contract")
+    quiet = unreported(report, exceptions, flaky=True)
+    summary = ((f"flaky accepted alerts not reported by this run: {'; '.join(quiet)}\n" if quiet else "")
+               + f"coverage ({profile}): {reached} of {total} routes answered beyond {', '.join(map(str, NOT_REACHED))}; "
+               f"{sum(1 for statuses in routes.values() if any(200 <= c < 300 for c in statuses))} answered 2xx; "
+               f"{provider_reached} requests reached the stand-in provider; {count} URLs imported from {declared} operations; "
+               f"{requests} requests ({unavailable} answered 503)")
+    return failures, summary
+
+
+def judge_reports(directories):
+    """--judge: a profile's two passes, from their --report directories:
+    the floors a run of both passes judges itself."""
+    reports, logs, metas = [], [], []
+    for directory in directories:
+        try:
+            metas.append(json.loads((directory / "scan.json").read_text(encoding="utf-8")))
+            reports.append(json.loads((directory / "zap-report.json").read_text(encoding="utf-8")))
+            logs.append((directory / "gateway.log").read_text(encoding="utf-8"))
+        except (OSError, ValueError) as error:
+            raise ScanError(f"{directory}: no scan report ({error})") from None
+    profiles = {meta.get("profile") for meta in metas}
+    covered = sorted(name for meta in metas for name in meta.get("passes", []))
+    if len(profiles) != 1 or covered != sorted(PASSES):
+        raise ScanError(f"the reports are of the profiles {sorted(map(str, profiles))} and the passes {covered}, "
+                        f"not both passes of one profile once each")
+    profile = profiles.pop()
+    counts = [meta.get("imported") for meta in metas]
+    count = None if any(c is None for c in counts) else sum(counts)
+    failures, summary = judge(profile, {"site": [s for r in reports for s in r.get("site", [])]}, "\n".join(logs),
+                              sum(int(meta.get("provider_reached") or 0) for meta in metas), count,
+                              sum(int(meta.get("declared") or 0) for meta in metas),
+                              parse_exceptions((ROOT / EXCEPTIONS).read_text(encoding="utf-8")))
+    if failures:
+        raise ScanError("\n".join(failures) + f"\n{len(failures)} dynamic-scan finding(s) over both passes ({profile} profile)")
+    print(summary)
+    print(f"dynamic scan ({profile}): both passes judged together, every floor held")
 
 
 def self_test(args):
@@ -928,9 +993,15 @@ def main(argv=None):
     parser.add_argument("--profile", choices=PROFILES, default="shipped",
                         help="shipped: config/gateway.yaml as it is; all-flags: with every feature flag on that it validates with")
     parser.add_argument("--self-test", action="store_true", help="prove the scanner reports a planted vulnerability")
+    parser.add_argument("--pass", dest="pass_", choices=PASSES,
+                        help="run only this pass (a CI job each); without it, both, one after the other")
+    parser.add_argument("--judge", type=Path, nargs="+", metavar="REPORT_DIR",
+                        help="judge a profile's floors over its two passes' report directories")
     args = parser.parse_args(argv)
     try:
-        if args.self_test:
+        if args.judge:
+            judge_reports(args.judge)
+        elif args.self_test:
             self_test(args)
         else:
             scan(args)

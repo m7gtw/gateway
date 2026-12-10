@@ -442,8 +442,8 @@ class PublicRule(unittest.TestCase):
                          sorted([jobs[name] for name in ("gate", "hygiene", "private-lists", "semgrep", "security",
                                                           "release-gate", "release-build")] + review))
         self.assertEqual(review, ["Dependency review"])
-        self.assertEqual(sorted(jobs), ["gate", "hygiene", "private-lists", "release", "release-binaries", "release-build",
-                                        "release-gate", "release-image", "release-scan", "security", "security-scan",
+        self.assertEqual(sorted(jobs), ["dynamic-scan-judge", "gate", "hygiene", "private-lists", "release", "release-binaries", "release-build",
+                                        "release-gate", "release-image", "release-pack", "release-scan", "security", "security-scan",
                                         "semgrep", "stages"])
         # Everything runs on the pull request, the release gate and the
         # release build included: each reports through its one aggregate

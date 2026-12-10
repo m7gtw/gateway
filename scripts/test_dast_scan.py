@@ -323,6 +323,50 @@ class Inputs(unittest.TestCase):
             self.assertIn("POST /v1/chat/completions", dast.MUST_ANSWER_2XX[profile], profile)
         self.assertGreater(dast.MIN_ROUTES_REACHED["all-flags"], dast.MIN_ROUTES_REACHED["shipped"])
 
+    def test_a_profile_s_floors_are_judged_over_its_two_passes(self):
+        """A CI job runs one pass; one job then judges the profile's floors
+        (503 share, routes reached, 2xx routes, the provider, imported
+        operations, stale accepted entries) over both passes' reports."""
+        import tempfile
+        line = lambda route, status: json.dumps({"msg": "request", "route": route, "status": status})  # noqa: E731
+        found = alert("40018", 3, ("PUT", "/api/v1/admin/price-book"))
+        with tempfile.TemporaryDirectory() as temporary:
+            def write(name, profile, name_of_pass, log, provider, *alerts_, imported=500, declared=500):
+                directory = Path(temporary) / name
+                directory.mkdir()
+                (directory / "scan.json").write_text(json.dumps({"profile": profile, "passes": [name_of_pass], "imported": imported,
+                                                                 "declared": declared, "provider_reached": provider}))
+                (directory / "zap-report.json").write_text(json.dumps(report(*alerts_)))
+                (directory / "gateway.log").write_text("\n".join(log))
+                return directory
+            # The inference pass alone is under the floors (most of its
+            # routes refused, 503s over 1%); with the admin pass it holds.
+            inference = write("i", "all-flags", "inference", [line("POST /v1/chat/completions", 200)] * 2
+                              + [line(f"GET /v1/x{n}", 404) for n in range(4)] + [line("POST /v1/chat/completions", 503)], 3)
+            admin = write("a", "all-flags", "admin", [line(f"GET /api/v1/admin/r{n}", 200) for n in range(400)]
+                          + [line("GET /api/v1/admin/keys", 200)], 0, found)
+            quiet = write("q", "all-flags", "admin", [line(f"GET /api/v1/admin/r{n}", 200) for n in range(400)], 0)
+            shipped = write("s", "shipped", "admin", [line("GET /api/v1/admin/keys", 200)], 0, found)
+            original, floors, musts = dast.EXCEPTIONS, dast.MIN_ROUTES_REACHED, dast.MUST_ANSWER_2XX
+            (Path(temporary) / "exceptions.yaml").write_text(ACCEPTED)
+            dast.EXCEPTIONS = str(Path(temporary) / "exceptions.yaml")
+            dast.MIN_ROUTES_REACHED = {"shipped": 0.1, "all-flags": 0.55}
+            dast.MUST_ANSWER_2XX = {"shipped": (), "all-flags": ("POST /v1/chat/completions", "GET /api/v1/admin/keys")}
+            try:
+                dast.judge_reports([inference, admin])
+                with self.assertRaisesRegex(dast.ScanError, "is accepted but ZAP did not report it"):
+                    dast.judge_reports([inference, quiet])
+                with self.assertRaisesRegex(dast.ScanError, "only"):
+                    dast.judge_reports([inference, write("few", "all-flags", "admin", [line("GET /api/v1/admin/keys", 200)], 0, found)])
+                with self.assertRaisesRegex(dast.ScanError, "imported"):
+                    dast.judge_reports([inference, write("short", "all-flags", "admin", [line(f"GET /api/v1/admin/r{n}", 200) for n in range(400)]
+                                                         + [line("GET /api/v1/admin/keys", 200)], 0, found, imported=10)])
+                for directories in ([admin], [admin, admin], [inference, shipped]):
+                    with self.assertRaisesRegex(dast.ScanError, "not both passes of one profile"):
+                        dast.judge_reports(directories)
+            finally:
+                dast.EXCEPTIONS, dast.MIN_ROUTES_REACHED, dast.MUST_ANSWER_2XX = original, floors, musts
+
     def test_coverage_and_panic_evidence(self):
         self.assertEqual(dast.imported("Number of Imported URLs: 964\nTotal of 964 URLs"), 964)
         self.assertEqual(dast.imported("Number of Imported URLs: 201\nx\nNumber of Imported URLs: 748\n"), 949)

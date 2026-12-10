@@ -42,8 +42,9 @@ fi
 # the browser suite through Playwright's --shard, the Go rounds
 # through go-test-shards.py --shard, whose own tests prove its shards cover
 # the plan exactly once, the fuzzing through fuzz-targets.py --shard (each
-# target in one shard), and the dynamic scan by profile (1/2 the self-test
-# and the shipped profile, 2/2 every flag on). Only those five groups of the
+# target in one shard), and the dynamic scan by profile and pass (1/4 the
+# self-test and the shipped profile's inference pass, 2/4 its admin pass,
+# 3/4 and 4/4 the same with every flag on). Only those five groups of the
 # release gate take it,
 # and the static, go and postgres stages of the fast gate, one stage per job
 # (GATEWAY_GATE_STAGES, below): the public CI splits the Go round with
@@ -57,8 +58,8 @@ if [ -n "$shard" ]; then
       browser | go | go-race | fuzz) ;;
       dynamic-scan)
         case "$shard" in
-          1/2 | 2/2) ;;
-          *) echo 'GATEWAY_GATE_SHARD splits the dynamic-scan group in two: 1/2 or 2/2' >&2; exit 2 ;;
+          1/4 | 2/4 | 3/4 | 4/4) ;;
+          *) echo 'GATEWAY_GATE_SHARD splits the dynamic-scan group in four: 1/4 to 4/4' >&2; exit 2 ;;
         esac
         ;;
       *) echo 'GATEWAY_GATE_SHARD splits only the browser, go, go-race, fuzz and dynamic-scan groups of the release gate' >&2; exit 2 ;;
@@ -1262,17 +1263,27 @@ fi
 # minutes when measured (the self-test 16 s), so full and release
 # only, in a group of its own: next to the security group's scanners it was
 # the longest job of the release. Needs Docker and the owned
-# PostgreSQL; neither is ever skipped. Each profile scans for about eight
-# minutes, so the release jobs run them in two shards (1/2 the self-test and
-# the shipped profile, 2/2 every flag on); unsharded, both run here.
+# PostgreSQL; neither is ever skipped. Each profile scans for eight to
+# thirteen minutes in two passes (inference, then admin, each on a gateway
+# and database of its own), so the release jobs run one pass each, in four
+# shards; unsharded, everything runs here.
 if { [ "$mode" = full ] || [ "$mode" = release ]; } && in_group dynamic-scan && section 'dynamic scan' go api security tooling deploy; then
-  if [ "$shard" != 2/2 ]; then
-    python3 scripts/dast-scan.py --self-test
-    python3 scripts/dast-scan.py --profile shipped --report test-results/dast/shipped
-  fi
-  if [ "$shard" != 1/2 ]; then
-    python3 scripts/dast-scan.py --profile all-flags --report test-results/dast/all-flags
-  fi
+  case "$shard" in
+    '')
+      python3 scripts/dast-scan.py --self-test
+      python3 scripts/dast-scan.py --profile shipped --report test-results/dast/shipped
+      python3 scripts/dast-scan.py --profile all-flags --report test-results/dast/all-flags
+      ;;
+    # One pass each: each profile's floors are judged over its two passes'
+    # reports by the CI job that reads them (dast-scan.py --judge).
+    1/4)
+      python3 scripts/dast-scan.py --self-test
+      python3 scripts/dast-scan.py --profile shipped --pass inference --report test-results/dast/shipped-inference
+      ;;
+    2/4) python3 scripts/dast-scan.py --profile shipped --pass admin --report test-results/dast/shipped-admin ;;
+    3/4) python3 scripts/dast-scan.py --profile all-flags --pass inference --report test-results/dast/all-flags-inference ;;
+    4/4) python3 scripts/dast-scan.py --profile all-flags --pass admin --report test-results/dast/all-flags-admin ;;
+  esac
 fi
 if [ "$mode" = release ] && in_group security && section 'security scan' security; then
   scripts/security-scan.sh --publication "${SECURITY_PUBLICATION:-release-$(git rev-parse --short=12 HEAD)-$(date -u +%Y%m%d%H%M%S)}"

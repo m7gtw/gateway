@@ -64,9 +64,9 @@ class Matrix(unittest.TestCase):
         daily = DAILY.read_text(encoding="utf-8")
         plants = {
             "group dropped": re.sub(r"\n +- \{group: security,[^\n]*", "", text),
-            "shard dropped": re.sub(r"\n +- \{group: dynamic-scan, shard: 2/2,[^\n]*", "", text),
-            "shard twice": text.replace("{group: dynamic-scan, shard: 2/2,", "{group: dynamic-scan, shard: 1/2,", 1),
-            "shard counts differ": text.replace("{group: dynamic-scan, shard: 2/2,", "{group: dynamic-scan, shard: 2/3,", 1),
+            "shard dropped": re.sub(r"\n +- \{group: dynamic-scan, shard: 2/4,[^\n]*", "", text),
+            "shard twice": text.replace("{group: dynamic-scan, shard: 2/4,", "{group: dynamic-scan, shard: 1/4,", 1),
+            "shard counts differ": text.replace("{group: dynamic-scan, shard: 2/4,", "{group: dynamic-scan, shard: 2/3,", 1),
             "a daily group on the pull request too": text.replace("{group: package, shard: \"\",", "{group: fuzz, shard: \"\",", 1),
             # checks and go run in the same run's Gate jobs, not here.
             "a group the public release gate does not run": text.replace(
@@ -105,10 +105,10 @@ class Verdict(unittest.TestCase):
     def test_a_failed_skipped_or_missing_job_is_not_evidence(self):
         names = expected()
         cases = {
-            "failed shard": [dict(j, conclusion="failure") if j["name"] == "Release gate dynamic-scan 2/2" else j for j in jobs()],
+            "failed shard": [dict(j, conclusion="failure") if j["name"] == "Release gate dynamic-scan 2/4" else j for j in jobs()],
             "failed build": [dict(j, conclusion="failure") if j["name"] == evidence.BUILD else j for j in jobs()],
             "skipped aggregate": [dict(j, conclusion="skipped") if j["name"] == evidence.AGGREGATE else j for j in jobs()],
-            "missing shard": [j for j in jobs() if j["name"] != "Release gate dynamic-scan 1/2"],
+            "missing shard": [j for j in jobs() if j["name"] != "Release gate dynamic-scan 1/4"],
             "missing build": [j for j in jobs() if j["name"] != evidence.BUILD],
             "still running": [dict(j, status="in_progress", conclusion=None) if j["name"] == names[0] else j for j in jobs()],
         }
@@ -119,10 +119,10 @@ class Verdict(unittest.TestCase):
                 self.assertTrue(reasons and reasons[0].startswith("run 7: "), reasons)
 
     def test_a_shard_rerun_alone_counts_by_its_latest_attempt(self):
-        first = [dict(j, conclusion="failure") if j["name"] == "Release gate dynamic-scan 1/2" else j for j in jobs(attempt=1)]
+        first = [dict(j, conclusion="failure") if j["name"] == "Release gate dynamic-scan 1/4" else j for j in jobs(attempt=1)]
         # gh run rerun --failed: attempt 2 reruns the failed shard and the
         # aggregate that needs it; the others keep their attempt-1 result.
-        second = [j for j in jobs(attempt=2) if j["name"] in ("Release gate dynamic-scan 1/2", evidence.AGGREGATE)]
+        second = [j for j in jobs(attempt=2) if j["name"] in ("Release gate dynamic-scan 1/4", evidence.AGGREGATE)]
         found, reasons = self.find([run()], {7: first + second})
         self.assertEqual((found["id"], reasons), (7, []))
         # And the other way round: passed first, failed when rerun.
@@ -208,11 +208,11 @@ else:
         self.assertFalse((self.dir / "output").exists())
 
     def test_refuses_a_failed_shard_or_a_bad_sha(self):
-        self.fixture["jobs"] = [dict(j, conclusion="cancelled") if j["name"] == "Release gate dynamic-scan 1/2" else j
+        self.fixture["jobs"] = [dict(j, conclusion="cancelled") if j["name"] == "Release gate dynamic-scan 1/4" else j
                                 for j in self.fixture["jobs"]]
         done = self.check()
         self.assertEqual(done.returncode, 1)
-        self.assertIn("Release gate dynamic-scan 1/2: cancelled", done.stderr)
+        self.assertIn("Release gate dynamic-scan 1/4: cancelled", done.stderr)
         self.assertIn("gh run rerun", done.stderr)
         self.assertEqual(self.check(sha="HEAD").returncode, 1)
 

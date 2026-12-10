@@ -545,18 +545,29 @@ class Workflow(unittest.TestCase):
         self.build = jobs_of((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))
 
     def test_the_files_are_built_once_from_the_declared_version_with_no_cache(self):
-        job = self.build["release-binaries"]
-        self.assertRegex(job, r"permissions:\n      contents: read\n    outputs:")
-        self.assertIn("ref: ${{ github.event.pull_request.head.sha || github.sha }}", job)
-        self.assertIn("version=$(python3 scripts/release-image.py next)", job)
-        self.assertIn("RELEASE_TRUST_KEYS=release/licensing/trust-keys.json scripts/build-release-binaries.sh "
-                      '"$RUNNER_TEMP/assets" "$version"', job)
-        self.assertIn("cache: false", job)
-        self.assertIn("package-manager-cache: false", job)
-        self.assertNotIn("actions/cache", job)
-        self.assertNotIn("environment:", job)
+        # Each system's executables in a job of its own, then one job packs
+        # the six, after checking each system's against the listing its
+        # job stated.
+        build, pack = self.build["release-binaries"], self.build["release-pack"]
+        self.assertIn("goos: [linux, darwin, windows]", build)
+        self.assertIn("RELEASE_BINARIES_GOOS=$GOOS_ONLY RELEASE_TRUST_KEYS=release/licensing/trust-keys.json "
+                      'scripts/build-release-binaries.sh "$RUNNER_TEMP/binaries" "$version"', build)
+        self.assertIn('RELEASE_BINARIES_FROM="$RUNNER_TEMP/executables" RELEASE_TRUST_KEYS=release/licensing/trust-keys.json '
+                      'scripts/build-release-binaries.sh "$RUNNER_TEMP/assets" "$version"', pack)
+        for goos in ("linux", "darwin", "windows"):
+            self.assertIn(f"{goos}-sha256: ${{{{ steps.build.outputs.{goos}-sha256 }}}}", build)
+            self.assertIn(f"{goos.upper()}_SHA256: ${{{{ needs.release-binaries.outputs.{goos}-sha256 }}}}", pack)
+        self.assertIn('[ "$got" = "$want" ]', pack)
+        for job in (build, pack):
+            self.assertRegex(job, r"permissions:\n      contents: read\n    outputs:")
+            self.assertIn("ref: ${{ github.event.pull_request.head.sha || github.sha }}", job)
+            self.assertIn("version=$(python3 scripts/release-image.py next)", job)
+            self.assertIn("cache: false", job)
+            self.assertIn("package-manager-cache: false", job)
+            self.assertNotIn("actions/cache", job)
+            self.assertNotIn("environment:", job)
         for name, other in {**self.jobs, **self.build}.items():
-            self.assertEqual("scripts/build-release-binaries.sh" in other, name == "release-binaries", name)
+            self.assertEqual("scripts/build-release-binaries.sh" in other, name in ("release-binaries", "release-pack"), name)
 
     def test_every_action_is_pinned_by_commit(self):
         for name, job in {**self.jobs, **self.build}.items():
@@ -565,8 +576,8 @@ class Workflow(unittest.TestCase):
 
     def test_each_architecture_is_scanned_from_the_digest_the_build_job_stated(self):
         job = self.build["release-scan"]
-        self.assertIn("needs: [release-image, release-binaries]", job)
-        self.assertIn("SUMS_SHA256: ${{ needs.release-binaries.outputs.sums-sha256 }}", job)
+        self.assertIn("needs: [release-image, release-pack]", job)
+        self.assertIn("SUMS_SHA256: ${{ needs.release-pack.outputs.sums-sha256 }}", job)
         self.assertIn('--release-assets "$RUNNER_TEMP/assets" --release-assets-sha256 "$SUMS_SHA256" '
                       '--release-arch "${ARCHIVE#linux-}"', job)
         self.assertIn("fail-fast: true", job)

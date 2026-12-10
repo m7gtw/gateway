@@ -38,10 +38,13 @@
 # that every stage and release group has its jobs here, and the cache rules
 # below; scripts/release-evidence.py is what a tag reads of this run.
 #
-# Caches seeded by main. A push to main runs only the Gate and hygiene jobs:
-# it reads no cache but the pinned security tools, builds with empty Go
-# caches, runs every gate section (scripts/gate_records.py refuses records on
-# such a run) and, once a job passed, saves what it built: the Go build and
+# Caches seeded by main. A push to main runs only the Gate and hygiene jobs,
+# which gate nothing: they start from main's own latest caches (the Go build
+# and module caches, npm's, the pinned tools; never a pull request's), so
+# they end within minutes instead of holding a dozen runners for thirteen
+# while the next pull request waits; they run every gate section
+# (scripts/gate_records.py refuses records on such a run) and, once a job
+# passed, save what it built: the Go build and
 # test caches, the module cache, staticcheck's cache, the pinned tools, the
 # npm cache and the records of the gate sections that passed. It gates
 # nothing. A pull request restores them, falling back to its own earlier run's
@@ -123,8 +126,9 @@ jobs:
           version=$(sed -n 's/^FROM .*node:\([0-9][0-9.]*\)-alpine@sha256:.*/\1/p' Dockerfile)
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "no pinned node image in the Dockerfile" >&2; exit 1; }
           echo "version=$version" >> "$GITHUB_OUTPUT"
-      # The setup actions cache nothing: the caches below are restored only
-      # on a pull request and saved only by a push to main.
+      # The setup actions cache nothing: the caches below are saved only by a
+      # push to main whose job passed, and restored by pull requests and by
+      # the next push to main.
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: ${{ steps.node.outputs.version }}
@@ -141,7 +145,7 @@ jobs:
       # an older one only saves less work. The pull request's base commit is
       # the exact key when main's run of it seeded the cache.
       - name: Go build and test cache (restore)
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' || env.SEED == 'true'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -152,7 +156,7 @@ jobs:
             go-build-${{ runner.os }}-${{ runner.arch }}-${{ matrix.cache }}-${{ hashFiles('go.sum') }}-
             go-build-${{ runner.os }}-${{ runner.arch }}-${{ matrix.cache }}-
       - name: Go modules (restore)
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' || env.SEED == 'true'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/go/pkg/mod
@@ -160,7 +164,7 @@ jobs:
           restore-keys: |
             go-mod-${{ runner.os }}-${{ runner.arch }}-
       - name: npm cache (restore)
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' || env.SEED == 'true'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.npm
@@ -171,7 +175,7 @@ jobs:
       # (no fallback key): any pin, installer or Python change installs anew.
       - id: ci-tools
         name: Pinned helm, kubectl and the OpenAPI environment (cache)
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' || env.SEED == 'true'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -387,11 +391,10 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14.7"
-      # As in the gate jobs: restored only on a pull request, exactly as a
-      # push to main installed them; a push installs afresh.
+      # As in the gate jobs: exactly as a push to main installed them.
       - id: hygiene-tools
         name: Pinned gitleaks and actionlint (cache)
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' || env.SEED == 'true'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/m7gtw-tooling/hygiene-bin
@@ -626,9 +629,10 @@ jobs:
   # reruns alone (gh run rerun <run> --failed): the jobs hand nothing to each
   # other, and the evidence check reads each job's latest attempt.
   #
-  # The groups every pull request runs, by group and shard: 4 jobs, each
-  # within about eleven minutes (dynamic-scan 1/2 the self-test and the
-  # shipped profile, 2/2 every flag on). The race round and the fuzzing run
+  # The groups every pull request runs, by group and shard: 6 jobs, each
+  # within about ten minutes (dynamic-scan by profile and pass: 1/4 the
+  # self-test and the shipped profile's inference pass, 2/4 its admin pass,
+  # 3/4 and 4/4 the same with every flag on). The race round and the fuzzing run
   # daily on main (daily.yml), with the browser suite. Longest first: queued
   # jobs start roughly in the order they are listed.
   # scripts/test_public_gate.py checks that every group of
@@ -641,8 +645,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {group: dynamic-scan, shard: 1/2, timeout: 30}
-          - {group: dynamic-scan, shard: 2/2, timeout: 30}
+          - {group: dynamic-scan, shard: 1/4, timeout: 30}
+          - {group: dynamic-scan, shard: 2/4, timeout: 30}
+          - {group: dynamic-scan, shard: 3/4, timeout: 30}
+          - {group: dynamic-scan, shard: 4/4, timeout: 30}
           - {group: security, shard: "", timeout: 30}
           - {group: package, shard: "", timeout: 30}
     runs-on: ubuntu-24.04
@@ -737,6 +743,45 @@ jobs:
           GATEWAY_GATE_SHARD: ${{ matrix.shard }}
         run: |
           scripts/quality-gate.sh public-release
+      # Each pass's report, for the job that judges each profile's floors
+      # over its two passes.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: matrix.group == 'dynamic-scan'
+        with:
+          name: dast-${{ strategy.job-index }}
+          path: test-results/dast
+          if-no-files-found: error
+          retention-days: 1
+
+  # Each profile's floors, over its two passes' reports at once: the share
+  # of 503s, the routes reached and those that must answer 2xx, the stand-in
+  # provider reached, the imported operations, and (all-flags) the accepted
+  # alerts of scripts/dast-exceptions.yaml that no pass reported any more.
+  # One pass alone would not hold a floor set for both.
+  dynamic-scan-judge:
+    name: Release gate dynamic-scan floors over both passes
+    needs: release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14.7"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: dast-*
+          path: ${{ runner.temp }}/dast
+          merge-multiple: true
+      - name: scripts/dast-scan.py --judge, each profile over its two passes
+        run: |
+          python3 scripts/dast-scan.py --judge "$RUNNER_TEMP/dast/shipped-inference" "$RUNNER_TEMP/dast/shipped-admin"
+          python3 scripts/dast-scan.py --judge "$RUNNER_TEMP/dast/all-flags-inference" "$RUNNER_TEMP/dast/all-flags-admin"
 
   release-gate:
     name: Release gate (every group passed)
@@ -745,7 +790,7 @@ jobs:
     # required check of every pull request; the tag's evidence job requires
     # it, and every job it needs, on the tagged commit.
     if: ${{ always() && github.event_name != 'push' }}
-    needs: [release]
+    needs: [release, dynamic-scan-judge]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: {}
@@ -753,8 +798,9 @@ jobs:
       - name: Every release group passed
         env:
           RESULT: ${{ needs.release.result }}
+          ACCEPTED: ${{ needs.dynamic-scan-judge.result }}
         run: |
-          if [ "$RESULT" != success ]; then
+          if [ "$RESULT" != success ] || [ "$ACCEPTED" != success ]; then
             echo "::error::a release group did not pass ($RESULT); rerun only the failed job: gh run rerun $GITHUB_RUN_ID --failed"
             exit 1
           fi
@@ -834,19 +880,26 @@ jobs:
           # A tag on this commit publishes it from here.
           retention-days: 30
 
+  # The executables of one system each, in parallel (all six at once took
+  # eight to ten minutes on one runner), then one job packs the archives.
   release-binaries:
-    name: Release binaries for six targets (nothing attached)
+    name: Release executables (${{ matrix.goos }})
     if: >-
       ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request'
       && github.event.pull_request.head.repo.full_name == github.repository) }}
+    strategy:
+      fail-fast: true
+      matrix:
+        goos: [linux, darwin, windows]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
       contents: read
     outputs:
-      version: ${{ steps.build.outputs.version }}
-      commit: ${{ steps.build.outputs.commit }}
-      sums-sha256: ${{ steps.build.outputs.sums-sha256 }}
+      # One output per leg, each set by its own leg only.
+      linux-sha256: ${{ steps.build.outputs.linux-sha256 }}
+      darwin-sha256: ${{ steps.build.outputs.darwin-sha256 }}
+      windows-sha256: ${{ steps.build.outputs.windows-sha256 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -869,14 +922,79 @@ jobs:
           # A release reads nothing from a cache.
           cache: false
       - id: build
-        name: Build (cross-compiled), pack and checksum
+        name: Build this system's two executables (cross-compiled)
+        env:
+          GOOS_ONLY: ${{ matrix.goos }}
         run: |
           version=$(python3 scripts/release-image.py next)
-          # The same official build as the image: the vendor's public
-          # licence key is placed for the build, on a clean tree. The script
-          # runs the runner's own executable and fails unless it reports this
-          # version and this commit, unmodified.
-          sums=$(RELEASE_TRUST_KEYS=release/licensing/trust-keys.json scripts/build-release-binaries.sh "$RUNNER_TEMP/assets" "$version")
+          # The official build: the vendor's public licence key is placed for
+          # the build, on a clean tree.
+          listing=$(RELEASE_BINARIES_GOOS=$GOOS_ONLY RELEASE_TRUST_KEYS=release/licensing/trust-keys.json scripts/build-release-binaries.sh "$RUNNER_TEMP/binaries" "$version")
+          [[ "$listing" =~ ^[0-9a-f]{64}$ ]] || { echo "the build printed no listing digest" >&2; exit 1; }
+          echo "$GOOS_ONLY-sha256=$listing" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-executables-${{ matrix.goos }}
+          path: ${{ runner.temp }}/binaries
+          if-no-files-found: error
+          retention-days: 1
+
+  release-pack:
+    name: Release binaries for six targets (nothing attached)
+    needs: release-binaries
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.build.outputs.version }}
+      commit: ${{ steps.build.outputs.commit }}
+      sums-sha256: ${{ steps.build.outputs.sums-sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - id: node
+        name: Node version of the image build
+        run: |
+          version=$(sed -n 's/^FROM .*node:\([0-9][0-9.]*\)-alpine@sha256:.*/\1/p' Dockerfile)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "no pinned node image in the Dockerfile" >&2; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ steps.node.outputs.version }}
+          package-manager-cache: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: release-executables-*
+          path: ${{ runner.temp }}/executables
+          merge-multiple: true
+      - id: build
+        name: The executables are the built ones; pack and checksum
+        env:
+          LINUX_SHA256: ${{ needs.release-binaries.outputs.linux-sha256 }}
+          DARWIN_SHA256: ${{ needs.release-binaries.outputs.darwin-sha256 }}
+          WINDOWS_SHA256: ${{ needs.release-binaries.outputs.windows-sha256 }}
+        run: |
+          set -euo pipefail
+          # Each system's two executables against the listing its build job
+          # stated (a job output, not the downloaded artifact).
+          for goos in linux darwin windows; do
+            case "$goos" in linux) want=$LINUX_SHA256 ;; darwin) want=$DARWIN_SHA256 ;; windows) want=$WINDOWS_SHA256 ;; esac
+            [[ "$want" =~ ^[0-9a-f]{64}$ ]] || { echo "no listing digest from the $goos build" >&2; exit 1; }
+            got=$(cd "$RUNNER_TEMP/executables" && find "./$goos-amd64" "./$goos-arm64" -type f | LC_ALL=C sort | xargs sha256sum | sha256sum | cut -d' ' -f1)
+            [ "$got" = "$want" ] || { echo "the $goos executables are not the ones its build job made" >&2; exit 1; }
+          done
+          version=$(python3 scripts/release-image.py next)
+          # The same official build: the licence key placed, a clean tree;
+          # the script packs these executables and runs the runner's own,
+          # which must report this version and this commit, unmodified.
+          sums=$(RELEASE_BINARIES_FROM="$RUNNER_TEMP/executables" RELEASE_TRUST_KEYS=release/licensing/trust-keys.json scripts/build-release-binaries.sh "$RUNNER_TEMP/assets" "$version")
           [[ "$sums" =~ ^[0-9a-f]{64}$ ]] || { echo "the build printed no SHA256SUMS digest" >&2; exit 1; }
           { echo "version=$version"; echo "commit=$(git rev-parse HEAD)"; echo "sums-sha256=$sums"; } >> "$GITHUB_OUTPUT"
           { echo "Release files of **$version** (SHA256SUMS \`$sums\`):"; echo; echo '```'; cat "$RUNNER_TEMP/assets/SHA256SUMS"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
@@ -889,7 +1007,7 @@ jobs:
 
   release-scan:
     name: Release scan and SBOM (${{ matrix.platform }})
-    needs: [release-image, release-binaries]
+    needs: [release-image, release-pack]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -973,7 +1091,7 @@ jobs:
           AMD64_SHA256: ${{ needs.release-image.outputs.amd64-sha256 }}
           ARM64_SHA256: ${{ needs.release-image.outputs.arm64-sha256 }}
           # From the binaries job's outputs, likewise.
-          SUMS_SHA256: ${{ needs.release-binaries.outputs.sums-sha256 }}
+          SUMS_SHA256: ${{ needs.release-pack.outputs.sums-sha256 }}
         run: |
           set -euo pipefail
           case "$ARCHIVE" in
@@ -1031,7 +1149,7 @@ jobs:
     if: >-
       ${{ always() && (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request'
       && github.event.pull_request.head.repo.full_name == github.repository)) }}
-    needs: [release-image, release-binaries, release-scan]
+    needs: [release-image, release-binaries, release-pack, release-scan]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: {}
@@ -1040,21 +1158,22 @@ jobs:
         env:
           IMAGE: ${{ needs.release-image.result }}
           BINARIES: ${{ needs.release-binaries.result }}
+          PACK: ${{ needs.release-pack.result }}
           SCAN: ${{ needs.release-scan.result }}
           IMAGE_VERSION: ${{ needs.release-image.outputs.version }}
-          BINARIES_VERSION: ${{ needs.release-binaries.outputs.version }}
+          BINARIES_VERSION: ${{ needs.release-pack.outputs.version }}
           IMAGE_COMMIT: ${{ needs.release-image.outputs.commit }}
-          BINARIES_COMMIT: ${{ needs.release-binaries.outputs.commit }}
+          BINARIES_COMMIT: ${{ needs.release-pack.outputs.commit }}
           INDEX_DIGEST: ${{ needs.release-image.outputs.index-digest }}
           AMD64_SHA256: ${{ needs.release-image.outputs.amd64-sha256 }}
           ARM64_SHA256: ${{ needs.release-image.outputs.arm64-sha256 }}
-          SUMS_SHA256: ${{ needs.release-binaries.outputs.sums-sha256 }}
+          SUMS_SHA256: ${{ needs.release-pack.outputs.sums-sha256 }}
           SBOM_SOURCE_SHA256: ${{ needs.release-scan.outputs.sbom-source-sha256 }}
           SBOM_AMD64_SHA256: ${{ needs.release-scan.outputs.sbom-linux-amd64-sha256 }}
           SBOM_ARM64_SHA256: ${{ needs.release-scan.outputs.sbom-linux-arm64-sha256 }}
         run: |
-          if [ "$IMAGE" != success ] || [ "$BINARIES" != success ] || [ "$SCAN" != success ]; then
-            echo "::error::a release build job did not pass (image $IMAGE, binaries $BINARIES, scan $SCAN); rerun only the failed job: gh run rerun $GITHUB_RUN_ID --failed"
+          if [ "$IMAGE" != success ] || [ "$BINARIES" != success ] || [ "$PACK" != success ] || [ "$SCAN" != success ]; then
+            echo "::error::a release build job did not pass (image $IMAGE, executables $BINARIES, pack $PACK, scan $SCAN); rerun only the failed job: gh run rerun $GITHUB_RUN_ID --failed"
             exit 1
           fi
           mkdir -p "$RUNNER_TEMP/record"

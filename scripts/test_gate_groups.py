@@ -229,7 +229,7 @@ class GateGroups(unittest.TestCase):
                         expected[runner + suffix[group]] = 1
                     self.assertEqual(sharded, expected)
             for group, shard in (("checks", "1/2"), ("security", "1/2"), ("go", "3/2"), ("go", "0/2"),
-                                 ("dynamic-scan", "1/3"), ("dynamic-scan", "3/3"),
+                                 ("dynamic-scan", "1/2"), ("dynamic-scan", "5/4"),
                                  ("go", "1"), ("browser", "a/b"), ("go", "1/2 --run=x"), (None, "1/2")):
                 with self.subTest(group=group, shard=shard):
                     status, calls, _ = tree.run("release", group, shard)
@@ -238,21 +238,29 @@ class GateGroups(unittest.TestCase):
         finally:
             tree.close()
 
-    def test_the_dynamic_scan_shards_split_its_profiles(self):
-        # 1/2 the self-test and the shipped profile, 2/2 every flag on:
-        # together exactly the unsharded group.
+    def test_the_dynamic_scan_shards_split_its_profiles_and_passes(self):
+        # One pass of one profile each (the self-test with the first):
+        # together every profile's two passes once, as the unsharded group
+        # runs them.
         tree = StubTree(SCRIPT.read_text(encoding="utf-8"))
         try:
             status, whole, err = tree.run("release", "dynamic-scan")
             self.assertEqual(status, 0, err)
-            parts = Counter()
-            for shard in ("1/2", "2/2"):
+            unsharded = sorted((re.search(r"--profile (\S+)", c).group(1), p) for c in whole.elements()
+                               if "--profile" in c for p in ("admin", "inference"))
+            self.assertEqual(sum(1 for c in whole.elements() if "--self-test" in c), 1)
+            covered, self_tests = [], 0
+            for shard in ("1/4", "2/4", "3/4", "4/4"):
                 status, calls, err = tree.run("release", "dynamic-scan", shard)
                 self.assertEqual(status, 0, err)
-                scans = [c for c in calls if "dast-scan.py" in c]
-                self.assertEqual(len(scans), 2 if shard == "1/2" else 1, scans)
-                parts += Counter(scans)
-            self.assertEqual(parts, Counter(c for c in whole.elements() if "dast-scan.py" in c))
+                scans = [c for c in calls.elements() if "dast-scan.py" in c]
+                self_tests += sum(1 for c in scans if "--self-test" in c)
+                passes = [(re.search(r"--profile (\S+)", c).group(1), re.search(r"--pass (\S+)", c).group(1))
+                          for c in scans if "--profile" in c]
+                self.assertEqual(len(passes), 1, scans)
+                covered += passes
+            self.assertEqual(sorted(covered), unsharded)
+            self.assertEqual(self_tests, 1)
         finally:
             tree.close()
 

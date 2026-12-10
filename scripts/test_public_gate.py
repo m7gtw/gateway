@@ -730,8 +730,8 @@ class ReleaseJobs(unittest.TestCase):
         text = WORKFLOW.read_text(encoding="utf-8")
         self.assertEqual(release_groups_problems(SCRIPT.read_text(encoding="utf-8"), text), [])
         for planted in (re.sub(r"\n +- \{group: package,[^\n]*", "", text),
-                        re.sub(r"\n +- \{group: dynamic-scan, shard: 2/2,[^\n]*", "", text),
-                        text.replace("{group: dynamic-scan, shard: 2/2,", "{group: dynamic-scan, shard: 1/2,", 1)):
+                        re.sub(r"\n +- \{group: dynamic-scan, shard: 2/4,[^\n]*", "", text),
+                        text.replace("{group: dynamic-scan, shard: 2/4,", "{group: dynamic-scan, shard: 1/4,", 1)):
             with self.subTest(planted=len(planted)):
                 self.assertNotEqual(planted, text)
                 self.assertNotEqual(release_groups_problems(SCRIPT.read_text(encoding="utf-8"), planted), [])
@@ -758,7 +758,9 @@ class ReleaseJobs(unittest.TestCase):
         self.assertLessEqual(len(evidence_module().release_matrix(text)), 16)
         aggregate = job_block(text, "release-gate")
         self.assertIn("    name: Release gate (every group passed)\n", aggregate)
-        self.assertIn("    needs: [release]\n", aggregate)
+        self.assertIn("    needs: [release, dynamic-scan-judge]\n", aggregate)
+        accepted = job_block(text, "dynamic-scan-judge")
+        self.assertIn('python3 scripts/dast-scan.py --judge "$RUNNER_TEMP/dast/all-flags-inference" "$RUNNER_TEMP/dast/all-flags-admin"', accepted)
         self.assertIn("    if: ${{ always() && github.event_name != 'push' }}\n", aggregate)
         # The workflow runs on pushes to main and release lines (seeding
         # caches), pull requests and manual runs; a tag runs no gate of its
@@ -797,12 +799,16 @@ class ReleaseJobs(unittest.TestCase):
         text = WORKFLOW.read_text(encoding="utf-8")
         verdict = steps(text, "release-gate")[0]
         self.assertIn("RESULT: ${{ needs.release.result }}", verdict)
+        self.assertIn("ACCEPTED: ${{ needs.dynamic-scan-judge.result }}", verdict)
         script = textwrap.dedent(verdict.split("run: |\n", 1)[1])
-        for result, status in (("success", 0), ("failure", 1), ("cancelled", 1), ("skipped", 1), ("", 1)):
-            with self.subTest(result=result):
-                done = subprocess.run(["bash", "-e", "-c", script], env={"PATH": os.environ["PATH"], "RESULT": result,
-                                                                          "GITHUB_RUN_ID": "1"}, capture_output=True, text=True)
-                self.assertEqual(done.returncode, status, done.stdout + done.stderr)
+        for result in ("success", "failure", "cancelled", "skipped", ""):
+            for accepted in ("success", "failure", "skipped"):
+                with self.subTest(result=result, accepted=accepted):
+                    done = subprocess.run(["bash", "-e", "-c", script], env={"PATH": os.environ["PATH"], "RESULT": result,
+                                                                              "ACCEPTED": accepted, "GITHUB_RUN_ID": "1"},
+                                          capture_output=True, text=True)
+                    self.assertEqual(done.returncode, 0 if (result, accepted) == ("success", "success") else 1,
+                                     done.stdout + done.stderr)
 
     def test_the_entry_point_runs_the_release_gate_in_the_public_profile(self):
         entry = (ROOT / "scripts/quality-gate.sh").read_text(encoding="utf-8")
