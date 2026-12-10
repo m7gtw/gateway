@@ -69,11 +69,9 @@ jobs:
     # job needs this one.
     if: ${{ github.repository == 'm7gtw/gateway' }}
     runs-on: ubuntu-24.04
-    # It waits for the tag's CI run and its release jobs (about 35 minutes).
-    timeout-minutes: 100
+    timeout-minutes: 10
     permissions:
       contents: read
-      actions: read # this commit's CI runs and their release jobs
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
@@ -85,8 +83,6 @@ jobs:
         env:
           # Event fields reach the shell only through the environment.
           TAG: ${{ github.ref_name }}
-          GH_TOKEN: ${{ github.token }}
-          REPOSITORY: ${{ github.repository }}
         run: |
           version=$(python3 scripts/release-image.py version --tag "$TAG")
           # The release page needs its notes, release/notes/<tag>.md, and the
@@ -100,17 +96,37 @@ jobs:
           git merge-base --is-ancestor HEAD origin/main \
             || { git rev-parse --verify -q "origin/$line" >/dev/null && git merge-base --is-ancestor HEAD "origin/$line"; } \
             || { echo "$TAG is not on main nor on $line" >&2; exit 1; }
-          # ...where a CI run passed on this exact commit, every release
-          # group and shard of it included: the fast gate, the secret scan,
-          # Semgrep, actionlint and the whole release gate on this tree
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Releasing **$version** from \`$GITHUB_SHA\`." >> "$GITHUB_STEP_SUMMARY"
+
+  evidence:
+    name: Release gate passed on this commit
+    # Runs beside the image and binaries builds, which do not need it: only
+    # the publish job waits for both, so the build time hides inside the
+    # release gate's (about 35 minutes) instead of following it.
+    needs: version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    permissions:
+      contents: read
+      actions: read # this commit's CI runs and their release jobs
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          # A CI run passed on this exact commit, every release group and
+          # shard of it included: the fast gate, the secret scan, Semgrep,
+          # actionlint and the whole release gate on this tree
           # (scripts/release-evidence.py reads the commit's own matrix and
           # gate groups and each job's latest attempt; a group missing from
           # the matrix, or a job skipped, failed or absent, refuses the tag).
           # The release jobs run on the tag's own push: this waits for that
           # run (or takes a manual run that already passed on the commit).
           python3 scripts/release-evidence.py check --repository "$REPOSITORY" --sha "$GITHUB_SHA" --wait-minutes 90
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "Releasing **$version** from \`$GITHUB_SHA\`." >> "$GITHUB_STEP_SUMMARY"
 
   image:
     name: Multi-arch image (nothing pushed)
@@ -331,7 +347,7 @@ jobs:
 
   publish:
     name: Push to GHCR (private), record the digest
-    needs: [version, image, binaries, scan]
+    needs: [version, evidence, image, binaries, scan]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     # The only job that can write packages waits for a maintainer's approval

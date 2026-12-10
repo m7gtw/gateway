@@ -578,7 +578,7 @@ class Workflow(unittest.TestCase):
 
     def test_publish_checks_the_files_before_the_push_and_signs_behind_the_switch(self):
         job = self.jobs["publish"]
-        self.assertIn("needs: [version, image, binaries, scan]", job)
+        self.assertIn("needs: [version, evidence, image, binaries, scan]", job)
         self.assertIn("environment: release", job)
         steps = steps_of(job)
 
