@@ -587,10 +587,11 @@ jobs:
     if: github.event_name != 'pull_request'
     strategy:
       fail-fast: false
-      # 17 jobs, sized from the run of 2026-12-10 to end within about 12
+      # 20 jobs, sized from the runs of 2026-12-10 to end within about 12
       # minutes of starting: the race round (66 minutes of work) in 7 shards
       # balanced by scripts/go-test-times.json, the browser suite (19 minutes
-      # per shard in 6 with 2 workers) in 5 with 4 Playwright workers each,
+      # per shard in 6 with 2 workers) in 8 with 2 workers each (4 workers on
+      # the 4-vCPU runner took 24 minutes a shard and timed tests out),
       # each dynamic-scan profile (8 minutes) alone, the fuzzing (10) apart
       # from the other package checks (8). No max-parallel: the account runs
       # 20 jobs at once and this run's other jobs end within about 10
@@ -612,11 +613,14 @@ jobs:
           - {group: go-race, shard: 5/7, timeout: 30}
           - {group: go-race, shard: 6/7, timeout: 30}
           - {group: go-race, shard: 7/7, timeout: 30}
-          - {group: browser, shard: 1/5, timeout: 30}
-          - {group: browser, shard: 2/5, timeout: 30}
-          - {group: browser, shard: 3/5, timeout: 30}
-          - {group: browser, shard: 4/5, timeout: 30}
-          - {group: browser, shard: 5/5, timeout: 30}
+          - {group: browser, shard: 1/8, timeout: 30}
+          - {group: browser, shard: 2/8, timeout: 30}
+          - {group: browser, shard: 3/8, timeout: 30}
+          - {group: browser, shard: 4/8, timeout: 30}
+          - {group: browser, shard: 5/8, timeout: 30}
+          - {group: browser, shard: 6/8, timeout: 30}
+          - {group: browser, shard: 7/8, timeout: 30}
+          - {group: browser, shard: 8/8, timeout: 30}
           - {group: dynamic-scan, shard: 1/2, timeout: 30}
           - {group: dynamic-scan, shard: 2/2, timeout: 30}
           - {group: security, shard: "", timeout: 30}
@@ -697,10 +701,8 @@ jobs:
         env:
           GATEWAY_GATE_GROUP: ${{ matrix.group }}
           GATEWAY_GATE_SHARD: ${{ matrix.shard }}
-          # The browser suite runs in the runner's Google Chrome, with a
-          # worker per vCPU of the runner (web/playwright.config.ts).
+          # The browser suite runs in the runner's Google Chrome.
           PLAYWRIGHT_CHANNEL: chrome
-          PLAYWRIGHT_WORKERS: "4"
         run: |
           scripts/quality-gate.sh public-release
       # The Playwright report (traces, screenshots and the error context of

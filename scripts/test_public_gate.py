@@ -701,7 +701,7 @@ class ReleaseJobs(unittest.TestCase):
         self.assertEqual(release_groups_problems(SCRIPT.read_text(encoding="utf-8"), text), [])
         for planted in (re.sub(r"\n +- \{group: package,[^\n]*", "", text),
                         re.sub(r"\n +- \{group: go-race, shard: 3/7,[^\n]*", "", text),
-                        text.replace("{group: browser, shard: 2/5,", "{group: browser, shard: 1/5,", 1)):
+                        text.replace("{group: browser, shard: 2/8,", "{group: browser, shard: 1/8,", 1)):
             with self.subTest(planted=len(planted)):
                 self.assertNotEqual(planted, text)
                 self.assertNotEqual(release_groups_problems(SCRIPT.read_text(encoding="utf-8"), planted), [])
@@ -716,8 +716,8 @@ class ReleaseJobs(unittest.TestCase):
         restores = re.findall(r"uses: actions/cache[^\n]*\n(?:\s+with:\n)?((?:\s{10}[^\n]*\n)*)", job)
         self.assertEqual([re.search(r"key: ([^\n]+)", r).group(1) for r in restores], [TOOLS_KEY])
         self.assertNotIn("actions/cache/save", job)
-        # At most 17 jobs, all at once: a cap would only delay the last wave.
-        self.assertLessEqual(len(evidence_module().release_matrix(text)), 17)
+        # At most 20 jobs, all at once: a cap would only delay the last wave.
+        self.assertLessEqual(len(evidence_module().release_matrix(text)), 20)
         self.assertNotRegex(job, r"\n +max-parallel:")
         aggregate = text.split("\n  release-gate:\n", 1)[1]
         self.assertIn("    name: Release gate (every group passed)\n", aggregate)

@@ -9,10 +9,9 @@ if (!statePath || !baseURL)
 export default defineConfig({
   testDir: "./tests/browser",
   fullyParallel: true,
-  // Two by default; the public CI's release jobs set PLAYWRIGHT_WORKERS to
-  // the runner's four vCPUs, which with five shards ends the suite within
-  // about 12 minutes per job instead of 19 with two workers and six shards.
-  workers: Number(process.env.PLAYWRIGHT_WORKERS) || 2,
+  // Two: on the CI's 4-vCPU runner four workers made a shard slower (24
+  // minutes against 19) and timed tests out; the release jobs shard instead.
+  workers: 2,
   timeout: 30_000,
   // In the public CI a failed test runs once more: passing then, it is
   // reported "flaky" (list and HTML report) and the job passes, so a timing
