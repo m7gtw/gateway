@@ -537,32 +537,36 @@ def steps_of(job):
 
 
 class Workflow(unittest.TestCase):
+    """The tag's jobs (release.yml) and the pull request's release build
+    (ci.yml), which makes what the tag publishes."""
+
     def setUp(self):
         self.jobs = jobs_of((ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8"))
+        self.build = jobs_of((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))
 
-    def test_the_files_are_built_once_from_the_checked_version_with_no_cache(self):
-        job = self.jobs["binaries"]
-        self.assertIn("needs: version\n", job)
+    def test_the_files_are_built_once_from_the_declared_version_with_no_cache(self):
+        job = self.build["release-binaries"]
         self.assertRegex(job, r"permissions:\n      contents: read\n    outputs:")
+        self.assertIn("ref: ${{ github.event.pull_request.head.sha || github.sha }}", job)
+        self.assertIn("version=$(python3 scripts/release-image.py next)", job)
         self.assertIn("RELEASE_TRUST_KEYS=release/licensing/trust-keys.json scripts/build-release-binaries.sh "
-                      '"$RUNNER_TEMP/assets" "$VERSION"', job)
-        self.assertIn("VERSION: ${{ needs.version.outputs.version }}", job)
+                      '"$RUNNER_TEMP/assets" "$version"', job)
         self.assertIn("cache: false", job)
         self.assertIn("package-manager-cache: false", job)
         self.assertNotIn("actions/cache", job)
         self.assertNotIn("environment:", job)
-        for name, other in self.jobs.items():
-            self.assertEqual("scripts/build-release-binaries.sh" in other, name == "binaries", name)
+        for name, other in {**self.jobs, **self.build}.items():
+            self.assertEqual("scripts/build-release-binaries.sh" in other, name == "release-binaries", name)
 
     def test_every_action_is_pinned_by_commit(self):
-        for name, job in self.jobs.items():
+        for name, job in {**self.jobs, **self.build}.items():
             for use in re.findall(r"uses: (\S+)", job):
                 self.assertRegex(use, r"^[\w.-]+/[\w./-]+@[0-9a-f]{40}$", (name, use))
 
     def test_each_architecture_is_scanned_from_the_digest_the_build_job_stated(self):
-        job = self.jobs["scan"]
-        self.assertIn("needs: [image, binaries]", job)
-        self.assertIn("SUMS_SHA256: ${{ needs.binaries.outputs.sums-sha256 }}", job)
+        job = self.build["release-scan"]
+        self.assertIn("needs: [release-image, release-binaries]", job)
+        self.assertIn("SUMS_SHA256: ${{ needs.release-binaries.outputs.sums-sha256 }}", job)
         self.assertIn('--release-assets "$RUNNER_TEMP/assets" --release-assets-sha256 "$SUMS_SHA256" '
                       '--release-arch "${ARCHIVE#linux-}"', job)
         self.assertIn("fail-fast: true", job)
@@ -578,7 +582,9 @@ class Workflow(unittest.TestCase):
 
     def test_publish_checks_the_files_before_the_push_and_signs_behind_the_switch(self):
         job = self.jobs["publish"]
-        self.assertIn("needs: [version, evidence, image, binaries, scan]", job)
+        self.assertIn("needs: [version, evidence]", job)
+        # The pull request run's files, downloaded by its id before any check.
+        self.assertEqual(job.count("run-id: ${{ needs.evidence.outputs.run-id }}"), 3)
         self.assertIn("environment: release", job)
         steps = steps_of(job)
 
@@ -590,8 +596,8 @@ class Workflow(unittest.TestCase):
         self.assertLess(final, push, "a file that is not the built one stops the release before anything is public")
         self.assertIn('--sums-sha256 "$SUMS_SHA256"', steps[final])
         self.assertIn('--sbom "$RUNNER_TEMP/evidence/sbom-source.cdx.json" --sbom-sha256 "$SBOM_SHA256"', steps[final])
-        self.assertIn("SBOM_SHA256: ${{ needs.scan.outputs.sbom-source-sha256 }}", steps[final])
-        self.assertIn("SUMS_SHA256: ${{ needs.binaries.outputs.sums-sha256 }}", job)
+        self.assertIn("SBOM_SHA256: ${{ needs.evidence.outputs.sbom-source-sha256 }}", steps[final])
+        self.assertIn("SUMS_SHA256: ${{ needs.evidence.outputs.sums-sha256 }}", job)
         self.assertLess(push, sign)
         self.assertLess(sign, attest)
         self.assertLess(attest, record)
@@ -652,7 +658,7 @@ class Workflow(unittest.TestCase):
         self.assertGreater(minutes * 60, limit + 120)
 
     def test_the_binaries_are_built_with_the_go_of_the_image(self):
-        self.assertIn("go-version-file: go.mod", self.jobs["binaries"])
+        self.assertIn("go-version-file: go.mod", self.build["release-binaries"])
         go_mod = (ROOT / "go.mod").read_text(encoding="utf-8")
         dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
         toolchain = re.search(r"^toolchain go(\S+)$", go_mod, re.M).group(1)

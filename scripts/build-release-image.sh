@@ -4,7 +4,7 @@
 # the per-platform archives and then pushes the same blobs.
 # usage: scripts/build-release-image.sh OUT_DIR [SOURCE_URL]
 #
-# RELEASE_VERSION is the release's version (the tag's, without the v), which
+# RELEASE_VERSION is the release's version (release/next-version's), which
 # the image's binary reports; unset, the NPX package's (rehearsals).
 #
 # RELEASE_TRUST_KEYS names the vendor's public licence keys for an official

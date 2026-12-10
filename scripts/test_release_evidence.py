@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""scripts/release-evidence.py: a tag needs a push run where every release job passed.
+"""scripts/release-evidence.py: a tag publishes what a passed pull request run built.
 
 The matrix is read from the real workflow and the groups from the real gate;
 the runs and jobs are fixtures shaped like the GitHub API's, and the command
@@ -14,7 +14,6 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import time
 import unittest
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -33,9 +32,9 @@ def expected():
     return evidence.expected_jobs(WORKFLOW.read_text(encoding="utf-8"), CHECKS.read_text(encoding="utf-8"))
 
 
-def run(id_=7, sha=SHA, event="push", conclusion="success"):
+def run(id_=7, sha=SHA, event="pull_request", conclusion="success", head="o/r"):
     return {"id": id_, "head_sha": sha, "event": event, "status": "completed", "conclusion": conclusion,
-            "html_url": f"https://github.com/o/r/actions/runs/{id_}"}
+            "head_repository": {"full_name": head}, "html_url": f"https://github.com/o/r/actions/runs/{id_}"}
 
 
 def jobs(conclusion="success", attempt=1, names=None):
@@ -49,18 +48,26 @@ class Matrix(unittest.TestCase):
         names = expected()
         groups = evidence.gate_groups(CHECKS.read_text(encoding="utf-8"))
         for group in groups:
+            if group in evidence.PLANNED:
+                continue
             self.assertTrue(any(re.fullmatch(rf"Release gate {re.escape(group)}( \d+/\d+)?", n) for n in names), group)
-        self.assertEqual(names[-1], evidence.AGGREGATE)
+        self.assertEqual(names[-3:], [evidence.PLAN, evidence.AGGREGATE, evidence.BUILD])
         self.assertEqual(len(names), len(set(names)))
+        # The race round and the fuzzing are planned per change, never fixed.
+        self.assertFalse(any(n.startswith(("Release gate go-race", "Release gate fuzz")) for n in names), names)
 
     def test_a_dropped_group_or_shard_is_refused(self):
         text = WORKFLOW.read_text(encoding="utf-8")
         checks = CHECKS.read_text(encoding="utf-8")
         plants = {
             "group dropped": re.sub(r"\n +- \{group: security,[^\n]*", "", text),
-            "shard dropped": re.sub(r"\n +- \{group: go-race, shard: 2/7,[^\n]*", "", text),
-            "shard twice": text.replace("{group: go-race, shard: 4/7,", "{group: go-race, shard: 3/7,", 1),
-            "shard counts differ": text.replace("{group: go-race, shard: 7/7,", "{group: go-race, shard: 7/8,", 1),
+            "shard dropped": re.sub(r"\n +- \{group: dynamic-scan, shard: 2/2,[^\n]*", "", text),
+            "shard twice": text.replace("{group: dynamic-scan, shard: 2/2,", "{group: dynamic-scan, shard: 1/2,", 1),
+            "shard counts differ": text.replace("{group: dynamic-scan, shard: 2/2,", "{group: dynamic-scan, shard: 2/3,", 1),
+            "a planned group fixed too": text.replace("{group: package, shard: \"\",", "{group: fuzz, shard: \"\",", 1),
+            "no planned job": text.replace("matrix: ${{ fromJSON(needs.release-plan.outputs.matrix) }}", "matrix: {}", 1),
+            "the planned jobs ignore the plan": text.replace("GATEWAY_GATE_PLAN: ${{ runner.temp }}/plan/plan.json",
+                                                             "GATEWAY_GATE_PLANS: none", 1),
             # checks and go run in the same run's Gate jobs, not here.
             "a group the public release gate does not run": text.replace(
                 "{group: package, shard: \"\",", "{group: checks, shard: \"\",", 1),
@@ -81,7 +88,7 @@ class Matrix(unittest.TestCase):
 
 class Verdict(unittest.TestCase):
     def find(self, runs, by_run):
-        return evidence.find_evidence(runs, lambda run_id: by_run[run_id], SHA, expected())
+        return evidence.find_evidence(runs, lambda run_id: by_run[run_id], SHA, expected(), "o/r")
 
     def test_every_job_passed(self):
         found, reasons = self.find([run()], {7: jobs()})
@@ -90,9 +97,11 @@ class Verdict(unittest.TestCase):
     def test_a_failed_skipped_or_missing_job_is_not_evidence(self):
         names = expected()
         cases = {
-            "failed shard": [dict(j, conclusion="failure") if j["name"] == "Release gate go-race 2/7" else j for j in jobs()],
+            "failed shard": [dict(j, conclusion="failure") if j["name"] == "Release gate dynamic-scan 2/2" else j for j in jobs()],
+            "failed build": [dict(j, conclusion="failure") if j["name"] == evidence.BUILD else j for j in jobs()],
             "skipped aggregate": [dict(j, conclusion="skipped") if j["name"] == evidence.AGGREGATE else j for j in jobs()],
-            "missing shard": [j for j in jobs() if j["name"] != "Release gate go-race 3/7"],
+            "missing shard": [j for j in jobs() if j["name"] != "Release gate dynamic-scan 1/2"],
+            "missing plan": [j for j in jobs() if j["name"] != evidence.PLAN],
             "still running": [dict(j, status="in_progress", conclusion=None) if j["name"] == names[0] else j for j in jobs()],
         }
         for name, listed in cases.items():
@@ -102,10 +111,10 @@ class Verdict(unittest.TestCase):
                 self.assertTrue(reasons and reasons[0].startswith("run 7: "), reasons)
 
     def test_a_shard_rerun_alone_counts_by_its_latest_attempt(self):
-        first = [dict(j, conclusion="failure") if j["name"] == "Release gate go-race 4/7" else j for j in jobs(attempt=1)]
+        first = [dict(j, conclusion="failure") if j["name"] == "Release gate dynamic-scan 1/2" else j for j in jobs(attempt=1)]
         # gh run rerun --failed: attempt 2 reruns the failed shard and the
         # aggregate that needs it; the others keep their attempt-1 result.
-        second = [j for j in jobs(attempt=2) if j["name"] in ("Release gate go-race 4/7", evidence.AGGREGATE)]
+        second = [j for j in jobs(attempt=2) if j["name"] in ("Release gate dynamic-scan 1/2", evidence.AGGREGATE)]
         found, reasons = self.find([run()], {7: first + second})
         self.assertEqual((found["id"], reasons), (7, []))
         # And the other way round: passed first, failed when rerun.
@@ -113,8 +122,10 @@ class Verdict(unittest.TestCase):
         found, _ = self.find([run()], {7: jobs(attempt=1) + regressed})
         self.assertIsNone(found)
 
-    def test_only_a_passed_push_or_manual_run_on_the_exact_commit(self):
-        for name, runs in {"pull request": [run(event="pull_request")], "other commit": [run(sha="b" * 40)],
+    def test_only_a_passed_own_pull_request_or_manual_run_on_the_exact_commit(self):
+        for name, runs in {"push to main": [run(event="push")], "other commit": [run(sha="b" * 40)],
+                           "a fork's pull request": [run(head="someone/r")],
+                           "no head repository": [dict(run(), head_repository=None)],
                            "failed run": [run(conclusion="failure")], "schedule": [run(event="schedule")]}.items():
             with self.subTest(case=name):
                 found, reasons = self.find(runs, {7: jobs()})
@@ -123,8 +134,8 @@ class Verdict(unittest.TestCase):
         # The newest passing run is taken when an older one failed.
         found, _ = self.find([run(id_=7, conclusion="failure"), run(id_=9)], {9: jobs()})
         self.assertEqual(found["id"], 9)
-        # The push to main that carries the release jobs is evidence, and
-        # so is a manual run; a run whose release jobs were skipped is not.
+        # The pull request run that carries the release jobs is evidence,
+        # and so is a manual run; a run whose release jobs were skipped is not.
         found, _ = self.find([run()], {7: jobs()})
         self.assertEqual(found["id"], 7)
         found, _ = self.find([run(event="workflow_dispatch")], {7: jobs()})
@@ -166,39 +177,34 @@ else:
 ''')
         gh.chmod(0o755)
 
-    def check(self, sha=SHA, wait=None):
+    def check(self, sha=SHA):
         (self.dir / "bin/gh.json").write_text(json.dumps(self.fixture))
         env = dict(os.environ, PATH=f"{self.dir / 'bin'}:{os.environ['PATH']}", GITHUB_STEP_SUMMARY=str(self.dir / "summary.md"))
-        extra = [] if wait is None else ["--wait-minutes", str(wait)]
-        return subprocess.run([sys.executable, str(SCRIPT), "check", "--repository", "o/r", "--sha", sha, *extra],
+        return subprocess.run([sys.executable, str(SCRIPT), "check", "--repository", "o/r", "--sha", sha,
+                               "--github-output", str(self.dir / "output")],
                               env=env, capture_output=True, text=True, timeout=60)
 
-    def test_passes_and_writes_the_summary(self):
+    def test_passes_names_the_run_and_writes_the_summary(self):
         done = self.check()
         self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertIn("push run 7 passed all", done.stdout)
+        self.assertIn("pull_request run 7 passed all", done.stdout)
         self.assertIn("passed all", (self.dir / "summary.md").read_text())
+        # The publish job downloads this run's artifacts.
+        self.assertEqual((self.dir / "output").read_text(), "run-id=7\n")
 
-    def test_waits_only_while_a_run_on_the_commit_is_going(self):
-        # Every run ended: no wait, whatever --wait-minutes says.
-        self.fixture["runs"] = [run(conclusion="failure")]
-        started = time.monotonic()
-        done = self.check(wait=5)
-        self.assertEqual(done.returncode, 1)
-        self.assertLess(time.monotonic() - started, 30)
-        self.assertNotIn("waiting", done.stderr)
-        # A run still going is not evidence; with no time left, it is said.
+    def test_a_run_still_going_refuses_at_once(self):
         self.fixture["runs"] = [dict(run(), status="in_progress", conclusion=None)]
-        done = self.check(wait=0)
+        done = self.check()
         self.assertEqual(done.returncode, 1)
         self.assertIn("in_progress", done.stderr)
+        self.assertFalse((self.dir / "output").exists())
 
     def test_refuses_a_failed_shard_or_a_bad_sha(self):
-        self.fixture["jobs"] = [dict(j, conclusion="cancelled") if j["name"] == "Release gate go-race 1/7" else j
+        self.fixture["jobs"] = [dict(j, conclusion="cancelled") if j["name"] == "Release gate dynamic-scan 1/2" else j
                                 for j in self.fixture["jobs"]]
         done = self.check()
         self.assertEqual(done.returncode, 1)
-        self.assertIn("Release gate go-race 1/7: cancelled", done.stderr)
+        self.assertIn("Release gate dynamic-scan 1/2: cancelled", done.stderr)
         self.assertIn("gh run rerun", done.stderr)
         self.assertEqual(self.check(sha="HEAD").returncode, 1)
 
@@ -234,6 +240,48 @@ else:
         done = self.check()
         self.assertEqual(done.returncode, 1)
         self.assertIn("rerun it whole: gh run rerun <run>, or start a manual run", done.stderr)
+
+
+def record(**change):
+    base = {"version": "1.2.3", "commit": SHA, "run_id": "7", "index_digest": "sha256:" + "1" * 64,
+            "archive_sha256": {"linux/amd64": "2" * 64, "linux/arm64": "3" * 64}, "sums_sha256": "4" * 64,
+            "sbom_source_sha256": "5" * 64, "sbom_sha256": {"linux/amd64": "6" * 64, "linux/arm64": "7" * 64}}
+    return base | change
+
+
+class Record(unittest.TestCase):
+    """The release build's record: what the publish job checks every
+    downloaded artifact against."""
+
+    def test_a_record_of_this_commit_and_version_gives_every_digest(self):
+        outputs = evidence.check_record(record(), SHA, "1.2.3")
+        self.assertEqual(outputs, {"index-digest": "sha256:" + "1" * 64, "sums-sha256": "4" * 64,
+                                   "sbom-source-sha256": "5" * 64, "amd64-sha256": "2" * 64,
+                                   "sbom-linux-amd64-sha256": "6" * 64, "arm64-sha256": "3" * 64,
+                                   "sbom-linux-arm64-sha256": "7" * 64})
+
+    def test_another_commit_version_or_a_missing_digest_is_refused(self):
+        for name, planted in {"other commit": record(commit="b" * 40), "other version": record(version="1.2.4"),
+                              "no index": record(index_digest="1" * 64),
+                              "no arm64 archive": record(archive_sha256={"linux/amd64": "2" * 64}),
+                              "short sums": record(sums_sha256="4" * 63),
+                              "no image SBOM": record(sbom_sha256={})}.items():
+            with self.subTest(case=name), self.assertRaises(evidence.EvidenceError):
+                evidence.check_record(planted, SHA, "1.2.3")
+
+    def test_the_command_writes_the_outputs(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path, out = Path(temporary) / "build.json", Path(temporary) / "out"
+            path.write_text(json.dumps(record()))
+            done = subprocess.run([sys.executable, str(SCRIPT), "record", "--record", str(path), "--sha", SHA,
+                                   "--version", "1.2.3", "--github-output", str(out)],
+                                  capture_output=True, text=True, timeout=60)
+            self.assertEqual(done.returncode, 0, done.stderr)
+            self.assertIn("sums-sha256=" + "4" * 64 + "\n", out.read_text())
+            done = subprocess.run([sys.executable, str(SCRIPT), "record", "--record", str(path), "--sha", SHA,
+                                   "--version", "9.9.9"], capture_output=True, text=True, timeout=60)
+            self.assertEqual(done.returncode, 1)
+            self.assertIn("not 9.9.9", done.stderr)
 
 
 class Items(unittest.TestCase):

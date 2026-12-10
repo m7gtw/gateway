@@ -162,7 +162,9 @@ class Workflow(unittest.TestCase):
         self.assertIn("CERTIFICATE_IDENTITY: ${{ github.server_url }}/${{ github.workflow_ref }}", publish)
 
     def test_each_image_sbom_is_attested_from_the_digest_its_scan_leg_stated(self):
-        scan = self.jobs["scan"]
+        # The pull request's scan legs state them; the build record carries
+        # them to the tag's evidence job, whose outputs the publish job reads.
+        scan = publish_job((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))["release-scan"]
         # One output per leg: a leg sets only its own, so neither replaces the other's.
         for archive in ("linux-amd64", "linux-arm64"):
             self.assertIn(f"sbom-{archive}-sha256: ${{{{ steps.scan.outputs.sbom-{archive}-sha256 }}}}", scan)
@@ -170,8 +172,11 @@ class Workflow(unittest.TestCase):
         self.assertIn('echo "sbom-$ARCHIVE-sha256=$image_sbom" >> "$GITHUB_OUTPUT"', scan)
         steps = re.split(r"(?m)^      - ", self.jobs["publish"])[1:]
         sign = next(step for step in steps if "scripts/sign-release-image.sh" in step)
-        self.assertIn("SBOM_AMD64_SHA256: ${{ needs.scan.outputs.sbom-linux-amd64-sha256 }}", sign)
-        self.assertIn("SBOM_ARM64_SHA256: ${{ needs.scan.outputs.sbom-linux-arm64-sha256 }}", sign)
+        self.assertIn("SBOM_AMD64_SHA256: ${{ needs.evidence.outputs.sbom-linux-amd64-sha256 }}", sign)
+        self.assertIn("SBOM_ARM64_SHA256: ${{ needs.evidence.outputs.sbom-linux-arm64-sha256 }}", sign)
+        record = publish_job((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))["release-build"]
+        for arch in ("amd64", "arm64"):
+            self.assertIn(f"SBOM_{arch.upper()}_SHA256: ${{{{ needs.release-scan.outputs.sbom-linux-{arch}-sha256 }}}}", record)
 
 
 if __name__ == "__main__":

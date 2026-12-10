@@ -1,0 +1,142 @@
+# m7gtw: the whole race round and the whole fuzzing, once a day on main.
+#
+# A pull request runs the race round and the fuzzing only for the Go
+# packages its change affects (ci.yml, the release-plan and release-selected
+# jobs), so it ends within minutes. This run covers what that leaves out: a
+# race between packages the change did not touch, or a fuzz input a target
+# finds only with more time. It gates nothing: when a job fails it opens an
+# issue (or comments on the open one), and the fix goes through a pull
+# request like any change. Its passing jobs also seed the race and fuzzing
+# build caches the pull requests' jobs restore.
+#
+#   race   scripts/quality-gate.sh public-release, GATEWAY_GATE_GROUP=go-race,
+#          every package and every gateway group in seven shards
+#          (scripts/go-test-shards.py, balanced by scripts/go-test-times.json)
+#   fuzz   GATEWAY_GATE_GROUP=fuzz, every target for 20 s, in two shards
+name: Daily race and fuzzing
+
+on:
+  schedule:
+    - cron: "23 4 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: daily-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  NO_COLOR: "1"
+  PYTHONDONTWRITEBYTECODE: "1"
+
+jobs:
+  full:
+    name: Daily ${{ matrix.group }} ${{ matrix.shard }}
+    if: github.repository == 'm7gtw/gateway'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {group: go-race, shard: 1/7}
+          - {group: go-race, shard: 2/7}
+          - {group: go-race, shard: 3/7}
+          - {group: go-race, shard: 4/7}
+          - {group: go-race, shard: 5/7}
+          - {group: go-race, shard: 6/7}
+          - {group: go-race, shard: 7/7}
+          - {group: fuzz, shard: 1/2}
+          - {group: fuzz, shard: 2/2}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: node
+        name: Node version of the image build
+        run: |
+          version=$(sed -n 's/^FROM .*node:\([0-9][0-9.]*\)-alpine@sha256:.*/\1/p' Dockerfile)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "no pinned node image in the Dockerfile" >&2; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ steps.node.outputs.version }}
+          package-manager-cache: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14.7"
+      - name: Allow unprivileged user namespaces
+        # The Go tests' network denial uses them; Ubuntu 24.04 refuses them by
+        # default. The runner VM is discarded after the job.
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Pinned helm and kubectl
+        run: |
+          python3 scripts/install-ci-tools.py --dir "$RUNNER_TEMP/bin" helm kubectl
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: Dependencies (explicit setup; the gate never downloads)
+        run: |
+          npm --prefix web ci --no-audit --no-fund
+          go mod download
+      - name: Test service images (pinned by digest)
+        run: |
+          compose=deploy/validation/test-services/compose.yaml
+          images=$(sed -nE 's/^[[:space:]]*image:[[:space:]]*\$\{[A-Z_]+:-([^}]+@sha256:[0-9a-f]{64})\}[[:space:]]*$/\1/p' "$compose" | sort -u)
+          declared=$(grep -cE '^[[:space:]]*image:' "$compose")
+          found=$(printf '%s\n' "$images" | grep -c .)
+          if [ "$found" -ne "$declared" ]; then
+            echo "::error::expected $declared pinned images in $compose, found $found"
+            exit 1
+          fi
+          printf '%s\n' "$images" | while read -r image; do docker pull --quiet "$image"; done
+      - name: scripts/quality-gate.sh public-release (one group and shard, every package)
+        env:
+          GATEWAY_GATE_GROUP: ${{ matrix.group }}
+          GATEWAY_GATE_SHARD: ${{ matrix.shard }}
+        run: |
+          scripts/quality-gate.sh public-release
+      # A run on main that passed seeds the pull requests' race and fuzzing
+      # jobs (ci.yml restores the newest of this kind; the build cache is
+      # content-addressed, so another shard's still saves most of the work).
+      - name: Race or fuzzing build cache (seed)
+        if: github.ref == 'refs/heads/main'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/go-build
+          key: go-build-${{ runner.os }}-${{ runner.arch }}-${{ matrix.group }}-${{ hashFiles('go.sum') }}-${{ github.sha }}-${{ strategy.job-index }}
+
+  report:
+    name: Open an issue when the daily run failed
+    needs: full
+    if: ${{ always() && github.repository == 'm7gtw/gateway' && needs.full.result != 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      issues: write # the one issue that tracks a failing daily run
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          RESULT: ${{ needs.full.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          COMMIT: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          title="The daily race and fuzzing run failed"
+          body="The daily run on \`$COMMIT\` ended $RESULT: $RUN_URL. Read the failed job's log; a failing fuzz input is printed there and goes into the package's testdata/fuzz as a regression input with the fix."
+          open=$(gh issue list --repo "$REPOSITORY" --state open --search "\"$title\" in:title" --json number --jq '.[0].number // empty')
+          if [ -n "$open" ]; then
+            gh issue comment "$open" --repo "$REPOSITORY" --body "$body"
+          else
+            gh issue create --repo "$REPOSITORY" --title "$title" --body "$body"
+          fi

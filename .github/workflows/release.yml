@@ -1,50 +1,46 @@
-# m7gtw: release of a v* tag.
+# m7gtw: release of a v* tag. It builds and checks nothing again: it publishes
+# what the pull request run of the tagged commit already built and verified
+# (ci.yml: main is fast-forwarded to that very commit).
 #
-#   version   the tag's version (the one place it is stated: the builds
-#             stamp it), on a commit of main (or of its
-#             release/<major>.<minor> line)
-#   evidence  the push's CI run on that commit already passed, every
-#             release group and shard included; refused at once otherwise
-#   image     linux/amd64 + linux/arm64 image by Go cross-compilation,
-#             split into one archive per platform; nothing is pushed
-#   binaries  the gateway for linux, darwin and windows on amd64 and arm64,
-#             by the same Go cross-compilation, in one archive per target,
-#             with the OpenAPI document and SHA256SUMS; nothing is uploaded
-#             to the release yet (scripts/build-release-binaries.sh)
-#   scan      per platform, in parallel: a fresh security publication and
-#             its offline replay, with the network denied, of what ships:
-#             that platform's archive (Trivy and Syft), the three binaries of
-#             that architecture (build settings, Trivy and Syft) and the
-#             source SBOM with its licence policy; the image SBOM. The source
-#             scanners ran in the CI run the evidence job reads (its Security
-#             scan job, same commit); docs/ci.md lists what runs where. The
-#             amd64 leg keeps the source SBOM and states its SHA-256
-#   publish   push of exactly the scanned index to ghcr.io as a private
-#             package, the digest checked before and after; when the
+#   version   the tag's version, which must be the one release/next-version
+#             declares at the commit (the version the pull request's build
+#             stamped), on a commit of main (or of its release/<major>.<minor>
+#             line)
+#   evidence  a pull request run of this repository (or a manual run) on
+#             that commit passed every job: the public gate, the scanners,
+#             every release group and shard and the release build
+#             (scripts/release-evidence.py check); refused at once
+#             otherwise. Its release-build-record artifact is checked (this
+#             commit, this version, every digest) and its digests become this
+#             job's outputs
+#   publish   after a maintainer's approval in the "release" environment: the
+#             run's image, binaries and scan evidence downloaded by its id and
+#             checked against those digests; push of exactly the scanned index
+#             to ghcr.io, the digest checked before and after; when the
 #             repository is public, the keyless signature, the SBOM
-#             attestations and the build provenance, of the image and of
-#             the release files, after the chart; the record
+#             attestations and the build provenance, of the image and of the
+#             release files, after the chart; the record
 #   release-page
-#             the GitHub release of the tag, from release/notes/<tag>.md
-#             with the recorded digests and the release files attached,
-#             both checked against the digests the publish job stated
-#             (scripts/github-release.py)
+#             the GitHub release of the tag, from release/notes/<tag>.md (or
+#             the change log) with the recorded digests and the release files
+#             attached, both checked against the digests the publish job
+#             stated (scripts/github-release.py)
 #
-# The release gate is not part of a tag run: the push to main runs it on this
-# tree before the tag (ci.yml, the release jobs), and the evidence job refuses
-# a commit where any job of that run did not pass. A private repository's run
+# The image and the binaries were built from a clean tree with no cache, at
+# release/next-version's version, and each platform's fresh security
+# publication and offline replay (the image archive, the three binaries of
+# that architecture, the source SBOM and its licence policy) passed in that
+# same run, beside its live Security scan jobs. A private repository's run
 # signs nothing, since Sigstore's public log would name it.
 #
 # Only the publish job holds packages: write, id-token: write and
 # attestations: write, and it runs no project test or build; only the
 # release-page job, after it, holds contents: write. No secret other than
-# GITHUB_TOKEN. Everything a release attaches travels between jobs as an
-# artifact and is checked, in every job that reads it, against a SHA-256
-# the job that made it states as a job output, never against the artifact
-# itself: the binaries job states SHA256SUMS's, the amd64 scan leg the
-# SBOM's, the publish job the final SHA256SUMS's (with the SBOM's line) and
-# the record's, which lists every attached file, signatures included; each
-# scan leg also states its image SBOM's, which the publish job attests.
+# GITHUB_TOKEN. Everything a release attaches is checked, in every job that
+# reads it, against a SHA-256 stated as a job output, never against the
+# artifact itself: the evidence job states the build record's digests, the
+# publish job the final SHA256SUMS's (with the SBOM's line) and the record's,
+# which lists every attached file, signatures included.
 name: Release
 
 on:
@@ -90,10 +86,13 @@ jobs:
           # Event fields reach the shell only through the environment.
           TAG: ${{ github.ref_name }}
         run: |
-          # The tag is the one place the version is stated: the builds stamp
-          # it, the chart is packaged with it, and the release page takes its
-          # notes from the change log of this commit (scripts/github-release.py).
+          # The tag's version: the chart is packaged with it, and the release
+          # page takes its notes from this commit (scripts/github-release.py).
           version=$(python3 scripts/release-image.py version --tag "$TAG")
+          # ...that the tree declared for its next release: the pull
+          # request's build stamped that version, and this run publishes it.
+          declared=$(python3 scripts/release-image.py next)
+          [ "$declared" = "$version" ] || { echo "$TAG names $version, but release/next-version declares $declared at this commit: a tag publishes what the pull request built" >&2; exit 1; }
           # Only a commit already on main is released, or one on the tag's
           # release line, release/<major>.<minor> (prepared; no line
           # is open today)...
@@ -105,270 +104,58 @@ jobs:
           echo "Releasing **$version** from \`$GITHUB_SHA\`." >> "$GITHUB_STEP_SUMMARY"
 
   evidence:
-    name: Release gate passed on this commit
-    # Runs beside the image and binaries builds, which do not need it: only
-    # the publish job waits for both. It never waits for a gate.
+    name: The pull request run passed and built this commit
     needs: version
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: read
-      actions: read # this commit's CI runs and their release jobs
+      actions: read # this commit's CI runs, their jobs and their build record
+    outputs:
+      run-id: ${{ steps.run.outputs.run-id }}
+      index-digest: ${{ steps.record.outputs.index-digest }}
+      amd64-sha256: ${{ steps.record.outputs.amd64-sha256 }}
+      arm64-sha256: ${{ steps.record.outputs.arm64-sha256 }}
+      sums-sha256: ${{ steps.record.outputs.sums-sha256 }}
+      sbom-source-sha256: ${{ steps.record.outputs.sbom-source-sha256 }}
+      sbom-linux-amd64-sha256: ${{ steps.record.outputs.sbom-linux-amd64-sha256 }}
+      sbom-linux-arm64-sha256: ${{ steps.record.outputs.sbom-linux-arm64-sha256 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - env:
+      - id: run
+        env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
         run: |
-          # A CI run passed on this exact commit, every release group and
-          # shard of it included: the fast gate, the secret scan, Semgrep,
-          # actionlint and the whole release gate on this tree
-          # (scripts/release-evidence.py reads the commit's own matrix and
-          # gate groups and each job's latest attempt; a group missing from
-          # the matrix, or a job skipped, failed or absent, refuses the tag).
-          # The release jobs run on the push to main of this commit: a tag is
-          # accepted only on a commit whose run already passed (or a manual
-          # run that passed on it), and refused at once otherwise; rerun this
-          # workflow once that run has passed.
-          python3 scripts/release-evidence.py check --repository "$REPOSITORY" --sha "$GITHUB_SHA"
-
-  image:
-    name: Multi-arch image (nothing pushed)
-    needs: version
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    permissions:
-      contents: read
-    outputs:
-      index-digest: ${{ steps.build.outputs.index-digest }}
-      amd64-sha256: ${{ steps.build.outputs.amd64-sha256 }}
-      arm64-sha256: ${{ steps.build.outputs.arm64-sha256 }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+          # A CI run of this repository's own pull request (or a manual run)
+          # passed on this exact commit, every job of it: the public gate,
+          # the scanners, every release group and shard, and the release
+          # build (scripts/release-evidence.py reads the commit's own matrix
+          # and gate groups and each job's latest attempt; a group missing
+          # from the jobs, or a job skipped, failed or absent, refuses the
+          # tag). A run still going refuses at once: rerun this workflow once
+          # it passed.
+          python3 scripts/release-evidence.py check --repository "$REPOSITORY" --sha "$GITHUB_SHA" \
+            --github-output "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Pinned BuildKit builder
-        run: |
-          image=$(python3 -I -c 'import json; print(json.load(open("scripts/ci-tools.lock.json"))["images"]["buildkit"])')
-          docker buildx create --name release --driver docker-container --driver-opt "image=$image" --bootstrap
-      - id: build
-        name: Build (cross-compiled, no emulation)
-        env:
-          BUILDX_BUILDER: release
-          SOURCE_URL: ${{ github.server_url }}/${{ github.repository }}
-          # The tag's version, which the image's binary reports.
-          RELEASE_VERSION: ${{ needs.version.outputs.version }}
-        run: |
-          # The official build carries the vendor's public licence key, so
-          # it enforces the editions; source builds keep the empty
-          # catalog. Only the public key is in the repository. The script
-          # checks the tree is clean before it places the key.
-          RELEASE_TRUST_KEYS=release/licensing/trust-keys.json scripts/build-release-image.sh "$RUNNER_TEMP/image" "$SOURCE_URL"
-          python3 -I - "$RUNNER_TEMP/image/image.json" >> "$GITHUB_OUTPUT" <<'PY'
-          import json, sys
-          d = json.load(open(sys.argv[1]))
-          print("index-digest=" + d["index_digest"])
-          print("amd64-sha256=" + d["platforms"]["linux/amd64"]["archive_sha256"])
-          print("arm64-sha256=" + d["platforms"]["linux/arm64"]["archive_sha256"])
-          PY
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: release-image
-          path: ${{ runner.temp }}/image
-          if-no-files-found: error
-          # Only travels to the scan and publish jobs of this run.
-          retention-days: 1
-
-  binaries:
-    name: Binaries for six targets (nothing attached yet)
-    needs: version
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    permissions:
-      contents: read
-    outputs:
-      sums-sha256: ${{ steps.build.outputs.sums-sha256 }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - id: node
-        name: Node version of the image build
-        run: |
-          version=$(sed -n 's/^FROM .*node:\([0-9][0-9.]*\)-alpine@sha256:.*/\1/p' Dockerfile)
-          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "no pinned node image in the Dockerfile" >&2; exit 1; }
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: ${{ steps.node.outputs.version }}
-          # A release reads nothing from a cache.
-          package-manager-cache: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-          # A release reads nothing from a cache.
-          cache: false
-      - id: build
-        name: Build (cross-compiled), pack and checksum
+          name: release-build-record
+          path: ${{ runner.temp }}/record
+          run-id: ${{ steps.run.outputs.run-id }}
+          github-token: ${{ github.token }}
+      - id: record
+        name: The build's record (this commit, this version, every digest)
         env:
           VERSION: ${{ needs.version.outputs.version }}
         run: |
-          # The same official build as the image: the vendor's public
-          # licence key is placed for the build, on a clean tree. The script
-          # runs the runner's own executable and fails unless it reports this
-          # version and this commit, unmodified.
-          sums=$(RELEASE_TRUST_KEYS=release/licensing/trust-keys.json scripts/build-release-binaries.sh "$RUNNER_TEMP/assets" "$VERSION")
-          [[ "$sums" =~ ^[0-9a-f]{64}$ ]] || { echo "the build printed no SHA256SUMS digest" >&2; exit 1; }
-          echo "sums-sha256=$sums" >> "$GITHUB_OUTPUT"
-          { echo "Release files of **$VERSION** (SHA256SUMS \`$sums\`):"; echo; echo '```'; cat "$RUNNER_TEMP/assets/SHA256SUMS"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: release-binaries
-          path: ${{ runner.temp }}/assets
-          if-no-files-found: error
-          # Only travels to the scan and publish jobs of this run.
-          retention-days: 1
-
-  scan:
-    name: Security replay and SBOM (${{ matrix.platform }})
-    needs: [image, binaries]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    permissions:
-      contents: read
-    outputs:
-      # Set by the amd64 leg only (the one that keeps the SBOM); a leg that
-      # sets nothing does not replace it.
-      sbom-source-sha256: ${{ steps.scan.outputs.sbom-source-sha256 }}
-      # The image SBOMs: one output per leg, each set by its own leg only.
-      sbom-linux-amd64-sha256: ${{ steps.scan.outputs.sbom-linux-amd64-sha256 }}
-      sbom-linux-arm64-sha256: ${{ steps.scan.outputs.sbom-linux-arm64-sha256 }}
-    strategy:
-      fail-fast: true
-      matrix:
-        include:
-          - platform: linux/amd64
-            archive: linux-amd64
-          - platform: linux/arm64
-            archive: linux-arm64
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - id: node
-        name: Node version of the image build
-        run: |
-          version=$(sed -n 's/^FROM .*node:\([0-9][0-9.]*\)-alpine@sha256:.*/\1/p' Dockerfile)
-          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "no pinned node image in the Dockerfile" >&2; exit 1; }
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: ${{ steps.node.outputs.version }}
-          # A release reads nothing from a cache (setup-node turns its
-          # package-manager cache on by itself otherwise).
-          package-manager-cache: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-          # A release reads nothing from a cache.
-          cache: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.14.7"
-      - name: Allow unprivileged user namespaces
-        # The offline replay proves its network denial with `unshare --net
-        # --map-root-user`, which Ubuntu 24.04's AppArmor default refuses; the
-        # runner VM is discarded after the job.
-        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      # Exactly as a passed push to main installed them from the same pins
-      # (ci.yml: only such a push saves this key); a miss installs them,
-      # about four minutes. check-security-inputs.py --tools, which the
-      # replay runs, checks them against the lock either way.
-      - id: security-tools
-        name: Pinned security tools (cache)
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/m7gtw-tooling/bin
-          key: security-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/security-inputs.lock.json', 'scripts/install-security-tools.sh', 'go.mod') }}
-      - name: Pinned security tools
-        if: steps.security-tools.outputs.cache-hit != 'true'
-        run: scripts/install-security-tools.sh
-      - name: Console build (the source SBOM reads the tree as the gate builds it)
-        run: |
-          npm --prefix web ci --no-audit --no-fund
-          npm --prefix web run build
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: release-image
-          path: ${{ runner.temp }}/image
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: release-binaries
-          path: ${{ runner.temp }}/assets
-      - id: scan
-        name: Fresh publication, offline replay with the image and the binaries
-        env:
-          ARCHIVE: ${{ matrix.archive }}
-          # From the image job's outputs, not from the downloaded artifact.
-          AMD64_SHA256: ${{ needs.image.outputs.amd64-sha256 }}
-          ARM64_SHA256: ${{ needs.image.outputs.arm64-sha256 }}
-          # From the binaries job's outputs, likewise.
-          SUMS_SHA256: ${{ needs.binaries.outputs.sums-sha256 }}
-        run: |
-          set -euo pipefail
-          case "$ARCHIVE" in
-            linux-amd64) ARCHIVE_SHA256=$AMD64_SHA256 ;;
-            linux-arm64) ARCHIVE_SHA256=$ARM64_SHA256 ;;
-            *) echo "unknown archive $ARCHIVE" >&2; exit 1 ;;
-          esac
-          [[ "$ARCHIVE_SHA256" =~ ^[0-9a-f]{64}$ ]] || { echo "no archive digest from the image job" >&2; exit 1; }
-          [[ "$SUMS_SHA256" =~ ^[0-9a-f]{64}$ ]] || { echo "no SHA256SUMS digest from the binaries job" >&2; exit 1; }
-          img="$RUNNER_TEMP/image"
-          publication="image-$ARCHIVE-${GITHUB_SHA:0:12}-$(date -u +%Y%m%d%H%M%S)"
-          # A new capture of current advisory data, then the replay with the
-          # network denied of what ships: this platform's archive, the linux,
-          # darwin and windows binaries of this architecture read out of the
-          # release archives, and the source SBOM with its licence policy.
-          # The source scanners ran on this commit in the push's CI run
-          # (its Security scan job), which the evidence job requires.
-          scripts/security-scan.sh --publication "$publication" --artifacts-only \
-            --image-archive "$img/$ARCHIVE.oci.tar" --image-sha256 "$ARCHIVE_SHA256" \
-            --release-assets "$RUNNER_TEMP/assets" --release-assets-sha256 "$SUMS_SHA256" --release-arch "${ARCHIVE#linux-}"
-          mkdir -p "$RUNNER_TEMP/evidence"
-          mv "test-results/security/replay-$publication-deny.json" "$RUNNER_TEMP/evidence/replay-$ARCHIVE.json"
-          sha256sum "test-results/security-inputs/$publication/manifest.json" > "$RUNNER_TEMP/evidence/security-manifest-$ARCHIVE.sha256"
-          # The image SBOM, by the pinned Syft of the security profile.
-          "$HOME/.cache/m7gtw-tooling/bin/syft" scan "docker-archive:$img/$ARCHIVE.oci.tar" --quiet \
-            -o "cyclonedx-json=$RUNNER_TEMP/evidence/sbom-$ARCHIVE.cdx.json"
-          # Stated for the publish job, which attests it: checked there
-          # against this output, not against the downloaded copy.
-          image_sbom=$(sha256sum < "$RUNNER_TEMP/evidence/sbom-$ARCHIVE.cdx.json" | cut -d' ' -f1)
-          [[ "$image_sbom" =~ ^[0-9a-f]{64}$ ]] || { echo "no SHA-256 of the image SBOM" >&2; exit 1; }
-          echo "sbom-$ARCHIVE-sha256=$image_sbom" >> "$GITHUB_OUTPUT"
-          # The source SBOM the replay wrote and judged (Go modules and npm
-          # packages, licence policy): the release attaches it. Both legs
-          # write the same inventory; one keeps it, and states its SHA-256
-          # for the publish job to check the downloaded copy against.
-          if [ "$ARCHIVE" = linux-amd64 ]; then
-            cp test-results/security/sbom-source.cdx.json "$RUNNER_TEMP/evidence/sbom-source.cdx.json"
-            sbom=$(sha256sum < "$RUNNER_TEMP/evidence/sbom-source.cdx.json" | cut -d' ' -f1)
-            [[ "$sbom" =~ ^[0-9a-f]{64}$ ]] || { echo "no SHA-256 of the source SBOM" >&2; exit 1; }
-            echo "sbom-source-sha256=$sbom" >> "$GITHUB_OUTPUT"
-          fi
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: release-scan-${{ matrix.archive }}
-          path: ${{ runner.temp }}/evidence
-          if-no-files-found: error
-          retention-days: 90
+          python3 scripts/release-evidence.py record --record "$RUNNER_TEMP/record/build.json" \
+            --sha "$GITHUB_SHA" --version "$VERSION" --github-output "$GITHUB_OUTPUT" >> "$GITHUB_STEP_SUMMARY"
 
   publish:
     name: Push to GHCR (private), record the digest
-    needs: [version, evidence, image, binaries, scan]
+    needs: [version, evidence]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     # The only job that can write packages waits for a maintainer's approval
@@ -382,14 +169,15 @@ jobs:
       # for Fulcio (keyless signing), and GitHub's build provenance.
       id-token: write # keyless signing (Fulcio) and the provenance's signature
       attestations: write # GitHub's build provenance attestations
+      actions: read # the pull request run's artifacts
     outputs:
       # What the release-page job checks its two artifacts against.
       final-sums-sha256: ${{ steps.assets.outputs.sums-sha256 }}
       record-sha256: ${{ steps.stated.outputs.record-sha256 }}
     env:
       VERSION: ${{ needs.version.outputs.version }}
-      INDEX_DIGEST: ${{ needs.image.outputs.index-digest }}
-      SUMS_SHA256: ${{ needs.binaries.outputs.sums-sha256 }}
+      INDEX_DIGEST: ${{ needs.evidence.outputs.index-digest }}
+      SUMS_SHA256: ${{ needs.evidence.outputs.sums-sha256 }}
       REPOSITORY: ghcr.io/${{ github.repository_owner }}/gateway
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -427,27 +215,52 @@ jobs:
         run: |
           python3 scripts/install-ci-tools.py --dir "$RUNNER_TEMP/bin" crane
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      # What the pull request run built and scanned, by its id; each file is
+      # checked below against the digests the evidence job stated.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release-image
           path: ${{ runner.temp }}/image
+          run-id: ${{ needs.evidence.outputs.run-id }}
+          github-token: ${{ github.token }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release-binaries
           path: ${{ runner.temp }}/assets
+          run-id: ${{ needs.evidence.outputs.run-id }}
+          github-token: ${{ github.token }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           # The scan jobs' SBOMs, the ones the replay passed.
           pattern: release-scan-*
           path: ${{ runner.temp }}/evidence
           merge-multiple: true
+          run-id: ${{ needs.evidence.outputs.run-id }}
+          github-token: ${{ github.token }}
+      - name: The image archives and the SBOMs are the scanned ones
+        env:
+          AMD64_SHA256: ${{ needs.evidence.outputs.amd64-sha256 }}
+          ARM64_SHA256: ${{ needs.evidence.outputs.arm64-sha256 }}
+          SBOM_AMD64_SHA256: ${{ needs.evidence.outputs.sbom-linux-amd64-sha256 }}
+          SBOM_ARM64_SHA256: ${{ needs.evidence.outputs.sbom-linux-arm64-sha256 }}
+        run: |
+          set -euo pipefail
+          check() {
+            [[ "$2" =~ ^[0-9a-f]{64}$ ]] || { echo "no stated digest for $1" >&2; exit 1; }
+            [ "$(sha256sum < "$1" | cut -d' ' -f1)" = "$2" ] || { echo "$1 is not the file the pull request run built and scanned" >&2; exit 1; }
+          }
+          check "$RUNNER_TEMP/image/linux-amd64.oci.tar" "$AMD64_SHA256"
+          check "$RUNNER_TEMP/image/linux-arm64.oci.tar" "$ARM64_SHA256"
+          check "$RUNNER_TEMP/evidence/sbom-linux-amd64.cdx.json" "$SBOM_AMD64_SHA256"
+          check "$RUNNER_TEMP/evidence/sbom-linux-arm64.cdx.json" "$SBOM_ARM64_SHA256"
       - id: assets
         name: Release files (checked against the build's digest, with the scan's SBOM)
         # Before anything is pushed: a file that is not the scanned one stops
         # the release while nothing is public yet.
         env:
-          # From the scan job's outputs, not from the downloaded artifact.
-          SBOM_SHA256: ${{ needs.scan.outputs.sbom-source-sha256 }}
+          # From the build record the evidence job checked, not from the
+          # downloaded artifact.
+          SBOM_SHA256: ${{ needs.evidence.outputs.sbom-source-sha256 }}
         run: |
           [[ "$SBOM_SHA256" =~ ^[0-9a-f]{64}$ ]] || { echo "no SBOM digest from the scan job" >&2; exit 1; }
           sums=$(python3 -I scripts/release_assets.py finalize --assets "$RUNNER_TEMP/assets" --version "$VERSION" \
@@ -479,10 +292,10 @@ jobs:
         env:
           # The identity operators pin: this workflow at this tag.
           CERTIFICATE_IDENTITY: ${{ github.server_url }}/${{ github.workflow_ref }}
-          # From the scan job's outputs: the script refuses an SBOM that
-          # differs before it signs or attests anything.
-          SBOM_AMD64_SHA256: ${{ needs.scan.outputs.sbom-linux-amd64-sha256 }}
-          SBOM_ARM64_SHA256: ${{ needs.scan.outputs.sbom-linux-arm64-sha256 }}
+          # From the build record: the script refuses an SBOM that differs
+          # before it signs or attests anything.
+          SBOM_AMD64_SHA256: ${{ needs.evidence.outputs.sbom-linux-amd64-sha256 }}
+          SBOM_ARM64_SHA256: ${{ needs.evidence.outputs.sbom-linux-arm64-sha256 }}
         run: |
           REPOSITORY=${REPOSITORY,,}
           scripts/sign-release-image.sh "$RUNNER_TEMP/image" "$REPOSITORY" "$VERSION" "$GITHUB_SHA" "$RUNNER_TEMP/evidence"
@@ -490,7 +303,7 @@ jobs:
         if: steps.signing.outputs.sign == 'true'
         with:
           subject-name: ${{ steps.signing.outputs.repository }}
-          subject-digest: ${{ needs.image.outputs.index-digest }}
+          subject-digest: ${{ needs.evidence.outputs.index-digest }}
           push-to-registry: true
           # A storage record needs another permission and adds nothing here.
           create-storage-record: false

@@ -2,12 +2,18 @@
 """Release helpers of the tag workflow. Standard library only.
 
   version --tag vX.Y.Z[-rc.N]
-      Prints X.Y.Z[-rc.N], the release's version: the tag is the one place
-      a version is stated. The builds stamp it into the binaries and the
-      image, and the chart is packaged with it as version and appVersion, so
-      no file of the tree has to be bumped before a tag. Anything but a
-      release tag fails. Release candidates (-rc.N) stay private; the final
-      vX.Y.Z goes public.
+      Prints X.Y.Z[-rc.N], the tag's version. Anything but a release tag
+      fails. Release candidates (-rc.N) stay private; the final vX.Y.Z goes
+      public.
+
+  next
+      Prints the version release/next-version declares: the version the
+      pull request's release build stamps into the binaries and the image
+      (a tag publishes what that build made, so the version is known before
+      the tag), and the one a tag on that commit must name; the chart is
+      packaged with it as version and appVersion at the tag. Nothing else of
+      the tree is bumped for a release. After a release, the next change
+      that is to be released declares the next version.
 
   split ARCHIVE OUT_DIR
       Reads the multi-platform OCI archive written by `docker buildx build
@@ -63,6 +69,17 @@ def version(tag):
     if not match:
         raise ReleaseError("the tag must be v<major>.<minor>.<patch> or v<major>.<minor>.<patch>-rc.<n>")
     return match[1]
+
+
+NEXT_VERSION = "release/next-version"
+
+
+def next_version(root=ROOT):
+    """The version release/next-version declares, as a tag would state it."""
+    text = (Path(root) / NEXT_VERSION).read_text(encoding="utf-8")
+    if text.count("\n") != 1 or not text.endswith("\n"):
+        raise ReleaseError(f"{NEXT_VERSION} must hold one line: the version, such as 1.2.3")
+    return version("v" + text.strip("\n"))
 
 
 def line(tag):
@@ -219,6 +236,7 @@ def main(argv=None):
     sub = parser.add_subparsers(dest="command", required=True)
     v = sub.add_parser("version")
     v.add_argument("--tag", required=True)
+    sub.add_parser("next", help="the version release/next-version declares")
     ln = sub.add_parser("line", help="the release/<major>.<minor> branch of a tag")
     ln.add_argument("--tag", required=True)
     s = sub.add_parser("split")
@@ -235,6 +253,8 @@ def main(argv=None):
     try:
         if args.command == "version":
             print(version(args.tag))
+        elif args.command == "next":
+            print(next_version())
         elif args.command == "line":
             print(line(args.tag))
         elif args.command == "verify":

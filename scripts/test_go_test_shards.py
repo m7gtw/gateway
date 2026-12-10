@@ -169,6 +169,25 @@ class Execution(unittest.TestCase):
         self.assertEqual(run.call_count, 2)
         self.assertTrue(all(c.args[0][-1] == module.GATEWAY for c in run.call_args_list))
 
+    def test_a_selection_plan_and_a_shard_combine(self):
+        """The pull request's race jobs split the affected part: each shard
+        of the plan's inventory runs, and the shards together are that part."""
+        selected = {"github.com/m7gtw/gateway/a", module.GATEWAY}
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "plan.json"
+            path.write_text(json.dumps({"go_unit": sorted(selected)}))
+            parts = []
+            for k in (1, 2):
+                output = io.StringIO()
+                with patch.dict(os.environ, {"GOFLAGS": ""}), \
+                        patch.object(module, "plan", return_value=self.plan) as plan, \
+                        patch.object(module, "load_weights", return_value=None), contextlib.redirect_stdout(output):
+                    self.assertEqual(module.main(["--list", "--race", "--plan", str(path), "--shard", f"{k}/2"]), 0)
+                plan.assert_called_once_with(["-race"], selected)
+                parts.append(json.loads(output.getvalue().splitlines()[-1]))
+        self.assertEqual(sorted(p for part in parts for p in part["other_packages"]), self.plan["other_packages"])
+        self.assertEqual(sorted(n for part in parts for n in part["group_numbers"]), [1, 2])
+
     def test_list_mode_is_inspection_only(self):
         output = io.StringIO()
         with patch.dict(os.environ, {"GOFLAGS": ""}), patch.object(module, "plan", return_value=self.plan), patch.object(module, "run_groups") as run, contextlib.redirect_stdout(output):

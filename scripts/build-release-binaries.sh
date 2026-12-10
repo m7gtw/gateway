@@ -5,7 +5,7 @@
 # (scripts/release_assets.py). Nothing is uploaded.
 # usage: scripts/build-release-binaries.sh OUT_DIR [VERSION]
 #   OUT_DIR   a new directory for the assets
-#   VERSION   the release's version (the tag's, without the v), stamped into
+#   VERSION   the release's version (release/next-version's), stamped into
 #             every executable and the file names; without it, the version
 #             deploy/npx/package.json declares (rehearsals)
 #
@@ -40,7 +40,7 @@ else
   modified=false
 fi
 if [ -n "$expected" ]; then
-  # The tag is the one place a release's version is stated.
+  # The version release/next-version declares, which a tag must name.
   version=$expected
 else
   version=$(sed -n 's/^ *"version": *"\([^"]*\)".*/\1/p' deploy/npx/package.json)

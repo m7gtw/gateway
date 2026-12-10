@@ -278,9 +278,10 @@ class GateGroups(unittest.TestCase):
         self.assertRegex(text, r"(?m)^\s+scripts/quality-gate\.sh release$")
 
 
-# The release gate runs in the public CI's release jobs, on every push to main
-# and on a manual run (scripts/quality-gate.sh public-release, one job per
-# group or shard of .github/workflows/ci.yml).
+# The release gate runs in the public CI's release jobs, on every pull request
+# and manual run (scripts/quality-gate.sh public-release, one job per group or
+# shard of .github/workflows/ci.yml; the race round and the fuzzing in the
+# jobs the change's plan sizes).
 PUBLIC_WORKFLOW = ROOT / ".github/workflows/ci.yml"
 
 
@@ -295,7 +296,8 @@ def release_coverage_problems(text, workflow_text):
     """What the public release gate (every group) runs that none of the
     workflow's release jobs runs: each of its groups once (its shards
     together run the group's steps, test_a_shard_changes_only_the_sharded_command)."""
-    ci_groups = sorted({group for group, _shard in evidence_module().release_matrix(workflow_text)})
+    ci_groups = sorted({group for group, _shard in evidence_module().release_matrix(workflow_text)}
+                       | set(evidence_module().PLANNED))
     tree = StubTree(text)
     try:
         status, whole, err = tree.run("release", profile="public")
@@ -322,10 +324,10 @@ class ReleaseCoverage(unittest.TestCase):
 
     def test_a_group_dropped_from_the_workflow_is_caught(self):
         workflow = PUBLIC_WORKFLOW.read_text(encoding="utf-8")
-        planted = re.sub(r"\n +- \{group: go-race, [^\n]*", "", workflow)
+        planted = re.sub(r"\n +- \{group: package, [^\n]*", "", workflow)
         self.assertNotEqual(planted, workflow)
         problems = release_coverage_problems(SCRIPT.read_text(encoding="utf-8"), planted)
-        self.assertTrue(any("--race" in p for p in problems), problems)
+        self.assertTrue(any("go vet" in p for p in problems), problems)
 
 
 if __name__ == "__main__":

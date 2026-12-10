@@ -1,55 +1,58 @@
-# m7gtw: checks on every push to main (and to a release/<major>.<minor> line)
-# and every pull request.
+# m7gtw: the checks of every pull request, and the caches pushes to main seed.
 #
-# The public gate (scripts/quality-gate.sh public) builds the gateway and the
-# console and runs the Go tests (the PostgreSQL ones against a database the
-# gate starts and removes), the console tests, the client tests and every
-# static check whose inputs live in this repository. Every check fails closed:
-# a missing tool, list or secret is an error, never a pass.
+# A change reaches main only through a pull request whose checks passed, and
+# main is fast-forwarded to that very commit (scripts/integration-pipeline.py).
+# So everything runs once, in parallel, on the pull request: the public gate,
+# the scanners, the release gate and the release build. A tag publishes what
+# this run built and verified for its commit (release.yml); nothing is built
+# or checked again on main or at the tag.
 #
-# The only credential the gate reads is the automatic GITHUB_TOKEN, read-only.
-# Two checks also read a private list from a repository secret (personal data
-# and other products' names: the lists are never versioned so they do not
-# spell what they look for). A pull request from a fork and a Dependabot pull
-# request get no Actions secrets, so that job is skipped there by its
-# condition; every change reaches main through an export, whose push runs it.
+#   Gate jobs        scripts/quality-gate.sh public: static (two jobs),
+#                    unit, the Go round (three shards) and PostgreSQL (four),
+#                    and "Public quality gate and Go coverage" over them
+#   hygiene          secret scan, public tree rules, workflow lint
+#   Security scan    scripts/security-scan.sh, live advisory data, two jobs
+#   private lists    personal data and other products' names
+#   Semgrep          the pinned rules
+#   Browser suite    eight shards when the change can affect the console
+#   Release gate     scripts/quality-gate.sh public-release: the dynamic
+#                    scan (two profiles), the security and package groups,
+#                    and the race round and the fuzzing of the Go packages
+#                    the change affects (scripts/release-plan.py sizes their
+#                    jobs from scripts/gate_select.py's plan; the whole of
+#                    both runs once a day on main, daily.yml)
+#   Release build    the linux/amd64 and linux/arm64 image and the binaries
+#                    of six targets at the version release/next-version
+#                    declares, each platform's fresh security publication
+#                    and offline replay, the SBOMs, and a record of every
+#                    digest; kept 30 days for the tag to publish
 #
-# The gate runs as parallel jobs: the static checks, the unit tests of the
-# tooling, the console and the clients, the Go round in three shards and the
-# PostgreSQL step in four (GATEWAY_GATE_STAGES with GATEWAY_GATE_SHARD), so a
-# failure reruns only its own job: `gh run rerun <run> --failed`. The job
-# "Public quality gate and Go coverage" passes only when every one of them
-# did (a failed, skipped or cancelled one fails it) and merges the shards'
-# coverage; it is the check a branch rule requires.
+# Every check fails closed: a missing tool, list or secret is an error, never
+# a pass. The only credential is the automatic GITHUB_TOKEN, read-only; the
+# private-lists job also reads two repository secrets, which a pull request
+# from a fork or from Dependabot does not get (that job is skipped there).
+# Each aggregate job ("Public quality gate and Go coverage", "Security scan",
+# "Browser suite", "Release gate (every group passed)", "Release build")
+# passes only when every job it stands for did; they are the checks the
+# branch rule and the integration pipeline require (.github/ruleset.json). A
+# failed job reruns alone: `gh run rerun <run> --failed`.
 # scripts/test_public_gate.py proves the stages' union is the whole gate,
-# that every stage has its jobs here, that each sharded stage lists every
-# K/N once, and the cache rules below.
+# that every stage and release group has its jobs here, and the cache rules
+# below; scripts/release-evidence.py is what a tag reads of this run.
 #
-# A push to main (or to a release line) and a manual run also run the release
-# gate on this tree, in parallel jobs by group and shard (the release jobs at
-# the end); a pull request does not. Those jobs leave out what this same run's
-# other jobs already run on the same commit (scripts/quality-gate-checks.sh,
-# public_release_groups and fast_covered). A tag is released only from a
-# commit where one run passed every job, the release jobs included
-# (scripts/release-evidence.py, in release.yml's evidence job, which waits
-# for the push's run while it is still going): the tag runs no gate itself.
-#
-# Caches seeded by main. A push to main reads no cache and reuses nothing but
-# the pinned security tools: it builds with empty Go caches and runs every
-# gate section (scripts/gate_records.py refuses records on such a run). The
-# pinned security tools are restored on every event, by an exact key of
-# their lock, their installer and go.mod: only a push to main whose job
-# passed saves them, so what a run restores is what such a push installed
-# and verified from the same pins (a pull request's caches are its own and
-# never reach main or a tag). Once its job passed, a push to main saves what
-# it built: the Go build and test caches, the module cache, staticcheck's
-# cache, the pinned tools, the npm cache and the records of the gate
-# sections that passed. A pull request (an export arrives as one, on a new
-# branch each time) restores them, falling back to its own earlier run's and
-# then to main's latest, and saves only its gate records, scoped to it.
+# Caches seeded by main. A push to main runs only the Gate and hygiene jobs:
+# it reads no cache but the pinned security tools, builds with empty Go
+# caches, runs every gate section (scripts/gate_records.py refuses records on
+# such a run) and, once a job passed, saves what it built: the Go build and
+# test caches, the module cache, staticcheck's cache, the pinned tools, the
+# npm cache and the records of the gate sections that passed. It gates
+# nothing. The daily run on main (daily.yml) seeds the race and fuzzing build
+# caches. A pull request restores them, falling back to its own earlier run's
+# and then to main's latest, and saves only its gate records, scoped to it.
 # Before the Go tests the gate sets every file's time from its content
 # (GATEWAY_GATE_CONTENT_MTIMES, scripts/normalize-mtimes.py), so Go's
-# test-result cache serves every package whose inputs did not change.
+# test-result cache serves every package whose inputs did not change. The
+# release build reads no cache.
 name: CI
 
 on:
@@ -60,11 +63,9 @@ on:
 
 permissions: {}
 
-# Pushes to main share one group and are never cancelled while running, but
-# GitHub keeps one pending run per group: a third push cancels the second
-# while it waits, and that commit then has no release evidence. A run
-# cancelled before its jobs started cannot be fixed by rerunning failed
-# jobs: rerun it whole (gh run rerun <run>) or push again before tagging.
+# Pushes to main share one group and are never cancelled while running (they
+# only seed caches; GitHub keeps one pending run per group). A newer push to a
+# pull request cancels its running checks.
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -85,22 +86,27 @@ jobs:
       fail-fast: false
       matrix:
         # stage: GATEWAY_GATE_STAGES; shard: GATEWAY_GATE_SHARD (K/N), for
-        # the go stage scripts/go-test-shards.py --shard (shard 1 runs every
-        # package but the gateway, the others its groups), for the postgres
-        # stage scripts/gateway-postgres-tests.py --shard. cache: the Go
-        # build cache the job restores; seed: whether a push to main saves
-        # it (the PostgreSQL shards compile the same test binaries, so one
-        # seeds the cache for the four).
+        # the static stage its two halves (2/2 the Go analyses, 1/2 the rest:
+        # 9.5 to 13 minutes as one job on a cold cache), for the go stage
+        # scripts/go-test-shards.py --shard (shard 1 runs every package but
+        # the gateway, the others its groups), for the postgres stage
+        # scripts/gateway-postgres-tests.py --shard. cache: the Go build
+        # cache the job restores; seed: whether a push to main saves it (the
+        # PostgreSQL shards compile the same test binaries, so one seeds the
+        # cache for the four; the static half that compiles seeds both);
+        # records: whether the job runs whole sections, so it records and
+        # reuses gate records.
         include:
-          - {job: static, stage: static, shard: "", cache: static, seed: true}
-          - {job: unit, stage: unit, shard: "", cache: unit, seed: true}
-          - {job: go-1, stage: go, shard: 1/3, cache: go-1, seed: true}
-          - {job: go-2, stage: go, shard: 2/3, cache: go-2, seed: true}
-          - {job: go-3, stage: go, shard: 3/3, cache: go-3, seed: true}
-          - {job: postgres-1, stage: postgres, shard: 1/4, cache: postgres, seed: true}
-          - {job: postgres-2, stage: postgres, shard: 2/4, cache: postgres, seed: false}
-          - {job: postgres-3, stage: postgres, shard: 3/4, cache: postgres, seed: false}
-          - {job: postgres-4, stage: postgres, shard: 4/4, cache: postgres, seed: false}
+          - {job: static-1, stage: static, shard: 1/2, cache: static, seed: false, records: true}
+          - {job: static-2, stage: static, shard: 2/2, cache: static, seed: true, records: true}
+          - {job: unit, stage: unit, shard: "", cache: unit, seed: true, records: true}
+          - {job: go-1, stage: go, shard: 1/3, cache: go-1, seed: true, records: false}
+          - {job: go-2, stage: go, shard: 2/3, cache: go-2, seed: true, records: false}
+          - {job: go-3, stage: go, shard: 3/3, cache: go-3, seed: true, records: false}
+          - {job: postgres-1, stage: postgres, shard: 1/4, cache: postgres, seed: true, records: false}
+          - {job: postgres-2, stage: postgres, shard: 2/4, cache: postgres, seed: false, records: false}
+          - {job: postgres-3, stage: postgres, shard: 3/4, cache: postgres, seed: false, records: false}
+          - {job: postgres-4, stage: postgres, shard: 4/4, cache: postgres, seed: false, records: false}
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     permissions:
@@ -233,11 +239,12 @@ jobs:
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       # The records of the gate sections that passed, keyed by the content of
       # their inputs: this pull request's own earlier run's, else main's
-      # latest. A push restores none (and the gate would refuse them). A
-      # shard runs part of a section, so it neither records nor reuses.
+      # latest. A push restores none (and the gate would refuse them). A Go
+      # or PostgreSQL shard runs part of a section, so it neither records
+      # nor reuses; a static half runs whole sections.
       - id: gate-records
         name: Gate records (cache)
-        if: github.event_name == 'pull_request' && matrix.shard == ''
+        if: github.event_name == 'pull_request' && matrix.records
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/m7gtw-gate-records
@@ -253,7 +260,7 @@ jobs:
           GATEWAY_GO_COVERAGE_DIR: ${{ runner.temp }}/go-coverage/profiles
         run: GATEWAY_GATE_RECORDS="$HOME/.cache/m7gtw-gate-records" scripts/quality-gate.sh public
       - name: Gate records (save)
-        if: ${{ !cancelled() && github.event_name == 'pull_request' && matrix.shard == '' }}
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && matrix.records }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/m7gtw-gate-records
@@ -261,7 +268,7 @@ jobs:
       # A push to main whose job passed seeds the next pull requests. A
       # content key already saved is kept (the save only warns).
       - name: Gate records (seed)
-        if: env.SEED == 'true' && matrix.shard == ''
+        if: env.SEED == 'true' && matrix.records
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/m7gtw-gate-records
@@ -275,19 +282,19 @@ jobs:
             ~/.cache/staticcheck
           key: go-build-${{ runner.os }}-${{ runner.arch }}-${{ matrix.cache }}-${{ hashFiles('go.sum') }}-${{ github.sha }}
       - name: Go modules (seed)
-        if: env.SEED == 'true' && matrix.job == 'static'
+        if: env.SEED == 'true' && matrix.job == 'static-2'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/go/pkg/mod
           key: go-mod-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.sum') }}
       - name: npm cache (seed)
-        if: env.SEED == 'true' && matrix.job == 'static'
+        if: env.SEED == 'true' && matrix.job == 'static-2'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.npm
           key: npm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('web/package-lock.json') }}
       - name: Pinned helm, kubectl and the OpenAPI environment (seed)
-        if: env.SEED == 'true' && matrix.job == 'static'
+        if: env.SEED == 'true' && matrix.job == 'static-2'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -295,7 +302,7 @@ jobs:
             ~/.cache/m7gtw-tooling/openapi
           key: ci-tools-${{ runner.os }}-${{ runner.arch }}-py3.14.7-${{ hashFiles('scripts/ci-tools.lock.json', 'scripts/install-ci-tools.py', 'scripts/openapi-validation-requirements.lock') }}
       - name: Pinned security tools (seed)
-        if: env.SEED == 'true' && matrix.job == 'static'
+        if: env.SEED == 'true' && matrix.job == 'static-2'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/m7gtw-tooling/bin
@@ -433,18 +440,24 @@ jobs:
           path: ~/.cache/m7gtw-tooling/hygiene-bin
           key: hygiene-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/ci-tools.lock.json', 'scripts/install-ci-tools.py', 'go.mod') }}
 
-  # The security scanners on every pull request and push, before a change
-  # is merged (a required check): scripts/security-scan.sh in its live mode,
-  # each scanner against current advisory data (govulncheck, gosec and its
-  # per-package rules, the shipped Windows and macOS targets, dead code,
-  # npm audit, gitleaks, Trivy over the lockfiles and the Dockerfile,
-  # Kubernetes and Helm, the Compose rules, zizmor, the source SBOM and its
-  # licence policy). On a push to main this job is the source scan the release
-  # relies on: the release gate does not repeat it, and release.yml's scan
-  # job replays, from a fresh capture with the network denied, only what the
-  # release ships (the image, the binaries and the source SBOM).
-  security:
-    name: Security scan
+  # The security scanners on every pull request, before a change is merged:
+  # scripts/security-scan.sh in its live mode, each scanner against current
+  # advisory data (govulncheck, gosec and its per-package rules, the shipped
+  # Windows and macOS targets, dead code, npm audit, gitleaks, Trivy over the
+  # lockfiles and the Dockerfile, Kubernetes and Helm, the Compose rules,
+  # zizmor, the source SBOM and its licence policy), in two jobs
+  # (SECURITY_SCAN_PART: 1/2 linux and every other scanner, 2/2 the windows
+  # and macOS targets; nine to twelve minutes as one job). The release
+  # build's scan jobs below replay, from a fresh capture with the network
+  # denied, only what the release ships (the image, the binaries and the
+  # source SBOM). "Security scan" is the one required check.
+  security-scan:
+    name: Security scan ${{ matrix.part }}
+    if: github.event_name != 'push'
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1/2, 2/2]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -493,15 +506,49 @@ jobs:
           npm --prefix web ci --no-audit --no-fund
           npm --prefix web run build
           go mod download
-      - name: scripts/security-scan.sh
+      # The Go analyses load every package: main's latest Go build cache
+      # (the static half that compiles seeds it) saves them the compile.
+      - name: Go build cache (restore)
+        if: github.event_name == 'pull_request'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/.cache/staticcheck
+          key: go-build-${{ runner.os }}-${{ runner.arch }}-static-${{ hashFiles('go.sum') }}-${{ github.event.pull_request.base.sha }}
+          restore-keys: |
+            go-build-${{ runner.os }}-${{ runner.arch }}-static-${{ hashFiles('go.sum') }}-
+            go-build-${{ runner.os }}-${{ runner.arch }}-static-
+      - name: scripts/security-scan.sh (one part)
+        env:
+          SECURITY_SCAN_PART: ${{ matrix.part }}
         run: scripts/security-scan.sh
+
+
+  security:
+    name: Security scan
+    if: ${{ always() && github.event_name != 'push' }}
+    needs: [security-scan]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Both parts passed
+        env:
+          RESULT: ${{ needs.security-scan.result }}
+        run: |
+          if [ "$RESULT" != success ]; then
+            echo "::error::a Security scan part did not pass ($RESULT); rerun only the failed job: gh run rerun $GITHUB_RUN_ID --failed"
+            exit 1
+          fi
 
   private-lists:
     name: Personal data and other products' names (private lists)
     # Actions secrets reach neither a pull request from a fork nor one
-    # Dependabot opens; the push of the export that carries the change runs it.
+    # Dependabot opens. A push to main only seeds caches.
     if: >-
-      ${{ github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository
+      ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request'
+      && github.event.pull_request.head.repo.full_name == github.repository
       && github.event.pull_request.user.login != 'dependabot[bot]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -541,6 +588,7 @@ jobs:
 
   semgrep:
     name: Semgrep CE security rules
+    if: github.event_name != 'push'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -691,53 +739,84 @@ jobs:
             exit 1
           fi
 
+
   # The release gate on the public tree (scripts/quality-gate.sh
-  # public-release) on every push to main or to a release line and on a
-  # manual run, never on a pull request (it is no required check): the
-  # groups of public_release_groups, the long ones in shards. The rest of the
+  # public-release) on every pull request and manual run: the groups of
+  # public_release_groups (scripts/quality-gate-checks.sh). The rest of the
   # release gate is this run's other jobs, on the same commit
-  # (scripts/quality-gate-checks.sh says which and why). A tag is released
-  # only from a commit where a run passed every job: the tag's evidence job
-  # reads them (scripts/release-evidence.py), so a group dropped here, a
-  # skipped or a failed shard refuses the tag. A push reads no cache but the
-  # pinned security tools, as above: these jobs are the release's evidence,
-  # so they build and install everything else afresh. A failed shard reruns
-  # alone (gh run rerun <run> --failed): the jobs hand nothing to each other,
-  # and the evidence check reads each job's latest attempt.
+  # (scripts/quality-gate-checks.sh says which and why). The release jobs
+  # test the pull request's own commit, the one main is fast-forwarded to and
+  # a tag names. A tag is released only from a commit where a run passed
+  # every job (scripts/release-evidence.py, in release.yml), so a group
+  # dropped here or a skipped or failed shard refuses the tag. A failed job
+  # reruns alone (gh run rerun <run> --failed): the jobs hand nothing to each
+  # other but the plan, and the evidence check reads each job's latest attempt.
+  #
+  # The plan: the race round and the fuzzing run only for the Go packages
+  # the change affects (scripts/gate_select.py's selection, the import graph
+  # included), in as many jobs as their recorded times need
+  # (scripts/release-plan.py: none when no Go package is affected, at most
+  # eight race shards); a manual run plans every package. The whole of both
+  # runs once a day on main (daily.yml), which opens an issue when it fails.
+  release-plan:
+    name: Release gate plan
+    if: github.event_name != 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      jobs: ${{ steps.plan.outputs.jobs }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14.7"
+      - id: plan
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/plan"
+          if [ "$EVENT" = pull_request ]; then
+            python3 scripts/gate_select.py --base "$BASE" --plan "$RUNNER_TEMP/plan/plan.json"
+            python3 scripts/release-plan.py --plan "$RUNNER_TEMP/plan/plan.json" --github-output "$GITHUB_OUTPUT" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo '{"go_unit": "all"}' > "$RUNNER_TEMP/plan/plan.json"
+            python3 scripts/release-plan.py --all --github-output "$GITHUB_OUTPUT" >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-plan
+          path: ${{ runner.temp }}/plan
+          if-no-files-found: error
+          retention-days: 1
+
+  # The groups every pull request runs whole, by group and shard: 4 jobs,
+  # each within about twelve minutes (dynamic-scan 1/2 the self-test and the
+  # shipped profile, 2/2 every flag on). Longest first: queued jobs start
+  # roughly in the order they are listed. scripts/test_public_gate.py checks
+  # that every group of public_release_groups is here or among the planned
+  # groups, and each sharded group lists every K/N of one N once.
   release:
     name: Release gate ${{ matrix.group }}${{ matrix.shard && format(' {0}', matrix.shard) || '' }}
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'push'
     strategy:
       fail-fast: false
-      # 12 jobs, sized from the runs of 2026-12-10 to end within about 12
-      # minutes of starting: the race round (66 minutes of work) in 7 shards
-      # balanced by scripts/go-test-times.json (the browser suite runs on
-      # the pull request: the browser jobs below),
-      # each dynamic-scan profile (8 minutes) alone, the fuzzing (10) apart
-      # from the other package checks (8). No max-parallel: the account runs
-      # 20 jobs at once and this run's other jobs end within about 10
-      # minutes, so a cap would only make the last wave later.
       matrix:
-        # GATEWAY_GATE_GROUP and GATEWAY_GATE_SHARD (K/N). The Go shards
-        # split the packages and the gateway's groups by recorded time
-        # (scripts/go-test-shards.py); the browser shards are Playwright's;
-        # dynamic-scan 1/2 is the self-test and the shipped profile, 2/2
-        # every flag on. Longest first: queued jobs start roughly in the
-        # order they are listed. scripts/test_public_gate.py checks every
-        # group of public_release_groups is here and each sharded group lists
-        # every K/N of one N once.
         include:
-          - {group: go-race, shard: 1/7, timeout: 30}
-          - {group: go-race, shard: 2/7, timeout: 30}
-          - {group: go-race, shard: 3/7, timeout: 30}
-          - {group: go-race, shard: 4/7, timeout: 30}
-          - {group: go-race, shard: 5/7, timeout: 30}
-          - {group: go-race, shard: 6/7, timeout: 30}
-          - {group: go-race, shard: 7/7, timeout: 30}
           - {group: dynamic-scan, shard: 1/2, timeout: 30}
           - {group: dynamic-scan, shard: 2/2, timeout: 30}
           - {group: security, shard: "", timeout: 30}
-          - {group: fuzz, shard: "", timeout: 30}
           - {group: package, shard: "", timeout: 30}
     runs-on: ubuntu-24.04
     timeout-minutes: ${{ matrix.timeout }}
@@ -746,6 +825,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           # The security group's secret scan reads the complete history.
           fetch-depth: 0
           persist-credentials: false
@@ -767,9 +847,9 @@ jobs:
         with:
           python-version: "3.14.7"
       - name: Allow unprivileged user namespaces
-        # The offline replay and the Go tests' network denial use them, and
-        # so does Chrome's sandbox; Ubuntu 24.04 refuses them by default. The
-        # runner VM is discarded after the job.
+        # The offline replay and the Go tests' network denial use them; Ubuntu
+        # 24.04 refuses them by default. The runner VM is discarded after the
+        # job.
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Pinned helm and kubectl
         run: |
@@ -797,6 +877,20 @@ jobs:
       - name: Pinned security tools
         if: matrix.group == 'security' && steps.security-tools.outputs.cache-hit != 'true'
         run: scripts/install-security-tools.sh
+      # The deprecated-API analysis of the security group (eleven minutes on
+      # an empty staticcheck cache) starts from main's latest, which the
+      # static half that compiles seeds.
+      - name: Go build and staticcheck cache (restore)
+        if: github.event_name == 'pull_request' && matrix.group == 'security'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/.cache/staticcheck
+          key: go-build-${{ runner.os }}-${{ runner.arch }}-static-${{ hashFiles('go.sum') }}-${{ github.event.pull_request.base.sha }}
+          restore-keys: |
+            go-build-${{ runner.os }}-${{ runner.arch }}-static-${{ hashFiles('go.sum') }}-
+            go-build-${{ runner.os }}-${{ runner.arch }}-static-
       - name: Test service images (pinned by digest)
         # Every release group runs with the owned PostgreSQL, Redis,
         # Memcached and ClickHouse fixtures, which never pull.
@@ -814,39 +908,446 @@ jobs:
         env:
           GATEWAY_GATE_GROUP: ${{ matrix.group }}
           GATEWAY_GATE_SHARD: ${{ matrix.shard }}
-          # The browser suite runs in the runner's Google Chrome.
-          PLAYWRIGHT_CHANNEL: chrome
         run: |
           scripts/quality-gate.sh public-release
-      # The Playwright report (traces, screenshots and the error context of
-      # each failed test) and the raw output, only when a browser shard failed.
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: ${{ failure() && matrix.group == 'browser' }}
+
+  # The race round and the fuzzing, as the plan sized them.
+  release-selected:
+    name: Release gate ${{ matrix.group }} ${{ matrix.shard }}
+    needs: release-plan
+    if: needs.release-plan.outputs.jobs != '0'
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.release-plan.outputs.matrix) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          name: playwright-report-${{ strategy.job-index }}
-          path: |
-            web/playwright-report
-            web/test-results
-          if-no-files-found: ignore
-          retention-days: 7
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - id: node
+        name: Node version of the image build
+        run: |
+          version=$(sed -n 's/^FROM .*node:\([0-9][0-9.]*\)-alpine@sha256:.*/\1/p' Dockerfile)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "no pinned node image in the Dockerfile" >&2; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ steps.node.outputs.version }}
+          package-manager-cache: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14.7"
+      - name: Allow unprivileged user namespaces
+        # The Go tests' network denial uses them; Ubuntu 24.04 refuses them by
+        # default. The runner VM is discarded after the job.
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Pinned helm and kubectl
+        run: |
+          python3 scripts/install-ci-tools.py --dir "$RUNNER_TEMP/bin" helm kubectl
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: Dependencies (explicit setup; the gate never downloads)
+        run: |
+          npm --prefix web ci --no-audit --no-fund
+          go mod download
+      # The race or fuzzing build of main's latest daily run (daily.yml
+      # seeds it): the Go build cache is content-addressed, so an older one
+      # only saves less work.
+      - name: Race or fuzzing build cache (restore)
+        if: github.event_name == 'pull_request'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/go-build
+          key: go-build-${{ runner.os }}-${{ runner.arch }}-${{ matrix.group }}-${{ hashFiles('go.sum') }}-${{ github.event.pull_request.base.sha }}
+          restore-keys: |
+            go-build-${{ runner.os }}-${{ runner.arch }}-${{ matrix.group }}-${{ hashFiles('go.sum') }}-
+            go-build-${{ runner.os }}-${{ runner.arch }}-${{ matrix.group }}-
+      - name: Test service images (pinned by digest)
+        run: |
+          compose=deploy/validation/test-services/compose.yaml
+          images=$(sed -nE 's/^[[:space:]]*image:[[:space:]]*\$\{[A-Z_]+:-([^}]+@sha256:[0-9a-f]{64})\}[[:space:]]*$/\1/p' "$compose" | sort -u)
+          declared=$(grep -cE '^[[:space:]]*image:' "$compose")
+          found=$(printf '%s\n' "$images" | grep -c .)
+          if [ "$found" -ne "$declared" ]; then
+            echo "::error::expected $declared pinned images in $compose, found $found"
+            exit 1
+          fi
+          printf '%s\n' "$images" | while read -r image; do docker pull --quiet "$image"; done
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-plan
+          path: ${{ runner.temp }}/plan
+      - name: scripts/quality-gate.sh public-release (one group or shard)
+        env:
+          GATEWAY_GATE_GROUP: ${{ matrix.group }}
+          GATEWAY_GATE_SHARD: ${{ matrix.shard }}
+          GATEWAY_GATE_PLAN: ${{ runner.temp }}/plan/plan.json
+        run: |
+          scripts/quality-gate.sh public-release
 
   release-gate:
     name: Release gate (every group passed)
-    # The release's one verdict: it passes only when every group's and
-    # shard's job did (a failed, skipped or cancelled one fails it). Not a
-    # required check of a pull request, where these jobs do not run; the tag's
-    # evidence job requires it, and every job it needs, on the tagged commit.
-    if: ${{ always() && github.event_name != 'pull_request' }}
-    needs: [release]
+    # The release gate's one verdict: it passes only when the plan and every
+    # group's and shard's job did (a failed, skipped or cancelled one fails
+    # it; the planned jobs may be skipped only when the plan named none). A
+    # required check of every pull request; the tag's evidence job requires
+    # it, and every job it needs, on the tagged commit.
+    if: ${{ always() && github.event_name != 'push' }}
+    needs: [release-plan, release, release-selected]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: {}
     steps:
       - name: Every release group passed
         env:
+          PLAN: ${{ needs.release-plan.result }}
+          JOBS: ${{ needs.release-plan.outputs.jobs }}
           RESULT: ${{ needs.release.result }}
+          SELECTED: ${{ needs.release-selected.result }}
         run: |
+          if [ "$PLAN" != success ] || ! [[ "$JOBS" =~ ^[0-9]+$ ]]; then
+            echo "::error::the release gate plan did not pass ($PLAN)"
+            exit 1
+          fi
           if [ "$RESULT" != success ]; then
             echo "::error::a release group did not pass ($RESULT); rerun only the failed job: gh run rerun $GITHUB_RUN_ID --failed"
             exit 1
           fi
+          if [ "$SELECTED" != success ] && { [ "$JOBS" != 0 ] || [ "$SELECTED" != skipped ]; }; then
+            echo "::error::a race or fuzzing job did not pass ($SELECTED); rerun only the failed job: gh run rerun $GITHUB_RUN_ID --failed"
+            exit 1
+          fi
+          echo "Release gate passed: the fixed groups and $JOBS planned race and fuzzing jobs." >> "$GITHUB_STEP_SUMMARY"
+
+  # The release build, on the pull request's own commit (never the merge
+  # GitHub writes), from a clean tree and no cache, at the version
+  # release/next-version declares: what a tag on this commit publishes
+  # (release.yml downloads these artifacts by this run's id and checks every
+  # one against the record the aggregate job writes). Not on a pull request
+  # from a fork, whose run a tag never reads.
+  #
+  #   image     linux/amd64 + linux/arm64 by Go cross-compilation, split into
+  #             one archive per platform; nothing is pushed
+  #   binaries  linux, darwin and windows on amd64 and arm64, in one archive
+  #             per target, with the OpenAPI document and SHA256SUMS
+  #   scan      per platform, in parallel: a fresh security publication and
+  #             its offline replay, with the network denied, of what ships
+  #             (that platform's archive, the three binaries of that
+  #             architecture, the source SBOM with its licence policy) and
+  #             the image SBOM; the source scanners are this run's Security
+  #             scan jobs
+  # Everything travels as an artifact and is checked, where it is read,
+  # against a SHA-256 the job that made it states as a job output.
+  release-image:
+    name: Release image (nothing pushed)
+    if: >-
+      ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request'
+      && github.event.pull_request.head.repo.full_name == github.repository) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.build.outputs.version }}
+      commit: ${{ steps.build.outputs.commit }}
+      index-digest: ${{ steps.build.outputs.index-digest }}
+      amd64-sha256: ${{ steps.build.outputs.amd64-sha256 }}
+      arm64-sha256: ${{ steps.build.outputs.arm64-sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Pinned BuildKit builder
+        run: |
+          image=$(python3 -I -c 'import json; print(json.load(open("scripts/ci-tools.lock.json"))["images"]["buildkit"])')
+          docker buildx create --name release --driver docker-container --driver-opt "image=$image" --bootstrap
+      - id: build
+        name: Build (cross-compiled, no emulation)
+        env:
+          BUILDX_BUILDER: release
+          SOURCE_URL: ${{ github.server_url }}/${{ github.repository }}
+        run: |
+          # The version the tree declares for its next release, which the
+          # image's binary reports; a tag must name it (release.yml).
+          version=$(python3 scripts/release-image.py next)
+          # The official build carries the vendor's public licence key, so
+          # it enforces the editions; source builds keep the empty
+          # catalog. Only the public key is in the repository. The script
+          # checks the tree is clean before it places the key.
+          export RELEASE_VERSION=$version
+          RELEASE_TRUST_KEYS=release/licensing/trust-keys.json scripts/build-release-image.sh "$RUNNER_TEMP/image" "$SOURCE_URL"
+          { echo "version=$version"; echo "commit=$(git rev-parse HEAD)"; } >> "$GITHUB_OUTPUT"
+          python3 -I - "$RUNNER_TEMP/image/image.json" >> "$GITHUB_OUTPUT" <<'PY'
+          import json, sys
+          d = json.load(open(sys.argv[1]))
+          print("index-digest=" + d["index_digest"])
+          print("amd64-sha256=" + d["platforms"]["linux/amd64"]["archive_sha256"])
+          print("arm64-sha256=" + d["platforms"]["linux/arm64"]["archive_sha256"])
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-image
+          path: ${{ runner.temp }}/image
+          if-no-files-found: error
+          # A tag on this commit publishes it from here.
+          retention-days: 30
+
+  release-binaries:
+    name: Release binaries for six targets (nothing attached)
+    if: >-
+      ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request'
+      && github.event.pull_request.head.repo.full_name == github.repository) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.build.outputs.version }}
+      commit: ${{ steps.build.outputs.commit }}
+      sums-sha256: ${{ steps.build.outputs.sums-sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - id: node
+        name: Node version of the image build
+        run: |
+          version=$(sed -n 's/^FROM .*node:\([0-9][0-9.]*\)-alpine@sha256:.*/\1/p' Dockerfile)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "no pinned node image in the Dockerfile" >&2; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ steps.node.outputs.version }}
+          # A release reads nothing from a cache.
+          package-manager-cache: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          # A release reads nothing from a cache.
+          cache: false
+      - id: build
+        name: Build (cross-compiled), pack and checksum
+        run: |
+          version=$(python3 scripts/release-image.py next)
+          # The same official build as the image: the vendor's public
+          # licence key is placed for the build, on a clean tree. The script
+          # runs the runner's own executable and fails unless it reports this
+          # version and this commit, unmodified.
+          sums=$(RELEASE_TRUST_KEYS=release/licensing/trust-keys.json scripts/build-release-binaries.sh "$RUNNER_TEMP/assets" "$version")
+          [[ "$sums" =~ ^[0-9a-f]{64}$ ]] || { echo "the build printed no SHA256SUMS digest" >&2; exit 1; }
+          { echo "version=$version"; echo "commit=$(git rev-parse HEAD)"; echo "sums-sha256=$sums"; } >> "$GITHUB_OUTPUT"
+          { echo "Release files of **$version** (SHA256SUMS \`$sums\`):"; echo; echo '```'; cat "$RUNNER_TEMP/assets/SHA256SUMS"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-binaries
+          path: ${{ runner.temp }}/assets
+          if-no-files-found: error
+          retention-days: 30
+
+  release-scan:
+    name: Release scan and SBOM (${{ matrix.platform }})
+    needs: [release-image, release-binaries]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      # Set by the amd64 leg only (the one that keeps the SBOM); a leg that
+      # sets nothing does not replace it.
+      sbom-source-sha256: ${{ steps.scan.outputs.sbom-source-sha256 }}
+      # The image SBOMs: one output per leg, each set by its own leg only.
+      sbom-linux-amd64-sha256: ${{ steps.scan.outputs.sbom-linux-amd64-sha256 }}
+      sbom-linux-arm64-sha256: ${{ steps.scan.outputs.sbom-linux-arm64-sha256 }}
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - platform: linux/amd64
+            archive: linux-amd64
+          - platform: linux/arm64
+            archive: linux-arm64
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - id: node
+        name: Node version of the image build
+        run: |
+          version=$(sed -n 's/^FROM .*node:\([0-9][0-9.]*\)-alpine@sha256:.*/\1/p' Dockerfile)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "no pinned node image in the Dockerfile" >&2; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ steps.node.outputs.version }}
+          # A release reads nothing from a cache (setup-node turns its
+          # package-manager cache on by itself otherwise).
+          package-manager-cache: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          # A release reads nothing from a cache.
+          cache: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14.7"
+      - name: Allow unprivileged user namespaces
+        # The offline replay proves its network denial with `unshare --net
+        # --map-root-user`, which Ubuntu 24.04's AppArmor default refuses; the
+        # runner VM is discarded after the job.
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      # Exactly as a passed push to main installed them from the same pins
+      # (only such a push saves this key); a miss installs them, about four
+      # minutes. check-security-inputs.py --tools, which the replay runs,
+      # checks them against the lock either way.
+      - id: security-tools
+        name: Pinned security tools (cache)
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/m7gtw-tooling/bin
+          key: security-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/security-inputs.lock.json', 'scripts/install-security-tools.sh', 'go.mod') }}
+      - name: Pinned security tools
+        if: steps.security-tools.outputs.cache-hit != 'true'
+        run: scripts/install-security-tools.sh
+      - name: Console build (the source SBOM reads the tree as the gate builds it)
+        run: |
+          npm --prefix web ci --no-audit --no-fund
+          npm --prefix web run build
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-image
+          path: ${{ runner.temp }}/image
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-binaries
+          path: ${{ runner.temp }}/assets
+      - id: scan
+        name: Fresh publication, offline replay with the image and the binaries
+        env:
+          ARCHIVE: ${{ matrix.archive }}
+          # From the image job's outputs, not from the downloaded artifact.
+          AMD64_SHA256: ${{ needs.release-image.outputs.amd64-sha256 }}
+          ARM64_SHA256: ${{ needs.release-image.outputs.arm64-sha256 }}
+          # From the binaries job's outputs, likewise.
+          SUMS_SHA256: ${{ needs.release-binaries.outputs.sums-sha256 }}
+        run: |
+          set -euo pipefail
+          case "$ARCHIVE" in
+            linux-amd64) ARCHIVE_SHA256=$AMD64_SHA256 ;;
+            linux-arm64) ARCHIVE_SHA256=$ARM64_SHA256 ;;
+            *) echo "unknown archive $ARCHIVE" >&2; exit 1 ;;
+          esac
+          [[ "$ARCHIVE_SHA256" =~ ^[0-9a-f]{64}$ ]] || { echo "no archive digest from the image job" >&2; exit 1; }
+          [[ "$SUMS_SHA256" =~ ^[0-9a-f]{64}$ ]] || { echo "no SHA256SUMS digest from the binaries job" >&2; exit 1; }
+          img="$RUNNER_TEMP/image"
+          commit=$(git rev-parse HEAD)
+          publication="image-$ARCHIVE-${commit:0:12}-$(date -u +%Y%m%d%H%M%S)"
+          # A new capture of current advisory data, then the replay with the
+          # network denied of what ships: this platform's archive, the linux,
+          # darwin and windows binaries of this architecture read out of the
+          # release archives, and the source SBOM with its licence policy.
+          # The source scanners ran on this commit in this run's Security
+          # scan jobs.
+          scripts/security-scan.sh --publication "$publication" --artifacts-only \
+            --image-archive "$img/$ARCHIVE.oci.tar" --image-sha256 "$ARCHIVE_SHA256" \
+            --release-assets "$RUNNER_TEMP/assets" --release-assets-sha256 "$SUMS_SHA256" --release-arch "${ARCHIVE#linux-}"
+          mkdir -p "$RUNNER_TEMP/evidence"
+          mv "test-results/security/replay-$publication-deny.json" "$RUNNER_TEMP/evidence/replay-$ARCHIVE.json"
+          sha256sum "test-results/security-inputs/$publication/manifest.json" > "$RUNNER_TEMP/evidence/security-manifest-$ARCHIVE.sha256"
+          # The image SBOM, by the pinned Syft of the security profile.
+          "$HOME/.cache/m7gtw-tooling/bin/syft" scan "docker-archive:$img/$ARCHIVE.oci.tar" --quiet \
+            -o "cyclonedx-json=$RUNNER_TEMP/evidence/sbom-$ARCHIVE.cdx.json"
+          # Stated for the record the tag's publish job checks it against.
+          image_sbom=$(sha256sum < "$RUNNER_TEMP/evidence/sbom-$ARCHIVE.cdx.json" | cut -d' ' -f1)
+          [[ "$image_sbom" =~ ^[0-9a-f]{64}$ ]] || { echo "no SHA-256 of the image SBOM" >&2; exit 1; }
+          echo "sbom-$ARCHIVE-sha256=$image_sbom" >> "$GITHUB_OUTPUT"
+          # The source SBOM the replay wrote and judged (Go modules and npm
+          # packages, licence policy): the release attaches it. Both legs
+          # write the same inventory; one keeps it, and states its SHA-256.
+          if [ "$ARCHIVE" = linux-amd64 ]; then
+            cp test-results/security/sbom-source.cdx.json "$RUNNER_TEMP/evidence/sbom-source.cdx.json"
+            sbom=$(sha256sum < "$RUNNER_TEMP/evidence/sbom-source.cdx.json" | cut -d' ' -f1)
+            [[ "$sbom" =~ ^[0-9a-f]{64}$ ]] || { echo "no SHA-256 of the source SBOM" >&2; exit 1; }
+            echo "sbom-source-sha256=$sbom" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-scan-${{ matrix.archive }}
+          path: ${{ runner.temp }}/evidence
+          if-no-files-found: error
+          retention-days: 90
+
+  release-build:
+    name: Release build
+    # The build's one verdict and its record: every digest a tag's publish
+    # job checks the downloaded artifacts against, from the outputs of the
+    # jobs that made them, with the version and the commit they were built
+    # from (both builds must agree). A required check: skipped only on a
+    # pull request from a fork, which a tag never reads.
+    if: >-
+      ${{ always() && (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request'
+      && github.event.pull_request.head.repo.full_name == github.repository)) }}
+    needs: [release-image, release-binaries, release-scan]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Every build job passed; the record
+        env:
+          IMAGE: ${{ needs.release-image.result }}
+          BINARIES: ${{ needs.release-binaries.result }}
+          SCAN: ${{ needs.release-scan.result }}
+          IMAGE_VERSION: ${{ needs.release-image.outputs.version }}
+          BINARIES_VERSION: ${{ needs.release-binaries.outputs.version }}
+          IMAGE_COMMIT: ${{ needs.release-image.outputs.commit }}
+          BINARIES_COMMIT: ${{ needs.release-binaries.outputs.commit }}
+          INDEX_DIGEST: ${{ needs.release-image.outputs.index-digest }}
+          AMD64_SHA256: ${{ needs.release-image.outputs.amd64-sha256 }}
+          ARM64_SHA256: ${{ needs.release-image.outputs.arm64-sha256 }}
+          SUMS_SHA256: ${{ needs.release-binaries.outputs.sums-sha256 }}
+          SBOM_SOURCE_SHA256: ${{ needs.release-scan.outputs.sbom-source-sha256 }}
+          SBOM_AMD64_SHA256: ${{ needs.release-scan.outputs.sbom-linux-amd64-sha256 }}
+          SBOM_ARM64_SHA256: ${{ needs.release-scan.outputs.sbom-linux-arm64-sha256 }}
+        run: |
+          if [ "$IMAGE" != success ] || [ "$BINARIES" != success ] || [ "$SCAN" != success ]; then
+            echo "::error::a release build job did not pass (image $IMAGE, binaries $BINARIES, scan $SCAN); rerun only the failed job: gh run rerun $GITHUB_RUN_ID --failed"
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/record"
+          python3 -I - "$RUNNER_TEMP/record/build.json" <<'PY'
+          import json, os, re, sys
+          e = os.environ
+          if e["IMAGE_VERSION"] != e["BINARIES_VERSION"] or e["IMAGE_COMMIT"] != e["BINARIES_COMMIT"]:
+              sys.exit("the image and the binaries were built from another version or commit")
+          record = {"version": e["IMAGE_VERSION"], "commit": e["IMAGE_COMMIT"], "run_id": e["GITHUB_RUN_ID"],
+                    "index_digest": e["INDEX_DIGEST"],
+                    "archive_sha256": {"linux/amd64": e["AMD64_SHA256"], "linux/arm64": e["ARM64_SHA256"]},
+                    "sums_sha256": e["SUMS_SHA256"], "sbom_source_sha256": e["SBOM_SOURCE_SHA256"],
+                    "sbom_sha256": {"linux/amd64": e["SBOM_AMD64_SHA256"], "linux/arm64": e["SBOM_ARM64_SHA256"]}}
+          digests = [record["sums_sha256"], record["sbom_source_sha256"], *record["archive_sha256"].values(),
+                     *record["sbom_sha256"].values()]
+          if not re.fullmatch(r"sha256:[0-9a-f]{64}", record["index_digest"]) or not all(
+                  re.fullmatch(r"[0-9a-f]{64}", d) for d in digests) or not re.fullmatch(r"[0-9a-f]{40}", record["commit"]):
+              sys.exit("a build job stated no digest or commit")
+          json.dump(record, open(sys.argv[1], "w"), indent=2, sort_keys=True)
+          print(f"Release build of **{record['version']}** from `{record['commit']}`: index `{record['index_digest']}`, "
+                f"SHA256SUMS `{record['sums_sha256']}`.")
+          PY
+          cat "$RUNNER_TEMP/record/build.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-build-record
+          path: ${{ runner.temp }}/record
+          if-no-files-found: error
+          retention-days: 30

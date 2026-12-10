@@ -65,14 +65,26 @@ class Version(unittest.TestCase):
                 module.line(bad)
         self.assertEqual(module.main(["line", "--tag", "v2.0.1"]), 0)
 
-    def test_the_tag_is_the_version_whatever_the_tree_declares(self):
-        # No declaration of the tree is compared: the builds take the
-        # tag's version (scripts/build-release-binaries.sh, the image's
-        # GATEWAY_VERSION, the chart's --version and --app-version).
+    def test_the_release_version_is_the_one_release_next_version_declares(self):
+        # The pull request's release build stamps it before any tag exists;
+        # the NPX package's development version is not it.
         self.assertNotIn("package.json", Path(module.__file__).read_text(encoding="utf-8"))
         for tag in ("0.0.1", "v0.0.1\n", "v0.0.1; echo", "refs/tags/v0.0.1", "", "v1"):
             with self.assertRaises(module.ReleaseError, msg=tag):
                 module.version(tag)
+        self.assertEqual(module.next_version(), (module.ROOT / module.NEXT_VERSION).read_text(encoding="utf-8").strip())
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / "release").mkdir()
+            for text, declared in (("1.2.3\n", "1.2.3"), ("1.2.3-rc.4\n", "1.2.3-rc.4"), ("1.2.3", None),
+                                   ("v1.2.3\n", None), ("1.2.3\n1.2.4\n", None), ("1.2\n", None), ("\n", None)):
+                (root / module.NEXT_VERSION).write_text(text, encoding="utf-8")
+                with self.subTest(text=text):
+                    if declared:
+                        self.assertEqual(module.next_version(root), declared)
+                    else:
+                        with self.assertRaises(module.ReleaseError):
+                            module.next_version(root)
 
 
 class Split(unittest.TestCase):

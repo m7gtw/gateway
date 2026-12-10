@@ -122,7 +122,7 @@ class Records(unittest.TestCase):
         docker = FakeDocker(failing={"unit"})
         status, output = self.run_ci(docker)
         self.assertEqual(status, 1)
-        self.assertEqual(docker.ran, ["hygiene", "static", "unit"])  # stops at the failure
+        self.assertEqual(docker.ran, ["hygiene", "static-1", "static-2", "unit"])  # stops at the failure
         self.assertIn("FAILED in job unit", output)
         record = ci.load_record(self.tree, self.records)
         self.assertFalse(ci.passed(record))
@@ -132,7 +132,7 @@ class Records(unittest.TestCase):
         status, output = self.run_ci(fixed)
         self.assertEqual(status, 0)
         self.assertEqual(fixed.ran, list(ci.ORDER[ci.ORDER.index("unit"):]))
-        self.assertIn("static reused", output)
+        self.assertIn("static-1 reused", output)
         self.assertTrue(ci.passed(ci.load_record(self.tree, self.records)))
 
     def test_another_tree_has_no_pass(self):
@@ -378,7 +378,7 @@ class Container(unittest.TestCase):
         self.addCleanup(shutil.rmtree, scratch, ignore_errors=True)
         with mock.patch.object(subprocess, "Popen", popen):
             runner = ci.Sandbox(ROOT)
-            runner.run_job("static", scratch, True, None, scratch / "clean.log")
+            runner.run_job("static-1", scratch, True, None, scratch / "clean.log")
             runner.run_job("postgres-2", scratch, False, "4", scratch / "cached.log")
         clean, cached = calls
         self.assertEqual(clean[1:5], ["-I", "-S", str(ROOT / "scripts/sandbox.py"), "job"])
@@ -422,7 +422,7 @@ json.dump(state, open(os.environ["GH_STUB_STATE"], "w"))
 
 class PublicRule(unittest.TestCase):
     """The prepared rule of the public repository: main advances only on the
-    six checks, for everyone. Prepared, never applied by a test or a gate."""
+    nine checks, for everyone. Prepared, never applied by a test or a gate."""
     RULES = ROOT / ".github/ruleset.json"
 
     def test_it_requires_exactly_the_workflow_checks_with_no_bypass(self):
@@ -438,16 +438,17 @@ class PublicRule(unittest.TestCase):
                             (ROOT / ".github/workflows/dependency-review.yml").read_text(encoding="utf-8"))
         self.assertEqual(sorted(c["context"] for c in required),
                          sorted([jobs[name] for name in ("gate", "hygiene", "private-lists", "semgrep", "security",
-                                                          "browser-gate")] + review))
+                                                          "browser-gate", "release-gate", "release-build")] + review))
         self.assertEqual(review, ["Dependency review"])
         self.assertEqual(sorted(jobs), ["browser", "browser-gate", "browser-plan", "gate", "hygiene", "private-lists", "release",
-                                        "release-gate", "security", "semgrep", "stages"])
-        # The release jobs run on a push or a manual run only: required on a
-        # pull request, they would never report and hold every change. The
-        # browser suite reports through its one job, which always runs on a
-        # pull request.
-        self.assertNotIn(jobs["release-gate"], [c["context"] for c in required])
-        self.assertNotIn("Release gate", " ".join(c["context"] for c in required))
+                                        "release-binaries", "release-build", "release-gate", "release-image", "release-plan",
+                                        "release-scan", "release-selected", "security", "security-scan", "semgrep", "stages"])
+        # Everything runs on the pull request, the release gate and the
+        # release build included: each reports through its one aggregate
+        # job, which runs on every pull request (the build's is skipped only
+        # for a fork's, which never reaches main through the pipeline).
+        for name in ("release-gate", "release-build", "security", "browser-gate", "gate"):
+            self.assertRegex(WORKFLOW.split(f"\n  {name}:\n", 1)[1].split("\n    steps:\n", 1)[0], r"\n    if: (?:>-\n      )?\$\{\{ always\(\)")
         # Only GitHub Actions can report them.
         self.assertEqual({c["integration_id"] for c in required}, {15368})
         self.assertIn({"type": "non_fast_forward"}, rules["rules"])

@@ -22,9 +22,13 @@ class TrustKeys(unittest.TestCase):
             self.assertRegex(key, r"^[A-Za-z0-9_-]{43}$", "a raw base64url Ed25519 public key, never a private one")
         source = json.loads((ROOT / "internal/license/trust-keys.json").read_text())
         self.assertEqual(source, {"version": 1, "keys": {}}, "the repository's catalog stays empty: source builds and tests run unenforced")
-        workflow = (ROOT / ".github/workflows/release.yml").read_text()
+        # The pull request's release build makes what a tag publishes.
+        workflow = (ROOT / ".github/workflows/ci.yml").read_text()
         self.assertIn("RELEASE_TRUST_KEYS=release/licensing/trust-keys.json scripts/build-release-image.sh", workflow,
-                      "the release hands the public key to the build script")
+                      "the release build hands the public key to the build script")
+        self.assertIn("RELEASE_TRUST_KEYS=release/licensing/trust-keys.json scripts/build-release-binaries.sh", workflow)
+        self.assertNotIn("scripts/build-release-", (ROOT / ".github/workflows/release.yml").read_text(),
+                         "the tag builds nothing again")
         self.assertNotIn("cp release/licensing/trust-keys.json", workflow,
                          "copying the key first leaves the tree modified, and the build refuses it")
 

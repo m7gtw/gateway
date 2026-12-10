@@ -48,6 +48,11 @@
 #       go.sum with the network denied.
 # Without arguments (or "image <ref>") the scanners fetch live data: a
 # developer intelligence check, never a ship verdict.
+# SECURITY_SCAN_PART splits the live scan into two parallel CI jobs that
+# together run all of it: 1/2 the Go scanners for linux and every other
+# scanner, 2/2 the Go scanners for the shipped windows/amd64, darwin/arm64 and
+# darwin/amd64 binaries (about five minutes each, nine to twelve as one job).
+# Unset runs both.
 set -eu
 cd "$(dirname "$0")/.."
 tools="${SECURITY_TOOLS:-$HOME/.cache/m7gtw-tooling/bin}"
@@ -98,6 +103,14 @@ case "${1:-}" in
     ;;
 esac
 echo "live intelligence scan: scanners fetch current data; not a ship verdict (use --publication)" >&2
+part=${SECURITY_SCAN_PART:-}
+case "$part" in
+  '' | 1/2 | 2/2) ;;
+  *) echo 'SECURITY_SCAN_PART must be 1/2 or 2/2 (unset: the whole scan)' >&2; exit 2 ;;
+esac
+in_part() {
+  [ -z "$part" ] || [ "$part" = "$1" ]
+}
 # Ambient settings must not change the verdict: Trivy and npm read TRIVY_*
 # and npm_config_* variables, and the go command reads GOFLAGS and the go env
 # file. Implicit config files in the tree are pinned by the check above.
@@ -108,11 +121,14 @@ unset GOFLAGS
 export GOENV=off
 out=test-results/security
 mkdir -p "$out"
+if in_part 1/2; then
 "$tools/govulncheck" ./...
 "$tools/gosec" -quiet -severity medium -confidence medium ./...
+fi
 # The shipped Windows and macOS binaries: govulncheck over the whole
 # module, gosec and its per-package rules over the packages with
 # platform-specific files and cmd/gateway (security_replay.platform_packages).
+if in_part 2/2; then
 python3 -I -c 'import sys; sys.path.insert(0, "scripts"); import security_replay; print(security_replay.GOLANGCI_CONFIG, end="")' >"$out/golangci.yaml"
 for target in windows/amd64 darwin/arm64 darwin/amd64; do
   packages=$(python3 -I -c 'import os, sys; sys.path.insert(0, "scripts"); import security_replay as r
@@ -124,6 +140,11 @@ print(" ".join(r.platform_packages(r.Runner(r.ROOT, dict(os.environ), r.Cancella
   # shellcheck disable=SC2086
   GOOS=${target%/*} GOARCH=${target#*/} "$tools/golangci" run -c "$out/golangci.yaml" $packages
 done
+fi
+if ! in_part 1/2; then
+  echo "security scan part $part passed"
+  exit 0
+fi
 # The same rules over every package: gosec type-checks from file lists that
 # go/packages splits, so the large packages are only partly analysed by it.
 # golangci-lint loads by package; its config is the replay's.

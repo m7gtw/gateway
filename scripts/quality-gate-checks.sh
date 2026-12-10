@@ -25,7 +25,7 @@ if [ "$(/usr/bin/uname -s)" = Darwin ] || { [ "${GITHUB_ACTIONS:-}" != true ] \
 fi
 gate_requested=$mode
 # GATEWAY_GATE_GROUP splits the release gate into parallel parts for CI
-# (.github/workflows/full.yml). Each step below belongs to a
+# (.github/workflows/ci.yml, the release jobs). Each step below belongs to a
 # group, and the groups' union is exactly the whole gate; unset or "all" runs
 # everything in the original order. scripts/test_gate_groups.py checks that
 # the workflow runs every group.
@@ -41,25 +41,27 @@ fi
 # GATEWAY_GATE_SHARD=K/N splits one group further into N parallel CI jobs:
 # the browser suite through Playwright's --shard, the Go rounds
 # through go-test-shards.py --shard, whose own tests prove its shards cover
-# the plan exactly once, and the dynamic scan by profile (1/2 the self-test
-# and the shipped profile, 2/2 every flag on). Only those four groups of the
+# the plan exactly once, the fuzzing through fuzz-targets.py --shard (each
+# target in one shard), and the dynamic scan by profile (1/2 the self-test
+# and the shipped profile, 2/2 every flag on). Only those five groups of the
 # release gate take it,
-# and the go and postgres stages of the fast gate, one stage per job
+# and the static, go and postgres stages of the fast gate, one stage per job
 # (GATEWAY_GATE_STAGES, below): the public CI splits the Go round with
-# go-test-shards.py --shard and the PostgreSQL step with
-# gateway-postgres-tests.py --shard, whose tests prove the same.
+# go-test-shards.py --shard, the PostgreSQL step with
+# gateway-postgres-tests.py --shard, whose tests prove the same, and the
+# static stage in two by section (static_shard_wanted, below).
 shard="${GATEWAY_GATE_SHARD:-}"
 if [ -n "$shard" ]; then
   if [ "$mode" = release ]; then
     case "$group" in
-      browser | go | go-race) ;;
+      browser | go | go-race | fuzz) ;;
       dynamic-scan)
         case "$shard" in
           1/2 | 2/2) ;;
           *) echo 'GATEWAY_GATE_SHARD splits the dynamic-scan group in two: 1/2 or 2/2' >&2; exit 2 ;;
         esac
         ;;
-      *) echo 'GATEWAY_GATE_SHARD splits only the browser, go, go-race and dynamic-scan groups of the release gate' >&2; exit 2 ;;
+      *) echo 'GATEWAY_GATE_SHARD splits only the browser, go, go-race, fuzz and dynamic-scan groups of the release gate' >&2; exit 2 ;;
     esac
   elif [ "$mode" != fast ]; then
     echo 'GATEWAY_GATE_SHARD splits only the release gate and the fast gate' >&2
@@ -67,7 +69,13 @@ if [ -n "$shard" ]; then
   else
     case "${GATEWAY_GATE_STAGES:-}" in
       go | postgres) ;;
-      *) echo 'GATEWAY_GATE_SHARD splits the fast gate only with GATEWAY_GATE_STAGES=go or GATEWAY_GATE_STAGES=postgres' >&2; exit 2 ;;
+      static)
+        case "$shard" in
+          1/2 | 2/2) ;;
+          *) echo 'GATEWAY_GATE_SHARD splits the static stage in two: 1/2 or 2/2' >&2; exit 2 ;;
+        esac
+        ;;
+      *) echo 'GATEWAY_GATE_SHARD splits the fast gate only with GATEWAY_GATE_STAGES=static, go or postgres' >&2; exit 2 ;;
     esac
   fi
   if ! printf '%s\n' "$shard" | grep -Eq '^[1-9][0-9]?/[1-9][0-9]?$' \
@@ -79,8 +87,8 @@ fi
 # GATEWAY_GATE_PROFILE=public is the gate of the public repository: a profile
 # of fast (scripts/quality-gate.sh public, on every pull request and push) and
 # of release (scripts/quality-gate.sh public-release, the release groups the
-# public CI runs on every push to main and on a manual run, one job per group or
-# shard), never of full.
+# public CI runs on every pull request and on a manual run, one job per group
+# or shard), never of full.
 # In the development repository the default profile also runs the steps whose
 # inputs never leave it (the documentation, the docs site, the landing, the
 # benchmark pages, the qualification campaigns and their tooling), each marked
@@ -98,11 +106,15 @@ private_tree() {
   [ "$profile" != public ]
 }
 # The public release gate (scripts/quality-gate.sh public-release, the release
-# jobs of .github/workflows/ci.yml) runs on every push to main, in the same
-# CI run as the public fast gate's jobs and the Security scan job, on the same
-# commit. A push restores no cache and no gate record, so those jobs run every
-# section, and scripts/release-evidence.py accepts a commit only when that
-# whole run passed. What they already run is not run twice:
+# jobs of .github/workflows/ci.yml) runs on every pull request, in the same
+# CI run as the public fast gate's jobs, the Security scan jobs and the
+# release build, on the same commit, which main is fast-forwarded to; a tag
+# publishes what that run built (scripts/release-evidence.py accepts a commit
+# only when that whole run passed). On a pull request the race round and the
+# fuzzing run only for the Go packages the change affects
+# (GATEWAY_GATE_PLAN, scripts/gate_select.py's plan); the whole of both runs
+# once a day on main (.github/workflows/daily.yml). What they already run is
+# not run twice:
 #   checks  every section of the group runs in the public fast gate with the
 #           same commands (its static and unit jobs)
 #   go      the Go round without the race detector: the fast gate's Go jobs
@@ -141,6 +153,18 @@ fast_covered() {
   esac
   return 1
 }
+# GATEWAY_GATE_PLAN names a selection plan (scripts/gate_select.py --plan):
+# the race round and the fuzzing of the public release gate then run only
+# the Go packages it names (go-test-shards.py --plan, fuzz-targets.py
+# --plan). Unset, they run everything. Only those two groups read it.
+gate_plan="${GATEWAY_GATE_PLAN:-}"
+if [ -n "$gate_plan" ]; then
+  if [ "$mode" != release ] || { [ "$group" != go-race ] && [ "$group" != fuzz ]; }; then
+    echo 'GATEWAY_GATE_PLAN narrows only the go-race and fuzz groups of the release gate' >&2
+    exit 2
+  fi
+  [ -f "$gate_plan" ] || { echo "GATEWAY_GATE_PLAN: $gate_plan not found" >&2; exit 2; }
+fi
 # GATEWAY_GATE_STAGES runs only the named stages of the fast gate (static,
 # unit, go, postgres, browser-export; unset or "all" runs every one), so CI can
 # give each stage a job of its own and a failed stage reruns alone
@@ -166,6 +190,19 @@ stage_wanted() {
   case "$1" in 'console dependencies' | 'console build') return 0 ;; esac
   case " $stages " in *" $stage_name "*) return 0 ;; esac
   return 1
+}
+# The static stage in two CI jobs (GATEWAY_GATE_STAGES=static with
+# GATEWAY_GATE_SHARD 1/2 or 2/2): 2/2 runs the Go analyses, which compile
+# (Go static checks, timeout policy, dead code, deprecated API: about eight
+# of the stage's thirteen minutes on a cold cache), 1/2 every other section.
+# Each section runs in one shard, whole, so both still record and reuse.
+static_shard_wanted() {
+  [ "$stages" = static ] && [ -n "$shard" ] || return 0
+  case "$1" in
+    'console dependencies' | 'console build') return 0 ;;
+    'Go static checks' | 'timeout policy' | 'dead code' | 'deprecated API') [ "$shard" = 2/2 ] ;;
+    *) [ "$shard" = 1/2 ] ;;
+  esac
 }
 in_group() {
   for name in "$@"; do
@@ -311,6 +348,11 @@ section() {
     if ! stage_wanted "$gate_section"; then
       gate_skipped="$gate_skipped
   $stage_name: $gate_section (another stage's job: GATEWAY_GATE_STAGES=$stages)"
+      return 1
+    fi
+    if ! static_shard_wanted "$gate_section"; then
+      gate_skipped="$gate_skipped
+  $stage_name: $gate_section (the other static job: GATEWAY_GATE_SHARD=$shard)"
       return 1
     fi
     gate_evidence=$(gate_reused "$gate_section")
@@ -515,8 +557,9 @@ have = subprocess.run(["go", "env", "GOVERSION"], capture_output=True, text=True
 key = lambda v: [int(x) for x in re.findall(r"[0-9]+", v)]
 if want and key(have) < key(want[1]):
     sys.exit("Go " + have + " is older than the go.mod toolchain " + want[1] + "; put Go " + want[1] + " or newer first on PATH")'
-# A CI shard runs part of a section: it neither records nor reuses.
-if [ -z "$shard" ]; then
+# A CI shard runs part of a section: it neither records nor reuses. A
+# static shard runs whole sections, so it does both.
+if [ -z "$shard" ] || [ "$stages" = static ]; then
   gate_state=$(mktemp -d "${TMPDIR:-/tmp}/m7gtw-gate.XXXXXX")
   python3 scripts/gate_records.py prepare --state "$gate_state" --mode "$gate_requested"
 fi
@@ -1127,7 +1170,7 @@ if [ "$mode" = full ] || [ "$mode" = release ]; then
   if in_group package && section 'module checksums' go; then go mod verify; fi
   if in_group go-race && section 'Go race round' go-unit; then
     if [ "$mode" = release ]; then
-      python3 scripts/go-test-shards.py --deny-network --race --count=1 --timeout="$go_timeout" "$@"
+      python3 scripts/go-test-shards.py --deny-network --race --count=1 --timeout="$go_timeout" ${gate_plan:+--plan "$gate_plan"} "$@"
     else
       python3 scripts/go-test-shards.py --deny-network --race --timeout="$go_timeout"
     fi
@@ -1215,7 +1258,7 @@ fi
 # replays it. A group of its own: 20 s per target is about ten minutes,
 # which made the package group the longest release job (18 minutes).
 if { [ "$mode" = full ] || [ "$mode" = release ]; } && in_group fuzz && section 'fuzzing' go; then
-  python3 scripts/fuzz-targets.py --fuzztime 20s
+  python3 scripts/fuzz-targets.py --fuzztime 20s ${gate_plan:+--plan "$gate_plan"} ${shard:+--shard "$shard"}
 fi
 
 # Vulnerabilities, static analysis, secrets and the SBOM. A
