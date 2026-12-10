@@ -5,27 +5,34 @@ The public CI (.github/workflows/ci.yml) runs everything once, on the pull
 request's own commit, which main is then fast-forwarded to: the public gate,
 the scanners, the release gate (one job per group of the public release gate,
 public_release_groups in scripts/quality-gate-checks.sh, the long ones in
-shards, the race round and the fuzzing sized by the change) and the release
-build (the image, the binaries, their fresh security replay and SBOMs, and a
-record of every digest). A tag builds and checks nothing again: this script
-is what the release's evidence job runs (release.yml), and what a person runs
-before tagging:
+shards) and the release build (the image, the binaries, their fresh security
+replay and SBOMs, and a record of every digest). The race round and the
+fuzzing, with the browser suite, run once a day on main
+(.github/workflows/daily.yml). A tag builds and checks nothing again: this
+script is what the release's evidence job runs (release.yml), and what a
+person runs before tagging:
 
     release-evidence.py check --repository OWNER/REPO --sha SHA [--github-output FILE]
 
 It reads, at that exact commit, the workflow's release matrix and the public
 release gate's list of groups, and fails closed unless:
 
-- every group of the public release gate has its jobs: each in the fixed
-  matrix (each sharded group every K/N of one N exactly once) or among the
-  groups the plan sizes per change (PLANNED), never both;
+- every group of the public release gate has its jobs: each in the pull
+  request's matrix or, for the DAILY groups, in daily.yml's (each sharded
+  group every K/N of one N exactly once), never both;
 - a completed run of the workflow on that commit, from a pull request of
   this repository (never a fork's) or a manual run, concluded success (every
-  job of it), and its latest attempt of every expected job (each fixed group
-  or shard, the plan, the release gate's and the release build's aggregates)
-  concluded success. The planned jobs are judged by the release gate's
-  aggregate, which fails unless each passed. A job that was skipped,
-  cancelled, failed or is missing is not evidence.
+  job of it), and its latest attempt of every expected job (each group or
+  shard, the release gate's and the release build's aggregates) concluded
+  success. A job that was skipped, cancelled, failed or is missing is not
+  evidence.
+
+    release-evidence.py daily --repository OWNER/REPO
+
+refuses while the latest completed run of daily.yml on main did not pass: a
+red daily run (the race round, the fuzzing or the browser suite) blocks the
+next tag at once, with no waiting; a run still going does not count, and no
+run yet is said and accepted.
 
 A shard rerun alone (gh run rerun RUN --failed) is a new attempt of the same
 run: the jobs of every attempt are read and each job's latest attempt
@@ -57,13 +64,11 @@ import sys
 WORKFLOW = ".github/workflows/ci.yml"
 CHECKS = "scripts/quality-gate-checks.sh"
 JOB = "release"
-PLAN = "Release gate plan"
+DAILY_WORKFLOW = ".github/workflows/daily.yml"
 AGGREGATE = "Release gate (every group passed)"
 BUILD = "Release build"
-# The groups a pull request runs only for the Go packages its change affects,
-# in jobs scripts/release-plan.py sizes (the release-selected job); the whole
-# of both runs daily on main.
-PLANNED = ("go-race", "fuzz")
+# The groups that run once a day on main (daily.yml), not on the pull request.
+DAILY = ("go-race", "fuzz")
 SHA = re.compile(r"[0-9a-f]{40}")
 DIGEST = re.compile(r"[0-9a-f]{64}")
 REPOSITORY = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
@@ -74,6 +79,7 @@ VERSION = re.compile(r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)(?
 EVENTS = ("pull_request", "workflow_dispatch")
 GROUPS = re.compile(r'^public_release_groups="([a-z -]+)"$', re.M)
 ENTRY = re.compile(r'^ +- \{group: ([a-z-]+), shard: "?([0-9/]*)"?, timeout: [0-9]+\}$', re.M)
+DAILY_ENTRY = re.compile(r'^ +- \{group: ([a-z-]+), shard: "?([0-9/]*)"?\}$', re.M)
 
 
 class EvidenceError(Exception):
@@ -97,37 +103,16 @@ def release_matrix(workflow_text):
     return ENTRY.findall(block)
 
 
-def planned_job(workflow_text):
-    """Whether the workflow runs the planned groups from the plan's matrix."""
-    block = workflow_text.split("\n  release-selected:\n", 1)
-    return (len(block) == 2 and "matrix: ${{ fromJSON(needs.release-plan.outputs.matrix) }}" in block[1]
-            and "GATEWAY_GATE_PLAN:" in block[1].split("\n  release-gate:\n", 1)[0]
-            and "needs: [release-plan, release, release-selected]" in workflow_text)
+def daily_matrix(daily_text):
+    """[(group, shard)] of daily.yml's job."""
+    return DAILY_ENTRY.findall(daily_text or "")
 
 
-def expected_jobs(workflow_text, checks_text):
-    """The job names a run of this workflow must report as passed, after
-    proving the jobs cover every group and every shard once."""
-    groups = gate_groups(checks_text)
-    entries = release_matrix(workflow_text)
-    problems = []
-    if not entries:
-        problems.append(f"the {JOB} job has no matrix")
-    if not planned_job(workflow_text):
-        problems.append("no release-selected job runs the plan's matrix")
+def shard_problems(entries):
     listed = {}
     for group, shard in entries:
         listed.setdefault(group, []).append(shard)
-    for group in groups:
-        if group not in listed and group not in PLANNED:
-            problems.append(f"group {group} has no job")
-        if group in listed and group in PLANNED:
-            problems.append(f"group {group} is both planned and fixed")
-    for group in sorted(set(listed) - set(groups)):
-        problems.append(f"group {group} is not a group of the gate")
-    for group in PLANNED:
-        if group not in groups:
-            problems.append(f"planned group {group} is not a group of the gate")
+    problems = []
     for group, shards in sorted(listed.items()):
         if shards == [""]:
             continue
@@ -138,10 +123,37 @@ def expected_jobs(workflow_text, checks_text):
         count = int(counts.pop())
         if sorted(shards) != sorted(f"{k}/{count}" for k in range(1, count + 1)):
             problems.append(f"group {group}: shards {shards} are not 1/{count} to {count}/{count} once each")
+    return listed, problems
+
+
+def expected_jobs(workflow_text, checks_text, daily_text=None):
+    """The job names a run of this workflow must report as passed, after
+    proving the pull request's jobs and the daily run's cover every group and
+    every shard once."""
+    groups = gate_groups(checks_text)
+    entries = release_matrix(workflow_text)
+    problems = []
+    if not entries:
+        problems.append(f"the {JOB} job has no matrix")
+    listed, shards = shard_problems(entries)
+    daily, daily_shards = shard_problems(daily_matrix(daily_text))
+    problems += shards + [f"daily: {p}" for p in daily_shards]
+    for group in groups:
+        if group not in listed and group not in DAILY:
+            problems.append(f"group {group} has no job")
+        if group in listed and group in DAILY:
+            problems.append(f"group {group} runs on the pull request and daily")
+    for group in sorted(set(listed) - set(groups)):
+        problems.append(f"group {group} is not a group of the gate")
+    for group in DAILY:
+        if group not in groups:
+            problems.append(f"daily group {group} is not a group of the gate")
+        elif group not in daily:
+            problems.append(f"daily group {group} has no job in {DAILY_WORKFLOW}")
     if problems:
         raise EvidenceError("the release jobs do not cover the gate: " + "; ".join(problems))
     names = [f"Release gate {group}" + (f" {shard}" if shard else "") for group, shard in entries]
-    return sorted(names) + [PLAN, AGGREGATE, BUILD]
+    return sorted(names) + [AGGREGATE, BUILD]
 
 
 def latest_attempts(jobs):
@@ -252,7 +264,8 @@ def evidence(repository, sha, lines=gh_lines, read=gh_file):
         raise EvidenceError(f"not a repository: {repository!r}")
     if not SHA.fullmatch(sha):
         raise EvidenceError(f"not a full commit SHA: {sha!r}")
-    expected = expected_jobs(read(repository, sha, WORKFLOW), read(repository, sha, CHECKS))
+    expected = expected_jobs(read(repository, sha, WORKFLOW), read(repository, sha, CHECKS),
+                             read(repository, sha, DAILY_WORKFLOW))
     runs = lines(f"repos/{repository}/actions/workflows/ci.yml/runs?head_sha={sha}&per_page=100",
                  ".workflow_runs[]")
 
@@ -265,6 +278,19 @@ def evidence(repository, sha, lines=gh_lines, read=gh_file):
                             + "; rerun a failed job with gh run rerun <run> --failed, or start a manual run "
                             "(gh workflow run ci.yml --ref main) once main is at this commit, then tag")
     return run, expected
+
+
+def daily_verdict(runs):
+    """(ok, message) for the latest completed daily run on main."""
+    done = [r for r in runs if r.get("status") == "completed" and r.get("head_branch") == "main"]
+    if not done:
+        return True, "no daily run on main has completed yet"
+    latest = max(done, key=lambda r: (r.get("created_at") or "", r.get("id") or 0))
+    label = f"daily run {latest.get('id')} on {str(latest.get('head_sha', ''))[:12]} ({latest.get('html_url', '')})"
+    if latest.get("conclusion") != "success":
+        return False, (f"{label} ended {latest.get('conclusion')}: the race round, the fuzzing or the browser suite "
+                       "is red on main; fix it, let a daily run pass (gh workflow run daily.yml --ref main), then tag")
+    return True, f"{label} passed"
 
 
 def check_record(record, sha, version):
@@ -300,15 +326,23 @@ def append_outputs(path, outputs):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("command", choices=("check", "expected", "record"))
+    parser.add_argument("command", choices=("check", "expected", "record", "daily"))
     parser.add_argument("--repository")
-    parser.add_argument("--sha", required=True)
+    parser.add_argument("--sha")
     parser.add_argument("--record", type=Path, help="the release build's record (record)")
     parser.add_argument("--version", help="the tag's version (record)")
     parser.add_argument("--github-output", help="append the outputs to this file")
     args = parser.parse_args(argv)
     try:
-        if not SHA.fullmatch(args.sha):
+        if args.command == "daily":
+            if not args.repository or not REPOSITORY.fullmatch(args.repository):
+                raise EvidenceError("daily needs --repository OWNER/REPO")
+            runs = gh_lines(f"repos/{args.repository}/actions/workflows/daily.yml/runs?branch=main&per_page=20",
+                            ".workflow_runs[]")
+            ok, message = daily_verdict(runs)
+            print(f"release evidence: {message}", file=sys.stdout if ok else sys.stderr)
+            return 0 if ok else 1
+        if not args.sha or not SHA.fullmatch(args.sha):
             raise EvidenceError(f"not a full commit SHA: {args.sha!r}")
         if args.command == "record":
             if not args.record or not args.version or not VERSION.fullmatch(args.version):
@@ -325,7 +359,8 @@ def main(argv=None):
             raise EvidenceError(f"{args.command} needs --repository")
         if args.command == "expected":
             for name in expected_jobs(gh_file(args.repository, args.sha, WORKFLOW),
-                                      gh_file(args.repository, args.sha, CHECKS)):
+                                      gh_file(args.repository, args.sha, CHECKS),
+                                      gh_file(args.repository, args.sha, DAILY_WORKFLOW)):
                 print(name)
             return 0
         run, expected = evidence(args.repository, args.sha)

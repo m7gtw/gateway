@@ -1,19 +1,21 @@
-# m7gtw: the whole race round and the whole fuzzing, once a day on main.
+# m7gtw: the race round, the fuzzing and the console's browser suite, once a
+# day on main.
 #
-# A pull request runs the race round and the fuzzing only for the Go
-# packages its change affects (ci.yml, the release-plan and release-selected
-# jobs), so it ends within minutes. This run covers what that leaves out: a
-# race between packages the change did not touch, or a fuzz input a target
-# finds only with more time. It gates nothing: when a job fails it opens an
-# issue (or comments on the open one), and the fix goes through a pull
-# request like any change. Its passing jobs also seed the race and fuzzing
-# build caches the pull requests' jobs restore.
+# They left the pull request so that a change goes from its pull request to
+# a published version within 15 minutes (AGENTS.md rule 17): each takes 10
+# to 20 minutes of jobs the account's 20 at once cannot hold beside the rest.
+# This run is their gate instead: a tag is refused while the latest
+# completed run of this workflow on main is red (release.yml, its evidence
+# job), and when a job fails the run opens an issue (or comments on the open
+# one); the fix goes through a pull request like any change.
 #
-#   race   scripts/quality-gate.sh public-release, GATEWAY_GATE_GROUP=go-race,
-#          every package and every gateway group in seven shards
-#          (scripts/go-test-shards.py, balanced by scripts/go-test-times.json)
-#   fuzz   GATEWAY_GATE_GROUP=fuzz, every target for 20 s, in two shards
-name: Daily race and fuzzing
+#   race     scripts/quality-gate.sh public-release, GATEWAY_GATE_GROUP=go-race,
+#            every package and every gateway group in seven shards
+#            (scripts/go-test-shards.py, balanced by scripts/go-test-times.json)
+#   fuzz     GATEWAY_GATE_GROUP=fuzz, every target for 20 s, in two shards
+#   browser  GATEWAY_GATE_GROUP=browser, the whole Playwright suite in the
+#            runner's Google Chrome, in eight shards
+name: Daily race, fuzzing and browser suite
 
 on:
   schedule:
@@ -51,6 +53,14 @@ jobs:
           - {group: go-race, shard: 7/7}
           - {group: fuzz, shard: 1/2}
           - {group: fuzz, shard: 2/2}
+          - {group: browser, shard: 1/8}
+          - {group: browser, shard: 2/8}
+          - {group: browser, shard: 3/8}
+          - {group: browser, shard: 4/8}
+          - {group: browser, shard: 5/8}
+          - {group: browser, shard: 6/8}
+          - {group: browser, shard: 7/8}
+          - {group: browser, shard: 8/8}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
@@ -77,8 +87,9 @@ jobs:
         with:
           python-version: "3.14.7"
       - name: Allow unprivileged user namespaces
-        # The Go tests' network denial uses them; Ubuntu 24.04 refuses them by
-        # default. The runner VM is discarded after the job.
+        # The Go tests' network denial and Chrome's sandbox use them; Ubuntu
+        # 24.04 refuses them by default. The runner VM is discarded after the
+        # job.
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Pinned helm and kubectl
         run: |
@@ -103,17 +114,19 @@ jobs:
         env:
           GATEWAY_GATE_GROUP: ${{ matrix.group }}
           GATEWAY_GATE_SHARD: ${{ matrix.shard }}
+          # The browser suite runs in the runner's Google Chrome.
+          PLAYWRIGHT_CHANNEL: chrome
         run: |
           scripts/quality-gate.sh public-release
-      # A run on main that passed seeds the pull requests' race and fuzzing
-      # jobs (ci.yml restores the newest of this kind; the build cache is
-      # content-addressed, so another shard's still saves most of the work).
-      - name: Race or fuzzing build cache (seed)
-        if: github.ref == 'refs/heads/main'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ failure() && matrix.group == 'browser' }}
         with:
-          path: ~/.cache/go-build
-          key: go-build-${{ runner.os }}-${{ runner.arch }}-${{ matrix.group }}-${{ hashFiles('go.sum') }}-${{ github.sha }}-${{ strategy.job-index }}
+          name: playwright-report-${{ strategy.job-index }}
+          path: |
+            web/playwright-report
+            web/test-results
+          if-no-files-found: ignore
+          retention-days: 7
 
   report:
     name: Open an issue when the daily run failed
@@ -132,8 +145,8 @@ jobs:
           COMMIT: ${{ github.sha }}
         run: |
           set -euo pipefail
-          title="The daily race and fuzzing run failed"
-          body="The daily run on \`$COMMIT\` ended $RESULT: $RUN_URL. Read the failed job's log; a failing fuzz input is printed there and goes into the package's testdata/fuzz as a regression input with the fix."
+          title="The daily race, fuzzing and browser run failed"
+          body="The daily run on \`$COMMIT\` ended $RESULT: $RUN_URL. No tag is released until a daily run passes. Read the failed job's log; a failing fuzz input is printed there and goes into the package's testdata/fuzz as a regression input with the fix."
           open=$(gh issue list --repo "$REPOSITORY" --state open --search "\"$title\" in:title" --json number --jq '.[0].number // empty')
           if [ -n "$open" ]; then
             gh issue comment "$open" --repo "$REPOSITORY" --body "$body"

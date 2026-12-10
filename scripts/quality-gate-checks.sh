@@ -110,11 +110,9 @@ private_tree() {
 # CI run as the public fast gate's jobs, the Security scan jobs and the
 # release build, on the same commit, which main is fast-forwarded to; a tag
 # publishes what that run built (scripts/release-evidence.py accepts a commit
-# only when that whole run passed). On a pull request the race round and the
-# fuzzing run only for the Go packages the change affects
-# (GATEWAY_GATE_PLAN, scripts/gate_select.py's plan); the whole of both runs
-# once a day on main (.github/workflows/daily.yml). What they already run is
-# not run twice:
+# only when that whole run passed). The race round and the fuzzing run once a
+# day on main (.github/workflows/daily.yml) instead; a red daily run refuses
+# the next tag. What they already run is not run twice:
 #   checks  every section of the group runs in the public fast gate with the
 #           same commands (its static and unit jobs)
 #   go      the Go round without the race detector: the fast gate's Go jobs
@@ -129,9 +127,10 @@ private_tree() {
 # gate leaves out is one the public fast gate runs, or one of the two whose
 # coverage is stated here (the Go round and the security scan).
 public_release_groups="go-race package fuzz security dynamic-scan"
-# The console's browser suite runs on the pull request instead, in jobs of
-# its own when the change can affect it (ci.yml, the browser jobs;
-# scripts/browser-suite-needed.py): no release job runs it.
+# The console's browser suite, the race round and the fuzzing run once a
+# day on main (.github/workflows/daily.yml, by group and shard), not on the
+# pull request: a red daily run refuses the next tag. The browser suite is no
+# public release group the pull request runs; the daily run names it.
 public_pull_request_groups="browser"
 if [ "$profile" = public ] && [ "$mode" = release ] && [ "$group" != all ]; then
   case " $public_release_groups $public_pull_request_groups " in
@@ -153,18 +152,6 @@ fast_covered() {
   esac
   return 1
 }
-# GATEWAY_GATE_PLAN names a selection plan (scripts/gate_select.py --plan):
-# the race round and the fuzzing of the public release gate then run only
-# the Go packages it names (go-test-shards.py --plan, fuzz-targets.py
-# --plan). Unset, they run everything. Only those two groups read it.
-gate_plan="${GATEWAY_GATE_PLAN:-}"
-if [ -n "$gate_plan" ]; then
-  if [ "$mode" != release ] || { [ "$group" != go-race ] && [ "$group" != fuzz ]; }; then
-    echo 'GATEWAY_GATE_PLAN narrows only the go-race and fuzz groups of the release gate' >&2
-    exit 2
-  fi
-  [ -f "$gate_plan" ] || { echo "GATEWAY_GATE_PLAN: $gate_plan not found" >&2; exit 2; }
-fi
 # GATEWAY_GATE_STAGES runs only the named stages of the fast gate (static,
 # unit, go, postgres, browser-export; unset or "all" runs every one), so CI can
 # give each stage a job of its own and a failed stage reruns alone
@@ -1170,7 +1157,7 @@ if [ "$mode" = full ] || [ "$mode" = release ]; then
   if in_group package && section 'module checksums' go; then go mod verify; fi
   if in_group go-race && section 'Go race round' go-unit; then
     if [ "$mode" = release ]; then
-      python3 scripts/go-test-shards.py --deny-network --race --count=1 --timeout="$go_timeout" ${gate_plan:+--plan "$gate_plan"} "$@"
+      python3 scripts/go-test-shards.py --deny-network --race --count=1 --timeout="$go_timeout" "$@"
     else
       python3 scripts/go-test-shards.py --deny-network --race --timeout="$go_timeout"
     fi
@@ -1258,7 +1245,7 @@ fi
 # replays it. A group of its own: 20 s per target is about ten minutes,
 # which made the package group the longest release job (18 minutes).
 if { [ "$mode" = full ] || [ "$mode" = release ]; } && in_group fuzz && section 'fuzzing' go; then
-  python3 scripts/fuzz-targets.py --fuzztime 20s ${gate_plan:+--plan "$gate_plan"} ${shard:+--shard "$shard"}
+  python3 scripts/fuzz-targets.py --fuzztime 20s ${shard:+--shard "$shard"}
 fi
 
 # Vulnerabilities, static analysis, secrets and the SBOM. A

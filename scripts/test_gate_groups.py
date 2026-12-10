@@ -280,8 +280,8 @@ class GateGroups(unittest.TestCase):
 
 # The release gate runs in the public CI's release jobs, on every pull request
 # and manual run (scripts/quality-gate.sh public-release, one job per group or
-# shard of .github/workflows/ci.yml; the race round and the fuzzing in the
-# jobs the change's plan sizes).
+# shard of .github/workflows/ci.yml), and its race round, fuzzing and browser
+# suite once a day on main (.github/workflows/daily.yml).
 PUBLIC_WORKFLOW = ROOT / ".github/workflows/ci.yml"
 
 
@@ -296,8 +296,9 @@ def release_coverage_problems(text, workflow_text):
     """What the public release gate (every group) runs that none of the
     workflow's release jobs runs: each of its groups once (its shards
     together run the group's steps, test_a_shard_changes_only_the_sharded_command)."""
+    daily = (ROOT / ".github/workflows/daily.yml").read_text(encoding="utf-8")
     ci_groups = sorted({group for group, _shard in evidence_module().release_matrix(workflow_text)}
-                       | set(evidence_module().PLANNED))
+                       | {group for group, _shard in evidence_module().daily_matrix(daily)})
     tree = StubTree(text)
     try:
         status, whole, err = tree.run("release", profile="public")

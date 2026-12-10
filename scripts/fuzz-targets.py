@@ -18,17 +18,13 @@ going with the other targets. Once the defect is fixed the file is committed
 as it is: every Go round then replays it as a regression input. There is no
 retry, and an empty inventory is an error.
 
---plan narrows the run to the packages a selection plan names
-(scripts/gate_select.py --plan, its go_unit list; "all" keeps every one):
-a pull request fuzzes the packages its change affects, and the daily run on
-main fuzzes all of them. --shard K/N runs every N-th target from the K-th, in
-the inventory's order, so N jobs together run each selected target once. A
-plan or shard that leaves nothing to run is an error, never a pass.
+--shard K/N runs every N-th target from the K-th, in the inventory's order,
+so N jobs together run each target once (the daily run on main fuzzes in two
+jobs). A shard that leaves nothing to run is an error, never a pass.
 """
 
 import argparse
 import contextlib
-import json
 import os
 from pathlib import Path
 import re
@@ -38,7 +34,6 @@ import sys
 import time
 
 ROOT = Path(__file__).resolve().parent.parent
-MODULE = "github.com/m7gtw/gateway"
 SKIP_DIRS = {".git", "node_modules", "testdata", "vendor", "dist", ".playwright-browsers"}
 FUZZ_FUNC = re.compile(r"^func (Fuzz[A-Za-z0-9_]*)\(\w+ \*testing\.F\)", re.M)
 EXECS = re.compile(r"execs: ([0-9]+)")
@@ -67,25 +62,8 @@ def shard_spec(value):
     return int(match[1]), int(match[2])
 
 
-def selected_packages(path):
-    """The package directories a selection plan names, or None for every
-    package ("all")."""
-    try:
-        selection = json.loads(Path(path).read_text(encoding="utf-8"))["go_unit"]
-    except (OSError, ValueError, KeyError, TypeError) as error:
-        raise FuzzError(f"unreadable selection plan {path}: {error}") from None
-    if selection == "all":
-        return None
-    if not isinstance(selection, list) or not all(isinstance(p, str) for p in selection):
-        raise FuzzError(f"invalid go_unit list in {path}")
-    prefix = MODULE + "/"
-    return {p.removeprefix(prefix) for p in selection if p.startswith(prefix)}
-
-
-def narrowed(targets, packages=None, shard=None):
-    """The targets a plan's packages and a shard leave, in order."""
-    if packages is not None:
-        targets = [(package, name) for package, name in targets if package in packages]
+def narrowed(targets, shard=None):
+    """The targets a shard leaves, in order."""
     if shard is not None:
         index, count = shard
         targets = targets[index - 1::count]
@@ -218,18 +196,16 @@ def main(argv=None):
     # compiler long before the job's own timeout.
     parser.add_argument("--build-timeout", type=build_seconds, default=BUILD_TIMEOUT, metavar="SECONDS",
                         help="bound of each package's fuzz build (default 1200)")
-    parser.add_argument("--plan", type=Path, help="fuzz only the packages of this selection plan (JSON)")
     parser.add_argument("--shard", type=shard_spec, metavar="K/N", help="run only the K-th of N parts of the targets (CI)")
     parser.add_argument("--root", type=Path, default=ROOT, help=argparse.SUPPRESS)
     parser.add_argument("--go", default="go", help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     try:
-        packages = selected_packages(args.plan) if args.plan else None
         inventory = checked_inventory(args.root, args.go)
         targets = [(package, name) for package in sorted(inventory) for name in inventory[package]]
-        targets = narrowed(targets, packages, args.shard)
+        targets = narrowed(targets, args.shard)
         if not targets:
-            raise FuzzError("the plan and shard leave no target to run")
+            raise FuzzError("the shard leaves no target to run")
     except (FuzzError, OSError, UnicodeDecodeError) as error:
         print(f"fuzzing: {error}", file=sys.stderr)
         return 1

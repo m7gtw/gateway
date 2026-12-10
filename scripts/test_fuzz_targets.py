@@ -4,7 +4,6 @@ fuzzer on a planted target in a scratch module; nothing of the repository
 is fuzzed here."""
 
 import contextlib
-import json
 import importlib.util
 import io
 import os
@@ -172,26 +171,18 @@ class Runs(unittest.TestCase):
         self.assertIn("ok   p FuzzA: 4321 executions", out)
         self.assertIn("ok   p FuzzB: 4321 executions", out)
 
-    def test_a_plan_and_a_shard_narrow_the_targets_and_never_to_nothing(self):
-        plans = {}
-        for name, go_unit in (("all", "all"), ("p", ["github.com/m7gtw/gateway/p"]), ("other", ["github.com/m7gtw/gateway/q"])):
-            plans[name] = self.scratch.root / f"plan-{name}.json"
-            plans[name].write_text(json.dumps({"go_unit": go_unit}))
+    def test_a_shard_narrows_the_targets_and_never_to_nothing(self):
         base = ["--root", str(self.scratch.root), "--fuzztime", "7s", "--parallel", "2"]
-        for extra, ran in ((["--plan", str(plans["all"])], ["FuzzA", "FuzzB"]),
-                           (["--plan", str(plans["p"]), "--shard", "1/2"], ["FuzzA"]),
-                           (["--shard", "2/2"], ["FuzzB"])):
+        for extra, ran in (([], ["FuzzA", "FuzzB"]), (["--shard", "1/2"], ["FuzzA"]), (["--shard", "2/2"], ["FuzzB"])):
             with self.subTest(extra=extra), fake_go(self.fake_go(crash=False)):
                 status, out, _ = quiet(lambda: module.main(base + extra))
             self.assertEqual(status, 0)
             self.assertEqual([n for n in ("FuzzA", "FuzzB") if f"p {n}: 4321 executions" in out], ran)
-        # A plan without a fuzzed package, or a shard past the targets, runs
-        # nothing: an error, never a pass.
-        for extra in (["--plan", str(plans["other"])], ["--shard", "3/3"]):
-            with self.subTest(extra=extra), fake_go(self.fake_go(crash=False)):
-                status, _, err = quiet(lambda: module.main(base + extra))
-            self.assertEqual(status, 1)
-            self.assertIn("no target to run", err)
+        # A shard past the targets runs nothing: an error, never a pass.
+        with fake_go(self.fake_go(crash=False)):
+            status, _, err = quiet(lambda: module.main(base + ["--shard", "3/3"]))
+        self.assertEqual(status, 1)
+        self.assertIn("no target to run", err)
 
     def test_a_crasher_fails_names_its_file_and_the_rest_still_runs(self):
         with fake_go(self.fake_go(crash=True)):

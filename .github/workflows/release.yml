@@ -6,9 +6,11 @@
 #             declares at the commit (the version the pull request's build
 #             stamped), on a commit of main (or of its release/<major>.<minor>
 #             line)
-#   evidence  a pull request run of this repository (or a manual run) on
-#             that commit passed every job: the public gate, the scanners,
-#             every release group and shard and the release build
+#   evidence  the latest completed daily run on main (the race round, the
+#             fuzzing, the browser suite) passed, and a pull request run of
+#             this repository (or a manual run) on that commit passed every
+#             job: the public gate, the scanners, every release group and
+#             shard and the release build
 #             (scripts/release-evidence.py check); refused at once
 #             otherwise. Its release-build-record artifact is checked (this
 #             commit, this version, every digest) and its digests become this
@@ -124,6 +126,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: The latest daily run on main passed (race, fuzzing, browser suite)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        # Those three left the pull request for the daily run (daily.yml): a
+        # red daily run refuses the tag at once, with no waiting.
+        run: python3 scripts/release-evidence.py daily --repository "$REPOSITORY" >> "$GITHUB_STEP_SUMMARY"
       - id: run
         env:
           GH_TOKEN: ${{ github.token }}

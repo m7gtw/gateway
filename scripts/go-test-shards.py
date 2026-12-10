@@ -233,10 +233,9 @@ def main(argv=None):
             if name in {"run", "skip", "list", "fuzz", "bench", "count", "timeout", "shuffle", "short", "args"}:
                 raise InventoryError("GOFLAGS must not override gate test selection or execution")
         flags = (["-race"] if args.race else []) + (["-count=1"] if args.count else [])
-        # A selection plan and a shard combine: the pull request's race jobs
-        # split the part of the plan the change affects
-        # (scripts/release-plan.py sizes N so that no shard is empty).
         only = selected_packages(args.plan) if args.plan else None
+        if only is not None and args.shard:
+            raise InventoryError("a selection plan and a shard do not combine")
         inventory = plan(flags) if only is None else plan(flags, only)
         if only is not None:
             print(f"Go round: {len(inventory['other_packages'])} selected packages"

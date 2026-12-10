@@ -25,11 +25,13 @@ spec.loader.exec_module(evidence)
 WORKFLOW = next(path for path in (ROOT / "scripts/public-export/ci.yml", ROOT / ".github/workflows/ci.yml")
                 if path.is_file() and "\n  release:\n" in path.read_text(encoding="utf-8"))
 CHECKS = ROOT / "scripts/quality-gate-checks.sh"
+DAILY = ROOT / ".github/workflows/daily.yml"
 SHA = "a" * 40
 
 
 def expected():
-    return evidence.expected_jobs(WORKFLOW.read_text(encoding="utf-8"), CHECKS.read_text(encoding="utf-8"))
+    return evidence.expected_jobs(WORKFLOW.read_text(encoding="utf-8"), CHECKS.read_text(encoding="utf-8"),
+                                  DAILY.read_text(encoding="utf-8"))
 
 
 def run(id_=7, sha=SHA, event="pull_request", conclusion="success", head="o/r"):
@@ -48,26 +50,24 @@ class Matrix(unittest.TestCase):
         names = expected()
         groups = evidence.gate_groups(CHECKS.read_text(encoding="utf-8"))
         for group in groups:
-            if group in evidence.PLANNED:
+            if group in evidence.DAILY:
                 continue
             self.assertTrue(any(re.fullmatch(rf"Release gate {re.escape(group)}( \d+/\d+)?", n) for n in names), group)
-        self.assertEqual(names[-3:], [evidence.PLAN, evidence.AGGREGATE, evidence.BUILD])
+        self.assertEqual(names[-2:], [evidence.AGGREGATE, evidence.BUILD])
         self.assertEqual(len(names), len(set(names)))
-        # The race round and the fuzzing are planned per change, never fixed.
+        # The race round and the fuzzing run daily, never on the pull request.
         self.assertFalse(any(n.startswith(("Release gate go-race", "Release gate fuzz")) for n in names), names)
 
     def test_a_dropped_group_or_shard_is_refused(self):
         text = WORKFLOW.read_text(encoding="utf-8")
         checks = CHECKS.read_text(encoding="utf-8")
+        daily = DAILY.read_text(encoding="utf-8")
         plants = {
             "group dropped": re.sub(r"\n +- \{group: security,[^\n]*", "", text),
             "shard dropped": re.sub(r"\n +- \{group: dynamic-scan, shard: 2/2,[^\n]*", "", text),
             "shard twice": text.replace("{group: dynamic-scan, shard: 2/2,", "{group: dynamic-scan, shard: 1/2,", 1),
             "shard counts differ": text.replace("{group: dynamic-scan, shard: 2/2,", "{group: dynamic-scan, shard: 2/3,", 1),
-            "a planned group fixed too": text.replace("{group: package, shard: \"\",", "{group: fuzz, shard: \"\",", 1),
-            "no planned job": text.replace("matrix: ${{ fromJSON(needs.release-plan.outputs.matrix) }}", "matrix: {}", 1),
-            "the planned jobs ignore the plan": text.replace("GATEWAY_GATE_PLAN: ${{ runner.temp }}/plan/plan.json",
-                                                             "GATEWAY_GATE_PLANS: none", 1),
+            "a daily group on the pull request too": text.replace("{group: package, shard: \"\",", "{group: fuzz, shard: \"\",", 1),
             # checks and go run in the same run's Gate jobs, not here.
             "a group the public release gate does not run": text.replace(
                 "{group: package, shard: \"\",", "{group: checks, shard: \"\",", 1),
@@ -78,12 +78,20 @@ class Matrix(unittest.TestCase):
             with self.subTest(plant=name):
                 self.assertNotEqual(planted, text)
                 with self.assertRaises(evidence.EvidenceError):
-                    evidence.expected_jobs(planted, checks)
+                    evidence.expected_jobs(planted, checks, daily)
+        # The daily run dropped a group or a shard.
+        for planted in (daily.replace("          - {group: fuzz, shard: 2/2}\n", ""),
+                        daily.replace("{group: go-race, shard: 3/7}", "{group: go-race, shard: 2/7}"),
+                        daily.replace("group: go-race", "group: go-races")):
+            with self.subTest(daily=len(planted)):
+                self.assertNotEqual(planted, daily)
+                with self.assertRaises(evidence.EvidenceError):
+                    evidence.expected_jobs(text, checks, planted)
         # A group the public release gate adds without a job.
         grown = checks.replace('public_release_groups="go-race ', 'public_release_groups="lint go-race ', 1)
         self.assertNotEqual(grown, checks)
         with self.assertRaises(evidence.EvidenceError):
-            evidence.expected_jobs(text, grown)
+            evidence.expected_jobs(text, grown, daily)
 
 
 class Verdict(unittest.TestCase):
@@ -101,7 +109,7 @@ class Verdict(unittest.TestCase):
             "failed build": [dict(j, conclusion="failure") if j["name"] == evidence.BUILD else j for j in jobs()],
             "skipped aggregate": [dict(j, conclusion="skipped") if j["name"] == evidence.AGGREGATE else j for j in jobs()],
             "missing shard": [j for j in jobs() if j["name"] != "Release gate dynamic-scan 1/2"],
-            "missing plan": [j for j in jobs() if j["name"] != evidence.PLAN],
+            "missing build": [j for j in jobs() if j["name"] != evidence.BUILD],
             "still running": [dict(j, status="in_progress", conclusion=None) if j["name"] == names[0] else j for j in jobs()],
         }
         for name, listed in cases.items():
@@ -153,7 +161,7 @@ class CommandLine(unittest.TestCase):
         self.dir = Path(tempfile.mkdtemp(prefix="release-evidence-"))
         self.addCleanup(shutil.rmtree, self.dir, ignore_errors=True)
         (self.dir / "bin").mkdir()
-        files = {evidence.WORKFLOW: WORKFLOW, evidence.CHECKS: CHECKS}
+        files = {evidence.WORKFLOW: WORKFLOW, evidence.CHECKS: CHECKS, evidence.DAILY_WORKFLOW: DAILY}
         self.fixture = {"files": {k: v.read_text(encoding="utf-8") for k, v in files.items()},
                         "runs": [run()], "jobs": jobs()}
         gh = self.dir / "bin/gh"
@@ -282,6 +290,35 @@ class Record(unittest.TestCase):
                                    "--version", "9.9.9"], capture_output=True, text=True, timeout=60)
             self.assertEqual(done.returncode, 1)
             self.assertIn("not 9.9.9", done.stderr)
+
+
+class Daily(unittest.TestCase):
+    """A red daily run on main (the race round, the fuzzing, the browser
+    suite) refuses the next tag at once."""
+
+    def daily(self, id_, conclusion, status="completed", branch="main", when="2026-12-10T04:23:00Z"):
+        return {"id": id_, "status": status, "conclusion": conclusion, "head_branch": branch, "created_at": when,
+                "head_sha": "b" * 40, "html_url": f"https://github.com/o/r/actions/runs/{id_}"}
+
+    def test_the_latest_completed_run_on_main_decides(self):
+        green = self.daily(1, "success", when="2026-12-09T04:23:00Z")
+        red = self.daily(2, "failure")
+        self.assertTrue(evidence.daily_verdict([green])[0])
+        ok, message = evidence.daily_verdict([green, red])
+        self.assertFalse(ok)
+        self.assertIn("ended failure", message)
+        # A later green run clears it; a run still going does not count.
+        self.assertTrue(evidence.daily_verdict([red, self.daily(3, "success", when="2026-12-11T04:23:00Z")])[0])
+        self.assertFalse(evidence.daily_verdict([red, self.daily(4, None, status="in_progress",
+                                                                  when="2026-12-11T04:23:00Z")])[0])
+        # A cancelled run is not a pass; another branch's run does not count.
+        self.assertFalse(evidence.daily_verdict([self.daily(5, "cancelled")])[0])
+        self.assertTrue(evidence.daily_verdict([green, self.daily(6, "failure", branch="other")])[0])
+
+    def test_no_run_yet_is_said_and_accepted(self):
+        ok, message = evidence.daily_verdict([])
+        self.assertTrue(ok)
+        self.assertIn("no daily run", message)
 
 
 class Items(unittest.TestCase):

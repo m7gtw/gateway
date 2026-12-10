@@ -671,12 +671,13 @@ def release_groups_problems(text, workflow_text):
     """What the public release gate runs that no release job of the
     workflow runs: each listed group once (its shards together run the
     group, scripts/test_gate_groups.py), against the whole gate."""
+    daily = (ROOT / ".github/workflows/daily.yml").read_text(encoding="utf-8")
     try:
-        evidence_module().expected_jobs(workflow_text, text)
+        evidence_module().expected_jobs(workflow_text, text, daily)
     except Exception as error:  # the evidence check's own refusal
         return [str(error)]
     groups = sorted({group for group, _shard in evidence_module().release_matrix(workflow_text)}
-                    | set(evidence_module().PLANNED))
+                    | {group for group, _shard in evidence_module().daily_matrix(daily)} - {"browser"})
     whole = Counter(run("public", mode="release", extra=RELEASE_ENV))
     parts = Counter()
     for group in groups:
@@ -693,38 +694,29 @@ def job_block(text, job):
 def release_job_problems(text):
     """How a release job could pass without running its group: the job may
     fail and still pass (continue-on-error), the gate step can be skipped or
-    its failure swallowed, the group or shard is not the matrix's, the
-    planned jobs do not read the plan, or the job runs on a push to main
-    (which only seeds caches) instead of every pull request and manual run."""
+    its failure swallowed, the group or shard is not the matrix's, or the job
+    runs on a push to main (which only seeds caches) instead of every pull
+    request and manual run."""
     problems = []
-    for job, condition in (("release", "github.event_name != 'push'"),
-                           ("release-selected", "needs.release-plan.outputs.jobs != '0'")):
-        block = job_block(text, job)
-        head = block.split("\n    steps:\n", 1)[0]
-        if f"\n    if: {condition}\n" not in "\n" + head + "\n":
-            problems.append(f"{job}: the job's condition is not {condition}")
-        if "continue-on-error" in block:
-            problems.append(f"{job}: continue-on-error")
-        gate = [step for step in steps(text, job) if "scripts/quality-gate.sh public-release" in step and "run:" in step]
-        if len(gate) != 1:
-            problems.append(f"{job}: {len(gate)} gate steps")
-            continue
-        step = gate[0]
-        if field(step, "if"):
-            problems.append(f"{job}: the gate step has a condition")
-        if "|| true" in step or "continue-on-error" in step:
-            problems.append(f"{job}: the gate step swallows its failure")
-        if not re.search(r"(?m)^\s+scripts/quality-gate\.sh public-release$", step):
-            problems.append(f"{job}: the gate step does not end with the gate")
-        for variable, value in (("GATEWAY_GATE_GROUP", "${{ matrix.group }}"), ("GATEWAY_GATE_SHARD", "${{ matrix.shard }}")):
-            if field(step, variable) != value:
-                problems.append(f"{job}: {variable} is not {value}")
-        if job == "release-selected" and field(step, "GATEWAY_GATE_PLAN") != "${{ runner.temp }}/plan/plan.json":
-            problems.append(f"{job}: the planned jobs do not read the plan")
-    plan = job_block(text, "release-plan")
-    if ("\n    if: github.event_name != 'push'\n" not in plan or 'python3 scripts/gate_select.py --base "$BASE" --plan' not in plan
-            or "python3 scripts/release-plan.py --plan" not in plan):
-        problems.append("release-plan: no plan on every pull request and manual run")
+    block = job_block(text, "release")
+    head = block.split("\n    steps:\n", 1)[0]
+    if "\n    if: github.event_name != 'push'\n" not in "\n" + head + "\n":
+        problems.append("the job's condition is not every event but a push")
+    if "continue-on-error" in block:
+        problems.append("continue-on-error")
+    gate = [step for step in steps(text, "release") if "scripts/quality-gate.sh public-release" in step and "run:" in step]
+    if len(gate) != 1:
+        return problems + [f"{len(gate)} gate steps"]
+    step = gate[0]
+    if field(step, "if"):
+        problems.append("the gate step has a condition")
+    if "|| true" in step or "continue-on-error" in step:
+        problems.append("the gate step swallows its failure")
+    if not re.search(r"(?m)^\s+scripts/quality-gate\.sh public-release$", step):
+        problems.append("the gate step does not end with the gate")
+    for variable, value in (("GATEWAY_GATE_GROUP", "${{ matrix.group }}"), ("GATEWAY_GATE_SHARD", "${{ matrix.shard }}")):
+        if field(step, variable) != value:
+            problems.append(f"{variable} is not {value}")
     return problems
 
 
@@ -747,23 +739,26 @@ class ReleaseJobs(unittest.TestCase):
     def test_they_run_on_pull_requests_and_manual_runs_never_on_pushes(self):
         text = WORKFLOW.read_text(encoding="utf-8")
         self.assertEqual(release_job_problems(text), [])
-        for name in ("release", "release-selected"):
-            job = job_block(text, name)
-            self.assertIn("fail-fast: false", job)
-            # They test the pull request's own commit, the one a tag names.
-            self.assertIn("ref: ${{ github.event.pull_request.head.sha || github.sha }}", job)
-            # No cache but the pinned security tools by their exact key, and
-            # on a pull request main's Go build caches (Caches above); none
-            # is saved.
-            self.assertNotIn("actions/cache/save", job)
-            self.assertNotRegex(job, r"\n +max-parallel:")
+        job = job_block(text, "release")
+        self.assertIn("fail-fast: false", job)
+        # They test the pull request's own commit, the one a tag names.
+        self.assertIn("ref: ${{ github.event.pull_request.head.sha || github.sha }}", job)
+        # No cache but the pinned security tools by their exact key, and on
+        # a pull request main's Go build caches (Caches above); none is saved.
+        self.assertNotIn("actions/cache/save", job)
+        self.assertNotRegex(job, r"\n +max-parallel:")
+        # The race round, the fuzzing and the browser suite run daily on
+        # main, not on the pull request.
+        for group in ("go-race", "fuzz", "browser"):
+            self.assertNotIn(f"group: {group}", text)
+            self.assertIn(f"group: {group}, shard:", (ROOT / ".github/workflows/daily.yml").read_text(encoding="utf-8"))
         restores = re.findall(r"key: ([^\n]+)", "\n".join(s for s in steps(text, "release") if "actions/cache/restore@" in s))
         self.assertEqual(restores, [TOOLS_KEY, "go-build-${{ runner.os }}-${{ runner.arch }}-static-${{ hashFiles('go.sum') }}-"
                                                "${{ github.event.pull_request.base.sha }}"])
         self.assertLessEqual(len(evidence_module().release_matrix(text)), 16)
         aggregate = job_block(text, "release-gate")
         self.assertIn("    name: Release gate (every group passed)\n", aggregate)
-        self.assertIn("    needs: [release-plan, release, release-selected]\n", aggregate)
+        self.assertIn("    needs: [release]\n", aggregate)
         self.assertIn("    if: ${{ always() && github.event_name != 'push' }}\n", aggregate)
         # The workflow runs on pushes to main and release lines (seeding
         # caches), pull requests and manual runs; a tag runs no gate of its
@@ -792,9 +787,6 @@ class ReleaseJobs(unittest.TestCase):
             "on every event": in_release("    if: github.event_name != 'push'\n", ""),
             "on pull requests only": in_release("    if: github.event_name != 'push'\n",
                                                 "    if: github.event_name == 'pull_request'\n"),
-            "the planned jobs on the whole tree": text.replace(
-                "          GATEWAY_GATE_PLAN: ${{ runner.temp }}/plan/plan.json\n", "", 1),
-            "no plan": text.replace("python3 scripts/release-plan.py --plan", "python3 scripts/other.py --plan", 1),
         }
         for name, planted in plants.items():
             with self.subTest(plant=name):
@@ -805,18 +797,11 @@ class ReleaseJobs(unittest.TestCase):
         text = WORKFLOW.read_text(encoding="utf-8")
         verdict = steps(text, "release-gate")[0]
         self.assertIn("RESULT: ${{ needs.release.result }}", verdict)
-        self.assertIn("SELECTED: ${{ needs.release-selected.result }}", verdict)
         script = textwrap.dedent(verdict.split("run: |\n", 1)[1])
-        ok = {"PLAN": "success", "JOBS": "3", "RESULT": "success", "SELECTED": "success"}
-        cases = [({}, 0), ({"JOBS": "0", "SELECTED": "skipped"}, 0)]
-        cases += [({"PLAN": r}, 1) for r in ("failure", "cancelled", "skipped", "")]
-        cases += [({"RESULT": r}, 1) for r in ("failure", "cancelled", "skipped", "")]
-        cases += [({"SELECTED": r}, 1) for r in ("failure", "cancelled", "skipped", "")]
-        cases += [({"JOBS": ""}, 1), ({"JOBS": "x"}, 1), ({"JOBS": "0", "SELECTED": "failure"}, 1)]
-        for change, status in cases:
-            with self.subTest(change=change):
-                env = {"PATH": os.environ["PATH"], "GITHUB_RUN_ID": "1", "GITHUB_STEP_SUMMARY": os.devnull} | ok | change
-                done = subprocess.run(["bash", "-e", "-c", script], env=env, capture_output=True, text=True)
+        for result, status in (("success", 0), ("failure", 1), ("cancelled", 1), ("skipped", 1), ("", 1)):
+            with self.subTest(result=result):
+                done = subprocess.run(["bash", "-e", "-c", script], env={"PATH": os.environ["PATH"], "RESULT": result,
+                                                                          "GITHUB_RUN_ID": "1"}, capture_output=True, text=True)
                 self.assertEqual(done.returncode, status, done.stdout + done.stderr)
 
     def test_the_entry_point_runs_the_release_gate_in_the_public_profile(self):
@@ -841,8 +826,7 @@ LEFT_TO_OTHER_JOBS = {
     "python3 scripts/go-test-shards.py --deny-network --count=1 --timeout=60m": "go-race",
     # The Security scan jobs: the same scanners, rules and policies, live.
     "scripts/security-scan.sh --publication stub": "security",
-    # The pull request's browser jobs (GATEWAY_GATE_GROUP=browser), when
-    # the change can affect the console (scripts/browser-suite-needed.py).
+    # The daily run's browser jobs (GATEWAY_GATE_GROUP=browser, daily.yml).
     "node web/scripts/check-browser.mjs": "browser",
     "npm --prefix web run test:browser": "browser",
 }
@@ -885,9 +869,9 @@ def left_out_problems(script_text=None, workflow_text=None):
         problems.append("the Security scan jobs do not run both parts of scripts/security-scan.sh on every pull request")
     if {stage for _job, stage, *_ in matrix(workflow_text)} < {"go", "postgres", "static", "unit"}:
         problems.append("the fast gate lost a stage job")
-    browser = workflow_text.split("\n  browser:\n", 1)[-1].split("\n  browser-gate:\n", 1)[0]
-    if "GATEWAY_GATE_GROUP: browser" not in browser or "scripts/quality-gate.sh public-release" not in browser:
-        problems.append("no pull request job runs the browser suite")
+    daily = (ROOT / ".github/workflows/daily.yml").read_text(encoding="utf-8")
+    if "{group: browser, shard: 1/8}" not in daily or "scripts/quality-gate.sh public-release" not in daily:
+        problems.append("no daily job runs the browser suite")
     return problems
 
 

@@ -1,5 +1,5 @@
 {
-  "name": "main: the four CI checks, no bypass",
+  "name": "main: the required CI checks, no bypass",
   "target": "branch",
   "enforcement": "active",
   "bypass_actors": [],
@@ -24,7 +24,6 @@
           {"context": "Semgrep CE security rules", "integration_id": 15368},
           {"context": "Security scan", "integration_id": 15368},
           {"context": "Dependency review", "integration_id": 15368},
-          {"context": "Browser suite", "integration_id": 15368},
           {"context": "Release gate (every group passed)", "integration_id": 15368},
           {"context": "Release build", "integration_id": 15368}
         ]

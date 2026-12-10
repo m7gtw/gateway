@@ -14,13 +14,8 @@
 #   Security scan    scripts/security-scan.sh, live advisory data, two jobs
 #   private lists    personal data and other products' names
 #   Semgrep          the pinned rules
-#   Browser suite    eight shards when the change can affect the console
 #   Release gate     scripts/quality-gate.sh public-release: the dynamic
-#                    scan (two profiles), the security and package groups,
-#                    and the race round and the fuzzing of the Go packages
-#                    the change affects (scripts/release-plan.py sizes their
-#                    jobs from scripts/gate_select.py's plan; the whole of
-#                    both runs once a day on main, daily.yml)
+#                    scan (two profiles), the security and package groups
 #   Release build    the linux/amd64 and linux/arm64 image and the binaries
 #                    of six targets at the version release/next-version
 #                    declares, each platform's fresh security publication
@@ -31,8 +26,11 @@
 # a pass. The only credential is the automatic GITHUB_TOKEN, read-only; the
 # private-lists job also reads two repository secrets, which a pull request
 # from a fork or from Dependabot does not get (that job is skipped there).
+# The race round, the fuzzing and the console's browser suite run once a day
+# on main (daily.yml), not on the pull request: a red daily run refuses the
+# next tag (release.yml). Every job here ends within about eleven minutes.
 # Each aggregate job ("Public quality gate and Go coverage", "Security scan",
-# "Browser suite", "Release gate (every group passed)", "Release build")
+# "Release gate (every group passed)", "Release build")
 # passes only when every job it stands for did; they are the checks the
 # branch rule and the integration pipeline require (.github/ruleset.json). A
 # failed job reruns alone: `gh run rerun <run> --failed`.
@@ -46,8 +44,7 @@
 # such a run) and, once a job passed, saves what it built: the Go build and
 # test caches, the module cache, staticcheck's cache, the pinned tools, the
 # npm cache and the records of the gate sections that passed. It gates
-# nothing. The daily run on main (daily.yml) seeds the race and fuzzing build
-# caches. A pull request restores them, falling back to its own earlier run's
+# nothing. A pull request restores them, falling back to its own earlier run's
 # and then to main's latest, and saves only its gate records, scoped to it.
 # Before the Go tests the gate sets every file's time from its content
 # (GATEWAY_GATE_CONTENT_MTIMES, scripts/normalize-mtimes.py), so Go's
@@ -617,129 +614,6 @@ jobs:
             cat "$RUNNER_TEMP/semgrep/summary.md" >> "$GITHUB_STEP_SUMMARY"
           fi
 
-  # The console's browser suite on a pull request whose change can affect
-  # it (scripts/browser-suite-needed.py: the console, the site or docs, or a
-  # Go package the console preview builds on), in 8 shards of 2 Playwright
-  # workers (about 12 minutes each). It left the release gate: a change that
-  # cannot affect it does not wait for it. "Browser suite" is the one
-  # required check: it passes when the suite was not needed or every shard
-  # passed.
-  browser-plan:
-    name: Browser suite needed
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      contents: read
-    outputs:
-      needed: ${{ steps.plan.outputs.needed }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-          cache: false
-      - id: plan
-        env:
-          BASE: ${{ github.event.pull_request.base.sha }}
-        run: |
-          needed=$(python3 scripts/browser-suite-needed.py --base "$BASE")
-          echo "needed=$needed" >> "$GITHUB_OUTPUT"
-          echo "Browser suite needed: $needed" >> "$GITHUB_STEP_SUMMARY"
-
-  browser:
-    name: Browser suite ${{ matrix.shard }}
-    needs: browser-plan
-    if: needs.browser-plan.outputs.needed == 'true'
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1/8, 2/8, 3/8, 4/8, 5/8, 6/8, 7/8, 8/8]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - id: node
-        name: Node version of the image build
-        run: |
-          version=$(sed -n 's/^FROM .*node:\([0-9][0-9.]*\)-alpine@sha256:.*/\1/p' Dockerfile)
-          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "no pinned node image in the Dockerfile" >&2; exit 1; }
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: ${{ steps.node.outputs.version }}
-          package-manager-cache: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-          cache: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.14.7"
-      - name: Dependencies (explicit setup; the gate never downloads)
-        run: |
-          npm --prefix web ci --no-audit --no-fund
-          go mod download
-      - name: Test service images (pinned by digest)
-        run: |
-          compose=deploy/validation/test-services/compose.yaml
-          images=$(sed -nE 's/^[[:space:]]*image:[[:space:]]*\$\{[A-Z_]+:-([^}]+@sha256:[0-9a-f]{64})\}[[:space:]]*$/\1/p' "$compose" | sort -u)
-          printf '%s\n' "$images" | while read -r image; do docker pull --quiet "$image"; done
-      - name: Allow unprivileged user namespaces
-        # Chrome's sandbox and the Go tests' network denial use them; Ubuntu
-        # 24.04 refuses them by default. The runner VM is discarded after.
-        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      - name: The browser suite (one shard)
-        env:
-          GATEWAY_GATE_GROUP: browser
-          GATEWAY_GATE_SHARD: ${{ matrix.shard }}
-          PLAYWRIGHT_CHANNEL: chrome
-        run: scripts/quality-gate.sh public-release
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: ${{ failure() }}
-        with:
-          name: playwright-report-${{ strategy.job-index }}
-          path: |
-            web/playwright-report
-            web/test-results
-          if-no-files-found: ignore
-          retention-days: 7
-
-  browser-gate:
-    name: Browser suite
-    if: ${{ always() && github.event_name == 'pull_request' }}
-    needs: [browser-plan, browser]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions: {}
-    steps:
-      - name: Not needed, or every shard passed
-        env:
-          PLAN: ${{ needs.browser-plan.result }}
-          NEEDED: ${{ needs.browser-plan.outputs.needed }}
-          RESULT: ${{ needs.browser.result }}
-        run: |
-          if [ "$PLAN" != success ]; then
-            echo "::error::the browser suite plan did not pass ($PLAN)"
-            exit 1
-          fi
-          if [ "$NEEDED" = false ]; then
-            echo "The change cannot affect the browser suite: not run."
-            exit 0
-          fi
-          if [ "$RESULT" != success ]; then
-            echo "::error::a browser shard did not pass ($RESULT); rerun only the failed job: gh run rerun $GITHUB_RUN_ID --failed"
-            exit 1
-          fi
-
-
   # The release gate on the public tree (scripts/quality-gate.sh
   # public-release) on every pull request and manual run: the groups of
   # public_release_groups (scripts/quality-gate-checks.sh). The rest of the
@@ -750,63 +624,16 @@ jobs:
   # every job (scripts/release-evidence.py, in release.yml), so a group
   # dropped here or a skipped or failed shard refuses the tag. A failed job
   # reruns alone (gh run rerun <run> --failed): the jobs hand nothing to each
-  # other but the plan, and the evidence check reads each job's latest attempt.
+  # other, and the evidence check reads each job's latest attempt.
   #
-  # The plan: the race round and the fuzzing run only for the Go packages
-  # the change affects (scripts/gate_select.py's selection, the import graph
-  # included), in as many jobs as their recorded times need
-  # (scripts/release-plan.py: none when no Go package is affected, at most
-  # eight race shards); a manual run plans every package. The whole of both
-  # runs once a day on main (daily.yml), which opens an issue when it fails.
-  release-plan:
-    name: Release gate plan
-    if: github.event_name != 'push'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      contents: read
-    outputs:
-      matrix: ${{ steps.plan.outputs.matrix }}
-      jobs: ${{ steps.plan.outputs.jobs }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-          cache: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.14.7"
-      - id: plan
-        env:
-          EVENT: ${{ github.event_name }}
-          BASE: ${{ github.event.pull_request.base.sha }}
-        run: |
-          mkdir -p "$RUNNER_TEMP/plan"
-          if [ "$EVENT" = pull_request ]; then
-            python3 scripts/gate_select.py --base "$BASE" --plan "$RUNNER_TEMP/plan/plan.json"
-            python3 scripts/release-plan.py --plan "$RUNNER_TEMP/plan/plan.json" --github-output "$GITHUB_OUTPUT" >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo '{"go_unit": "all"}' > "$RUNNER_TEMP/plan/plan.json"
-            python3 scripts/release-plan.py --all --github-output "$GITHUB_OUTPUT" >> "$GITHUB_STEP_SUMMARY"
-          fi
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: release-plan
-          path: ${{ runner.temp }}/plan
-          if-no-files-found: error
-          retention-days: 1
-
-  # The groups every pull request runs whole, by group and shard: 4 jobs,
-  # each within about twelve minutes (dynamic-scan 1/2 the self-test and the
-  # shipped profile, 2/2 every flag on). Longest first: queued jobs start
-  # roughly in the order they are listed. scripts/test_public_gate.py checks
-  # that every group of public_release_groups is here or among the planned
-  # groups, and each sharded group lists every K/N of one N once.
+  # The groups every pull request runs, by group and shard: 4 jobs, each
+  # within about eleven minutes (dynamic-scan 1/2 the self-test and the
+  # shipped profile, 2/2 every flag on). The race round and the fuzzing run
+  # daily on main (daily.yml), with the browser suite. Longest first: queued
+  # jobs start roughly in the order they are listed.
+  # scripts/test_public_gate.py checks that every group of
+  # public_release_groups is here or in daily.yml, and each sharded group
+  # lists every K/N of one N once.
   release:
     name: Release gate ${{ matrix.group }}${{ matrix.shard && format(' {0}', matrix.shard) || '' }}
     if: github.event_name != 'push'
@@ -911,120 +738,26 @@ jobs:
         run: |
           scripts/quality-gate.sh public-release
 
-  # The race round and the fuzzing, as the plan sized them.
-  release-selected:
-    name: Release gate ${{ matrix.group }} ${{ matrix.shard }}
-    needs: release-plan
-    if: needs.release-plan.outputs.jobs != '0'
-    strategy:
-      fail-fast: false
-      matrix: ${{ fromJSON(needs.release-plan.outputs.matrix) }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          persist-credentials: false
-      - id: node
-        name: Node version of the image build
-        run: |
-          version=$(sed -n 's/^FROM .*node:\([0-9][0-9.]*\)-alpine@sha256:.*/\1/p' Dockerfile)
-          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "no pinned node image in the Dockerfile" >&2; exit 1; }
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: ${{ steps.node.outputs.version }}
-          package-manager-cache: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-          cache: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.14.7"
-      - name: Allow unprivileged user namespaces
-        # The Go tests' network denial uses them; Ubuntu 24.04 refuses them by
-        # default. The runner VM is discarded after the job.
-        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      - name: Pinned helm and kubectl
-        run: |
-          python3 scripts/install-ci-tools.py --dir "$RUNNER_TEMP/bin" helm kubectl
-          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
-      - name: Dependencies (explicit setup; the gate never downloads)
-        run: |
-          npm --prefix web ci --no-audit --no-fund
-          go mod download
-      # The race or fuzzing build of main's latest daily run (daily.yml
-      # seeds it): the Go build cache is content-addressed, so an older one
-      # only saves less work.
-      - name: Race or fuzzing build cache (restore)
-        if: github.event_name == 'pull_request'
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/go-build
-          key: go-build-${{ runner.os }}-${{ runner.arch }}-${{ matrix.group }}-${{ hashFiles('go.sum') }}-${{ github.event.pull_request.base.sha }}
-          restore-keys: |
-            go-build-${{ runner.os }}-${{ runner.arch }}-${{ matrix.group }}-${{ hashFiles('go.sum') }}-
-            go-build-${{ runner.os }}-${{ runner.arch }}-${{ matrix.group }}-
-      - name: Test service images (pinned by digest)
-        run: |
-          compose=deploy/validation/test-services/compose.yaml
-          images=$(sed -nE 's/^[[:space:]]*image:[[:space:]]*\$\{[A-Z_]+:-([^}]+@sha256:[0-9a-f]{64})\}[[:space:]]*$/\1/p' "$compose" | sort -u)
-          declared=$(grep -cE '^[[:space:]]*image:' "$compose")
-          found=$(printf '%s\n' "$images" | grep -c .)
-          if [ "$found" -ne "$declared" ]; then
-            echo "::error::expected $declared pinned images in $compose, found $found"
-            exit 1
-          fi
-          printf '%s\n' "$images" | while read -r image; do docker pull --quiet "$image"; done
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: release-plan
-          path: ${{ runner.temp }}/plan
-      - name: scripts/quality-gate.sh public-release (one group or shard)
-        env:
-          GATEWAY_GATE_GROUP: ${{ matrix.group }}
-          GATEWAY_GATE_SHARD: ${{ matrix.shard }}
-          GATEWAY_GATE_PLAN: ${{ runner.temp }}/plan/plan.json
-        run: |
-          scripts/quality-gate.sh public-release
-
   release-gate:
     name: Release gate (every group passed)
-    # The release gate's one verdict: it passes only when the plan and every
-    # group's and shard's job did (a failed, skipped or cancelled one fails
-    # it; the planned jobs may be skipped only when the plan named none). A
+    # The release gate's one verdict: it passes only when every group's and
+    # shard's job did (a failed, skipped or cancelled one fails it). A
     # required check of every pull request; the tag's evidence job requires
     # it, and every job it needs, on the tagged commit.
     if: ${{ always() && github.event_name != 'push' }}
-    needs: [release-plan, release, release-selected]
+    needs: [release]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: {}
     steps:
       - name: Every release group passed
         env:
-          PLAN: ${{ needs.release-plan.result }}
-          JOBS: ${{ needs.release-plan.outputs.jobs }}
           RESULT: ${{ needs.release.result }}
-          SELECTED: ${{ needs.release-selected.result }}
         run: |
-          if [ "$PLAN" != success ] || ! [[ "$JOBS" =~ ^[0-9]+$ ]]; then
-            echo "::error::the release gate plan did not pass ($PLAN)"
-            exit 1
-          fi
           if [ "$RESULT" != success ]; then
             echo "::error::a release group did not pass ($RESULT); rerun only the failed job: gh run rerun $GITHUB_RUN_ID --failed"
             exit 1
           fi
-          if [ "$SELECTED" != success ] && { [ "$JOBS" != 0 ] || [ "$SELECTED" != skipped ]; }; then
-            echo "::error::a race or fuzzing job did not pass ($SELECTED); rerun only the failed job: gh run rerun $GITHUB_RUN_ID --failed"
-            exit 1
-          fi
-          echo "Release gate passed: the fixed groups and $JOBS planned race and fuzzing jobs." >> "$GITHUB_STEP_SUMMARY"
 
   # The release build, on the pull request's own commit (never the merge
   # GitHub writes), from a clean tree and no cache, at the version

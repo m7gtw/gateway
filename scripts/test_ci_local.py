@@ -402,8 +402,10 @@ state["calls"].append(args)
 method = args[args.index("--method") + 1] if "--method" in args else "GET"
 path = next(a for a in args if a.startswith("repos/"))
 if method == "GET" and path.endswith("/rulesets"):
+    # The script's filter keeps the branch rulesets.
+    assert 'select(.target == "branch")' in " ".join(args)
     for ruleset in state["rulesets"]:
-        if ruleset["name"] in " ".join(args):
+        if ruleset.get("target") == "branch":
             print(ruleset["id"])
 elif method == "GET":
     print(json.dumps(next(r for r in state["rulesets"] if str(r["id"]) == path.rsplit("/", 1)[1])))
@@ -422,7 +424,7 @@ json.dump(state, open(os.environ["GH_STUB_STATE"], "w"))
 
 class PublicRule(unittest.TestCase):
     """The prepared rule of the public repository: main advances only on the
-    nine checks, for everyone. Prepared, never applied by a test or a gate."""
+    eight checks, for everyone. Prepared, never applied by a test or a gate."""
     RULES = ROOT / ".github/ruleset.json"
 
     def test_it_requires_exactly_the_workflow_checks_with_no_bypass(self):
@@ -438,16 +440,16 @@ class PublicRule(unittest.TestCase):
                             (ROOT / ".github/workflows/dependency-review.yml").read_text(encoding="utf-8"))
         self.assertEqual(sorted(c["context"] for c in required),
                          sorted([jobs[name] for name in ("gate", "hygiene", "private-lists", "semgrep", "security",
-                                                          "browser-gate", "release-gate", "release-build")] + review))
+                                                          "release-gate", "release-build")] + review))
         self.assertEqual(review, ["Dependency review"])
-        self.assertEqual(sorted(jobs), ["browser", "browser-gate", "browser-plan", "gate", "hygiene", "private-lists", "release",
-                                        "release-binaries", "release-build", "release-gate", "release-image", "release-plan",
-                                        "release-scan", "release-selected", "security", "security-scan", "semgrep", "stages"])
+        self.assertEqual(sorted(jobs), ["gate", "hygiene", "private-lists", "release", "release-binaries", "release-build",
+                                        "release-gate", "release-image", "release-scan", "security", "security-scan",
+                                        "semgrep", "stages"])
         # Everything runs on the pull request, the release gate and the
         # release build included: each reports through its one aggregate
         # job, which runs on every pull request (the build's is skipped only
         # for a fork's, which never reaches main through the pipeline).
-        for name in ("release-gate", "release-build", "security", "browser-gate", "gate"):
+        for name in ("release-gate", "release-build", "security", "gate"):
             self.assertRegex(WORKFLOW.split(f"\n  {name}:\n", 1)[1].split("\n    steps:\n", 1)[0], r"\n    if: (?:>-\n      )?\$\{\{ always\(\)")
         # Only GitHub Actions can report them.
         self.assertEqual({c["integration_id"] for c in required}, {15368})
@@ -489,6 +491,32 @@ class PublicRule(unittest.TestCase):
         self.assertEqual([(c[c.index("--method") + 1], c[3]) for c in state["calls"] if "--method" in c],
                          [("PUT", "repos/m7gtw/gateway/rulesets/3")])
         self.assertEqual(state["rulesets"][0]["bypass_actors"], [])
+
+    def test_a_renamed_rule_is_renamed_in_place_never_created_twice(self):
+        """The ruleset is found by its branch, not its name: a name changed in
+        the file updates the live one. A tag ruleset is never touched."""
+        live = json.loads(self.RULES.read_text()) | {"id": 3, "name": "main: the four CI checks, no bypass"}
+        tags = {"id": 4, "name": "release tags", "target": "tag",
+                "conditions": {"ref_name": {"include": ["refs/tags/v*"], "exclude": []}}, "rules": [], "bypass_actors": []}
+        result, state = self.gh([live, tags])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("(id 3) differs", result.stdout)
+        result, state = self.gh([live, tags], "--apply")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual([(c[c.index("--method") + 1], c[3]) for c in state["calls"] if "--method" in c],
+                         [("PUT", "repos/m7gtw/gateway/rulesets/3")])
+        self.assertEqual([r["name"] for r in state["rulesets"]], [json.loads(self.RULES.read_text())["name"], "release tags"])
+        result, _ = self.gh(state["rulesets"], "--apply")
+        self.assertIn("nothing to change", result.stdout)
+        # Two rulesets on the default branch: nothing is sent.
+        result, state = self.gh([live, live | {"id": 5}], "--apply")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("two branch rulesets", result.stderr)
+        self.assertEqual([c for c in state["calls"] if "--method" in c], [])
+
+    def test_the_name_states_no_count(self):
+        # The name once said "four CI checks" while seven were required.
+        self.assertNotRegex(json.loads(self.RULES.read_text())["name"], r"\b(one|two|three|four|five|six|seven|eight|nine|ten|\d+)\b")
 
 
 if __name__ == "__main__":

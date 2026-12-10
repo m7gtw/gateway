@@ -219,8 +219,9 @@ class Checks(unittest.TestCase):
         return slept
 
     def test_the_required_checks_are_the_ruleset_s(self):
-        self.assertEqual(len(self.REQUIRED), 9)
-        for name in ("Semgrep CE security rules", "Security scan", "Dependency review", "Browser suite",
+        self.assertEqual(len(self.REQUIRED), 8)
+        self.assertNotIn("Browser suite", self.REQUIRED)
+        for name in ("Semgrep CE security rules", "Security scan", "Dependency review",
                      "Release gate (every group passed)", "Release build"):
             self.assertIn(name, self.REQUIRED)
 
