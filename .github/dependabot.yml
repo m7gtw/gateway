@@ -30,7 +30,9 @@ updates:
     cooldown:
       default-days: 7
       semver-major-days: 30
-    open-pull-requests-limit: 5
+    # 0: no version-update pull requests. Security updates still open,
+    # through the repository setting "Dependabot security updates".
+    open-pull-requests-limit: 0
     commit-message:
       prefix: "build"
     groups:
@@ -51,7 +53,9 @@ updates:
     cooldown:
       default-days: 7
       semver-major-days: 30
-    open-pull-requests-limit: 5
+    # 0: no version-update pull requests. Security updates still open,
+    # through the repository setting "Dependabot security updates".
+    open-pull-requests-limit: 0
     # Exact versions stay exact (save-exact in each .npmrc; check-pinned-deps).
     versioning-strategy: increase
     commit-message:
@@ -68,7 +72,9 @@ updates:
       day: monday
     cooldown:
       default-days: 7
-    open-pull-requests-limit: 5
+    # 0: no version-update pull requests. Security updates still open,
+    # through the repository setting "Dependabot security updates".
+    open-pull-requests-limit: 0
     commit-message:
       prefix: "ci"
     groups:
@@ -85,7 +91,9 @@ updates:
       day: monday
     cooldown:
       default-days: 7
-    open-pull-requests-limit: 5
+    # 0: no version-update pull requests. Security updates still open,
+    # through the repository setting "Dependabot security updates".
+    open-pull-requests-limit: 0
     commit-message:
       prefix: "build"
     groups:
