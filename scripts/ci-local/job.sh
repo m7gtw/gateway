@@ -46,6 +46,9 @@ if [ "$job" = hygiene ]; then
   step 'no local gate'
   python3 scripts/test_check_no_local_gate.py
   python3 scripts/check-no-local-gate.py
+  step 'one release version everywhere'
+  python3 scripts/test_check_release_version.py
+  python3 -I scripts/check-release-version.py
   step 'no tracked build output'
   python3 scripts/check-tracked-artifacts.py
   step 'actionlint'

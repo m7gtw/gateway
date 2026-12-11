@@ -15,6 +15,11 @@
 #   fuzz     GATEWAY_GATE_GROUP=fuzz, every target for 20 s, in two shards
 #   browser  GATEWAY_GATE_GROUP=browser, the whole Playwright suite in the
 #            runner's Google Chrome, in eight shards
+#   record   once v<release/next-version> is tagged, RELEASED.md has its
+#            section and its release post is published
+#            (scripts/check-release-version.py --recorded): a release whose
+#            record was left undone turns this run red, which refuses the
+#            next tag
 name: Daily race, fuzzing and browser suite
 
 on:
@@ -128,10 +133,26 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  record:
+    name: Daily release record
+    if: github.repository == 'm7gtw/gateway'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The tags, to know whether release/next-version is already tagged.
+          fetch-depth: 0
+      - name: The tagged release is recorded (RELEASED.md and its post)
+        run: python3 -I scripts/check-release-version.py --recorded
+
   report:
     name: Open an issue when the daily run failed
-    needs: full
-    if: ${{ always() && github.repository == 'm7gtw/gateway' && needs.full.result != 'success' }}
+    needs: [full, record]
+    if: ${{ always() && github.repository == 'm7gtw/gateway' && (needs.full.result != 'success' || needs.record.result != 'success') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -140,7 +161,7 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
-          RESULT: ${{ needs.full.result }}
+          RESULT: ${{ needs.full.result }} (release record ${{ needs.record.result }})
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           COMMIT: ${{ github.sha }}
         run: |

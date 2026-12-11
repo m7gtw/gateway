@@ -317,6 +317,7 @@ class Container(unittest.TestCase):
             "Secret scan (history, index and working tree)": ("job", "python3 scripts/security_secrets.py --tool"),
             "Public tree rules (records, Portuguese quotes, links, contributor guide)": ("job", "python3 scripts/check-public-tree.py"),
             "No local gate": ("job", "python3 scripts/check-no-local-gate.py"),
+            "One release version everywhere": ("job", "python3 -I scripts/check-release-version.py"),
             "No tracked build output": ("job", "python3 scripts/check-tracked-artifacts.py"),
             "actionlint": ("job", "-no-color -shellcheck= -pyflakes= .github/workflows/*.yml"),
         }

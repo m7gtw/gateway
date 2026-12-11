@@ -95,6 +95,9 @@ jobs:
           # request's build stamped that version, and this run publishes it.
           declared=$(python3 scripts/release-image.py next)
           [ "$declared" = "$version" ] || { echo "$TAG names $version, but release/next-version declares $declared at this commit: a tag publishes what the pull request built" >&2; exit 1; }
+          # ...and that the tree pins everywhere: the npx package, the
+          # executable, the contract, the chart and every deploy example.
+          python3 -I scripts/check-release-version.py
           # Only a commit already on main is released, or one on the tag's
           # release line, release/<major>.<minor> (prepared; no line
           # is open today)...

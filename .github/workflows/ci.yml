@@ -413,6 +413,12 @@ jobs:
         run: |
           python3 scripts/test_check_no_local_gate.py
           python3 scripts/check-no-local-gate.py
+      # A release states one version everywhere: release/next-version, the
+      # declared files and every deploy pin (skills/release/SKILL.md, step 1).
+      - name: One release version everywhere
+        run: |
+          python3 scripts/test_check_release_version.py
+          python3 -I scripts/check-release-version.py
       - name: No tracked build output
         run: python3 scripts/check-tracked-artifacts.py
       # The pull request's own commits (base..head, not the merge GitHub

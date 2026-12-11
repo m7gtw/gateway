@@ -135,7 +135,7 @@ Set-Location "m7gtw-$Version-$Target"
 **You should see:** one JSON line with the version you downloaded, the source commit, `"modified":false` and your platform:
 
 ```json
-{"product":"m7gtw","version":"0.0.2","revision":"<the commit>","modified":false,"go":"go1.x","platform":"linux/amd64"}
+{"product":"m7gtw","version":"0.1.4","revision":"<the commit>","modified":false,"go":"go1.x","platform":"linux/amd64"}
 ```
 
 **If it fails:**
