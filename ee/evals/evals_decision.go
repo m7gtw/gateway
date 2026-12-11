@@ -54,9 +54,18 @@ func judgeDecisionQuestion(out evaltypes.EvaluatorOutput) map[string]any {
 	return map[string]any{"type": "noul", "instructions": instructions + " Is the answer acceptable?"}
 }
 
-// decisionScore reads the one answer: a probability for yes/no, or the most
-// probable category with its probability.
-func decisionScore(body []byte, out evaltypes.EvaluatorOutput) (judgeVerdict, error) {
+// judgeGuardrailDecisionsFlag lets a judge guardrail run an evaluator whose
+// judge is a decision model.
+const judgeGuardrailDecisionsFlag = "judge_guardrail_decision_models"
+
+// defaultDecisionYes is the probability from which a yes/no answer counts
+// as yes when nothing sets another.
+const defaultDecisionYes = 0.5
+
+// decisionScore reads the one answer: a probability for yes/no, which is
+// yes from the probability yes on, or the most probable category with its
+// probability.
+func decisionScore(body []byte, out evaltypes.EvaluatorOutput, yes float64) (judgeVerdict, error) {
 	var resp struct {
 		Answers map[string]struct {
 			Type          string             `json:"type"`
@@ -99,11 +108,17 @@ func decisionScore(body []byte, out evaltypes.EvaluatorOutput) (judgeVerdict, er
 		return judgeVerdict{}, errors.New("decision answer has no probability")
 	}
 	v := 0.0
-	if *a.Noul >= 0.5 {
+	if *a.Noul >= yes {
 		v = 1
 	}
-	vj, _ := json.Marshal(map[string]any{"probability": *a.Noul})
-	return judgeVerdict{Value: &v, ValueJSON: vj, Explanation: fmt.Sprintf("Decision model: probability %.2f that the answer is acceptable", *a.Noul)}, nil
+	value, explanation := map[string]any{"probability": *a.Noul}, fmt.Sprintf("Decision model: probability %.2f of yes", *a.Noul)
+	if yes != defaultDecisionYes {
+		// A threshold a guardrail moved is kept with the result it decided.
+		value["threshold"] = yes
+		explanation += fmt.Sprintf(", counted as yes from %.2f", yes)
+	}
+	vj, _ := json.Marshal(value)
+	return judgeVerdict{Value: &v, ValueJSON: vj, Explanation: explanation}, nil
 }
 
 func (s *module) decisionVerdict(ctx context.Context, ev store.EvalEvaluator, out evaltypes.EvaluatorOutput, src judgeSources, principal, requestID string) (judgeVerdict, error) {
@@ -111,8 +126,22 @@ func (s *module) decisionVerdict(ctx context.Context, ev store.EvalEvaluator, ou
 	state := strings.NewReplacer(judgeReplacements(ev.Prompt, vars, src)...).Replace(ev.Prompt)
 	body, _ := json.Marshal(map[string]any{"model": ev.JudgeModel, "state": state, "questions": map[string]any{"verdict": judgeDecisionQuestion(out)}})
 	caller := &config.Key{ID: principal, Principal: principal, Kind: "service_account", Team: ev.TeamID, AllowedModels: []string{ev.JudgeModel}, Scopes: []string{"route:systemone"}}
+	// A judge guardrail calls as the request's own caller, narrowed to the
+	// decision alias, makes one attempt, and sets the probability from which
+	// a yes/no answer counts as yes.
+	if k, _ := ctx.Value(judgeCallerKey{}).(*config.Key); k != nil {
+		caller = k
+	}
+	attempts := 3
+	if n, _ := ctx.Value(judgeAttemptsKey{}).(int); n > 0 {
+		attempts = n
+	}
+	yes := defaultDecisionYes
+	if t, _ := ctx.Value(judgeYesKey{}).(float64); t > 0 {
+		yes = t
+	}
 	var lastErr error
-	for attempt := 0; attempt < 3; attempt++ {
+	for attempt := 0; attempt < attempts; attempt++ {
 		started := time.Now()
 		rid := requestID + "." + fmt.Sprint(attempt)
 		noteJudgeRequest(ctx, rid)
@@ -122,6 +151,10 @@ func (s *module) decisionVerdict(ctx context.Context, ev store.EvalEvaluator, ou
 		}
 		if judgeStatusRetried(rec.Code) {
 			lastErr = fmt.Errorf("decision model answered %d", rec.Code)
+			if attempt+1 == attempts {
+				// Nothing follows the last attempt: no backoff to wait out.
+				break
+			}
 			select {
 			case <-ctx.Done():
 				return judgeVerdict{}, ctx.Err()
@@ -132,7 +165,7 @@ func (s *module) decisionVerdict(ctx context.Context, ev store.EvalEvaluator, ou
 		if rec.Code != 200 {
 			return judgeVerdict{}, judgeStatusError("decision model", rec.Code, evaltypes.ProblemCode(rec.Body.Bytes()))
 		}
-		v, err := decisionScore(rec.Body.Bytes(), out)
+		v, err := decisionScore(rec.Body.Bytes(), out, yes)
 		if err != nil {
 			return judgeVerdict{}, err
 		}

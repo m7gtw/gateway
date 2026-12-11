@@ -2,6 +2,7 @@ package evals
 
 import (
 	"encoding/json"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -19,13 +20,25 @@ func TestDecisionJudgeScores(t *testing.T) {
 		`{"model":"clef","answers":{"verdict":{"type":"noul","noul":0.5}}}`:  1,
 		`{"model":"clef","answers":{"verdict":{"type":"noul","noul":0.49}}}`: 0,
 	} {
-		v, err := decisionScore([]byte(body), boolean)
+		v, err := decisionScore([]byte(body), boolean, defaultDecisionYes)
 		if err != nil || *v.Value != want || !strings.Contains(v.Explanation, "probability") {
 			t.Fatalf("%s: %+v %v", body, v, err)
 		}
 	}
+	// A judge guardrail moves where yes begins (its score_threshold); the
+	// result keeps the probability and the threshold it was read with.
+	for _, c := range []struct {
+		noul, yes string
+		want      float64
+	}{{"0.79", "0.8", 0}, {"0.8", "0.8", 1}, {"0.3", "0.25", 1}, {"0.2", "0.25", 0}} {
+		yes, _ := strconv.ParseFloat(c.yes, 64)
+		v, err := decisionScore([]byte(`{"answers":{"verdict":{"type":"noul","noul":`+c.noul+`}}}`), boolean, yes)
+		if err != nil || *v.Value != c.want || string(v.ValueJSON) != `{"probability":`+c.noul+`,"threshold":`+c.yes+`}` {
+			t.Fatalf("probability %s from %s: %+v %s %v", c.noul, c.yes, v, v.ValueJSON, err)
+		}
+	}
 	cat := evaltypes.EvaluatorOutput{DataType: "categorical", Categories: []string{"polite", "neutral", "rude"}}
-	v, err := decisionScore([]byte(`{"answers":{"verdict":{"type":"choice","confidence":0.9,"probabilities":{"polite":0.05,"neutral":0.15,"rude":0.8}}}}`), cat)
+	v, err := decisionScore([]byte(`{"answers":{"verdict":{"type":"choice","confidence":0.9,"probabilities":{"polite":0.05,"neutral":0.15,"rude":0.8}}}}`), cat, defaultDecisionYes)
 	if err != nil || v.StringValue != "rude" || !strings.Contains(v.Explanation, "0.80") {
 		t.Fatalf("choice %+v %v", v, err)
 	}
@@ -34,7 +47,7 @@ func TestDecisionJudgeScores(t *testing.T) {
 		if strings.Contains(bad, "choice") {
 			out = cat
 		}
-		if _, err := decisionScore([]byte(bad), out); err == nil {
+		if _, err := decisionScore([]byte(bad), out, defaultDecisionYes); err == nil {
 			t.Fatalf("%s accepted", bad)
 		}
 	}

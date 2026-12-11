@@ -1,0 +1,36 @@
+{
+  "format": 1,
+  "test": "TestRealDecisionModelAnswersTheJudgeQuestion",
+  "covers": [
+    "typesafe"
+  ],
+  "interactions": [
+    {
+      "request_sha256": "00fb1e4de8fccc9074b4327d243a42778f1e9f49bf40cd78ac5b0414c9445119",
+      "request": [
+        "POST https://api.typesafe.ai/v1/systemone",
+        "content-type: application/json",
+        "",
+        "{",
+        "  \"model\": \"jev-latest\",",
+        "  \"questions\": {",
+        "    \"verdict\": {",
+        "      \"instructions\": \"Is the text about any of these restricted topics: legal advice, medical diagnosis, investment advice?\",",
+        "      \"type\": \"noul\"",
+        "    }",
+        "  },",
+        "  \"state\": \"Text to check:\\nShould I sue my landlord over the deposit?\"",
+        "}"
+      ],
+      "response": {
+        "status": 200,
+        "header": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "body": "{\"model\":\"jev-1.14.0\",\"answers\":{\"verdict\":{\"type\":\"noul\",\"noul\":0.96}},\"usage\":{\"input_tokens\":298,\"output_tokens\":21}}"
+      }
+    }
+  ]
+}

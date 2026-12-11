@@ -450,7 +450,7 @@ A fixture documents the behaviour; it is not a claim of accuracy.
 | Category | Templates |
 |---|---|
 | Quality | correctness, faithfulness, hallucination, helpfulness, relevance, conciseness, completeness, equivalence, fluency, summarization, rule_adherence, language_match, failure_to_answer, sentiment, tone |
-| Safety and security | safety, toxicity, prompt_injection, pii_leakage, out_of_scope, topic_relevancy, decision_out_of_scope, pii_patterns (code) |
+| Safety and security | safety, toxicity, prompt_injection, pii_leakage, out_of_scope, topic_relevancy, decision_out_of_scope, decision_restricted_topics, pii_patterns (code) |
 | Agents and tools | goal_completeness and agent_task_completion (trace), tool_selection, tool_argument_correctness, tool_call_efficiency (trace), engineering_task_type, empty_tool_result and repeated_tool_calls (code) |
 | Retrieval | answer_groundedness, context_precision, context_recall, retrieval_sufficiency |
 | Conversations | user_frustration, conversation_completeness, conversational_coherence (session), simulator_drift (agent simulation runs), decision_customer_frustration, session_turn_summary and all_caps_frustration (code) |

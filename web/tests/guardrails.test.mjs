@@ -159,3 +159,41 @@ test("check timeouts take 100ms to 30s in ms or s", () => {
   for (const bad of ["99ms", "30.5s", "5", "1m", "1s500ms", "-1s", "soon"])
     assert.match(checkTimeoutError(bad), /100ms to 30s/, bad);
 });
+
+test("only a Presidio provider keeps mask, as a mode and as what a monitor would do", () => {
+  const base = { id: "g", name: "G", detectors: [], disabled: false };
+  const presidio = {
+    type: "presidio",
+    endpoint: "http://synthetic",
+    entities: ["PERSON"],
+  };
+  const moderation = { type: "moderation", endpoint: "", model: "mod" };
+  assert.equal(
+    guardrailPayload({ ...base, mode: "mask", provider: presidio }).mode,
+    "mask",
+  );
+  assert.equal(
+    guardrailPayload({ ...base, mode: "mask", provider: moderation }).mode,
+    "block",
+  );
+  const watching = { ...base, mode: "monitor", monitor_action: "mask" };
+  assert.equal(
+    guardrailPayload({ ...watching, provider: presidio }).monitor_action,
+    "mask",
+  );
+  assert.equal(
+    guardrailPayload({ ...watching, provider: moderation }).monitor_action,
+    undefined,
+  );
+  // A mask never carries a refusal of its own, even on the output stage.
+  assert.equal(
+    guardrailPayload({
+      ...base,
+      mode: "mask",
+      provider: presidio,
+      stages: ["output"],
+      refusal: "No.",
+    }).refusal,
+    undefined,
+  );
+});

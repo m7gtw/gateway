@@ -702,7 +702,7 @@ func (s *module) publishEvaluator(w http.ResponseWriter, r *http.Request) {
 	}
 	// A version a judge guardrail could not run is not
 	// published while one depends on the evaluator.
-	if isJSEvaluator(def) || s.decisionJudge(def.JudgeModel) || defOut.Pass == nil && defOut.DataType != "boolean" {
+	if isJSEvaluator(def) || s.decisionJudge(def.JudgeModel) && !c.Features[judgeGuardrailDecisionsFlag] || defOut.Pass == nil && defOut.DataType != "boolean" {
 		if s.refuseGuardingEvaluator(w, c, ev.ID, "publish this version of") {
 			return
 		}

@@ -135,6 +135,12 @@ export function guardrailModes(): Guardrail["mode"][] {
   return modes.includes("monitor") ? modes : [...modes, "monitor"];
 }
 
+// Whether a provider's findings can be masked in place: only the Presidio
+// analyzer contract answers offsets.
+export function providerMasks(provider: Guardrail["provider"]): boolean {
+  return provider?.type === "presidio";
+}
+
 export function guardrailPayload(g: Guardrail) {
   if (!guardrailModes().includes(g.mode))
     throw new Error("Unsupported guardrail mode");
@@ -162,13 +168,22 @@ export function guardrailPayload(g: Guardrail) {
     out.stages = g.stages;
   if (g.provider) {
     // An external check only blocks (or monitors what it would block),
-    // with no local detectors; it may check answers too.
+    // with no local detectors; it may check answers too. Presidio answers
+    // offsets, so it may also mask (guardrail_presidio_mask).
     out.provider = g.provider;
-    out.mode = g.mode === "monitor" ? "monitor" : "block";
+    out.mode =
+      g.mode === "monitor"
+        ? "monitor"
+        : g.mode === "mask" && providerMasks(g.provider)
+          ? "mask"
+          : "block";
     out.detectors = [];
   } else if (g.patterns?.length) out.patterns = g.patterns;
   if (out.mode === "monitor") {
-    const action = g.provider ? "block" : g.monitor_action || "block";
+    const action =
+      g.provider && !providerMasks(g.provider)
+        ? "block"
+        : g.monitor_action || "block";
     // block is the default and is omitted.
     if (action !== "block") out.monitor_action = action;
     if (

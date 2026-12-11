@@ -447,69 +447,118 @@ func (s *Server) runInputGuardrails(w http.ResponseWriter, r *http.Request, alia
 		stopped()
 		return false
 	}
-	for i, g := range external {
-		if refusedForQuota(g) {
-			for _, unchecked := range external[i:] {
-				noteGuardrail(r, unchecked.ID, "input", "incomplete", 0)
+	// Only a request with provider checks pays for what follows.
+	if len(external) > 0 {
+		// callFor is what a provider check may know about the request. The
+		// alias reported to the guardrail is the first of the request's aliases
+		// it covers; content for several (conversation items) names one.
+		callFor := func(g config.Guardrail) guardCall {
+			call := guardCall{requestID: requestIDOf(r), traceID: telemetry.FromContext(r.Context()).TraceID}
+			if i := slices.IndexFunc(aliases, g.AppliesTo); i >= 0 {
+				call.alias = aliases[i]
 			}
-			stopped()
-			return false
-		}
-		// The alias reported to the guardrail is the first of the request's
-		// aliases it covers; content for several (conversation items) names one.
-		call := guardCall{requestID: requestIDOf(r), traceID: telemetry.FromContext(r.Context()).TraceID}
-		if i := slices.IndexFunc(aliases, g.AppliesTo); i >= 0 {
-			call.alias = aliases[i]
-		}
-		if u := usageFor(r); u != nil {
-			call.caller, call.team, call.endUser = u.caller, u.team, u.endUser
-		}
-		var n int
-		var err error
-		var redaction genericVerdict
-		spanGuardrailMark(r)
-		if g.Provider.Type == "generic_api" && g.Provider.ApplyRedactions {
-			redaction, err = s.genericRedactions(r.Context(), g, scan.collected, call)
-			if redaction.blocked {
-				n = 1
+			if u := usageFor(r); u != nil {
+				call.caller, call.team, call.endUser = u.caller, u.team, u.endUser
 			}
-		} else {
-			n, err = s.checkSafety(r.Context(), g, scan.collected, call)
+			return call
 		}
-		if err != nil {
-			cause := errors.New(upstreamCause(err))
-			if g.Provider.FailureMode() != "allow" || clientCanceled(r.Context()) || stoppedByPanic(r.Context()) {
-				noteGuardrail(r, g.ID, "input", "unavailable", 0)
-				stopped()
-				s.failAs(w, r, "guardrail_provider_failed", 503, "guardrail_unavailable", "A required guardrail could not check the request", cause, slog.String("guardrail", g.ID), slog.String("stage", "input"))
+		// settle acts on one check's verdict and records its outcome. It
+		// reports whether the verdict refused the request; the response is then
+		// written.
+		settle := func(g config.Guardrail, n int, redaction genericVerdict, err error) bool {
+			if err != nil {
+				cause := errors.New(upstreamCause(err))
+				if g.Provider.FailureMode() != "allow" || errors.Is(err, errGuardrailCheckPanicked) || clientCanceled(r.Context()) || stoppedByPanic(r.Context()) {
+					noteGuardrail(r, g.ID, "input", "unavailable", 0)
+					stopped()
+					s.failAs(w, r, "guardrail_provider_failed", 503, "guardrail_unavailable", "A required guardrail could not check the request", cause, slog.String("guardrail", g.ID), slog.String("stage", "input"))
+					return true
+				}
+				s.log.WarnContext(r.Context(), "guardrail_provider_failed", "guardrail", g.ID, "stage", "input", "error", cause)
+				noteGuardrail(r, g.ID, "input", "error_allowed", 0)
 				return false
 			}
-			s.log.WarnContext(r.Context(), "guardrail_provider_failed", "guardrail", g.ID, "stage", "input", "error", cause)
-			noteGuardrail(r, g.ID, "input", "error_allowed", 0)
-			continue
-		}
-		if n > 0 {
-			scan.total[g.ID] += n
-			noteGuardrail(r, g.ID, "input", "blocked", scan.total[g.ID])
-			stopped()
-			s.guardrailBlocked(w, r, g.ID, scan.total)
-			return false
-		}
-		if redaction.changed > 0 {
-			// The service's texts replace the request text;
-			// the next checks and the provider see the redacted text.
-			if !replaceInputTexts(capability, body, rewritten, scan, redaction.texts) {
-				noteGuardrail(r, g.ID, "input", "unavailable", 0)
+			if n > 0 {
+				scan.total[g.ID] += n
+				noteGuardrail(r, g.ID, "input", "blocked", scan.total[g.ID])
 				stopped()
-				s.failAs(w, r, "guardrail_provider_failed", 503, "guardrail_unavailable", "A required guardrail could not check the request", errGenericRedaction, slog.String("guardrail", g.ID), slog.String("stage", "input"))
+				s.guardrailBlocked(w, r, g.ID, scan.total)
+				return true
+			}
+			if redaction.changed > 0 {
+				// The service's texts replace the request text;
+				// the next checks and the provider see the redacted text.
+				if !replaceInputTexts(capability, body, rewritten, scan, redaction.texts) {
+					noteGuardrail(r, g.ID, "input", "unavailable", 0)
+					stopped()
+					s.failAs(w, r, "guardrail_provider_failed", 503, "guardrail_unavailable", "A required guardrail could not check the request", errGenericRedaction, slog.String("guardrail", g.ID), slog.String("stage", "input"))
+					return true
+				}
+				scan.total[g.ID] += redaction.findings
+				noteGuardrail(r, g.ID, "input", "masked", redaction.findings)
+				s.log.InfoContext(r.Context(), "guardrail_redaction_applied", "request_id", requestIDOf(r), "guardrail_id", g.ID, "stage", "input", "texts_changed", redaction.changed, "texts_checked", len(redaction.texts))
 				return false
 			}
-			scan.total[g.ID] += redaction.changed
-			noteGuardrail(r, g.ID, "input", "masked", redaction.changed)
-			s.log.InfoContext(r.Context(), "guardrail_redaction_applied", "request_id", requestIDOf(r), "guardrail_id", g.ID, "stage", "input", "texts_changed", redaction.changed, "texts_checked", len(redaction.texts))
-			continue
+			noteGuardrail(r, g.ID, "input", "passed", 0)
+			return false
 		}
-		noteGuardrail(r, g.ID, "input", "passed", 0)
+		together := c.Features[config.ConcurrentChecksFlag]
+		for i := 0; i < len(external); {
+			// With guardrail_concurrent_checks the checks that only block are
+			// made together (checkTogether); otherwise, and for a check that
+			// rewrites the text, one at a time in the declared order.
+			group := external[i : i+blockRun(external[i:], together)]
+			for _, g := range group {
+				if refusedForQuota(g) {
+					// Nothing of this run was sent yet, nor of what follows it.
+					for _, unchecked := range external[i:] {
+						noteGuardrail(r, unchecked.ID, "input", "incomplete", 0)
+					}
+					stopped()
+					return false
+				}
+			}
+			i += len(group)
+			// Each check's span runs from here to its verdict.
+			spanGuardrailMark(r)
+			if len(group) > 1 {
+				refused := false
+				settled := s.checkTogether(r.Context(), group, scan.collected, callFor, func(k, n int, _ []string, err error) bool {
+					refused = settle(group[k], n, genericVerdict{}, err)
+					return refused
+				})
+				if refused {
+					// The checks the refusal cut short never gave a verdict.
+					for k, g := range group {
+						if !settled[k] {
+							noteGuardrail(r, g.ID, "input", "incomplete", 0)
+						}
+					}
+					return false
+				}
+				continue
+			}
+			g := group[0]
+			var n int
+			var err error
+			var redaction genericVerdict
+			switch {
+			case g.MasksWithProvider():
+				var masked presidioMasked
+				masked, err = s.presidioMask(r.Context(), g, scan.collected)
+				redaction = masked.verdict()
+			case g.Provider.Type == "generic_api" && g.Provider.ApplyRedactions:
+				redaction, err = s.genericRedactions(r.Context(), g, scan.collected, callFor(g))
+				if redaction.blocked {
+					n = 1
+				}
+			default:
+				n, err = s.checkSafety(r.Context(), g, scan.collected, callFor(g))
+			}
+			if settle(g, n, redaction, err) {
+				return false
+			}
+		}
 	}
 	for _, g := range monitored {
 		if refusedForQuota(g) {

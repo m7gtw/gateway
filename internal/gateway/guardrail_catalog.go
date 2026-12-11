@@ -74,7 +74,7 @@ var providerCatalog = []catalogKind{
 	{ID: "azure_content_safety", Name: "Azure AI Content Safety", Description: "Hate, self-harm, sexual and violence severities, and Prompt Shields for jailbreaks.", Latency: "~100-300 ms", Cost: "Azure per 1,000 text records", Needs: "Content Safety endpoint and key"},
 	{ID: "bedrock_guardrail", Name: "Amazon Bedrock Guardrails", Description: "A Bedrock guardrail version: content filters, denied topics, word filters, PII and contextual grounding.", Latency: "~200-600 ms", Cost: "AWS per text unit", Needs: "A bedrock connection and guardrail ID"},
 	{ID: "lakera_guard", Name: "Lakera Guard", Description: "Prompt injection, jailbreak, PII and content policies of a Lakera project.", Latency: "~50-200 ms", Cost: "Lakera plan", Needs: "Lakera API key"},
-	{ID: "presidio", Name: "Microsoft Presidio", Description: "Open-source PII analyzer running next to the gateway; entities above a score threshold block.", Latency: "~20-100 ms", Cost: "Self-hosted", Needs: "A presidio-analyzer service"},
+	{ID: "presidio", Name: "Microsoft Presidio", Description: "Open-source PII analyzer running next to the gateway; entities above a score threshold block, or are masked in place (guardrail_presidio_mask).", Latency: "~20-100 ms", Cost: "Self-hosted", Needs: "A presidio-analyzer service"},
 	{ID: "generic_api", Name: "Generic guardrail API", Description: "Any service that takes the request texts and answers BLOCKED, NONE or GUARDRAIL_INTERVENED.", Latency: "Depends on the service", Cost: "Depends on the service", Needs: "An HTTPS endpoint"},
 }
 

@@ -1,12 +1,15 @@
 """Reference detection service for the strict level of stored-content
-redaction.
+redaction and for presidio guardrails.
 
 It speaks the analyzer contract of Microsoft Presidio, so the gateway can
 use it, a Presidio analyzer or any compatible service through
-content_capture.redaction.url:
+content_capture.redaction.url or a guardrail's provider.endpoint:
 
-    POST /analyze  {"text": "...", "language": "auto"}
+    POST /analyze  {"text": "...", "language": "auto", "entities": ["PERSON"]}
     -> [{"entity_type": "PERSON", "start": 9, "end": 21, "score": 0.93}]
+
+entities is optional: when sent and not empty, only those entity types are
+looked for, and a type no label reports is refused with 400.
 
 Offsets count characters (Unicode code points), as Presidio does. The model
 is urchade/gliner_multi_pii-v1 (Apache-2.0), multilingual, on CPU. GLiNER
@@ -18,10 +21,9 @@ address) is still found in pieces.
 import json
 import os
 import re
+import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-
-from gliner import GLiNER
 
 MODEL = os.environ.get("PII_MODEL", "/models/gliner_multi_pii-v1")
 THRESHOLD = float(os.environ.get("PII_THRESHOLD", "0.5"))
@@ -31,7 +33,11 @@ MAX_BODY = int(os.environ.get("PII_MAX_BODY_BYTES", str(8 << 20)))
 PORT = int(os.environ.get("PORT", "8080"))
 
 # The labels asked of the model and the entity types they are reported as.
-LABELS = {
+# The model takes its labels as words at run time, so an operator adds an
+# entity by describing it: PII_LABELS (a JSON object) or PII_LABELS_FILE (a
+# file holding one) maps each description to the entity type it is reported
+# as, on top of the ones below; null removes one of them.
+DEFAULT_LABELS = {
     "person": "PERSON",
     "street address": "LOCATION",
     "passport number": "PASSPORT",
@@ -47,7 +53,56 @@ LABELS = {
     "cnpj": "BR_CNPJ",
 }
 
-model = GLiNER.from_pretrained(MODEL, local_files_only=True)
+MAX_LABELS = 64
+MAX_LABEL_CHARS = 100
+ENTITY = re.compile(r"[A-Z][A-Z0-9_]{1,39}")  # what a presidio guardrail accepts in provider.entities
+
+
+def merge_labels(base, extra, source):
+    """Returns base with the operator's labels applied; raises ValueError
+    naming the source and the entry that is wrong."""
+    if not isinstance(extra, dict):
+        raise ValueError(f"{source} must be a JSON object of label to entity type")
+    out = dict(base)
+    for label, entity in extra.items():
+        name = label.strip()
+        if not name or len(name) > MAX_LABEL_CHARS or name != label:
+            raise ValueError(f"{source}: label {label!r} must be 1-{MAX_LABEL_CHARS} characters without surrounding spaces")
+        if entity is None:
+            out.pop(label, None)
+        elif not isinstance(entity, str) or not ENTITY.fullmatch(entity):
+            raise ValueError(f"{source}: label {label!r} needs an upper-case entity type such as BADGE_ID, or null to remove it")
+        else:
+            out[label] = entity
+    if not out or len(out) > MAX_LABELS:
+        raise ValueError(f"{source}: 1-{MAX_LABELS} labels in all, got {len(out)}")
+    return out
+
+
+def configured_labels(environ):
+    """The labels of this process: the defaults, then PII_LABELS_FILE, then
+    PII_LABELS."""
+    labels = dict(DEFAULT_LABELS)
+    path = environ.get("PII_LABELS_FILE", "")
+    if path:
+        try:
+            with open(path, encoding="utf-8") as f:
+                extra = json.load(f)
+        except (OSError, ValueError) as err:
+            raise ValueError(f"PII_LABELS_FILE: {err}") from None
+        labels = merge_labels(labels, extra, "PII_LABELS_FILE")
+    raw = environ.get("PII_LABELS", "")
+    if raw:
+        try:
+            extra = json.loads(raw)
+        except ValueError as err:
+            raise ValueError(f"PII_LABELS: {err}") from None
+        labels = merge_labels(labels, extra, "PII_LABELS")
+    return labels
+
+
+LABELS = dict(DEFAULT_LABELS)
+model = None
 model_lock = threading.Lock()  # the model is not safe to call concurrently
 WORD = re.compile(r"\S+")
 
@@ -67,11 +122,15 @@ def windows(text):
         i += step
 
 
-def analyze(text, threshold):
+def analyze(text, threshold, entities=None):
+    """Findings in text. entities, when given and not empty, keeps the
+    labels of those entity types only, so the model is asked for nothing
+    else; do_POST refused the types no label reports."""
+    asked = [label for label, entity in LABELS.items() if not entities or entity in entities]
     found = {}
     for start, end in windows(text):
         with model_lock:
-            spans = model.predict_entities(text[start:end], list(LABELS), threshold=threshold)
+            spans = model.predict_entities(text[start:end], asked, threshold=threshold)
         for s in spans:
             entity = LABELS.get(s["label"])
             if entity is None:
@@ -95,7 +154,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if self.path == "/health":
-            self._send(200, {"status": "ok", "model": os.path.basename(MODEL)})
+            self._send(200, {"status": "ok", "model": os.path.basename(MODEL), "entities": sorted(set(LABELS.values()))})
         else:
             self._send(404, {"error": "not found"})
 
@@ -113,15 +172,38 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(text, str):
                 raise ValueError
             threshold = float(req.get("score_threshold", THRESHOLD))
-        except (ValueError, KeyError, TypeError):
-            self._send(400, {"error": "send {\"text\": \"...\"}"})
+            entities = req.get("entities")
+            if entities is not None and not (isinstance(entities, list) and all(isinstance(e, str) for e in entities)):
+                raise ValueError
+        except (ValueError, KeyError, TypeError, AttributeError):
+            self._send(400, {"error": "send {\"text\": \"...\"}, with entities as a list of entity types when present"})
             return
-        self._send(200, analyze(text, threshold))
+        # An entity type no label reports would be looked for by nobody: the
+        # caller is told, instead of an answer that reads as "nothing found".
+        unknown = sorted(set(entities or []) - set(LABELS.values()))
+        if unknown:
+            self._send(400, {"error": "no label reports " + ", ".join(unknown) + "; add one with PII_LABELS", "entities": sorted(set(LABELS.values()))})
+            return
+        self._send(200, analyze(text, threshold, set(entities or [])))
 
     def log_message(self, fmt, *args):
         # Never log request bodies: they hold the personal data.
         pass
 
 
-if __name__ == "__main__":
+def main():
+    global LABELS, model
+    try:
+        LABELS = configured_labels(os.environ)
+    except ValueError as err:
+        # A label the operator wrote wrong stops the service at start, with
+        # the entry named, instead of silently detecting less.
+        sys.exit(f"pii-detector: {err}")
+    from gliner import GLiNER  # imported here so the labels are checked before the model loads
+
+    model = GLiNER.from_pretrained(MODEL, local_files_only=True)
     ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()
+
+
+if __name__ == "__main__":
+    main()

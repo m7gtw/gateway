@@ -188,45 +188,37 @@ func (s *Server) writeGuardedAnswer(w http.ResponseWriter, r *http.Request, upst
 	if ok && blocked == "" && len(external) > 0 {
 		texts, parsed := answerTexts(capability, guarded)
 		ok = parsed
-		for _, g := range external {
-			if !ok {
-				break
-			}
-			var n int
-			var labels []string
-			var err error
-			var redaction genericVerdict
-			if g.Provider.Type == "generic_api" && g.Provider.ApplyRedactions {
-				redaction, err = s.genericRedactions(r.Context(), g, texts, s.guardCallFor(r, g, "output"))
-				if redaction.blocked {
-					n = 1
-				}
-			} else {
-				n, labels, err = s.checkSafetyVerdict(r.Context(), g, texts, s.guardCallFor(r, g, "output"))
-			}
+		// written: a failed check already answered the client.
+		written := false
+		// settle acts on one check's verdict; it reports whether the stage
+		// ends with it (a block, a failure that withholds the answer, an
+		// answer the rewrite left unreadable).
+		settle := func(g config.Guardrail, n int, labels []string, redaction genericVerdict, err error) bool {
 			checked[g.ID] = true
 			if err != nil {
 				outcomes[g.ID] = "unavailable"
 				cause := errors.New(upstreamCause(err))
 				if errors.Is(err, errGuardrailTextTooLarge) {
 					s.failAs(w, r, "guardrail_provider_failed", 502, "guardrail_output_unavailable", "The answer is larger than guardrail "+g.ID+" checks", cause, slog.String("guardrail", g.ID), slog.String("stage", "output"))
-					return nil
+					written = true
+					return true
 				}
-				if g.Provider.FailureMode() != "allow" || clientCanceled(r.Context()) || stoppedByPanic(r.Context()) {
+				if g.Provider.FailureMode() != "allow" || errors.Is(err, errGuardrailCheckPanicked) || clientCanceled(r.Context()) || stoppedByPanic(r.Context()) {
 					// The provider already generated and billed the answer;
 					// it is withheld because the required check did not run.
 					s.failAs(w, r, "guardrail_provider_failed", 503, "guardrail_unavailable", "A required guardrail could not check the answer", cause, slog.String("guardrail", g.ID), slog.String("stage", "output"))
-					return nil
+					written = true
+					return true
 				}
 				s.log.WarnContext(r.Context(), "guardrail_provider_failed", "request_id", requestIDOf(r), "guardrail", g.ID, "stage", "output", "error", cause)
 				outcomes[g.ID] = "error_allowed"
 				failedOpen = true
-				continue
+				return false
 			}
 			if n > 0 {
 				total[g.ID] += n
 				blocked, categories = g.ID, labels
-				break
+				return true
 			}
 			if redaction.changed > 0 {
 				// The service's texts replace the answer's visible text.
@@ -238,15 +230,57 @@ func (s *Server) writeGuardedAnswer(w http.ResponseWriter, r *http.Request, upst
 				if !applied || rewriteLeaks(capability, guarded, unstored) {
 					total[g.ID]++
 					blocked, categories = g.ID, []string{rewriteNotApplicable}
-					break
+					return true
 				}
 				if texts, ok = answerTexts(capability, out); !ok {
-					break
+					return true
 				}
 				guarded = out
-				total[g.ID] += changed
+				total[g.ID] += max(changed, redaction.findings)
 				outcomes[g.ID] = "masked"
 				s.log.InfoContext(r.Context(), "guardrail_redaction_applied", "request_id", requestIDOf(r), "guardrail_id", g.ID, "stage", "output", "texts_changed", changed, "texts_checked", len(redaction.texts))
+			}
+			return false
+		}
+		together := s.current(r).Features[config.ConcurrentChecksFlag]
+		for i := 0; ok && i < len(external); {
+			// With guardrail_concurrent_checks the checks that only block
+			// are made together; a check the first refusal cut short stays
+			// unchecked and is recorded as incomplete.
+			group := external[i : i+blockRun(external[i:], together)]
+			i += len(group)
+			ended := false
+			if len(group) > 1 {
+				s.checkTogether(r.Context(), group, texts, func(g config.Guardrail) guardCall { return s.guardCallFor(r, g, "output") }, func(k, n int, labels []string, err error) bool {
+					ended = settle(group[k], n, labels, genericVerdict{}, err)
+					return ended
+				})
+			} else {
+				g := group[0]
+				var n int
+				var labels []string
+				var err error
+				var redaction genericVerdict
+				switch {
+				case g.MasksWithProvider():
+					var masked presidioMasked
+					masked, err = s.presidioMask(r.Context(), g, texts)
+					redaction = masked.verdict()
+				case g.Provider.Type == "generic_api" && g.Provider.ApplyRedactions:
+					redaction, err = s.genericRedactions(r.Context(), g, texts, s.guardCallFor(r, g, "output"))
+					if redaction.blocked {
+						n = 1
+					}
+				default:
+					n, labels, err = s.checkSafetyVerdict(r.Context(), g, texts, s.guardCallFor(r, g, "output"))
+				}
+				ended = settle(g, n, labels, redaction, err)
+			}
+			if written {
+				return nil
+			}
+			if ended {
+				break
 			}
 		}
 	}

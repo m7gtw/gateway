@@ -641,6 +641,8 @@ The strict level calls `content_capture.redaction.url` once per record, with eve
   - The image is about 3.7 GB, and the service uses about 1.7 GB of memory.
   - On a 12-core Apple Silicon CPU, a record of a few hundred characters took 0.2 s and one of 7,000 characters 2.9 s. Long texts are read in overlapping windows of 250 words.
   - Raise `timeout_ms` for teams whose records are long: each side of a record holds up to the policy's `max_bytes`.
+  - **Your own entities.** The model takes its labels as words, so an entity is added by describing it. `PII_LABELS` holds a JSON object from a description to the entity type it is reported as, for example `{"employee badge number": "BADGE_ID"}`; `PII_LABELS_FILE` names a file with the same object (a mounted ConfigMap). A `null` value removes a built-in label. Stored-content redaction keeps its own entity types, so a new type serves [Presidio guardrails](/docs/features/guardrails/#entities-described-in-words); a label reported as an existing type (`ID_NUMBER`, `PERSON`) widens that type everywhere.
+  - **Entities filter.** A request may send `"entities": ["PERSON"]`: only the labels of those types are asked of the model, which is faster. A type no label reports is refused with `400` naming it, so a guardrail that lists `US_SSN` here fails its check (and `on_error` decides) until you add a label for it. `GET /health` lists the entity types the service reports.
 - **Presidio.** Its default models are English, it has no Brazilian recognizers and no street-address recognizer. The local detectors cover the Brazilian identifiers either way.
 - **The service sees the clear text.** Run it in your own network, next to the gateway. The gateway follows no redirect from it and logs nothing it returns.
 
@@ -658,6 +660,20 @@ The strict level calls `content_capture.redaction.url` once per record, with eve
 | `policies[].redaction.level` | `essential` | `off` stores the team's records as captured; `essential` or `strict` as above |
 | `policies[].redaction.entities` | all of the level | Only these entity types: `EMAIL_ADDRESS`, `PHONE_NUMBER`, `CREDIT_CARD`, `IBAN_CODE`, `IP_ADDRESS`, `BR_CPF`, `BR_CNPJ`, `BR_CNS`, `US_SSN`, `ES_NIF`, `SECRET`, `PERSON`, `LOCATION`, `PASSPORT`, `ID_NUMBER` |
 | `policies[].redaction.allow` | none | Up to 50 RE2 patterns; a value a pattern matches whole is kept as it is |
+
+The reference service reads its own settings from its environment:
+
+| Variable | Default | What it does |
+| --- | --- | --- |
+| `PII_LABELS` | none | JSON object of label to entity type, added to the built-in labels; `null` removes one. A label is 1–100 characters; an entity type is upper case (`^[A-Z][A-Z0-9_]{1,39}$`); 1–64 labels in all. A wrong entry stops the service at start, naming it |
+| `PII_LABELS_FILE` | none | A file holding the same object, read before `PII_LABELS` |
+| `PII_THRESHOLD` | `0.5` | Lowest score reported when a request sends no `score_threshold` |
+| `PII_WINDOW_WORDS` | `250` | Words read at a time |
+| `PII_OVERLAP_WORDS` | `30` | Words two windows share |
+| `PII_MAX_BODY_BYTES` | `8388608` | Largest request body |
+| `PORT` | `8080` | Listening port |
+
+Built-in labels: `person` (`PERSON`), `street address` (`LOCATION`), `passport number` (`PASSPORT`), `national id number`, `tax identification number`, `health insurance number` and `driver's license number` (`ID_NUMBER`), `phone number` (`PHONE_NUMBER`), `email` (`EMAIL_ADDRESS`), `credit card number` (`CREDIT_CARD`), `iban` (`IBAN_CODE`), `cpf` (`BR_CPF`) and `cnpj` (`BR_CNPJ`).
 
 The console sets the same fields in the capture policy form (**Content capture → Capture policies**), shown while the flag is on.
 

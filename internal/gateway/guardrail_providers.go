@@ -206,59 +206,6 @@ func (s *Server) checkContentSafety(ctx context.Context, g config.Guardrail, tex
 	return findings, labels, nil
 }
 
-// Presidio is an open-source PII analyzer.
-// It runs next to the gateway; each entity of a configured type at or
-// above the score threshold is a finding that blocks the request.
-const presidioMaxChars = 100000
-
-func (s *Server) checkPresidio(ctx context.Context, g config.Guardrail, text string) (int, []string, error) {
-	if len([]rune(text)) > presidioMaxChars {
-		return 0, nil, fmt.Errorf("%w: the PII analyzer", errGuardrailTextTooLarge)
-	}
-	body, _ := json.Marshal(map[string]any{"text": text, "language": g.Provider.Lang(), "entities": g.Provider.Entities, "score_threshold": g.Provider.MinScore()})
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(g.Provider.Endpoint, "/")+"/analyze", bytes.NewReader(body))
-	if err != nil {
-		return 0, nil, err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	corekit.PropagateTrace(ctx, req)
-	if g.Provider.APIKeyEnv != "" {
-		req.Header.Set("Authorization", "Bearer "+config.Secret(g.Provider.APIKeyEnv))
-	}
-	client := *s.client
-	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	resp, err := client.Do(req)
-	if err != nil {
-		return 0, nil, err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != 200 {
-		return 0, nil, fmt.Errorf("presidio status %d", resp.StatusCode)
-	}
-	var results []struct {
-		Entity string  `json:"entity_type"`
-		Score  float64 `json:"score"`
-	}
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(&results); err != nil {
-		return 0, nil, err
-	}
-	wanted := map[string]bool{}
-	for _, e := range g.Provider.Entities {
-		wanted[e] = true
-	}
-	findings := 0
-	var labels []string
-	for _, r := range results {
-		// The analyzer already filters by entities and score; checking again
-		// keeps a misbehaving analyzer from widening what blocks.
-		if wanted[r.Entity] && r.Score >= g.Provider.MinScore() {
-			findings++
-			labels = append(labels, r.Entity)
-		}
-	}
-	return findings, labels, nil
-}
-
 // Moderation guardrails send the request text to a moderations
 // alias of this gateway, so any moderation provider works. The call runs as
 // the caller, narrowed to that alias, so the request log and the usage
@@ -446,11 +393,14 @@ var errGenericRedaction = errors.New("guardrail API redaction does not match the
 
 // genericVerdict is a service answer. texts holds the validated
 // replacements when the guardrail applies redactions and the service
-// changed changed of them; otherwise it is nil.
+// changed changed of them; otherwise it is nil. findings is what the
+// request records for the rewrite: the texts a generic API changed, the
+// entities a Presidio mask replaced.
 type genericVerdict struct {
-	blocked bool
-	texts   []string
-	changed int
+	blocked  bool
+	texts    []string
+	changed  int
+	findings int
 }
 
 // checkGenericGuardrail adapts the service to the block-only paths
@@ -581,6 +531,7 @@ func genericReplacements(sent []string, raw json.RawMessage) (genericVerdict, er
 	if v.changed == 0 {
 		v.texts = nil
 	}
+	v.findings = v.changed
 	return v, nil
 }
 

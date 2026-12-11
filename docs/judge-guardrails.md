@@ -23,11 +23,30 @@ features:
   judge_guardrails: true
 ```
 
+## `judge_guardrail_decision_models` flag
+
+| Field | Value |
+| --- | --- |
+| What it does | A judge guardrail may run an evaluator whose judge alias is a [decision model](decisions.md), with `provider.score_threshold` as the probability from which its yes/no answer counts as yes. |
+| Edition | [Enterprise](editions.md) |
+| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| When on | The check is one short call to the decision alias on `/v1/systemone`, as a helper call of the request's team; the answer is a probability, not text. This is an operator flag. |
+| When off | A judge guardrail whose evaluator is a decision model cannot decide: each check counts as misconfigured (`evaluator_type_unsupported`) and `on_error` decides it. A decision version cannot be published while a guardrail depends on the evaluator. |
+| Requires | `judge_guardrails` and `systemone_decisions` |
+| Change it | YAML; at run time from the console (**Settings & sources**) or `PUT /api/v1/admin/features/judge_guardrail_decision_models` when `feature_management` is on |
+
+```yaml
+features:
+  systemone_decisions: true
+  judge_guardrails: true
+  judge_guardrail_decision_models: true
+```
+
 ## How to turn it on
 
 1. Create an evaluator of the team whose traffic it will check (Evals → Evaluators).
    - It must be an **LLM judge** or a **rule** evaluator with **pass criteria** (or boolean output): a `fail` assessment is what blocks.
-   - A decision model or a JavaScript evaluator is refused.
+   - A **decision model** is accepted with [`judge_guardrail_decision_models`](#judge_guardrail_decision_models-flag) on ([decision-model judges](#decision-model-judges)). A JavaScript evaluator is refused.
    - `{{output}}` is the text being checked at either stage; `{{input}}` is the request text at input and empty at output.
 2. Publish it. The guardrail always runs the **published version**; publishing a new version changes the guardrail within 15 seconds.
 3. Measure it first (optional, recommended): see [Evaluate on guardrail cases](#evaluate-on-guardrail-cases) below.
@@ -62,10 +81,53 @@ The console has the same fields in **Guardrails → New guardrail → Evaluator 
 | Parameter | Default | Allowed values | Effect |
 | --- | --- | --- | --- |
 | `provider.evaluator` | required | the ID of a published LLM judge or rule evaluator with pass criteria | the evaluator whose judge decides |
-| `provider.max_tokens` | `64` | 16 to 600 | replaces the evaluator's own `max_tokens` for the check |
+| `provider.max_tokens` | `64` | 16 to 600 | replaces the evaluator's own `max_tokens` for the check; a decision model takes none |
+| `provider.score_threshold` | `0.5` | 0 to 1 (`0` means `0.5`) | decision-model evaluators with a yes/no output only: the probability from which the answer counts as yes. Other evaluators ignore it |
 | `provider.max_input_chars` | `8000` | 100 to 100000 | longer text is never cut: the check fails as `text_too_large` |
 | `provider.timeout` | `5s` | `100ms` to `30s` | the deadline of the one attempt |
 | `provider.on_error` | `block` | `block` or `allow` | what happens when the judge cannot answer |
+
+## Decision-model judges
+
+A chat judge writes an explanation and a verdict, which takes about a second. A [decision model](decisions.md) answers one typed question with a probability in one short call, so it suits a yes/no rule that every request must pass. With [`judge_guardrail_decision_models`](#judge_guardrail_decision_models-flag) on, a judge guardrail runs an evaluator whose **judge alias** is a decision alias (one with the `systemone` capability and not `chat`).
+
+- **What is asked.** The evaluator's rendered prompt is the state, and its `output.question` is the one question.
+- **Yes/no output.** The model answers the probability of yes. From `provider.score_threshold` on (default `0.5`) the answer counts as yes; the evaluator's pass criteria then say whether yes passes or fails.
+- **Categorical output.** The most probable category is the label, and the pass labels decide. The threshold is not used.
+- **The call.** `POST /v1/systemone` on the decision alias, as the request's key narrowed to that alias with `route:systemone`: a helper call of the team, priced and rate-limited like its other traffic, with the same request IDs as a chat judge.
+- **The result.** The evaluation result keeps the probability in its value, with the threshold when it is not `0.5`, and the explanation reads `Decision model: probability 0.93 of yes, counted as yes from 0.80`.
+- **Everything else is the same:** one attempt, `timeout`, `max_input_chars`, `on_error`, monitor mode, no streams and no recursion.
+
+### Restricted topics
+
+The evaluator template **decision_restricted_topics** asks a decision model whether the text is about a topic you restrict. A yes fails, so the guardrail blocks (or, in monitor mode, records `would_block`).
+
+1. Add a decision alias ([decisions](decisions.md#how-to-turn-it-on)) and turn on `systemone_decisions`, `judge_guardrails` and `judge_guardrail_decision_models`.
+2. In **Evals → Evaluators → Templates**, pick **decision_restricted_topics**, set the decision alias as its judge, and replace the placeholder in the question with your topics, for example "legal advice, medical diagnosis, investment advice".
+3. Publish it, then add the guardrail in monitor mode:
+
+   ```yaml
+   guardrails:
+     - id: restricted-topics
+       name: Restricted topics
+       mode: monitor              # monitor first; block when the numbers hold
+       models: [support-chat]
+       stages: [input]
+       provider:
+         type: judge
+         evaluator: ev_6a1f0c2b9d3e4f5a6b7c8d9e
+         score_threshold: 0.8     # count as restricted from 80% on
+         timeout: 2s
+         on_error: allow
+   ```
+
+4. Read the `would_block` outcomes and the probabilities on the evaluator's results, move `score_threshold` until the false positives are acceptable, then switch `mode` to `block`.
+
+A list of restricted topics blocks what you named. A list of the only topics allowed would block everything you did not foresee, so the template has no such mode.
+
+:::note[Topics, the analytics feature, is something else]
+[Topics](topics.md) clusters traffic into topic maps for analysis and enforces nothing. To restrict a topic, use this template, a chat judge, or [Amazon Bedrock Guardrails](guardrails.md#amazon-bedrock-guardrails) denied topics.
+:::
 
 ## What a check does
 
@@ -104,7 +166,7 @@ The evaluator must belong to the request's team, or to a team in the same organi
 
 ## Keeping it working
 
-- **The evaluator is protected while in use.** An evaluator that an enabled judge guardrail runs **cannot be disabled or deleted**, and a version the guardrail could not run (a decision model, JavaScript, no pass criteria) **cannot be published**, while the guardrail depends on it.
+- **The evaluator is protected while in use.** An evaluator that an enabled judge guardrail runs **cannot be disabled or deleted**, and a version the guardrail could not run (JavaScript, no pass criteria, a decision model while `judge_guardrail_decision_models` is off) **cannot be published**, while the guardrail depends on it.
   - The API answers `409 evaluator_in_use` naming the guardrail. Change or disable the guardrail first.
   - Pausing it is allowed: a paused evaluator stops judging live traffic and still backs the guardrail.
   - Deleting the evaluator's whole team is not stopped by this rule: the guardrail then fails its checks and counts as misconfigured.
@@ -123,7 +185,7 @@ Each check is written, off the request path, as an [evaluation result](evaluatio
 
 The usual analytics answer "how much did this guardrail cost" and "how often did it block": group evaluation results by `evaluation` with `judge_cost_usd` and `evaluation_fail`.
 
-A check that never reached an evaluator (flag off, not entitled, out of scope) writes no result; the request log still records its outcome.
+A check that never reached an evaluator (flag off, not entitled, out of scope) writes no result; the request log still records its outcome. The same holds for a judge that another check's refusal cut short under [`guardrail_concurrent_checks`](guardrails.md#checks-made-at-the-same-time): the request records `incomplete`, and a judge call already sent stays in the usage ledger.
 
 ## Evaluate on guardrail cases
 

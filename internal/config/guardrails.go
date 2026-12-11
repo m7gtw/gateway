@@ -89,7 +89,9 @@ type GuardrailProvider struct {
 	OnError string `yaml:"on_error,omitempty" json:"on_error,omitempty"`
 	// Presidio analyzer: entity types that block (PERSON,
 	// CREDIT_CARD, US_SSN, IBAN_CODE...), the text language and the
-	// minimum recognizer score (0-1, default 0.5).
+	// minimum recognizer score (0-1, default 0.5). For a judge whose
+	// evaluator runs a decision model, ScoreThreshold is the probability
+	// from which its yes/no answer counts as yes (default 0.5).
 	Entities       []string `yaml:"entities,omitempty" json:"entities,omitempty"`
 	Language       string   `yaml:"language,omitempty" json:"language,omitempty"`
 	ScoreThreshold float64  `yaml:"score_threshold,omitempty" json:"score_threshold,omitempty"`
@@ -173,8 +175,10 @@ func (p GuardrailProvider) validateJudge(id string) error {
 		return fmt.Errorf("guardrail %s max_tokens must be %d-%d", id, MinJudgeGuardrailMaxTokens, MaxJudgeGuardrailMaxTokens)
 	case p.MaxInputChars != 0 && (p.MaxInputChars < MinJudgeGuardrailMaxInputChars || p.MaxInputChars > MaxJudgeGuardrailMaxInputChars):
 		return fmt.Errorf("guardrail %s max_input_chars must be %d-%d", id, MinJudgeGuardrailMaxInputChars, MaxJudgeGuardrailMaxInputChars)
-	case p.Endpoint != "" || p.APIKeyEnv != "" || len(p.Categories) > 0 || p.SeverityThreshold != 0 || p.PromptShields || len(p.Entities) > 0 || p.Language != "" || p.ScoreThreshold != 0 || p.Model != "" || p.Connection != "" || p.GuardrailID != "" || p.GuardrailVersion != "" || len(p.Params) > 0 || p.ProjectID != "" || p.Extension != "":
-		return fmt.Errorf("guardrail %s judge takes evaluator, max_tokens, max_input_chars, timeout and on_error only; the evaluator holds the prompt and its judge model", id)
+	case !validPolicyProbability(p.ScoreThreshold, 1):
+		return fmt.Errorf("guardrail %s judge score_threshold must be 0-1", id)
+	case p.Endpoint != "" || p.APIKeyEnv != "" || len(p.Categories) > 0 || p.SeverityThreshold != 0 || p.PromptShields || len(p.Entities) > 0 || p.Language != "" || p.Model != "" || p.Connection != "" || p.GuardrailID != "" || p.GuardrailVersion != "" || len(p.Params) > 0 || p.ProjectID != "" || p.Extension != "":
+		return fmt.Errorf("guardrail %s judge takes evaluator, max_tokens, max_input_chars, score_threshold, timeout and on_error only; the evaluator holds the prompt and its judge model", id)
 	case !validPolicyEnum(guardrailFailurePolicy, p.OnError):
 		return fmt.Errorf("guardrail %s on_error must be block or allow", id)
 	}
@@ -535,8 +539,8 @@ func (g Guardrail) Validate(models map[string]bool) error {
 		if err := g.Provider.validate(g.ID); err != nil {
 			return err
 		}
-		if g.EffectiveAction() != "block" || len(g.Detectors)+len(g.Patterns) > 0 {
-			return fmt.Errorf("guardrail %s with a provider only blocks (or monitors what it would block), without detectors or patterns", g.ID)
+		if (g.EffectiveAction() != "block" && !g.Provider.MasksSpans()) || len(g.Detectors)+len(g.Patterns) > 0 {
+			return fmt.Errorf("guardrail %s with a provider only blocks (or monitors what it would block), without detectors or patterns; only presidio also masks", g.ID)
 		}
 		// Prompt Shields rates prompts, not answers: an output stage needs
 		// harm categories to have anything to check.
@@ -1023,6 +1027,9 @@ func (c *Config) validateGuardrails(models map[string]bool) error {
 		if g.ChecksPromptLeak() && !c.Features[SystemPromptLeakFlag] {
 			return fmt.Errorf("guardrail %s detector %s requires %s", g.ID, PromptLeakDetector, SystemPromptLeakFlag)
 		}
+		if g.MasksWithProvider() && !c.Features[PresidioMaskFlag] {
+			return fmt.Errorf("guardrail %s masks with presidio: requires %s", g.ID, PresidioMaskFlag)
+		}
 		if g.Provider != nil && g.Provider.Type == "moderation" {
 			var target *Model
 			for i := range c.Models {
@@ -1052,6 +1059,15 @@ func (c *Config) validateGuardrails(models map[string]bool) error {
 	}
 	if c.Features["guardrail_stream_responses_mask"] && !c.Features["guardrail_streaming"] {
 		return errors.New("guardrail_stream_responses_mask requires guardrail_streaming")
+	}
+	if c.Features["judge_guardrail_decision_models"] && (!c.Features["judge_guardrails"] || !c.Features["systemone_decisions"]) {
+		return errors.New("judge_guardrail_decision_models requires judge_guardrails and systemone_decisions")
+	}
+	if c.Features[ConcurrentChecksFlag] && !c.Features["guardrails"] {
+		return errors.New(ConcurrentChecksFlag + " requires guardrails")
+	}
+	if c.Features[PresidioMaskFlag] && !c.Features["guardrails"] {
+		return errors.New(PresidioMaskFlag + " requires guardrails")
 	}
 	if c.Features[SystemPromptLeakFlag] && !c.Features["guardrails"] {
 		return errors.New(SystemPromptLeakFlag + " requires guardrails")

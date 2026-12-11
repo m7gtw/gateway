@@ -112,7 +112,20 @@ func (s *Server) runGuardrailStack(ctx context.Context, chosen []config.Guardrai
 			if !g.RunsAt("input") {
 				stageCall.stage = "output"
 			}
-			n, err := s.checkSafety(ctx, g, []string{text}, stageCall)
+			var n int
+			var err error
+			masked := text
+			if g.MasksWithProvider() {
+				// A Presidio mask rewrites the text for the guardrails after
+				// it, as on a real request.
+				res.Mode = g.Mode
+				var m presidioMasked
+				if m, err = s.presidioMask(ctx, g, []string{text}); err == nil {
+					n, masked = m.findings, m.texts[0]
+				}
+			} else {
+				n, err = s.checkSafety(ctx, g, []string{text}, stageCall)
+			}
 			switch {
 			case g.Monitor() && err != nil:
 				// A monitor never decides the verdict.
@@ -127,6 +140,8 @@ func (s *Server) runGuardrailStack(ctx context.Context, chosen []config.Guardrai
 				if g.Provider.FailureMode() != "allow" && verdict != "blocked" {
 					verdict, triggered = "blocked", g.ID
 				}
+			case n > 0 && g.MasksWithProvider():
+				res.Outcome, res.Findings, text = "masked", n, masked
 			case n > 0:
 				res.Outcome, res.Findings = "blocked", n
 				if verdict != "blocked" {

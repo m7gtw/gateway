@@ -51,7 +51,7 @@ var (
 	errJudgeGuardrailPlan       = errors.New("the team's plan does not include judge_guardrails")
 	errJudgeGuardrailEvaluator  = errors.New("the guardrail's evaluator does not exist, is not published or is disabled")
 	errJudgeGuardrailScope      = errors.New("the guardrail's evaluator belongs to another organization than the request's team")
-	errJudgeGuardrailType       = errors.New("the guardrail's evaluator is not an LLM judge or rule evaluator")
+	errJudgeGuardrailType       = errors.New("the guardrail's evaluator is JavaScript, or a decision model while judge_guardrail_decision_models is off")
 	errJudgeGuardrailAssessment = errors.New("the guardrail's evaluator has no pass criteria, so its verdict is neither pass nor fail")
 )
 
@@ -72,6 +72,8 @@ func judgeGuardrailReason(err error) string {
 		return "no_pass_criteria"
 	case errors.Is(err, evaltypes.ErrGuardrailTextTooLarge):
 		return "text_too_large"
+	case errors.Is(err, evaltypes.ErrGuardrailCheckCutShort):
+		return "cut_short"
 	case errors.Is(err, context.DeadlineExceeded):
 		return "timeout"
 	}
@@ -164,7 +166,7 @@ func (s *module) loadJudgeGuardEvaluator(ctx context.Context, c *config.Config, 
 	if err != nil {
 		return head, evaltypes.EvaluatorOutput{}, errJudgeGuardrailEvaluator
 	}
-	if isJSEvaluator(def) || s.decisionJudge(def.JudgeModel) {
+	if isJSEvaluator(def) || s.decisionJudge(def.JudgeModel) && !c.Features[judgeGuardrailDecisionsFlag] {
 		return def, evaltypes.EvaluatorOutput{}, errJudgeGuardrailType
 	}
 	out, err := s.checkEvaluatorDefinition(c, &def)
@@ -283,6 +285,10 @@ func (s *module) checkJudge(ctx context.Context, g config.Guardrail, texts []str
 		narrowed := caller
 		narrowed.AllowedModels = []string{def.JudgeModel}
 		narrowed.Scopes = []string{"route:chat"}
+		if s.decisionJudge(def.JudgeModel) {
+			// A decision model answers on its own route.
+			narrowed.Scopes = []string{"route:systemone"}
+		}
 		// Not a GuardrailCall: unlike a moderation alias, which the
 		// operator chooses, the judge alias comes from a tenant's
 		// evaluator, so the team's ceiling, its plan and the alias's
@@ -292,6 +298,7 @@ func (s *module) checkJudge(ctx context.Context, g config.Guardrail, texts []str
 			jctx = telemetry.ContextWithSpan(jctx, span)
 		}
 		jctx = context.WithValue(context.WithValue(jctx, judgeCallerKey{}, &narrowed), judgeAttemptsKey{}, 1)
+		jctx = context.WithValue(jctx, judgeYesKey{}, g.Provider.MinScore())
 		rid := call.RequestID + ".guardrail-judge"
 		if call.Output() {
 			rid = call.RequestID + ".guardrail-judge-output"
@@ -309,15 +316,24 @@ func (s *module) checkJudge(ctx context.Context, g config.Guardrail, texts []str
 		applyVerdict(&sc, def, out, verdict)
 		return sc.Assessment, nil
 	}()
+	if err != nil && errors.Is(context.Cause(ctx), evaltypes.ErrGuardrailCheckCutShort) {
+		// Another check of the stage refused the request while this judge
+		// was still answering: no verdict and no failure of the judge.
+		err = evaltypes.ErrGuardrailCheckCutShort
+	}
 	ended := time.Now()
+	cutShort := errors.Is(err, evaltypes.ErrGuardrailCheckCutShort)
 	fact.Assessment = assessment
-	if err != nil {
+	switch {
+	case cutShort:
+		fact.Assessment = "none"
+	case err != nil:
 		fact.Assessment = "error"
 	}
 	s.NoteJudgeGuardFact(ctx, fact)
 	if span.TraceID != "" && s.Tracer() != nil {
 		status := 200
-		if err != nil {
+		if err != nil && !cutShort {
 			status = 500
 		}
 		attrs := map[string]any{"gateway.guardrail.id": g.ID, "gateway.guardrail.stage": stage, "gateway.guardrail.mode": map[bool]string{true: "monitor", false: "block"}[g.Monitor()],
@@ -343,9 +359,12 @@ func (s *module) checkJudge(ctx context.Context, g config.Guardrail, texts []str
 
 // judgeCallerKey makes a judge call as this caller instead of the
 // evaluator's own service account (a judge guardrail bills the request's
-// team); judgeAttemptsKey bounds the judge's attempts.
+// team); judgeAttemptsKey bounds the judge's attempts; judgeYesKey is the
+// probability from which a decision model's yes/no answer counts as yes
+// (the guardrail's score_threshold).
 type judgeCallerKey struct{}
 type judgeAttemptsKey struct{}
+type judgeYesKey struct{}
 
 // recordJudgeGuardResult writes the check as an evaluation result on the
 // request, off the request path, with the judge's cost from the ledger.
@@ -357,6 +376,10 @@ func (s *module) recordJudgeGuardResult(ctx context.Context, g config.Guardrail,
 	}
 	switch {
 	case errors.Is(checkErr, errJudgeGuardrailOff), errors.Is(checkErr, errJudgeGuardrailPlan), errors.Is(checkErr, errJudgeGuardrailEvaluator), errors.Is(checkErr, errJudgeGuardrailScope), errors.Is(checkErr, errJudgeGuardrailType), errors.Is(checkErr, errJudgeGuardrailAssessment):
+		return
+	case errors.Is(checkErr, evaltypes.ErrGuardrailCheckCutShort):
+		// A check cut short decided nothing: the request records it as
+		// incomplete, and the evaluator gets no result for it.
 		return
 	}
 	st := s.judgeGuardState()

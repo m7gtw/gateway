@@ -5,7 +5,7 @@ description: "Every feature flag of m7gtw (the switches of the features: block) 
 
 Every feature flag of m7gtw (the switches of the `features:` block) on one page: what it does, its default, whether a change needs a restart, and what it requires. Each flag links to its full description, with the effect on and off, the requirements and an example.
 
-m7gtw has **476 feature flags**. 92 are on in the configuration that ships with the gateway (`config/gateway.yaml`); the rest are off until you turn them on. 441 can change while the gateway runs; 35 take effect only at startup.
+m7gtw has **479 feature flags**. 92 are on in the configuration that ships with the gateway (`config/gateway.yaml`); the rest are off until you turn them on. 444 can change while the gateway runs; 35 take effect only at startup.
 
 ## How to read and change them
 
@@ -26,7 +26,7 @@ To list them from the command line, with the code's defaults: `go run ./cmd/edit
 | Group | Flags |
 | --- | --- |
 | [Observability](#observability) | 85 |
-| [Security](#security) | 74 |
+| [Security](#security) | 77 |
 | [Governance](#governance) | 73 |
 | [Inference](#inference) | 54 |
 | [Catalog](#catalog) | 42 |
@@ -153,7 +153,9 @@ To list them from the command line, with the code's defaults: `go run ./cmd/edit
 | <a id="flag-federated_mfa"></a>[`federated_mfa`](/docs/features/federated-mfa/#federated_mfa-flag) | Require explicit signed assurance for configured federated console providers | Enterprise | `false` / `false` | Run time | — |
 | <a id="flag-google_oidc_login"></a>[`google_oidc_login`](/docs/features/oidc-vendors/#google_oidc_login-flag) | Admit Google login through named OIDC profiles; legacy OIDC is unchanged | Enterprise | `true` / `true` | Run time | — |
 | <a id="flag-granular_rbac"></a>[`granular_rbac`](/docs/features/access-control/#granular_rbac-flag) | The `operator` and `user` console roles, with explicit action permissions | Enterprise | `false` / `true` | Restart | [`console_users`](#flag-console_users) |
+| <a id="flag-guardrail_concurrent_checks"></a>[`guardrail_concurrent_checks`](/docs/features/guardrails/#guardrail_concurrent_checks-flag) | The provider guardrails of one stage that only block check the text at the same time. | Community | `false` / `false` | Run time | [`guardrails`](#flag-guardrails) |
 | <a id="flag-guardrail_policies"></a>[`guardrail_policies`](/docs/features/guardrails/#guardrail_policies-flag) | Groups guardrails into policies attached to teams, keys or models, with inheritance, removal, templates and a simulator. | Enterprise | `false` / `false` | Run time | — |
+| <a id="flag-guardrail_presidio_mask"></a>[`guardrail_presidio_mask`](/docs/features/guardrails/#guardrail_presidio_mask-flag) | A guardrail with `provider.type: presidio` may use `mode: mask` (or `monitor` with `monitor_action: mask`). | Community | `false` / `false` | Run time | [`guardrails`](#flag-guardrails) |
 | <a id="flag-guardrail_stream_responses_mask"></a>[`guardrail_stream_responses_mask`](/docs/features/guardrails/#guardrail_stream_responses_mask-flag) | Masking guardrails rewrite a native OpenAI Responses stream event by event instead of ending it. | Community | `false` / `false` | Run time | [`guardrail_streaming`](#flag-guardrail_streaming) |
 | <a id="flag-guardrail_streaming"></a>[`guardrail_streaming`](/docs/features/guardrails/#guardrail_streaming-flag) | Output guardrails inspect streamed Chat Completions, Messages and Responses answers in bounded windows before release. | Community | `false` / `false` | Run time | [`guardrails`](#flag-guardrails), [`stream_usage`](#flag-stream_usage) |
 | <a id="flag-guardrail_tool_calls"></a>[`guardrail_tool_calls`](/docs/features/guardrails/#guardrail_tool_calls-flag) | Local guardrails read tool-call arguments in answers, streams, the request history and upstream error bodies. | Community | `true` / `true` | Run time | — |
@@ -161,6 +163,7 @@ To list them from the command line, with the code's defaults: `go run ./cmd/edit
 | <a id="flag-identity_management"></a>[`identity_management`](/docs/features/access-control/#identity_management-flag) | Create and revoke virtual keys and service accounts from the console and the admin API | Community | `false` / `true` | Run time | [`ui`](#flag-ui), [`team_management`](#flag-team_management) |
 | <a id="flag-idp_team_sync"></a>[`idp_team_sync`](/docs/features/idp-team-sync/#idp_team_sync-flag) | Map exact IdP group IDs (OIDC claim, SAML attribute or SCIM groups) to existing teams as member memberships tagged `idp:<group>`; a sync at sign-in or on a SCIM update adds and removes only those, never manual memberships, and never creates a team or grants a role | Enterprise | `false` / `false` | Run time | [`console_users`](#flag-console_users), [`team_management`](#flag-team_management), [`team_scoped_console`](#flag-team_scoped_console) |
 | <a id="flag-invitation_email"></a>[`invitation_email`](/docs/features/invitation-email/#invitation_email-flag) | Send console invitations by e-mail over SMTP (STARTTLS or implicit TLS) with settings in YAML or the console; with SSO configured an invitation only pre-provisions the user, who signs in through SSO | Community | `false` / `false` | Run time | [`user_invitations`](#flag-user_invitations) |
+| <a id="flag-judge_guardrail_decision_models"></a>[`judge_guardrail_decision_models`](/docs/features/judge-guardrails/#judge_guardrail_decision_models-flag) | A judge guardrail may run an evaluator whose judge alias is a [decision model](/docs/features/decisions/), with `provider.score_threshold` as the probability from which its yes/no answer counts as yes. | Enterprise | `false` / `false` | Run time | [`judge_guardrails`](#flag-judge_guardrails), [`systemone_decisions`](#flag-systemone_decisions) |
 | <a id="flag-judge_guardrails"></a>[`judge_guardrails`](/docs/features/judge-guardrails/#judge_guardrails-flag) | Guardrail provider type `judge`, the guardrails backed by a judge in an alias's **Used by**, and the dataset of guardrail cases. | Enterprise | `false` / `false` | Run time | [`guardrails`](#flag-guardrails), [`evaluators`](#flag-evaluators) |
 | <a id="flag-jwt_inference"></a>[`jwt_inference`](/docs/features/jwt-inference/#jwt_inference-flag) | Inference JWT access tokens bound to existing managed identities | Community | `false` / `false` | Restart | [`identity_management`](#flag-identity_management) |
 | <a id="flag-key_deletion"></a>[`key_deletion`](/docs/features/access-control/#key_deletion-flag) | Removes a revoked managed key from the inventory | Community | `false` / `true` | Run time | [`identity_management`](#flag-identity_management) |

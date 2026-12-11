@@ -627,6 +627,10 @@
   "class": "free",
   "evidence": "integrity audit, shipped: same data; budget: same data"
  },
+ "guardrail_concurrent_checks": {
+  "class": "free",
+  "evidence": "PostgreSQL test TestConcurrentChecksFlagKeepsTheUsageRecordPostgres: the same chat request under the same two provider checks, with the flag on and off, records the same usage row (11 input and 7 output tokens) and the same guardrail outcomes; only when the checks are made differs"
+ },
  "guardrail_management": {
   "class": "free",
   "evidence": "integrity audit, shipped: same data; budget: same data"
@@ -634,6 +638,10 @@
  "guardrail_policies": {
   "class": "free",
   "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "guardrail_presidio_mask": {
+  "class": "free",
+  "evidence": "PostgreSQL test TestPresidioMaskFlagKeepsTheUsageRecordPostgres: the same chat request under a Presidio mask guardrail (flag on, the name replaced before the provider) and without one (flag off, where such a guardrail cannot be configured) records the same usage row (11 input and 7 output tokens); only the guardrail outcome and the text sent differ"
  },
  "guardrail_stream_responses_mask": {
   "class": "free",
@@ -710,6 +718,10 @@
  "journey_attempt_lines": {
   "class": "free",
   "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "judge_guardrail_decision_models": {
+  "class": "free",
+  "evidence": "PostgreSQL test TestJudgeGuardrailDecisionModelPostgres: with the flag off a judge guardrail on a decision-model evaluator makes no model call and records no usage; with it on, each check records one helper usage row of the request's team (request <id>.guardrail-judge.0, kind guardrail) with the tokens the decision model reported, and the judged request's own usage row is unchanged"
  },
  "judge_guardrails": {
   "class": "free",

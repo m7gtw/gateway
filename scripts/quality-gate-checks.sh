@@ -1028,6 +1028,10 @@ python3 scripts/test_offline_bundle.py
 python3 scripts/test_offline_bundle_regression.py
 python3 scripts/test_offline_bundle_v2.py
 python3 scripts/test_offline_bundle_cli.py
+# The reference detection service (deploy/pii-detector): its operator labels,
+# the entities filter and the analyzer contract, with a stand-in for the
+# model (standard library only, about a second).
+python3 -m unittest discover -s deploy/pii-detector -p 'test_*.py'
 fi
 if in_group checks && section 'OpenAPI validator tests' api tooling; then
 if [ -n "${OPENAPI_PYTHON:-}" ]; then

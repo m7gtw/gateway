@@ -11,6 +11,7 @@ import {
   checkTimeoutError,
   defaultOutputRefusal,
   guardrailModes,
+  providerMasks,
   guardrailPayload,
   judgeBoundsError,
   maxRefusalLength,
@@ -429,7 +430,15 @@ export function GuardrailsPage({
                     }
                   >
                     {guardrailModes().map((value) => (
-                      <option key={value} value={value}>
+                      <option
+                        key={value}
+                        value={value}
+                        disabled={
+                          value === "mask" &&
+                          !!draft.provider &&
+                          !providerMasks(draft.provider)
+                        }
+                      >
                         {value === "mask"
                           ? "Mask matches and forward"
                           : value === "block"
@@ -445,11 +454,13 @@ export function GuardrailsPage({
                       Would
                       <select
                         value={
-                          draft.provider
+                          draft.provider && !providerMasks(draft.provider)
                             ? "block"
                             : draft.monitor_action || "block"
                         }
-                        disabled={!!draft.provider}
+                        disabled={
+                          !!draft.provider && !providerMasks(draft.provider)
+                        }
                         onChange={(e) =>
                           setDraft({
                             ...draft,
@@ -873,6 +884,35 @@ export function GuardrailsPage({
                           failure setting decides.
                         </small>
                       </label>
+                      <label>
+                        Yes from probability (decision models)
+                        <input
+                          type="number"
+                          min={0}
+                          max={1}
+                          step="any"
+                          placeholder="0.5"
+                          value={draft.provider.score_threshold ?? ""}
+                          onChange={(e) =>
+                            setDraft({
+                              ...draft,
+                              provider: {
+                                ...draft.provider!,
+                                score_threshold:
+                                  e.target.value === ""
+                                    ? undefined
+                                    : Number(e.target.value),
+                              },
+                            })
+                          }
+                        />
+                        <small>
+                          Only for an evaluator whose judge is a decision model
+                          with a yes/no output
+                          (judge_guardrail_decision_models): the probability
+                          from which its answer counts as yes.
+                        </small>
+                      </label>
                       {judgeBoundsError(
                         draft.provider.max_tokens,
                         draft.provider.max_input_chars,
@@ -1170,7 +1210,8 @@ export function GuardrailsPage({
                   {draft.provider.type === "presidio" && (
                     <>
                       <label>
-                        Entities that block (comma separated)
+                        Entities to find (comma separated; Mode decides whether
+                        a finding blocks or is masked)
                         <input
                           value={(draft.provider.entities || []).join(", ")}
                           onChange={(e) =>
@@ -1527,7 +1568,7 @@ export function GuardrailsPage({
                     <small>
                       {g.id} · {g.mode}
                       {g.mode === "monitor"
-                        ? ` (${g.provider ? "block" : g.monitor_action || "block"}, ${g.sample_percent ?? 100}%)`
+                        ? ` (${g.provider && !providerMasks(g.provider) ? "block" : g.monitor_action || "block"}, ${g.sample_percent ?? 100}%)`
                         : ""}{" "}
                       · {(g.stages?.length ? g.stages : ["input"]).join("+")} ·{" "}
                       {g.source === "yaml" ? "YAML" : "console"}

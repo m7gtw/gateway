@@ -411,11 +411,11 @@ func TestDecisionQuestionBuilder(t *testing.T) {
 	if _, err := validateEvaluator(c, store.EvalEvaluator{Name: "x", JudgeModel: "judge", Prompt: "judge {{output}} here", Output: raw}); err == nil {
 		t.Fatal("a chat judge took a question")
 	}
-	v, err := decisionScore([]byte(`{"answers":{"verdict":{"type":"choice","probabilities":{"billing":0.86,"other":0.14}}}}`), out)
+	v, err := decisionScore([]byte(`{"answers":{"verdict":{"type":"choice","probabilities":{"billing":0.86,"other":0.14}}}}`), out, defaultDecisionYes)
 	if err != nil || v.StringValue != "billing" || !strings.Contains(string(v.ValueJSON), `"confidence":0.86`) {
 		t.Fatal(err, v)
 	}
-	v, err = decisionScore([]byte(`{"answers":{"verdict":{"type":"noul","noul":0.91}}}`), evaltypes.EvaluatorOutput{DataType: "boolean"})
+	v, err = decisionScore([]byte(`{"answers":{"verdict":{"type":"noul","noul":0.91}}}`), evaltypes.EvaluatorOutput{DataType: "boolean"}, defaultDecisionYes)
 	if err != nil || *v.Value != 1 || string(v.ValueJSON) != `{"probability":0.91}` {
 		t.Fatal(err, v)
 	}

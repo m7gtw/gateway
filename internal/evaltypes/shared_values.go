@@ -70,6 +70,12 @@ const ExperimentTracesFlag = "experiment_traces"
 // HelperGuardrail is the helper kind of a guardrail model call.
 const HelperGuardrail = "guardrail"
 
+// ErrGuardrailCheckCutShort is the cause a guardrail check's context is
+// cancelled with when another check of the same stage refused the request
+// first (guardrail_concurrent_checks): the check gave no verdict, and it
+// did not fail.
+var ErrGuardrailCheckCutShort = errors.New("another guardrail check refused the request first")
+
 // JudgeGuardrailsFlag enables guardrails judged by a model.
 const JudgeGuardrailsFlag = "judge_guardrails"
 

@@ -15,7 +15,10 @@ Guardrails inspect text before it goes to the provider and, if you want, the ans
 | [`guardrail_compliance`](#guardrail_compliance-flag) | Compliance testing in the Playground |
 | [`guardrail_streaming`](#guardrail_streaming-flag) | Output guardrails inspect streamed answers in bounded windows (needs `guardrails` and `stream_usage`) |
 | [`guardrail_stream_responses_mask`](#guardrail_stream_responses_mask-flag) | Masking rewrites a native Responses stream in place instead of ending it |
+| [`guardrail_presidio_mask`](#guardrail_presidio_mask-flag) | A Presidio guardrail masks what the analyzer finds instead of blocking |
+| [`guardrail_concurrent_checks`](#guardrail_concurrent_checks-flag) | The external checks of a stage that only block run at the same time |
 | [`judge_guardrails`](judge-guardrails.md#judge_guardrails-flag) | Provider type `judge`: one of your evaluators decides, at input or output ([judge guardrails](judge-guardrails.md)) |
+| [`judge_guardrail_decision_models`](judge-guardrails.md#judge_guardrail_decision_models-flag) | A judge guardrail runs a decision-model evaluator with a probability threshold ([restricted topics](judge-guardrails.md#restricted-topics)) |
 
 ## How to turn it on
 
@@ -66,7 +69,7 @@ guardrails:
 - **Left as sent:** what is not text. Images, base64 data, signatures, members named `encrypted_...`, identifiers, addresses, a tool's schema (`input_schema`, `parameters`), null members, and the model's own code. A result nested more than 12 levels deep is refused with `400 invalid_request` rather than forwarded unread.
 - **The assistant's own tool calls** in the history are read by the guardrails whose `tool_calls` is `read`: by default every `block` guardrail, and no `mask` ([tool calls](#tool-calls)).
 - **On answers** a tool result is not rewritten. A hosted tool's result in an answer is a value a local guardrail cannot mask in place, so a finding there holds the answer ([held rewrites](#held-rewrites)) instead.
-- **Order:** as declared. A `block` with a finding ends the request with `400 guardrail_blocked`, before the provider is called.
+- **Order:** as declared. A `block` with a finding ends the request with `400 guardrail_blocked`, before the provider is called. External checks that only block can run [at the same time](#checks-made-at-the-same-time).
 - **Models:** `models` limits the guardrail to certain aliases, agents (`agent:<agent_id>`) and MCP servers (`mcp:<server_id>`); empty applies to all of them.
 - **Privacy:** the response and the logs carry only counts (`X-Gateway-Guardrails: pii-mask=2`), never the text that was found.
 - **Console:** **Guardrails**, with detectors, `name=regex` patterns, models and **Simulate** (nothing is sent, saved or recorded).
@@ -693,7 +696,7 @@ data: {"error":{"code":"guardrail_blocked_output","message":"I can't share that 
 
 #### Masking a stream
 
-**Masking** rewrites the held text before it is sent. The masked text of each channel goes into the window's first event of that channel, and the channel's later events in the window carry an empty string. Every other field stays as the provider sent it.
+**Masking** (a local mask, or a [Presidio mask](#masking-with-presidio)) rewrites the held text before it is sent. The masked text of each channel goes into the window's first event of that channel, and the channel's later events in the window carry an empty string. Every other field stays as the provider sent it.
 
 Some text cannot be rewritten in place: a finding there ends the stream as a block would. That covers:
 
@@ -887,11 +890,42 @@ The cache key includes the output guardrails that applied, with their settings, 
 
 External services run **after** the local detectors, on the already masked text. A guardrail with `provider`:
 
-- needs `mode: block`;
+- needs `mode: block` (Presidio may also [mask](#masking-with-presidio));
 - has no detectors or patterns of its own;
 - runs on input, on output or both (`stages`).
 
 If the service fails, the response is `503 guardrail_unavailable`, unless the guardrail declares `on_error: allow`.
+
+### Checks made at the same time
+
+By default the external checks of a stage run one after the other, in the declared order, so the stage waits for the sum of their times. With the flag `guardrail_concurrent_checks` on, the checks that only block are sent together once the local guardrails have masked the text, and the stage waits for its slowest check.
+
+- **The first refusal wins.** The first check to answer with a block (`400 guardrail_blocked` on input, the refusal on output) or to fail while required (`503 guardrail_unavailable`) answers the request. The checks still running are cancelled.
+- **Every outcome is recorded.** A check that had already answered keeps its outcome (`passed`, or `error_allowed` for a failure under `on_error: allow`). A cancelled check records `incomplete`, like a monitor that an enforcing guardrail cut off.
+- **A check that rewrites keeps its place.** A [Presidio mask](#masking-with-presidio) or a generic API with `apply_redactions` runs alone, in its declared position. The checks before it read the text as the local guardrails left it; the checks after it read what it left.
+- **Monitors are unchanged.** They run after the enforcing checks passed, one after the other.
+- **Streams.** Each window of a [streamed answer](#inspecting-streamed-answers) is read the same way.
+- **Cost.** Every check of the run is called, also when another one blocks first. One after the other, a block spares the calls after it. Weigh this for a service billed per call.
+- **Quota.** A request its quota admission is certain to refuse still gets that `429` before a moderation check is made; with the flag on, before any check of the same run.
+
+Measured with two stand-in services that each take 200 ms to answer, on the request path of one gateway process: one after the other the input stage took 404 ms, together 203 ms (the best of five requests each, in the isolated test runner).
+
+#### `guardrail_concurrent_checks` flag
+
+| Field | Value |
+| --- | --- |
+| What it does | The provider guardrails of one stage that only block check the text at the same time. |
+| Edition | [Community](editions.md) |
+| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| When on | A stage waits for its slowest block check instead of the sum; the first refusal answers, and the checks it cut short record `incomplete`. Every check of a run is called. This is an operator flag. |
+| When off | The checks run one after the other in the declared order; a refusal spares the calls after it. |
+| Requires | `guardrails` |
+| Change it | YAML; at run time from the console (**Settings & sources**) or `PUT /api/v1/admin/features/guardrail_concurrent_checks` when `feature_management` is on |
+
+```yaml
+features:
+  guardrail_concurrent_checks: true
+```
 
 ### What a service reads on the output stage
 
@@ -906,7 +940,7 @@ Each service is told it is reading an answer:
 | --- | --- |
 | Moderation model | internal call with the derived ID `<request_id>.guardrail-output` (input uses `.guardrail`) |
 | Azure AI Content Safety | harm categories only; Prompt Shields rates prompts, so an output guardrail needs `categories` |
-| Presidio | the same analysis on the answer text |
+| Presidio | the same analysis on the answer text; in `mode: mask` the findings are replaced in the answer ([masking with Presidio](#masking-with-presidio)) |
 | Amazon Bedrock Guardrails | `source: OUTPUT` |
 | Generic guardrail API | `input_type: response` |
 | Lakera Guard | the answer goes as `assistant` messages |
@@ -992,13 +1026,80 @@ guardrails:
 | Key | Default | What it does |
 | --- | --- | --- |
 | `provider.endpoint` | required | The analyzer's http(s) URL; the gateway calls its `/analyze` |
-| `provider.entities` | required | 1–50 Presidio entity types that block (`PERSON`, `CREDIT_CARD`, `US_SSN`, `IBAN_CODE`, ...) |
+| `provider.entities` | required | 1–50 entity types to find (`PERSON`, `CREDIT_CARD`, `US_SSN`, `IBAN_CODE`, ...), upper case |
 | `provider.language` | `en` | Two-letter lower-case language code the analyzer reads the text in (`en`, `pt`) |
-| `provider.score_threshold` | `0.5` | Minimum recognizer score, 0–1, for an entity to block |
+| `provider.score_threshold` | `0.5` | Minimum recognizer score, 0–1, for an entity to count |
+| `mode` | required | `block` refuses the text; `mask` replaces each finding ([masking with Presidio](#masking-with-presidio)); `monitor` records what `monitor_action` would do |
 
-- **What it blocks:** each entity of a listed type with a score at or above the threshold blocks with 400 `guardrail_blocked`. Types the analyzer returns that are not on the list do not block.
+- **What it blocks:** in `mode: block`, each entity of a listed type with a score at or above the threshold blocks with 400 `guardrail_blocked`. Types the analyzer returns that are not on the list do not count.
 - **Service failure:** with `on_error: block` (the default), it responds 503; with `allow`, it lets the request through.
 - **Tested** with the official `mcr.microsoft.com/presidio-analyzer` image and the real OpenAI: an ordinary question passed; a card number and a person's name were blocked before the provider; the email, masked locally, went through.
+
+#### Masking with Presidio
+
+With the flag `guardrail_presidio_mask` on, a Presidio guardrail may use `mode: mask`. Each finding is replaced with `[REDACTED:<ENTITY>]`, for example `[REDACTED:PERSON]`, at the character offsets the analyzer answers, and the request goes on. It is the only provider type that masks: the others answer a verdict, not a position.
+
+```yaml
+features:
+  guardrails: true
+  guardrail_presidio_mask: true
+guardrails:
+  - id: names
+    name: Names and addresses
+    mode: mask                 # monitor with monitor_action: mask to measure it first
+    stages: [input, output]
+    provider:
+      type: presidio
+      endpoint: http://pii-detector:8080
+      entities: [PERSON, LOCATION]
+      language: pt
+      on_error: block
+```
+
+| Where | What a finding does |
+| --- | --- |
+| Request text (input) | Replaced in place in every text of the request; the provider, and the provider guardrails listed after this one, receive the masked text. `X-Gateway-Guardrails` counts the findings |
+| JSON answer (output) | Replaced in the visible text. A finding in text the answer cannot carry rewritten (a tool call, reasoning, a transcript) withholds the answer with the refusal |
+| Streamed answer | Replaced window by window, as a local mask is ([masking a stream](#masking-a-stream)). The stream ends when a finding starts in text already sent, or sits outside a text delta |
+
+- **One call per stage.** The texts of a request or an answer go to the analyzer in one call, joined by line breaks; a stream makes one call per window.
+- **Overlaps.** Findings that overlap are replaced once, under the entity that starts first.
+- **Its own placeholders are not findings.** A finding inside a placeholder this guardrail writes (`[REDACTED:PERSON]` for a listed entity) is ignored, so a masked window is not masked twice. Any other bracketed text is checked like the rest.
+- **The Compliance tab** shows the same: `masked`, with the masked text passed on to the guardrails after it.
+- **Offsets that do not fit the text** (missing, negative, past the end) are a failed check: `on_error` decides, as for an analyzer that is down. With `on_error: allow` the text then goes on **unmasked**, so keep `block` for data that must not leave.
+- **Monitor first.** `mode: monitor` with `monitor_action: mask` records `would_mask` and changes nothing.
+- **Latency.** A named-entity model reads slower than a pattern: the reference service below takes about 0.2 s for a few hundred characters on a laptop CPU. Set `provider.timeout` accordingly.
+
+The console offers **Mask matches and forward** for a guardrail whose service is the Presidio PII analyzer.
+
+#### Entities described in words
+
+The repository's reference detection service (`deploy/pii-detector`) speaks the same analyzer contract with a multilingual GLiNER model, which takes its labels as words. Point the guardrail's `endpoint` at it and add your own entity by describing it:
+
+```bash
+docker run -d --name pii-detector -p 8080:8080 \
+  -e PII_LABELS='{"employee badge number": "BADGE_ID", "internal project codename": "CODENAME"}' \
+  pii-detector:0.1.0
+```
+
+Then list `BADGE_ID` and `CODENAME` in `provider.entities`. The service's settings, its built-in labels and its cost are in [the detection service](content-capture.md#the-detection-service).
+
+#### `guardrail_presidio_mask` flag
+
+| Field | Value |
+| --- | --- |
+| What it does | A guardrail with `provider.type: presidio` may use `mode: mask` (or `monitor` with `monitor_action: mask`). |
+| Edition | [Community](editions.md) |
+| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| When on | Findings are replaced with `[REDACTED:<ENTITY>]` in the request text, in a JSON answer and in a streamed answer. This is an operator flag. |
+| When off | A Presidio guardrail in mask mode is refused when the configuration loads and when it is saved (`422 invalid_guardrail`). Block and monitor-block guardrails are unchanged. |
+| Requires | `guardrails` |
+| Change it | YAML; at run time from the console (**Settings & sources**) or `PUT /api/v1/admin/features/guardrail_presidio_mask` when `feature_management` is on |
+
+```yaml
+features:
+  guardrail_presidio_mask: true
+```
 
 ### Moderation model
 

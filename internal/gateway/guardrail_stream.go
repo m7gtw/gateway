@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"hash"
@@ -104,6 +105,9 @@ type streamGuard struct {
 	local, external     []config.Guardrail
 	localMon, externMon []config.Guardrail
 	enforcing           bool
+	// together (guardrail_concurrent_checks): the provider checks that only
+	// block read a window at once.
+	together bool
 
 	// SSE framing of the provider bytes.
 	event   []byte
@@ -180,7 +184,7 @@ func (s *Server) newStreamGuard(r *http.Request, alias, dialect string) *streamG
 	g := &streamGuard{s: s, r: r, dialect: dialect, settings: c.GuardrailStreaming, rails: rails,
 		releasedVisible: map[string]string{}, deltaHash: map[string]hash.Hash64{}, deltaLen: map[string]int{}, logprobs: map[string]bool{},
 		total: map[string]int{}, outcomes: map[string]string{}, checked: map[string]bool{}, monVisible: map[string]*strings.Builder{},
-		toolCalls: guardToolCalls(c), releasedTool: map[string]string{}}
+		toolCalls: guardToolCalls(c), releasedTool: map[string]string{}, together: c.Features[config.ConcurrentChecksFlag]}
 	if dialect == "responses" && c.Features["guardrail_stream_responses_mask"] {
 		g.maskResponses, g.releasedText, g.masked = true, map[string]*strings.Builder{}, map[string]bool{}
 	}
@@ -531,50 +535,68 @@ func (g *streamGuard) check(final bool) {
 	}
 	// Provider guardrails, on everything generated in order, after masking.
 	if len(g.external) > 0 {
-		var b strings.Builder
-		b.WriteString(g.releasedAll)
-		written := map[string]bool{}
-		for _, ev := range g.held {
-			for _, seg := range ev.segments {
-				switch {
-				case seg.channel != "" && changed[seg.channel]:
-					if !written[seg.channel] {
-						b.WriteString(text[seg.channel])
-						written[seg.channel] = true
+		joined := func() string {
+			var b strings.Builder
+			b.WriteString(g.releasedAll)
+			written := map[string]bool{}
+			for _, ev := range g.held {
+				for _, seg := range ev.segments {
+					switch {
+					case seg.channel != "" && changed[seg.channel]:
+						if !written[seg.channel] {
+							b.WriteString(text[seg.channel])
+							written[seg.channel] = true
+						}
+					default:
+						b.WriteString(seg.text)
 					}
-				default:
-					b.WriteString(seg.text)
 				}
 			}
+			return b.String()
 		}
-		joined := b.String()
 		ctx := g.r.Context()
-		for _, rail := range g.external {
-			call := g.s.guardCallFor(g.r, rail, "output")
-			call.requestID += ".w" + strconv.Itoa(g.windows)
-			n, labels, err := g.s.checkSafetyVerdict(ctx, rail, []string{joined}, call)
-			g.checked[rail.ID] = true
-			if err != nil {
-				cause := upstreamCause(err)
-				switch {
-				case errors.Is(err, errGuardrailTextTooLarge):
-					g.outcomes[rail.ID] = "unavailable"
-					g.s.log.WarnContext(ctx, "guardrail_provider_failed", "request_id", requestIDOf(g.r), "guardrail", rail.ID, "stage", "output", "stream", true, "error", cause)
-					g.stop("limit")
-					return
-				case rail.Provider.FailureMode() != "allow" || clientCanceled(ctx) || stoppedByPanic(ctx):
-					g.outcomes[rail.ID] = "unavailable"
-					g.s.log.WarnContext(ctx, "guardrail_provider_failed", "request_id", requestIDOf(g.r), "guardrail", rail.ID, "stage", "output", "stream", true, "error", cause)
-					g.stop("unavailable")
+		for i := 0; i < len(g.external); {
+			// With guardrail_concurrent_checks the checks that only block
+			// read the window together.
+			group := g.external[i : i+blockRun(g.external[i:], g.together)]
+			i += len(group)
+			if rail := group[0]; rail.MasksWithProvider() {
+				// A Presidio mask rewrites the held text; the checks after
+				// it read what it left.
+				if g.maskPresidio(ctx, rail, order, text, changed) {
 					return
 				}
-				g.s.log.WarnContext(ctx, "guardrail_provider_failed", "request_id", requestIDOf(g.r), "guardrail", rail.ID, "stage", "output", "stream", true, "error", cause)
-				g.outcomes[rail.ID] = "error_allowed"
 				continue
 			}
-			if n > 0 {
-				g.total[rail.ID] += n
-				g.block(rail.ID, labels)
+			callFor := func(rail config.Guardrail) guardCall {
+				call := g.s.guardCallFor(g.r, rail, "output")
+				call.requestID += ".w" + strconv.Itoa(g.windows)
+				return call
+			}
+			settle := func(rail config.Guardrail, n int, labels []string, err error) bool {
+				g.checked[rail.ID] = true
+				if err != nil {
+					return g.providerFailed(ctx, rail, err)
+				}
+				if n > 0 {
+					g.total[rail.ID] += n
+					g.block(rail.ID, labels)
+					return true
+				}
+				return false
+			}
+			window := []string{joined()}
+			ended := false
+			if len(group) > 1 {
+				g.s.checkTogether(ctx, group, window, callFor, func(k, n int, labels []string, err error) bool {
+					ended = settle(group[k], n, labels, err)
+					return ended
+				})
+			} else {
+				n, labels, err := g.s.checkSafetyVerdict(ctx, group[0], window, callFor(group[0]))
+				ended = settle(group[0], n, labels, err)
+			}
+			if ended {
 				return
 			}
 		}
@@ -594,6 +616,75 @@ func (g *streamGuard) check(final bool) {
 		}
 	}
 	g.release(n)
+}
+
+// providerFailed records a provider check that could not answer and
+// reports whether it ended the stream: text above the service's bound
+// always does, any other failure by the guardrail's on_error.
+func (g *streamGuard) providerFailed(ctx context.Context, rail config.Guardrail, err error) bool {
+	cause := upstreamCause(err)
+	g.s.log.WarnContext(ctx, "guardrail_provider_failed", "request_id", requestIDOf(g.r), "guardrail", rail.ID, "stage", "output", "stream", true, "error", cause)
+	switch {
+	case errors.Is(err, errGuardrailTextTooLarge):
+		g.outcomes[rail.ID] = "unavailable"
+		g.stop("limit")
+		return true
+	case rail.Provider.FailureMode() != "allow" || errors.Is(err, errGuardrailCheckPanicked) || clientCanceled(ctx) || stoppedByPanic(ctx):
+		g.outcomes[rail.ID] = "unavailable"
+		g.stop("unavailable")
+		return true
+	}
+	g.outcomes[rail.ID] = "error_allowed"
+	return false
+}
+
+// maskPresidio runs a Presidio mask on the window: each output channel's
+// released context with its held text, and the held text no delta can
+// carry rewritten (reasoning, a tool call, a done event that differs), in
+// one analysis. A finding in a channel's held text is replaced there, as a
+// local mask does; one that starts in text already sent, or outside a
+// channel, ends the stream, and so does any finding where a local mask
+// could not rewrite either (a native Responses stream without
+// guardrail_stream_responses_mask, token logprobs). It reports whether the
+// stream ended.
+func (g *streamGuard) maskPresidio(ctx context.Context, rail config.Guardrail, order []string, text map[string]string, changed map[string]bool) bool {
+	texts := make([]string, 0, len(order)+1)
+	for _, ch := range order {
+		texts = append(texts, g.releasedVisible[ch]+text[ch])
+	}
+	var rest strings.Builder
+	for _, ev := range g.held {
+		for _, seg := range ev.segments {
+			if seg.channel == "" {
+				rest.WriteString(seg.text)
+			}
+		}
+	}
+	masked, err := g.s.presidioMask(ctx, rail, append(texts, rest.String()))
+	g.checked[rail.ID] = true
+	if err != nil {
+		return g.providerFailed(ctx, rail, err)
+	}
+	if masked.findings == 0 {
+		return false
+	}
+	g.total[rail.ID] += masked.findings
+	if masked.first[len(order)] >= 0 {
+		g.block(rail.ID, []string{rewriteNotApplicable})
+		return true
+	}
+	for i, ch := range order {
+		if masked.first[i] < 0 {
+			continue
+		}
+		context := g.releasedVisible[ch]
+		if g.dialect == "responses" && !g.maskResponses || g.logprobs[ch] || masked.first[i] < utf8.RuneCountInString(context) {
+			g.block(rail.ID, masked.labels)
+			return true
+		}
+		text[ch], changed[ch] = masked.texts[i][len(context):], true
+	}
+	return false
 }
 
 // releasable is how many held events may go out: all but the shortest

@@ -1191,6 +1191,10 @@ func (s *module) judge(ctx context.Context, ev store.EvalEvaluator, out evaltype
 		}
 		if judgeStatusRetried(rec.Code) {
 			lastErr = fmt.Errorf("judge model answered %d", rec.Code)
+			if attempt+1 == attempts {
+				// Nothing follows the last attempt: no backoff to wait out.
+				break
+			}
 			select {
 			case <-ctx.Done():
 				return judgeVerdict{}, ctx.Err()
