@@ -249,8 +249,11 @@ func TestQuotaReviewLateSettlementUsesCapturedWindowWithPostgres(t *testing.T) {
 	if err := db.SettleQuota(ctx, reviewQuotaAdmission(1).ID, &one, &one, true, false); err != nil {
 		t.Fatal(err)
 	}
+	// The two windows by their own order, never against the clock at query
+	// time: a minute that turns between the second admission and this query
+	// would leave the "current" window empty and fail a correct settlement.
 	var current, prior int64
-	if err := conn.QueryRow(ctx, `SELECT max(used) FILTER(WHERE window_start=date_trunc('minute',clock_timestamp())),max(used) FILTER(WHERE window_start<date_trunc('minute',clock_timestamp())) FROM gateway_quota_counters WHERE dimension='tokens'`).Scan(&current, &prior); err != nil || current != 20 || prior != 2 {
+	if err := conn.QueryRow(ctx, `SELECT (SELECT used FROM gateway_quota_counters WHERE dimension='tokens' ORDER BY window_start DESC LIMIT 1),(SELECT used FROM gateway_quota_counters WHERE dimension='tokens' ORDER BY window_start DESC OFFSET 1 LIMIT 1)`).Scan(&current, &prior); err != nil || current != 20 || prior != 2 {
 		t.Fatalf("late settlement modified wrong minute current=%d prior=%d error=%v", current, prior, err)
 	}
 }

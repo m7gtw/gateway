@@ -1,11 +1,10 @@
 package contentredaction
 
 import (
-	"math/big"
-	"net"
-	"regexp"
 	"sort"
-	"strings"
+
+	"github.com/m7gtw/gateway/internal/detect"
+	"github.com/m7gtw/gateway/internal/lazyregexp"
 )
 
 // A finding is one value to replace: bytes [start, end) of a text.
@@ -23,35 +22,46 @@ const (
 	rankService  = 1
 )
 
-// A detector finds candidates with a pattern and keeps those its check
-// accepts.
+// A detector is a local rule, the entity type its findings carry and their
+// rank. The rules of personal identifiers are the ones inline guardrails run
+// (internal/detect), so both recognize the same values.
 type detector struct {
 	entity string
-	re     *regexp.Regexp
-	check  func(string) bool
+	rule   detect.Rule
 	rank   int
 }
 
-// The essential level: local detectors only. The checksum ones come first
-// so a CPF is never read as a phone number.
-var detectors = []detector{
-	{entity: "SECRET", re: regexp.MustCompile(`-----BEGIN (?:RSA |EC |DSA |OPENSSH |ENCRYPTED |PGP )?PRIVATE KEY(?: BLOCK)?-----[\s\S]*?-----END (?:RSA |EC |DSA |OPENSSH |ENCRYPTED |PGP )?PRIVATE KEY(?: BLOCK)?-----`), rank: rankChecksum},
-	{entity: "SECRET", re: regexp.MustCompile(`\b(?:sk-(?:ant-|proj-)?[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{36,}|xox[abprs]-[A-Za-z0-9-]{10,}|AIza[0-9A-Za-z_-]{35}|eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,})`), rank: rankChecksum},
-	{entity: "EMAIL_ADDRESS", re: regexp.MustCompile(`\b[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63})*\.[A-Za-z]{2,24}\b`), rank: rankChecksum},
-	{entity: "BR_CNPJ", re: regexp.MustCompile(`\b\d{2}\.?\d{3}\.?\d{3}/?\d{4}-?\d{2}\b`), check: validCNPJ, rank: rankChecksum},
-	{entity: "BR_CPF", re: regexp.MustCompile(`\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b`), check: validCPF, rank: rankChecksum},
-	{entity: "BR_CNS", re: regexp.MustCompile(`\b[1-2789]\d{2}[ .]?\d{4}[ .]?\d{4}[ .]?\d{4}\b`), check: validCNS, rank: rankChecksum},
-	{entity: "CREDIT_CARD", re: regexp.MustCompile(`\b\d(?:[ -]?\d){12,18}\b`), check: validCard, rank: rankChecksum},
-	{entity: "IBAN_CODE", re: regexp.MustCompile(`\b[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]{4}){2,7}(?:[ ]?[A-Z0-9]{1,4})?\b`), check: validIBAN, rank: rankChecksum},
-	{entity: "ES_NIF", re: regexp.MustCompile(`\b(?:\d{8}|[XYZ]\d{7})-?[A-Z]\b`), check: validNIF, rank: rankChecksum},
-	{entity: "US_SSN", re: regexp.MustCompile(`\b\d{3}-\d{2}-\d{4}\b`), check: validSSN, rank: rankPattern},
-	{entity: "IP_ADDRESS", re: regexp.MustCompile(`\b(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\b`), rank: rankPattern},
-	{entity: "IP_ADDRESS", re: regexp.MustCompile(`(?i)\b(?:[0-9a-f]{1,4}:){2,7}[0-9a-f]{1,4}\b|\b(?:[0-9a-f]{1,4}:){1,6}:[0-9a-f]{0,4}\b`), check: validIPv6, rank: rankPattern},
-	// Phones: an international number, or a national one written with the
-	// separators people use. A bare run of digits is left alone: order and
-	// ticket numbers look the same.
-	{entity: "PHONE_NUMBER", re: regexp.MustCompile(`(?:\+\d{1,3}[ .-]?)(?:\(\d{1,4}\)[ .-]?)?\d{1,5}(?:[ .-]?\d{2,5}){1,4}\b|\(\d{2,3}\)[ .-]?\d{4,5}[ .-]?\d{4}\b|\b\d{2,3}[ .-]\d{4,5}-\d{4}\b`), check: validPhone, rank: rankPattern},
+// pattern is a rule of this package alone, with the literals a finding of
+// it always holds at least one of.
+func pattern(re string, check func(string) bool, hints ...string) detect.Rule {
+	return detect.Rule{Re: lazyregexp.New(re), Check: check, Hints: hints}
 }
+
+// The essential level: local detectors only. Secrets come first, then the
+// checksum ones, so a CPF is never read as a phone number. A secret is a
+// private key block or any of the curated credential rules.
+var detectors = func() []detector {
+	out := []detector{{entity: "SECRET", rule: detect.PrivateKey, rank: rankChecksum}}
+	for _, s := range detect.Secrets {
+		out = append(out, detector{entity: "SECRET", rule: s.Rule, rank: rankChecksum})
+	}
+	return append(out,
+		detector{entity: "EMAIL_ADDRESS", rule: pattern(`\b[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63})*\.[A-Za-z]{2,24}\b`, nil, "@"), rank: rankChecksum},
+		detector{entity: "BR_CNPJ", rule: detect.CNPJ, rank: rankChecksum},
+		detector{entity: "BR_CPF", rule: detect.CPF, rank: rankChecksum},
+		detector{entity: "BR_CNS", rule: detect.CNS, rank: rankChecksum},
+		detector{entity: "CREDIT_CARD", rule: detect.Card, rank: rankChecksum},
+		detector{entity: "IBAN_CODE", rule: detect.IBAN, rank: rankChecksum},
+		detector{entity: "ES_NIF", rule: detect.NIF, rank: rankChecksum},
+		detector{entity: "US_SSN", rule: detect.SSN, rank: rankPattern},
+		detector{entity: "IP_ADDRESS", rule: pattern(`\b(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\b`, nil), rank: rankPattern},
+		detector{entity: "IP_ADDRESS", rule: detect.IPv6, rank: rankPattern},
+		// Phones: an international number, or a national one written with the
+		// separators people use. A bare run of digits is left alone: order and
+		// ticket numbers look the same.
+		detector{entity: "PHONE_NUMBER", rule: pattern(`(?:\+\d{1,3}[ .-]?)(?:\(\d{1,4}\)[ .-]?)?\d{1,5}(?:[ .-]?\d{2,5}){1,4}\b|\(\d{2,3}\)[ .-]?\d{4,5}[ .-]?\d{4}\b|\b\d{2,3}[ .-]\d{4,5}-\d{4}\b`, validPhone), rank: rankPattern},
+	)
+}()
 
 // findEssential runs the local detectors over text. Overlaps are resolved
 // later, with the service's findings.
@@ -61,11 +71,8 @@ func findEssential(text string, wanted func(string) bool) []finding {
 		if !wanted(d.entity) {
 			continue
 		}
-		for _, loc := range d.re.FindAllStringIndex(text, -1) {
-			if d.check != nil && !d.check(text[loc[0]:loc[1]]) {
-				continue
-			}
-			out = append(out, finding{start: loc[0], end: loc[1], entity: d.entity, rank: d.rank})
+		for _, f := range d.rule.Find(text) {
+			out = append(out, finding{start: f[0], end: f[1], entity: d.entity, rank: d.rank})
 		}
 	}
 	return out
@@ -97,164 +104,19 @@ func resolve(fs []finding) []finding {
 	return kept
 }
 
-func digitsOf(s string) []int {
-	var d []int
-	for _, r := range s {
-		if r >= '0' && r <= '9' {
-			d = append(d, int(r-'0'))
-		}
-	}
-	return d
-}
-
-func allSame(d []int) bool {
-	for _, v := range d[1:] {
-		if v != d[0] {
-			return false
-		}
-	}
-	return true
-}
-
-func validCPF(s string) bool {
-	d := digitsOf(s)
-	if len(d) != 11 || allSame(d) {
-		return false
-	}
-	for n := 9; n <= 10; n++ {
-		sum := 0
-		for i := 0; i < n; i++ {
-			sum += d[i] * (n + 1 - i)
-		}
-		v := sum * 10 % 11 % 10
-		if v != d[n] {
-			return false
-		}
-	}
-	return true
-}
-
-func validCNPJ(s string) bool {
-	d := digitsOf(s)
-	if len(d) != 14 || allSame(d) {
-		return false
-	}
-	w1 := []int{5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2}
-	w2 := append([]int{6}, w1...)
-	for k, w := range [][]int{w1, w2} {
-		sum := 0
-		for i, x := range w {
-			sum += d[i] * x
-		}
-		v := sum % 11
-		if v < 2 {
-			v = 0
-		} else {
-			v = 11 - v
-		}
-		if v != d[12+k] {
-			return false
-		}
-	}
-	return true
-}
-
-// validCNS checks a Cartão Nacional de Saúde: 15 digits whose weighted sum
-// (15 down to 1) is a multiple of 11.
-func validCNS(s string) bool {
-	d := digitsOf(s)
-	if len(d) != 15 || allSame(d) {
-		return false
-	}
-	sum := 0
-	for i, v := range d {
-		sum += v * (15 - i)
-	}
-	return sum%11 == 0
-}
-
-func validCard(s string) bool {
-	d := digitsOf(s)
-	if len(d) < 13 || len(d) > 19 || allSame(d) {
-		return false
-	}
-	sum := 0
-	for i := len(d) - 1; i >= 0; i-- {
-		v := d[i]
-		if (len(d)-1-i)%2 == 1 {
-			v *= 2
-			if v > 9 {
-				v -= 9
-			}
-		}
-		sum += v
-	}
-	return sum%10 == 0
-}
-
-func validIBAN(s string) bool {
-	s = strings.ReplaceAll(s, " ", "")
-	if len(s) < 15 || len(s) > 34 {
-		return false
-	}
-	r := s[4:] + s[:4]
-	var b strings.Builder
-	for _, c := range r {
-		switch {
-		case c >= '0' && c <= '9':
-			b.WriteRune(c)
-		case c >= 'A' && c <= 'Z':
-			b.WriteString(big.NewInt(int64(c - 'A' + 10)).String())
-		default:
-			return false
-		}
-	}
-	n, ok := new(big.Int).SetString(b.String(), 10)
-	return ok && new(big.Int).Mod(n, big.NewInt(97)).Int64() == 1
-}
-
-const nifLetters = "TRWAGMYFPDXBNJZSQVHLCKE"
-
-func validNIF(s string) bool {
-	s = strings.ReplaceAll(s, "-", "")
-	if len(s) != 9 {
-		return false
-	}
-	num := s[:8]
-	switch num[0] {
-	case 'X':
-		num = "0" + num[1:]
-	case 'Y':
-		num = "1" + num[1:]
-	case 'Z':
-		num = "2" + num[1:]
-	}
-	n := 0
-	for _, c := range num {
-		if c < '0' || c > '9' {
-			return false
-		}
-		n = n*10 + int(c-'0')
-	}
-	return nifLetters[n%23] == s[8]
-}
-
-func validSSN(s string) bool {
-	parts := strings.Split(s, "-")
-	if len(parts) != 3 {
-		return false
-	}
-	area, group, serial := parts[0], parts[1], parts[2]
-	return area != "000" && area != "666" && area[0] != '9' && group != "00" && serial != "0000"
-}
-
-func validIPv6(s string) bool {
-	ip := net.ParseIP(s)
-	return ip != nil && ip.To4() == nil
-}
-
-// validPhone wants 8 to 15 digits, as E.164 allows, and not a date.
+// validPhone wants 8 to 15 digits, as E.164 allows, and not one digit
+// repeated.
 func validPhone(s string) bool {
-	d := digitsOf(s)
-	return len(d) >= 8 && len(d) <= 15 && !allSame(d)
+	n, first, same := 0, rune(0), true
+	for _, r := range s {
+		if r < '0' || r > '9' {
+			continue
+		}
+		if n == 0 {
+			first = r
+		}
+		same = same && r == first
+		n++
+	}
+	return n >= 8 && n <= 15 && !same
 }

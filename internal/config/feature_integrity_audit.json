@@ -607,6 +607,10 @@
   "class": "free",
   "evidence": "integrity audit, shipped: same data; budget: same data"
  },
+ "generic_secret_detector": {
+  "class": "free",
+  "evidence": "TestGenericSecretDetectorPostgres: the same request with the flag on (a monitor, then a mask that rewrites the value sent to the provider) and off records the same usage, tokens and valuation on PostgreSQL; the flag changes only whether guardrails may list the detector"
+ },
  "gitops_source_of_truth": {
   "class": "free",
   "evidence": "integrity audit, shipped: same data; budget: same data"

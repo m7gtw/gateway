@@ -7,6 +7,8 @@ Topics answers the question a request log cannot: **what is all this traffic abo
 - **Cost is bounded.** Those calls are billed to that team, bounded by a daily budget and shown as their own line in usage.
 - **Off by default.** The feature has three flags, described next.
 
+**Topics is analytics, not a guardrail.** It describes traffic after the fact: it never blocks, masks or delays a request, and a topic's name is not a rule. To keep a subject out of your traffic, use a guardrail: a judge guardrail, Bedrock denied topics, your own service or a pattern. See [restricting a topic](/docs/features/guardrails/#restricting-a-topic).
+
 ## Feature flags
 
 | Flag | What it turns on | Needs |

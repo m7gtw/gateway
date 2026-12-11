@@ -42,7 +42,7 @@ export const navigation = [
     // gateways never go here: they live under Benchmarks.
     label: "Performance",
     slug: "performance",
-    items: ["performance/overview", "performance/method", "performance/local-load", "performance/trace-explorer", "performance/sessions-and-users", "performance/query-language", "performance/topics", "performance/prompt-traffic", "performance/otlp-ingest", "performance/trajectory-routing", "performance/judge-guardrails"],
+    items: ["performance/overview", "performance/method", "performance/local-load", "performance/trace-explorer", "performance/sessions-and-users", "performance/query-language", "performance/topics", "performance/prompt-traffic", "performance/otlp-ingest", "performance/trajectory-routing", "performance/judge-guardrails", "performance/guardrail-latency"],
   },
   {
     // Comparisons: with other gateways (the only pages that name them) and

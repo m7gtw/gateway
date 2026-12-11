@@ -174,6 +174,7 @@ features:
   guardrail_concurrent_checks: false # Provider guardrails of one stage that only block check the text at the same time; the first refusal wins; requires guardrails
   guardrail_presidio_mask: false # Presidio guardrails may use mode mask: each finding is replaced in place, in requests, answers and streams; requires guardrails
   system_prompt_leak_check: false # Output guardrails may list the system_prompt_leak detector (an answer reciting the system prompt); requires guardrails
+  generic_secret_detector: false # Guardrails may list the opt-in generic_secret detector (a random-looking value assigned to a name like password or api_key; a heuristic, start in monitor mode); requires guardrails
   guardrail_tool_calls: true # Local guardrails read tool-call arguments in answers, streams, the history (per guardrail tool_calls) and upstream error bodies; no effect without guardrails
   playground_images: false # One image per playground session sent as OpenAI image content; requires playground
   playground_media: false # Media in the playground; requires playground and applicable routes

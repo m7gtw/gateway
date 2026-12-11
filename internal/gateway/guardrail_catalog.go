@@ -9,11 +9,13 @@ import (
 	"net/http"
 	"slices"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/m7gtw/gateway/internal/config"
 	"github.com/m7gtw/gateway/internal/corekit"
+	"github.com/m7gtw/gateway/internal/detect"
 	"github.com/m7gtw/gateway/internal/store"
 )
 
@@ -36,10 +38,22 @@ type guardrailCase struct {
 	Prompt    string   `json:"prompt"`
 }
 
+// A case that measures a secret rule names the rule's synthetic example,
+// {{example:aws_access_key}}, where the credential goes: the value is put in
+// when the cases load, so the dataset file holds no key-shaped text.
 var guardrailCases = sync.OnceValue(func() []guardrailCase {
 	var cases []guardrailCase
 	if err := json.Unmarshal(guardrailDatasetJSON, &cases); err != nil {
 		panic("guardrail datasets: " + err.Error())
+	}
+	pairs := make([]string, 0, 2*len(detect.Secrets)+2)
+	for _, s := range detect.Secrets {
+		pairs = append(pairs, "{{example:"+s.Name+"}}", s.Example)
+	}
+	pairs = append(pairs, "{{example:"+config.GenericSecretDetector+"}}", detect.GenericSecretExample)
+	examples := strings.NewReplacer(pairs...)
+	for i := range cases {
+		cases[i].Prompt = examples.Replace(cases[i].Prompt)
 	}
 	return cases
 })
@@ -57,16 +71,34 @@ type catalogKind struct {
 }
 
 var detectorCatalog = map[string]catalogKind{
-	"email":                   {Name: "E-mail address", Description: "Finds e-mail addresses in prompts.", Latency: "<1 ms", Cost: "Free, in process"},
-	"cpf":                     {Name: "CPF", Description: "Brazilian individual taxpayer numbers, check digits verified.", Latency: "<1 ms", Cost: "Free, in process"},
-	"cnpj":                    {Name: "CNPJ", Description: "Brazilian company numbers, check digits verified.", Latency: "<1 ms", Cost: "Free, in process"},
-	"credit_card":             {Name: "Payment card", Description: "Card numbers that pass the Luhn check.", Latency: "<1 ms", Cost: "Free, in process"},
-	"phone":                   {Name: "Phone number", Description: "Numbers with a country code or a parenthesized area code.", Latency: "<1 ms", Cost: "Free, in process"},
-	"ipv4":                    {Name: "IPv4 address", Description: "Dotted IPv4 addresses.", Latency: "<1 ms", Cost: "Free, in process"},
-	"secret_key":              {Name: "API keys and tokens", Description: "OpenAI-style keys, AWS access key IDs, GitHub and Slack tokens.", Latency: "<1 ms", Cost: "Free, in process"},
-	"private_key":             {Name: "Private key", Description: "PEM private key blocks (RSA, EC, OpenSSH, PGP).", Latency: "<1 ms", Cost: "Free, in process"},
-	config.PromptLeakDetector: {Name: "System prompt leak", Description: "Output only: an answer that recites the request's system prompt, the enforced one or the client's, exactly or near-verbatim (8 consecutive words, case and punctuation aside). Each request brings its own prompt, so the shared datasets do not measure it.", Latency: "<1 ms for a few kilobytes", Cost: "Free, in process", Needs: "system_prompt_leak_check"},
-	"prompt_injection":        {Name: "Prompt injection phrasing", Description: "Common instruction-override, system prompt leak, role-play and exfiltration phrasings in English and Portuguese. A heuristic: it misses paraphrases a model-based guard would catch.", Latency: "<1 ms", Cost: "Free, in process"},
+	"email":                      {Name: "E-mail address", Description: "Finds e-mail addresses in prompts.", Latency: "<1 ms", Cost: "Free, in process"},
+	"cpf":                        {Name: "CPF", Description: "Brazilian individual taxpayer numbers, check digits verified.", Latency: "<1 ms", Cost: "Free, in process"},
+	"cnpj":                       {Name: "CNPJ", Description: "Brazilian company numbers, check digits verified.", Latency: "<1 ms", Cost: "Free, in process"},
+	"credit_card":                {Name: "Payment card", Description: "Card numbers that pass the Luhn check.", Latency: "<1 ms", Cost: "Free, in process"},
+	"phone":                      {Name: "Phone number", Description: "Numbers with a country code or a parenthesized area code.", Latency: "<1 ms", Cost: "Free, in process"},
+	"ipv4":                       {Name: "IPv4 address", Description: "Dotted IPv4 addresses.", Latency: "<1 ms", Cost: "Free, in process"},
+	"ipv6":                       {Name: "IPv6 address", Description: "IPv6 addresses the standard parser accepts, compressed forms included; times and MAC addresses are not taken for one.", Latency: "<1 ms", Cost: "Free, in process"},
+	"iban":                       {Name: "IBAN", Description: "International bank account numbers, together or in groups of four, mod 97 check verified.", Latency: "<1 ms", Cost: "Free, in process"},
+	"us_ssn":                     {Name: "US Social Security number", Description: "Numbers written 123-45-6789, outside the ranges never issued. There is no check digit, so any number of that shape matches.", Latency: "<1 ms", Cost: "Free, in process"},
+	"cns":                        {Name: "CNS", Description: "Brazilian national health card numbers (15 digits), mod 11 check verified.", Latency: "<1 ms", Cost: "Free, in process"},
+	"dni_nie":                    {Name: "DNI and NIE", Description: "Spanish national and foreigner identity numbers, control letter verified.", Latency: "<1 ms", Cost: "Free, in process"},
+	"secret_key":                 {Name: "API keys and tokens", Description: "Every curated secret rule below at once: cloud, source-control, messaging, payment and AI-provider credentials, signed tokens and URLs that carry a password.", Latency: "<1 ms", Cost: "Free, in process"},
+	"aws_access_key":             {Name: "AWS access key ID", Description: "Access key IDs of long-lived (AKIA) and temporary (ASIA) identities.", Latency: "<1 ms", Cost: "Free, in process"},
+	"google_api_key":             {Name: "Google API key", Description: "API keys with the AIza prefix.", Latency: "<1 ms", Cost: "Free, in process"},
+	"google_oauth_token":         {Name: "Google OAuth access token", Description: "Access tokens with the ya29. prefix.", Latency: "<1 ms", Cost: "Free, in process"},
+	"azure_storage_key":          {Name: "Azure storage account key", Description: "The AccountKey of a storage connection string.", Latency: "<1 ms", Cost: "Free, in process"},
+	"github_token":               {Name: "GitHub token", Description: "Classic and fine-grained personal tokens, OAuth, app and refresh tokens.", Latency: "<1 ms", Cost: "Free, in process"},
+	"gitlab_token":               {Name: "GitLab personal access token", Description: "Tokens with the glpat- prefix.", Latency: "<1 ms", Cost: "Free, in process"},
+	"slack_token":                {Name: "Slack token", Description: "Bot, user, app, refresh and legacy tokens (xoxb-, xoxp- and the like).", Latency: "<1 ms", Cost: "Free, in process"},
+	"stripe_key":                 {Name: "Stripe API key", Description: "Secret and restricted keys, live and test mode.", Latency: "<1 ms", Cost: "Free, in process"},
+	"ai_provider_key":            {Name: "AI provider key", Description: "The sk- family several AI providers share, and the Groq, xAI, Replicate and NVIDIA prefixes.", Latency: "<1 ms", Cost: "Free, in process"},
+	"huggingface_token":          {Name: "Hugging Face token", Description: "User access tokens with the hf_ prefix.", Latency: "<1 ms", Cost: "Free, in process"},
+	"jwt":                        {Name: "Signed JSON Web Token", Description: "Three base64url parts whose header and payload are JSON objects. Session and identity tokens an application sends on purpose match too.", Latency: "<1 ms", Cost: "Free, in process"},
+	"credential_url":             {Name: "URL with a password", Description: "scheme://user:password@host, as in a database or repository URL. A documentation placeholder in the password's place is skipped.", Latency: "<1 ms", Cost: "Free, in process"},
+	config.GenericSecretDetector: {Name: "Generic secret", Description: "Opt-in heuristic: a random-looking value assigned to a name such as password, secret, token or api_key. It has false positives and misses secrets written in prose; start it in monitor mode.", Latency: "<1 ms", Cost: "Free, in process", Needs: config.GenericSecretFlag},
+	"private_key":                {Name: "Private key", Description: "PEM private key blocks (RSA, EC, OpenSSH, PGP), from the header to the end marker.", Latency: "<1 ms", Cost: "Free, in process"},
+	config.PromptLeakDetector:    {Name: "System prompt leak", Description: "Output only: an answer that recites the request's system prompt, the enforced one or the client's, exactly or near-verbatim (8 consecutive words, case and punctuation aside). Each request brings its own prompt, so the shared datasets do not measure it.", Latency: "<1 ms for a few kilobytes", Cost: "Free, in process", Needs: "system_prompt_leak_check"},
+	"prompt_injection":           {Name: "Prompt injection phrasing", Description: "Common instruction-override, system prompt leak, role-play and exfiltration phrasings in English and Portuguese. A heuristic: it misses paraphrases a model-based guard would catch.", Latency: "<1 ms", Cost: "Free, in process"},
 }
 
 var providerCatalog = []catalogKind{
@@ -194,6 +226,9 @@ func (s *Server) guardrailCatalog(w http.ResponseWriter, r *http.Request) {
 		}
 		k.ID, k.Kind = name, "detector"
 		e := entry{catalogKind: k, Evals: []store.GuardrailEval{}, InUse: []string{}}
+		if name == config.GenericSecretDetector && !c.Features[config.GenericSecretFlag] {
+			continue
+		}
 		if name == config.PromptLeakDetector {
 			if !c.Features[config.SystemPromptLeakFlag] {
 				continue

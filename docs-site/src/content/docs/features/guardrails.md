@@ -20,12 +20,14 @@ Guardrails inspect text before it goes to the provider and, if you want, the ans
 | [`guardrail_stream_responses_mask`](#guardrail_stream_responses_mask-flag) | Masking rewrites a native Responses stream in place instead of ending it |
 | [`guardrail_presidio_mask`](#guardrail_presidio_mask-flag) | A Presidio guardrail masks what the analyzer finds instead of blocking |
 | [`guardrail_concurrent_checks`](#guardrail_concurrent_checks-flag) | The external checks of a stage that only block run at the same time |
+| [`system_prompt_leak_check`](#system_prompt_leak_check-flag) | The `system_prompt_leak` detector of output guardrails |
+| [`generic_secret_detector`](#generic_secret_detector-flag) | The opt-in `generic_secret` detector: a random-looking value assigned to a name like `password` or `api_key` |
 | [`judge_guardrails`](/docs/features/judge-guardrails/#judge_guardrails-flag) | Provider type `judge`: one of your evaluators decides, at input or output ([judge guardrails](/docs/features/judge-guardrails/)) |
 | [`judge_guardrail_decision_models`](/docs/features/judge-guardrails/#judge_guardrail_decision_models-flag) | A judge guardrail runs a decision-model evaluator with a probability threshold ([restricted topics](/docs/features/judge-guardrails/#restricted-topics)) |
 
 ## How to turn it on
 
-Available local detectors: `email`, `cpf`, `cnpj`, `credit_card` (with Luhn), `phone`, `ipv4`, `secret_key`, `private_key` and `prompt_injection`, plus your own patterns in `patterns` (RE2). On the output stage, `system_prompt_leak` finds an answer that recites the request's system prompt ([system prompt leak](#system-prompt-leak)).
+A guardrail lists the [local detectors](#local-detectors) it runs, plus your own patterns in `patterns` (RE2). On the output stage, `system_prompt_leak` finds an answer that recites the request's system prompt ([system prompt leak](#system-prompt-leak)).
 
 ```yaml
 features:
@@ -54,13 +56,140 @@ guardrails:
 | `guardrails[].id` | required | Unique identifier, used by policies, the request header and the response counts |
 | `guardrails[].name` | required | Display name |
 | `guardrails[].mode` | required | `mask` replaces findings, `block` refuses the request, `monitor` only reports what it would do |
-| `guardrails[].detectors` | `[]` | Built-in local detectors to run, from the list above |
+| `guardrails[].detectors` | `[]` | Built-in [local detectors](#local-detectors) to run, in this order |
 | `guardrails[].patterns` | `[]` | Your own detectors: each has a `name` and a `regex` |
 | `guardrails[].patterns[].regex` | required | An RE2 expression (linear time, no backtracking), so a pattern cannot slow a request down |
 | `guardrails[].models` | `[]` | Aliases the guardrail applies to, and agents (`agent:<agent_id>`) and MCP servers (`mcp:<server_id>`) ([agents and MCP tools](#agents-and-mcp-tools)); empty means every alias, agent and MCP server. A name that is not a configured alias, agent or MCP server is refused when the configuration loads or is saved |
 | `guardrails[].stages` | `[input]` | `input` (request text) and/or `output` (the answer) |
 | `guardrails[].tool_calls` | `read` for `block` (and a monitor that would block), `ignore` for `mask` | Whether the guardrail reads, on input, the arguments of the tool calls the assistant made earlier in the history: `read` or `ignore`. Local guardrails with the `input` stage only; answers are read whole whatever it says ([tool calls](#tool-calls)) |
 | `guardrails[].disabled` | `false` | Keeps the guardrail declared without running it |
+
+### Local detectors
+
+Local detectors run inside the gateway, with no external call. Each is a pattern, and where the value carries a check digit the detector verifies it, so a look-alike order number is not taken for a document.
+
+| Detector | What it finds | Check |
+| --- | --- | --- |
+| `email` | E-mail addresses | Pattern |
+| `phone` | Phone numbers with a country code or a parenthesized area code | Pattern |
+| `credit_card` | Payment card numbers of 13 to 19 digits | Luhn |
+| `iban` | International bank account numbers, together or in groups of four | Mod 97 |
+| `ipv4` | Dotted IPv4 addresses | Pattern |
+| `ipv6` | IPv6 addresses, compressed forms included | The address parses, and has a digit |
+| `cpf` | Brazilian individual taxpayer numbers | Both check digits |
+| `cnpj` | Brazilian company numbers | Both check digits |
+| `cns` | Brazilian national health card numbers (15 digits) | Mod 11 |
+| `us_ssn` | US Social Security numbers written `123-45-6789` | Never-issued ranges refused; no check digit exists |
+| `dni_nie` | Spanish DNI and NIE identity numbers | Control letter |
+| `secret_key` | Every [secret rule](#secret-rules) at once: credentials with a known prefix, signed tokens, URLs with a password | Pattern per rule |
+| `generic_secret` | Opt-in, behind its flag: a random-looking value assigned to a secret-sounding name ([generic secrets](#generic-secrets)) | Length, character mix, entropy, exclusions |
+| `private_key` | PEM private key blocks, from the header to the end marker (the header alone when the end is missing) | Pattern |
+| `prompt_injection` | Common instruction-override phrasings in English and Portuguese | Pattern |
+| `system_prompt_leak` | Output only: an answer reciting the request's system prompt ([system prompt leak](#system-prompt-leak)) | Compared with the request |
+
+- **Same rules as stored redaction.** `cpf`, `cnpj`, `cns`, `credit_card`, `iban`, `dni_nie`, `us_ssn` and `ipv6` are the rules the [redaction of stored content](/docs/features/content-capture/) runs at its `essential` level: a value one recognizes, the other recognizes.
+- **Order matters.** Detectors run in the order you list them, and a masked value is not read again. A 15-digit `cns` can also pass the card check, so list the one you expect first.
+- **Weaker checks.** `us_ssn` has no check digit and `cns` has one in eleven: a random number of the same shape can match. Try them with `mode: monitor` and read the [catalog](#catalog-with-metrics) before you block on them.
+- **What `ipv6` skips.** A time (`14:30:05`), a MAC address and a scoped name of a code sample (`cafe::add`, `f32::MAX`) are not addresses. An address with no digit at all is skipped too.
+- **What follows a value.** An `iban` or an `ipv6` address directly followed by more text of the same alphabet (`… 7034 PAID 2024`, an address and its port) is still found, only the value is masked, and what follows is read again: two IBANs in a row are both found. A `credit_card` number directly followed by more digit groups is not: the longer run fails the Luhn check.
+
+### Secret rules
+
+`secret_key` runs a curated list of rules, each anchored on the prefix its issuer gives every credential of that kind. A rule without a fixed prefix is not in the list, because it would match ordinary text. Each rule is also a detector of its own: list `secret_key` for all of them, or only the names you want.
+
+| Detector | What it finds |
+| --- | --- |
+| `aws_access_key` | AWS access key IDs, long-lived (`AKIA`) and temporary (`ASIA`) |
+| `google_api_key` | Google API keys (`AIza`) |
+| `google_oauth_token` | Google OAuth access tokens (`ya29.`) |
+| `azure_storage_key` | The `AccountKey=` of an Azure storage connection string |
+| `github_token` | GitHub classic and fine-grained personal tokens, OAuth, app and refresh tokens (`ghp_`, `github_pat_`, `gho_`, `ghu_`, `ghs_`, `ghr_`) |
+| `gitlab_token` | GitLab personal access tokens (`glpat-`) |
+| `slack_token` | Slack bot, user, app, refresh and legacy tokens (`xoxb-`, `xoxp-` and the like) |
+| `stripe_key` | Stripe secret and restricted keys, live and test (`sk_live_`, `rk_live_`, `sk_test_`, `rk_test_`) |
+| `ai_provider_key` | The `sk-` family several AI providers share, and the `gsk_`, `xai-`, `r8_` and `nvapi-` prefixes |
+| `huggingface_token` | Hugging Face user access tokens (`hf_`) |
+| `jwt` | A signed JSON Web Token: three base64url parts whose header and payload are JSON objects |
+| `credential_url` | A URL with a password, `scheme://user:password@host` (a database or repository URL) |
+
+```yaml
+guardrails:
+  - id: cloud-and-git-keys
+    name: Cloud and source-control keys
+    mode: block
+    detectors: [aws_access_key, google_api_key, azure_storage_key, github_token, gitlab_token]
+```
+
+- **Counts and masks use the name you listed.** A guardrail that lists `secret_key` reports `secret_key` and masks with `[REDACTED:secret_key]`, whichever rule fired. One that lists `github_token` reports `github_token`.
+- **`jwt` and `credential_url` match values applications send on purpose.** An agent that passes a session token to a tool, or a prompt with a database URL, trips them. If that is your traffic, list the other rules by name and leave these two out.
+- **Placeholders pass.** `credential_url` skips a URL whose password is a stand-in: `postgres://user:password@localhost`, `${DB_PASSWORD}`, `$DB_PASSWORD`, `<token>`, `changeme`. A real password that is itself written like a variable (`$name`) is skipped too, and so is a port followed by more text and an e-mail address (`host:8080?to=ana@corp.io`).
+- **Cost.** A rule's pattern runs only on text that holds one of its prefixes, so text without credentials costs a few substring searches.
+- **The same rules redact stored content.** The [redaction of stored content](/docs/features/content-capture/) replaces what these rules and `private_key` find with `SECRET` markers.
+
+What the rules do not find: a password with no prefix, a key from an issuer that is not in the list, a secret split across two messages. For those, add your own `patterns`, a provider guardrail, or the opt-in [`generic_secret`](#generic-secrets) detector.
+
+### Generic secrets
+
+`generic_secret` looks for a value assigned to a name that says it is a secret, such as `DB_PASSWORD=…`, `"client_secret": "…"` or `api-key: …`, when the value looks random. It has no issuer prefix to anchor on, so it is a heuristic: it flags some values that are not secrets and misses some that are. That is why it is opt-in twice: the [`generic_secret_detector`](#generic_secret_detector-flag) flag must be on, and a guardrail must list it. `secret_key` never includes it, and no policy template does.
+
+**Start in monitor mode.** Run it as a monitor on your own traffic, read what it would have blocked, and only then decide whether to enforce it:
+
+1. Turn the flag on and add a monitor guardrail:
+
+   ```yaml
+   features:
+     guardrails: true
+     generic_secret_detector: true
+   guardrails:
+     - id: generic-secrets
+       name: Generic secrets (monitoring)
+       mode: monitor
+       monitor_action: mask
+       detectors: [generic_secret]
+   ```
+
+2. Let it run for a few days. Each finding is a `would_mask` outcome in the request log and a `guardrail_monitor` log line; requests and answers are unchanged ([monitor mode](#monitor-mode-try-a-guardrail-before-enforcing-it)).
+3. Read a sample of the requests it flagged. If what it found were secrets, change `mode` to `mask`. Prefer `mask` to `block`: a false positive then costs one replaced value, not a refused request.
+
+**What counts as a finding.** All of these must hold:
+
+| Part | Rule |
+| --- | --- |
+| Name | Contains `password`, `passwd`, `pwd`, `passphrase`, `senha`, `secret`, `segredo`, `token`, `api_key`, `access_key`, `auth_key`, `private_key` or `credential` (any case, `-` or `_`), as in `DB_PASSWORD` or `clientSecret` |
+| Assignment | `=`, `:`, `:=` or `=>` after the name, with optional quotes |
+| Value | 8 characters or more without spaces: up to the closing quote when quoted, otherwise (also after a quote that never closes) up to a quote, comma, semicolon or `&` |
+| Character mix | At least two of: lower case, upper case, digits, other characters |
+| Entropy | At least 3.0 bits per character (Shannon), which ordinary words do not reach |
+
+**What is skipped.** A value is not a finding when it is:
+
+- **A placeholder or a template:** `changeme`, `********`, `your-api-key`, `example-…`, and anything that starts like a template or a variable: `${DB_PASSWORD}`, `$DB_PASSWORD`, `{{secret}}`, `%{name}`, `<your-token>`.
+- **An environment variable name:** upper snake case, as in `API_KEY=OPENAI_API_KEY`.
+- **A reference in code:** a variable or member written with letters (`self.session.token`, `process.env.TOKEN`), a call or an index (`os.getenv("X")`, `os.environ["X"]`).
+- **A path, a URL or a date:** `/run/secrets/db_password`, `config/keys/server.pem`, `2026-12-31T23:59:59Z`.
+
+A name is skipped when it goes on to say it holds something about the secret and not the secret: `tokenizer`, `token_expiry`, `token_type`, `private_key_path`, `password_file`, `secret_name`, `api_key_env`.
+
+A mask replaces the value and keeps the name: `DB_PASSWORD=[REDACTED:generic_secret]`. The bounds above are fixed; they are not settings.
+
+What it misses: a secret written in prose with no assignment ("the password is …"), a short or low-entropy password (`P@ssw0rd`), a quoted passphrase with spaces, and a value made only of letters. The [catalog](#catalog-with-metrics) includes one such miss on purpose, so the recall it shows is honest.
+
+#### `generic_secret_detector` flag
+
+| Field | Value |
+| --- | --- |
+| What it does | Makes the `generic_secret` detector available to guardrails: a random-looking value assigned to a name such as `password`, `secret`, `token` or `api_key` is masked, blocked or logged by the guardrail's mode. |
+| Edition | [Community](/docs/operate/editions/) |
+| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| When on | Guardrails may list `generic_secret`, and the console and the catalog show it. Only guardrails that list it run it; `secret_key` and the policy templates never do. It adds one more pattern to the text those guardrails read. This is an operator flag. |
+| When off | The detector is not offered, and a guardrail that lists it is refused when saved or loaded; turn the flag off only after removing it from every guardrail. |
+| Requires | `guardrails` |
+| Change it | YAML; at run time from the console (**Settings & sources**) or `PUT /api/v1/admin/features/generic_secret_detector` when `feature_management` is on |
+
+```yaml
+features:
+  generic_secret_detector: true
+```
 
 ### How guardrails behave
 
@@ -279,7 +408,7 @@ What is recorded for each evaluated stage, never with the matched text:
 
 ### What a monitor costs
 
-The cost is the evaluation itself. Local detectors take microseconds, but a provider monitor makes the same call to its service as an enforcing one, synchronously:
+The cost is the evaluation itself. Local detectors take well under a millisecond on a short request ([measured](/docs/performance/guardrail-latency/)), but a provider monitor makes the same call to its service as an enforcing one, synchronously:
 
 - on a sampled request, the input check delays the provider call;
 - the output check runs after the answer is sent but before the response ends, so the client sees the end of the body that much later (up to the service's timeout when it hangs);
@@ -312,7 +441,7 @@ Tested on 2026-11-08 with the native binary, PostgreSQL 16.15 and the real OpenA
 
 ## Policies per team, key or model
 
-With `guardrail_policies`, a policy groups guardrails and is attached to teams, keys or models (`*` for all), with inheritance and removal. A guardrail with `default_on: false` runs only where a policy adds it. Ready-made templates (LGPD, injection and secrets, content safety, regulated) and a simulator are on the **Policies** tab.
+With `guardrail_policies`, a policy groups guardrails and is attached to teams, keys or models (`*` for all), with inheritance and removal. A guardrail with `default_on: false` runs only where a policy adds it. Ready-made [templates](#policy-templates) and a simulator are on the **Policies** tab.
 
 ```yaml
 features:
@@ -340,6 +469,32 @@ guardrail_policies:
 | `guardrail_policies[].teams` | `[]` | Up to 100 team IDs the policy applies to, or `*` |
 | `guardrail_policies[].keys` | `[]` | Up to 100 key IDs the policy applies to, or `*` |
 | `guardrail_policies[].models` | `[]` | Up to 100 model aliases the policy applies to, or `*` |
+
+### Policy templates
+
+A template creates its guardrails, off by default, and a policy with the template's ID attached to the teams, keys or models you name, in one change. On the **Policies** tab, type the teams on a template's card and apply it; over the API, `POST /api/v1/admin/guardrail-policies/templates/{id}/apply` with `{"version": <n>, "teams": ["payments"]}`. Guardrails that already exist are kept as they are.
+
+| Template | Guardrail it creates | Detectors |
+| --- | --- | --- |
+| `lgpd-pii` | A mask | `email`, `cpf`, `cnpj`, `credit_card`, `phone` |
+| `injection-secrets` | A block | `prompt_injection`, `private_key`, `secret_key` |
+| `content-safety` | A block through a moderation alias (needs one) | The moderation model's categories |
+| `regulated` | The three above | As above |
+| `gdpr-preset` | A mask | `email`, `phone`, `iban`, `credit_card`, `dni_nie`, `ipv4`, `ipv6` |
+| `pci-preset` | A mask | `credit_card` |
+| `hipaa-preset` | A mask | `email`, `phone`, `us_ssn`, `credit_card`, `iban`, `ipv4`, `ipv6` |
+
+:::caution[Presets, not compliance]
+A template named after a regulation selects the local detectors for the kinds of data that regulation is about. Applying one does not make a deployment compliant with GDPR, PCI DSS or HIPAA, which depend on your whole system, your contracts and your processes.
+:::
+
+What each regulation preset leaves out:
+
+- **`gdpr-preset`:** names, postal addresses and national identifiers other than the Spanish DNI and NIE. Add `cpf`, `cnpj` or your own `patterns` for other countries, and a detection service ([Presidio](#presidio-pii-by-an-external-analyzer)) for names and addresses.
+- **`pci-preset`:** a security code, an expiry date or a cardholder name on their own. It finds card numbers that pass the Luhn check.
+- **`hipaa-preset`:** names, dates, addresses and medical record numbers. Those need a detection service, or `patterns` for your own record number format.
+
+After applying a preset, the created guardrail is yours to edit: add detectors, or set `mode: monitor` first to see what it would mask on your traffic. No template lists the opt-in [`generic_secret`](#generic-secrets) detector.
 
 ### `guardrail_policies` flag
 
@@ -427,7 +582,7 @@ features:
 
 ## Catalog with metrics
 
-In **Guardrails › Catalog**, each built-in detector appears with precision, recall and F1 measured against 55 labeled cases. Each configured guardrail, including provider ones, can be evaluated with **Evaluate**; the round is saved. `prompt_injection` and `private_key` are built-in detectors.
+In **Guardrails › Catalog**, each built-in detector appears with precision, recall and F1 measured against 84 labeled cases. Each configured guardrail, including provider ones, can be evaluated with **Evaluate**; the round is saved. Every secret rule has its own labeled cases and its own row.
 
 The API reads the catalog with `GET /api/v1/admin/guardrails/catalog` and its labeled cases with `GET …/datasets`, and evaluates one guardrail with `POST /api/v1/admin/guardrails/{id}/evaluate`.
 
@@ -1308,6 +1463,63 @@ Every provider type takes `timeout` except `extension`, whose deadline is the pl
 
 **Example service:** a Python implementation of this contract, with a pinned Containerfile, a health check and timeout guidance, is in `extensions/examples/python-guardrail`; see [Out-of-process plugins (Python and ML)](/docs/features/extensions/#out-of-process-plugins-python-and-ml).
 
+#### Recipe: scan generated code in monitor mode
+
+The gateway does not scan the code a model writes for vulnerabilities. A code scanner is a Python tool with its own rules, and its false positives on short snippets are high. You can still measure what one would find on your traffic: run it as your own service behind the generic guardrail API, on the output stage, in `mode: monitor`. Nothing is blocked; each answer with a finding is recorded as `would_block`.
+
+This recipe uses [CodeShield](https://github.com/meta-llama/PurpleLlama/tree/main/CodeShield), an open-source scanner of generated code.
+
+1. Start from the example service in `extensions/examples/python-guardrail` ([how to run it](/docs/features/extensions/#run-the-example-service)) and install the scanner in its image: `pip3 install codeshield`.
+2. Replace the service's `check(texts)` with one that scans the fenced code blocks of each text:
+
+   ```python
+   import asyncio
+   import re
+
+   from codeshield.cs import CodeShield
+
+   FENCE = re.compile(r"```[^\n]*\n(.*?)```", re.S)
+
+
+   def check(texts):
+       """BLOCKED when a code block of any text is insecure, NONE otherwise."""
+       for text in texts:
+           for code in FENCE.findall(text):
+               result = asyncio.run(CodeShield.scan_code(code))
+               if result.is_insecure:
+                   return {"action": "BLOCKED", "blocked_reason": "insecure_code"}
+       return {"action": "NONE"}
+   ```
+
+3. Point a monitor guardrail at it, on the output stage:
+
+   ```yaml
+   guardrails:
+     - id: code-scan
+       name: Code scan (monitoring)
+       mode: monitor
+       stages: [output]
+       sample_percent: 20            # scan one answer in five
+       provider:
+         type: generic_api
+         endpoint: http://code-scan:8080/check
+         api_key_env: CODE_SCAN_KEY  # sent as x-api-key
+         timeout: 2s
+         on_error: allow
+   ```
+
+4. Read the results: `would_block` outcomes of `code-scan` in the request log, the `guardrail_monitor` log line and `gateway_guardrail_findings_total{guardrail="code-scan",outcome="would_block"}` ([what a monitor records](#what-a-monitor-records)).
+
+What to know before you rely on it:
+
+- **Keep it a monitor.** A `block` would withhold whole answers for a scanner's false positive, and coding agents stream their answers: without `guardrail_streaming` a streamed answer is not evaluated at the output stage at all.
+- **It delays the end of the answer.** The output check of a monitor runs after the answer is sent but before the response ends ([what a monitor costs](#what-a-monitor-costs)). `sample_percent` and `timeout` bound that. The scanner's own time is not measured by this project; CodeShield's README reports about 70 ms for most scans and a p90 of 450 ms for the rest.
+- **Only fenced code is scanned.** Code a model writes inside a tool call's arguments reaches the service as part of the texts, but not inside a fence; widen `check()` if you need it.
+
+:::note[Licences]
+CodeShield is under the MIT licence (its `LICENSE` file in the PurpleLlama repository, and the `codeshield` package). m7gtw ships neither CodeShield nor any scanner rule: you install them in your own service. If you add rules from the Semgrep Registry to your scanner, they are under the Semgrep Rules License v1.0, which allows internal business use only: do not redistribute them (in an image or a bundle you publish, for example) and do not offer the scan to others as a service.
+:::
+
 ### Lakera Guard
 
 `provider.type: lakera_guard` calls Lakera Guard v2. The policy (prompt attack, PII, moderated content) lives in a Lakera project:
@@ -1334,6 +1546,15 @@ guardrails:
 - **Blocking:** `flagged` blocks with 400, and each triggered detector counts in `X-Gateway-Guardrails`. A response without a verdict is a failure (`on_error`).
 - **Tested with the real Lakera:** a prompt attack in English and in Portuguese and an insult were blocked, and an ordinary question passed.
 
+## Restricting a topic
+
+[Topics](/docs/features/topics/) is analytics: it groups finished traces into a map of what your traffic is about, and never blocks, masks or delays a request. To keep a subject out of an assistant (legal advice, say), use a guardrail, in `mode: monitor` first:
+
+- **A judge guardrail** (Enterprise): one of your [evaluators](/docs/features/judge-guardrails/), written in plain language, fails the text that is about the subject.
+- **Amazon Bedrock Guardrails:** [denied topics](#amazon-bedrock-guardrails) configured in AWS.
+- **Your own service or plugin:** the [generic guardrail API](#generic-guardrail-your-own-api) or an [extension](/docs/features/extensions/).
+- **A pattern:** when a few words identify the subject, a `patterns` entry is the cheapest check.
+
 ## Limits
 
 - The output of **streams** is inspected only with `guardrail_streaming`, in windows. Without it, a provider guardrail on the output stage refuses streams for the aliases it covers. Responses background requests and conversation turns are always refused, and so are stored (`store` not `false`) native Responses streams while the flag is on.
@@ -1344,6 +1565,7 @@ guardrails:
 - A streamed tool call is read as its JSON text with the escapes decoded, not member by member: a pattern written for a member name matches it there too.
 - A semantic fallback (`content_policy_fallback`, `context_window_fallback`) answers through the other alias, whose own output guardrails apply, not those of the alias the client named.
 - The local detectors are heuristic: check precision and recall in the **Catalog** before you trust a block.
+- Every local detector together adds about 0.3 ms to a short request and about 0.3 ms per kilobyte of checked text; a service adds its own time. See [guardrail latency](/docs/performance/guardrail-latency/).
 - The evaluated text never goes to logs or telemetry; only the counts do.
 - External services receive the already masked text; check each service's terms before sending data. On output they also receive reasoning and transcripts, which the local detectors do not mask.
 - A refusal replaces what the client receives, not what the provider did. The provider may still keep the response it stored (Responses `store`), and a code-interpreter container it created is still claimed for the caller's team. A refused Responses answer cannot be continued with `previous_response_id`; an agent that chains responses starts over.

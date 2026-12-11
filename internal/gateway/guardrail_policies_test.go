@@ -32,10 +32,17 @@ func TestGuardrailPoliciesEndToEndPostgres(t *testing.T) {
 		return w.Code, out
 	}
 	code, list := req("GET", "/api/v1/admin/guardrail-policies", "")
-	if code != 200 || len(list["templates"].([]any)) != 4 {
+	if code != 200 || len(list["templates"].([]any)) != 7 {
 		t.Fatal(code, list)
 	}
 	version := int64(list["version"].(float64))
+	// A regulation preset creates its mask guardrail and a policy for the
+	// team, like any other template.
+	if code, out := req("POST", "/api/v1/admin/guardrail-policies/templates/pci-preset/apply", `{"version":`+i64(version)+`,"teams":["finance"]}`); code != 200 || !strings.Contains(mustMarshal(out["guardrails"]), `"tpl-pci-card-mask"`) || !strings.Contains(mustMarshal(out["policies"]), `"pci-preset"`) {
+		t.Fatal("pci preset", code, out)
+	} else {
+		version = int64(out["version"].(float64))
+	}
 	// content-safety needs a moderation alias this config lacks.
 	if code, out := req("POST", "/api/v1/admin/guardrail-policies/templates/content-safety/apply", `{"version":`+i64(version)+`,"teams":["platform"]}`); code != 422 || out["error"].(map[string]any)["code"] != "template_unavailable" {
 		t.Fatal("unavailable template", code, out)

@@ -1,0 +1,84 @@
+{
+ "figures": [
+  {
+   "case": "no_guardrail",
+   "prompt_bytes": 94,
+   "runs": 300,
+   "p50_ms": 2.011,
+   "p95_ms": 3.1,
+   "allocs_per_request": 13443.393333333333,
+   "kib_per_request": 1084.5397916666666,
+   "service_calls": 0,
+   "masked_values": 0
+  },
+  {
+   "case": "local_detectors",
+   "prompt_bytes": 94,
+   "runs": 300,
+   "p50_ms": 2.314,
+   "p95_ms": 3.783,
+   "allocs_per_request": 13707.66,
+   "kib_per_request": 1142.83015625,
+   "service_calls": 0,
+   "masked_values": 0
+  },
+  {
+   "case": "local_detectors_masking",
+   "prompt_bytes": 214,
+   "runs": 300,
+   "p50_ms": 2.435,
+   "p95_ms": 4.052,
+   "allocs_per_request": 13741.336666666666,
+   "kib_per_request": 1147.357265625,
+   "service_calls": 0,
+   "masked_values": 5
+  },
+  {
+   "case": "no_guardrail_long",
+   "prompt_bytes": 8160,
+   "runs": 300,
+   "p50_ms": 2.029,
+   "p95_ms": 3.298,
+   "allocs_per_request": 13454.283333333333,
+   "kib_per_request": 1150.7407291666666,
+   "service_calls": 0,
+   "masked_values": 0
+  },
+  {
+   "case": "local_detectors_long",
+   "prompt_bytes": 8160,
+   "runs": 300,
+   "p50_ms": 4.48,
+   "p95_ms": 5.941,
+   "allocs_per_request": 13733.673333333334,
+   "kib_per_request": 1291.697890625,
+   "service_calls": 0,
+   "masked_values": 0
+  },
+  {
+   "case": "presidio_stand_in",
+   "prompt_bytes": 94,
+   "runs": 300,
+   "p50_ms": 2.085,
+   "p95_ms": 3.511,
+   "allocs_per_request": 13637.51,
+   "kib_per_request": 1101.8479427083332,
+   "service_calls": 300,
+   "masked_values": 0
+  },
+  {
+   "case": "generic_api_stand_in",
+   "prompt_bytes": 94,
+   "runs": 300,
+   "p50_ms": 2.062,
+   "p95_ms": 3.3,
+   "allocs_per_request": 13649.77,
+   "kib_per_request": 1102.5238802083334,
+   "service_calls": 300,
+   "masked_values": 0
+  }
+ ],
+ "machine": "linux/arm64",
+ "recorded": "2026-12-11",
+ "warm_up": 30
+}

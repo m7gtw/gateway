@@ -642,6 +642,9 @@ python3 scripts/check-paragraph-length.py
 # and docs current, every declared contrast pair passing, consumers on tokens.
 python3 scripts/design-tokens.py check
 python3 scripts/render-performance.py --check
+# The guardrail latency page's table is its recorded probe run
+# (docs/performance/guardrail-latency.json): static, well under a second.
+python3 scripts/render-guardrail-latency.py --check
 # Every feature flag has one docs block that matches the code, and
 # https://m7gtw.com/docs/reference/variables/ lists them all.
 # The same run renders the edition comparison of docs/editions.md and

@@ -1015,6 +1015,10 @@ func (s *Server) listGuardrails(w http.ResponseWriter, r *http.Request) {
 		// without the flag.
 		detectors = slices.DeleteFunc(detectors, func(d string) bool { return d == config.PromptLeakDetector })
 	}
+	if !c.Features[config.GenericSecretFlag] {
+		// The same for the opt-in generic_secret detector.
+		detectors = slices.DeleteFunc(detectors, func(d string) bool { return d == config.GenericSecretDetector })
+	}
 	corekit.WriteJSON(w, 200, map[string]any{"version": version, "data": items, "detectors": detectors, "scope": scope, "guardrail_streaming": streaming, "targets": guardrailAgentTargets(c)})
 }
 
@@ -1137,7 +1141,13 @@ func (s *Server) simulateGuardrail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	input.Guardrail.Disabled = false
-	if err := input.Guardrail.Validate(s.modelSet(s.current(r))); err != nil {
+	c := s.current(r)
+	if err := input.Guardrail.Validate(s.modelSet(c)); err != nil {
+		problem(w, 422, "invalid_guardrail", err.Error())
+		return
+	}
+	// A draft is held to the same flags as a saved guardrail.
+	if err := c.GuardrailDetectorFlags(input.Guardrail); err != nil {
 		problem(w, 422, "invalid_guardrail", err.Error())
 		return
 	}

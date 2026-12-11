@@ -7,59 +7,42 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"strconv"
 	"strings"
 	"testing"
 	"unicode/utf8"
 
 	"github.com/m7gtw/gateway/internal/config"
+	"github.com/m7gtw/gateway/internal/detect"
 	"github.com/m7gtw/gateway/internal/eehooks"
 )
 
-// validCNSFor completes 14 digits into a valid CNS.
-func validCNSFor(t *testing.T, prefix string) string {
-	t.Helper()
-	for k := 0; k < 10; k++ {
-		p := prefix[:13] + strconv.Itoa(k)
-		sum := 0
-		for i, c := range p {
-			sum += int(c-'0') * (15 - i)
-		}
-		if d := (11 - sum%11) % 11; d < 10 {
-			return p + strconv.Itoa(d)
-		}
-	}
-	t.Fatal("no CNS")
-	return ""
-}
+// A valid CNS (Brazilian health card): its weighted sum is a multiple of 11.
+const sampleCNS = "700000000000005"
 
-func TestChecksums(t *testing.T) {
-	for _, c := range []struct {
-		f    func(string) bool
-		good []string
-		bad  []string
-	}{
-		{validCPF, []string{"529.982.247-25", "52998224725"}, []string{"529.982.247-24", "111.111.111-11", "123.456.789-00"}},
-		{validCNPJ, []string{"11.222.333/0001-81", "11222333000181"}, []string{"11.222.333/0001-82", "00.000.000/0000-00"}},
-		{validCard, []string{"4111 1111 1111 1111", "5500-0000-0000-0004"}, []string{"4111 1111 1111 1112", "1234567890123"}},
-		{validIBAN, []string{"GB82 WEST 1234 5698 7654 32", "DE89370400440532013000"}, []string{"GB82 WEST 1234 5698 7654 33"}},
-		{validNIF, []string{"12345678Z", "X1234567L"}, []string{"12345678A"}},
-		{validSSN, []string{"123-45-6789"}, []string{"000-12-3456", "666-12-3456", "123-00-4567"}},
+// The redaction and the inline guardrails run the same rules: a value one
+// finds, the other finds, and a wrong check digit is left by both.
+func TestEssentialSharesTheGuardrailDetectors(t *testing.T) {
+	for entity, c := range map[string]struct{ detector, good, bad string }{
+		"BR_CPF":      {"cpf", "529.982.247-25", "529.982.247-24"},
+		"BR_CNPJ":     {"cnpj", "11.222.333/0001-81", "11.222.333/0001-82"},
+		"BR_CNS":      {"cns", sampleCNS, "700000000000006"},
+		"CREDIT_CARD": {"credit_card", "4111 1111 1111 1111", "4111 1111 1111 1112"},
+		"IBAN_CODE":   {"iban", "GB82 WEST 1234 5698 7654 32", "GB82 WEST 1234 5698 7654 33"},
+		"ES_NIF":      {"dni_nie", "X1234567L", "X1234567A"},
+		"US_SSN":      {"us_ssn", "123-45-6789", "666-45-6789"},
+		"IP_ADDRESS":  {"ipv6", "2001:db8:85a3::8a2e:370:7334", "00:1A:2B:3C:4D:5E"},
 	} {
-		for _, g := range c.good {
-			if !c.f(g) {
-				t.Errorf("%q should be valid", g)
-			}
+		text := "first " + c.good + " then " + c.bad + " end"
+		only := func(e string) bool { return e == entity }
+		found := findEssential(text, only)
+		if len(found) != 1 || text[found[0].start:found[0].end] != c.good {
+			t.Errorf("%s: redaction found %+v", entity, found)
 		}
-		for _, b := range c.bad {
-			if c.f(b) {
-				t.Errorf("%q should be invalid", b)
-			}
+		g := config.Guardrail{ID: "probe", Name: "Probe", Mode: "mask", Detectors: []string{c.detector}}
+		out, hits := g.Scan(text)
+		if hits[c.detector] != 1 || strings.Contains(out, c.good) || !strings.Contains(out, c.bad) {
+			t.Errorf("%s: guardrail %s found %v in %q", entity, c.detector, hits, out)
 		}
-	}
-	cns := validCNSFor(t, "70000000000000")
-	if !validCNS(cns) || validCNS(cns[:14]+"0") && cns[14] != '0' {
-		t.Fatalf("CNS check: %s", cns)
 	}
 }
 
@@ -92,7 +75,7 @@ func bodyOf(t *testing.T, doc []byte, part string) string {
 }
 
 func TestEssentialKeepsJSONShapeAndNumbersMarkers(t *testing.T) {
-	cns := validCNSFor(t, "70000000000000")
+	cns := sampleCNS
 	req := `{"model":"m","max_tokens":64,"temperature":0.2,"messages":[{"role":"user","content":"Oi, meu CPF é 529.982.247-25, e-mail maria@example.com, cartão 4111 1111 1111 1111, CNS ` + cns + `, fone +55 11 91234-5678, pedido ORD-20931 de 2026-12-03, commit 9f3a2b1c, <b>ok</b>"}],"tools":[{"type":"function","function":{"name":"update","arguments":"{\"email\":\"maria@example.com\",\"order_id\":\"ord_20931\",\"cpf\":\"52998224725\"}"}}]}`
 	resp := `{"id":"r1","choices":[{"message":{"content":"Anotado: maria@example.com e 529.982.247-25."}}],"usage":{"prompt_tokens":10}}`
 	out, report, err := Redact(context.Background(), config.ContentRedactionService{}, config.ContentRedaction{}, record(t, map[string]string{"request": req, "response": resp}))
@@ -268,4 +251,25 @@ func TestStrictAgainstReferenceService(t *testing.T) {
 		t.Fatalf("report %+v: %s", report, got)
 	}
 	t.Logf("%+v\n%s", report.Counts, got)
+}
+
+// Stored content is redacted with the same curated secret rules the inline
+// secret_key detector runs, and a private key goes with its body.
+func TestEssentialRedactsEveryCuratedSecret(t *testing.T) {
+	only := func(e string) bool { return e == "SECRET" }
+	for _, s := range detect.Secrets {
+		text := "value " + s.Example + " here"
+		found := resolve(findEssential(text, only))
+		if len(found) != 1 || text[found[0].start:found[0].end] != s.Example {
+			t.Errorf("%s: %+v", s.Name, found)
+		}
+	}
+	key := "-----BEGIN PRIVATE" + " KEY-----\n" + strings.Repeat("MIIEvQIBADANBgkq", 4) + "\n-----END PRIVATE" + " KEY-----"
+	text := "deploy with " + key + " thanks"
+	if found := resolve(findEssential(text, only)); len(found) != 1 || text[found[0].start:found[0].end] != key {
+		t.Errorf("private key: %+v", found)
+	}
+	if found := findEssential("see postgres://user:password@localhost/app and https://example.com:8443/docs", only); len(found) != 0 {
+		t.Errorf("placeholder URL: %+v", found)
+	}
 }

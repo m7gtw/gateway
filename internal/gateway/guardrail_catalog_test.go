@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/m7gtw/gateway/internal/config"
+	"github.com/m7gtw/gateway/internal/detect"
 )
 
 // The dataset is part of the product: every label names a real detector,
@@ -18,7 +19,8 @@ func TestGuardrailDatasetIntegrity(t *testing.T) {
 	seen := map[string]bool{}
 	outcomes := map[string]map[string]bool{}
 	for _, c := range guardrailCases() {
-		if seen[c.ID] || c.Prompt == "" || (c.Expected != "fail" && c.Expected != "pass") {
+		// An example a case names that no rule has would stay in the prompt.
+		if seen[c.ID] || c.Prompt == "" || strings.Contains(c.Prompt, "{{") || (c.Expected != "fail" && c.Expected != "pass") {
 			t.Fatalf("case %+v", c)
 		}
 		seen[c.ID] = true
@@ -63,6 +65,34 @@ func TestGuardrailCatalogMeasuresDetectors(t *testing.T) {
 	if pk := detectorScore("private_key"); pk.Recall != 100 || pk.FP != 0 {
 		t.Fatalf("private_key %+v", pk)
 	}
+	// The detectors shared with the redaction of stored content each have
+	// labeled cases: both of theirs caught, and none of the benign
+	// look-alikes (a time, a MAC address, a tracking code) taken for one.
+	for _, name := range []string{"iban", "ipv6", "us_ssn", "cns", "dni_nie"} {
+		if m := detectorScore(name); m.TP != 2 || m.FN != 0 || m.FP != 0 || m.TN < 20 {
+			t.Fatalf("%s %+v", name, m)
+		}
+	}
+	// Every curated secret rule is measured under its own name: its labeled
+	// cases caught, and no text that only talks about keys, prefixes or
+	// placeholder URLs taken for one. secret_key catches all of them.
+	all := 0
+	for _, rule := range detect.Secrets {
+		m := detectorScore(rule.Name)
+		if m.TP < 1 || m.FN != 0 || m.FP != 0 {
+			t.Fatalf("%s %+v", rule.Name, m)
+		}
+		all += m.TP
+	}
+	// Thirteen cases hold a credential of a curated rule.
+	if m := detectorScore("secret_key"); all != 13 || m.TP != 13 || m.FN != 0 || m.FP != 0 {
+		t.Fatalf("secret_key %+v, the rules caught %d", m, all)
+	}
+	// The opt-in generic_secret is measured too, with the miss it is known
+	// to have: a password written in prose, with no assignment to anchor on.
+	if m := detectorScore(config.GenericSecretDetector); m.TP != 3 || m.FN != 1 || m.FP != 0 {
+		t.Fatalf("generic_secret %+v", m)
+	}
 	sc := score(8, 2, 9, 1, 1, []float64{1, 2, 3, 4, 100})
 	if sc.Precision != 80 || sc.Recall != 88.9 || sc.F1 != 84.2 || sc.Cases != 21 || sc.P50MS != 3 || sc.P95MS != 100 {
 		t.Fatalf("score %+v", sc)
@@ -93,6 +123,9 @@ func TestGuardrailCatalogMeasuresDetectors(t *testing.T) {
 	pi := body.Data[byID["prompt_injection"]]
 	if pi.Kind != "detector" || pi.Measured == nil || pi.Measured.Recall < 90 || !slices.Equal(pi.InUse, []string{"inj"}) {
 		t.Fatalf("%+v", pi)
+	}
+	if _, listed := byID[config.GenericSecretDetector]; listed {
+		t.Fatal("generic_secret listed without its flag")
 	}
 	if mod := body.Data[byID["moderation"]]; mod.Kind != "provider" || mod.Measured != nil {
 		t.Fatalf("%+v", mod)

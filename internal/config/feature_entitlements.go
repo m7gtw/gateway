@@ -266,6 +266,7 @@ var featurePlanScopes = map[string]string{
 	"guardrail_presidio_mask":           "operator",
 	"guardrail_concurrent_checks":       "operator",
 	"system_prompt_leak_check":          "operator",
+	"generic_secret_detector":           "operator",
 	"guardrail_tool_calls":              "operator",
 	"image_input_translation":           "operator",
 	"image_url_download":                "operator",

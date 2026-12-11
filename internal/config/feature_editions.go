@@ -175,6 +175,7 @@ var featureEditions = map[string]string{
 	"guardrail_presidio_mask":           "community",
 	"guardrail_concurrent_checks":       "community",
 	"system_prompt_leak_check":          "community",
+	"generic_secret_detector":           "community",
 	"guardrail_tool_calls":              "community",
 	"guardrail_streaming":               "community",
 	"guardrails":                        "community",

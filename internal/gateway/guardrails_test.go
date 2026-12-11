@@ -27,7 +27,10 @@ func TestGuardrailDetectors(t *testing.T) {
 	}
 	text := "mail ana@example.com cpf 529.982.247-25 bad 111.111.111-11 card 4111 1111 1111 1111 not 4111 1111 1111 1112 key sk-abcdefghijklmnopqrstuvwx ip 10.1.2.3 cnpj 11.222.333/0001-81 ticket TCK-123456 fone +55 11 98765-4321"
 	out, hits := g.Scan(text)
-	for _, want := range []string{"email", "cpf", "credit_card", "secret_key", "ipv4", "cnpj", "ticket", "phone"} {
+	// Detectors run in the listed order and a masked value is not read
+	// again: with every detector listed, the key is counted by its own rule
+	// (ai_provider_key), which comes before secret_key.
+	for _, want := range []string{"email", "cpf", "credit_card", "ai_provider_key", "ipv4", "cnpj", "ticket", "phone"} {
 		if hits[want] != 1 {
 			t.Fatal("detector", want, hits, out)
 		}
@@ -182,7 +185,7 @@ func TestGuardrailsOnChatAndManagementPostgres(t *testing.T) {
 		t.Fatal("not persisted", saved)
 	}
 	list := adminGet(s, "/api/v1/admin/guardrails", admin)
-	if !strings.Contains(list.Body.String(), `"source":"console"`) || !strings.Contains(list.Body.String(), `"detectors":["cnpj"`) {
+	if !strings.Contains(list.Body.String(), `"source":"console"`) || !strings.Contains(list.Body.String(), `"detectors":["ai_provider_key","aws_access_key"`) {
 		t.Fatal("list", list.Body.String())
 	}
 	del := adminProviderRequest(s, "DELETE", "/api/v1/admin/guardrails/pii", admin, csrf, `{"version":`+jsonInt(s.version.Load())+`}`)

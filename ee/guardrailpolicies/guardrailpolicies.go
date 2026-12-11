@@ -61,11 +61,21 @@ func policyTemplates(c *config.Config) []policyTemplate {
 	if moderation != "" {
 		regulated = append(regulated, safety)
 	}
+	// Presets named after a regulation select the local detectors for the
+	// kinds of data that regulation is about. They are a starting point: no
+	// set of patterns makes a deployment compliant, and the descriptions
+	// say what each preset leaves out.
+	gdpr := config.Guardrail{ID: "tpl-gdpr-personal-data-mask", Name: "Personal data mask (GDPR preset)", Mode: "mask", Detectors: []string{"email", "phone", "iban", "credit_card", "dni_nie", "ipv4", "ipv6"}, DefaultOn: off()}
+	pci := config.Guardrail{ID: "tpl-pci-card-mask", Name: "Card number mask (PCI preset)", Mode: "mask", Detectors: []string{"credit_card"}, DefaultOn: off()}
+	hipaa := config.Guardrail{ID: "tpl-hipaa-identifiers-mask", Name: "Identifier mask (HIPAA preset)", Mode: "mask", Detectors: []string{"email", "phone", "us_ssn", "credit_card", "iban", "ipv4", "ipv6"}, DefaultOn: off()}
 	return []policyTemplate{
 		{ID: "lgpd-pii", Name: "LGPD personal data", Description: "Masks e-mail, CPF, CNPJ, payment cards and phone numbers before they reach a provider.", Guardrails: []config.Guardrail{pii}, Available: true},
 		{ID: "injection-secrets", Name: "Prompt injection and secrets", Description: "Blocks common prompt injection phrasings, private keys and API keys or tokens.", Guardrails: []config.Guardrail{inj}, Available: true},
 		{ID: "content-safety", Name: "Content safety", Description: "Blocks harmful content through a moderation alias of this gateway.", Guardrails: []config.Guardrail{safety}, Available: moderation != "", Needs: "A moderations alias"},
 		{ID: "regulated", Name: "Regulated workload", Description: "Personal data masking, injection and secret blocking and, when a moderation alias exists, content safety, for teams handling customer data.", Guardrails: regulated, Available: true},
+		{ID: "gdpr-preset", Name: "GDPR preset: personal data", Description: "A detector preset, not a compliance statement. Masks e-mail, phone numbers, IBANs, payment cards, Spanish DNI and NIE numbers and IP addresses before they reach a provider. It does not find names, postal addresses or other national identifiers; add a detection service for those.", Guardrails: []config.Guardrail{gdpr}, Available: true},
+		{ID: "pci-preset", Name: "PCI preset: card numbers", Description: "A detector preset, not a compliance statement. Masks payment card numbers that pass the Luhn check before they reach a provider. It does not find a security code, an expiry date or a cardholder name on their own.", Guardrails: []config.Guardrail{pci}, Available: true},
+		{ID: "hipaa-preset", Name: "HIPAA preset: identifiers", Description: "A detector preset, not a compliance statement. Masks the identifiers a pattern can find: e-mail, phone numbers, US Social Security numbers, card and bank account numbers and IP addresses. It does not find names, dates, addresses or record numbers; add a detection service for those.", Guardrails: []config.Guardrail{hipaa}, Available: true},
 	}
 }
 

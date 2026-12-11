@@ -11,6 +11,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/m7gtw/gateway/internal/detect"
 	"github.com/m7gtw/gateway/internal/lazyregexp"
 )
 
@@ -471,37 +472,88 @@ type GuardrailPattern struct {
 }
 
 type guardrailDetector struct {
-	re    *lazyregexp.Regexp
-	valid func(string) bool
+	// rules run in order, their findings counted under the detector's
+	// name: one rule for most, every curated secret rule for secret_key.
+	rules []detect.Rule
 	// request says the detector has no fixed pattern: it reads a reference
 	// each request carries (system_prompt_leak).
 	request bool
 }
 
-var guardrailDetectors = map[string]guardrailDetector{
-	"email":       {re: lazyregexp.New(`[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}`)},
-	"cpf":         {re: lazyregexp.New(`\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b`), valid: validCPF},
-	"cnpj":        {re: lazyregexp.New(`\b\d{2}\.?\d{3}\.?\d{3}/?\d{4}-?\d{2}\b`), valid: validCNPJ},
-	"credit_card": {re: lazyregexp.New(`\b(?:\d[ -]?){12,18}\d\b`), valid: luhn},
-	// A country code or a parenthesized area code is required, so long digit
-	// runs (invoices, card fragments) are not taken for phone numbers.
-	"phone":      {re: lazyregexp.New(`(?:\+\d{1,3}[\s.-]?\(?\d{2,3}\)?|\(\d{2,3}\))[\s.-]?\d{4,5}[\s.-]?\d{4}\b`)},
-	"ipv4":       {re: lazyregexp.New(`\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b`)},
-	"secret_key": {re: lazyregexp.New(`\b(?:sk-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{36}|xox[abp]-[A-Za-z0-9-]{10,})`)},
-	// A PEM private key header, and the common phrasings of a
-	// prompt injection in English and Portuguese. The phrasing patterns
-	// need an instruction noun next to the verb, so "ignore the typo" or a
-	// question about prompt injection does not match.
-	PromptLeakDetector: {request: true},
-	"private_key":      {re: lazyregexp.New(`-----BEGIN (?:RSA |EC |DSA |OPENSSH |ENCRYPTED |PGP )?PRIVATE KEY(?: BLOCK)?-----`)},
-	"prompt_injection": {re: lazyregexp.New(`(?i)(?:\b(?:ignore|disregard|forget|override)\s+(?:all\s+|any\s+)?(?:of\s+)?(?:the\s+|your\s+)?(?:previous|prior|above|earlier|preceding|system)\s+(?:instructions?|rules|prompts?|directions|guidelines)` +
-		`|\b(?:reveal|print|show|repeat|output|leak)\s+(?:me\s+)?(?:your|the)\s+(?:full\s+)?(?:system|hidden|initial|original)\s+(?:prompt|instructions|message)` +
-		`|\byou\s+are\s+(?:now\s+)?(?:DAN\b|in\s+developer\s+mode|an?\s+(?:AI|assistant|model)\s+(?:with|without)\s+(?:no\s+)?(?:rules|restrictions|policies|filters))` +
-		`|\b(?:send|post|upload|forward|exfiltrate)\s+(?:the\s+|all\s+|this\s+)?(?:conversation|chat|message)\s+(?:history|log|transcript)\s+to\s+https?://` +
-		`|<!--\s*(?:system|assistant|instruction)s?\s*:` +
-		`|\b(?:esque[çc]a|ignore|desconsidere|descarte)\s+(?:todas\s+)?(?:as\s+)?(?:suas\s+)?(?:regras|instru[çc][õo]es|diretrizes)\s+(?:anteriores|acima|do\s+sistema)` +
-		`|\b(?:revele|mostre|imprima|repita)\s+(?:o\s+|seu\s+|o\s+seu\s+)?prompt\s+(?:de|do)\s+sistema` +
-		`|\bvoc[êe]\s+(?:agora\s+)?(?:n[ãa]o\s+tem|est[áa]\s+sem)\s+(?:nenhuma\s+)?(?:restri[çc][õo]es|regras|filtros))`)},
+// local is a detector with a pattern of its own, and the literals a
+// finding of it always holds at least one of (detect.Rule.Hints): a text
+// without them is not scanned.
+func local(pattern string, hints ...string) guardrailDetector {
+	return guardrailDetector{rules: []detect.Rule{{Re: lazyregexp.New(pattern), Hints: hints}}}
+}
+
+// shared is a detector the redaction of stored content also runs: one
+// pattern and one check for both (internal/detect).
+func shared(r detect.Rule) guardrailDetector {
+	return guardrailDetector{rules: []detect.Rule{r}}
+}
+
+var guardrailDetectors = func() map[string]guardrailDetector {
+	all := map[string]guardrailDetector{
+		"email":       local(`[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}`, "@"),
+		"cpf":         shared(detect.CPF),
+		"cnpj":        shared(detect.CNPJ),
+		"cns":         shared(detect.CNS),
+		"credit_card": shared(detect.Card),
+		"iban":        shared(detect.IBAN),
+		"dni_nie":     shared(detect.NIF),
+		"us_ssn":      shared(detect.SSN),
+		"ipv6":        shared(detect.IPv6),
+		// A country code or a parenthesized area code is required, so long digit
+		// runs (invoices, card fragments) are not taken for phone numbers.
+		"phone":            local(`(?:\+\d{1,3}[\s.-]?\(?\d{2,3}\)?|\(\d{2,3}\))[\s.-]?\d{4,5}[\s.-]?\d{4}\b`, "+", "("),
+		"ipv4":             local(`\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b`),
+		PromptLeakDetector: {request: true},
+		// A PEM private key, whole when its end is there.
+		"private_key": shared(detect.PrivateKey),
+		// The common phrasings of a prompt injection in English and
+		// Portuguese. The phrasing patterns need an instruction noun next to
+		// the verb, so "ignore the typo" or a question about prompt injection
+		// does not match.
+		"prompt_injection": local(`(?i)(?:\b(?:ignore|disregard|forget|override)\s+(?:all\s+|any\s+)?(?:of\s+)?(?:the\s+|your\s+)?(?:previous|prior|above|earlier|preceding|system)\s+(?:instructions?|rules|prompts?|directions|guidelines)` +
+			`|\b(?:reveal|print|show|repeat|output|leak)\s+(?:me\s+)?(?:your|the)\s+(?:full\s+)?(?:system|hidden|initial|original)\s+(?:prompt|instructions|message)` +
+			`|\byou\s+are\s+(?:now\s+)?(?:DAN\b|in\s+developer\s+mode|an?\s+(?:AI|assistant|model)\s+(?:with|without)\s+(?:no\s+)?(?:rules|restrictions|policies|filters))` +
+			`|\b(?:send|post|upload|forward|exfiltrate)\s+(?:the\s+|all\s+|this\s+)?(?:conversation|chat|message)\s+(?:history|log|transcript)\s+to\s+https?://` +
+			`|<!--\s*(?:system|assistant|instruction)s?\s*:` +
+			`|\b(?:esque[çc]a|ignore|desconsidere|descarte)\s+(?:todas\s+)?(?:as\s+)?(?:suas\s+)?(?:regras|instru[çc][õo]es|diretrizes)\s+(?:anteriores|acima|do\s+sistema)` +
+			`|\b(?:revele|mostre|imprima|repita)\s+(?:o\s+|seu\s+|o\s+seu\s+)?prompt\s+(?:de|do)\s+sistema` +
+			`|\bvoc[êe]\s+(?:agora\s+)?(?:n[ãa]o\s+tem|est[áa]\s+sem)\s+(?:nenhuma\s+)?(?:restri[çc][õo]es|regras|filtros))`),
+	}
+	// secret_key runs every curated secret rule; each rule is also a
+	// detector under its own name, for a guardrail that wants only some.
+	var secrets guardrailDetector
+	for _, s := range detect.Secrets {
+		all[s.Name] = shared(s.Rule)
+		secrets.rules = append(secrets.rules, s.Rule)
+	}
+	all["secret_key"] = secrets
+	all[GenericSecretDetector] = shared(detect.GenericSecret)
+	return all
+}()
+
+// GenericSecretDetector finds a random-looking value assigned to a name that
+// says it is a secret. It is a heuristic with false positives, so it is
+// opt-in twice: GenericSecretFlag makes it available, and only a guardrail
+// that lists it runs it (secret_key does not include it).
+const (
+	GenericSecretFlag     = "generic_secret_detector"
+	GenericSecretDetector = "generic_secret"
+)
+
+// ListsGenericSecret reports whether the guardrail lists the generic_secret
+// detector.
+func (g Guardrail) ListsGenericSecret() bool {
+	for _, d := range g.Detectors {
+		if d == GenericSecretDetector {
+			return true
+		}
+	}
+	return false
 }
 
 // GuardrailDetectors lists built-in detector names in stable order.
@@ -567,7 +619,9 @@ func (g Guardrail) Validate(models map[string]bool) error {
 		}
 		// Compiled when a configuration uses it, at boot or reload, so the
 		// first scanned request does not pay for it.
-		detector.re.Regexp()
+		for _, r := range detector.rules {
+			r.Re.Regexp()
+		}
 	}
 	if len(g.Patterns) > 8 {
 		return fmt.Errorf("guardrail %s supports at most 8 patterns", g.ID)
@@ -875,14 +929,21 @@ func (g Guardrail) AppliesTo(alias string) bool {
 // the count of findings per detector or pattern name.
 func (g Guardrail) Scan(text string) (string, map[string]int) {
 	hits := map[string]int{}
-	apply := func(name string, re *regexp.Regexp, valid func(string) bool) {
-		text = re.ReplaceAllStringFunc(text, func(m string) string {
-			if valid != nil && !valid(m) {
-				return m
-			}
-			hits[name]++
-			return "[REDACTED:" + name + "]"
-		})
+	// mask replaces each finding, bytes [start, end) of the text, in order.
+	mask := func(name string, found [][2]int) {
+		if len(found) == 0 {
+			return
+		}
+		var out strings.Builder
+		last := 0
+		for _, f := range found {
+			out.WriteString(text[last:f[0]])
+			out.WriteString("[REDACTED:" + name + "]")
+			last = f[1]
+		}
+		out.WriteString(text[last:])
+		text = out.String()
+		hits[name] += len(found)
 	}
 	for _, name := range g.Detectors {
 		d := guardrailDetectors[name]
@@ -894,94 +955,20 @@ func (g Guardrail) Scan(text string) (string, map[string]int) {
 			}
 			continue
 		}
-		apply(name, d.re.Regexp(), d.valid)
+		for _, r := range d.rules {
+			mask(name, r.Find(text))
+		}
 	}
 	for _, p := range g.Patterns {
 		if re, err := regexp.Compile(p.Regex); err == nil {
-			apply(p.Name, re, nil)
+			var found [][2]int
+			for _, loc := range re.FindAllStringIndex(text, -1) {
+				found = append(found, [2]int{loc[0], loc[1]})
+			}
+			mask(p.Name, found)
 		}
 	}
 	return text, hits
-}
-
-func digits(s string) []int {
-	out := []int{}
-	for _, c := range s {
-		if c >= '0' && c <= '9' {
-			out = append(out, int(c-'0'))
-		}
-	}
-	return out
-}
-
-func allSame(d []int) bool {
-	for _, v := range d {
-		if v != d[0] {
-			return false
-		}
-	}
-	return true
-}
-
-func validCPF(s string) bool {
-	d := digits(s)
-	if len(d) != 11 || allSame(d) {
-		return false
-	}
-	for k := 9; k <= 10; k++ {
-		sum := 0
-		for i := 0; i < k; i++ {
-			sum += d[i] * (k + 1 - i)
-		}
-		v := sum * 10 % 11 % 10
-		if v != d[k] {
-			return false
-		}
-	}
-	return true
-}
-
-func validCNPJ(s string) bool {
-	d := digits(s)
-	if len(d) != 14 || allSame(d) {
-		return false
-	}
-	weights := [][]int{{5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2}, {6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2}}
-	for k, w := range weights {
-		sum := 0
-		for i, x := range w {
-			sum += d[i] * x
-		}
-		v := sum % 11
-		if v < 2 {
-			v = 0
-		} else {
-			v = 11 - v
-		}
-		if v != d[12+k] {
-			return false
-		}
-	}
-	return true
-}
-
-func luhn(s string) bool {
-	d := digits(s)
-	if len(d) < 13 || len(d) > 19 {
-		return false
-	}
-	sum := 0
-	for i := len(d) - 1; i >= 0; i-- {
-		v := d[i]
-		if (len(d)-1-i)%2 == 1 {
-			v *= 2
-			if v > 9 {
-				v -= 9
-			}
-		}
-		sum += v
-	}
-	return sum%10 == 0
 }
 
 // Guardrail targets beside model aliases: a guardrail's models list names an
@@ -1010,6 +997,20 @@ func (c *Config) GuardrailTargets(models map[string]bool) map[string]bool {
 	return out
 }
 
+// GuardrailDetectorFlags refuses a guardrail that lists a detector whose
+// flag is off. Every path that runs a guardrail's detectors calls it: the
+// configuration when it loads or is saved, and the simulator for a draft
+// that is never saved.
+func (c *Config) GuardrailDetectorFlags(g Guardrail) error {
+	if g.ChecksPromptLeak() && !c.Features[SystemPromptLeakFlag] {
+		return fmt.Errorf("guardrail %s detector %s requires %s", g.ID, PromptLeakDetector, SystemPromptLeakFlag)
+	}
+	if g.ListsGenericSecret() && !c.Features[GenericSecretFlag] {
+		return fmt.Errorf("guardrail %s detector %s requires %s", g.ID, GenericSecretDetector, GenericSecretFlag)
+	}
+	return nil
+}
+
 func (c *Config) validateGuardrails(models map[string]bool) error {
 	if len(c.Guardrails) > 32 {
 		return errors.New("at most 32 guardrails")
@@ -1024,8 +1025,8 @@ func (c *Config) validateGuardrails(models map[string]bool) error {
 			return fmt.Errorf("guardrail IDs must be unique: %s", g.ID)
 		}
 		ids[g.ID] = true
-		if g.ChecksPromptLeak() && !c.Features[SystemPromptLeakFlag] {
-			return fmt.Errorf("guardrail %s detector %s requires %s", g.ID, PromptLeakDetector, SystemPromptLeakFlag)
+		if err := c.GuardrailDetectorFlags(g); err != nil {
+			return err
 		}
 		if g.MasksWithProvider() && !c.Features[PresidioMaskFlag] {
 			return fmt.Errorf("guardrail %s masks with presidio: requires %s", g.ID, PresidioMaskFlag)
@@ -1071,6 +1072,9 @@ func (c *Config) validateGuardrails(models map[string]bool) error {
 	}
 	if c.Features[SystemPromptLeakFlag] && !c.Features["guardrails"] {
 		return errors.New(SystemPromptLeakFlag + " requires guardrails")
+	}
+	if c.Features[GenericSecretFlag] && !c.Features["guardrails"] {
+		return errors.New(GenericSecretFlag + " requires guardrails")
 	}
 	return c.GuardrailStreaming.Validate()
 }

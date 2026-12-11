@@ -152,6 +152,7 @@ var editionDependencies = map[string][]string{
 	PresidioMaskFlag:                  {"guardrails"},
 	"judge_guardrail_decision_models": {"judge_guardrails", "systemone_decisions"},
 	ConcurrentChecksFlag:              {"guardrails"},
+	"generic_secret_detector":         {"guardrails"},
 	"image_url_download":              {"image_input_translation"},
 	"log_destination_management":      {"log_destinations", "ui"},
 	"prompt_scoped_write":             {"prompt_management", "prompt_scoped_read", "console_users", "granular_rbac"},

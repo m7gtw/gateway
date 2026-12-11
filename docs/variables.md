@@ -2,7 +2,7 @@
 
 Every feature flag of m7gtw (the switches of the `features:` block) on one page: what it does, its default, whether a change needs a restart, and what it requires. Each flag links to its full description, with the effect on and off, the requirements and an example.
 
-m7gtw has **479 feature flags**. 92 are on in the configuration that ships with the gateway (`config/gateway.yaml`); the rest are off until you turn them on. 444 can change while the gateway runs; 35 take effect only at startup.
+m7gtw has **480 feature flags**. 92 are on in the configuration that ships with the gateway (`config/gateway.yaml`); the rest are off until you turn them on. 445 can change while the gateway runs; 35 take effect only at startup.
 
 ## How to read and change them
 
@@ -23,7 +23,7 @@ To list them from the command line, with the code's defaults: `go run ./cmd/edit
 | Group | Flags |
 | --- | --- |
 | [Observability](#observability) | 85 |
-| [Security](#security) | 77 |
+| [Security](#security) | 78 |
 | [Governance](#governance) | 73 |
 | [Inference](#inference) | 54 |
 | [Catalog](#catalog) | 42 |
@@ -148,6 +148,7 @@ To list them from the command line, with the code's defaults: `go run ./cmd/edit
 | <a id="flag-external_authorization"></a>[`external_authorization`](external-authorization.md#external_authorization-flag) | Asks the service at `external_authorization.endpoint` for one decision per client request that counts in a key's limits, and refuses the request unless the answer is an explicit allow; an operator control | Enterprise | `false` / `false` | Restart | — |
 | <a id="flag-federated_jit"></a>[`federated_jit`](jit-provisioning.md#federated_jit-flag) | Create a pending local user, user role and no teams, on the first federated login of an allowlisted identity | Enterprise | `false` / `false` | Restart | [`console_users`](#flag-console_users), [`granular_rbac`](#flag-granular_rbac), [`team_scoped_console`](#flag-team_scoped_console) |
 | <a id="flag-federated_mfa"></a>[`federated_mfa`](federated-mfa.md#federated_mfa-flag) | Require explicit signed assurance for configured federated console providers | Enterprise | `false` / `false` | Run time | — |
+| <a id="flag-generic_secret_detector"></a>[`generic_secret_detector`](guardrails.md#generic_secret_detector-flag) | Makes the `generic_secret` detector available to guardrails: a random-looking value assigned to a name such as `password`, `secret`, `token` or `api_key` is masked, blocked or logged by the guardrail's mode. | Community | `false` / `false` | Run time | [`guardrails`](#flag-guardrails) |
 | <a id="flag-google_oidc_login"></a>[`google_oidc_login`](oidc-vendors.md#google_oidc_login-flag) | Admit Google login through named OIDC profiles; legacy OIDC is unchanged | Enterprise | `true` / `true` | Run time | — |
 | <a id="flag-granular_rbac"></a>[`granular_rbac`](access-control.md#granular_rbac-flag) | The `operator` and `user` console roles, with explicit action permissions | Enterprise | `false` / `true` | Restart | [`console_users`](#flag-console_users) |
 | <a id="flag-guardrail_concurrent_checks"></a>[`guardrail_concurrent_checks`](guardrails.md#guardrail_concurrent_checks-flag) | The provider guardrails of one stage that only block check the text at the same time. | Community | `false` / `false` | Run time | [`guardrails`](#flag-guardrails) |

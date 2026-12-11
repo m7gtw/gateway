@@ -622,8 +622,9 @@ content_capture:
 ### The two levels
 
 - **`essential` (the default).** Local detectors inside the gateway, with no external call. The identifiers below are matched by pattern and confirmed by their check digit, so a look-alike order number is not taken for a document.
-  - Detected: e-mail, phone numbers written as phones, payment cards (Luhn), IBAN (mod 97), IPv4 and IPv6, Brazilian CPF, CNPJ and CNS (the national health card), US SSN, Spanish DNI and NIE, and secrets (API keys, tokens, private keys).
+  - Detected: e-mail, phone numbers written as phones, payment cards (Luhn), IBAN (mod 97), IPv4 and IPv6, Brazilian CPF, CNPJ and CNS (the national health card), US SSN, Spanish DNI and NIE, and secrets: private key blocks and every [secret rule](/docs/features/guardrails/#secret-rules) of the guardrails (cloud, source-control, messaging, payment and AI-provider credentials, signed tokens, URLs with a password).
   - Not detected: names, street addresses and documents without a check digit. Those need the strict level.
+  - Shared with guardrails: the rules for secrets, cards, IBAN, IPv6, CPF, CNPJ, CNS, US SSN and DNI/NIE are the ones the inline [local detectors](/docs/features/guardrails/#local-detectors) run, so a value a guardrail masks before the provider is also redacted in what is stored.
   - Cost: about 0.1 ms per 1,000 characters.
 - **`strict`.** The local detectors, then a detection service for names, addresses, passports and other identity numbers. A value a local detector proved wins over the service where they overlap.
   - If the service fails or times out, the record still gets the essential level and is marked incomplete: `redaction.incomplete` in the record, the log event `content_redaction_incomplete` and the metric below.
