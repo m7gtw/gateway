@@ -15,7 +15,7 @@ import (
 // the Go toolchain's VCS stamp, when the build had one. That stamp covers the
 // whole Git working tree the build ran in.
 var (
-	version  = "0.1.0"
+	version  = "0.1.4"
 	revision = ""
 	// modified is "true" or "false" when the builder states it at link time
 	// (the image build, which has no .git); empty defers to the VCS stamp.

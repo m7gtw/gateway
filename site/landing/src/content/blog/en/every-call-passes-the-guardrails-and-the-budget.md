@@ -1,7 +1,7 @@
 ---
 title: "Every call passes the guardrails and the budget."
 description: "Guardrails now read agent calls, MCP tools and every route that carries text, and agents, tools, fine-tuning and containers spend the key's budget at a rate you approve."
-date: 2026-12-10
+date: 2026-12-11
 author: team
 category: article
 tags: [agents, mcp, security, budgets]
@@ -12,7 +12,7 @@ docs:
     href: /docs/features/budgets-and-tpm/
   - title: Passthrough
     href: /docs/features/passthrough/
-draft: true
+draft: false
 ---
 
 The last release made every call of a key count in its request and concurrency limits. Two controls were still missing on part of that traffic: the guardrails, which read only chat-shaped requests, and the budget, which saw only what a provider bills in tokens or media units. Both now cover everything a key can call, and where a control cannot apply, the gateway refuses the call or says why in writing.
@@ -59,3 +59,5 @@ A budgeted key that calls something with no approved rate gets `422 quota_profil
 :::reproduce
 Add a block guardrail with the `email` detector and no `models`, then call an MCP tool with an e-mail address in its arguments: the call answers `400 guardrail_blocked` and the MCP server never sees it. Put a key under a budget and call the same tool without a `tool_call` rate: it answers `422 quota_profile_unsupported` with reason `approved_tool_call_rate_required`.
 :::
+
+Shipped in [m7gtw 0.1.4](https://github.com/m7gtw/gateway/releases/tag/v0.1.4).

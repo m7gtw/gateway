@@ -78,11 +78,11 @@ Every variable has a default; set one with `-var name=value`, a `terraform.tfvar
 | `create_namespace` | `true` | `false` uses an existing namespace; the database volume then stays after `destroy` |
 | `release_name` | `gateway` | Helm release name; the gateway Deployment and Service are named `<release_name>-gateway` |
 | `image_repository` | `ghcr.io/m7gtw/gateway` | Gateway image |
-| `image_tag` | `0.1.0` | Image tag, the release version |
+| `image_tag` | `0.1.4` | Image tag, the release version |
 | `image_digest` | `""` | `sha256:...`; takes precedence over the tag |
 | `chart_repository` | `oci://ghcr.io/m7gtw/charts` | Chart repository; `""` makes `chart` a local path |
 | `chart` | `gateway` | Chart name, or a local chart path |
-| `chart_version` | `0.1.0` | Chart version (ignored for a local path) |
+| `chart_version` | `0.1.4` | Chart version (ignored for a local path) |
 | `secret_name` | `gateway-secrets` | The Secret this module writes |
 | `openai_api_key` | `""` (a placeholder) | Sensitive; set it through `TF_VAR_openai_api_key` |
 | `expose` | `port-forward` | `port-forward`, `nodeport`, `loadbalancer` or `none` (see above) |

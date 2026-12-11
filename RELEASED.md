@@ -4,6 +4,65 @@ What each published version shipped: the image digests, the chart version, the d
 
 From the release after 0.0.1, each release also attaches the gateway as one executable for Linux, macOS and Windows (amd64 and arm64) to its GitHub page, with `SHA256SUMS`, keyless signatures and build provenance: see [install from a release binary](https://m7gtw.com/docs/start/install-binary/).
 
+## 0.1.4 (2026-12-11)
+
+Upgrade from 0.1.0, 0.1.1 or 0.1.2 by changing the image tag (or the chart version) to `0.1.4`; there is no new migration. Read the **Breaking** entries of the [change log](CHANGELOG.md#014---2026-12-11) first: guardrails now read every inference route, tool-call arguments, agents and MCP tool calls, and agent calls, MCP tool calls, fine-tuning jobs and containers need a per-call rate under a budget policy. It also fixes an agent credential variable that console and API writers could point at any variable of the gateway (0.1.0 to 0.1.2). From this release the signatures are logged in Sigstore's Rekor v2: verify with cosign 3.0.1 or later (or 2.6.0 or later).
+
+| Item | Value |
+| --- | --- |
+| Tag and commit | `v0.1.4` on commit `7aa2d90` |
+| Image | `ghcr.io/m7gtw/gateway:0.1.4`, linux/amd64 and linux/arm64 |
+| Index digest | `sha256:15097d273af68e7d1d6f45afecd2f7604c1825832c7bceef20d5dcb473d242af` |
+| Platform digests | linux/amd64 `sha256:b221a84aa45bddbde21374470dc96ab227dd3ac54b2f55325ce30ab325bf2fd4`, linux/arm64 `sha256:4682224c6d742bdb7bf9cf6e8e1fa38d42864ec474f371376386b4fad268b2c3` |
+| Signature | keyless; certificate identity `https://github.com/m7gtw/gateway/.github/workflows/release.yml@refs/tags/v0.1.4`, OIDC issuer `https://token.actions.githubusercontent.com` |
+| Attestations | CycloneDX SBOM on each platform manifest, SLSA build provenance on the index and on each executable |
+| Helm chart | `oci://ghcr.io/m7gtw/charts/gateway`, version `0.1.4` (digest `sha256:3540ecbad289d8d58babaa841c4b1deddb3101023129091479e0c0420343673d`) |
+| Executables | six archives, the OpenAPI document and the SBOM on the [release page](https://github.com/m7gtw/gateway/releases/tag/v0.1.4); `SHA256SUMS` SHA-256 `37a0b3df03cefc92503bde3ca2214c5eb2fbe050cecc1be0542bbde19e8bb834`, signed keyless |
+| Database schema | migration 435 (no new migration since 0.1.0) |
+| Gates | pull request run [48796009891](https://github.com/m7gtw/gateway/actions/runs/48796009891) on commit `7aa2d90`; tag run [48798175001](https://github.com/m7gtw/gateway/actions/runs/48798175001) |
+
+```sh
+cosign verify \
+  --certificate-identity https://github.com/m7gtw/gateway/.github/workflows/release.yml@refs/tags/v0.1.4 \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  -a org.opencontainers.image.version=0.1.4 \
+  ghcr.io/m7gtw/gateway@sha256:15097d273af68e7d1d6f45afecd2f7604c1825832c7bceef20d5dcb473d242af
+```
+
+**0.1.3 was never published.** The tag `v0.1.3` exists, but its publication stopped at the signature on 2026-12-11 while Sigstore's Rekor v1 failed uploads; nothing reached the registry or a release page. 0.1.4 ships its content.
+
+## 0.1.2 (2026-12-10)
+
+A release of the new pipeline (the pull request builds, the tag publishes); its change-log entries are part of [0.1.4](CHANGELOG.md#014---2026-12-11). No new migration.
+
+| Item | Value |
+| --- | --- |
+| Tag and commit | `v0.1.2` on commit `f8dbe3d` |
+| Image | `ghcr.io/m7gtw/gateway:0.1.2`, linux/amd64 and linux/arm64 |
+| Index digest | `sha256:291821797754104539fc84ebe210779de53f1d030c0d5ec6ec9b641a4919e072` |
+| Platform digests | linux/amd64 `sha256:c1904769ec4cbdce92e5854581e6221de8c87c4956fc2b943f022958e8dd12e0`, linux/arm64 `sha256:cbfdf8f3d6c93f6273c8136ef0a7b717478da5cf842e25e66323805b78cd002a` |
+| Signature | keyless; certificate identity `https://github.com/m7gtw/gateway/.github/workflows/release.yml@refs/tags/v0.1.2`, OIDC issuer `https://token.actions.githubusercontent.com` |
+| Attestations | CycloneDX SBOM on each platform manifest, SLSA build provenance on the index and on each executable |
+| Helm chart | `oci://ghcr.io/m7gtw/charts/gateway`, version `0.1.2` (digest `sha256:cceeead04553d608b8f814139d0eb3879c68f6bbca55036c7704b4701ab26dd1`) |
+| Executables | six archives, the OpenAPI document and the SBOM on the [release page](https://github.com/m7gtw/gateway/releases/tag/v0.1.2); `SHA256SUMS` SHA-256 `ad08e37b2518ffb1e687ef06db184089df146511a35bf0f931a2343deb822005`, signed keyless |
+| Database schema | migration 435 (no new migration since 0.1.0) |
+
+## 0.1.1 (2026-12-10)
+
+The first release of the new pipeline; its change-log entries are part of [0.1.4](CHANGELOG.md#014---2026-12-11). No new migration.
+
+| Item | Value |
+| --- | --- |
+| Tag and commit | `v0.1.1` on commit `684242e` |
+| Image | `ghcr.io/m7gtw/gateway:0.1.1`, linux/amd64 and linux/arm64 |
+| Index digest | `sha256:735fd3d72028188a4aec3caf2a2a11637dddd8f4feba62ce83539114c92eb0f4` |
+| Platform digests | linux/amd64 `sha256:14fc59bf9a76d95e8ce6a445e074c21d8b178896ba099be5f59c2858068624f2`, linux/arm64 `sha256:48d0243eaeb814c012c8c0807ee7e6cd1d1b7234b5fb72ed0fb804739c37afe4` |
+| Signature | keyless; certificate identity `https://github.com/m7gtw/gateway/.github/workflows/release.yml@refs/tags/v0.1.1`, OIDC issuer `https://token.actions.githubusercontent.com` |
+| Attestations | CycloneDX SBOM on each platform manifest, SLSA build provenance on the index and on each executable |
+| Helm chart | `oci://ghcr.io/m7gtw/charts/gateway`, version `0.1.1` (digest `sha256:d71a5e8561f22818fee516ebb82a6c6de2583d0facd2468b4e4688c86694fe2e`) |
+| Executables | six archives, the OpenAPI document and the SBOM on the [release page](https://github.com/m7gtw/gateway/releases/tag/v0.1.1); `SHA256SUMS` SHA-256 `78631b168d5775debc624850afdd1d97ca25c435549e86082cf9ab8e581fb1fe`, signed keyless |
+| Database schema | migration 435 (no new migration since 0.1.0) |
+
 ## 0.1.0 (2026-12-07)
 
 Upgrade from 0.0.1 by changing the image tag (or the chart version) to `0.1.0`: the gateway applies migration 435 at start. If you sign in to the console with the read-only viewer token and use the shipped configuration, set `features.admin_viewer: true` first. Every change is in [CHANGELOG.md](CHANGELOG.md#010---2026-12-07).

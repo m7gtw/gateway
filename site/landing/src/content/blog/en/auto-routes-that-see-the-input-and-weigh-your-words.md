@@ -1,7 +1,7 @@
 ---
 title: "Auto routes that see the input and weigh your words"
 description: "Auto routes now keep images, audio and files away from models that cannot take them, and the complexity score takes your own weights and word lists."
-date: 2026-12-10
+date: 2026-12-11
 author: team
 category: article
 tags: [routing]
@@ -12,7 +12,7 @@ docs:
     href: /docs/features/auto-routing/#tune-the-score
   - title: Automatic pricing
     href: /docs/features/automatic-pricing/
-draft: true
+draft: false
 ---
 
 An auto-routed alias reads text to decide which model serves a request. That works until the request also carries a screenshot: the text says "simple", the request lands on a small text-only model, and the provider refuses it. Two changes make auto routes fit real traffic better.
@@ -55,3 +55,5 @@ The complexity score adds seven dimensions (code, reasoning, technical terms, le
 Your words are added to the built-in lists, or replace them with `mode: replace`. **Test routing** in the model editor shows what each dimension added to the score, so you can see a change work before you save it.
 
 Both are off until you set them, and neither makes a model call.
+
+Shipped in [m7gtw 0.1.4](https://github.com/m7gtw/gateway/releases/tag/v0.1.4).

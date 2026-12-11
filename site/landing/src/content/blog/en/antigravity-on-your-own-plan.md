@@ -1,7 +1,7 @@
 ---
 title: "Antigravity on your own plan, through the gateway."
 description: "The Antigravity CLI signed in to your own Google plan can run through the gateway, with a local forwarder. Read what Google's terms forbid first."
-date: 2026-12-08
+date: 2026-12-11
 author: team
 category: article
 tags: [providers, agents, security, feature-flags]
@@ -12,7 +12,7 @@ docs:
     href: /docs/features/supported-clients/
   - title: CLI
     href: /docs/reference/cli/
-draft: true
+draft: false
 ---
 
 Claude Code on a Claude plan and Codex on a ChatGPT plan already run [through the gateway](https://m7gtw.com/blog/your-own-subscription-through-the-gateway/). The Antigravity CLI, `agy`, signed in to a Google Antigravity plan, can now too: the plan keeps paying, and the gateway records who used which model and how many tokens, under the same token ceilings.
@@ -46,3 +46,5 @@ Generation calls (`generateContent`, `streamGenerateContent`) go through an alia
 :::reproduce
 Turn on `subscription_passthrough` and `google_code_assist`, add the `code_assist` connection and an alias as the [setup](https://m7gtw.com/docs/features/subscription-passthrough/#set-up-antigravity) shows, sign in to `agy`, run `gateway antigravity` and send a message. The request log shows the provider `antigravity-plan` and the valuation **Covered by subscription**.
 :::
+
+Shipped in [m7gtw 0.1.4](https://github.com/m7gtw/gateway/releases/tag/v0.1.4).

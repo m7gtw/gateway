@@ -3,7 +3,7 @@
 m7gtw runs on a hosted platform from its published image, `ghcr.io/m7gtw/gateway`, next to a PostgreSQL database the platform manages. The platform generates a one-use setup token; you start the template, open the console, paste that token and create the first administrator. No administrator credential is prepared on your machine, and no template carries a default password.
 
 :::caution[Preview]
-Every template is checked on each change: it parses, it names the released image, and the gateway starts with the variables it sets. Render, DigitalOcean and the Railway template ran the 0.1.0 setup-token flow for real on 2026-12-07. Google Cloud Run, Azure Container Apps and AWS ran once with 0.0.1, from the image to the console sign-in. Fly.io has not been deployed by the project yet: treat a deploy there as a trial.
+Every template is checked on each change: it parses, it names the released image, and the gateway starts with the variables it sets. Render, DigitalOcean and the Railway template ran the 0.1.4 setup-token flow for real on 2026-12-07. Google Cloud Run, Azure Container Apps and AWS ran once with 0.0.1, from the image to the console sign-in. Fly.io has not been deployed by the project yet: treat a deploy there as a trial.
 :::
 
 ## Choose a platform
@@ -128,7 +128,7 @@ In Google Cloud Shell, Terraform and the CLI are already there and signed in: `h
 | `project` | none, required | The project that receives every resource |
 | `region` | `us-central1` | The region of the service, the database and the image repository |
 | `name` | `m7gtw` | The prefix of every resource name |
-| `gateway_version` | `0.1.0` | The released version to run |
+| `gateway_version` | `0.1.4` | The released version to run |
 | `openai_api_key` | `unset` | Your OpenAI key, from `TF_VAR_openai_api_key` |
 | `database_tier` | `db-f1-micro` | The Cloud SQL machine; the default has no availability SLA |
 | `database_disk_gb` | `10` | The database disk; it grows by itself |
@@ -163,7 +163,7 @@ sh ../verify.sh "$(terraform output -raw url)"
 | `subscription_id` | none, required | The subscription that receives the resource group |
 | `location` | `eastus2` | The Azure region |
 | `name` | `m7gtw` | The resource group and the prefix of every name; the database server's name is global to Azure |
-| `gateway_version` | `0.1.0` | The released version to run |
+| `gateway_version` | `0.1.4` | The released version to run |
 | `openai_api_key` | `unset` | Your OpenAI key, from `TF_VAR_openai_api_key` |
 | `database_sku` | `B_Standard_B1ms` | The database machine; the default is burstable |
 | `database_storage_mb` | `32768` | The database storage |
@@ -196,7 +196,7 @@ sh ../verify.sh "$(terraform output -raw url)"
 | --- | --- | --- |
 | `region` | `us-east-1` | The AWS region of the service and the database |
 | `name` | `m7gtw` | The prefix of every resource name |
-| `gateway_version` | `0.1.0` | The released version to run |
+| `gateway_version` | `0.1.4` | The released version to run |
 | `openai_api_key` | `unset` | Your OpenAI key, from `TF_VAR_openai_api_key` |
 | `database_instance_class` | `db.t4g.micro` | The database machine; the default is burstable |
 | `database_storage_gb` | `20` | The database storage |

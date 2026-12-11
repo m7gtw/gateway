@@ -4,7 +4,9 @@ Every notable change to m7gtw, in the [Keep a Changelog](https://keepachangelog.
 
 ## [Unreleased]
 
-**About 0.1.3:** the tag `v0.1.3` exists but was never published. On 2026-12-11 Sigstore's original transparency log (Rekor v1) failed uploads for hours, so the release stopped at the signature, three times, before anything reached the public registry or a release page. A tag is never moved or rebuilt, so 0.1.4 ships everything 0.1.3 would have, the fix for agent credential variables included, and signs in Rekor v2.
+## [0.1.4] - 2026-12-11
+
+**About 0.1.1, 0.1.2 and 0.1.3:** 0.1.1 and 0.1.2 (2026-12-10) were the first releases of the current release pipeline and were cut without closing this section, so part of the entries below shipped in them; 0.1.4 is the first release that ships all of them. **0.1.3:** the tag `v0.1.3` exists but was never published. On 2026-12-11 Sigstore's original transparency log (Rekor v1) failed uploads for hours, so the release stopped at the signature, three times, before anything reached the public registry or a release page. A tag is never moved or rebuilt, so 0.1.4 ships everything 0.1.3 would have, the fix for agent credential variables included, and signs in Rekor v2.
 
 ### Added
 
@@ -109,6 +111,7 @@ Every notable change to m7gtw, in the [Keep a Changelog](https://keepachangelog.
 - Community Edition under the Apache License 2.0; the Enterprise Edition (the code under `ee/`) under the m7gtw Enterprise License, with a licence key in production ([editions](https://m7gtw.com/docs/operate/editions/)).
 - A multi-platform container image (linux/amd64 and linux/arm64), signed keyless with its SBOM and build provenance attested, and the Helm chart at the same version ([verifying a release image](https://m7gtw.com/docs/operate/operations/#verifying-a-release-image)).
 
-[Unreleased]: https://github.com/m7gtw/gateway/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/m7gtw/gateway/compare/v0.1.4...HEAD
+[0.1.4]: https://github.com/m7gtw/gateway/compare/v0.1.0...v0.1.4
 [0.1.0]: https://github.com/m7gtw/gateway/compare/v0.0.1...v0.1.0
 [0.0.1]: https://github.com/m7gtw/gateway/releases/tag/v0.0.1

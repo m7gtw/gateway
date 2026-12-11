@@ -47,7 +47,7 @@ Compose runs the image that the variable **`GATEWAY_IMAGE`** names, `gateway:loc
 
 <!-- no-run: pulls the published image; the steps below build and run the local one -->
 ```bash
-export GATEWAY_IMAGE=ghcr.io/m7gtw/gateway:0.1.0
+export GATEWAY_IMAGE=ghcr.io/m7gtw/gateway:0.1.4
 docker pull "$GATEWAY_IMAGE"
 ```
 
@@ -90,7 +90,7 @@ docker run --rm "$GATEWAY_IMAGE" version
 **You should see:** one JSON line with the `product`, the `version`, the source `revision`, whether the tree had uncommitted changes (`modified`), the Go version (`go`) and the `platform`. For a local build of this source it looks like this:
 
 ```json
-{"product":"m7gtw","version":"0.1.0","revision":"<the commit>","modified":false,"go":"go1.x","platform":"linux/arm64"}
+{"product":"m7gtw","version":"0.1.4","revision":"<the commit>","modified":false,"go":"go1.x","platform":"linux/arm64"}
 ```
 
 To verify that it is your build, compare `revision` with `git rev-parse HEAD`. More on the image's contents in [building the image](deployment-modes.md#building-the-image).
@@ -392,7 +392,7 @@ What it created:
 
 - the namespace `m7gtw`;
 - the Secret `gateway-secrets`, with the same keys as `scripts/bootstrap-local-secrets.py --target kubernetes`;
-- the Helm release `gateway`: the image `ghcr.io/m7gtw/gateway:0.1.0`, the chart `oci://ghcr.io/m7gtw/charts/gateway` 0.1.0, the Deployment and Service `gateway-gateway`, and the PostgreSQL `gateway-postgres` with a 2 GiB volume. The chart's example OpenTelemetry Collector runs only with `-var collector=true`;
+- the Helm release `gateway`: the image `ghcr.io/m7gtw/gateway:0.1.4`, the chart `oci://ghcr.io/m7gtw/charts/gateway` 0.1.4, the Deployment and Service `gateway-gateway`, and the PostgreSQL `gateway-postgres` with a 2 GiB volume. The chart's example OpenTelemetry Collector runs only with `-var collector=true`;
 - the port-forward, `terraform_data.port_forward`: its PID files and log are in `.port-forward/` in the folder.
 
 The Terraform state, `terraform.tfstate` in the folder, holds the tokens and the database password. Keep it as private as the tokens.
@@ -532,11 +532,11 @@ Every variable has a default, so `terraform apply` alone installs a working gate
 | `create_namespace` | `true` | `false` uses an existing namespace; `destroy` then leaves it and the database volume in place |
 | `release_name` | `gateway` | Helm release name; the Deployment and Service are `<release_name>-gateway` |
 | `image_repository` | `ghcr.io/m7gtw/gateway` | Gateway image |
-| `image_tag` | `0.1.0` | Image tag, the release version |
+| `image_tag` | `0.1.4` | Image tag, the release version |
 | `image_digest` | `""` | `sha256:...` from [RELEASED.md](../RELEASED.md); when set, it wins over the tag |
 | `chart_repository` | `oci://ghcr.io/m7gtw/charts` | Chart repository; empty makes `chart` a local folder |
 | `chart` | `gateway` | Chart name, or the path of a local chart folder |
-| `chart_version` | `0.1.0` | Chart version; ignored for a local folder |
+| `chart_version` | `0.1.4` | Chart version; ignored for a local folder |
 | `secret_name` | `gateway-secrets` | Name of the Secret the module writes and the chart reads |
 | `openai_api_key` | `""` | Sensitive; set it as `TF_VAR_openai_api_key`. Empty writes a placeholder |
 | `expose` | `port-forward` | How your machine reaches the gateway: `port-forward`, `nodeport`, `loadbalancer` or `none` ([reach the gateway](#reach-the-gateway)) |

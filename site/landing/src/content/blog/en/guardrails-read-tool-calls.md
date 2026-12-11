@@ -1,7 +1,7 @@
 ---
 title: "Guardrails read the tool calls a model writes"
 description: "Local block and mask guardrails now read tool-call arguments in every answer, stream and history, and in upstream error bodies, keeping the arguments valid JSON."
-date: 2026-12-10
+date: 2026-12-11
 author: team
 category: article
 tags: [security, agents, feature-flags]
@@ -12,7 +12,7 @@ docs:
     href: /docs/features/guardrails/#held-rewrites
   - title: The guardrail_tool_calls flag
     href: /docs/features/guardrails/#guardrail_tool_calls-flag
-draft: true
+draft: false
 ---
 
 A model can put a secret or someone's personal data into a tool call as easily as into its reply. In a coding agent that call runs: `Write` saves the value to disk, `Bash` hands it to a shell. Until now the gateway's local guardrails read the reply and left tool calls to provider guardrails. They now read tool calls too.
@@ -48,3 +48,5 @@ This is a breaking change for agents. A tool call that used to pass with a secre
 features:
   guardrail_tool_calls: false
 ```
+
+Shipped in [m7gtw 0.1.4](https://github.com/m7gtw/gateway/releases/tag/v0.1.4).

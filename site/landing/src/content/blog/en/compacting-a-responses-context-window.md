@@ -1,7 +1,7 @@
 ---
 title: "Compacting a Responses context window, as a metered call."
 description: "POST /v1/responses/compact goes through the gateway like any model call: the key's limits, budgets, guardrails, usage and traces all apply."
-date: 2026-12-10
+date: 2026-12-11
 author: team
 category: article
 tags: [providers, agents, budgets, configuration]
@@ -10,7 +10,7 @@ docs:
     href: /docs/features/capabilities/#compaction
   - title: Responses compaction under a budget
     href: /docs/features/quota-protocols/#responses-compaction
-draft: true
+draft: false
 ---
 
 A long agent session outgrows its context window. The Responses API has an answer for that: send the window to `POST /v1/responses/compact` and get back a shorter one, an encrypted `compaction` item that carries the earlier state plus the items the provider kept. You pass that window as-is into your next `/v1/responses` call.
@@ -43,3 +43,5 @@ So under a budget or a TPM ceiling the reservation holds the `max_output_tokens`
 ## What it refuses.
 
 A compaction answers one JSON object, so `stream` and `background` are refused before any call. It exists only on the native Responses API: an alias that would translate through Chat Completions answers `422 capability_unsupported` instead of a lossy imitation. And because a compaction stores nothing at the provider, it falls back to the next target like any stateless Responses request.
+
+Shipped in [m7gtw 0.1.4](https://github.com/m7gtw/gateway/releases/tag/v0.1.4).
