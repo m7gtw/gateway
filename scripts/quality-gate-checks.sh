@@ -97,10 +97,11 @@ fi
 # of release (scripts/quality-gate.sh public-release, the release groups the
 # public CI runs on every pull request and on a manual run, one job per group
 # or shard), never of full.
-# In the development repository the default profile also runs the steps whose
-# inputs never leave it (the documentation, the docs site, the landing, the
-# benchmark pages, the qualification campaigns and their tooling), each marked
-# private_tree below.
+# The profile decides only which jobs run a section (the release groups and
+# fast_covered, below), never whether one runs: the public profile is the
+# only one a workflow runs, so a section or a block kept to another profile
+# would run nowhere with CI green. scripts/test_public_gate.py reads the
+# profiles the workflows run and fails on a command only another one runs.
 profile="${GATEWAY_GATE_PROFILE:-private}"
 case "$profile" in
   private | public) ;;
@@ -110,9 +111,6 @@ if [ "$profile" = public ] && [ "$mode" = full ]; then
   echo 'the public profile is a profile of the fast and release gates' >&2
   exit 2
 fi
-private_tree() {
-  [ "$profile" != public ]
-}
 # The public release gate (scripts/quality-gate.sh public-release, the release
 # jobs of .github/workflows/ci.yml) runs on every pull request, in the same
 # CI run as the public fast gate's jobs, the Security scan jobs and the
@@ -156,7 +154,7 @@ fi
 fast_covered() {
   [ "$profile" = public ] && [ "$mode" = release ] || return 1
   case "$1" in
-    'workflow lint' | 'dependency capability tooling' | 'dynamic scan contracts' | 'Compose rules' | 'dead code' | 'security scan') return 0 ;;
+    'workflow lint' | 'dependency capability tooling' | 'dynamic scan contracts' | 'security proofs' | 'Compose rules' | 'dead code' | 'security scan') return 0 ;;
   esac
   return 1
 }
@@ -596,20 +594,12 @@ python3 scripts/gate_select.py --check
 fi
 if in_group checks && section 'whole-tree invariants' always; then
 gate_try; (set -e
-# What may leave this repository: personal data, other products' names
-# and the public tree's rules. Each check fails closed under CI without its
-# private list (secrets PRIVATE_DATA_VALUES and NEUTRAL_NAMES_LIST).
-# The private lists are secrets: in the public repository a job of its own
-# holds them (ci.yml, private-lists) and runs these checks there.
-if private_tree; then
-python3 scripts/check-private-data.py
-python3 scripts/check-neutral-names.py
-# AGENTS.md brings every area guide below it: each is linted and must be
-# linked from it.
-python3 scripts/check-public-tree.py --agents-only AGENTS.md skills/gateway-change/SKILL.md skills/frontend-performance/SKILL.md skills/provider-change/SKILL.md skills/migration-change/SKILL.md skills/change-review/SKILL.md
-else
+# The public tree's rules. Personal data and other products' names are
+# checked against private lists, which are secrets: a job of their own holds
+# them (ci.yml, private-lists: scripts/check-private-data.py and
+# scripts/check-neutral-names.py with --require-list, failing closed without
+# the secret), so they are not run here, where no list exists.
 python3 scripts/check-public-tree.py
-fi
 # The product is called m7gtw: no versioned text carries the old name,
 # apart from the history its allow list names; the test plants one and fails.
 python3 scripts/check-product-name.py
@@ -631,7 +621,7 @@ fi
 # second each, and their tests prove each gate fails on a reintroduced gap.
 # Parity holds the gaps still open in a ratchet that only shrinks
 # (scripts/config-parity-baseline.json).
-if in_group checks && private_tree && section 'documentation checks' always; then
+if in_group checks && section 'documentation checks' always; then
 gate_try; (set -e
 python3 scripts/verify-docs.py
 # No wall of text on a published docs page: every prose paragraph and
@@ -655,24 +645,24 @@ python3 scripts/bench-gateway-store.py render docs/benchmarks/gateway-store.json
 python3 scripts/check-docs-coverage.py
 python3 scripts/check-config-parity.py
 python3 scripts/check-feature-flags.py
-# The Quickstart's run markers: static and well under a second; CI
-# runs the page itself in its own job (scripts/run-quickstart.py run).
+# The Quickstart's run markers: static and well under a second. No workflow
+# runs the page itself (scripts/run-quickstart.py run; docs/ci.md,
+# Executable Quickstart).
 python3 scripts/run-quickstart.py check
 ); gate_tried $?
 fi
 # Docs and blog never lag a release: every user-facing change-log entry
 # links its docs page (changed since the last release), every new feature and
-# flag its post, and a recorded release has published its posts; the release
-# gate also holds the declared version's section and posts. It reads the
-# change logs, the docs copies, the blog, the flag catalog and the npx
-# package, and runs git diff: 0.1 s.
-if in_group checks && private_tree && section 'release content' release docs docs-site site go deploy tooling; then
+# flag its post, and a recorded release has published its posts. The pull
+# request's run is the evidence a tag is released on, so every mode also
+# holds the declared version's section and posts (--release-gate: nothing
+# more while the declared version is the last recorded release). It reads
+# the change log, the docs copies, the blog, the flag catalog and the npx
+# package, and runs git diff against the last release's commit (the static
+# jobs fetch the history): 0.1 s.
+if in_group checks && section 'release content' release docs docs-site site go deploy tooling; then
 gate_try; (set -e
-if [ "$mode" = release ]; then
 python3 scripts/check-release-content.py --release-gate
-else
-python3 scripts/check-release-content.py
-fi
 ); gate_tried $?
 fi
 # The GitHub Actions security lint: the pinned zizmor over every workflow
@@ -752,7 +742,7 @@ fi
 # must also keep its ten risks, each with proofs and its limits
 # (scripts/check-security-proofs.py). A renamed test or an edited page can
 # break it; offline, half a second.
-if in_group security && private_tree && section 'security proofs' docs go console tooling; then
+if in_group security && section 'security proofs' docs go console tooling; then
 gate_try; (set -e
 python3 scripts/test_check_security_proofs.py
 python3 scripts/check-security-proofs.py
@@ -763,9 +753,9 @@ fi
 # dangerous workflow, score under the floor) unless accepted with a reason
 # (scripts/check-dependency-health.py). A manifest, the snapshot or the allow
 # list can break it; offline, under a second with its tests. The snapshot
-# covers this repository's manifests, the site's included, so the public
-# tree's gate does not run it. The release also requires a recent snapshot.
-if in_group security && private_tree && section 'dependency health' security tooling console docs-site site clients go; then
+# covers this repository's manifests, the site's included. The release also
+# requires a recent snapshot.
+if in_group security && section 'dependency health' security tooling console docs-site site clients go; then
 gate_try; (set -e
 python3 scripts/test_check_dependency_health.py
 if [ "$mode" = release ]; then
@@ -793,11 +783,9 @@ go run ./cmd/loggingcheck
 # function without an assertion. Its tests plant each violation.
 go run ./cmd/testhygiene
 # The budget itself only shrinks across commits: an entry raised since the
-# base (the parity ratchet's, which needs this repository's history) needs a
-# Sleep-Budget-Growth trailer.
-if private_tree; then
+# base (the parity ratchet's: the static jobs fetch the history and name the
+# pull request's base) needs a Sleep-Budget-Growth trailer.
 python3 scripts/check-sleep-budget-growth.py
-fi
 unformatted=$(gofmt -l cmd internal api web scripts)
 if [ -n "$unformatted" ]; then
   echo "Go files need gofmt: $unformatted" >&2
@@ -924,7 +912,6 @@ python3 scripts/test_public_gate.py
 # The fixers of scripts/gate_fix.py: every check with a write mode
 # has one, and the runner fixes a planted file. Half a second.
 python3 scripts/test_gate_fix.py
-if private_tree; then
 python3 scripts/test_gate_groups.py
 # Nothing runs on the development machine itself (AGENTS.md rule 15): the
 # entry point's hand-off, the checks' host guard (each planted missing), the
@@ -943,7 +930,6 @@ python3 scripts/test_ci_local.py
 python3 scripts/test_sandbox.py
 # The resumable integration pipeline with stand-in steps; instant.
 python3 scripts/test_integration_pipeline.py
-fi
 fi
 if in_group checks && section 'release and certification tooling' tooling deploy clients console; then
 python3 -m unittest discover -s scripts -p test_console_preview.py
@@ -987,23 +973,22 @@ python3 scripts/test_bootstrap_local_secrets.py
 python3 scripts/test_check_tracked_artifacts.py
 python3 scripts/test_check_pinned_deps.py
 python3 scripts/test_check_no_local_gate.py
-if private_tree; then
-python3 scripts/test_check_neutral_names.py
+# scripts/test_check_neutral_names.py reads the private list, which it
+# requires under CI: the private-lists job, which holds the secret, runs it.
 python3 scripts/test_check_sleep_budget_growth.py
-fi
 fi
 # The release-content check's tests build scratch Git repositories (about
 # 4 s).
-if in_group checks && private_tree && section 'release content tooling' release site tooling; then
+if in_group checks && section 'release content tooling' release site tooling; then
 python3 scripts/test_check_release_content.py
 fi
 # The design-token tests copy the files the check reads (the tokens, the
 # console's and the docs site's styles, branding.go, the brand images) and
 # break each: over a minute, so only a change to those inputs runs them.
-if in_group checks && private_tree && section 'design token tests' design console docs-site tooling; then
+if in_group checks && section 'design token tests' design console docs-site tooling; then
 python3 scripts/test_design_tokens.py
 fi
-if in_group checks && private_tree && section 'documentation tooling' tooling docs console go api; then
+if in_group checks && section 'documentation tooling' tooling docs console go api; then
 python3 scripts/test_verify_docs.py
 python3 scripts/test_check_paragraph_length.py
 python3 scripts/test_import_bench_snapshot.py
@@ -1023,9 +1008,7 @@ if in_group checks && section 'deployment tooling' deploy docs-site tooling; the
 # The Terraform local install: its zip (built by the docs site), Secret keys,
 # defaults, pins and format, statically; scripts/check-terraform-local.py
 # proves it in k3d.
-if private_tree; then
 python3 scripts/test_terraform_local.py
-fi
 python3 scripts/test_render_quota_development.py
 python3 scripts/test_offline_bundle.py
 python3 scripts/test_offline_bundle_regression.py
@@ -1074,8 +1057,6 @@ if [ "$mode" = fast ]; then
 else
   SECURITY_INPUTS_REQUIRE_TOOLS=1 python3 scripts/test_check_security_inputs.py
 fi
-# Semgrep CE over both trees the CIs scan (scripts/semgrep-gate.py): its
-# offline tests here, the scan itself in the last stage of full and release.
 fi
 if in_group checks && section 'clients' clients tooling; then
 python3 -m unittest discover -s clients/python/tests
@@ -1087,7 +1068,7 @@ fi
 if in_group checks && section 'console unit tests' console go api design docs docs-site site deploy tooling; then
 npm --prefix web test
 fi
-if in_group checks && private_tree && section 'site tests' site design; then
+if in_group checks && section 'site tests' site design; then
 # The m7gtw.com analytics client and Worker: fake DOM and loopback only.
 node --test site/analytics/test/*.test.ts site/analytics/test/*.test.mjs
 # The m7gtw.com Functions: m7 ai's red-team suite and both handlers on
@@ -1099,14 +1080,19 @@ node web/node_modules/typescript/bin/tsc -p site/tsconfig.json
 fi
 # The documentation site is published apart from the gateway; every
 # mode still builds and link-checks it. Dependency downloads remain an explicit setup.
-if in_group checks && private_tree && section 'documentation site' docs docs-site design api guides site; then
+if in_group checks && section 'documentation site' docs docs-site design api guides site; then
 gate_documentation_site
+fi
+# Every number on the benchmark reproduction page, as the build above wrote
+# it, against its JSON; a tenth of a second.
+if in_group checks && section 'benchmark page' docs docs-site; then
+python3 scripts/check-benchmark-site.py
 fi
 # The m7gtw.com landing pages and the blog: the blog's build
 # rules (front matter, drafts, renderer, feeds, scaffold), then the build, then
 # SEO, links into the docs build above, inline scripts, drafts and first-view
 # budgets checked offline.
-if in_group checks && private_tree && section 'landing and blog' site docs docs-site design; then
+if in_group checks && section 'landing and blog' site docs docs-site design; then
 if [ ! -d site/landing/node_modules ]; then
   npm --prefix site/landing ci --offline --ignore-scripts --no-audit --no-fund
 fi
@@ -1219,10 +1205,12 @@ stage browser-export
 # Cloudflare Pages serves them (site/dist/, built here from the tree with its
 # offline checks), in Chromium and, for the phone checks, in WebKit on two
 # iPhone profiles (web/playwright.docs.config.mjs). Full and release run it;
-# fast does not, to keep its budget (about 5.7 minutes; rule 4). These specs once ran in no gate,
-# and 31 of their 101 tests failed unseen. Browsers are an explicit setup;
-# a missing one fails here.
-if { [ "$mode" = full ] || [ "$mode" = release ]; } && in_group browser && private_tree && section 'site browser specs' site docs docs-site design; then
+# fast does not, to keep its budget (about 5.7 minutes; rule 4): with the
+# console's browser suite it runs once a day on main (daily.yml, the browser
+# group by shard). These specs once ran in no gate, and 31 of their 101
+# tests failed unseen; then for days in no job of the one repository's CI.
+# Browsers are an explicit setup; a missing one fails here.
+if { [ "$mode" = full ] || [ "$mode" = release ]; } && in_group browser && section 'site browser specs' site docs docs-site design; then
   PLAYWRIGHT_BROWSERS_PATH="${PLAYWRIGHT_BROWSERS_PATH:-$PWD/web/.playwright-browsers}"
   export PLAYWRIGHT_BROWSERS_PATH
   node web/scripts/check-browser.mjs chromium webkit
@@ -1248,21 +1236,8 @@ if { [ "$mode" = full ] || [ "$mode" = release ]; } && in_group browser && secti
     npm --prefix web run test:browser
   fi
 fi
-if { [ "$mode" = full ] || [ "$mode" = release ]; } && in_group checks && private_tree && section 'benchmark page' docs; then
-  # Every number on the benchmark reproduction page against its JSON.
-  python3 scripts/check-benchmark-site.py
-fi
-# Semgrep CE over both trees the CIs scan, this repository and the public
-# tree the export builds, from one snapshot of the working tree, with the
-# pinned image and rules (scripts/semgrep-gate.py). It never downloads: no
-# Docker, image or rules checkout fails the step (python3
-# scripts/semgrep-gate.py install provides the last two). Full and release
-# only: about 2.5 minutes on a quiet host and over 10 under load, beyond
-# the fast gate's budget; on a push, CI's own Semgrep job scans this tree.
-# The public repository's CI runs the scan in a job of its own.
-if [ "$mode" != fast ] && in_group security && private_tree && section 'Semgrep over both trees' security; then
-python3 scripts/semgrep-gate.py
-fi
+# Semgrep CE runs in a job of its own on every pull request (ci.yml, semgrep:
+# scripts/semgrep-scan.py with the pinned rules), not in the gate.
 # The package group takes the release-only packaging and Go
 # checks out of checks, which took 15 minutes alone on a 2-vCPU runner.
 if { [ "$mode" = full ] || [ "$mode" = release ]; } && in_group package && section 'packages' deploy; then

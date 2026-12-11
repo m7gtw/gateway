@@ -36,7 +36,7 @@ The race round, the fuzzing and the browser suite run once a day on `main` (`dai
 
 | Trigger | Job | What it runs | Limit |
 | --- | --- | --- | --- |
-| Push to `main`, pull request, manual | Fast quality gate and Go coverage | `scripts/quality-gate.sh public` (the fast gate's public profile), with `GATEWAY_GO_COVERAGE_DIR` set so every `go test` of the gate writes a coverage profile (the gate includes the workflow security lint, `scripts/check-workflows.py`); then `scripts/go-coverage.py`. A push reads no cache ([caches](#caches)) | 90 min |
+| Push to `main`, pull request, manual | Fast quality gate and Go coverage | `scripts/quality-gate.sh public` (the fast gate's public profile), with `GATEWAY_GO_COVERAGE_DIR` set so every `go test` of the gate writes a coverage profile (the gate includes the workflow security lint, `scripts/check-workflows.py`, and every documentation, site and release-content section: [one profile, every section](#one-profile-every-section)); then `scripts/go-coverage.py`. A push reads no cache ([caches](#caches)) | 90 min |
 | same | Secret scan, tracked build outputs, workflow lint | `scripts/security_secrets.py` with the pinned gitleaks (complete history, index and working tree), `scripts/check-tracked-artifacts.py`, `actionlint` on this project's workflows and the public repository's own (`scripts/public-export/*.yml`) | 20 min |
 | Pull request, manual | Semgrep CE security rules, Security scan (two parts), private lists | `scripts/semgrep-scan.py` (below); `scripts/security-scan.sh` with `SECURITY_SCAN_PART` 1/2 and 2/2; the private lists | 30 min |
 | Pull request, manual | Release gate plan, release gate groups, `Release gate (every group passed)` | `scripts/quality-gate.sh public-release` by group and shard; the race round and the fuzzing only for the affected Go packages ([release gate in the public CI](#release-gate-in-the-public-ci)) | 30 min per job |
@@ -59,7 +59,7 @@ The fast gate's dead code check needs the pinned `deadcode` and `staticcheck`. T
 
 ## Executable Quickstart
 
-The [Quickstart](quickstart.md) is the guide's first page, so CI runs it as written. `scripts/run-quickstart.py` reads `docs/quickstart.md`, where the line right above every `bash` fence is an HTML comment, invisible on the site:
+The [Quickstart](quickstart.md) is the guide's first page, so a script runs it as written. `scripts/run-quickstart.py` reads `docs/quickstart.md`, where the line right above every `bash` fence is an HTML comment, invisible on the site:
 
 - `<!-- run: <id> -->`: the block runs, in document order, in one bash session from the repository root (what a block exports, the next one sees);
 - `<!-- no-run: <reason> -->`: the block is only shown, and the reason says why (a placeholder, a private image, a newer version).
@@ -160,7 +160,7 @@ A maintainer can still rerun by hand at once (`gh run rerun <run> --repo m7gtw/g
 1. Read it. If it is a real problem, fix the code (the first scan fixed three: an Object-prototype key in the site's chart placeholders, a first-occurrence-only replacement, and a judge-variable path that could reach `__proto__`).
 2. Only when it is not, add the file (or raise its count) in the rule's entry, or a new entry, and say why in its statement.
 
-The full and release gates run the same scan over both trees the two CIs scan, this repository and the public tree the export builds; the fast gate does not, for its time budget, and on a push this job scans this tree. Run it alone with Docker: `python3 scripts/semgrep-gate.py install` once (the rules at the pinned commit in `~/.cache/m7gtw-tooling/semgrep-rules`, the image by digest), then `python3 scripts/semgrep-gate.py`; one tree only: `python3 scripts/semgrep-scan.py --rules <checkout> [--source <tree>]`.
+The scan runs in this job only, on every pull request and manual run; the gate does not repeat it. There is one tree to scan since the code moved to one repository, so the gate's second scan over the exported tree was removed with its script. Run it alone with Docker: `python3 scripts/semgrep-scan.py --rules <checkout> [--source <tree>]`, with the rules at the commit `scripts/ci-tools.lock.json` pins.
 
 **Secret scan and tracked outputs.** These print one line on success and a source-free failure otherwise, like the gate; see [secret scanner inputs](secure-development.md#secret-scanner-inputs).
 
@@ -168,7 +168,7 @@ The full and release gates run the same scan over both trees the two CIs scan, t
 
 The release gate (`scripts/quality-gate.sh public-release`) runs in the public repository's CI on every pull request and manual run (`gh workflow run ci.yml --ref main`), beside the same run's other jobs, on the pull request's own commit; never on a push to `main` or on a development machine. A tag runs no gate: it publishes what that run built.
 
-- **The release jobs.** `release` runs the groups every pull request runs: `dynamic-scan` in three shards (1/3 the self-test and both profiles' inference passes, 2/3 the shipped profile's admin pass, 3/3 the all-flags one; `Release gate dynamic-scan floors over both passes` then judges each profile's floors, the stale accepted alerts included, over its two passes, `dast-scan.py --judge`), `security`, and `package` in two (1/2 the module checksums, go vet, the hot-path guards and the SDK compatibility, 2/2 the load profile and the packages). A pull request's run stays within the account's 20 jobs at once, CodeQL's two and the dependency review included. `Release gate (every group passed)` passes only when every one of them did. The `go-race` and `fuzz` groups and the browser suite run daily on `main` (`daily.yml`); a red daily run refuses the next tag.
+- **The release jobs.** `release` runs the groups every pull request runs: `dynamic-scan` in three shards (1/3 the self-test and both profiles' inference passes, 2/3 the shipped profile's admin pass, 3/3 the all-flags one; `Release gate dynamic-scan floors over both passes` then judges each profile's floors, the stale accepted alerts included, over its two passes, `dast-scan.py --judge`), `security`, and `package` in two (1/2 the module checksums, go vet, the hot-path guards and the SDK compatibility, 2/2 the load profile and the packages). A pull request's run stays within the account's 20 jobs at once, CodeQL's two and the dependency review included. `Release gate (every group passed)` passes only when every one of them did. The `go-race` and `fuzz` groups and the `browser` group (the console's browser suite and the site's browser specs) run daily on `main` (`daily.yml`); a red daily run refuses the next tag.
 - **Nothing runs twice in a run.** The same run's other jobs run the rest of the release gate, so the release jobs leave it out: the `checks` group (the fast gate's static and unit jobs), the `go` group (the fast gate's Go and PostgreSQL jobs, and `go-race` under the race detector), and of the `security` group what the fast gate runs and the publication's full scan (the Security scan jobs, live advisory data). `scripts/test_public_gate.py` fails when the release jobs leave out a command no other job runs.
 - **The tag needs them.** The release's evidence job runs `python3 scripts/release-evidence.py check --repository <repository> --sha <commit>`: it reads the commit's own `ci.yml` and `scripts/quality-gate-checks.sh` and fails closed unless every group of `public_release_groups` has its jobs (fixed or planned) and a completed, successful run on that exact commit, from a pull request of this repository or a manual run, reports every expected job (the fixed groups and shards, the plan, the two aggregates) as passed at its latest attempt. A fork's run is never evidence. It never waits: a run still going refuses the tag at once. Before it, `release-evidence.py daily` refuses while the latest completed daily run on `main` is red.
 - **Proof.** `scripts/test_gate_groups.py` and `scripts/test_public_gate.py` prove the jobs cover the gate and the aggregates' verdicts; `scripts/test_release_evidence.py` the evidence check, the daily verdict and the build record.
@@ -189,6 +189,26 @@ The release gate (`scripts/quality-gate.sh public-release`) runs in the public r
 **A failed job reruns alone:** `gh run rerun <run> --repo m7gtw/gateway --failed`. The evidence check reads every attempt's jobs and keeps each job's latest. The build's artifacts are kept 30 days: an older commit needs a manual run on `main` before its tag.
 
 **Twenty jobs at once.** The account runs at most 20 jobs at once; a pull request's run has about 25, most of them a few minutes long. A push to `main` seeds the caches with about eleven jobs for up to 13 minutes, so a pull request opened right after a merge queues behind them.
+
+## One profile, every section
+
+The gate has two profiles, and the workflows run one: `scripts/quality-gate.sh public` and `public-release`. A section or a block kept to the other profile runs in no job while CI stays green. About twenty did for some days after the code moved to one repository: the documentation checks, the release content, the security proofs, the dependency health, the site's tests and builds and several tooling tests.
+
+So the profile decides only which job runs a section, never whether one runs. `scripts/test_public_gate.py` reads the profiles from the workflows' own `scripts/quality-gate.sh` lines and fails on any command that only a profile no workflow runs would run. Where each of those sections runs now:
+
+| Section | Job |
+| --- | --- |
+| Documentation checks (`verify-docs.py`, paragraph length, design tokens, the rendered pages, docs coverage, configuration parity, feature flags, the Quickstart markers), release content | `Gate static-1` |
+| Security proofs, dependency health | `Gate static-1`; dependency health again in `Release gate security`, which also requires a recent snapshot |
+| The sleep budget's growth | `Gate static-2` |
+| The gate's, the runner's and the repository checks' own tests; the release content, design token, documentation and Terraform tooling tests | `Gate unit` |
+| The site's tests, the documentation site (build, tests, link check), the benchmark page, the landing and blog | `Gate unit` |
+| The site's browser specs | `Daily browser K/8` (`daily.yml`), with the console's browser suite |
+| Personal data and other products' names, and the test of the names check | `Personal data and other products' names (private lists)`: the lists are secrets, which the test requires under CI too, so the gate runs none of the three |
+| The Quickstart as written (`scripts/run-quickstart.py run`) | no job ([Executable Quickstart](#executable-quickstart)); the gate checks its markers only |
+| Semgrep | `Semgrep CE security rules`; the gate's own scan over a second, exported tree was removed |
+
+The static jobs check out the complete history: the parity and sleep-budget ratchets compare with the pull request's base (`GATEWAY_PARITY_BASE_REF`), and the release content with the last release's commit. The unit job installs the documentation site's and the landing's locked dependencies before the gate, which never downloads.
 
 ## Release gate groups and shards
 
@@ -370,7 +390,6 @@ Timings were measured on the development machine (12 Apple cores) and scaled to 
 | Run | Local measurement | Estimate on the runner |
 | --- | --- | --- |
 | Push or pull request | fast gate 331 s with coverage (cold Go round 195 s on 2 CPUs), secret scan 11 s, Semgrep 35–53 s; a push also installs the pinned scanners without a cache ([caches](#caches)): 68 s cold on the development machine | about 35 minutes billed for a pull request (three parallel jobs, about 25 minutes of wall time); a push about 4 to 5 more for the scanner install |
-| Push or pull request that changes a Quickstart input | the whole Quickstart in 35 s with a warm build cache (the build 19 s of it); cold, the image build alone took 47 s in an empty builder | about 4 to 6 minutes billed, in parallel with the fast gate, so the wall time of the run does not grow; the path filter adds about 1 billed minute to every push. Not yet measured on a runner |
 | Tag | tools 80 s, multi-arch build 50 s, capture and replay with the image 118 s (amd64) and 110 s (arm64) | about 45 minutes billed; about 20 to 25 minutes of wall time (version 1, image about 5, scans about 15 in parallel, publish about 2) |
 | Full suite | 16 parallel jobs: the slowest shard 21.5–23 minutes (go-race 1/5); before the shards, go-race alone took 94 minutes | about 260 minutes billed (each shard repeats its setup); about 22 to 23 minutes of wall time |
 
@@ -420,7 +439,7 @@ There is no local gate: `scripts/quality-gate.sh` refuses every mode on a workst
 - `scripts/ci-local.sh --job <job>`: one job of the public workflow, on a commit's clone, as CI runs it.
 - `python3 scripts/check-workflows.py` with the pinned zizmor of `scripts/install-security-tools.sh`: the workflow security lint the gate runs.
 - `python3 scripts/install-ci-tools.py --dir <bin> gitleaks actionlint crane`, then `python3 scripts/security_secrets.py --tool <bin>/gitleaks` and `python3 scripts/check-tracked-artifacts.py`.
-- `python3 scripts/semgrep-gate.py install`, then `python3 scripts/semgrep-gate.py` (both trees, as the full gate), or `python3 scripts/semgrep-scan.py --rules <rules checkout>` (this tree, as the CI job).
+- `python3 scripts/semgrep-scan.py --rules <rules checkout>` (this tree, as the CI job).
 - `python3 scripts/check-terraform-local.py`, with Docker and k3d: the [Terraform local install](#terraform-local-install) end to end.
 - `PATH=<bin>:$PATH scripts/rehearse-release-signing.sh` after `install-ci-tools.py --dir <bin> cosign crane`, with Docker and the security profile's Syft: the signature rehearsal above (`REHEARSAL_PORT`, `REHEARSAL_REGISTRY_NAME`).
 - With a `docker-container` buildx builder: `BUILDX_BUILDER=<builder> scripts/build-release-image.sh <out>` (it refuses a modified tree; `RELEASE_IMAGE_ALLOW_MODIFIED=1` builds one for a rehearsal and the image says so), then `scripts/security-scan.sh --publication <id> --image-archive <out>/linux-amd64.oci.tar --image-sha256 <its SHA-256 from image.json>` (and the same for linux-arm64), then `scripts/publish-release-image.sh <out> localhost:<port>/<name> <version> <index digest>` against a disposable local registry (a ghcr.io name also needs `REPOSITORY_VISIBILITY=private` or `public`; `scripts/test_publish_release_image.py` checks both modes with stand-ins).
@@ -449,4 +468,4 @@ The site (docs, landing page and blog) deploys from the public repository's CI: 
 
 ## Release content in the tag's version job
 
-The blog and most of the docs stay in this repository, so the public tag cannot read them. The private release gate holds them (`scripts/check-release-content.py --release-gate` in the `checks` group): the declared version's sections, their docs pages and their feature posts. The tag's version job checks only the version and the commit; it reads no notes. By the [release skill](../skills/release/SKILL.md), a final version's notes link the release post `https://m7gtw.com/blog/m7gtw-<x-y-z>/` (dots as hyphens), which `scripts/publish-release-posts.py` writes once the release is out; a release candidate needs no post. After the release, every gate fails until its posts are published and linked.
+The pull request's run holds the release's content: the static job runs `scripts/check-release-content.py --release-gate` on every pull request, which checks the declared version's sections, their docs pages and their feature posts (nothing more than the plain check while the declared version is the last recorded release). The tag's version job checks only the version and the commit; it reads no notes. By the [release skill](../skills/release/SKILL.md), a final version's notes link the release post `https://m7gtw.com/blog/m7gtw-<x-y-z>/` (dots as hyphens), which `scripts/publish-release-posts.py` writes once the release is out; a release candidate needs no post. After the release, every gate fails until its posts are published and linked.

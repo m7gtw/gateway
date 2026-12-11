@@ -309,6 +309,7 @@ class Container(unittest.TestCase):
             "Pinned helm and kubectl": ("image", "scripts/install-ci-tools.py --dir /opt/m7gtw-tooling/ci-bin helm kubectl"),
             "Locked Python environment (OpenAPI semantics)": ("image", "--require-hashes --only-binary=:all: -r scripts/openapi-validation-requirements.lock"),
             "Dependencies (explicit setup; the gate never downloads)": ("fetch", 'go mod download\n'),
+            "Site dependencies (the documentation site and the landing)": ("launcher", 'NPM_PROJECTS = ("web", "docs-site", "site/landing")'),
             "Pinned security tools": ("image", "SECURITY_TOOLS=/opt/m7gtw-tooling/bin sh scripts/install-security-tools.sh"),
             "Test service images (pinned by digest)": ("launcher", 'self.docker.call(["pull", "--quiet", image_ref])'),
             "Allow unprivileged user namespaces": ("job", "unshare --net --map-root-user true"),
@@ -323,6 +324,9 @@ class Container(unittest.TestCase):
             "actionlint": ("job", "-no-color -shellcheck= -pyflakes= .github/workflows/*.yml"),
         }
         self.assertIn('npm --prefix "$project" ci --ignore-scripts', files["fetch"])
+        # The base of the ratchets, which the workflow's gate step names.
+        self.assertIn("GATEWAY_PARITY_BASE_REF: ${{ github.event.pull_request.base.sha }}", WORKFLOW)
+        self.assertIn("GATEWAY_PARITY_BASE_REF=$(git rev-parse --verify -q 'HEAD^{commit}^' || true)\nexport GATEWAY_PARITY_BASE_REF\n", JOB)
         # Reporting and cache steps change no verdict.
         # The task-ID step reads a pull request's commits, head branch and title,
         # which a clone of one commit has none of.

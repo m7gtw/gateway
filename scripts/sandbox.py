@@ -1146,6 +1146,7 @@ FIXER_WRITES = {
     "design tokens": ("design-tokens/**.css", "web/src/**.css", "site/**.css", "docs-site/src/**.css",
                       "docs/**.md", "docs-site/src/**.md"),
     "performance page": ("docs/**.md", "docs/**.json"),
+    "guardrail latency page": ("docs/performance/**.md",),
     "feature flag reference": ("docs/**.md", "docs/**.json"),
     "analytics store benchmark page": ("docs/benchmarks/**.md",),
     "gateway store benchmark page": ("docs/benchmarks/**.md",),

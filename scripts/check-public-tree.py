@@ -53,10 +53,6 @@ every skills/*/SKILL.md (agent guidance is engineering rules only):
   unlinked-guide     an area guide the root AGENTS.md does not link to: the
                      root guide is where a reader learns that it exists
 
-With --agents-only, each AGENTS.md given brings the area guides below its
-directory: they are linted too, and each must be linked from it (private-only
-blocks included, since a private area guide is listed inside one).
-
 The patterns are assembled from parts so this file does not match itself.
 """
 import argparse
@@ -346,23 +342,6 @@ def check_name(rel, allowed=()):
     return findings
 
 
-STAMP = re.compile(r"^\*\*Last updated:\*\* [^\n]*\n(?:[ \t]*\n)?", re.M)
-
-
-def strip_private(text):
-    """The text as the export writes it: private-only blocks and the local
-    "Last updated" stamp removed."""
-    text = STAMP.sub("", text)
-    out, inside = [], False
-    for line in text.splitlines(keepends=True):
-        if MARKER.search(line):
-            inside = "begin" in MARKER.search(line).group(0)
-            continue
-        if not inside:
-            out.append(line)
-    return "".join(out)
-
-
 def check_agents(text, rel="AGENTS.md"):
     findings = []
     for number, line in enumerate(text.splitlines(), 1):
@@ -380,67 +359,40 @@ def area_guides(base):
     return [rel for rel in tree_files(base) if rel.endswith("/AGENTS.md")]
 
 
-def unlinked_guides(base, guide_text, guides, prefix=""):
-    """The area guides the guide at base/AGENTS.md does not link to."""
+def unlinked_guides(guide_text, guides):
+    """The area guides the root AGENTS.md does not link to."""
     linked = {posixpath.normpath(target) for target in LINK.findall(guide_text)}
-    return [f"{prefix}{rel}: unlinked-guide (not linked from {prefix}AGENTS.md)" for rel in guides if rel not in linked]
+    return [f"{rel}: unlinked-guide (not linked from AGENTS.md)" for rel in guides if rel not in linked]
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--root", type=Path, default=ROOT, help="the public tree (default: this checkout)")
-    parser.add_argument("--agents-only", type=Path, metavar="FILE", nargs="+",
-                        help="lint only this contributor guide (e.g. this repository's AGENTS.md with its private-only block removed)")
     args = parser.parse_args(argv)
-    if args.agents_only:
-        findings, scanned, seen = [], 0, set()
-        for path in args.agents_only:
-            if path.resolve() in seen:
-                continue
-            seen.add(path.resolve())
-            raw = path.read_text(encoding="utf-8")
-            text = strip_private(raw)
-            findings += check_agents(text, str(path)) + check_text(str(path), text, ROOT)
-            scanned += 1
-            if path.name != "AGENTS.md":
-                continue
-            base = path.resolve().parent
-            prefix = "" if str(path.parent) in ("", ".") else path.parent.as_posix() + "/"
-            guides = area_guides(base)
-            findings += unlinked_guides(base, raw, guides, prefix)
-            for rel in guides:
-                nested = base / rel
-                if nested.resolve() in seen:
-                    continue
-                seen.add(nested.resolve())
-                text = strip_private(nested.read_text(encoding="utf-8"))
-                findings += check_agents(text, prefix + rel) + check_text(rel, text, base)
-                scanned += 1
+    root = args.root.resolve()
+    findings, scanned = [], 0
+    allowed = load_allowed(root)
+    for rel in tree_files(root):
+        findings += check_name(rel, allowed)
+    for rel, text in text_files(root):
+        scanned += 1
+        findings += check_text(rel, text, root, allowed)
+    agents = root / "AGENTS.md"
+    if not agents.is_file():
+        findings.append("AGENTS.md: missing (the public contributor guide)")
     else:
-        root = args.root.resolve()
-        findings, scanned = [], 0
-        allowed = load_allowed(root)
-        for rel in tree_files(root):
-            findings += check_name(rel, allowed)
-        for rel, text in text_files(root):
-            scanned += 1
-            findings += check_text(rel, text, root, allowed)
-        agents = root / "AGENTS.md"
-        if not agents.is_file():
-            findings.append("AGENTS.md: missing (the public contributor guide)")
-        else:
-            text = agents.read_text(encoding="utf-8")
-            findings += check_agents(text)
-            # Area guides: engineering only, and each one listed in the root
-            # guide, which is where a reader learns that it exists.
-            guides = area_guides(root)
-            findings += unlinked_guides(root, text, guides)
-            for rel in guides:
-                findings += check_agents((root / rel).read_text(encoding="utf-8"), rel)
-        # Public skills are agent guidance too: engineering only.
-        for skill in sorted(root.glob("skills/*/SKILL.md")):
-            rel = skill.relative_to(root).as_posix()
-            findings += check_agents(skill.read_text(encoding="utf-8"), rel)
+        text = agents.read_text(encoding="utf-8")
+        findings += check_agents(text)
+        # Area guides: engineering only, and each one listed in the root
+        # guide, which is where a reader learns that it exists.
+        guides = area_guides(root)
+        findings += unlinked_guides(text, guides)
+        for rel in guides:
+            findings += check_agents((root / rel).read_text(encoding="utf-8"), rel)
+    # Public skills are agent guidance too: engineering only.
+    for skill in sorted(root.glob("skills/*/SKILL.md")):
+        rel = skill.relative_to(root).as_posix()
+        findings += check_agents(skill.read_text(encoding="utf-8"), rel)
     if findings:
         print("\n".join(findings), file=sys.stderr)
         print(f"public tree: {len(findings)} finding(s)", file=sys.stderr)

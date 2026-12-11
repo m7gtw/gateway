@@ -57,7 +57,15 @@ agents:
 
 **Through the API:** `PUT` and `DELETE /api/v1/admin/agents/{id}`, and `POST /api/v1/admin/agents/{id}/kill_switch`. The credential is always referenced by the environment variable's name, never by its value.
 
-**Credential variable from the console or API.** The gateway sends the variable's value to the agent's URL, so a console or API write names it only within limits: it may keep the variable the agent already uses (its current version or its YAML declaration), clear it, or name a new one whose name starts with `AGENT_CREDENTIAL_`, such as `AGENT_CREDENTIAL_SUPPORT`. Any other name answers `422 agent_secret_env_refused`, so whoever may edit agents cannot have another variable of the gateway, such as the database URL, sent to an address they choose. To give a console agent a credential, set `AGENT_CREDENTIAL_<NAME>` in the gateway's environment (or its `_FILE` or secret manager entry) and name it in the agent.
+**Credential variable from the console or API.** The gateway sends the variable's value to the agent's URL, so a console or API write names it only within limits. It may:
+
+- keep the variable the agent already uses (its current version or its YAML declaration);
+- clear it;
+- name a new one whose name starts with `AGENT_CREDENTIAL_`, such as `AGENT_CREDENTIAL_SUPPORT`.
+
+Any other name answers `422 agent_secret_env_refused`, so whoever may edit agents cannot have another variable of the gateway, such as the database URL, sent to an address they choose.
+
+To give a console agent a credential, set `AGENT_CREDENTIAL_<NAME>` in the gateway's environment (or its `_FILE` or secret manager entry) and name it in the agent.
 
 ## How to use it
 
@@ -93,7 +101,16 @@ A stream that stays silent while the agent works gets [keepalive comments](/docs
 
 ### Guardrails on agent calls
 
-With `guardrails` on, a call passes the guardrails that cover `agent:<agent_id>` (a guardrail with an empty `models` list covers every agent): the input stage reads the text and data parts of the message a call sends, before the agent is called; the output stage reads the messages in an answer that is not streamed (a Message, a Task's status message, artifacts and history). A mask rewrites what the agent receives or what the client gets; a block answers a JSON-RPC error `-31003` whose `data` names the guardrail and the stage. While a `mask` or `block` output guardrail covers the agent, a stream (`message/stream`, `SendStreamingMessage`, `tasks/resubscribe`, `SubscribeToTask`) is refused before the agent is called with JSON-RPC error `-32004` and `data.code: guardrail_output_unsupported`: the gateway relays stream events unread, so it cannot hold them. What is read, what is not and why, and every refusal are on [Guardrails: agents and MCP tools](/docs/features/guardrails/#agents-and-mcp-tools).
+With `guardrails` on, a call passes the guardrails that cover `agent:<agent_id>` (a guardrail with an empty `models` list covers every agent):
+
+- The input stage reads the text and data parts of the message a call sends, before the agent is called.
+- The output stage reads the messages in an answer that is not streamed (a Message, a Task's status message, artifacts and history).
+
+A mask rewrites what the agent receives or what the client gets; a block answers a JSON-RPC error `-31003` whose `data` names the guardrail and the stage.
+
+While a `mask` or `block` output guardrail covers the agent, a stream (`message/stream`, `SendStreamingMessage`, `tasks/resubscribe`, `SubscribeToTask`) is refused before the agent is called, with JSON-RPC error `-32004` and `data.code: guardrail_output_unsupported`: the gateway relays stream events unread, so it cannot hold them.
+
+What is read, what is not and why, and every refusal are on [Guardrails: agents and MCP tools](/docs/features/guardrails/#agents-and-mcp-tools).
 
 **Upgrading.** Agent calls passed no guardrail before this release. A guardrail with an empty `models` list now covers every agent: list its model aliases in `models` to keep it to models.
 

@@ -32,8 +32,8 @@ if [ -n "${GATEWAY_GATE_STAGES:-}" ] && [ -z "${CI:-}" ]; then
 fi
 case "$mode" in
   fast|full|release) ;;
-  # The public repository's gate: the fast gate without the steps whose
-  # inputs stay in the private repository (quality-gate-checks.sh).
+  # The gate every pull request and push runs: the fast gate, every section
+  # (quality-gate-checks.sh; the profile changes no section of it).
   public) mode=fast; GATEWAY_GATE_PROFILE=public; export GATEWAY_GATE_PROFILE ;;
   # The release gate of the public repository's tree: what its CI runs on
   # every push to main, one job per group or shard (GATEWAY_GATE_GROUP,

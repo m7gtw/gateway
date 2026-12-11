@@ -137,7 +137,7 @@ RULES = (
     ("scripts/deny_network.py", ALL),
     ("scripts/test-support-packages.txt", ALL),
     ("deploy/validation/test-services/**", ALL),
-    # Guides anywhere: the agents-only lint and the docs checks.
+    # Guides anywhere: the public tree's lint of them and the docs checks.
     ("**AGENTS.md", ("guides", "docs")),
     ("skills/**", ("guides",)),
     ("README.md", ("guides", "docs")),

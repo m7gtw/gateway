@@ -49,12 +49,12 @@ CONSOLE_LIST = "web/src/pages.tsx"
 # (surface, [exact flag ids], statement of why).
 EXCEPTIONS = [
     ("console", ["admin_viewer", "budget_limits", "console_users", "content_key_rotation", "enterprise_license",
-                 "enterprise_trial", "feature_management", "federated_jit", "gitops_source_of_truth", "granular_rbac",
-                 "jwt_inference", "mcp_execution", "membership_roles", "oidc_backchannel_logout", "oidc_epoch_guard",
-                 "oidc_group_policy", "oidc_login", "organizations", "otlp_logs", "otlp_metrics", "otlp_traces",
-                 "provider_key_rotation", "secret_files", "secret_manager", "session_key_rotation", "source_ip_controls",
-                 "stream_admission", "team_admin_console", "team_policy_enforcement", "team_policy_management",
-                 "team_scoped_console", "tpd_limits", "tpm_limits", "ui"],
+                 "enterprise_trial", "external_authorization", "feature_management", "federated_jit", "gitops_source_of_truth",
+                 "granular_rbac", "jwt_inference", "mcp_execution", "membership_roles", "oidc_backchannel_logout",
+                 "oidc_epoch_guard", "oidc_group_policy", "oidc_login", "organizations", "otlp_logs", "otlp_metrics",
+                 "otlp_traces", "provider_key_rotation", "secret_files", "secret_manager", "session_key_rotation",
+                 "source_ip_controls", "stream_admission", "team_admin_console", "team_policy_enforcement",
+                 "team_policy_management", "team_scoped_console", "tpd_limits", "tpm_limits", "ui"],
      "read once at startup (config.RuntimeMutableFeature excludes it): the resources it gates are built at boot, so "
      "the console's Settings & sources list shows its state and source with a Rollout notice and no toggle; the "
      "operator changes it in the YAML and rolls the gateway out (docs/configuration-parity.md: boot flags require a rollout)"),

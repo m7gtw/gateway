@@ -161,12 +161,11 @@ scripts/test_host_isolation.py internal-records
 
 # The export from the development repository and the tools around it (the
 # local reproduction of the public CI, the push, the integration, the
-# Semgrep gate over both trees, the change-log check's public copy) name that repository's export files, which this tree
+# change-log check's public copy) name that repository's export files, which this tree
 # does not hold.
 scripts/ci_local.py missing-path
 scripts/ci-local/job.sh missing-path
 scripts/host-allowlist.txt missing-path
-scripts/semgrep-gate.py missing-path
 scripts/sandbox.py missing-path
 scripts/release_content.py missing-path
 scripts/check-release-content.py missing-path

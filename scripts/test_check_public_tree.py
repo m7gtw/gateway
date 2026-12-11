@@ -21,7 +21,6 @@ spec.loader.exec_module(check)
 
 RECORDS = "docs/" + "internal/notes.md"
 BEGIN = "<!-- private-only" + ":begin -->"
-END = "<!-- private-only" + ":end -->"
 GUIDE = "# Guide\n\n1. **Rule.** Mutable shared state has an owner and a bound.\n"
 
 
@@ -245,9 +244,6 @@ class Guide(unittest.TestCase):
         self.assertEqual(self.findings(GUIDE + "Failure helpers need a contextual failure owner.\n"), [])
         self.assertEqual(self.findings("Test pointer/map/slice mutation.\n"), [])
 
-    def test_stamp_is_stripped_like_the_export(self):
-        self.assertNotIn("Last updated", check.strip_private("# G\n\n**Last updated:** 2026-12-04T20:54:02-03:00 (UTC-3)\n\nRules.\n"))
-
     def test_process_and_portuguese_fail(self):
         own, t = "own" + "er", "T"
         for line in (f"Rule ({own}, 2001-01-01).", "Open one lane at a time.", f"See {t}900.", "Update the checkpoint.",
@@ -258,21 +254,11 @@ class Guide(unittest.TestCase):
             with self.subTest(line=line):
                 self.assertTrue(self.findings(line + "\n"), line)
 
-    def test_private_block_is_stripped_before_linting(self):
-        path = tree({}) / "AGENTS.md"
-        path.write_text(f"# Guide\n{BEGIN}\nRead the lanes first.\n{END}\nRules.\n", encoding="utf-8")
-        result = subprocess.run([sys.executable, str(SCRIPT), "--agents-only", str(path)], capture_output=True, text=True)
-        self.assertEqual(result.returncode, 0, result.stderr)
-
 
 class AreaGuides(unittest.TestCase):
     """An AGENTS.md below the root is an area guide: engineering only, and
-    listed in the root guide, in the public tree and in --agents-only."""
+    listed in the root guide."""
     AREA = "# Area\n\nRules for this area.\n"
-
-    def agents_only(self, root):
-        return subprocess.run([sys.executable, str(SCRIPT), "--agents-only", str(root / "AGENTS.md")],
-                              capture_output=True, text=True, timeout=60)
 
     def test_public_tree_requires_a_link(self):
         unlinked = run(tree({"internal/x/AGENTS.md": self.AREA}))
@@ -286,19 +272,6 @@ class AreaGuides(unittest.TestCase):
                            "internal/x/AGENTS.md": self.AREA + "Open one lane at a time.\n"}))
         self.assertEqual(result.returncode, 1, result.stdout)
         self.assertIn("internal/x/AGENTS.md:4: agents-process", result.stderr)
-
-    def test_agents_only_brings_area_guides(self):
-        root = tree({"AGENTS.md": GUIDE + f"\nSee [x](internal/x/AGENTS.md).\n{BEGIN}\n- [docs](docs/AGENTS.md)\n{END}\n",
-                     "internal/x/AGENTS.md": self.AREA, "docs/AGENTS.md": self.AREA})
-        result = self.agents_only(root)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("(3 files)", result.stdout)
-        (root / "web").mkdir()
-        (root / "web/AGENTS.md").write_text(self.AREA + f"Update the {'check' + 'point'}.\n", encoding="utf-8")
-        result = self.agents_only(root)
-        self.assertEqual(result.returncode, 1, result.stdout)
-        self.assertIn("web/AGENTS.md: unlinked-guide", result.stderr)
-        self.assertIn("web/AGENTS.md:4: agents-process", result.stderr)
 
 
 if __name__ == "__main__":

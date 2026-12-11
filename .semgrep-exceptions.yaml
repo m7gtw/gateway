@@ -175,7 +175,6 @@ rules:
       - scripts/bench-analytics-store.py: 2
       - scripts/bench-gateway-store.py: 4
       - scripts/check-terraform-local.py: 4
-      - scripts/semgrep-gate.py: 3
       - scripts/certify-npx.py: 2
       - scripts/certify-prompt-sdk.py: 1
       - scripts/certify-runtime.py: 6

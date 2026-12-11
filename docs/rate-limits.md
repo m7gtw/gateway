@@ -239,7 +239,9 @@ A request that counts in a key's limits leaves one usage row, with `usage_analyt
 | `mcp:execute` | `mcp` (a tool call or listing names `mcp_tools_call` or `mcp_tools_list`) |
 | `vector_store:read`, `vector_store:write` | `vector_stores`, as before |
 
-The row carries the key, team and organization like any other, no model and no provider, and zero tokens measured (not "unknown"). It has no valuation: a control request is neither a known nor an unknown cost, so no screen shows a cost of zero for it. A handler that names its own operation keeps it. An exempt scope (the model list, the MCP server list, the metrics scrape) leaves no row. A request is recorded once however many times it is admitted, and the calls the gateway makes inside a counted request (an embedding for a vector search, a summary) keep the rows they already wrote.
+The row carries the key, team and organization like any other, no model and no provider, and zero tokens measured (not "unknown"). It has no valuation: a control request is neither a known nor an unknown cost, so no screen shows a cost of zero for it. A handler that names its own operation keeps it.
+
+An exempt scope (the model list, the MCP server list, the metrics scrape) leaves no row. A request is recorded once however many times it is admitted, and the calls the gateway makes inside a counted request (an embedding for a vector search, a summary) keep the rows they already wrote.
 
 **Upgrade.** Request counts in the usage reads, analytics and the request log rise by the control requests; a dashboard that counts requests by operation shows the new operations. Their tokens and cost stay zero and unvalued.
 

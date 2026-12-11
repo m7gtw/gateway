@@ -27,9 +27,10 @@
 # a pass. The only credential is the automatic GITHUB_TOKEN, read-only; the
 # private-lists job also reads two repository secrets, which a pull request
 # from a fork or from Dependabot does not get (that job is skipped there).
-# The race round, the fuzzing and the console's browser suite run once a day
-# on main (daily.yml), not on the pull request: a red daily run refuses the
-# next tag (release.yml). Every job here ends within about eleven minutes.
+# The race round, the fuzzing and the browser suites (the console's and the
+# site's) run once a day on main (daily.yml), not on the pull request: a red
+# daily run refuses the next tag (release.yml). Every job here ends within
+# about eleven minutes.
 # Each aggregate job ("Public quality gate and Go coverage", "Security scan",
 # "Release gate (every group passed)", "Release build")
 # passes only when every job it stands for did; they are the checks the
@@ -115,6 +116,10 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # The static and unit stages compare with history: the parity and
+          # sleep budget ratchets with the pull request's base, the release
+          # content check and its tests with the last release's commit.
+          fetch-depth: ${{ (matrix.stage == 'static' || matrix.stage == 'unit') && '0' || '1' }}
           persist-credentials: false
       - id: node
         name: Node version of the image build
@@ -200,6 +205,13 @@ jobs:
         run: |
           npm --prefix web ci --no-audit --no-fund
           go mod download
+      # The unit stage builds the documentation site and the landing and
+      # runs their checks; as scripts/build-site.sh installs them.
+      - name: Site dependencies (the documentation site and the landing)
+        if: matrix.stage == 'unit'
+        run: |
+          npm --prefix docs-site ci --ignore-scripts --no-audit --no-fund
+          npm --prefix site/landing ci --ignore-scripts --no-audit --no-fund
       # Only the static and unit stages run the scanners and the dead code
       # checks. On every event, exactly as a passed push to main installed
       # them from the same pins (no fallback key); a miss installs them.
@@ -256,6 +268,10 @@ jobs:
           GATEWAY_GATE_SHARD: ${{ matrix.shard }}
           GATEWAY_GATE_CONTENT_MTIMES: "1"
           GATEWAY_GO_COVERAGE_DIR: ${{ runner.temp }}/go-coverage/profiles
+          # The base the ratchets compare with (scripts/check-config-parity.py,
+          # scripts/check-sleep-budget-growth.py); empty on a push or a manual
+          # run, where they derive it from the history.
+          GATEWAY_PARITY_BASE_REF: ${{ github.event.pull_request.base.sha }}
         run: GATEWAY_GATE_RECORDS="$HOME/.cache/m7gtw-gate-records" scripts/quality-gate.sh public
       - name: Gate records (save)
         if: ${{ !cancelled() && github.event_name == 'pull_request' && matrix.records }}

@@ -2,15 +2,15 @@
 """The release gate's groups stay a partition of the whole gate.
 
 scripts/quality-gate-checks.sh tags its steps with in_group, and the
-full-suite workflow runs one job per group. The test runs a copy of the
+workflows run one job per group or shard. The test runs a copy of the
 script in a scratch tree where every command it calls is a logging stub,
 once with the group unset and once per group, and compares what ran: the
 groups together must run exactly the steps of the whole gate, each once,
 apart from the setup every group repeats. A step added outside every group,
 (it then runs once per group), or behind a condition that only holds in
-split mode, fails here. It also
-checks that the workflow runs each group through the real gate. Offline;
-nothing of the real gate runs.
+split mode, fails here. It also checks that the release jobs of ci.yml and
+daily.yml together run the whole public release gate. Offline; nothing of
+the real gate runs.
 """
 from collections import Counter
 import importlib.util
@@ -24,7 +24,6 @@ import unittest
 
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = ROOT / "scripts/quality-gate-checks.sh"
-WORKFLOW = ROOT / ".github/workflows/full.yml"
 # Commands on PATH that the script calls; each stub logs its argv.
 COMMANDS = ("python3", "node", "npm", "go", "gofmt", "kubectl", "git", "date")
 # Repeated by design in every group: the Go toolchain check of the preamble,
@@ -155,30 +154,10 @@ class GateGroups(unittest.TestCase):
         problems = partition_problems(text)
         self.assertTrue(any("split-only.py" in p for p in problems), problems)
 
-    def test_the_semgrep_scan_of_both_trees_runs_in_full_and_release_only(self):
-        # Over the fast gate's time budget: full and release run it, in the
-        # security group; the fast gate keeps only its offline test.
-        step, test = "python3 scripts/semgrep-gate.py", "python3 scripts/test_semgrep_gate.py"
-        tree = StubTree(SCRIPT.read_text(encoding="utf-8"))
-        try:
-            runs = {mode: tree.run(mode) for mode in ("fast", "full", "release")}
-            runs["security"] = tree.run("release", "security")
-            for name, (status, calls, err) in runs.items():
-                self.assertEqual(status, 0, f"{name}: {err[-300:]}")
-                # Its offline test needs the export, so the gate runs it only
-                # where the export is (a private-only line of the gate).
-                self.assertEqual(calls[test], 1 if (ROOT / "scripts/export-public.py").is_file() else 0, name)
-                self.assertEqual(calls[step], 0 if name == "fast" else 1, name)
-        finally:
-            tree.close()
-
     def test_the_site_browser_specs_run_in_full_and_release_only(self):
         # Over the fast gate's time budget (about 5.7 minutes): full and
         # release run them in the browser group; plain fast never does.
-        # Only the development repository's script has them.
         step = "npm --prefix web run test:docs-hosted"
-        if step not in SCRIPT.read_text(encoding="utf-8"):
-            self.skipTest("the site's browser specs are not in this tree's gate")
         tree = StubTree(SCRIPT.read_text(encoding="utf-8"))
         try:
             runs = {mode: tree.run(mode) for mode in ("fast", "full", "release")}
@@ -208,10 +187,9 @@ class GateGroups(unittest.TestCase):
         # own shards cover their plans (Playwright's --shard;
         # test_go_test_shards.py for the Go rounds).
         tree = StubTree(SCRIPT.read_text(encoding="utf-8"))
-        # The browser group runs two Playwright suites: the console's and,
-        # in the development repository, the site's.
-        runners = {"browser": ["npm --prefix web run test:browser"]
-                   + (["npm --prefix web run test:docs-hosted"] if "test:docs-hosted" in SCRIPT.read_text(encoding="utf-8") else []),
+        # The browser group runs two Playwright suites: the console's and
+        # the site's.
+        runners = {"browser": ["npm --prefix web run test:browser", "npm --prefix web run test:docs-hosted"],
                    "go": ["python3 scripts/go-test-shards.py --deny-network --count=1 --timeout=60m"],
                    "go-race": ["python3 scripts/go-test-shards.py --deny-network --race --count=1 --timeout=60m"]}
         suffix = {"browser": " -- --shard=2/3", "go": " --shard 2/3", "go-race": " --shard 2/3"}
@@ -285,28 +263,6 @@ class GateGroups(unittest.TestCase):
             self.assertNotIn("go vet ./...", " ".join(tree.run("release", "package", "2/2")[1]))
         finally:
             tree.close()
-
-    def test_workflow_runs_every_group_through_the_release_gate(self):
-        if not WORKFLOW.is_file():
-            self.skipTest("the repository-root workflow is not in this checkout")
-        text = WORKFLOW.read_text(encoding="utf-8")
-        jobs = re.findall(r'^          - \{group: ([a-z-]+), shard: ("?)([0-9/]*)\2,', text, re.M)
-        self.assertEqual(sorted({group for group, _, _ in jobs}), sorted(script_groups()))
-        shards = {}
-        for group, _, shard in jobs:
-            shards.setdefault(group, []).append(shard)
-        for group, listed in shards.items():
-            with self.subTest(group=group):
-                if listed == [""]:
-                    continue
-                count = int(listed[0].split("/")[1])
-                # Every K of one N, each once: no shard dropped or repeated.
-                self.assertEqual(sorted(listed), sorted(f"{k}/{count}" for k in range(1, count + 1)))
-                self.assertIn(group, ("browser", "go", "go-race"))
-        self.assertIn("GATEWAY_GATE_GROUP: ${{ matrix.group }}", text)
-        self.assertIn("GATEWAY_GATE_SHARD: ${{ matrix.shard }}", text)
-        self.assertRegex(text, r"(?m)^\s+scripts/quality-gate\.sh release$")
-
 
 # The release gate runs in the public CI's release jobs, on every pull request
 # and manual run (scripts/quality-gate.sh public-release, one job per group or

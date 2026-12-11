@@ -88,21 +88,25 @@ const modalitySources: Record<string, string> = {
 };
 // The complexity score's built-in weights and length thresholds
 // (config DefaultComplexityWeights, EffectiveTokenThresholds).
-const dimensionDefaults: [ComplexityDimension, string, number][] = [
-  ["tokens", "Length", 0.1],
-  ["code", "Code", 0.3],
-  ["reasoning", "Reasoning", 0.25],
-  ["technical", "Technical terms", 0.25],
-  ["simple", "Simple-question words (subtracted)", 0.05],
-  ["multi_step", "Multiple steps", 0.03],
-  ["questions", "Many questions", 0.02],
-];
-const keywordLists = [
-  ["code", "Code words"],
-  ["reasoning", "Reasoning words"],
-  ["technical", "Technical terms"],
-  ["simple", "Simple-question words"],
-] as const;
+// Keyed by the field each control edits (weights.<key>, keywords.<key>),
+// so the configuration parity check reads the fields from the code.
+const dimensionDefaults: Record<ComplexityDimension, [string, number]> = {
+  tokens: ["Length", 0.1],
+  code: ["Code", 0.3],
+  reasoning: ["Reasoning", 0.25],
+  technical: ["Technical terms", 0.25],
+  simple: ["Simple-question words (subtracted)", 0.05],
+  multi_step: ["Multiple steps", 0.03],
+  questions: ["Many questions", 0.02],
+};
+const dimensions = Object.keys(dimensionDefaults) as ComplexityDimension[];
+const keywordLists = {
+  code: "Code words",
+  reasoning: "Reasoning words",
+  technical: "Technical terms",
+  simple: "Simple-question words",
+};
+const keywordKeys = Object.keys(keywordLists) as (keyof typeof keywordLists)[];
 const inputKinds = ["image", "audio", "file"] as const;
 const details: Record<string, string> = {
   no_tool_history: "no tool results in the conversation",
@@ -505,15 +509,15 @@ export function ModelAutoRouteFields({
                   (0 to 1, not renormalized; 0 turns a dimension off)
                 </small>
               </legend>
-              {dimensionDefaults.map(([key, label, fallback]) => (
+              {dimensions.map((key) => (
                 <label key={key}>
-                  {label}
+                  {dimensionDefaults[key][0]}
                   <input
                     type="number"
                     min={0}
                     max={1}
                     step="any"
-                    placeholder={String(fallback)}
+                    placeholder={String(dimensionDefaults[key][1])}
                     value={auto.complexity?.weights?.[key] ?? ""}
                     onChange={(e) => {
                       const weights = { ...auto.complexity?.weights };
@@ -577,9 +581,9 @@ export function ModelAutoRouteFields({
                   <option value="replace">Replace the built-in words</option>
                 </select>
               </label>
-              {keywordLists.map(([key, label]) => (
+              {keywordKeys.map((key) => (
                 <label key={key}>
-                  {label}{" "}
+                  {keywordLists[key]}{" "}
                   <small>(one per line; empty keeps the built-in list)</small>
                   <textarea
                     rows={2}
@@ -1283,11 +1287,7 @@ export function ModelAutoRouteFields({
                       <tbody>
                         {decision.dimensions.map((d) => (
                           <tr key={d.name}>
-                            <td>
-                              {dimensionDefaults.find(
-                                ([k]) => k === d.name,
-                              )?.[1] || d.name}
-                            </td>
+                            <td>{dimensionDefaults[d.name]?.[0] || d.name}</td>
                             <td>{d.value}</td>
                             <td>{d.weight}</td>
                             <td>{d.contribution}</td>

@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
-"""The public profile of the gate reads only what the public tree holds.
+"""The public profile of the gate, the only one a workflow runs, is the whole gate.
 
 scripts/quality-gate.sh public runs scripts/quality-gate-checks.sh with
 GATEWAY_GATE_PROFILE=public. The test runs a copy of the checks script in a
 scratch tree where every command only logs its arguments, once per profile,
-and proves that the public run names no private input (the documentation,
-the docs site, the landing, the media, the qualification campaigns, the
-export tooling), that every script it runs exists in this tree, and that the
-private run is a superset of the public one. It also proves the split by
+and proves that every script the public run names exists in this tree, and
+that no command runs only in a profile no workflow runs (the profiles are
+read from the workflows' own scripts/quality-gate.sh lines): a section kept
+to such a profile runs nowhere while CI stays green, as about twenty did
+after the code moved to one repository. It also proves the split by
 stage CI uses (GATEWAY_GATE_STAGES): the stages' runs add up to exactly the
 whole gate, each step in one stage, and the public workflow has a job for
 every stage that has a step, and a job for every shard of a sharded stage
@@ -36,10 +37,20 @@ SCRIPT = ROOT / "scripts/quality-gate-checks.sh"
 # (the export itself, the documentation site, the isolated runner's launcher).
 IN_PRIVATE_TREE = (ROOT / "scripts/export-public.py").is_file()
 COMMANDS = ("python3", "node", "npm", "go", "gofmt", "kubectl", "git", "date")
-PRIVATE = re.compile(r"(?<![\w/])(?:docs/|docs-site\b|site/|media/|deploy/validation/(?!test-services)|"
-                     r"scripts/(?:export-public|run-quickstart|verify-docs|design-tokens|render-performance|"
-                     r"render-feature-flags|check-paragraph-length|check-docs-coverage|check-config-parity|"
-                     r"check-feature-flags|bench-|check-benchmark-site|test_gate_groups))")
+# The sections that ran in no job while they were kept to the profile no
+# workflow runs: one command of each, which the public fast gate now runs.
+REVIVED = ("python3 scripts/verify-docs.py", "python3 scripts/check-paragraph-length.py", "python3 scripts/design-tokens.py check",
+           "python3 scripts/render-performance.py --check", "python3 scripts/render-feature-flags.py --check",
+           "python3 scripts/check-docs-coverage.py", "python3 scripts/check-config-parity.py",
+           "python3 scripts/check-feature-flags.py", "python3 scripts/check-release-content.py --release-gate",
+           "python3 scripts/check-security-proofs.py", "python3 scripts/check-dependency-health.py",
+           "python3 scripts/check-sleep-budget-growth.py", "python3 scripts/test_gate_groups.py",
+           "python3 scripts/test_host_isolation.py", "python3 scripts/test_ci_local.py",
+           "python3 scripts/test_check_sleep_budget_growth.py", "python3 scripts/test_check_release_content.py",
+           "python3 scripts/test_design_tokens.py", "python3 scripts/test_verify_docs.py",
+           "python3 scripts/test_terraform_local.py", "node --test site/test/*.test.ts",
+           "npm --prefix docs-site run build", "npm --prefix site/landing run build",
+           "python3 scripts/check-benchmark-site.py")
 
 
 STAGES = ("static", "unit", "go", "postgres", "browser-export")
@@ -178,13 +189,95 @@ def matrix_problems(text, stages):
     return problems
 
 
+ENTRY = ROOT / "scripts/quality-gate.sh"
+WORKFLOWS = ROOT / ".github/workflows"
+
+
+def entry_profiles():
+    """{argument of scripts/quality-gate.sh: the profile it runs}, from the
+    entry point's own case arms; an arm that sets none runs the checks
+    script's default."""
+    default = re.search(r'^profile="\$\{GATEWAY_GATE_PROFILE:-([a-z]+)\}"$', SCRIPT.read_text(encoding="utf-8"), re.M).group(1)
+    body = ENTRY.read_text(encoding="utf-8").split('case "$mode" in\n', 1)[1].split("\nesac\n", 1)[0]
+    profiles = {}
+    for names, action in re.findall(r"^  ([a-z|-]+)\) (.*)$", body, re.M):
+        chosen = re.search(r"GATEWAY_GATE_PROFILE=([a-z]+);", action)
+        for name in names.split("|"):
+            profiles[name] = chosen.group(1) if chosen else default
+    return profiles
+
+
+def workflow_profiles(texts=None):
+    """The profiles the workflows' jobs run: every scripts/quality-gate.sh
+    ARGUMENT of a line that is neither a comment nor a step's name, in
+    every workflow."""
+    if texts is None:
+        texts = [path.read_text(encoding="utf-8") for path in sorted(WORKFLOWS.glob("*.yml"))]
+    known, found = entry_profiles(), set()
+    for text in texts:
+        for line in text.splitlines():
+            if line.lstrip().startswith(("#", "name:", "- name:")):
+                continue
+            for argument in re.findall(r"scripts/quality-gate\.sh ([a-z-]+)", line):
+                found.add(known[argument])
+    return found
+
+
+def script_profiles(text=None):
+    """The profiles the checks script accepts."""
+    text = SCRIPT.read_text(encoding="utf-8") if text is None else text
+    return set(re.search(r'^case "\$profile" in\n  ([a-z| ]+)\) ;;$', text, re.M).group(1).replace("|", " ").split())
+
+
+def every_group(text):
+    """The script as if the public release gate ran every group and left
+    nothing to the other jobs."""
+    groups = re.search(r"^  all \| ([a-z| -]+)\) ;;$", text, re.M).group(1).replace("|", " ").split()
+    listed = re.search(r'^public_release_groups="[a-z -]+"$', text, re.M).group(0)
+    covered = '  [ "$profile" = public ] && [ "$mode" = release ] || return 1\n'
+    assert text.count(covered) == 1
+    return text.replace(listed, 'public_release_groups="' + " ".join(groups) + '"', 1).replace(covered, "  return 1\n", 1)
+
+
+def unrun_profile_problems(script_text=None, workflow_texts=None):
+    """Each command the fast or the release gate runs only in a profile no
+    workflow job runs. What a run profile's release gate leaves to the same
+    CI run's other jobs is not this test's (left_out_problems): the
+    comparison is with that profile running every group."""
+    text = SCRIPT.read_text(encoding="utf-8") if script_text is None else script_text
+    ran = workflow_profiles(workflow_texts)
+    by_ci = set()
+    for profile in sorted(ran & script_profiles(text)):
+        by_ci |= set(run(profile, script_text=text, with_cwd=True))
+        if profile == "public":
+            by_ci |= set(run(profile, mode="release", extra=RELEASE_ENV, script_text=every_group(text), with_cwd=True))
+        else:
+            by_ci |= set(run(profile, mode="release", extra=RELEASE_ENV, script_text=text, with_cwd=True))
+    problems = []
+    for profile in sorted(script_profiles(text) - ran):
+        for mode in ("fast", "release"):
+            calls = run(profile, mode=mode, extra=RELEASE_ENV if mode == "release" else (), script_text=text, with_cwd=True)
+            problems += [f"only the {profile} profile's {mode} gate runs it, and no workflow runs that profile: {command}"
+                         for command in sorted(set(calls) - by_ci)]
+    return problems
+
+
 class PublicProfile(unittest.TestCase):
-    def test_public_run_reads_no_private_input(self):
+    def test_the_public_run_holds_the_sections_once_kept_to_another_profile(self):
         calls = run("public")
-        private = [c for c in calls if PRIVATE.search(c)]
-        self.assertEqual(private, [])
+        self.assertEqual([c for c in REVIVED if c not in calls], [])
         self.assertTrue(any("check-public-tree.py" in c for c in calls))
         self.assertTrue(any("go-test-shards.py" in c for c in calls))
+        # The private lists are secrets of a job of their own (ci.yml,
+        # private-lists): the gate, which has no list, does not run them.
+        # The test of the names check reads the list too, and requires it
+        # under CI.
+        self.assertEqual([c for c in calls if "check-private-data.py" in c or "check-neutral-names.py" in c
+                          or "test_check_neutral_names.py" in c], [])
+        lists = job_block(WORKFLOW.read_text(encoding="utf-8"), "private-lists")
+        self.assertIn("python3 scripts/check-private-data.py --require-list", lists)
+        self.assertIn("python3 scripts/check-neutral-names.py --require-list", lists)
+        self.assertIn("python3 scripts/test_check_neutral_names.py", lists)
 
     def test_every_script_it_runs_is_in_this_tree(self):
         for call in run("public"):
@@ -192,14 +285,40 @@ class PublicProfile(unittest.TestCase):
                 with self.subTest(script=script):
                     self.assertTrue((ROOT / script).is_file(), script)
 
-    def test_private_run_contains_the_public_run(self):
-        private, public = run("private"), run("public")
-        self.assertEqual([c for c in public if c not in private and "check-public-tree.py" not in c], [])
-        # The public repository's copy has no private steps at all.
-        if "private_tree" in SCRIPT.read_text(encoding="utf-8"):
-            self.assertGreater(len(private), len(public))
-        else:
-            self.assertEqual(private, public)
+    def test_no_command_runs_only_in_a_profile_no_workflow_runs(self):
+        self.assertEqual(workflow_profiles(), {"public"})
+        self.assertEqual(script_profiles(), {"private", "public"})
+        self.assertEqual(unrun_profile_problems(), [])
+
+    def test_a_section_or_a_block_kept_to_an_unrun_profile_is_caught(self):
+        text = SCRIPT.read_text(encoding="utf-8")
+        section = "if in_group checks && section 'documentation checks' always; then"
+        block = "python3 scripts/check-sleep-budget-growth.py\n"
+        for planted, lost in ((text.replace(section, 'if in_group checks && [ "$profile" != public ] && ' + section[len("if in_group checks && "):], 1),
+                               "python3 scripts/verify-docs.py"),
+                              (text.replace(block, 'if [ "$profile" != public ]; then\n' + block + "fi\n", 1),
+                               "python3 scripts/check-sleep-budget-growth.py"),
+                              # Only the release mode of the unrun profile.
+                              (text.replace("python3 scripts/check-security-proofs.py\n",
+                                            'python3 scripts/check-security-proofs.py\n[ "$profile$mode" != privaterelease ] || python3 scripts/planted-check.py\n', 1),
+                               "python3 scripts/planted-check.py")):
+            with self.subTest(lost=lost):
+                self.assertNotEqual(planted, text)
+                problems = unrun_profile_problems(planted)
+                self.assertTrue(any(lost in p and "private" in p for p in problems), problems)
+
+    def test_a_profile_a_workflow_runs_is_not_reported(self):
+        # The same planted block passes once a workflow job runs that
+        # profile: scripts/quality-gate.sh release is the private one.
+        text = SCRIPT.read_text(encoding="utf-8")
+        block = "python3 scripts/check-sleep-budget-growth.py\n"
+        planted = text.replace(block, 'if [ "$profile" != public ]; then\n' + block + "fi\n", 1)
+        workflow = "        run: scripts/quality-gate.sh release\n"
+        self.assertEqual(workflow_profiles([workflow]), {"private"})
+        self.assertEqual([p for p in unrun_profile_problems(planted, [workflow]) if "check-sleep-budget-growth.py" in p], [])
+        # A comment or a step's name that names the entry point runs nothing.
+        self.assertEqual(workflow_profiles(["# scripts/quality-gate.sh release\n",
+                                            "      - name: scripts/quality-gate.sh release (one group)\n"]), set())
 
     def test_public_profile_is_fast_or_release_only(self):
         linux = Path(tempfile.mkdtemp(prefix="uname-"))
@@ -217,7 +336,6 @@ class PublicProfile(unittest.TestCase):
         self.assertIn("profile of the fast and release gates", result.stderr)
         calls = run("public", mode="release", extra=RELEASE_ENV)
         self.assertTrue(any("go-test-shards.py --deny-network --race" in c for c in calls))
-        self.assertEqual([c for c in calls if PRIVATE.search(c)], [])
 
 
 GO_COMMAND = re.compile(r"\bgo (?:run|vet|build|test)\b((?:\s+-[A-Za-z][\w=.-]*)*)((?:\s+\./[\w./-]+)+)")
@@ -411,7 +529,8 @@ class DeferredProducers(unittest.TestCase):
         names = [n for n, _a, _b in gate_records.sections(SCRIPT.read_text(encoding="utf-8"))]
         reusable = "".join(f"{n}\trun R1 at T1, commit abc, report /r.json\n" for n in names
                            if n not in gate_records.NEVER_REUSED and n not in reused_but)
-        return (("RECORDS_REUSABLE", reusable), ("RECORDS_DEFERRABLE", "console build\trun R1 at T1, commit abc, report /r.json\n"))
+        deferrable = "".join(f"{n}\trun R1 at T1, commit abc, report /r.json\n" for n in ("console build", "documentation site"))
+        return (("RECORDS_REUSABLE", reusable), ("RECORDS_DEFERRABLE", deferrable))
 
     def test_everything_reused_builds_nothing(self):
         result, calls = run("public", slow=("never-matches",), extra=self.records())
@@ -419,6 +538,16 @@ class DeferredProducers(unittest.TestCase):
         self.assertIn("gate: static: console build deferred, inputs unchanged since run R1", result.stdout)
         self.assertNotIn("npm --prefix web run build", "\n".join(calls))
         self.assertFalse([c for c in calls if c.startswith(("go ", "npm "))], calls)
+
+    def test_the_benchmark_page_gets_the_site_build_first(self):
+        # The documentation site is a producer too: the page the check
+        # reads is its build's.
+        result, calls = run("public", slow=("never-matches",), extra=self.records(reused_but=("benchmark page",)))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        steps = [c for c in calls if "docs-site run build" in c or "check-benchmark-site.py" in c]
+        self.assertEqual(len(steps), 2, calls)
+        self.assertIn("docs-site run build", steps[0])
+        self.assertIn("gate: unit: documentation site (deferred until now: a later section runs)", result.stdout)
 
     def test_a_later_section_that_runs_gets_the_build_first(self):
         result, calls = run("public", slow=("never-matches",), extra=self.records(reused_but=("timeout policy",)))
@@ -824,6 +953,9 @@ class ReleaseJobs(unittest.TestCase):
 # What the public release gate leaves to the same CI run's other jobs, with
 # where they run it. Everything else it leaves out must be a command the
 # public fast gate's jobs run.
+# The free loopback port the site's browser specs serve the build on.
+SITE_PORT = ('python3 -I -c import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); '
+             'print(s.getsockname()[1]); s.close()')
 LEFT_TO_OTHER_JOBS = {
     # The fast gate's Go jobs (every package, no service), its PostgreSQL
     # jobs (the gateway package, the Enterprise modules that drive a
@@ -835,18 +967,18 @@ LEFT_TO_OTHER_JOBS = {
     # The daily run's browser jobs (GATEWAY_GATE_GROUP=browser, daily.yml).
     "node web/scripts/check-browser.mjs": "browser",
     "npm --prefix web run test:browser": "browser",
+    # The same jobs: the site's browser specs, on the site built there.
+    "node web/scripts/check-browser.mjs chromium webkit": "browser",
+    "scripts/build-site.sh --offline": "browser",
+    SITE_PORT: "browser",
+    "npm --prefix web run test:docs-hosted": "browser",
 }
 
 
 def all_groups_text():
     """The gate as if the public release gate ran every group and left
     nothing to the other jobs: the baseline of what it leaves out."""
-    text = SCRIPT.read_text(encoding="utf-8")
-    groups = re.search(r"^  all \| ([a-z| -]+)\) ;;$", text, re.M).group(1).replace("|", " ").split()
-    listed = re.search(r'^public_release_groups="[a-z -]+"$', text, re.M).group(0)
-    covered = '  [ "$profile" = public ] && [ "$mode" = release ] || return 1\n'
-    assert text.count(covered) == 1
-    return text.replace(listed, 'public_release_groups="' + " ".join(groups) + '"', 1).replace(covered, "  return 1\n", 1)
+    return every_group(SCRIPT.read_text(encoding="utf-8"))
 
 
 def left_out_problems(script_text=None, workflow_text=None):

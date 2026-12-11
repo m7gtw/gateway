@@ -62,7 +62,13 @@ Keys of the `models[].passthrough` block:
 
 The exclusive passthrough alias must be a safe 1–64 character URL segment: letters/digits first, followed by letters, digits, dots, underscores or hyphens. It must have exactly one target. No implicit alias-family, cache, retry or fallback broadens the native action.
 
-**Keepalive comments.** Passthrough relays the provider's bytes unchanged, so the gateway's [keepalive comments](/docs/features/stream-timeouts/#keepalive-comments-to-the-client) are off for it by default. An SSE passthrough behind a proxy or load balancer with an idle timeout can be cut while the provider is silent: set `client_keepalive: true` on the alias to opt in. The only bytes added are comment lines (`: keepalive`, a blank line) written between two events of a `200 text/event-stream` answer, never inside an event, never to a JSON, binary or error answer. Everything the provider sent still reaches the client in order and unchanged, and usage measurement and request logs never see the comments. The field is read for each new request; it is a field of the alias in YAML, the model API and the console (**Models**, passthrough editor), with the same default everywhere. The comment is the same one every other SSE answer gets; clients that parse every block as JSON would fail on it, so enable it only for clients that follow the SSE format.
+**Keepalive comments.** Passthrough relays the provider's bytes unchanged, so the gateway's [keepalive comments](/docs/features/stream-timeouts/#keepalive-comments-to-the-client) are off for it by default. An SSE passthrough behind a proxy or load balancer with an idle timeout can be cut while the provider is silent: set `client_keepalive: true` on the alias to opt in.
+
+The only bytes added are comment lines (`: keepalive`, a blank line) written between two events of a `200 text/event-stream` answer, never inside an event, never to a JSON, binary or error answer. Everything the provider sent still reaches the client in order and unchanged, and usage measurement and request logs never see the comments.
+
+The field is read for each new request; it is a field of the alias in YAML, the model API and the console (**Models**, passthrough editor), with the same default everywhere.
+
+The comment is the same one every other SSE answer gets; clients that parse every block as JSON would fail on it, so enable it only for clients that follow the SSE format.
 
 Paths cannot contain another authority/URL, query, fragment, dot segment or ambiguous encoded slash/backslash. The request query is limited to 8192 bytes, each value to 1024; duplicate names and unlisted names are rejected. Allow only query parameters your selected endpoint actually needs. Enabling a suffix grants the configured subtree, while retaining the same host and prefix.
 

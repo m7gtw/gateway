@@ -64,7 +64,15 @@ agents:
 
 **Through the API:** `PUT` and `DELETE /api/v1/admin/agents/{id}` with `"protocol": "ag_ui"`, and `POST /api/v1/admin/agents/{id}/kill_switch`. The credential is always referenced by the environment variable's name, never by its value.
 
-**Credential variable from the console or API.** The gateway sends the variable's value to the agent's URL, so a console or API write names it only within limits: it may keep the variable the agent already uses (its current version or its YAML declaration), clear it, or name a new one whose name starts with `AGENT_CREDENTIAL_`, such as `AGENT_CREDENTIAL_SUPPORT`. Any other name answers `422 agent_secret_env_refused`, so whoever may edit agents cannot have another variable of the gateway, such as the database URL, sent to an address they choose. To give a console agent a credential, set `AGENT_CREDENTIAL_<NAME>` in the gateway's environment (or its `_FILE` or secret manager entry) and name it in the agent.
+**Credential variable from the console or API.** The gateway sends the variable's value to the agent's URL, so a console or API write names it only within limits. It may:
+
+- keep the variable the agent already uses (its current version or its YAML declaration);
+- clear it;
+- name a new one whose name starts with `AGENT_CREDENTIAL_`, such as `AGENT_CREDENTIAL_SUPPORT`.
+
+Any other name answers `422 agent_secret_env_refused`, so whoever may edit agents cannot have another variable of the gateway, such as the database URL, sent to an address they choose.
+
+To give a console agent a credential, set `AGENT_CREDENTIAL_<NAME>` in the gateway's environment (or its `_FILE` or secret manager entry) and name it in the agent.
 
 ## How to use it
 
@@ -162,7 +170,9 @@ A run that stays silent while the agent works gets [keepalive comments](/docs/fe
 
 ## Guardrails on runs
 
-With `guardrails` on, a run passes the input guardrails that cover `agent:<agent_id>` (a guardrail with an empty `models` list covers every agent) before the agent is called. They read `messages[].content` (a string, the `text` of its content parts, a tool message's result, every string of an object content) and `context[].value`, which agents add to their prompt. A mask rewrites what the agent receives; a block answers `400 guardrail_blocked`. `state` and `forwardedProps` are not read: they are the application's structured state and the frontend's configuration, which the agent keeps or passes on as data, and text meant for the model travels in `messages` or `context`.
+With `guardrails` on, a run passes the input guardrails that cover `agent:<agent_id>` (a guardrail with an empty `models` list covers every agent) before the agent is called. They read `messages[].content` (a string, the `text` of its content parts, a tool message's result, every string of an object content) and `context[].value`, which agents add to their prompt. A mask rewrites what the agent receives; a block answers `400 guardrail_blocked`.
+
+`state` and `forwardedProps` are not read: they are the application's structured state and the frontend's configuration, which the agent keeps or passes on as data, and text meant for the model travels in `messages` or `context`.
 
 A run always answers with a stream of events the gateway relays unread, so a `mask` or `block` output guardrail on the agent refuses every run with `400 guardrail_output_unsupported` before the agent is called. Output monitors alone let runs through. Details: [Guardrails: agents and MCP tools](/docs/features/guardrails/#agents-and-mcp-tools).
 

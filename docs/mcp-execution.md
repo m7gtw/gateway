@@ -248,7 +248,9 @@ mcp_execution:
 
 - Each user connects their own account in **MCP connections**.
 - The gateway discovers the authorization server (RFC 9728, RFC 8414/OIDC), requires PKCE S256, sends `resource` (RFC 8707), and uses single-use `state`.
-- The token is stored encrypted; refresh is serialized across replicas by a short claim on the grant, without holding a database transaction during the call to the authorization server. A refresh, once sent, runs to its end (at most 20 seconds) even when the request that started it goes away, and its answer is stored: an authorization server that rotates refresh tokens has already spent the old one by then, so dropping the answer would end the user's connection on every replica. Disconnecting revokes at the provider when it publishes a `revocation_endpoint`.
+- The token is stored encrypted; refresh is serialized across replicas by a short claim on the grant, without holding a database transaction during the call to the authorization server.
+- A refresh, once sent, runs to its end (at most 20 seconds) even when the request that started it goes away, and its answer is stored: an authorization server that rotates refresh tokens has already spent the old one by then, so dropping the answer would end the user's connection on every replica.
+- Disconnecting revokes at the provider when it publishes a `revocation_endpoint`.
 - Only a refusal from the token endpoint (HTTP 400/401, such as `invalid_grant`) ends the connection and asks the user to connect again. A timeout, network error, 5xx, or 429 keeps the grant: the current access token is used while it is still valid, and otherwise the call answers `503 mcp_credentials_unavailable` and can be retried.
 - Discovery of the authorization server is cached for ten minutes per server, endpoint, and network policy, so changing a server's URL or the trusted origins takes effect on the next call.
 - At execution, the token of the **user who owns the key** applies ([owners](identity-ownership.md)). A key without a human owner gets 401.
@@ -406,7 +408,16 @@ A failure can trigger the `mcp_health_failed` alert ([alerts](alerting.md)).
 | `guardrail_blocked_output` | 502 | An output guardrail of the server blocked the answer; the tool ran. With the guardrail's `refusal`, the answer is instead `200` with a result marked `isError` whose only content is the refusal |
 | `guardrail_unavailable` | 503 | A guardrail service with `on_error: block` could not check the arguments or the answer |
 
-**Guardrails.** With `guardrails` on, a tool call passes the guardrails that cover `mcp:<server_id>` (a guardrail with an empty `models` list covers every server): the input stage reads every string of `arguments` before anything is sent, and a mask rewrites what the server gets; the output stage reads the result's text items, an embedded resource's text and every string of `structuredContent`. Images, audio and blobs are not text. While a `mask` or `block` output guardrail covers the server, relayed progress notifications lose their `message`. A listing (`tools`) is not inspected. Details: [Guardrails: agents and MCP tools](guardrails.md#agents-and-mcp-tools). **Upgrading:** tool calls passed no guardrail before this release; list model aliases in a guardrail's `models` to keep it to models.
+**Guardrails.** With `guardrails` on, a tool call passes the guardrails that cover `mcp:<server_id>` (a guardrail with an empty `models` list covers every server):
+
+- The input stage reads every string of `arguments` before anything is sent, and a mask rewrites what the server gets.
+- The output stage reads the result's text items, an embedded resource's text and every string of `structuredContent`. Images, audio and blobs are not text.
+- While a `mask` or `block` output guardrail covers the server, relayed progress notifications lose their `message`.
+- A listing (`tools`) is not inspected.
+
+Details: [Guardrails: agents and MCP tools](guardrails.md#agents-and-mcp-tools).
+
+**Upgrading:** tool calls passed no guardrail before this release; list model aliases in a guardrail's `models` to keep it to models.
 
 **A call is never repeated.** An error, timeout, or dropped connection does not trigger a retry, because a tool may have side effects. Canceling sends `notifications/cancelled`, but the effect may already have happened: check the target system before calling again.
 

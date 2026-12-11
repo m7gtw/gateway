@@ -71,7 +71,7 @@ shard=$(printf '%s\n' "$entry" | sed -E 's/.*shard: "?([0-9/]*)"?,.*/\1/')
 
 step 'pinned helm and kubectl, the locked OpenAPI environment, the security tools (in the image)'
 export OPENAPI_PYTHON=$tooling/openapi/bin/python
-step 'dependencies (fetched in phase one; the gate never downloads)'
+step 'dependencies, the documentation site and the landing included (fetched in phase one; the gate never downloads)'
 
 if [ "$stage" = postgres ]; then
   step 'test services (pinned by digest, on this container loopback, started by the launcher)'
@@ -87,6 +87,11 @@ fi
 step "scripts/quality-gate.sh public (stage $stage${shard:+, shard $shard})"
 mkdir -p "$RUNNER_TEMP/go-coverage"
 export GATEWAY_GO_COVERAGE_DIR=$RUNNER_TEMP/go-coverage/profiles
+# The base the ratchets compare with. The workflow names the pull request's
+# base; here it is the commit's parent, since the integration squashes a
+# change into one commit (a root commit has none, and the checks say so).
+GATEWAY_PARITY_BASE_REF=$(git rev-parse --verify -q 'HEAD^{commit}^' || true)
+export GATEWAY_PARITY_BASE_REF
 # Every file's time from its content after the console build, as the
 # workflow sets it, so Go's test cache in the cache volume serves what did
 # not change.

@@ -13,8 +13,10 @@
 #            every package and every gateway group in seven shards
 #            (scripts/go-test-shards.py, balanced by scripts/go-test-times.json)
 #   fuzz     GATEWAY_GATE_GROUP=fuzz, every target for 20 s, in two shards
-#   browser  GATEWAY_GATE_GROUP=browser, the whole Playwright suite in the
-#            runner's Google Chrome, in eight shards
+#   browser  GATEWAY_GATE_GROUP=browser, in eight shards: the console's
+#            whole Playwright suite in the runner's Google Chrome, and the
+#            site's browser specs (m7gtw.com as built by scripts/build-site.sh)
+#            in that Chrome and, for the phone checks, in WebKit
 #   record   once v<release/next-version> is tagged, RELEASED.md has its
 #            section and its release post is published
 #            (scripts/check-release-version.py --recorded): a release whose
@@ -104,6 +106,17 @@ jobs:
         run: |
           npm --prefix web ci --no-audit --no-fund
           go mod download
+      # The site's browser specs build the site offline from the npm cache
+      # these installs fill, and their phone checks run in WebKit, at the
+      # version the console's lockfile pins Playwright to.
+      - name: Site dependencies and WebKit (the site's browser specs)
+        if: matrix.group == 'browser'
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/web/.playwright-browsers
+        run: |
+          npm --prefix docs-site ci --ignore-scripts --no-audit --no-fund
+          npm --prefix site/landing ci --ignore-scripts --no-audit --no-fund
+          web/node_modules/.bin/playwright install --with-deps webkit
       - name: Test service images (pinned by digest)
         run: |
           compose=deploy/validation/test-services/compose.yaml
