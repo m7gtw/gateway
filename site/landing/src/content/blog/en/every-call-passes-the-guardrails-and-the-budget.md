@@ -1,6 +1,6 @@
 ---
 title: "Every call passes the guardrails and the budget."
-description: "Guardrails now read agent calls, MCP tools and every inference route that carries text; agent calls, tools, fine-tuning jobs and containers spend the key's budget at a rate you approve."
+description: "Guardrails now read agent calls, MCP tools and every route that carries text, and agents, tools, fine-tuning and containers spend the key's budget at a rate you approve."
 date: 2026-12-10
 author: team
 category: article
