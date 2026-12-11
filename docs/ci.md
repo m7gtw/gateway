@@ -8,12 +8,13 @@ The repository runs three GitHub Actions workflows for this project, all at the 
 - `.github/workflows/daily.yml`, the race round, the fuzzing and the console's browser suite, once a day on `main`; a red run refuses the next tag and opens an issue;
 - `.github/workflows/release.yml` on every `v*` tag: it publishes what the pull request run of that commit built.
 
-The public repository has four more, kept in the development repository's export and placed under `.github/workflows/` by it, so they never run here and spend none of this plan's minutes; each job also names `m7gtw/gateway` in its condition:
+The public repository has five more, kept in the development repository's export and placed under `.github/workflows/` by it, so they never run here and spend none of this plan's minutes; each job also names `m7gtw/gateway` in its condition:
 
 - `codeql.yml`: CodeQL code scanning of Go and JavaScript/TypeScript on every push to `main`, every pull request and weekly;
 - `scorecard.yml`: the OpenSSF Scorecard, weekly and on every push to `main`, published for the README badge and uploaded to code scanning;
 - `dependency-review.yml`: every pull request, against new vulnerable dependencies and licenses outside the policy;
-- `github-release.yml`: manual, re-creates the GitHub release page of an existing tag ([release page](#release-page)).
+- `github-release.yml`: manual, re-creates the GitHub release page of an existing tag ([release page](#release-page));
+- `rerun-infrastructure-failures.yml`: every fifteen minutes, reruns a failed run whose failure is not about its commit ([rerunning a failure](#failures-that-are-not-about-the-commit)).
 
 What each control guards is in [repository security controls](secure-development.md#repository-security-controls).
 
@@ -23,7 +24,7 @@ Dependabot (`.github/dependabot.yml`) opens weekly update pull requests on the p
 
 A change reaches a published version in one pull request run and one tag ([AGENTS.md](../AGENTS.md) rule 17: within 15 minutes, the approval aside):
 
-1. `scripts/integration-pipeline.py` opens the pull request. Its run does everything once, in parallel, on the pull request's own commit: the public gate (static in two jobs, unit, Go, PostgreSQL in two), the Security scan (two jobs), the secret scan and hygiene, the private lists, Semgrep, the release gate (the dynamic scan in three jobs: both inference passes, then each admin pass alone; the security group; the package group in two) and the release build (the image, the executables in three jobs, one per system, packed by a fourth, at the version `release/next-version` declares, each platform's fresh security publication and offline replay, the SBOMs, and `release-build-record`, every digest). Its required checks are the eight of `.github/ruleset.json`; every job ends within about eleven minutes.
+1. `scripts/integration-pipeline.py` opens the pull request. Its run does everything once, in parallel, on the pull request's own commit: the public gate (static in two jobs, unit, Go, PostgreSQL in two), the Security scan (two jobs), the secret scan and hygiene, the private lists, Semgrep, the release gate (the dynamic scan in three jobs: both inference passes, then each admin pass alone; the security group; the package group in two) and the release build (the image, the executables in three jobs, one per system, packed by a fourth, at the version `release/next-version` declares, each platform's fresh security publication and offline replay, the SBOMs, and `release-build-record`, every digest). Its required checks are the nine of `.github/ruleset.json`; every job ends within about eleven minutes.
 2. The pipeline fast-forwards `main` to that very commit. The push to `main` only seeds the caches the next pull requests restore.
 3. A tag `v<release/next-version>` on that commit publishes that run's artifacts: `scripts/release-evidence.py` finds the run (a pull request of this repository, or a manual run, that passed every job on the commit), checks its record (commit, version, digests), and, after the approval in the `release` environment, the publish job downloads the image, binaries and SBOMs by the run's id, checks each against the record, pushes, signs and writes the release page. Nothing is built or checked again.
 
@@ -82,6 +83,8 @@ There is no secret: the only credential is the `GITHUB_TOKEN` that Actions issue
 | CodeQL (public) | `contents: read`, `security-events: write` |
 | Scorecard (public) | `contents: read`, `actions: read`, `security-events: write`, `id-token: write` (signs the results it publishes) |
 | Dependency review (public) | `contents: read` |
+| Rerun of infrastructure failures (public) | `contents: read`, `actions: write` (reruns a run's failed jobs; reads runs, jobs and logs), `checks: read` (a job's annotations), `issues: write` (the issue when it gives up) |
+| Hygiene job, on a pull request | also `pull-requests: read` (the description's review record, as it is now) |
 
 The jobs that run the project's code and its dependencies (tests, builds, scanners) never hold a write token; the publish job runs only pinned tools and this repository's scripts. Only the publish job and the public Scorecard job hold `id-token: write`. Values from the event (the tag name, the actor) reach a shell only through environment variables, never by expression substitution inside a script. Every checkout sets `persist-credentials: false`. Pull requests from Dependabot run with a read-only token and no secrets, as GitHub does for them.
 
@@ -120,7 +123,33 @@ A tag publishes what a pull request's run built, so the build reads no cache tha
 3. The next export pull request is the measurement. Per job, the same `gh run view` line; the wall time from the run's `createdAt` to the required job's `completedAt`. In each job's log, `Cache restored from key:` for every restore step; in the Go shards, `gh run view <run> --log --job <id> | grep -c '(cached)'` against the packages run; in `static` and `unit`, the line `gate records: N of M sections have a pass on identical inputs`.
 4. Report the numbers against the estimates above before step 2 of the plan starts. A job far over its estimate: its log's section times (`gate: <section> passed in Ns`) say where.
 
-**Rerunning a failure.** Rerun only the failed job with `gh run rerun <run> --failed`. To reproduce it on this machine, `scripts/ci-local.sh --job <job>` runs that job of the workflow on a clone of the commit in the isolated runner. Nothing runs it before a push: the pull request's CI is the one full Linux run.
+**Rerunning a failure.** Rerun only the failed job with `gh run rerun <run> --failed`; a failure with an infrastructure cause is rerun by itself ([below](#failures-that-are-not-about-the-commit)). To reproduce it on this machine, `scripts/ci-local.sh --job <job>` runs that job of the workflow on a clone of the commit in the isolated runner. Nothing runs it before a push: the pull request's CI is the one full Linux run.
+
+### Failures that are not about the commit
+
+**A failure caused by a service or a machine is rerun without waiting for a person.** A transparency log answering 5xx, a registry timing out or a runner lost mid-job fails a run that the same commit passes minutes later. `rerun-infrastructure-failures.yml` runs `scripts/rerun-infrastructure-failures.py` every fifteen minutes (and on a manual dispatch). One pass:
+
+1. reads the runs that failed in the last 24 hours, the newest of each workflow, branch and event only;
+2. reads each failed job's log, the 40 lines before its last error line, for a known cause, and its annotations for a lost runner (which leaves no log);
+3. reruns the run's failed jobs only when every failed job shows one, or failed only because a job it needs did;
+4. opens one issue when a run has failed three times that way, and writes nothing on later passes;
+5. never reruns a run of `release.yml`: it opens an issue for it instead (below).
+
+| Cause | What the log or the annotation shows |
+| --- | --- |
+| Transparency log unavailable | Rekor, Fulcio or Sigstore's TUF mirror answering 5xx, timing out or closing the connection |
+| Registry or download timeout | a request to a container registry, the Go module proxy, the npm or Python registry or GitHub's own downloads that answered 429 or 5xx, timed out or was reset; a registry's pull rate limit |
+| Runner lost | the runner received a shutdown signal or lost communication with the server |
+| Action download failed | an action that could not be downloaded |
+
+**What it never does.**
+
+- **It never reruns a failure about the commit.** A failed test, a scanner's finding, a missing artifact or a service of the change's own that refused a connection matches no cause, and a cancelled job or one over its time limit has none. One such job keeps the whole run as it is: the fix is a commit. Only the job's last error is read, so an outage met by a step that was allowed to fail, before the error that failed the job, does not count.
+- **It never reruns the release workflow.** No job of `release.yml` is rerun from here, the publish job that waits in the `release` environment least of all: when a release is tried again is the maintainer's call. A failed release run with an infrastructure cause gets one issue per tag, `The release of <tag> failed on infrastructure: rerun it by hand`, naming the tag, the run and its attempt, the failed job and the matched cause (a Rekor 5xx, for example), and the command to run once the service is back: `gh run rerun <run> --repo m7gtw/gateway --failed`. The maintainer reruns, then approves once. A later attempt that fails the same way adds a comment to the open issue; a pass that finds the attempt already written there writes nothing. CI, the daily run and the site deploy keep the automatic rerun.
+- **It never approves anything.** The workflow holds no permission over deployments, and the script's only writes are the rerun of a run outside `release.yml`, the issue and its comment (`scripts/test_rerun_infrastructure_failures.py` holds them).
+- **It never competes with a pull request.** One rerun per pass, and none while two other runs are queued or running, so it stays inside the account's twenty jobs at once. A rerun is one more attempt of a flow that already fits its fifteen minutes; the pass itself takes seconds and is limited to five minutes.
+
+A maintainer can still rerun by hand at once (`gh run rerun <run> --repo m7gtw/gateway --failed`); the pass then finds the run in progress and leaves it. `python3 scripts/rerun-infrastructure-failures.py --repository m7gtw/gateway --dry-run` prints what a pass would do and writes nothing.
 
 ## Reading the results
 
@@ -175,8 +204,8 @@ The gate's own aggregate budget stops a release run at 240 minutes, inside each 
 
 **Applied 2026-12-07.** Every change reaches `main` as a pull request, and `main` moves only to a commit whose required checks passed. The two pieces:
 
-1. **The integration**, `scripts/integration-pipeline.py --title TITLE` from the change's branch (one resumable pipeline; `--status` shows its steps): the tests of what the change touches in the isolated runner (`go test` on the changed Go packages, the test script of each changed script, each changed test file), the squash of the branch into one commit on `origin/main` by the neutral identity with the title as its message, the push of that commit to the branch and the pull request, the wait for the required checks, the fast-forward of `main` to the very commit the checks passed on, and, when the commit changes the site's inputs, the wait for `Deploy the site`. The pull request is never merged with a button: GitHub's merge, squash or rebase writes a commit by the account that presses it, and every commit of this repository is the neutral identity's. Pushing the checked commit keeps its hash and closes the pull request as merged. A failed check stops before `main` is touched; the same command resumes at the step that failed.
-2. **The rule**, `.github/ruleset.json`, applied by `.github/apply-ruleset.sh --apply` (without `--apply` it prints what it would send): on the default branch, no deletion, no force push, and eight required status checks reported by GitHub Actions only: `Public quality gate and Go coverage`, `Secret scan, public tree rules, tracked build outputs, workflow lint`, `Personal data and other products' names (private lists)`, `Semgrep CE security rules`, `Security scan` (`scripts/security-scan.sh` with live advisory data in two jobs: govulncheck, gosec, dead code, npm audit, gitleaks, Trivy, the Compose rules, zizmor, the SBOM and licence policy), `Dependency review` (what the pull request adds), `Release gate (every group passed)` and `Release build`. `bypass_actors` is empty: administrators are held to it too. `scripts/test_ci_local.py` fails when the names drift from the workflow's jobs.
+1. **The integration**, `scripts/integration-pipeline.py --title TITLE --body-file FILE` from the change's branch (one resumable pipeline; `--status` shows its steps): the description's [verification section](#the-pull-requests-description) and, for a sensitive path, its [review record](#sensitive-paths-and-the-review-record), the tests of what the change touches in the isolated runner (`go test` on the changed Go packages, the test script of each changed script, each changed test file), the squash of the branch into one commit on `origin/main` by the neutral identity with the title as its message, the push of that commit to the branch and the pull request, the wait for the required checks, the fast-forward of `main` to the very commit the checks passed on, and, when the commit changes the site's inputs, the wait for `Deploy the site`. The pull request is never merged with a button: GitHub's merge, squash or rebase writes a commit by the account that presses it, and every commit of this repository is the neutral identity's. Pushing the checked commit keeps its hash and closes the pull request as merged. A failed check stops before `main` is touched; the same command resumes at the step that failed.
+2. **The rule**, `.github/ruleset.json`, applied by `.github/apply-ruleset.sh --apply` (without `--apply` it prints what it would send): on the default branch, no deletion, no force push, and nine required status checks reported by GitHub Actions only: `Public quality gate and Go coverage`, `Secret scan, public tree rules, tracked build outputs, workflow lint`, `Personal data and other products' names (private lists)`, `Semgrep CE security rules`, `Security scan` (`scripts/security-scan.sh` with live advisory data in two jobs: govulncheck, gosec, dead code, npm audit, gitleaks, Trivy, the Compose rules, zizmor, the SBOM and licence policy), `Dependency review` (what the pull request adds), `Release gate (every group passed)`, `Release build` and `Site build (when the change touches it)`. `bypass_actors` is empty: administrators are held to it too. `scripts/test_ci_local.py` fails when the names drift from the workflow's jobs.
 
 **The order it was applied in**, by a maintainer with an administrator's GitHub CLI session:
 
@@ -186,6 +215,49 @@ The gate's own aggregate budget stops a release run at 240 minutes, inside each 
 4. From then on `scripts/integration-pipeline.py` is the integration.
 
 To verify at step 1, because it cannot be tested without the repository: that the fast-forward push of a commit whose required checks already passed is accepted under the rule (GitHub documents that a commit must pass its checks on another branch before it is pushed to the protected one).
+
+### The pull request's description
+
+**Every pull request says what was verified.** The pipeline is the only way a pull request is opened, and it starts no step until the description (`--body-file FILE`) holds this section, with each item filled in:
+
+```markdown
+## Verification
+
+- Ran: the commands or checks that ran, and their result
+- Real or stand-in: what ran against the real service, binary or provider, and what against a stand-in
+- Not verified: nothing
+```
+
+`Not verified` is `nothing`, or it names what was not verified, with a `because`, and who must lift it. A missing section or item, a placeholder, or an unverified item without its reason is refused, and the refusal prints the section to fill in (`scripts/pull_request_body.py`; `scripts/test_pull_request_body.py` and `scripts/test_integration_pipeline.py` prove each refusal). A reader decides from these lines whether to open the diff; an item under `Not verified` keeps the change open ([AGENTS.md](../AGENTS.md) rules 3 and 12). An open pull request takes the new title and description on the next run of the pipeline.
+
+### Sensitive paths and the review record
+
+**A change to a sensitive path carries the record of its review by a second reader.** `scripts/sensitive-paths.txt` lists the paths, in five areas:
+
+| Area | What it covers |
+| --- | --- |
+| `money` | usage capture, valuation, the ledger, quotas and budgets, what a caller is shown, reports |
+| `authentication` | sign-in, tokens, MFA, the session keyring, permissions and roles, identity, secrets at rest, the licence |
+| `migrations` | the migration runner, which lists every step, the schema steps, the analytics store's schema |
+| `workflows` | the workflows, the ruleset, the integration pipeline, this list and its check |
+| `release` | the scripts that build, sign, publish and record a release, and their pins |
+
+When a pull request changes, adds, removes or renames a file on the list, its description holds this section, each item filled in:
+
+```markdown
+## Review record
+
+- Reviewer: who read it and did not write it
+- Read: what they read, naming each area the change touches
+- Result: the verdict, and what was found and settled
+```
+
+- **Who reviews.** Someone who did not write the change ([AGENTS.md](../AGENTS.md) rule 2). A second agent that did not write it counts, so one maintainer working with agents can meet the rule; the [change review skill](../skills/change-review/SKILL.md) says how the review runs.
+- **Where it is checked.** The pipeline refuses to open the pull request without the record, before any step. The hygiene job checks it again on the pull request (`scripts/pull_request_body.py --base … --head … --body-file …`), reading the description as it is now through the API, so editing the description and rerunning the job is enough.
+- **What the check cannot know.** It proves the record exists and names the areas. Whether the reviewer really did not write the change, and whether the review was good, stays with the people who read the record. And a pull request runs its own copy of the workflow, the list and the check, as every check of a pull request does: one that edits them to pass is caught by reading its diff, which shows those files changed, not by the check.
+- **The list guards itself.** A pattern that matches no tracked file fails the check, so the list follows renames. The list, its check and the workflows are on it and cannot be taken off, so shortening the list needs a recorded review too.
+
+A pull request opened outside the pipeline (Dependabot's, a contributor's) that touches a listed path fails the hygiene job until a maintainer lands it through the pipeline with the record. `scripts/test_pull_request_body.py` proves each refusal and each area's paths.
 
 **Pull requests are squash-merged.** A pull request becomes one commit on `main` whose message is the pull request's title (the pipeline's squash, above), so the title describes the change as a commit message would. The hygiene job (`Secret scan, public tree rules, tracked build outputs, workflow lint`) fails a pull request whose commits, head branch or title carry a task ID (`scripts/check-task-ids.py --commits BASE..HEAD --branch BRANCH --title TITLE`, with the public tree rules' pattern, lowercase included); the public tree rules fail a file that does.
 
@@ -261,6 +333,8 @@ Two builds of one commit from empty Go caches, on one machine, gave byte-identic
 **Only a public repository signs.** Keyless signing (cosign with the workflow's OIDC identity) records the signing certificate in Sigstore's public, permanent transparency log (Rekor), and that certificate names the repository, the workflow, the tag, the commit and the repository's visibility next to the image digest. While the repository is private that would make its release public, so release candidates stay unsigned and signing starts with the first public release, `v0.0.1`. What identifies an unsigned image is its digest, recorded by the workflow and in RELEASED; pull by digest.
 
 **The site on the pull request.** The job `Site build (when the change touches it)` runs `scripts/build-site.sh`, as the deploy runs it, when the pull request touches one of the paths that deploy the site; `scripts/site-paths.py` reads them from `deploy-site.yml`, so the two lists cannot drift. A change outside them passes the job in seconds. It is a required check: a page, a post or a schema that breaks the build is refused before the merge, where before it was found by the deploy on `main` (PR #53).
+
+**No job runs only on `main`.** The site case is one of a class: a job that first runs after the merge finds its failure on `main`. `scripts/check-main-only-jobs.py`, in the hygiene job, reads every workflow a push to `main` starts and, for each job a push runs and each `run:` step only a push runs, asks for one of three things: the same job on the pull request (the workflow also starts on `pull_request`, and the job's condition admits one); a pull-request job with the same inputs, listed in `scripts/main-only-jobs.txt` with the command both run (when the push is filtered by paths, that job reads the same paths through `scripts/site-paths.py`); or, in the same file, the reason the job cannot fail on the change's content. Today the list has three entries: the deploy's build (its pull-request job is the site build above), the deploy's upload and the Scorecard publication. A new workflow or job on `main` fails the pull request that adds it until it has one of the three, and an entry no job needs any more fails as stale. A condition the check cannot decide (one that reads `github.ref` or the event's payload, negated or not) counts as "not on a pull request", and so does a `pull_request` trigger limited to other branches or to event types. Tag, schedule and manual workflows are out of its scope: a tag publishes what the pull request built, and the daily run is the exception [above](#from-a-change-to-a-release). `scripts/test_check_main_only_jobs.py` proves each case, the site built only by the deploy among them.
 
 **One release version everywhere.** `scripts/check-release-version.py` holds the npx package, the executable's default, the OpenAPI document and the chart to `release/next-version`, and every pin of a released image, chart or executable in the README, the docs and the deploy files (image tags, chart versions, Terraform defaults, the example version) to the same version. The pull request's CI runs it, and the tag's first job runs it again, so a release cannot leave the repository pointing at an older one: 0.1.1, 0.1.2 and 0.1.4 were tagged from `release/next-version` alone, and the hosted-platform templates kept deploying 0.1.0. Once `v<release/next-version>` is tagged, the daily run's record job (`--recorded`) needs its RELEASED.md section and its published release post; until they are merged the daily run is red, which refuses the next tag.
 

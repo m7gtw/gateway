@@ -29,7 +29,8 @@ import unittest
 ROOT = Path(__file__).resolve().parent.parent
 TOOLS = Path(os.environ.get("SECURITY_TOOLS") or Path.home() / ".cache/m7gtw-tooling/bin")
 SHA = "3d3c42e5aac5ba805825da76410c181273ba90b1"
-PUBLIC_ONLY = ("codeql.yml", "scorecard.yml", "dependency-review.yml", "github-release.yml", "deploy-site.yml")
+PUBLIC_ONLY = ("codeql.yml", "scorecard.yml", "dependency-review.yml", "github-release.yml", "deploy-site.yml",
+               "rerun-infrastructure-failures.yml")
 
 # Every classic mistake at once: an attacker-controlled title expanded into a
 # shell, a privileged trigger checking out the pull request's code, a write-all

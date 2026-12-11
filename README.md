@@ -119,7 +119,7 @@ npm --prefix web ci && npm --prefix web run build
 
 The checks are `scripts/quality-gate.sh public`, which CI runs on every push and pull request. It builds the gateway and the console, runs the Go tests (the PostgreSQL ones against a database it starts and removes), the console and client tests, and the static checks. Never commit a token or a provider key.
 
-The gate runs in CI only: on a workstation the script refuses and names the one path, a branch, then `python3 scripts/integration-pipeline.py --title TITLE` (it runs the tests of what the change touches in the isolated runner and opens the pull request), then the pull request's CI. That run also holds the release gate and the release build; the race round, the fuzzing and the browser suite run daily on `main`.
+The gate runs in CI only: on a workstation the script refuses and names the one path, a branch, then `python3 scripts/integration-pipeline.py --title TITLE --body-file FILE` (FILE is the pull request's description, with its verification section; it runs the tests of what the change touches in the isolated runner and opens the pull request), then the pull request's CI. That run also holds the release gate and the release build; the race round, the fuzzing and the browser suite run daily on `main`.
 
 The [validation runner](docs/validation-isolation.md) supplies isolated PostgreSQL and cache fixtures. Maintainers also read the [architecture](docs/architecture.md). The docs site build is `npm --prefix docs-site ci && npm --prefix docs-site run build`.
 

@@ -49,6 +49,9 @@ if [ "$job" = hygiene ]; then
   step 'one release version everywhere'
   python3 scripts/test_check_release_version.py
   python3 -I scripts/check-release-version.py
+  step 'no job runs only on main'
+  python3 scripts/test_check_main_only_jobs.py
+  python3 scripts/check-main-only-jobs.py
   step 'no tracked build output'
   python3 scripts/check-tracked-artifacts.py
   step 'actionlint'

@@ -55,3 +55,17 @@ python3 scripts/gateway-postgres-tests.py      # the fast gate's PostgreSQL step
 - **Analytics store:** a change to a sum the analytics store also serves runs its ClickHouse variant (`GATEWAY_TEST_CLICKHOUSE_ADDRESS`). Until the ClickHouse tests run in the gate, run them yourself and say so.
 - **Real provider:** a change to how usage is read from a provider or how a cost reaches the caller is verified with real calls: the fewest tokens that prove it, with their count and cost recorded with the change. `GATEWAY_TEST_REAL_CALLS=1 GATEWAY_TEST_REAL_CALL_TASK=<task> GATEWAY_TEST_REAL_KEYS_FILE=<keys file> go test ./internal/gateway -run TestCostSurfacesRealOpenAI` checks that a fallen-back request's header, trailer and in-band cost equal its ledger amount.
 - **Records:** a product-visible fix goes to CHANGELOG `### Fixed` and the reader docs of the field it changes (OpenAPI, CSV columns, the docs page and its site copy).
+
+## The review record
+
+The money path is on the list of sensitive paths (`scripts/sensitive-paths.txt`, area `money`), so the pull request's description carries the record of its review by a second reader, and the integration pipeline and the CI refuse the change without it ([AGENTS](../../AGENTS.md) rule 2, [CI](../../docs/ci.md#sensitive-paths-and-the-review-record)):
+
+```markdown
+## Review record
+
+- Reviewer: who read it and did not write it (a second agent that did not write the change counts)
+- Read: what they read, naming the money area (and `migrations` when the change adds a step)
+- Result: the verdict, and what was found and settled
+```
+
+The review itself follows the [change review](../change-review/SKILL.md) skill; the reviewer checks the invariants above against the diff, unknown versus zero and the second run of every write first.

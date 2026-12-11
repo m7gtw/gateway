@@ -37,3 +37,17 @@ scripts/upgrade-n1-n.sh --previous <ref>     # when the step touches a table the
 ```
 
 The store's PostgreSQL tests skip without `GATEWAY_TEST_DATABASE_URL`, which the owned fixture sets: read the `-v` output, because a `--- SKIP` line is not a pass.
+
+## The review record
+
+The migration runner, which lists every step, and the schema steps is on the list of sensitive paths (`scripts/sensitive-paths.txt`, area `migrations`), so the pull request's description carries the record of its review by a second reader, and the integration pipeline and the CI refuse the change without it ([AGENTS](../../AGENTS.md) rule 2, [CI](../../docs/ci.md#sensitive-paths-and-the-review-record)):
+
+```markdown
+## Review record
+
+- Reviewer: who read it and did not write it (a second agent that did not write the change counts)
+- Read: what they read, naming the migrations area (and `money` for a step on a money table)
+- Result: the verdict, and what was found and settled
+```
+
+The review itself follows the [change review](../change-review/SKILL.md) skill; the reviewer checks the seven cases above against the step, the upgrade from the previous release and the bounded locks first.

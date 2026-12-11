@@ -318,6 +318,7 @@ class Container(unittest.TestCase):
             "Public tree rules (records, Portuguese quotes, links, contributor guide)": ("job", "python3 scripts/check-public-tree.py"),
             "No local gate": ("job", "python3 scripts/check-no-local-gate.py"),
             "One release version everywhere": ("job", "python3 -I scripts/check-release-version.py"),
+            "No job runs only on main": ("job", "python3 scripts/check-main-only-jobs.py"),
             "No tracked build output": ("job", "python3 scripts/check-tracked-artifacts.py"),
             "actionlint": ("job", "-no-color -shellcheck= -pyflakes= .github/workflows/*.yml"),
         }
@@ -325,8 +326,11 @@ class Container(unittest.TestCase):
         # Reporting and cache steps change no verdict.
         # The task-ID step reads a pull request's commits, head branch and title,
         # which a clone of one commit has none of.
+        # The review-record step reads the pull request's description.
         unmirrored = {"Coverage report", "Coverage profile of the shard", "Every stage passed",
-                      "No task ID in the commit messages, the branch name or the title"}
+                      "No task ID in the commit messages, the branch name or the title",
+                      "The pull request's description, as it is now",
+                      "Sensitive paths carry their review record"}
         jobs = re.split(r"\n  (?=[a-z-]+:\n    name: )", WORKFLOW.split("\njobs:\n", 1)[1])
         seen = set()
         for job in jobs:

@@ -29,3 +29,4 @@ scripts/export-public.py                    builds the export ci_local.py runs (
 scripts/ci-local.sh                         reproduces one public CI job: the export on this machine (scripts/export-public.py), the job in the runner
 scripts/ci_local.py                         the same, its Python half (standard library only)
 scripts/integration-pipeline.py             sequences the change's tests (in the runner), the pull request, its required checks, the fast-forward of main and the site deploy's run (git, gh, standard library only)
+scripts/pull_request_body.py                read by the pipeline: what a pull request's description must state (standard library only; it starts nothing)

@@ -9,7 +9,8 @@ The real steps: the squash is one commit by the neutral identity on
 origin/main with the branch's tree, the same every time (a scratch
 repository); the checks wait for every required check and stop on the first
 that fails; the site step waits only when the change touches the site's
-inputs. Offline; nothing is pushed.
+inputs; a description without its verification section starts no step.
+Offline; nothing is pushed.
 """
 import contextlib
 import importlib.util
@@ -265,17 +266,109 @@ class Site(unittest.TestCase):
         self.assertIn("no deploy", out.getvalue())
 
 
+VERIFIED = """What the change does.
+
+## Verification
+
+- Ran: scripts/test_integration_pipeline.py in the runner, every test passed
+- Real or stand-in: stand-in steps and a scratch repository; nothing was pushed
+- Not verified: nothing
+"""
+
+
+class Description(unittest.TestCase):
+    """The pull request is opened with the description it was given."""
+
+    def open(self, state):
+        calls = []
+        with mock.patch.object(pipeline, "git", lambda *a, **kw: ""), \
+                mock.patch.object(pipeline, "squash", lambda context: "s" * 40), \
+                mock.patch.object(pipeline, "gh", lambda *a: (0 if state else 1, state, "")), \
+                mock.patch.object(pipeline, "call", calls.append):
+            pipeline.step_pull_request({"branch": "change", "title": "A change", "body": VERIFIED})
+        return calls[-1]
+
+    def test_a_new_pull_request_carries_it(self):
+        command = self.open("")
+        self.assertEqual(command[:3], ["gh", "pr", "create"])
+        self.assertEqual(command[command.index("--body") + 1], VERIFIED)
+
+    def test_an_open_pull_request_takes_the_new_one_with_the_title(self):
+        command = self.open("OPEN\n")
+        self.assertEqual(command[:3], ["gh", "pr", "edit"])
+        self.assertEqual(command[command.index("--title") + 1], "A change")
+        self.assertEqual(command[command.index("--body") + 1], VERIFIED)
+
+
 class Main(unittest.TestCase):
+    def setUp(self):
+        self.scratch = Path(tempfile.mkdtemp(prefix="pipeline-body-"))
+        self.addCleanup(shutil.rmtree, self.scratch, ignore_errors=True)
+
+    def body(self, text):
+        path = self.scratch / "body.md"
+        path.write_text(text, encoding="utf-8")
+        return str(path)
+
+    def main(self, branch, args, changed=("docs/ci.md",)):
+        errors, ran = io.StringIO(), []
+        rules = pipeline.description_rules()
+        rules.changed_paths = lambda root, base, head: list(changed) if (base, head) == ("origin/main", "HEAD") else []
+        with mock.patch.object(pipeline, "git", lambda *a, **kw: "" if a[0] == "status" else "c" * 40), \
+                mock.patch.object(pipeline, "description_rules", lambda: rules), \
+                mock.patch.object(pipeline.subprocess, "run", lambda *a, **kw: mock.Mock(stdout=branch, returncode=0)), \
+                mock.patch.object(pipeline, "run", lambda context, *a: ran.append(context) or 0), \
+                contextlib.redirect_stderr(errors):
+            status = pipeline.main(args)
+        return status, errors.getvalue(), ran
+
     def test_it_refuses_main_and_a_missing_title(self):
         for branch, args, expected in (("main\n", ["--title", "x"], "never on main"),
                                        ("change\n", [], "--title is required")):
-            errors = io.StringIO()
-            with mock.patch.object(pipeline, "git", lambda *a, **kw: "" if a[0] == "status" else "c" * 40), \
-                    mock.patch.object(pipeline.subprocess, "run", lambda *a, **kw: mock.Mock(stdout=branch, returncode=0)), \
-                    contextlib.redirect_stderr(errors):
-                status = pipeline.main(args)
-            self.assertEqual(status, 2)
-            self.assertIn(expected, errors.getvalue())
+            status, errors, ran = self.main(branch, args)
+            self.assertEqual((status, ran), (2, []))
+            self.assertIn(expected, errors)
+
+    def test_it_refuses_a_description_without_its_verification_section(self):
+        status, errors, ran = self.main("change\n", ["--title", "x"])
+        self.assertEqual((status, ran), (2, []))
+        self.assertIn("--body-file is required", errors)
+        self.assertIn("- Not verified: <nothing, or what and because of what>", errors)
+        for text, expected in (("It works.\n", "no `## Verification` section"),
+                               (VERIFIED.replace("- Not verified: nothing\n", ""), "no `- Not verified:` item"),
+                               (VERIFIED.replace("nothing\n", "the deploy\n"), "says what was not verified and why")):
+            status, errors, ran = self.main("change\n", ["--title", "x", "--body-file", self.body(text)])
+            self.assertEqual((status, ran), (2, []), text)
+            self.assertIn(expected, errors)
+            self.assertIn("## Verification", errors)
+        status, errors, ran = self.main("change\n", ["--title", "x", "--body-file", str(self.scratch / "absent.md")])
+        self.assertEqual((status, ran), (2, []))
+        self.assertIn("cannot be read", errors)
+
+    def test_a_change_to_a_sensitive_path_needs_its_review_record(self):
+        sensitive = ("docs/ci.md", ".github/workflows/ci.yml", "internal/store/quota_ledger.go")
+        args = ["--title", "x", "--body-file", self.body(VERIFIED)]
+        status, errors, ran = self.main("change\n", args, changed=sensitive)
+        self.assertEqual((status, ran), (2, []))
+        self.assertIn("touches sensitive paths (money, workflows; scripts/sensitive-paths.txt)", errors)
+        self.assertIn("no `## Review record` section", errors)
+        self.assertIn("- Read: <what they read, naming each area: money, workflows>", errors)
+        reviewed = VERIFIED + ("\n## Review record\n\n- Reviewer: a second agent that did not write the change\n"
+                               "- Read: the diff of the workflows paths\n- Result: no confirmed correctness problem\n")
+        status, errors, ran = self.main("change\n", ["--title", "x", "--body-file", self.body(reviewed)], changed=sensitive)
+        self.assertEqual((status, ran), (2, []))
+        self.assertIn("`Read` does not name the area money", errors)
+        status, errors, ran = self.main("change\n", ["--title", "x", "--body-file",
+                                                      self.body(reviewed.replace("workflows paths", "workflows and money paths"))],
+                                        changed=sensitive)
+        self.assertEqual((status, errors, len(ran)), (0, "", 1))
+        # The same description without the record passes when nothing sensitive changed.
+        self.assertEqual(self.main("change\n", args)[0], 0)
+
+    def test_a_verified_description_starts_the_steps(self):
+        status, errors, ran = self.main("change\n", ["--title", " A change ", "--body-file", self.body(VERIFIED)])
+        self.assertEqual((status, errors), (0, ""))
+        self.assertEqual([(c["title"], c["body"]) for c in ran], [("A change", VERIFIED)])
 
 
 if __name__ == "__main__":

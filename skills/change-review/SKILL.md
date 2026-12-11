@@ -33,4 +33,5 @@ Each candidate goes to its own verifier, who did not find it and does not see an
 2. Settle or record each PLAUSIBLE one.
 3. The fix gets a fresh review of its own diff: new finders, new verifiers. Repeat until no CONFIRMED correctness problem remains.
 4. The change's description lists every candidate with its verdict and evidence: the reproduction, the settling test or the quoted line.
+5. When the change touches a sensitive path (`scripts/sensitive-paths.txt`: money, authentication, migrations, workflows, release), the description also carries the record the pipeline and the CI require, under `## Review record`: `Reviewer` (who reviewed without having written the change; a second agent counts), `Read` (what was read, naming each area touched) and `Result` (the verdict, and what was found and settled).
 

@@ -64,3 +64,17 @@ GATEWAY_TEST_REAL_CALLS=1 GATEWAY_TEST_REAL_CALL_TASK=<task> GATEWAY_TEST_REAL_K
 ```
 
 The gateway package embeds the console build (`npm --prefix web ci && npm --prefix web run build` first), and its usage tests that write to PostgreSQL skip without the owned fixture. Read the `-v` output: a `--- SKIP` line means a test did not run, and is not a pass.
+
+## The review record
+
+What a provider change touches of usage, pricing and valuation (`internal/gateway/usage*.go`, `stream_usage*.go`, `valuation_*.go`, `internal/usagerepo/`) is on the list of sensitive paths (`scripts/sensitive-paths.txt`, area `money`), so the pull request's description carries the record of its review by a second reader, and the integration pipeline and the CI refuse the change without it ([AGENTS](../../AGENTS.md) rule 2, [CI](../../docs/ci.md#sensitive-paths-and-the-review-record)):
+
+```markdown
+## Review record
+
+- Reviewer: who read it and did not write it (a second agent that did not write the change counts)
+- Read: what they read, naming the money area
+- Result: the verdict, and what was found and settled
+```
+
+The review itself follows the [change review](../change-review/SKILL.md) skill; a provider change that stays outside those paths needs no record in the description, and still gets its second reader. The reviewer checks how usage is read from each dialect's answer and stream, and that an unknown count stays unknown.

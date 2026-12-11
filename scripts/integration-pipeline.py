@@ -8,9 +8,17 @@ the branch's commit, and a second run for the same commit resumes at the
 step that failed. From the branch's worktree, the change committed, with the
 GitHub CLI signed in:
 
-    scripts/integration-pipeline.py --title 'TITLE' [--body-file FILE]
+    scripts/integration-pipeline.py --title 'TITLE' --body-file FILE
     scripts/integration-pipeline.py --status
-    scripts/integration-pipeline.py --dry-run --title 'TITLE'
+    scripts/integration-pipeline.py --dry-run
+
+FILE is the pull request's description. It must hold a verification
+section (scripts/pull_request_body.py): what ran, what was real and what a
+stand-in, and what was not verified and why. When the branch changes a
+sensitive path (scripts/sensitive-paths.txt) it must also hold the record of
+its review: who reviewed it without having written it, what
+they read, the result. Without them no step runs, and the refusal prints
+the section to fill in.
 
     tests         the tests of what the branch changes, in the isolated
                   runner (rule 15): go test on each changed Go package, the
@@ -18,8 +26,9 @@ GitHub CLI signed in:
                   and each changed test file; nothing else
     pull-request  squashes the branch into one commit on origin/main, by the
                   project's neutral identity, the title as its message,
-                  pushes it to the branch and opens the pull request (or
-                  updates its title)
+                  pushes it to the branch and opens the pull request with
+                  the description (or updates the open one's title and
+                  description)
     checks        waits for the required checks on that commit; a failure
                   stops here with main untouched
     merge         fast-forwards main to that very commit and deletes the
@@ -40,6 +49,7 @@ repeating one is safe; the record only saves the time.
 """
 import argparse
 import datetime
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -59,6 +69,15 @@ IDENTITY = {"GIT_AUTHOR_NAME": "m7gtw", "GIT_AUTHOR_EMAIL": "noreply@m7gtw.com",
 POLL_SECONDS = int(os.environ.get("M7GTW_CHECK_POLL_SECONDS", "15"))
 CHECKS_MINUTES = 60
 FAILED = {"fail", "cancel"}
+
+
+def description_rules():
+    """scripts/pull_request_body.py, beside this file: what a description
+    must state."""
+    spec = importlib.util.spec_from_file_location("pull_request_body", ROOT / "scripts/pull_request_body.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 class PipelineError(Exception):
@@ -230,11 +249,11 @@ def step_pull_request(context):
     call(["git", "push", "--force-with-lease", "origin", f"{squashed}:refs/heads/{context['branch']}"])
     status, out, _ = gh("pr", "view", context["branch"], "--repo", REPOSITORY, "--json", "number,state", "--jq", ".state")
     if status == 0 and out.strip() == "OPEN":
-        call(["gh", "pr", "edit", context["branch"], "--repo", REPOSITORY, "--title", context["title"]])
+        call(["gh", "pr", "edit", context["branch"], "--repo", REPOSITORY, "--title", context["title"],
+              "--body", context["body"]])
         return
-    body = context.get("body") or "main is fast-forwarded to this commit once its required checks pass."
     call(["gh", "pr", "create", "--repo", REPOSITORY, "--base", "main", "--head", context["branch"],
-          "--title", context["title"], "--body", body])
+          "--title", context["title"], "--body", context["body"]])
 
 
 def check_states(context):
@@ -368,11 +387,41 @@ def run(context, steps=None, directory=None, start=None, only=None):
     return 0
 
 
+def description(path):
+    """The pull request's description from --body-file, refused unless it
+    states what was verified and, for a change to a sensitive path, who
+    reviewed it."""
+    rules = description_rules()
+    fill = "Write the description to a file, with this section filled in:\n\n" + rules.VERIFICATION_TEMPLATE
+    if path is None:
+        raise PipelineError("--body-file is required: the pull request's description. " + fill)
+    try:
+        body = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as error:
+        raise PipelineError(f"--body-file {path} cannot be read: {error}") from None
+    problems = rules.verification_problems(body)
+    if problems:
+        raise PipelineError(f"the description in {path} does not state what was verified: " + "; ".join(problems)
+                            + ". " + fill)
+    try:
+        areas = rules.touched(rules.changed_paths(ROOT, "origin/main", "HEAD"), rules.read_patterns(ROOT))
+    except rules.NoVerdict as error:
+        raise PipelineError(str(error)) from None
+    problems = rules.review_problems(body, list(areas))
+    if problems:
+        raise PipelineError(f"the change touches sensitive paths ({', '.join(areas)}; scripts/sensitive-paths.txt) and "
+                            f"the description in {path} lacks its review record: "
+                            + "; ".join(problems) + ". Someone who did not write the change reviews it (AGENTS.md "
+                            "rule 2; a second agent counts), then add:\n\n" + rules.review_template(list(areas)))
+    return body
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter,
                                      allow_abbrev=False)
     parser.add_argument("--title", help="the pull request's title, which becomes the commit message on main")
-    parser.add_argument("--body-file", type=Path, help="the pull request's description")
+    parser.add_argument("--body-file", type=Path,
+                        help="the pull request's description, with its verification section")
     parser.add_argument("--from", dest="start", choices=ORDER, help="run again from this step")
     parser.add_argument("--only", choices=ORDER, help="run this step alone")
     parser.add_argument("--status", action="store_true", help="print the steps recorded for this commit")
@@ -397,7 +446,7 @@ def main(argv=None):
         if not args.title or not args.title.strip():
             raise PipelineError("--title is required: the pull request's title, the commit message on main")
         context = {"commit": commit, "branch": branch, "title": args.title.strip(),
-                   "body": args.body_file.read_text(encoding="utf-8") if args.body_file else ""}
+                   "body": description(args.body_file)}
         return run(context, STEPS, directory, args.start, args.only)
     except PipelineError as error:
         print(f"pipeline: {error}", file=sys.stderr)

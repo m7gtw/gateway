@@ -373,6 +373,7 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
+      pull-requests: read # the pull request's current description (the review record)
     env:
       SEED: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     steps:
@@ -419,6 +420,13 @@ jobs:
         run: |
           python3 scripts/test_check_release_version.py
           python3 -I scripts/check-release-version.py
+      # What a push to main can fail on, the pull request already ran: a
+      # job only main runs names its pull-request job or the reason it
+      # cannot fail on the change (scripts/main-only-jobs.txt).
+      - name: No job runs only on main
+        run: |
+          python3 scripts/test_check_main_only_jobs.py
+          python3 scripts/check-main-only-jobs.py
       - name: No tracked build output
         run: python3 scripts/check-tracked-artifacts.py
       # The pull request's own commits (base..head, not the merge GitHub
@@ -434,6 +442,27 @@ jobs:
         run: |
           python3 scripts/test_check_task_ids.py
           python3 scripts/check-task-ids.py --commits "$BASE..$HEAD" --branch "$BRANCH" --title "$TITLE"
+      # A change to a sensitive path (scripts/sensitive-paths.txt: money,
+      # authentication, migrations, workflows, release) carries the record
+      # of its review by a second reader in the pull request's description. The
+      # description is read as it is now, not from the event, so a rerun of
+      # this job sees a description edited since. The token is in the step
+      # that reads it and in no step that runs the pull request's code.
+      - name: The pull request's description, as it is now
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: gh api "repos/$REPOSITORY/pulls/$NUMBER" --jq '.body // ""' > "$RUNNER_TEMP/pull-request-body.md"
+      - name: Sensitive paths carry their review record
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          python3 scripts/test_pull_request_body.py
+          python3 scripts/pull_request_body.py --base "$BASE" --head "$HEAD" --body-file "$RUNNER_TEMP/pull-request-body.md"
       - name: actionlint
         run: '"$HOME/.cache/m7gtw-tooling/hygiene-bin/actionlint" -no-color -shellcheck= -pyflakes= .github/workflows/*.yml'
       - name: Pinned gitleaks and actionlint (seed)

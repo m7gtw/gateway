@@ -1,0 +1,122 @@
+# The paths whose change needs the record of its review by a second reader
+# (scripts/pull_request_body.py; AGENTS.md rule 2). A pull request that
+# touches one carries, in its description, who reviewed it without having
+# written it, what they read and the result. One entry per line:
+#
+#   area | pattern
+#
+# The areas are money, authentication, migrations, workflows and release.
+# A pattern is `dir/**` (everything under the folder) or a path whose `*`
+# matches inside one folder name or file name. A pattern that matches no
+# tracked file fails the check, so the list follows renames.
+
+# The money path (skills/money-path-change/SKILL.md): usage capture,
+# valuation, the ledger, quotas and budgets, what a caller is shown, reports.
+money | internal/usagerepo/**
+money | internal/quotarepo/**
+money | internal/gateway/usage*.go
+money | internal/gateway/stream_usage*.go
+money | internal/gateway/stream_valuation*.go
+money | internal/gateway/stream_cost.go
+money | internal/gateway/durable_usage*.go
+money | internal/gateway/external_usage.go
+money | internal/gateway/pricing*.go
+money | internal/gateway/price_book*.go
+money | internal/gateway/organization_budgets.go
+money | internal/gateway/body_cost.go
+money | internal/gateway/cost_*.go
+money | internal/gateway/budget_*.go
+money | internal/gateway/quota_*.go
+money | internal/gateway/valuation_*.go
+money | internal/gateway/image_token_usage.go
+money | internal/gateway/response_headers.go
+money | internal/gateway/request_events.go
+money | internal/store/usage_*.go
+money | internal/store/valuation*.go
+money | internal/store/durable_usage*.go
+money | internal/store/quota_*.go
+money | internal/store/charge_*.go
+money | internal/store/budget_*.go
+money | internal/store/cost_*.go
+money | internal/store/customer_portal.go
+money | internal/store/customer_multibudget.go
+money | internal/store/organization_budgets.go
+money | internal/store/evals_cost.go
+money | internal/store/attribution_groups.go
+money | internal/store/alert_scan.go
+money | scripts/gateway-postgres-tests.py
+
+# Authentication and sessions: sign-in, tokens, MFA, the session keyring,
+# permissions and roles, identity, secrets at rest, the licence.
+authentication | internal/gateway/auth.go
+authentication | internal/gateway/jwt_*.go
+authentication | internal/gateway/login_*.go
+authentication | internal/gateway/native_mfa*.go
+authentication | internal/gateway/session_keyring.go
+authentication | internal/gateway/session_storage.go
+authentication | internal/gateway/sso.go
+authentication | internal/gateway/permissions.go
+authentication | internal/gateway/custom_role_authority.go
+authentication | internal/gateway/team_member_permissions.go
+authentication | internal/gateway/mcp_machine_auth.go
+authentication | internal/gateway/mcp_token_exchange.go
+authentication | internal/gateway/mcp_user_oauth.go
+authentication | internal/gateway/upstream_auth.go
+authentication | internal/consolesession/**
+authentication | internal/sessionkey/**
+authentication | internal/identityrepo/**
+authentication | internal/secretcrypto/**
+authentication | internal/cloudauth/**
+authentication | internal/license/**
+authentication | internal/store/console_users.go
+authentication | internal/store/identity*.go
+authentication | internal/store/membership_roles.go
+authentication | internal/store/custom_roles*.go
+authentication | internal/store/scim*.go
+authentication | internal/store/native_mfa*.go
+authentication | internal/store/federated_mfa*.go
+authentication | internal/store/jwt_*.go
+authentication | internal/store/oidc_*.go
+authentication | internal/store/saml*.go
+authentication | internal/store/team_member_permissions.go
+authentication | internal/store/license*.go
+authentication | ee/sso/**
+authentication | ee/scim/**
+authentication | ee/customroles/**
+authentication | ee/keyrotation/**
+authentication | ee/secretmanager/**
+
+# Migrations (skills/migration-change/SKILL.md): the runner, which lists
+# every step, the schema steps, and the analytics store's schema.
+migrations | internal/store/migration_*.go
+migrations | internal/store/pending_migrations*.go
+migrations | internal/store/*_schema.go
+migrations | internal/store/*_migration.go
+migrations | internal/clickhousestore/clickhouse.go
+migrations | cmd/gateway/migrate.go
+migrations | deploy/helm/gateway/templates/migrations.yaml
+
+# The workflows and what decides that main may move.
+workflows | .github/workflows/**
+workflows | .github/ruleset.json
+workflows | .github/apply-ruleset.sh
+workflows | .github/dependabot.yml
+workflows | .github/CODEOWNERS
+workflows | .zizmor-exceptions.yaml
+workflows | scripts/check-workflows.py
+workflows | scripts/check-main-only-jobs.py
+workflows | scripts/main-only-jobs.txt
+workflows | scripts/rerun-infrastructure-failures.py
+workflows | scripts/integration-pipeline.py
+workflows | scripts/pull_request_body.py
+workflows | scripts/sensitive-paths.txt
+
+# The release: what builds, signs, publishes and records one, and its pins.
+release | scripts/*release*.sh
+release | scripts/*release*.py
+release | scripts/backport.sh
+release | scripts/install-ci-tools.py
+release | scripts/ci-tools.lock.json
+release | scripts/security-inputs.lock.json
+release | release/licensing/**
+release | Dockerfile

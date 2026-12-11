@@ -1,0 +1,59 @@
+# m7gtw: rerun a failed run whose failure is not about its commit.
+#
+# A transparency log answering 5xx, a registry timing out or a runner lost
+# mid-job fails a run the same commit passes minutes later. Every fifteen
+# minutes this reads the runs that failed in the last day, and reruns the
+# failed jobs of one whose every failed job shows such a cause in its log
+# (scripts/rerun-infrastructure-failures.py holds the causes and the
+# bounds): at most three attempts of a run in all, one rerun per pass, none
+# while two other runs are queued or running, and an issue when the reruns
+# did not clear it. A job that failed for any other reason is about the
+# commit: nothing of its run is rerun.
+#
+# It never reruns the release workflow and never approves anything. A failed
+# release run with such a cause gets an issue that names the tag, the run,
+# the failed job and the cause, and the command to rerun it by hand once the
+# service is back; the maintainer reruns and approves once. This workflow
+# holds no permission over deployments, and its script no call that gives one.
+name: Rerun infrastructure failures
+
+on:
+  schedule:
+    - cron: "9,24,39,54 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+# One pass at a time; a pass that is running finishes.
+concurrency:
+  group: rerun-infrastructure-failures
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  NO_COLOR: "1"
+  PYTHONDONTWRITEBYTECODE: "1"
+
+jobs:
+  rerun:
+    name: Rerun failures that are not about the commit
+    if: ${{ github.repository == 'm7gtw/gateway' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write # reruns the failed jobs of a run; reads runs, jobs and their logs
+      checks: read # a job's annotations: a lost runner leaves no log
+      issues: write # the issue when the reruns did not clear a failure, or for a release run
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: One pass
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        run: python3 -I scripts/rerun-infrastructure-failures.py --repository "$REPOSITORY"
