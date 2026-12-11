@@ -46,13 +46,15 @@ agents:
 | `agents[].url` | required | The agent's A2A JSON-RPC endpoint |
 | `agents[].card_url` | `<url origin>/.well-known/agent-card.json` | Where the gateway reads the agent's card |
 | `agents[].auth_header` | empty | Header that carries the agent's credential, up to 64 letters, digits or dashes; `Authorization` gets a `Bearer ` prefix |
-| `agents[].secret_env` | empty | Variable holding that credential; required together with `auth_header` |
+| `agents[].secret_env` | empty | Variable holding that credential; required together with `auth_header`. From the console or API, a new name starts with `AGENT_CREDENTIAL_` (see below) |
 | `agents[].teams` | `[]` | Teams whose keys may call the agent; empty means nobody |
 | `agents[].disabled` | `false` | Turns the agent off without removing it |
 
 **In the console:** the **Agents** menu lists, creates, edits, turns off (kill switch) and removes agents, and reads the agent's card on the spot. An agent from the YAML can be overridden through the console and reverted.
 
 **Through the API:** `PUT` and `DELETE /api/v1/admin/agents/{id}`, and `POST /api/v1/admin/agents/{id}/kill_switch`. The credential is always referenced by the environment variable's name, never by its value.
+
+**Credential variable from the console or API.** The gateway sends the variable's value to the agent's URL, so a console or API write names it only within limits: it may keep the variable the agent already uses (its current version or its YAML declaration), clear it, or name a new one whose name starts with `AGENT_CREDENTIAL_`, such as `AGENT_CREDENTIAL_SUPPORT`. Any other name answers `422 agent_secret_env_refused`, so whoever may edit agents cannot have another variable of the gateway, such as the database URL, sent to an address they choose. To give a console agent a credential, set `AGENT_CREDENTIAL_<NAME>` in the gateway's environment (or its `_FILE` or secret manager entry) and name it in the agent.
 
 ## How to use it
 

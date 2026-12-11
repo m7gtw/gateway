@@ -21,7 +21,7 @@ func TestManagedAGUIAgentsLifecyclePostgres(t *testing.T) {
 	url := agent.serve(t)
 	s, _, admin := ownershipFixture(t, "http://localhost:1/v1")
 	csrf := strings.Split(admin, ".")[1]
-	t.Setenv("MANAGED_AGUI_TOKEN", "managed-secret")
+	t.Setenv("AGENT_CREDENTIAL_MANAGED_AGUI", "managed-secret")
 	for _, c := range []*config.Config{s.base, s.config.Load()} {
 		c.Storage.DatabaseURLEnv = "TEST_OWNERSHIP_DATABASE_URL"
 		// Only the AG-UI flag: the registry does not depend on A2A.
@@ -40,7 +40,7 @@ func TestManagedAGUIAgentsLifecyclePostgres(t *testing.T) {
 	put := func(id, fields string) string {
 		return write("PUT", "/api/v1/admin/agents/"+id, `{"version":`+v()+`,"agent":{"id":"`+id+`","name":"Agent",`+fields+`,"teams":["platform"],"disabled":false}}`)
 	}
-	if got := put("chat", `"protocol":"ag_ui","url":"`+url+`/run","auth_header":"Authorization","secret_env":"MANAGED_AGUI_TOKEN"`); !strings.HasPrefix(got, "200") {
+	if got := put("chat", `"protocol":"ag_ui","url":"`+url+`/run","auth_header":"Authorization","secret_env":"AGENT_CREDENTIAL_MANAGED_AGUI"`); !strings.HasPrefix(got, "200") {
 		t.Fatal("create", got)
 	}
 	if code := run("chat"); code != 200 {
@@ -97,7 +97,7 @@ func TestManagedAGUIAgentsLifecyclePostgres(t *testing.T) {
 	}
 	// Saving twice records one agent (the write is idempotent).
 	for range 2 {
-		if got := put("chat", `"protocol":"ag_ui","url":"`+url+`/run","auth_header":"Authorization","secret_env":"MANAGED_AGUI_TOKEN"`); !strings.HasPrefix(got, "200") {
+		if got := put("chat", `"protocol":"ag_ui","url":"`+url+`/run","auth_header":"Authorization","secret_env":"AGENT_CREDENTIAL_MANAGED_AGUI"`); !strings.HasPrefix(got, "200") {
 			t.Fatal("save again", got)
 		}
 	}

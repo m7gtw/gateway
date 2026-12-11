@@ -19681,7 +19681,7 @@ paths:
       operationId: upsertAgent
       security: [{adminSession: []}]
       parameters: [{$ref: '#/components/parameters/CSRFToken'}]
-      description: 'Requires providers:manage, a2a_agents or ag_ui_agents, and storage. Creates or overrides an agent as a versioned console override (a YAML agent can be overridden). The whole configuration is validated first. secret_env names the environment variable holding the agent credential; the credential itself is never stored or returned.'
+      description: 'Requires providers:manage, a2a_agents or ag_ui_agents, and storage. Creates or overrides an agent as a versioned console override (a YAML agent can be overridden). The whole configuration is validated first. secret_env names the environment variable holding the agent credential; the credential itself is never stored or returned. A write may keep or clear the variable the agent already uses (its current version or its YAML declaration) or name a new one starting with AGENT_CREDENTIAL_; any other name answers 422 agent_secret_env_refused.'
       requestBody:
         required: true
         content:
@@ -27378,7 +27378,7 @@ components:
         url: {type: string, description: "The agent's endpoint: JSON-RPC for A2A, the run endpoint for AG-UI."}
         card_url: {type: string, description: "A2A only. Defaults to the agent-card.json under the URL's origin."}
         auth_header: {type: string, description: "Header that carries the credential; goes with secret_env."}
-        secret_env: {type: string}
+        secret_env: {type: string, description: "Environment variable holding the credential: the variable the agent already uses, or a new one starting with AGENT_CREDENTIAL_."}
         teams: {type: array, items: {type: string}, description: "Teams that may invoke the agent; empty means nobody."}
         disabled: {type: boolean}
     Agent:

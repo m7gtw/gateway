@@ -134,7 +134,37 @@ func (s *Server) upsertAgent(w http.ResponseWriter, r *http.Request) {
 		}
 		s.keepHiddenURLParts(&a)
 	}
+	if !s.agentSecretEnvAllowed(a) {
+		problem(w, 422, "agent_secret_env_refused", "secret_env can keep or clear the variable this agent already uses; a new one must start with "+agentCredentialEnvPrefix+" (set it in the gateway's environment)")
+		return
+	}
 	s.saveAgent(w, r, a, *input.Version)
+}
+
+// agentCredentialEnvPrefix starts the name of every variable an API write
+// may newly name as an agent's credential.
+const agentCredentialEnvPrefix = "AGENT_CREDENTIAL_"
+
+// agentSecretEnvAllowed reports whether an API write may name a's
+// secret_env. The gateway sends that variable's value to the agent's URL,
+// which the same write chooses: a free name would let anyone who may edit
+// agents read any variable of the process (the database URL, the session
+// key, a provider key) at an address of their own. A write may keep the
+// variable the agent already uses (its current version or its YAML
+// declaration), clear it, or name one under the prefix the operator sets
+// for agent credentials alone.
+func (s *Server) agentSecretEnvAllowed(a config.Agent) bool {
+	if a.SecretEnv == "" || strings.HasPrefix(a.SecretEnv, agentCredentialEnvPrefix) && len(a.SecretEnv) > len(agentCredentialEnvPrefix) {
+		return true
+	}
+	for _, agents := range [][]config.Agent{s.config.Load().Agents, s.base.Agents} {
+		for _, current := range agents {
+			if current.ID == a.ID && current.SecretEnv == a.SecretEnv {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // urlHidesParts reports whether the admin list leaves part of raw out: a

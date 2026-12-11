@@ -250,7 +250,8 @@ export function AgentsPage({ config, csrf }: { config: Config; csrf: string }) {
             </label>
           )}
           <label>
-            Credential environment variable (optional)
+            Credential environment variable (optional; a new one starts with
+            AGENT_CREDENTIAL_)
             <input
               value={draft.secret_env || ""}
               onChange={(e) =>
