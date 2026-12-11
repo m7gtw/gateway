@@ -454,6 +454,47 @@ jobs:
   # build's scan jobs below replay, from a fresh capture with the network
   # denied, only what the release ships (the image, the binaries and the
   # source SBOM). "Security scan" is the one required check.
+  # The site's build on a pull request that touches it: the paths come
+  # from deploy-site.yml (scripts/site-paths.py), so a page, a post or a
+  # schema that breaks the build is refused here, not found by the deploy
+  # after the merge. A change that does not touch them passes in seconds.
+  site:
+    name: Site build (when the change touches it)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: touch
+        name: Does the change touch the site?
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          # On main the deploy builds it; only a pull request is checked here.
+          if [ "$EVENT" != pull_request ]; then echo "build=skip" >> "$GITHUB_OUTPUT"; exit 0; fi
+          git fetch --no-tags --depth=1 origin "$BASE"
+          echo "build=$(python3 -I scripts/site-paths.py "$BASE" HEAD)" >> "$GITHUB_OUTPUT"
+      - id: node
+        if: steps.touch.outputs.build == 'build'
+        name: Node version of the image build
+        run: |
+          version=$(sed -n 's/^FROM .*node:\([0-9][0-9.]*\)-alpine@sha256:.*/\1/p' Dockerfile)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "no pinned node image in the Dockerfile" >&2; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: steps.touch.outputs.build == 'build'
+        with:
+          node-version: ${{ steps.node.outputs.version }}
+          package-manager-cache: false
+      - name: scripts/build-site.sh, as the deploy runs it
+        if: steps.touch.outputs.build == 'build'
+        run: sh scripts/build-site.sh
+
   security-scan:
     name: Security scan ${{ matrix.part }}
     if: github.event_name != 'push'

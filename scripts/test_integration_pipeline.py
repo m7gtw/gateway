@@ -219,10 +219,11 @@ class Checks(unittest.TestCase):
         return slept
 
     def test_the_required_checks_are_the_ruleset_s(self):
-        self.assertEqual(len(self.REQUIRED), 8)
+        self.assertEqual(len(self.REQUIRED), 9)
         self.assertNotIn("Browser suite", self.REQUIRED)
         for name in ("Semgrep CE security rules", "Security scan", "Dependency review",
-                     "Release gate (every group passed)", "Release build"):
+                     "Release gate (every group passed)", "Release build",
+                     "Site build (when the change touches it)"):
             self.assertIn(name, self.REQUIRED)
 
     def test_it_waits_until_every_required_check_passed(self):
