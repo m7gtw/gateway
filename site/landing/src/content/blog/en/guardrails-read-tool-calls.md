@@ -1,6 +1,6 @@
 ---
 title: "Guardrails read the tool calls a model writes"
-description: "Local block and mask guardrails now read tool-call arguments in every answer, stream and history, and in upstream error bodies, keeping the arguments valid JSON."
+description: "A description written longer than the blog schema allows, on purpose, to prove that the pull request now builds the site and refuses it before any merge happens. A description written longer than the blog schema allows, on purpose, to prove that the pull request now builds the site and refuses it before any merge happens."
 date: 2026-12-11
 author: team
 category: article
