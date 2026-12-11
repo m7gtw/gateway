@@ -88,7 +88,7 @@ if ((Get-FileHash $Archive -Algorithm SHA256).Hash.ToLower() -eq $Listed) { "${A
 
 **You should see:** `m7gtw-<version>-<target>.tar.gz: OK` (or the `.zip`), and exit status 0. Anything else: delete the files and download them again. On Alpine, BusyBox's `sha256sum` has no `--ignore-missing`: run `grep "m7gtw-$VERSION-$TARGET" SHA256SUMS | sha256sum -c` instead.
 
-**The signature.** The same command on every system; give the exact version in the identity:
+**The signature.** The same command on every system, with cosign 3.0.1 or later (or 2.6.0 or later: from 0.1.4 the signatures are logged in Rekor v2, which older versions do not read); give the exact version in the identity:
 
 ```sh
 cosign verify-blob --bundle SHA256SUMS.sigstore.json \

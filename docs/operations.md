@@ -84,7 +84,7 @@ What it does not prove:
 
 ### Verify with cosign
 
-Use cosign 3.x (cosign 3 reads the Sigstore bundles the release writes; older verifiers may not).
+Use cosign 3.0.1 or later (or 2.6.0 or later). The release writes Sigstore bundles and, from 0.1.4, logs its signatures in Rekor v2 with the time signed by Sigstore's timestamp authority; older verifiers do not read them. Run `cosign initialize` once if your cosign has an old copy of Sigstore's trusted root.
 
 Always pin the **exact** identity, at the tag of the version you deploy, and the version annotation; a loose pattern such as `--certificate-identity-regexp '.*m7gtw.*'` also accepts a fork's signatures. Take the digests from RELEASED:
 

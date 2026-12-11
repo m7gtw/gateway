@@ -52,7 +52,7 @@ class Script(unittest.TestCase):
         # The digests the scan jobs stated for the two SBOMs.
         stated = hashlib.sha256(b'{"bomFormat": "CycloneDX"}').hexdigest()
         self.env = {"PATH": f"{bin_}:{python}:/usr/bin:/bin", "COSIGN_LOG": str(self.log), "HOME": str(self.work),
-                    "SBOM_AMD64_SHA256": stated, "SBOM_ARM64_SHA256": stated}
+                    "SBOM_AMD64_SHA256": stated, "SBOM_ARM64_SHA256": stated, "SIGN_RETRY_DELAY": "0"}
 
     def run_script(self, repository=REPOSITORY, version="0.0.1", revision=REVISION, sboms=None, **env):
         return subprocess.run(["sh", str(SCRIPT), str(self.work / "image"), repository, version, revision,
@@ -68,13 +68,18 @@ class Script(unittest.TestCase):
         result = self.run_script(CERTIFICATE_IDENTITY=IDENTITY)
         self.assertEqual(result.returncode, 0, result.stderr)
         calls = self.calls()
-        self.assertEqual(calls[0], ["sign", "--yes", "--recursive",
+        # The Rekor v2 signing configuration first, then every write uses it.
+        self.assertEqual(calls[0][:4], ["signing-config", "create", "--with-default-rekor-v2", "--out"])
+        config = calls[0][4]
+        self.assertEqual(calls[1], ["sign", "--yes", "--signing-config", config, "--recursive",
                                     "-a", "org.opencontainers.image.version=0.0.1",
                                     "-a", f"org.opencontainers.image.revision={REVISION}", f"{REPOSITORY}@{INDEX}"])
-        self.assertEqual(calls[1:3], [
-            ["attest", "--yes", "--type", "cyclonedx", "--predicate", str(self.work / f"sbom/sbom-linux-{arch}.cdx.json"),
+        self.assertEqual(calls[2:4], [
+            ["attest", "--yes", "--signing-config", config, "--type", "cyclonedx", "--predicate",
+             str(self.work / f"sbom/sbom-linux-{arch}.cdx.json"),
              f"{REPOSITORY}@{digest}"] for arch, digest in (("amd64", AMD64), ("arm64", ARM64))])
-        verifies = calls[3:]
+        self.assertFalse(Path(config).exists(), "the signing configuration is removed")
+        verifies = calls[4:]
         self.assertEqual(len(verifies), 5)
         pinned = ["--certificate-identity", IDENTITY, "--certificate-oidc-issuer", ISSUER]
         for call, digest in zip(verifies[:3], (INDEX, AMD64, ARM64)):
@@ -113,6 +118,34 @@ class Script(unittest.TestCase):
                 self.assertIn(message, result.stderr)
                 self.assertEqual(self.calls(), [])
 
+    def test_a_failing_sigstore_write_is_retried_then_succeeds(self):
+        # The first two signatures fail, as a transparency log answering 500 does.
+        count = self.work / "count"
+        cosign = self.work / "bin/cosign"
+        cosign.write_text('#!/bin/sh\nprintf "%s\\037" "$@" >> "$COSIGN_LOG"\nprintf "\\n" >> "$COSIGN_LOG"\n'
+                          f'if [ "$1" = sign ]; then n=$(cat {count} 2>/dev/null || echo 0); n=$((n + 1)); echo $n > {count}; '
+                          '[ $n -le 2 ] && exit 1; fi\nexit 0\n')
+        result = self.run_script(CERTIFICATE_IDENTITY=IDENTITY)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual([c[0] for c in self.calls()].count("sign"), 3)
+        self.assertIn("cosign sign failed (attempt 2 of 6)", result.stderr)
+
+    def test_a_write_that_keeps_failing_gives_up_after_the_attempts(self):
+        cosign = self.work / "bin/cosign"
+        cosign.write_text('#!/bin/sh\nprintf "%s\\037" "$@" >> "$COSIGN_LOG"\nprintf "\\n" >> "$COSIGN_LOG"\n'
+                          '[ "$1" = sign ] && exit 7\nexit 0\n')
+        result = self.run_script(CERTIFICATE_IDENTITY=IDENTITY, SIGN_ATTEMPTS="3")
+        self.assertEqual(result.returncode, 7)
+        self.assertIn("cosign sign failed 3 times; giving up", result.stderr)
+        calls = [c[0] for c in self.calls()]
+        self.assertEqual(calls.count("sign"), 3)
+        self.assertNotIn("attest", calls)
+        for bad in ("0", "x", "-1"):
+            with self.subTest(attempts=bad):
+                result = self.run_script(CERTIFICATE_IDENTITY=IDENTITY, SIGN_ATTEMPTS=bad)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("SIGN_ATTEMPTS", result.stderr)
+
     def test_a_failed_verification_fails_the_script(self):
         cosign = self.work / "bin/cosign"
         cosign.write_text('#!/bin/sh\n[ "$1" = verify ] && exit 1\nexit 0\n')
@@ -147,12 +180,25 @@ class Workflow(unittest.TestCase):
         self.assertLess(switch, push, "the switch runs before anything is pushed")
         gated = steps[push + 1:record]
         # The pinned cosign, the signature with its SBOM attestations, and the
-        # provenance. The scan's SBOMs are downloaded before the push, for the
-        # release files too, so that step is no longer one of them.
-        self.assertEqual(len(gated), 3)
+        # provenance in up to three tries with a wait before each retry. The
+        # scan's SBOMs are downloaded before the push, for the release files
+        # too, so that step is no longer one of them.
+        self.assertEqual(len(gated), 7)
         self.assertTrue(any("pattern: release-scan-*" in step for step in steps[:push]))
+        # A step runs behind the switch, or only after a gated try failed: a
+        # skipped try has no failed outcome, so a retry never runs unswitched.
+        ran = set()
         for step in gated:
-            self.assertIn("if: steps.signing.outputs.sign == 'true'", step, step.splitlines()[0])
+            retry = re.search(r"if: steps\.(image-provenance-[12])\.outcome == 'failure'", step)
+            if retry:
+                self.assertIn(retry.group(1), ran, step.splitlines()[0])
+            else:
+                self.assertIn("if: steps.signing.outputs.sign == 'true'", step, step.splitlines()[0])
+            ident = re.match(r"id: (\S+)", step)
+            if ident:
+                ran.add(ident.group(1))
+        self.assertIn("continue-on-error: true", gated[2])
+        self.assertNotIn("continue-on-error", gated[-1], "the last try fails the job")
         self.assertTrue(any("scripts/sign-release-image.sh" in step for step in gated))
         self.assertTrue(any("actions/attest-build-provenance@" in step for step in gated))
         for step in steps[:push + 1]:

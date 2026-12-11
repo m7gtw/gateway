@@ -7,8 +7,9 @@
 # against the digest the build job recorded.
 # usage: scripts/sign-release-assets.sh MODE ASSETS_DIR VERSION SUMS_SHA256
 #   MODE        keyless, in the release workflow: signed with the job's OIDC
-#               token (Fulcio certifies the workflow's identity, Rekor logs
-#               the signature). CERTIFICATE_IDENTITY, the release workflow at
+#               token (Fulcio certifies the workflow's identity, Rekor v2
+#               logs the signature, each write retried:
+#               scripts/release-signing.sh). CERTIFICATE_IDENTITY, the release workflow at
 #               this tag, is required, and a key is refused, so a published
 #               file has one kind of signature only.
 #               rehearsal, on a developer's machine: signed with COSIGN_KEY
@@ -30,6 +31,7 @@ if [ "$#" -ne 4 ]; then echo 'usage: scripts/sign-release-assets.sh keyless|rehe
 mode=$1 dir=$2 version=$3 sums=$4
 if ! printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-rc\.[1-9][0-9]*)?$'; then echo "invalid version" >&2; exit 2; fi
 issuer=https://token.actions.githubusercontent.com
+. scripts/release-signing.sh
 signing_config=
 # The trap keeps the script's own status: with bash 3.2 as sh, a trap that
 # ends in a successful command turns a failed parameter check into exit 0.
@@ -53,7 +55,10 @@ case "$mode" in
       https://github.com/*/.github/workflows/release.yml@refs/tags/v"$version") ;;
       *) echo "CERTIFICATE_IDENTITY must be the release workflow at refs/tags/v$version" >&2; exit 2 ;;
     esac
-    set -- --yes
+    # Written once every input is checked, so a refusal reaches no service.
+    signing_config=$(mktemp)
+    keyless=1
+    set -- --yes --signing-config "$signing_config"
     verify_blob() { cosign verify-blob --certificate-identity "$CERTIFICATE_IDENTITY" --certificate-oidc-issuer "$issuer" "$@"; }
     ;;
   rehearsal)
@@ -73,6 +78,7 @@ esac
 # and SHA256SUMS the one finalize wrote.
 python3 -I scripts/release_assets.py verify --assets "$dir" --version "$version" --sums-sha256 "$sums" --final
 names=$(python3 -I scripts/release_assets.py signed --version "$version")
+configured=
 signed=0 kept=0
 for name in $names; do
   bundle="$dir/$name.sigstore.json"
@@ -81,7 +87,9 @@ for name in $names; do
     kept=$((kept + 1))
     continue
   fi
-  cosign sign-blob "$@" --bundle "$bundle" "$dir/$name" >/dev/null
+  # Only when a file needs a signature: a second run reaches no service.
+  if [ -n "${keyless:-}" ] && [ -z "$configured" ]; then keyless_signing_config "$signing_config"; configured=1; fi
+  with_retries cosign sign-blob "$@" --bundle "$bundle" "$dir/$name" >/dev/null
   signed=$((signed + 1))
 done
 # Verified as a reader verifies a download (https://m7gtw.com/docs/start/install-binary/).

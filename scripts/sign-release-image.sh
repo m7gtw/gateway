@@ -15,7 +15,8 @@
 # job stated for its SBOM (a job output in the release workflow). A file that
 # differs is refused before anything is signed or attested.
 # ghcr.io is signed keyless, with the job's OIDC token: Fulcio certifies the
-# workflow's identity and Rekor logs the signature. CERTIFICATE_IDENTITY (the
+# workflow's identity and Rekor v2 logs the signature, each write retried
+# (scripts/release-signing.sh). CERTIFICATE_IDENTITY (the
 # workflow at this tag, refs/tags/v<VERSION>) is required, and every signature
 # and attestation is verified with it before the script succeeds.
 # localhost is signed with COSIGN_KEY and verified with COSIGN_PUBLIC_KEY (a
@@ -31,6 +32,15 @@ dir=$1 repository=$2 version=$3 revision=$4 sboms=$5
 if ! printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-rc\.[1-9][0-9]*)?$'; then echo "invalid version" >&2; exit 2; fi
 if ! printf '%s' "$revision" | grep -Eq '^[0-9a-f]{40}$'; then echo "invalid revision: a full commit" >&2; exit 2; fi
 issuer=https://token.actions.githubusercontent.com
+. scripts/release-signing.sh
+signing_config=
+# The trap keeps the script's own status (see scripts/sign-release-assets.sh).
+cleanup() {
+  status=$?
+  if [ -n "$signing_config" ]; then rm -f "$signing_config"; fi
+  exit "$status"
+}
+trap cleanup EXIT
 case "$repository" in
   ghcr.io/*)
     if [ -n "${COSIGN_KEY:-}" ]; then echo "a release on ghcr.io is signed keyless; unset COSIGN_KEY" >&2; exit 2; fi
@@ -41,7 +51,10 @@ case "$repository" in
       https://github.com/*/.github/workflows/release.yml@refs/tags/v"$version") ;;
       *) echo "CERTIFICATE_IDENTITY must be the release workflow at refs/tags/v$version" >&2; exit 2 ;;
     esac
-    set -- --yes
+    # Written once every input is checked, so a refusal reaches no service.
+    signing_config=$(mktemp)
+    keyless=1
+    set -- --yes --signing-config "$signing_config"
     verify_with() { cosign "$@" --certificate-identity "$CERTIFICATE_IDENTITY" --certificate-oidc-issuer "$issuer"; }
     ;;
   localhost:*/*)
@@ -51,7 +64,6 @@ case "$repository" in
     # configuration with no service at all. It keeps cosign's default
     # format (Sigstore bundles), the one the keyless release writes.
     signing_config=$(mktemp)
-    trap 'rm -f "$signing_config"' EXIT
     cosign signing-config create --out "$signing_config" >/dev/null
     set -- --yes --key "$COSIGN_KEY" --signing-config "$signing_config"
     verify_with() { cosign "$@" --key "$COSIGN_PUBLIC_KEY" --insecure-ignore-tlog=true; }
@@ -73,12 +85,13 @@ done
 # resolve a platform digest. The annotations bind the version and the commit
 # into the signed payload, so an older signed image under a moved tag fails a
 # verification that asks for this version.
-cosign sign "$@" --recursive \
+if [ -n "${keyless:-}" ]; then keyless_signing_config "$signing_config"; fi
+with_retries cosign sign "$@" --recursive \
   -a "org.opencontainers.image.version=$version" \
   -a "org.opencontainers.image.revision=$revision" \
   "$repository@$index"
 for arch in amd64 arm64; do
-  cosign attest "$@" --type cyclonedx --predicate "$sboms/sbom-linux-$arch.cdx.json" \
+  with_retries cosign attest "$@" --type cyclonedx --predicate "$sboms/sbom-linux-$arch.cdx.json" \
     "$repository@$(field "linux/$arch")"
 done
 # Verified as an operator verifies it (https://m7gtw.com/docs/operate/operations/, "Verifying a

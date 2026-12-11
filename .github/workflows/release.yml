@@ -308,8 +308,38 @@ jobs:
         run: |
           REPOSITORY=${REPOSITORY,,}
           scripts/sign-release-image.sh "$RUNNER_TEMP/image" "$REPOSITORY" "$VERSION" "$GITHUB_SHA" "$RUNNER_TEMP/evidence"
-      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+      # Up to three tries: the provenance goes to Sigstore's original log
+      # (Rekor v1), which the action's client still uses and which failed
+      # for hours on 2026-12-11. The last try fails the job.
+      - id: image-provenance-1
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         if: steps.signing.outputs.sign == 'true'
+        continue-on-error: true
+        with:
+          subject-name: ${{ steps.signing.outputs.repository }}
+          subject-digest: ${{ needs.evidence.outputs.index-digest }}
+          push-to-registry: true
+          # A storage record needs another permission and adds nothing here.
+          create-storage-record: false
+      - name: Wait before provenance try 2
+        if: steps.image-provenance-1.outcome == 'failure'
+        run: sleep 30
+      - id: image-provenance-2
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        if: steps.image-provenance-1.outcome == 'failure'
+        continue-on-error: true
+        with:
+          subject-name: ${{ steps.signing.outputs.repository }}
+          subject-digest: ${{ needs.evidence.outputs.index-digest }}
+          push-to-registry: true
+          # A storage record needs another permission and adds nothing here.
+          create-storage-record: false
+      - name: Wait before provenance try 3
+        if: steps.image-provenance-2.outcome == 'failure'
+        run: sleep 90
+      - id: image-provenance-3
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        if: steps.image-provenance-2.outcome == 'failure'
         with:
           subject-name: ${{ steps.signing.outputs.repository }}
           subject-digest: ${{ needs.evidence.outputs.index-digest }}
@@ -398,8 +428,32 @@ jobs:
         # The script checks the files against the final digest before it
         # signs: nothing else enters the transparency log.
         run: scripts/sign-release-assets.sh keyless "$RUNNER_TEMP/assets" "$VERSION" "$FINAL_SUMS_SHA256"
-      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+      # Up to three tries: the provenance goes to Sigstore's original log
+      # (Rekor v1), which the action's client still uses and which failed
+      # for hours on 2026-12-11. The last try fails the job.
+      - id: files-provenance-1
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         if: steps.signing.outputs.sign == 'true'
+        continue-on-error: true
+        with:
+          subject-checksums: ${{ runner.temp }}/assets/SHA256SUMS
+          create-storage-record: false
+      - name: Wait before provenance try 2
+        if: steps.files-provenance-1.outcome == 'failure'
+        run: sleep 30
+      - id: files-provenance-2
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        if: steps.files-provenance-1.outcome == 'failure'
+        continue-on-error: true
+        with:
+          subject-checksums: ${{ runner.temp }}/assets/SHA256SUMS
+          create-storage-record: false
+      - name: Wait before provenance try 3
+        if: steps.files-provenance-2.outcome == 'failure'
+        run: sleep 90
+      - id: files-provenance-3
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        if: steps.files-provenance-2.outcome == 'failure'
         with:
           subject-checksums: ${{ runner.temp }}/assets/SHA256SUMS
           create-storage-record: false

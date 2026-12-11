@@ -413,7 +413,8 @@ esac
 """)
         self.cosign.chmod(0o755)
         python = Path(sys.executable).parent
-        self.env = {"PATH": f"{bin_}:{python}:/usr/bin:/bin", "COSIGN_LOG": str(self.log), "HOME": str(self.dir)}
+        self.env = {"PATH": f"{bin_}:{python}:/usr/bin:/bin", "COSIGN_LOG": str(self.log), "HOME": str(self.dir),
+                    "SIGN_RETRY_DELAY": "0"}
 
     def sign(self, mode="keyless", version=VERSION, sums=None, **env):
         sums = [self.final if sums is None else sums] if sums != "absent" else []
@@ -431,15 +432,18 @@ esac
         self.assertIn("7 signed, 0 already signed, all verified", result.stdout)
         names = assets.signed_names(VERSION)
         calls = self.calls()
-        self.assertEqual(calls[:7], [["sign-blob", "--yes", "--bundle", str(self.out / (n + ".sigstore.json")),
-                                      str(self.out / n)] for n in names])
+        # The Rekor v2 signing configuration, once, then every signature uses it.
+        self.assertEqual(calls[0][:4], ["signing-config", "create", "--with-default-rekor-v2", "--out"])
+        config = calls[0][4]
+        self.assertEqual(calls[1:8], [["sign-blob", "--yes", "--signing-config", config, "--bundle",
+                                       str(self.out / (n + ".sigstore.json")), str(self.out / n)] for n in names])
         pinned = ["verify-blob", "--certificate-identity", IDENTITY, "--certificate-oidc-issuer", ISSUER]
-        self.assertEqual(calls[7:14], [[*pinned, "--bundle", str(self.out / (n + ".sigstore.json")),
+        self.assertEqual(calls[8:15], [[*pinned, "--bundle", str(self.out / (n + ".sigstore.json")),
                                         str(self.out / n)] for n in names])
         # The inverse control: the last signature against another file.
-        self.assertEqual(calls[14], [*pinned, "--bundle", str(self.out / (names[-1] + ".sigstore.json")),
+        self.assertEqual(calls[15], [*pinned, "--bundle", str(self.out / (names[-1] + ".sigstore.json")),
                                      str(self.out / "m7gtw-1.2.3-openapi.yaml")])
-        self.assertEqual(len(calls), 15)
+        self.assertEqual(len(calls), 16)
         for call in calls:
             self.assertNotIn("--key", call)
         self.assertEqual(len(assets.record(self.out, VERSION)), 16)
@@ -451,7 +455,7 @@ esac
         result = self.sign(CERTIFICATE_IDENTITY=IDENTITY)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("0 signed, 7 already signed", result.stdout)
-        self.assertFalse(any(call[0] == "sign-blob" for call in self.calls()))
+        self.assertFalse(any(call[0] in ("sign-blob", "signing-config") for call in self.calls()))
         self.assertEqual(before, {p.name: p.stat().st_mtime_ns for p in self.out.iterdir()})
 
     def test_a_bundle_that_does_not_verify_fails_and_is_not_replaced(self):
@@ -473,7 +477,8 @@ esac
         self.cosign.write_text('#!/bin/sh\n[ "$1" = sign-blob ] && exit 1\nexit 0\n')
         self.assertNotEqual(self.sign(CERTIFICATE_IDENTITY=IDENTITY).returncode, 0)
         self.cosign.write_text('#!/bin/sh\ncommand=$1; shift\nwhile [ "$#" -gt 1 ]; do [ "$1" = --bundle ] && bundle=$2; '
-                               'shift; done\n[ "$command" = sign-blob ] && echo x > "$bundle" && exit 0\nexit 1\n')
+                               'shift; done\n[ "$command" = sign-blob ] && echo x > "$bundle" && exit 0\n'
+                               '[ "$command" = signing-config ] && exit 0\nexit 1\n')
         result = self.sign(CERTIFICATE_IDENTITY=IDENTITY)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("does not verify", result.stderr)
