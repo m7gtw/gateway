@@ -1,6 +1,6 @@
 ---
 title: "Auto routes that see the input and weigh your words"
-description: "An auto-routed alias can now keep images, audio and files away from models that cannot take them, and its complexity score takes your own weights, word lists and length thresholds."
+description: "Auto routes now keep images, audio and files away from models that cannot take them, and the complexity score takes your own weights and word lists."
 date: 2026-12-10
 author: team
 category: article
