@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/m7gtw/gateway/internal/config"
+	"github.com/m7gtw/gateway/internal/testdatabase"
 )
 
 // The quota ledger is conserved. Every counter holds exactly what its
@@ -25,59 +26,11 @@ import (
 // nothing once it is released. Before this test each test checked the counters
 // of its own scenario; nothing recomputed them from the ledger.
 
-// quotaLedgerDriftSQL lists every counter whose used amount differs from
-// what the reservations charging it account for, and every amount the
-// reservations account for with no counter. A reservation released by hand
-// accounts for nothing, but a provider charge that arrives for it later
-// goes back into the windows the release gave back
-// (gateway_quota_release_charges): those amounts count too.
-const quotaLedgerDriftSQL = `WITH parts AS (
-  SELECT id,coalesce((SELECT sum((p->>'input_tokens')::bigint+(p->>'output_tokens')::bigint) FROM jsonb_array_elements(body->'model_parts') p),0) AS tokens
-  FROM gateway_quota_measurements
-), owed AS (
-  SELECT ch->>'subject' AS subject,ch->>'subject_id' AS subject_id,ch->>'dimension' AS dimension,(ch->>'window')::timestamptz AS window_start,
-    sum(CASE
-      WHEN r.state IN('reserved','unknown') AND ch->>'dimension' NOT IN('tokens','tokens_day') AND cr.amount_units IS NOT NULL THEN cr.amount_units
-      WHEN r.state IN('reserved','unknown') THEN (ch->>'reserved')::bigint
-      WHEN r.state='settled' AND ch->>'dimension' IN('tokens','tokens_day') THEN r.input_tokens+r.output_tokens+coalesce(p.tokens,0)
-      WHEN r.state='settled' THEN r.actual_units
-      ELSE 0 END)::bigint AS owed
-  FROM gateway_quota_reservations r CROSS JOIN LATERAL jsonb_array_elements(r.charges) ch
-  LEFT JOIN gateway_quota_charge_reconciliation cr ON cr.reservation_id=r.id
-  LEFT JOIN parts p ON p.id=r.id
-  GROUP BY 1,2,3,4
-), reapplied AS (
-  SELECT w->>'subject' AS subject,w->>'subject_id' AS subject_id,w->>'dimension' AS dimension,(w->>'window_start')::timestamptz AS window_start,sum((w->>'applied')::bigint)::bigint AS owed
-  FROM gateway_quota_release_charges rc CROSS JOIN LATERAL jsonb_array_elements(rc.windows) w
-  GROUP BY 1,2,3,4
-), ledger AS (
-  SELECT subject,subject_id,dimension,window_start,sum(owed)::bigint AS owed FROM (SELECT * FROM owed UNION ALL SELECT * FROM reapplied) a GROUP BY 1,2,3,4
-)
-SELECT coalesce(c.subject,o.subject),coalesce(c.subject_id,o.subject_id),coalesce(c.dimension,o.dimension),coalesce(c.used,0),coalesce(o.owed,0)
-FROM gateway_quota_counters c FULL JOIN ledger o ON o.subject=c.subject AND o.subject_id=c.subject_id AND o.dimension=c.dimension AND o.window_start=c.window_start
-WHERE coalesce(c.used,0)<>coalesce(o.owed,0)`
-
-// quotaLedgerDrift is every counter the ledger does not account for.
+// quotaLedgerDrift is every counter the ledger does not account for
+// (testdatabase.QuotaLedgerDrift, which the gateway's tests share).
 func quotaLedgerDrift(t *testing.T, s *Store) []string {
 	t.Helper()
-	rows, err := s.pool.Query(t.Context(), quotaLedgerDriftSQL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer rows.Close()
-	var out []string
-	for rows.Next() {
-		var subject, id, dimension string
-		var used, owed int64
-		if err = rows.Scan(&subject, &id, &dimension, &used, &owed); err != nil {
-			t.Fatal(err)
-		}
-		out = append(out, fmt.Sprintf("%s/%s/%s used %d, ledger %d", subject, id, dimension, used, owed))
-	}
-	if err = rows.Err(); err != nil {
-		t.Fatal(err)
-	}
-	return out
+	return testdatabase.QuotaLedgerDrift(t, s.pool)
 }
 
 func assertQuotaLedgerConserved(t *testing.T, s *Store, step string) {
@@ -102,7 +55,8 @@ func conservationQuota() config.QuotaConfig {
 
 // quotaModelConfig charges every admission to a team day budget with a
 // token-per-minute ceiling, a key month budget and a key lifetime budget,
-// at $1 input and $2 output per million tokens.
+// at $1 input and $2 output per million tokens, and an agent's call at
+// $0.03 (a per-call unit, which no token ceiling counts).
 func quotaModelConfig() config.QuotaConfig {
 	return config.QuotaConfig{
 		Policies: []config.QuotaPolicy{
@@ -110,9 +64,13 @@ func quotaModelConfig() config.QuotaConfig {
 			{ID: "key_month", Subject: "key", SubjectID: "k_one", BudgetUSD: "0.4", BudgetPeriod: "month"},
 			{ID: "key_life", Subject: "key", SubjectID: "k_one", BudgetUSD: "1.2", BudgetPeriod: "lifetime"},
 		},
-		Rates: conservationQuota().Rates,
+		Rates: append(conservationQuota().Rates, config.QuotaRate{ProviderID: "agent-one", Model: "agent", Unit: config.QuotaUnitAgentCall, Variant: config.AgentProtocolA2A, UnitUSD: "0.03", Connection: strings.Repeat("b", 64), Revision: "conservation-call"}),
 	}
 }
+
+// quotaModelCallUnits is one agent call at quotaModelConfig's rate:
+// $0.03 is 3*10^10 units.
+const quotaModelCallUnits = int64(30_000_000_000)
 
 // quotaModelCounters names the counter each budget policy of
 // quotaModelConfig limits, and quotaModelLimits the values a limit change
@@ -142,6 +100,10 @@ type quotaModelHold struct {
 	manual            bool   // released by hand
 	late              *int64 // a provider charge that arrived after the release by hand
 	lateApplied       []bool // per charge: the late charge went back into its window
+	// unit is a per-call reservation's unit, and calls the millionths of a
+	// call it settled at (one call, or a known zero).
+	unit  string
+	calls *int64
 }
 
 // owes is what the hold accounts for on one of its counters: the reserved
@@ -159,6 +121,9 @@ func (h *quotaModelHold) owes(c quotaCharge) int64 {
 		}
 		if h.attested != nil {
 			return *h.attested
+		}
+		if h.unit != "" {
+			return quotaModelCallUnits * *h.calls / config.QuotaCallMeasurement
 		}
 		return quotaModelUnits(*h.settled)
 	default:
@@ -372,7 +337,7 @@ func rollQuotaPeriods(t *testing.T, s *Store, dimensions []string) {
 
 // quotaModelOperations is what a step draws from; admit and settle twice,
 // so sequences keep open reservations to work on.
-var quotaModelOperations = []string{"admit", "admit", "admit", "settle", "settle", "measure", "settle unknown", "cancel", "late decision", "concurrent settle", "race", "reconcile", "attest", "manual release", "late charge", "roll day", "roll month", "limit change"}
+var quotaModelOperations = []string{"admit", "admit", "admit", "admit call", "settle", "settle", "measure", "settle unknown", "cancel", "late decision", "concurrent settle", "race", "reconcile", "attest", "manual release", "late charge", "roll day", "roll month", "limit change"}
 
 // attestQuotaCharge records the provider's native ID for a reservation,
 // imports a statement with one matched charge line of amount for it, and
@@ -430,7 +395,9 @@ func TestQuotaLedgerCountsAChargeAfterAManualReleasePostgres(t *testing.T) {
 // sequences of what the gateway and its operators do to budgets and
 // reservations, and compares the store with a model after every step:
 // admit (refused exactly when a limited window would pass its limit),
-// measure and settle (above the reservation too), measure without settling
+// admit an agent call at its per-call rate (settled at one call or a known
+// zero, unknown, released, decided late or released by hand like any
+// other), measure and settle (above the reservation too), measure without settling
 // (a crash in between), settle unknown, cancel an unsent request, a late or
 // repeated decision on a decided reservation, four replicas settling one
 // reservation at once, a release racing a settlement, reconcile from the
@@ -508,11 +475,17 @@ func runQuotaModel(t *testing.T, seed uint64, steps int) map[string]int {
 	for step := range steps {
 		op := quotaModelOperations[r.IntN(len(quotaModelOperations))]
 		var candidates []*quotaModelHold
+		// A call reservation is decided by the gateway's settlement alone
+		// (settle, unknown, cancel, a late decision) or released by hand:
+		// it has no token measurement to reconcile, and no provider
+		// statement names it.
 		switch op {
-		case "settle", "settle unknown", "cancel", "concurrent settle":
+		case "settle", "settle unknown", "cancel":
 			candidates = holds(func(h *quotaModelHold) bool { return h.state == "reserved" })
+		case "concurrent settle":
+			candidates = holds(func(h *quotaModelHold) bool { return h.state == "reserved" && h.unit == "" })
 		case "measure", "race":
-			candidates = holds(func(h *quotaModelHold) bool { return h.state == "reserved" && h.measured == nil })
+			candidates = holds(func(h *quotaModelHold) bool { return h.state == "reserved" && h.measured == nil && h.unit == "" })
 		case "late decision":
 			candidates = holds(func(h *quotaModelHold) bool { return h.state != "reserved" })
 		case "reconcile":
@@ -520,13 +493,13 @@ func runQuotaModel(t *testing.T, seed uint64, steps int) map[string]int {
 				return (h.state == "reserved" || h.state == "unknown") && h.measured != nil
 			})
 		case "attest":
-			candidates = holds(func(h *quotaModelHold) bool { return h.state == "unknown" && h.attested == nil })
+			candidates = holds(func(h *quotaModelHold) bool { return h.state == "unknown" && h.attested == nil && h.unit == "" })
 		case "manual release":
 			candidates = holds(func(h *quotaModelHold) bool { return h.state == "unknown" })
 		case "late charge":
-			candidates = holds(func(h *quotaModelHold) bool { return h.manual && h.late == nil })
+			candidates = holds(func(h *quotaModelHold) bool { return h.manual && h.late == nil && h.unit == "" })
 		}
-		needsHold := op != "admit" && op != "roll day" && op != "roll month" && op != "limit change"
+		needsHold := op != "admit" && op != "admit call" && op != "roll day" && op != "roll month" && op != "limit change"
 		if needsHold && len(candidates) == 0 {
 			op = "admit"
 		}
@@ -535,13 +508,23 @@ func runQuotaModel(t *testing.T, seed uint64, steps int) map[string]int {
 			h = candidates[r.IntN(len(candidates))]
 		}
 		ran[op]++
+		// A call's settlement: one call, a known zero (a refusal before
+		// work), or none (unknown, released).
+		one, zero := int64(config.QuotaCallMeasurement), int64(0)
 		switch op {
-		case "admit":
+		case "admit", "admit call":
 			input, output := r.Int64N(80_000)+1, r.Int64N(8_000)+1
 			units := quotaModelUnits(config.QuotaTokens{Input: input, Output: output})
+			a := hierarchyAdmission("k_one", "acme")
+			if op == "admit call" {
+				// No tokens: the team's token ceiling does not count it.
+				input, output, units = 0, 0, quotaModelCallUnits
+				a.ProviderID, a.UpstreamModel, a.Connection = "agent-one", "agent", strings.Repeat("b", 64)
+				a.Unit, a.Variant, a.UnitCount = config.QuotaUnitAgentCall, config.AgentProtocolA2A, config.QuotaCallMeasurement
+				a.EnforceTPM = false
+			}
 			before := dbNow()
 			refusal := m.refuses(units, before)
-			a := hierarchyAdmission("k_one", "acme")
 			a.HierarchicalQuotasEnabled = false
 			a.InputTokens, a.OutputTokens = input, output
 			res, err := s.ReserveQuota(ctx, q, a)
@@ -575,7 +558,7 @@ func runQuotaModel(t *testing.T, seed uint64, steps int) map[string]int {
 			if err = s.pool.QueryRow(ctx, `SELECT charges FROM gateway_quota_reservations WHERE id=$1`, res.ID).Scan(&raw); err != nil {
 				t.Fatal(err)
 			}
-			hold := &quotaModelHold{id: res.ID, state: "reserved", input: input, output: output, units: units}
+			hold := &quotaModelHold{id: res.ID, state: "reserved", input: input, output: output, units: units, unit: a.Unit}
 			if err = json.Unmarshal(raw, &hold.charges); err != nil {
 				t.Fatal(err)
 			}
@@ -600,8 +583,20 @@ func runQuotaModel(t *testing.T, seed uint64, steps int) map[string]int {
 				t.Fatalf("the reservation charges %d of the %d limited counters\n%s", limited, len(m.limits), trail)
 			}
 			m.holds = append(m.holds, hold)
-			trail.add("step %d: admit %d units as %s", step, units, hold.id)
+			trail.add("step %d: %s %d units as %s", step, op, units, hold.id)
 		case "settle":
+			if h.unit != "" {
+				// As the gateway settles a call: its measurement, then the
+				// settlement, at one call or a known zero.
+				count := []int64{one, zero}[r.IntN(2)]
+				if err := s.RecordQuotaMeasurement(ctx, h.id, &zero, &zero, h.unit, &count); err != nil {
+					t.Fatalf("measurement of call %s: %v\n%s", h.id, err, trail)
+				}
+				expect("call settlement", s.SettleQuotaUnits(ctx, h.id, h.unit, &count, true, false), nil)
+				h.state, h.settled, h.calls = "settled", &config.QuotaTokens{}, &count
+				trail.add("step %d: settle call %s at %d", step, h.id, count)
+				break
+			}
 			tokens := measure(h)
 			if h.measured != nil {
 				tokens = *h.measured
@@ -615,6 +610,12 @@ func runQuotaModel(t *testing.T, seed uint64, steps int) map[string]int {
 			record(h, measure(h))
 			trail.add("step %d: measure %s and stop before settling", step, h.id)
 		case "settle unknown":
+			if h.unit != "" {
+				expect("unknown call settlement", s.SettleQuotaUnits(ctx, h.id, h.unit, nil, false, false), nil)
+				h.state = "unknown"
+				trail.add("step %d: settle call %s unknown", step, h.id)
+				break
+			}
 			tokens := measure(h)
 			if h.measured == nil && r.IntN(2) == 0 {
 				record(h, tokens)
@@ -623,7 +624,11 @@ func runQuotaModel(t *testing.T, seed uint64, steps int) map[string]int {
 			h.state = "unknown"
 			trail.add("step %d: settle %s unknown (measured: %v)", step, h.id, h.measured != nil)
 		case "cancel":
-			expect("release of an unsent request", s.SettleQuotaTokens(ctx, h.id, nil, false, true), nil)
+			if h.unit != "" {
+				expect("release of an unsent call", s.SettleQuotaUnits(ctx, h.id, h.unit, nil, false, true), nil)
+			} else {
+				expect("release of an unsent request", s.SettleQuotaTokens(ctx, h.id, nil, false, true), nil)
+			}
 			h.state = "released"
 			trail.add("step %d: cancel %s", step, h.id)
 		case "late decision":
@@ -631,27 +636,51 @@ func runQuotaModel(t *testing.T, seed uint64, steps int) map[string]int {
 			// a different one is refused, and an unknown hold ignores
 			// every settlement until a reconciliation or a release by hand.
 			kind := r.IntN(4)
-			tokens := measure(h)
+			var tokens config.QuotaTokens
+			if h.unit == "" {
+				tokens = measure(h)
+			}
 			if h.settled != nil {
 				tokens = *h.settled
 				if kind == 1 {
 					tokens.Output++
 				}
 			}
+			// A call's repeat names the count it settled at, or one call;
+			// a different decision names the other.
+			count := one
+			if h.calls != nil {
+				count = *h.calls
+				if kind == 1 {
+					count = one - count
+				}
+			}
 			var err, want error
 			switch kind {
 			case 0, 1:
-				err = s.SettleQuotaTokens(ctx, h.id, &tokens, true, false)
+				if h.unit != "" {
+					err = s.SettleQuotaUnits(ctx, h.id, h.unit, &count, true, false)
+				} else {
+					err = s.SettleQuotaTokens(ctx, h.id, &tokens, true, false)
+				}
 				if h.state == "released" || h.state == "settled" && kind == 1 {
 					want = ErrConflict
 				}
 			case 2:
-				err = s.SettleQuotaTokens(ctx, h.id, &tokens, false, false)
+				if h.unit != "" {
+					err = s.SettleQuotaUnits(ctx, h.id, h.unit, nil, false, false)
+				} else {
+					err = s.SettleQuotaTokens(ctx, h.id, &tokens, false, false)
+				}
 				if h.state != "unknown" {
 					want = ErrConflict
 				}
 			case 3:
-				err = s.SettleQuotaTokens(ctx, h.id, nil, false, true)
+				if h.unit != "" {
+					err = s.SettleQuotaUnits(ctx, h.id, h.unit, nil, false, true)
+				} else {
+					err = s.SettleQuotaTokens(ctx, h.id, nil, false, true)
+				}
 				if h.state == "settled" || h.state == "unknown" && h.attested != nil {
 					want = ErrConflict
 				}

@@ -158,7 +158,6 @@ scripts/parameter_gate_fixture.py missing-path
 # unit's sample file.
 scripts/sandbox.py internal-records
 scripts/test_host_isolation.py internal-records
-scripts/test_deploy_site.py internal-records
 
 # The export from the development repository and the tools around it (the
 # local reproduction of the public CI, the push, the integration, the

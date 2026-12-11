@@ -462,6 +462,12 @@ func newServer(c *config.Config, log *slog.Logger, limits config.AdmissionLimits
 	// timeout-policy:outbound catalogClient fetches the public model and pricing catalogs, one GET each; network.* configures the provider clients, not these fetches
 	s := &Server{latency: newLatencyRouter(), adaptive: newAdaptiveRouter(), affinity: newAffinityRouter(), canary: newCanaryRouter(), routingState: newSharedRoutingState(), providerMetrics: telemetry.NewProviderMetrics(), routing: newRoutingManager(), admission: newDestinationAdmission(), breakers: newCircuitBreakers(), base: c, log: telemetry.WithContextLogger(log), client: &http.Client{Transport: &http.Transport{MaxIdleConns: 100, MaxIdleConnsPerHost: 20, ResponseHeaderTimeout: c.Network.HeaderTimeout()}}, catalogCache: map[string]catalogSnapshot{}, catalogClient: &http.Client{Timeout: 5 * time.Second}, inference: newInferenceGate(c.Network.InflightLimit(), limits.BufferedRequestBytes, c.Network.AdmissionWait()), heavyLimit: make(chan struct{}, 4), logs: &logSinks{}, loginBodyLimit: make(chan struct{}, 4), metrics: telemetry.NewMetrics(), opsAlerts: newOperationalMonitor(), alertRules: newAlertRuleEngine(), evaluations: telemetry.NewEvaluationMetrics(), monitors: newMonitorEngine()}
 	s.baseView.Store(c)
+	if id := c.Telemetry.ProcessInstanceID(); id != "" {
+		// The identity the boot drew for this process, which the
+		// exported resource's service.instance.id names too, so a
+		// replica's status pages and its signals agree.
+		s.breakers.instanceID = id
+	}
 	s.databaseBounds.set(c.Storage.Database)
 	s.providerErrorFieldNames = c.Security.ProviderErrorPolicy().FieldNames()
 	s.providerErrorNames = newNameMatcher(s.providerErrorFieldNames)
@@ -570,6 +576,16 @@ type usageState struct {
 	// /code-assist/ route named (code_assist.go), refused calls included;
 	// its request log line carries it, so a 404 names what agy asked for.
 	codeAssistMethod string
+	// promptLeak is the request's system prompts, kept for the
+	// system_prompt_leak detector of its output guardrails
+	// (system_prompt_leak_check); nil otherwise.
+	promptLeak *config.PromptLeakReference
+	// compaction marks a POST /v1/responses/compact call, and
+	// compactedItems is the number of input items it sent to be compacted
+	// (1 for a string input); the request span carries both
+	// (compactionSpanAttributes).
+	compaction     bool
+	compactedItems int
 	// ceiling is the request's effective request ceiling, resolved
 	// once at admission and applied again to every attempt.
 	ceiling         *requestCeiling
@@ -912,6 +928,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/responses/input_tokens", s.tokenCount("responses", "openai", "/responses/input_tokens"))
 	for _, op := range operations {
 		path := map[string]string{"messages": "/v1/messages", "responses": "/v1/responses", "embeddings": "/v1/embeddings", "images": "/v1/images/generations", "image_edits": "/v1/images/edits", "audio_speech": "/v1/audio/speech", "audio_transcriptions": "/v1/audio/transcriptions", "video": "/v1/videos/generations", "rerank": "/v1/rerank", "decisions": "/v1/decisions", "systemone": "/v1/systemone", "gemini_decisions": "/v1beta/decisions", "interactions": "/v1beta/interactions", "moderations": "/v1/moderations", "ocr": "/v1/ocr"}[op.capability]
+		if op.compact {
+			path = "/v1/responses/compact"
+		}
 		mux.HandleFunc("POST "+path, s.operation(op))
 		if op.capability == "interactions" {
 			// The provider documents the stable version at /v1 too; both
@@ -990,7 +1009,7 @@ func (s *Server) Handler() http.Handler {
 		// which no load balancer can cut.
 		var keepalive *sseKeepalive
 		client := w
-		if interval := s.current(r).Network.ClientKeepalive(); interval > 0 && keepalivePath(r.URL.Path) && !isInternalCall(r) && !usage.internalOrigin {
+		if interval := s.current(r).Network.ClientKeepalive(); interval > 0 && keepaliveFor(s.current(r), r.URL.Path) && !isInternalCall(r) && !usage.internalOrigin {
 			keepalive = newSSEKeepalive(w, r.Context(), interval)
 			client = keepalive
 		}
@@ -1086,6 +1105,7 @@ func (s *Server) Handler() http.Handler {
 			// usage event is the one its replay records.
 			if usage.keyID != "" && usage.operation != "" && !providerBatchQuiet(r) {
 				usage.adoptMeterTier()
+				usage.settleControlTokens()
 				finished := time.Now()
 				event := store.UsageEvent{At: started, RequestID: id, TraceID: span.TraceID, Principal: usage.principal, KeyID: usage.keyID, Team: usage.team, Organization: usage.organization, Operation: usage.operation, Model: usage.model, Provider: usage.provider, Status: status, DurationMS: time.Since(started).Milliseconds(), InputTokens: usage.inputTokens, OutputTokens: usage.outputTokens, Tags: config.CloneUsageTags(usage.tags), TagSources: config.CloneUsageTags(usage.tagSources), OwnerKind: usage.ownerKind, OwnerID: usage.ownerID, EndUser: usage.endUser, SessionID: usage.sessionID, FeedbackKey: usage.feedbackKey, Attempts: attemptCount(s.current(r), usage), TTFBMS: ttfb(s.current(r), rec, started), CacheKind: usage.cacheKind, AvoidedInputTokens: usage.avoidedInput, AvoidedOutputTokens: usage.avoidedOutput, CachedInputTokens: usage.cachedInput, AutoRoute: usage.autoRoute, AutoRouteBaseline: usage.autoRouteBaseline, MediaUnits: usage.mediaUnits, ImageTokens: usage.valuationImageTokens(), TimeoutKind: usage.timeoutKind, RequestedModel: usage.requestedModel, ServiceTier: usage.serviceTier, ErrorCode: outcomeErrorCode(rec, usage), GuardrailBlocked: blockingGuardrail(usage), StreamSettle: usage.streamSettleRecord()}
 				if providerBatchReplay(r) && config.StandardServiceTier(event.ServiceTier) {
@@ -1097,7 +1117,7 @@ func (s *Server) Handler() http.Handler {
 				s.applyAutoRoute(&event, s.current(r), usage)
 				s.recordInferenceMetrics(s.current(r), rec, usage, usageEventView{provider: event.Provider, model: event.Model, status: status, errorCode: event.ErrorCode, input: event.InputTokens, output: event.OutputTokens, cached: event.CachedInputTokens}, started)
 				// Log destinations need no database.
-				s.logs.offer(s.current(r), event, span)
+				s.logs.offer(s.current(r), event, usage, span)
 				if s.usageRepository() != nil && s.current(r).Features["usage_analytics"] {
 					writeCfg := s.current(r)
 					var err error
@@ -1160,7 +1180,7 @@ func (s *Server) Handler() http.Handler {
 					// they start in), now or after the deferred write.
 					if usage.spans != nil && !deferred {
 						usage.spans.ledgerDone(err)
-						if err == nil && mcpOperationName(usage.operation) {
+						if err == nil && unvaluedOperation(usage.operation) {
 							// Not valued: nothing to read back.
 							usage.spans.ledgerState = ledgerNone
 						}

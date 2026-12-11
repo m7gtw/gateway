@@ -2,8 +2,7 @@
 # the Pages Functions at /api/) to Cloudflare Pages, the project "m7gtw".
 #
 # On a push to main that changes what the site is built from, and manually.
-# The steps are scripts/deploy-site.sh's, split the way that script splits
-# them between the isolated runner and the upload:
+# The steps, split between an offline build and the upload:
 #
 #   build    scripts/build-site.sh (every offline check of the site), with no
 #            secret and no environment; site/dist and site/build go on as an
@@ -13,16 +12,15 @@
 #            runner's hand-back applies (scripts/sandbox.py extract_outputs:
 #            only the kinds of file a site build emits, no Pages worker, the
 #            exact routes file), the wrangler that docs-site/package-lock.json
-#            pins is installed alone without install scripts, and then, as
-#            the script does: the Pages project is created on first use, the
+#            pins is installed alone without install scripts, and then: the Pages project is created on first use, the
 #            D1 migrations apply (only the pending ones), the m7 ai index
 #            changes only the sections whose hash changed
 #            (site/scripts/kb-diff.mjs), and site/dist with site/functions is
 #            deployed. Pages uploads only the files whose hash it does not
 #            hold, and the deploy's output says how many it uploaded.
 #
-# A runner keeps no deploy record (scripts/site-deploy-diff.py), so every run
-# deploys; a restored record could only make a deploy skip wrongly. The D1
+# A runner keeps no deploy record, so every run deploys; a restored record
+# could only make a deploy skip wrongly. The D1
 # database and Email Sending account IDs are identifiers, not credentials:
 # site/wrangler.toml holds them as they are. The token reaches only the step
 # that calls Cloudflare, through its environment, and is never printed.
@@ -190,8 +188,8 @@ jobs:
           # env file instead of any .env.
           wrangler() (cd site && "$RUNNER_TEMP/wrangler/node_modules/.bin/wrangler" "$@" --env-file "$log/empty.env")
 
-          # The project, created the first time through the Pages API (as
-          # scripts/deploy-site.sh does, for the classic direct upload).
+          # The project, created the first time through the Pages API (for
+          # the classic direct upload).
           wrangler pages project list --json >"$log/projects" 2>"$log/projects.err" \
             || { cat "$log/projects.err" >&2; echo "deploy-site: could not list the Pages projects" >&2; exit 1; }
           found=0

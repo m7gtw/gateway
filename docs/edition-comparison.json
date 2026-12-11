@@ -1,8 +1,8 @@
 {
  "generated_by": "scripts/render-feature-flags.py from the flag catalog, docs/edition-capabilities.json and docs/edition-plans.json; do not edit",
- "intro": "Both editions are the same binary. Of its 470 feature flags, 390 are in both and 80 are Enterprise only, turned on by a licence key. Grouped into 60 capabilities: 38 in both, 4 with Enterprise options, 18 Enterprise only.",
- "features": 470,
- "community": 390,
+ "intro": "Both editions are the same binary. Of its 472 feature flags, 392 are in both and 80 are Enterprise only, turned on by a licence key. Grouped into 60 capabilities: 38 in both, 4 with Enterprise options, 18 Enterprise only.",
+ "features": 472,
+ "community": 392,
  "enterprise_only": 80,
  "plans": {
   "community": {
@@ -673,7 +673,7 @@
      "label": "Guardrails",
      "href": "guardrails.md",
      "edition": "community",
-     "flags": 5,
+     "flags": 7,
      "enterprise_flags": []
     },
     {

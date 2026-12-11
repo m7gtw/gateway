@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -320,8 +321,8 @@ func TestLogDestinationQueueAndReconfiguration(t *testing.T) {
 	stuck := &logSink{cfg: c.LogDestinations[0], queue: make(chan []byte, 1), stop: make(chan struct{}), done: make(chan struct{})}
 	go func() { <-stuck.stop; close(stuck.done) }()
 	m.current.Store(&logSinkSet{key: logKey(c), fingerprint: logFingerprint(c), sinks: map[string]*logSink{"one": stuck}, order: []string{"one"}})
-	m.offer(c, store.UsageEvent{RequestID: "a"})
-	m.offer(c, store.UsageEvent{RequestID: "b"})
+	m.offer(c, store.UsageEvent{RequestID: "a"}, nil)
+	m.offer(c, store.UsageEvent{RequestID: "b"}, nil)
 	if stuck.queued.Load() != 1 || stuck.dropped.Load() != 1 {
 		t.Fatalf("queued=%d dropped=%d", stuck.queued.Load(), stuck.dropped.Load())
 	}
@@ -371,4 +372,146 @@ func (s *logSink) close() {
 
 func newLogSink(d config.LogDestination, tracers ...*atomic.Pointer[telemetry.Tracer]) *logSink {
 	return newSpillingLogSink(d, nil, tracers...)
+}
+
+// langfuseAttributes is the attributes of the one generation span of a
+// Langfuse batch, by key.
+func langfuseAttributes(t *testing.T, body []byte) map[string]string {
+	t.Helper()
+	var otlp struct {
+		ResourceSpans []struct {
+			ScopeSpans []struct {
+				Spans []struct {
+					Attributes []struct {
+						Key   string `json:"key"`
+						Value struct {
+							StringValue string `json:"stringValue"`
+							IntValue    string `json:"intValue"`
+						} `json:"value"`
+					} `json:"attributes"`
+				} `json:"spans"`
+			} `json:"scopeSpans"`
+		} `json:"resourceSpans"`
+	}
+	if err := json.Unmarshal(body, &otlp); err != nil || len(otlp.ResourceSpans) != 1 || len(otlp.ResourceSpans[0].ScopeSpans[0].Spans) != 1 {
+		t.Fatalf("langfuse body %s: %v", body, err)
+	}
+	out := map[string]string{}
+	for _, a := range otlp.ResourceSpans[0].ScopeSpans[0].Spans[0].Attributes {
+		out[a.Key] = a.Value.StringValue + a.Value.IntValue
+	}
+	return out
+}
+
+// The Langfuse generation carries the gateway's own cost (Langfuse keeps an
+// ingested cost instead of repricing from its table) and the token buckets
+// Langfuse stores flat usage in: equal to the cost the client was sent,
+// with its parts and price source; no cost at all when the request is not
+// priced, never a zero.
+func TestLangfuseGenerationCarriesLedgerCostAndUsage(t *testing.T) {
+	tc := bodyCostRoutes()[0]
+	answer := tc.answer
+	s, post := bodyCostGateway(t, tc, &answer)
+	lf, lfGot := captureServer(t, 200)
+	t.Setenv("LF_PK", "pk-lf-test")
+	t.Setenv("LF_SK", "sk-lf-test")
+	c := s.config.Load()
+	c.Features["log_destinations"] = true
+	c.LogDestinations = []config.LogDestination{{ID: "langfuse", Type: "langfuse", Endpoint: lf.URL, PublicKeyEnv: "LF_PK", SecretKeyEnv: "LF_SK", AllowInsecureHTTP: true}}
+	// The handler offers the record after the client has the answer, so
+	// each request's batch is waited for: flush until it arrives.
+	flush := func(before int) map[string]string {
+		t.Helper()
+		want := before + 1
+		waitFor(t, "the request's batch at Langfuse", func() bool {
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			s.FlushLogDestinations(ctx)
+			return len(lfGot()) >= want
+		})
+		got := lfGot()
+		return langfuseAttributes(t, got[len(got)-1].body)
+	}
+
+	resp, _ := post()
+	cost := answerCost(resp)
+	if resp.StatusCode != 200 || cost != tc.cost {
+		t.Fatalf("answer %d cost %q", resp.StatusCode, cost)
+	}
+	attrs := flush(0)
+	if want := `{"total":` + cost + `,"input":0.000009,"output":0.000008}`; !sameJSON(attrs["langfuse.observation.cost_details"], want) {
+		t.Fatalf("cost_details = %s, want %s", attrs["langfuse.observation.cost_details"], want)
+	}
+	if attrs["langfuse.observation.metadata.price_source"] != "price_book" {
+		t.Fatalf("price source = %q", attrs["langfuse.observation.metadata.price_source"])
+	}
+	// The answer reported 9 prompt and 4 completion tokens, no cache.
+	if want := `{"input":9,"cache_read_input_tokens":0,"cache_creation_input_tokens":0,"output":4,"total":13}`; !sameJSON(attrs["langfuse.observation.usage_details"], want) {
+		t.Fatalf("usage_details = %s, want %s", attrs["langfuse.observation.usage_details"], want)
+	}
+
+	// Unpriced: the tokens still go, the cost and its source do not.
+	c.PriceBook = nil
+	before := len(lfGot())
+	resp, _ = post()
+	if answerCost(resp) != "" {
+		t.Fatalf("an unpriced answer was sent a cost %q", answerCost(resp))
+	}
+	attrs = flush(before)
+	if _, ok := attrs["langfuse.observation.cost_details"]; ok {
+		t.Fatalf("an unpriced request carries cost_details %s", attrs["langfuse.observation.cost_details"])
+	}
+	if _, ok := attrs["langfuse.observation.metadata.price_source"]; ok || attrs["gen_ai.usage.input_tokens"] != "9" || !strings.Contains(attrs["langfuse.observation.usage_details"], `"output":4`) {
+		t.Fatalf("unpriced attributes %v", attrs)
+	}
+}
+
+// The buckets follow Langfuse's flat usage contract: each token in one key,
+// input without the cache reads and writes of the measured split, and a
+// total that does not add reasoning a second time. Without the split no
+// cache key is guessed; without tokens no usage is sent.
+func TestLangfuseUsageBuckets(t *testing.T) {
+	n := func(v int64) *int64 { return &v }
+	record := func(e store.UsageEvent, l ledgerFields) map[string]string {
+		raw, _ := json.Marshal(logRecord(e, l))
+		body, err := langfuseSpans([][]byte{raw})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return langfuseAttributes(t, body)
+	}
+	split := record(store.UsageEvent{RequestID: "r1", Status: 200, InputTokens: n(30), OutputTokens: n(20)}, ledgerFields{PromptTokens: n(100), CacheReadTokens: n(60), CacheWriteTokens: n(10), ReasoningTokens: n(5), CostUSD: "0.0123", InputCostUSD: "0.01", OutputCostUSD: "0.0023", PriceSource: "catalog"})
+	if want := `{"input":30,"cache_read_input_tokens":60,"cache_creation_input_tokens":10,"output":20,"total":120,"reasoning_tokens":5}`; !sameJSON(split["langfuse.observation.usage_details"], want) {
+		t.Fatalf("split usage = %s", split["langfuse.observation.usage_details"])
+	}
+	if !sameJSON(split["langfuse.observation.cost_details"], `{"total":0.0123,"input":0.01,"output":0.0023}`) || split["langfuse.observation.metadata.price_source"] != "catalog" {
+		t.Fatalf("split cost = %v", split)
+	}
+	// Parts the ledger did not split: the total alone.
+	total := record(store.UsageEvent{RequestID: "r2", Status: 200, InputTokens: n(9), OutputTokens: n(4)}, ledgerFields{CostUSD: "0.5"})
+	if !sameJSON(total["langfuse.observation.cost_details"], `{"total":0.5}`) || !sameJSON(total["langfuse.observation.usage_details"], `{"input":9,"output":4,"total":13}`) {
+		t.Fatalf("total only = %v", total)
+	}
+	none := record(store.UsageEvent{RequestID: "r3", Status: 499}, ledgerFields{})
+	for _, key := range []string{"langfuse.observation.usage_details", "langfuse.observation.cost_details", "langfuse.observation.metadata.price_source"} {
+		if _, ok := none[key]; ok {
+			t.Fatalf("%s without a measurement: %v", key, none)
+		}
+	}
+}
+
+// sameJSON says two JSON documents hold the same values; numbers compare
+// by their decimal text.
+func sameJSON(got, want string) bool {
+	decode := func(s string) any {
+		d := json.NewDecoder(strings.NewReader(s))
+		d.UseNumber()
+		var v any
+		if d.Decode(&v) != nil {
+			return nil
+		}
+		return v
+	}
+	g, w := decode(got), decode(want)
+	return g != nil && reflect.DeepEqual(g, w)
 }

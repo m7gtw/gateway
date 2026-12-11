@@ -103,6 +103,17 @@ func (s *Server) tokenCount(capability, protocol, path string) http.HandlerFunc 
 		if s.refuseTenantProviderState(w, r, capability, body) {
 			return
 		}
+		// The prompt is sent to the provider to be counted, so the input
+		// guardrails of the operation it sizes apply: a block refuses the
+		// count and a mask counts the masked text. A repeated member could
+		// hide text from the guardrails and not from the provider.
+		if s.inputGuardrailsApply(r, []string{alias}) && repeatsMember(raw) {
+			problem(w, 400, "invalid_request", "The request body repeats a member name; send each member once")
+			return
+		}
+		if !s.runInputGuardrails(w, r, []string{alias}, capability, body, nil) {
+			return
+		}
 		// In multi-tenant mode a counted previous_response_id must be one of
 		// the key's own signed IDs too: a raw one could read the size
 		// of another organization's stored response.

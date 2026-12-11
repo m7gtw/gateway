@@ -138,6 +138,19 @@ func (s *Server) deleteMCP(w http.ResponseWriter, r *http.Request) {
 		problem(w, 409, "yaml_owned", "MCP server is controlled by YAML")
 		return
 	}
+	// A guardrail that names the server (mcp:<id>) keeps it: without it the
+	// configuration would not load on any replica. A YAML server comes back
+	// when its override goes.
+	c.MCP = append(c.MCP[:index], c.MCP[index+1:]...)
+	for _, base := range s.base.MCP {
+		if base.ID == id {
+			c.MCP = append(c.MCP, base)
+		}
+	}
+	if err = c.Validate(); err != nil {
+		problem(w, 422, "mcp_server_in_use", err.Error())
+		return
+	}
 	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
 	defer cancel()
 	_, err = s.store.DeleteMCPOverride(ctx, id, input.Version, requestIDOf(r))

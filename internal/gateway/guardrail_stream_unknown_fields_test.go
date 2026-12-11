@@ -124,14 +124,17 @@ func TestStreamGuardEndsAStreamThatCarriesAFindingInAnUnknownField(t *testing.T)
 	}
 }
 
-// The documented limit stays: a local finding only in a tool call's
-// arguments or in reasoning, with nothing in the visible text, neither
-// ends a stream nor withholds a JSON answer.
+// The documented limit stays for reasoning, and for tool calls while
+// guardrail_tool_calls is off: a local finding only there, with nothing in
+// the visible text, neither ends a stream nor is a stray value that
+// withholds a JSON answer (tool calls are read on their own with the flag
+// on: guardrail_tool_calls_test.go).
 func TestLocalFindingOnlyInToolArgumentsOrReasoningStillPasses(t *testing.T) {
 	stream := strayEvent("", `{"id":"c1","choices":[{"index":0,"delta":{"role":"assistant","reasoning_content":"mail john.doe@example.org"},"finish_reason":null}]}`) +
 		strayEvent("", `{"id":"c1","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call_1","type":"function","function":{"name":"send","arguments":"{\"to\":\"john.doe@example.org\"}"}}]},"finish_reason":null}]}`) +
 		strayEvent("", `{"id":"c1","choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}`) + strayEvent("", "[DONE]")
 	g := guardFor(t, "chat", []config.Guardrail{emailMask}, config.GuardrailStreaming{WindowBytes: 64})
+	g.toolCalls = false
 	if out := string(run(t, g, []byte(stream), 9)); out != stream || g.blocked != "" {
 		t.Fatalf("stream: blocked %q, %q", g.blocked, out)
 	}

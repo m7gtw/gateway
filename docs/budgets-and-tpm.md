@@ -797,13 +797,13 @@ The budget uses `quotas.rates`, a list of rates that **you approve** for enforce
 
   | Parameter | Default | Allowed values | Effect |
   | --- | --- | --- | --- |
-  | `quotas.rates[].provider_id` | required | A configured provider ID: 2–64 lowercase letters, digits, `_` or `-`, starting with a letter | ID of the configured provider connection the rate prices |
+  | `quotas.rates[].provider_id` | required | A configured provider ID: 2–64 lowercase letters, digits, `_` or `-`, starting with a letter; for a [per-call rate](#per-call-rates), an agent's or an MCP server's ID | ID of the configured provider connection the rate prices |
   | `quotas.rates[].model` | required | Up to 256 characters; one rate per provider, model, unit and variant | Exact upstream model ID the provider bills |
   | `quotas.rates[].connection` | required | 64 lowercase hexadecimal characters, as shown in the console | Hash of the provider's protocol, Base URL and API version; a rate stops applying when the connection changes, so a new endpoint needs a new approval |
   | `quotas.rates[].input_usd_per_million`, `quotas.rates[].output_usd_per_million` | required for a token rate | Decimal USD string, up to six decimal places, at most 10,000 | Text input and output prices per million tokens |
   | `quotas.rates[].reasoning` | `false` | `true` or `false` | Marks a model that reasons by default: an OpenAI-compatible chat call to it must carry `max_completion_tokens`, which bounds its reasoning, since `max_tokens` may not |
   | `quotas.rates[].revision` | required | Same form as `provider_id` (for example `rev-1`) | Required identifier of this approval; give it a new value when you approve new prices |
-- Text uses `input_usd_per_million` and `output_usd_per_million`. Image, audio and rerank use `unit`, `variant` and `unit_usd`.
+- Text uses `input_usd_per_million` and `output_usd_per_million`. Image, audio and rerank use `unit`, `variant` and `unit_usd`, and so do the [per-call rates](#per-call-rates) of agents, MCP tools, fine-tuning jobs and containers.
 - A realtime model adds `audio_input_usd_per_million` and `audio_output_usd_per_million` (both or neither), for the audio tokens its responses report separately.
 - Prompt caching adds `cache_read_usd_per_million` and `cache_write_usd_per_million`, each optional. When the answer reports tokens read from or written to the provider's prompt cache, they are charged at these prices and the rest of the input at `input_usd_per_million`. Without the matching price, such an answer **keeps its reservation**: cached tokens are never charged as plain input. The write price is the five-minute write; a one-hour write uses `cache_write_1h_usd_per_million`, or keeps the reservation without it. On a TPM-only policy, cached tokens simply count as tokens.
 - **Long context** adds a higher tier that providers bill for a whole request whose input crosses a threshold:
@@ -835,6 +835,92 @@ The budget uses `quotas.rates`, a list of rates that **you approve** for enforce
 - **Service tiers** add `service_tiers` (`priority`, `flex`, `batch`), each with `input_usd_per_million`, `output_usd_per_million` and the optional cache prices. A chat or Responses request that asks for a tier reserves at the higher of the tier's and the standard prices and is refused (`service_tier_not_approved`) when the rate does not approve it; a request without `service_tier` reserves at the highest approved tier, `default` at the standard prices alone. Settlement uses the tier the provider reports; a tier without approved prices keeps the reservation. See [service-tier pricing](service-tier-pricing.md).
 - `response_models` accepts up to eight additional IDs that the provider may return in the response (for example, the dated snapshot of an alias). No wildcards.
 - `revision` is an identifier such as `rev-1`. Changing the target invalidates the approval; a new rate needs a new `revision`.
+
+## Per-call rates
+
+Four kinds of call spend money that no token count measures: a call to an [A2A](a2a-agents.md) or [AG-UI](ag-ui-agents.md) agent, an [MCP tool call](mcp-execution.md), a [fine-tuning job](fine-tuning.md) and a [container](containers.md). Under a budget, each one is priced per call at a rate you approve in `quotas.rates`, reserved before the upstream is called and settled once after. This is part of `budget_limits`; there is no flag of its own.
+
+### The four units
+
+| `unit` | The call | `provider_id` | `model` | `variant` | `connection` |
+| --- | --- | --- | --- | --- | --- |
+| `agent_call` | An A2A message (`message/send`, `message/stream`, `SendMessage`, `SendStreamingMessage`) or an AG-UI run | The agent's ID | `agent` | The agent's protocol: `a2a` or `ag_ui` | The agent's fingerprint |
+| `tool_call` | An MCP `tools/call`, through every entry point: the REST route, the [MCP ingress](mcp-ingress.md), [composition](mcp-composition.md) and [code mode](mcp-code-mode.md) | The MCP server's ID | The tool's name | `mcp` | The server's fingerprint |
+| `fine_tuning_job` | `POST /v1/fine_tuning/jobs` | The provider connection's ID (OpenAI) | The job's upstream base model (the alias's target model) | The method: `supervised` (when the request names none), `dpo` or `reinforcement` | The provider connection's fingerprint |
+| `container` | `POST /v1/containers` | The provider connection's ID (OpenAI) | `container` | The memory limit: `1g` (when the request names none), `4g`, `16g` or `64g` | The provider connection's fingerprint |
+
+`unit_usd` is the price of one call: a decimal USD string with up to six decimal places, from `0` to `10000`. A call reserves exactly that amount and settles one call, or a known zero (below). The configuration refuses a per-call rate with another `model` or `variant` than the table allows, or with any token price.
+
+### Approve a rate
+
+1. Read the fingerprint. The console's **Quotas** page lists it under **Connection fingerprints for explicit rate approval**, and `GET /api/admin/quota-policies` returns it in `connections`: an agent's entry carries `unit: agent_call`, an MCP server's `unit: tool_call`, a provider's no `unit`. An agent's fingerprint covers its protocol and URL; a server's covers its kind (`mcp` or `openapi`) and endpoint. Moving either to another endpoint voids its rates, as for a provider.
+2. Add the rate in YAML, in the console's rates editor or with `PUT /api/admin/quota-rates`:
+
+   ```yaml
+   quotas:
+     rates:
+       - provider_id: research-agent       # an agent's ID
+         model: agent
+         unit: agent_call
+         variant: a2a
+         unit_usd: "0.05"
+         connection: 5d0c…                  # from the connections list
+         revision: agent-v1
+       - provider_id: github               # an MCP server's ID
+         model: create_issue                # the tool's name
+         unit: tool_call
+         variant: mcp
+         unit_usd: "0"                      # declared free
+         connection: 9a41…
+         revision: tools-v1
+       - provider_id: openai
+         model: container
+         unit: container
+         variant: 1g
+         unit_usd: "0.03"
+         connection: 7be2…
+         revision: container-1g
+   ```
+
+3. Check it: a call under the budget answers with an `X-Gateway-Quota-Reservation` header, and the reservation appears in the quota ledger with its unit.
+
+The API accepts an `agent_call` rate only for an existing agent of that protocol, a `tool_call` rate only for a trusted server that grants that tool, and `fine_tuning_job` and `container` rates only on an OpenAI connection, each at its current fingerprint. An approval is stored by provider, model and revision, so the rates of one model that differ only in variant (the container's memory limits) each need their own `revision`.
+
+An ID the `provider_id` form cannot hold cannot be priced: an agent ID that starts with a digit or has one character, an MCP server ID with capitals or dots. Under a budget, calls to it answer 422; rename the agent or server to price it.
+
+### When a call is reserved, settled or held
+
+| What happened | The reservation |
+| --- | --- |
+| A budget applies and the rate exists | Reserved before anything is sent to the agent, server or provider |
+| The budget is spent | `429 quota_exceeded`, with `X-Gateway-Quota-Policy`; nothing is sent |
+| A budget applies and no rate prices the call | `422 quota_profile_unsupported`; nothing is sent |
+| Nothing was sent (a fine-tuning file copy failed, an MCP server could not be initialized, the tool's arguments failed validation) | Released |
+| The upstream answered with success and the answer was received whole | Settled at one call |
+| The upstream refused before any work: a client error other than 408, or 503 or 529 | Settled at a known zero |
+| No answer, a timeout, a server error, an answer cut short, a redirect | Held as `unknown` at the reserved amount |
+
+A stream (an A2A `message/stream`, an AG-UI run) is billed once the agent accepts the call with its headers, since the agent works from then on. Only its end proves it: a stream that completes settles one call, and one that breaks, on either side, is held as unknown.
+
+An MCP tool result is the server's answer to a call it ran, so a result the tool marks as an error (`isError`) settles one call. A server that refuses the gateway's credential (401 or 403) is a known zero; any other failure of an MCP server, a 503 or a JSON-RPC error included, is held as unknown, since the MCP transport does not tell a refusal from a failure. For a generated API tool, the API's HTTP status decides, as above.
+
+An unknown reservation stays held until an audited [manual release](quota-finance.md) or a reconciliation: an unknown cost is never zero. A settlement repeated with the same outcome changes nothing; a different one is refused.
+
+### What the reservation counts
+
+The call counts in every budget that applies to the key: its key, team, organization, user, end user, customer and attribution group, and the global budget. It also counts in the provider-scoped budget of its `provider_id`; an agent or MCP server whose ID equals a provider's shares that provider's scope, so give agents and servers IDs no provider uses.
+
+Token ceilings (TPM, TPD) do not apply: a call has no tokens. A policy over a model sees the request's model: `agent:<id>` for an agent, the alias for a fine-tuning job or a container created with one, `mcp:<server>/<tool>` for a tool, `container` for a container created without an alias.
+
+Listing an agent's card, reading or cancelling a task, and listing MCP tools are not priced: they are discovery and control, and no agent or server bills them.
+
+### Unpriced calls are refused, not free
+
+A budget that applies to a call with no approved rate refuses it, as it refuses an inference request without one. Some gateways treat an agent or tool call with no configured price as free; this gateway does not, because an unknown cost is not zero, and a call it cannot price could spend the budget unseen. To declare a call free, approve a rate with `unit_usd: "0"`: it is reserved and settled as a known zero.
+
+### Upgrade note
+
+Before this release, agent calls, MCP tool calls, fine-tuning jobs and containers did not count in any budget. Now, a key under a budget policy needs an approved per-call rate for each agent, tool, fine-tuning base model and container memory limit it uses, or those calls answer `422 quota_profile_unsupported`. Before upgrading, list the agents, tools and models your budgeted keys call, and approve a rate for each, `unit_usd: "0"` for those that cost nothing.
 
 ## Global and provider budgets
 

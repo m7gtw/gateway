@@ -1,6 +1,6 @@
 -- m7gtw.com Functions storage, D1 database m7gtw-site.
 -- Applied with `wrangler d1 migrations apply m7gtw-site --remote` by
--- scripts/deploy-site.sh. Nothing here holds a visitor's IP address or an
+-- the site deploy workflow (.github/workflows/deploy-site.yml). Nothing here holds a visitor's IP address or an
 -- m7 ai question: buckets and refusals keep keyed hashes only.
 
 -- Contact form submissions. The analytics columns follow the analytics contract

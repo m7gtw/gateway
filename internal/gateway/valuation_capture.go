@@ -519,7 +519,7 @@ func (s *Server) writeUsage(ctx context.Context, e store.UsageEvent, u *usageSta
 	if s.usageRepository() == nil {
 		return errNoStorage
 	}
-	if !c.Features["usage_valuation"] || mcpOperationName(e.Operation) {
+	if !c.Features["usage_valuation"] || unvaluedOperation(e.Operation) {
 		// An MCP execution has no provider charge to value: it is "not
 		// valued", never a known or unknown cost.
 		e.InternalID = u.internalEventID
@@ -555,7 +555,7 @@ func (s *Server) keepRefusedUsage(e store.UsageEvent, u *usageState, c *config.C
 		id = hex.EncodeToString(sum[:16])
 	}
 	kept := store.UsageEvent{At: e.At, RequestID: e.RequestID, TraceID: e.TraceID, Principal: e.Principal, KeyID: e.KeyID, Team: e.Team, Organization: e.Organization, Operation: e.Operation, Model: e.Model, Provider: e.Provider, Status: e.Status, DurationMS: e.DurationMS, InputTokens: e.InputTokens, OutputTokens: e.OutputTokens, ErrorCode: usageRecordRefused, InternalID: id}
-	valued := c.Features["usage_valuation"] && !mcpOperationName(e.Operation)
+	valued := c.Features["usage_valuation"] && !unvaluedOperation(e.Operation)
 	durable := u.durable != nil
 	return func(ctx context.Context, cause error) error {
 		if durable && !errors.Is(cause, store.ErrDurableReceiptNotFound) {

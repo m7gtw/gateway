@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -785,10 +786,12 @@ func costMapModalities(mode string, entry map[string]json.RawMessage) ([]string,
 	case "rerank":
 		input, output = []string{"text"}, []string{"ranking"}
 	}
-	var vision bool
-	_ = json.Unmarshal(entry["supports_vision"], &vision)
-	if vision {
-		input = append(input, "image")
+	for _, flag := range [][2]string{{"supports_vision", "image"}, {"supports_audio_input", "audio"}, {"supports_pdf_input", "file"}} {
+		var on bool
+		_ = json.Unmarshal(entry[flag[0]], &on)
+		if on && !slices.Contains(input, flag[1]) {
+			input = append(input, flag[1])
+		}
 	}
 	return input, output
 }

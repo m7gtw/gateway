@@ -9,7 +9,7 @@
 #      robots.txt, sitemaps and llms files (site/scripts/assemble.mjs);
 #   5. the offline checks of the pages outside /docs (site/scripts/check-site.mjs).
 # The Pages Functions (/api/ask, /api/contact) are site/functions/ and are
-# bundled by wrangler at deploy time (scripts/deploy-site.sh).
+# bundled by wrangler at deploy time (.github/workflows/deploy-site.yml).
 # Pass --offline to install from the local npm cache only.
 set -eu
 cd "$(dirname "$0")/.."

@@ -13,7 +13,7 @@ m7 ai, the assistant on m7gtw.com, answers from an index of the published docume
 
 The site runs on Cloudflare's free plans. The index is a table in the D1 database `m7gtw-site`: `kb`, a full-text (FTS5) table with one row per section of the docs, holding its path, title, heading and text.
 
-At build time, `site/scripts/build-knowledge.mjs` cuts the docs into those sections and writes them to `site/build/knowledge.json`, with one hash of the whole set. On a production deploy, `scripts/deploy-site.sh` compares that hash with the one stored in the table `kb_meta`. When they match, the index is left alone.
+At build time, `site/scripts/build-knowledge.mjs` cuts the docs into those sections and writes them to `site/build/knowledge.json`, with one hash of the whole set. On a production deploy, the site deploy workflow compares that hash with the one stored in the table `kb_meta`. When they match, the index is left alone.
 
 ## What a full reload cost
 

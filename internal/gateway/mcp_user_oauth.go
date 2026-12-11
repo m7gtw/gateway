@@ -667,8 +667,13 @@ func (s *Server) mcpUserToken(ctx context.Context, trust *config.MCPExecutionSer
 		return t.Status == "active" && (t.ExpiresAt == nil || time.Now().Before(*t.ExpiresAt))
 	}
 	refresh := func(rctx context.Context, old store.MCPUserToken) (store.MCPUserToken, error) {
+		// The refresh runs to its end even when the caller that started it
+		// leaves: an authorization server that rotates refresh tokens has
+		// spent the old one once it answers, so an answer dropped here would
+		// leave every replica holding a spent token, and the user's next
+		// call would find the connection ended.
 		// timeout-policy:outbound the token refresh at the MCP server's authorization server; the stored token's read and write follow their caller's bound
-		rctx, cancel := context.WithTimeout(rctx, mcpRefreshTimeout)
+		rctx, cancel := context.WithTimeout(context.WithoutCancel(rctx), mcpRefreshTimeout)
 		defer cancel()
 		refresh, err := decryptProviderSecret(s.base, mcpUserTokenLabel(user, trust.ID, "refresh"), old.RefreshCT)
 		if err != nil {

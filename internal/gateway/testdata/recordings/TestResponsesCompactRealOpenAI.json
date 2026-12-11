@@ -1,0 +1,39 @@
+{
+  "format": 1,
+  "test": "TestResponsesCompactRealOpenAI",
+  "covers": [
+    "openai"
+  ],
+  "interactions": [
+    {
+      "request_sha256": "c627ee1aed8e53faf0fdef1a3b64e13edb75f7b03332f4e0337095d573743779",
+      "request": [
+        "POST https://api.openai.com/v1/responses/compact",
+        "content-type: application/json",
+        "",
+        "{",
+        "  \"input\": [",
+        "    {",
+        "      \"content\": \"Remember: the code word is heron.\",",
+        "      \"role\": \"user\"",
+        "    },",
+        "    {",
+        "      \"content\": \"Noted: heron.\",",
+        "      \"role\": \"assistant\"",
+        "    }",
+        "  ],",
+        "  \"model\": \"gpt-5.4-nano-2026-03-17\"",
+        "}"
+      ],
+      "response": {
+        "status": 200,
+        "header": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "body": "{\n  \"id\": \"resp_recorded0001\",\n  \"object\": \"response.compaction\",\n  \"created_at\": 1796917895,\n  \"image\": {\n    \"context_compression\": \"disabled\"\n  },\n  \"output\": [\n    {\n      \"id\": \"msg_recorded0002\",\n      \"type\": \"message\",\n      \"status\": \"completed\",\n      \"content\": [\n        {\n          \"type\": \"input_text\",\n          \"text\": \"Remember: the code word is heron.\"\n        }\n      ],\n      \"role\": \"user\"\n    },\n    {\n      \"id\": \"cmp_0391e67763b194b2016b1aca8631f487d29f791971f66c081a\",\n      \"type\": \"compaction\",\n      \"encrypted_content\": \"gAAAAABrGsqHPfTrHcyaa_C3flr282_9iNydCvL-XuwJgGq0cUcL07GXX_5VSYK89lraiMwV9v8_3LB8YIqtb-sViTuUd4oRpJc2ZpEEsOMCjjr1PJiELWMxhmJLqqIngZ3GcxDveIOhDO8phClhACHNxSLMLNZKcQX8fWVsVUIk2zMeNOcallbs7HtyW6GzesQe5AI-jVTiuZD4cqgxZlS5WuRqAaf6MfgaRSwdyxBNAqkMRM8D7RVY9Vw0WwLCs7XE-UvuasVm1FAPQVMbj1AVBVdk4nQlskOVCeHnmzii1J-bvPgpqLy4q-CjUNHl_HSIvCszfbXgUJyecb6nXWgcPgy89XE9HNd5u1aW2E4nkrDlSKP99ezFMRR6uTuoYIW25SYiy32Nibx1g4fKlEzAPTcaWb0HqT34_00sMEtEmdY8fXKqK2WSISXSVg6B2DAcTTTW2V_U4M3BDyYu6dU5jM5SHruJlKoyahsLOAUBKwkDgl6JXbYf0Rd35eX1LAWjeFTNNUDQnR_N29SL1kkD5lHvNF6-1ZguRODLy5u1VDk98JF2KP8DqBbogNMtf6O5LjchhSqv1miCCvDckdedgYwE_xw1X4xX4_Io0QBZ7MQ1K-OEDbVKZ4XAQ-2dhoFJCNnsNpOg9MjlJgkcfj3oopYZWoT3hW55eYxqprfKXhuyu3YA6lMfXxUi6g3U0Ue5fjbH1bFlLttsK1BTZ17RTF5EK34URpshUC2fFvMxEm06jUjqcIBSbAyLdvduR9y_gCg_ubzwfw_-NpDvEuhafhe_Q02_ci3XI9fWim2IfnVxCGr7E8QsTRbQk3CqPhN1ot2mM7PmT3OsRkK9LRMuNI3fsekqYX45586R0OT8xXLDCoKbAZWgKJX6Ppj389UtV0_HmHwcwUyoehB6EwSe-EnHFc9gxqeznStsgGvv_v-24YTSOkM7wd0sqS_BOWQgrfCalu1EgvUpaRePDbwu7EMUSZmGysLMCtCXzy5CVFcSPqDoJNnkwC0bhYCkLBpl4PuNtrpLo0tli4vUJHMnJsZNZq8ZEg0NOwyuVNSpwR1xGxuwFL99QT_n46nZFPeVI5b8a9BJJcRsy7OGCBlWcCSXjKqwrqhILdQchb3XGeRrK3p19EEjZtPBEZD_xbl-N476di3PsolBdKxyef8y0FNjKkw1tEPDE85GC04E37IqFRiBfmCCiVGBzcv-azaCXZd6DXJYVaZu05GMFPD6oiXN4yGnL99cOJ9rbRApl1etSlMWaVe2rulRlfNdaXMOKmwD8c1wGjxmZxebVBVGLkhxwa-cvbQUpmLJclx_EuK1iVPZrgX5ix1OQ-yBLJLjEBin2CrDTomC3pdBZe5xaqjNfUBwjZYv29Q98CuLMIZz_C2liPm_Ze5OoOMqyCgMaaupT9YSUi5bwJr6GcI7DIF44rUruO3mXBlikaO_HSWO7OQMnDGeORTA5HycmjIk7tMCuFV83-npMJwd1H2CchFTvxvxtnCMf3KrCG25J2ml619TGYPoELhxFQDEMBSt0pnys9f0Vv6AZcc0BbVWuqlRrnbMzOt5TGhyulZ4PL_31uMOFZQOdU5iCSJ409CR8pH2GuWK1mspKv29jySpEsNnQ7JUO9efN2dpqzjBFKfTqS2ZR_u7iflU5RR0wPofpt3uezaxJEICXZDCbMF6lT2ZQReKErztKHzJcIGCkpA6-zS9EBb3-fFzbZ62NTd0SSV4J9lcl8696UkXYhuvHnctWbYqY_YJN7AFD_VxIxG-sj-HYduM1yt2j-8BqdJhdd3x9paQoGS-pfxmUAjLpEUK3cCA5haKGKbu01YUn4yBvD0yJyiVeaANVxK0tTlw8n_EsLW-Pt_hDqcOdD3F3ZrWseX97w8KCWGRmfDiYPloRFGzp2X31sbazxNk4o-p94MiWb-XBRPbTGLqiY_zyDA0HSRn3crEnmpr4nESDC0PL40xvj5R9bpYBIdqgU2p1dsJuOMbyJnMcwQJezZRUfHDlluQu9Z4rB3-naFzTqJPjT3tEmprGjop9ctjYhJdr59VFj5Pk-UwSQC5HSQEAWneCe8BliqHD0Bfoc8WBVzZ8NffSl-HbFnqKdfkLdI4BA31eKY3sdKcFVT1eUhWcqLFKlkVAuU4G-I6ThxLfsXJ4bW3BHX-stn9pdCrrng5KodWh9ElucLPMnibb0xXBnoZkHTnzKeClBeWX8ftHPFcl7RASJhcHmbVFpT9UXihlxDA8Lfw1IGasAnOtVV0EuGLm9RaIRz5HPXWhxPfm-f7J2QefLSiObjva4GLUVbRoXkm8h1g22H2AYlp3W9CObB6xYLTHFD75s_skoFAtJcFMeu4WrolY5nkITNUgN4XaIZMqSOYVi7F3J_dne9yZv6OG6rL9wC6sOzs35CQdHefeAHHq02rfe_Reipy_E-XMbWFC7yhq4KkameraXn04rYiXHvVcOKUyxFv2ef127XCPwDK5LWCJwCBAXERabNrxavW3HDIWMfQzdw92XME3UiqFS_XSjJGdSFmjtA4xi32iZajEIbc3oraRaaDHm5sfbjwZxXymI6KeveNHgsVZ36WVVCglhFWx5bD1B3T-TtK0mx9cLFRUZ5o5YFvUHKrUKWZXp-30JyzJdDUBOqomNbzBwSIXgp4DMlaBgewGfPfKx8DRORYPGrYluSUC4XVnPtrsmxk9Vozq5lLKJCNVTmSApXLKQf_0VgYUwPA67D1Qdzv8vhM7Opb-JY5Sk-Z2SE0sxkelpqudLzX24KXnySJYUwrjEAr3TyraFekc3T1dHEur5OG2whSQ-KB9RSGYkxjFHZt13HBwiBPDovkenae4lovpOjf_Zj0PAsmmKU22ewf3J8FhLn-w-FWFG3QujdvdU_PVW2mEjW5hlbfH2-ZFHkny-pcwOW9qsv_weYm9tgsvJu9TlZQZ9d6wRNUKE5VPQjW58Ad8DLjRRmfFjFxb-3I-B8LuBXCfMO32Dmwtwc1NPR3BbkRwwciZNaI91XK3BGq1yMc_U1lQxvp1zvULRup8602vKf-kpdQdcOVlioXwZLbrJYoDjmnCqIsfZFaB1d1vx9e6uO40J2f6wG_o4Tjkbtp-9N5qDuYHNlvdedu8dOh7Cq7GeoZpZWMkdlFt1bXU-6P2UEhh7ipVuLWGTa6_Je4IuMI1m6XAOa9edpzSlgay2UytuNyocLyoXq81jDwJ9-9wtoYsUKvKrQztXLuBy8IL9dJ-BchOUMRFzC-1-GbjwSFSeebR8trNVQKHIqwD90SJHYiUEEvU37o1skTs5asQbB3NpHqEGDXpQiMmbfZna7i7ZAX5C66GNemyvCltDDQvfDgCN4w-r6yi-XVkN3MEydYhWeVDgA9rgjYLbMLJvahhkp45ZNRqnMfumNePnksQ4OMixBw1KNmi1-SP7Y0CdPuwuBA4OX2pMTM6LeCg6_ZDTwq6gR1mSwpqNEdlXwe0P40uWOW0znUhZPC9VRKTxeFM0Kjgh4hSsxc_Y-DUJmJj7P_FeKrLitFKtfYL4BGsqlECcWUTviDA2RJeEIA7QMv5w2SYjmMqnsJvjeHHQahuGbZrE9svx1w0v4NUTK5fE8wvHym6j_adZi7O0VFEGIxsMqy9VZ4WjB1M2uqnzZxQgXvP2YIlY7I1hkN_XycyTdWZm9B4ZX5Du7FdJYMQvPlg7tLoGEEtENrWRFZfOHSiQD0jyY7qmU-bXxfEOYIywicMSf85VnnpHLUc3RB2rXZcj_3RGSa-hj0PF9fVTtinY2ZtW9GJG-7BIxRV_d10pIrhakyNH7SnfQo-tWAk1PaC9ZPLJmjjqyPQcMSwpcHCczkpk1ESEdzT6Gkv6ZAEUWrfkNu03PDEygEnREcqCbZCUySv9ygE97KT4L6Mc1-e0Q5pqJU7cdDu6bPxNZBpVXOkRhBUxh7ALUAT4aZQSUzzwNVwYfXu8YUvCKkkkcE4k_ZcEIzBZYFEF_DxlCloK-ffMYChVOz5a_REc_Q-QCRjFw-DjfSk6Awmr9ByxYH4ndSgA7NYiPrA8X0KqrYFj8z4vahYGquU8hklhW6BenKuPmIIBtc9g-Kly3NUGbu6Onc1CH2hTJBIS0z7Onbx46SOG7lQsUW3rPX-nBwfBlYRhRyXt-4jJkDAFvcNul4FXWi0v18DvqpinlStXER9UgFd1VtK-y0q95ZBLgP7Fw1-GhkWBOCsZp3QP7UQNvQEBE0RoWCH0DH3NOPdX6WNmuZG8-5H-40FwhLerQmUeORHf4zIt0A14RoJHmD872zHGv0dZs_kT1b41bMbn9SGbNoZb8JQ505QPmlO9WZ13HKzDuvWZNpV9GP-UsEEtuz2MYCHKKtcTQY_MxXYmBu6-qg01csm7iqqc2pcBaDnBgg3EN-eDSwxnSSetzghZ5GAuW27164iuSLfxUw\"\n    }\n  ],\n  \"safety_identifier\": null,\n  \"service_tier\": \"default\",\n  \"usage\": {\n    \"input_tokens\": 120,\n    \"input_tokens_details\": {\n      \"cache_write_tokens\": 0,\n      \"cached_tokens\": 0\n    },\n    \"output_tokens\": 226,\n    \"output_tokens_details\": {\n      \"reasoning_tokens\": 0\n    },\n    \"total_tokens\": 346\n  }\n}"
+      }
+    }
+  ]
+}

@@ -741,3 +741,24 @@ func TestSubscriptionPassthroughStartupPaths(t *testing.T) {
 		t.Error("a startup path reached the provider")
 	}
 }
+
+// The method-override headers stay at the gateway on a subscription
+// request too: the provider receives the client's method and none of them.
+func TestSubscriptionPassthroughNeverForwardsMethodOverrideHeaders(t *testing.T) {
+	s, upstream, _ := planFixture(t)
+	for _, path := range []string{"/v1/messages?beta=true", "/v1/messages/count_tokens"} {
+		r := planRequest(path, planBody, testToken, planTokenAlex)
+		for _, name := range methodOverrideHeaders {
+			r.Header.Set(name, "DELETE")
+		}
+		if w := serve(s, r); w.Code != 200 {
+			t.Fatalf("%s: %d %s", path, w.Code, w.Body.String())
+		}
+		got := upstream.last(t)
+		for _, name := range methodOverrideHeaders {
+			if values := got.header.Values(name); len(values) > 0 {
+				t.Errorf("%s: the provider received %s: %q", path, name, values)
+			}
+		}
+	}
+}

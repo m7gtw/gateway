@@ -328,3 +328,23 @@ func TestCodeAssistSubscriptionProfile(t *testing.T) {
 		}
 	}
 }
+
+// The method-override headers reach no provider on any profile, not even a
+// profile whose lists would name them: they are on the list no profile
+// forwards, so a later profile with a wide prefix cannot let them through.
+func TestSubscriptionNeverForwardsMethodOverrideHeaders(t *testing.T) {
+	overrides := []string{"X-HTTP-Method-Override", "X-HTTP-Method", "X-Method-Override"}
+	profiles := SubscriptionProfiles()
+	lower := make([]string, len(overrides))
+	for i, name := range overrides {
+		lower[i] = strings.ToLower(name)
+	}
+	profiles = append(profiles, SubscriptionProfile{ID: "wide", RequestHeaders: lower, RequestHeaderPrefixes: []string{"x-"}})
+	for _, p := range profiles {
+		for _, name := range overrides {
+			if p.SubscriptionForwardedRequestHeader(name) || p.SubscriptionForwardedRequestHeader(strings.ToLower(name)) {
+				t.Errorf("%s: %s reaches the provider", p.ID, name)
+			}
+		}
+	}
+}

@@ -80,7 +80,10 @@ func (s *Server) realtime(w http.ResponseWriter, r *http.Request) {
 		problem(w, 422, "capability_unsupported", "Model does not support realtime")
 		return
 	}
-	if !s.refuseUninspectedOutput(w, r, alias, "realtime", nil, true) {
+	// A realtime session is not inspected: any enforcing input or output
+	// guardrail of the alias, one the key adds included, refuses it
+	// before the provider is reached.
+	if !s.admitRequestGuardrails(w, r, c, []string{alias}) || !s.refuseUninspectedOutput(w, r, alias, "realtime", nil, true) {
 		return
 	}
 	if u := usageFor(r); u != nil {

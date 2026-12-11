@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -202,4 +203,236 @@ func TestLastUserTextBoundsAndSkipsOtherRoles(t *testing.T) {
 	if got := lastUserText(json.RawMessage(`{"bad":1}`), 10); got != "" {
 		t.Fatal(got)
 	}
+}
+
+// imageChat sends a chat request to the auto alias whose last user turn
+// carries a part of the given type next to its text.
+func imageChat(s *Server, prompt, part string) *httptest.ResponseRecorder {
+	content := []map[string]any{{"type": "text", "text": prompt}}
+	switch part {
+	case "image_url":
+		content = append(content, map[string]any{"type": "image_url", "image_url": map[string]string{"url": "data:image/png;base64,iVBORw0KGgo="}})
+	case "input_audio":
+		content = append(content, map[string]any{"type": "input_audio", "input_audio": map[string]string{"data": "UklGRg==", "format": "wav"}})
+	case "file":
+		content = append(content, map[string]any{"type": "file", "file": map[string]string{"file_data": "data:application/pdf;base64,JVBERi0=", "filename": "a.pdf"}})
+	}
+	body, _ := json.Marshal(map[string]any{"model": "auto", "messages": []map[string]any{{"role": "user", "content": content}}})
+	return call(s, "POST", "/v1/chat/completions", testToken, string(body))
+}
+
+// A request with image, audio or file input skips the tiers whose alias
+// cannot take it, moving up to the next tier that can, then to the
+// default; with none, it is refused before any provider call.
+func TestModalityRoutingMovesUpToATierThatTakesTheInput(t *testing.T) {
+	s, _, _ := autoRouteFixture(t)
+	c := s.config.Load()
+	for i := range c.Models {
+		switch c.Models[i].ID {
+		case "public":
+			c.Models[i].InputModalities = []string{"text"}
+		case "coder":
+			c.Models[i].InputModalities = []string{"text", "image"}
+		}
+	}
+	auto := &c.Models[len(c.Models)-1]
+	auto.AutoRoute = &config.AutoRoute{Strategy: "complexity", Default: "public", ModalityRouting: true, Tiers: map[string]string{"simple": "public", "complex": "coder", "reasoning": "weather"}}
+	if err := c.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ part, route, upstream, reason string }{
+		{"", "simple", "upstream-model", ""},
+		{"image_url", "complex", "coder-upstream", "modality_escalation"},
+		// The coder declares no audio; weather declares nothing and the
+		// registry does not describe it, so it is kept.
+		{"input_audio", "reasoning", "weather-upstream", "modality_escalation"},
+	} {
+		got := imageChat(s, "hello there", tc.part)
+		if got.Code != 200 || got.Header().Get("X-Gateway-Auto-Route") != tc.route || got.Header().Get("X-Gateway-Auto-Route-Reason") != tc.reason || !strings.Contains(got.Body.String(), "served by "+tc.upstream) {
+			t.Fatalf("%q: %d %v %s", tc.part, got.Code, got.Header(), got.Body.String())
+		}
+	}
+	// A request decided on a higher tier is not moved down.
+	d := s.decideAutoRoute(t.Context(), c, &c.Keys[0], auto, autoRouteInput{history: agentHistory{parsed: true, lastUserText: "Think step by step and evaluate the pros and cons of each option, then deduce the answer"}, modalities: modalityImage})
+	if d.Route != "reasoning" || d.Reason == "modality_escalation" || d.Modality == nil || !d.Modality.Checked[0].Accepts || d.Modality.Checked[0].Source != "unknown" {
+		t.Fatalf("%+v %+v", d, d.Modality)
+	}
+	// No alias takes audio once weather says it does not: 422 before any call.
+	c.Models[slices.IndexFunc(c.Models, func(m config.Model) bool { return m.ID == "weather" })].InputModalities = []string{"text", "image"}
+	if got := imageChat(s, "hello there", "input_audio"); got.Code != 422 || !strings.Contains(got.Body.String(), "modality_unsupported") || !strings.Contains(got.Body.String(), "audio") {
+		t.Fatal(got.Code, got.Body.String())
+	}
+	// An alias takes it but the key may not call it: 403, never a wider route.
+	c.Keys[0].AllowedModels = []string{"auto", "public"}
+	if got := imageChat(s, "hello there", "image_url"); got.Code != 403 || !strings.Contains(got.Body.String(), "image input") {
+		t.Fatal(got.Code, got.Body.String())
+	}
+	c.Keys[0].AllowedModels = []string{"auto", "public", "coder", "weather"}
+	// Files count as well, on the alias's own declaration.
+	if got := imageChat(s, "hello there", "file"); got.Code != 422 {
+		t.Fatal("file", got.Code, got.Body.String())
+	}
+	// With modality routing off nothing moves.
+	auto.AutoRoute.ModalityRouting = false
+	if got := imageChat(s, "hello there", "image_url"); got.Code != 200 || got.Header().Get("X-Gateway-Auto-Route") != "simple" {
+		t.Fatal("off", got.Code, got.Header())
+	}
+}
+
+// On a semantic router the request goes to the next route that passed its
+// threshold and takes the input, else the default; a request no alias can
+// take is refused before the embedding call.
+func TestModalityRoutingOnSemanticRoutes(t *testing.T) {
+	s, embeddings, _ := autoRouteFixture(t)
+	c := s.config.Load()
+	for i := range c.Models {
+		switch c.Models[i].ID {
+		case "coder", "weather":
+			c.Models[i].InputModalities = []string{"text"}
+		case "public":
+			c.Models[i].InputModalities = []string{"text", "image"}
+		}
+	}
+	c.Models[len(c.Models)-1].AutoRoute.ModalityRouting = true
+	if err := c.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	got := imageChat(s, "Write a Python function that sorts", "image_url")
+	if got.Code != 200 || got.Header().Get("X-Gateway-Auto-Route") != "default" || got.Header().Get("X-Gateway-Auto-Route-Reason") != "modality_escalation" || !strings.Contains(got.Body.String(), "served by upstream-model") {
+		t.Fatal(got.Code, got.Header(), got.Body.String())
+	}
+	if got := imageChat(s, "Write a Python function that sorts", ""); got.Header().Get("X-Gateway-Auto-Route") != "code" || got.Header().Get("X-Gateway-Auto-Route-Reason") != "" {
+		t.Fatal("text input moved", got.Header())
+	}
+	before := embeddings.Load()
+	if got := imageChat(s, "Write a Python function that sorts", "input_audio"); got.Code != 422 || embeddings.Load() != before {
+		t.Fatal("audio", got.Code, embeddings.Load()-before, got.Body.String())
+	}
+}
+
+// The input kinds are read on the three surfaces, in earlier turns and
+// inside tool results.
+func TestRequestModalitiesOnEverySurface(t *testing.T) {
+	for _, tc := range []struct {
+		capability, field, raw string
+		want                   inputModalities
+	}{
+		{"chat", "messages", `[{"role":"user","content":"plain"}]`, 0},
+		{"chat", "messages", `[{"role":"user","content":[{"type":"image_url","image_url":{"url":"https://x/y.png"}}]},{"role":"assistant","content":"ok"},{"role":"user","content":"and now?"}]`, modalityImage},
+		{"chat", "messages", `[{"role":"tool","tool_call_id":"c","content":[{"type":"file","file":{"file_id":"f"}}]},{"role":"user","content":[{"type":"input_audio","input_audio":{"data":"x","format":"wav"}}]}]`, modalityFile | modalityAudio},
+		{"messages", "messages", `[{"role":"user","content":[{"type":"tool_result","tool_use_id":"t","content":[{"type":"image","source":{"type":"base64","media_type":"image/png","data":"x"}}]}]}]`, modalityImage},
+		{"messages", "messages", `[{"role":"user","content":[{"type":"document","source":{"type":"base64","media_type":"application/pdf","data":"x"}},{"type":"text","text":"sum"}]}]`, modalityFile},
+		{"responses", "input", `"just text"`, 0},
+		{"responses", "input", `[{"type":"message","role":"user","content":[{"type":"input_image","image_url":"https://x"}]}]`, modalityImage},
+		{"responses", "input", `[{"type":"function_call_output","call_id":"c","output":[{"type":"input_file","file_id":"f"}]}]`, modalityFile},
+		{"chat", "messages", `not json`, 0},
+		// A tool's own arguments are not parts, and text that quotes JSON is text.
+		{"messages", "messages", `[{"role":"assistant","content":[{"type":"tool_use","id":"t","name":"save","input":{"type":"image","nested":[{"type":"file"}]}}]},{"role":"user","content":"see {\"type\":\"image_url\"}"}]`, 0},
+		{"responses", "input", `[{"type":"computer_call_output","call_id":"c","output":{"type":"computer_screenshot","image_url":"data:image/png;base64,AAAA"}}]`, modalityImage},
+	} {
+		if got := requestModalities(tc.capability, map[string]json.RawMessage{tc.field: json.RawMessage(tc.raw)}); got != tc.want {
+			t.Errorf("%s %s: %v, want %v", tc.capability, tc.raw, got.names(), tc.want.names())
+		}
+	}
+}
+
+// A declaration on the alias wins; else the catalogs that enumerate input
+// rule a kind out, the cost map's derived list only names what it has, and
+// an alias neither describes is kept.
+func TestAliasAcceptsReadsTheDeclarationThenTheRegistry(t *testing.T) {
+	c := &config.Config{Models: []config.Model{
+		{ID: "declared", InputModalities: []string{"text"}, Targets: []config.Target{{Provider: "p", Model: "vision"}}},
+		{ID: "vision", Targets: []config.Target{{Provider: "p", Model: "vision"}}},
+		{ID: "text", Targets: []config.Target{{Provider: "p", Model: "text"}}},
+		{ID: "costmap", Targets: []config.Target{{Provider: "p", Model: "costmap"}}},
+		{ID: "mixed", Targets: []config.Target{{Provider: "p", Model: "vision"}, {Provider: "p", Model: "text"}}},
+		{ID: "unlisted", Targets: []config.Target{{Provider: "p", Model: "nowhere"}}},
+	}}
+	item := func(model string, listings map[string][]string) resolvedPrice {
+		r := resolvedPrice{ProviderID: "p", ModelID: model}
+		for _, source := range []string{"openrouter", "modelsdev", "cost_map"} {
+			r.addModalities(source, listings[source])
+		}
+		return r
+	}
+	registry := modalityRegistry{
+		priceKey("p", "vision"):  item("vision", map[string][]string{"modelsdev": {"text", "image", "pdf"}, "cost_map": {"text"}}),
+		priceKey("p", "text"):    item("text", map[string][]string{"openrouter": {"text"}}),
+		priceKey("p", "costmap"): item("costmap", map[string][]string{"cost_map": {"text"}}),
+	}
+	for _, tc := range []struct {
+		alias   string
+		want    inputModalities
+		accepts bool
+		source  string
+	}{
+		{"declared", modalityImage, false, "declared"},
+		{"vision", modalityImage | modalityFile, true, "registry"},
+		{"vision", modalityAudio, false, "registry"},
+		{"text", modalityImage, false, "registry"},
+		{"costmap", modalityImage, true, "unknown"},
+		{"mixed", modalityImage, false, "registry"},
+		{"unlisted", modalityAudio, true, "unknown"},
+	} {
+		if accepts, source := aliasAccepts(c, registry, tc.alias, tc.want); accepts != tc.accepts || source != tc.source {
+			t.Errorf("%s %v: %v %s", tc.alias, tc.want.names(), accepts, source)
+		}
+	}
+}
+
+// The routing test takes modalities without content and shows every alias
+// the gate looked at.
+func TestAutoRouteAdminTestShowsTheModalityGate(t *testing.T) {
+	s, _, _ := autoRouteFixture(t)
+	token := "gw_admin_test_token_with_enough_entropy"
+	hash := sha256.Sum256([]byte(token))
+	t.Setenv("TEST_ADMIN_HASH", hex.EncodeToString(hash[:]))
+	t.Setenv("TEST_SESSION_KEY", strings.Repeat("x", 40))
+	c := s.config.Load()
+	c.Admin = config.Admin{TokenSHA256Env: "TEST_ADMIN_HASH", SessionKeyEnv: "TEST_SESSION_KEY", AllowInsecureHTTP: true}
+	c.Features["ui"] = true
+	for i := range c.Models {
+		if c.Models[i].ID == "coder" {
+			c.Models[i].InputModalities = []string{"text"}
+		}
+	}
+	w := httptest.NewRecorder()
+	s.Handler().ServeHTTP(loginBodyRecorder{ResponseRecorder: w}, httptest.NewRequest("POST", "/api/admin/login", strings.NewReader(`{"token":"`+token+`"}`)))
+	admin := w.Result().Cookies()[0].String()
+	csrf := strings.Split(admin, ".")[1]
+	if got := adminWrite(s, "/api/admin/auto-routes/test", admin, csrf, `{"model":"auto","text":"please fix this function","modalities":["image"]}`); got.Code != 400 {
+		t.Fatal("modalities without modality_routing", got.Code)
+	}
+	c.Models[len(c.Models)-1].AutoRoute.ModalityRouting = true
+	if got := adminWrite(s, "/api/admin/auto-routes/test", admin, csrf, `{"model":"auto","text":"x","modalities":["video"]}`); got.Code != 400 {
+		t.Fatal("unknown modality", got.Code)
+	}
+	got := adminWrite(s, "/api/admin/auto-routes/test", admin, csrf, `{"model":"auto","text":"please fix this function","modalities":["image"]}`)
+	var d autoRouteDecision
+	json.Unmarshal(got.Body.Bytes(), &d)
+	if got.Code != 200 || d.Route != "default" || d.Reason != "modality_escalation" || d.Modality == nil || d.Modality.From != "code" || len(d.Modality.Checked) != 2 || d.Modality.Checked[0].Source != "declared" || d.Modality.Checked[0].Accepts || !d.Modality.Checked[1].Accepts {
+		t.Fatal(got.Code, got.Body.String())
+	}
+}
+
+func TestInputModalitiesValidation(t *testing.T) {
+	s, _, _ := autoRouteFixture(t)
+	c := s.config.Load()
+	coder := &c.Models[slices.IndexFunc(c.Models, func(m config.Model) bool { return m.ID == "coder" })]
+	for _, bad := range [][]string{{"video"}, {"text", "text"}, {"Image"}} {
+		coder.InputModalities = bad
+		if err := c.Validate(); err == nil || !strings.Contains(err.Error(), "input_modalities") {
+			t.Errorf("%v: %v", bad, err)
+		}
+	}
+	coder.InputModalities = []string{"text", "image", "audio", "file"}
+	if err := c.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	// A router takes what its routed aliases take; it declares nothing.
+	c.Models[len(c.Models)-1].InputModalities = []string{"text"}
+	if err := c.Validate(); err == nil || !strings.Contains(err.Error(), "declares no input_modalities") {
+		t.Fatal("router declared input", err)
+	}
+	c.Models[len(c.Models)-1].InputModalities = nil
 }

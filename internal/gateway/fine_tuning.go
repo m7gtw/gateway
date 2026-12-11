@@ -267,6 +267,14 @@ func (s *Server) createFineTuningJob(w http.ResponseWriter, r *http.Request) {
 		}
 		files = append(files, f)
 	}
+	// Reserved before the training files are copied: a refused job sends
+	// nothing to the provider. Copies refused or failed leave the job
+	// unsent and the reservation released.
+	charge, ok := s.reserveCall(w, r, func() quotaCall { return fineTuningQuotaCall(p, target.Model, body["method"]) })
+	if !ok {
+		return
+	}
+	defer s.settleCall(r, charge)
 	ctx, cancel := context.WithTimeout(r.Context(), c.Network.TotalTimeout())
 	defer cancel()
 	// Cleanup outlives the client: a provider copy must not stay behind
@@ -293,6 +301,7 @@ func (s *Server) createFineTuningJob(w http.ResponseWriter, r *http.Request) {
 		body["validation_file"], _ = json.Marshal(copies[1])
 	}
 	payload, _ := json.Marshal(body)
+	charge.send()
 	resp, err := s.forwardMethod(ctx, http.MethodPost, p, "/fine_tuning/jobs", "application/json", payload)
 	if err != nil {
 		s.deleteProviderFiles(cleanup, p, copies)
@@ -300,6 +309,7 @@ func (s *Server) createFineTuningJob(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer resp.Body.Close()
+	charge.answer(resp.StatusCode, false)
 	if resp.StatusCode >= 300 {
 		s.deleteProviderFiles(cleanup, p, copies)
 		passProviderError(w, resp)
@@ -310,6 +320,8 @@ func (s *Server) createFineTuningJob(w http.ResponseWriter, r *http.Request) {
 	if err == nil && (json.Unmarshal(doc["id"], &jobID) != nil || !fineTuningID.MatchString(jobID)) {
 		err = errors.New("provider returned no job id")
 	}
+	// A job with its ID is the provider's proof that it was created.
+	charge.answer(resp.StatusCode, err == nil)
 	if err != nil {
 		s.deleteProviderFiles(cleanup, p, copies)
 		s.failAs(w, r, "fine_tuning_create_unreadable", 502, "upstream_error", "Provider returned an unreadable fine-tuning job", err, slog.String("provider", p.ID))
@@ -329,6 +341,25 @@ func (s *Server) createFineTuningJob(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeFineTuningJob(w, job, raw)
+}
+
+// fineTuningQuotaCall is the rate a job reserves against: the provider
+// connection, the job's upstream base model and its method (supervised
+// when the request names none). A method the provider does not document
+// cannot be priced.
+func fineTuningQuotaCall(p *config.Provider, model string, method json.RawMessage) quotaCall {
+	call := quotaCall{unit: config.QuotaUnitFineTuningJob, providerID: p.ID, model: model, variant: "supervised", connection: config.QuotaConnection(*p)}
+	if responseFieldPresent(method) {
+		var named struct {
+			Type string `json:"type"`
+		}
+		if json.Unmarshal(method, &named) != nil || named.Type != "supervised" && named.Type != "dpo" && named.Type != "reinforcement" {
+			call.reason = "fine_tuning_method_not_priced"
+			return call
+		}
+		call.variant = named.Type
+	}
+	return call
 }
 
 // checkFineTuneFile accepts JSONL whose lines are JSON objects. The shape

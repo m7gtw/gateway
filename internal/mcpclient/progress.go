@@ -39,6 +39,20 @@ func WithProgress(ctx context.Context, fn func(Progress)) context.Context {
 	return context.WithValue(ctx, progressKey{}, fn)
 }
 
+// WithoutProgressMessages keeps the progress listener of ctx, if any, and
+// drops the message of every notification it gets: the progress and total
+// still reach it.
+func WithoutProgressMessages(ctx context.Context) context.Context {
+	fn := progressFrom(ctx)
+	if fn == nil {
+		return ctx
+	}
+	return WithProgress(ctx, func(p Progress) {
+		p.Message = ""
+		fn(p)
+	})
+}
+
 func progressFrom(ctx context.Context) func(Progress) {
 	fn, _ := ctx.Value(progressKey{}).(func(Progress))
 	return fn

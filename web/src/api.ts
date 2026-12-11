@@ -53,6 +53,14 @@ export type PromptCache = {
 };
 export type RequestParameterValue =
   string | number | boolean | { effort?: string; summary?: string };
+export type ComplexityDimension =
+  | "tokens"
+  | "code"
+  | "reasoning"
+  | "technical"
+  | "simple"
+  | "multi_step"
+  | "questions";
 export type AutoRoute = {
   strategy?: "semantic" | "complexity" | "trajectory";
   // Every field optional, defaults on the server.
@@ -96,6 +104,18 @@ export type AutoRoute = {
     fallback?: "local" | "default";
   };
   stall_escalation?: { window?: number; repeat_threshold?: number };
+  modality_routing?: boolean;
+  complexity?: {
+    weights?: Partial<Record<ComplexityDimension, number>>;
+    keywords?: {
+      mode?: "extend" | "replace";
+      code?: string[];
+      reasoning?: string[];
+      technical?: string[];
+      simple?: string[];
+    };
+    token_thresholds?: { simple?: number; complex?: number };
+  };
   embedding_model?: string;
   default: string;
   max_input_chars?: number;
@@ -135,6 +155,7 @@ export type PassthroughPolicy = {
   include_subpath?: boolean;
   usage_profile?: string;
   allowed_query_params?: string[];
+  client_keepalive?: boolean;
 };
 export type Model = {
   passthrough?: PassthroughPolicy;
@@ -198,6 +219,7 @@ export type Model = {
   id: string;
   targets: Target[];
   capabilities?: string[];
+  input_modalities?: ("text" | "image" | "audio" | "file")[];
   unsupported_parameters?: "refuse" | "drop";
   // Request body limit of this alias in MiB; omitted inherits the
   // deployment limit.
@@ -1412,6 +1434,10 @@ export type InfrastructureSnapshot = {
       service_version_source: string;
       deployment_environment: string;
       deployment_environment_source: string;
+      // service.instance.id of the replica that answered and its source
+      // (environment, pod or process); absent on older gateways.
+      service_instance_id?: string;
+      service_instance_id_source?: string;
       // telemetry.otlp.console_url; absent on older gateways.
       console_url?: string;
     };

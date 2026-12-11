@@ -635,6 +635,10 @@
   "class": "free",
   "evidence": "integrity audit, shipped: same data; budget: same data"
  },
+ "guardrail_tool_calls": {
+  "class": "free",
+  "evidence": "PostgreSQL test TestGuardrailToolCallsFlagKeepsTheUsageRecordPostgres: a chat answer whose tool call carries a secret, blocked with the flag on and passed with it off, records the same usage row (11 input and 7 output tokens) both ways; only the guardrail outcome differs"
+ },
  "guardrails": {
   "class": "free",
   "evidence": "integrity audit, shipped: same data; budget: same data"
@@ -1714,6 +1718,10 @@
  "system_prompt": {
   "class": "free",
   "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "system_prompt_leak_check": {
+  "class": "free",
+  "evidence": "TestSystemPromptLeakEnforcedPromptPostgres: the same request with the flag on (answer withheld) and off records the same usage, tokens and valuation on PostgreSQL; the flag changes only what an output guardrail does with the answer"
  },
  "systemone_decisions": {
   "class": "free",

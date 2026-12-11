@@ -62,6 +62,36 @@ test("stages are sent only when not the input-only default", () => {
   );
 });
 
+test("tool_calls is sent only when it differs from the mode's default on a local input guardrail", () => {
+  const base = {
+    id: "g",
+    name: "G",
+    detectors: ["email"],
+    disabled: false,
+  };
+  const sent = (g) => guardrailPayload({ ...base, ...g }).tool_calls;
+  assert.equal(sent({ mode: "block", tool_calls: "read" }), undefined);
+  assert.equal(sent({ mode: "block", tool_calls: "ignore" }), "ignore");
+  assert.equal(sent({ mode: "mask", tool_calls: "ignore" }), undefined);
+  assert.equal(sent({ mode: "mask", tool_calls: "read" }), "read");
+  assert.equal(
+    sent({ mode: "monitor", monitor_action: "mask", tool_calls: "read" }),
+    "read",
+  );
+  assert.equal(
+    sent({ mode: "mask", stages: ["output"], tool_calls: "read" }),
+    undefined,
+  );
+  assert.equal(
+    sent({
+      mode: "block",
+      tool_calls: "ignore",
+      provider: { type: "moderation", model: "mod" },
+    }),
+    undefined,
+  );
+});
+
 test("required guardrail modes and optional failure enums retain the explicit contract", () => {
   const base = {
     id: "g",

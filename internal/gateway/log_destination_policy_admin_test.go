@@ -260,7 +260,7 @@ func TestLogDestinationPolicyAllTransportsPropagateActualParentAndRedactAzureQue
 	m.tracer.Store(tracer)
 	defer closePolicyLogSinks(t, m)
 	parent := telemetry.SpanContext{TraceID: "1234567890abcdef1234567890abcdef", SpanID: "1122334455667788", Flags: "01", RequestID: "all-transports"}
-	m.offer(c, store.UsageEvent{RequestID: parent.RequestID, TraceID: parent.TraceID, Model: "model", Operation: "chat", At: time.Unix(1700000000, 0)}, parent)
+	m.offer(c, store.UsageEvent{RequestID: parent.RequestID, TraceID: parent.TraceID, Model: "model", Operation: "chat", At: time.Unix(1700000000, 0)}, nil, parent)
 	m.flush(ctx)
 	got := captured()
 	if len(got) != 6 {
@@ -334,7 +334,7 @@ func TestLogDestinationPolicyBoundsRetiredWorkersAndCancelsObsoleteDelivery(t *t
 	m := &logSinks{}
 	defer closePolicyLogSinks(t, m)
 	first := m.sinksFor(a).sinks["one"]
-	m.offer(a, store.UsageEvent{RequestID: "blocked"})
+	m.offer(a, store.UsageEvent{RequestID: "blocked"}, nil)
 	<-started
 	m.sinksFor(b)
 	if len(m.retired) != 1 {
@@ -361,7 +361,7 @@ func TestLogDestinationPolicyOffersNeverWaitForReplacementMutex(t *testing.T) {
 		m.mu.Lock()
 		defer m.mu.Unlock()
 		done := make(chan struct{})
-		go func() { m.offer(before, store.UsageEvent{RequestID: "handoff"}); close(done) }()
+		go func() { m.offer(before, store.UsageEvent{RequestID: "handoff"}, nil); close(done) }()
 		synctest.Wait()
 		select {
 		case <-done:
@@ -377,7 +377,7 @@ func TestLogDestinationPolicyOffersNeverWaitForReplacementMutex(t *testing.T) {
 func TestLogDestinationPolicyBatchChoosesFirstAvailableParentWithoutInventingLegacyAncestry(t *testing.T) {
 	legacy, _ := json.Marshal(store.UsageEvent{RequestID: "legacy", TraceID: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"})
 	parent := telemetry.SpanContext{TraceID: "1234567890abcdef1234567890abcdef", SpanID: "1122334455667788", Flags: "01", RequestID: "current"}
-	current, _ := json.Marshal(logRecord(store.UsageEvent{RequestID: parent.RequestID}, parent))
+	current, _ := json.Marshal(logRecord(store.UsageEvent{RequestID: parent.RequestID}, ledgerFields{}, parent))
 	batch := logBatchSpan([][]byte{legacy, current}, "http")
 	if batch.TraceID != parent.TraceID || batch.ParentID != parent.SpanID || batch.RequestID != "current.logs.http" {
 		t.Fatal("valid later parent lost")
@@ -447,7 +447,7 @@ func TestLogDestinationPolicyAzureEscapedPathProjectionUsesUnchangedWireTarget(t
 	defer closePolicyLogSinks(t, m)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	m.offer(c, store.UsageEvent{RequestID: "escaped-azure"})
+	m.offer(c, store.UsageEvent{RequestID: "escaped-azure"}, nil)
 	m.flush(ctx)
 	got := captured()
 	if len(got) != 1 || got[0].path != "/account%3Fpartition%23piece" || !strings.HasPrefix(got[0].query, "token=PRIVATE_CANARY/") {

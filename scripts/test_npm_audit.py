@@ -101,10 +101,9 @@ class Format(unittest.TestCase):
                 npm_audit.parse(text)
 
     def test_the_repository_file_accepts_exactly_the_reviewed_advisories(self):
-        entries = npm_audit.load()
-        self.assertEqual({e["id"]: e["counts"] for e in entries}, {A: {"docs-site": 1}, B: {"docs-site": 1}, C: {"docs-site": 1}})
-        for entry in entries:
-            self.assertIn("8.1.0", entry["statement"])
+        # None today: the css-what advisories ended with the documentation
+        # site's override to css-what 8.1.0 (docs-site/package.json).
+        self.assertEqual(npm_audit.load(), [])
 
     def test_a_missing_file_fails(self):
         with tempfile.TemporaryDirectory() as directory, self.assertRaises(npm_audit.AuditError):
@@ -125,9 +124,14 @@ class CommandLine(unittest.TestCase):
 
     def test_passes_fails_and_refuses_no_report(self):
         import json
-        done = self.run_with(json.dumps(report(A, B, C)), 1)
+        done = self.run_with(json.dumps(CLEAN), 0)
         self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertIn("3 accepted advisories", done.stdout)
+        self.assertIn("npm audit passed: docs-site", done.stdout)
+        # The repository accepts no advisory now: the earlier css-what
+        # ones fail again, like any other.
+        done = self.run_with(json.dumps(report(A, B, C)), 1)
+        self.assertEqual(done.returncode, 1)
+        self.assertIn(A, done.stderr)
         done = self.run_with(json.dumps(report(A, B, C, "GHSA-2222-3333-4444")), 1)
         self.assertEqual(done.returncode, 1)
         self.assertIn("GHSA-2222-3333-4444", done.stderr)

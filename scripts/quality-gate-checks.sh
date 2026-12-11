@@ -990,11 +990,9 @@ python3 scripts/test_check_sleep_budget_growth.py
 fi
 fi
 # The release-content check's tests build scratch Git repositories (about
-# 4 s); the deploy test drives scripts/deploy-site.sh
-# with a stand-in wrangler (about 9 s).
+# 4 s).
 if in_group checks && private_tree && section 'release content tooling' release site tooling; then
 python3 scripts/test_check_release_content.py
-python3 scripts/test_deploy_site.py
 fi
 # The design-token tests copy the files the check reads (the tokens, the
 # console's and the docs site's styles, branding.go, the brand images) and

@@ -77,6 +77,7 @@ data: {"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"done"}
 - At most 256 notifications are relayed per call, with messages cut to 1,024 characters and control characters replaced by spaces.
 - If no notification arrives, the answer stays one `application/json` message. Errors after the stream started travel inside it as the last event, with HTTP status 200.
 - The same applies to `/v1/mcp` ([composition](/docs/features/mcp-composition/)) and to stateless 2026-07-28 calls.
+- While a `mask` or `block` output [guardrail](/docs/features/guardrails/#agents-and-mcp-tools) covers the server, notifications are relayed without their `message`: a message arrives before the answer it describes and cannot be held for the guardrail. The progress and total still flow.
 
 ### `mcp_progress_relay` flag
 
@@ -123,12 +124,13 @@ Cancellation reaches only a call running on the replica that receives the notifi
 | Invalid params, invalid arguments, a tool the key may not run | -32602 |
 | Refused before sending: per-user OAuth not connected (`data.connect_url`), quarantined tool, repeated `Idempotency-Key`, busy gateway (`mcp_busy`), unwritable execution record | -32001 |
 | Server unavailable to the key | -32002 |
+| A [guardrail](/docs/features/guardrails/#agents-and-mcp-tools) of the server blocked the arguments (nothing was sent) or the answer (the tool ran); `data.guardrail` names it and `data.stage` is `input` or `output` | -32003 (-31003 on stateless 2026-07-28 calls) |
 | Upstream failure or timeout (not retried) | -32603 |
 | Cancelled | -32800 |
 
 A request over the key's limits is refused before anything reaches the MCP server, with HTTP `429` and the problem code `rate_limit_exceeded` or `concurrency_limit_exceeded` ([which requests count](/docs/features/rate-limits/#which-requests-count)). A request to the MCP endpoint counts once: the tool call it carries is not counted again. Three messages take no concurrency slot, so a key at its cap can always stop its own work and a client can always connect: `notifications/cancelled`, the `DELETE` that ends a session and the `GET` that answers `405`. They count in RPM like any request.
 
-`data` carries `code` (the REST problem code), `http_status` and, with the trail on, `execution_id`. Messages are the gateway's own text, never upstream content.
+`data` carries `code` (the REST problem code), `http_status`, for a guardrail block `guardrail` and `stage`, and, with the trail on, `execution_id`. Messages are the gateway's own text, never upstream content.
 
 ## Authentication discovery
 

@@ -152,3 +152,95 @@ func TestForwardClientHeadersOffByDefault(t *testing.T) {
 		t.Fatalf("code %d, OpenAI-Beta %q", w.Code, got.Get("OpenAI-Beta"))
 	}
 }
+
+// A credential the client sends next to its gateway key (its own provider
+// key in x-api-key, api-key, x-goog-api-key and the like, a proxy
+// credential, a cookie) never reaches any target: not the first, and not a
+// fallback on another provider, which receives its own connection's
+// credential only. It holds on the Chat route and on the Messages route,
+// and with forward_client_headers set on both connections.
+func TestClientCredentialsNeverReachAFallbackTarget(t *testing.T) {
+	t.Setenv("TEST_FALLBACK_KEY", "fallback-"+"secret")
+	clientValue := func(name string) string { return "client-" + strings.ToLower(name) + "-value" }
+	credentials := []string{"X-Api-Key", "Api-Key", "X-Goog-Api-Key", "X-Key", "Ocp-Apim-Subscription-Key", "Proxy-Authorization", "X-Forwarded-Authorization", "X-Amz-Security-Token", "Cookie"}
+	type attempt struct {
+		target string
+		header http.Header
+	}
+	var attempts []attempt
+	record := func(target string, status int, body string) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			attempts = append(attempts, attempt{target, r.Header.Clone()})
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(status)
+			_, _ = w.Write([]byte(body))
+		}
+	}
+	chatOK := `{"id":"c","object":"chat.completion","choices":[{"index":0,"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}],"usage":{"prompt_tokens":1,"completion_tokens":1,"total_tokens":2}}`
+	messagesOK := `{"id":"msg_1","type":"message","role":"assistant","model":"upstream-model","content":[{"type":"text","text":"ok"}],"stop_reason":"end_turn","usage":{"input_tokens":1,"output_tokens":1}}`
+	for _, route := range []struct{ name, path, body, protocol, capability, ok string }{
+		{"chat", "/v1/chat/completions", `{"model":"public","messages":[{"role":"user","content":"x"}]}`, "openai", "", chatOK},
+		{"messages", "/v1/messages", `{"model":"public","max_tokens":5,"messages":[{"role":"user","content":"x"}]}`, "anthropic", "messages", messagesOK},
+	} {
+		attempts = nil
+		a := httptest.NewServer(record("a", 429, `{"error":{"message":"slow down"}}`))
+		b := httptest.NewServer(record("b", 200, route.ok))
+		s := fixture(t, a.URL, b.URL)
+		c := s.config.Load()
+		c.Providers[1].APIKeyEnv = "TEST_FALLBACK_KEY"
+		for i := range c.Providers {
+			c.Providers[i].ForwardClientHeaders = []string{"X-Tenant-Route"}
+			if route.protocol == "anthropic" {
+				c.Providers[i].Protocol, c.Providers[i].APIVersion = "anthropic", "2023-06-01"
+			}
+		}
+		if route.capability != "" {
+			c.Features["anthropic_messages"] = true
+			c.Models[0].Capabilities = []string{route.capability}
+		}
+		if err := c.Validate(); err != nil {
+			t.Fatal(route.name, err)
+		}
+		r := httptest.NewRequest("POST", route.path, strings.NewReader(route.body))
+		r.Header.Set("Authorization", "Bearer "+testToken)
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("anthropic-version", "2023-06-01")
+		r.Header.Set("X-Tenant-Route", "blue")
+		for _, name := range credentials {
+			r.Header.Set(name, clientValue(name))
+		}
+		w := httptest.NewRecorder()
+		s.Handler().ServeHTTP(w, r)
+		a.Close()
+		b.Close()
+		if w.Code != 200 || len(attempts) != 2 || attempts[0].target != "a" || attempts[1].target != "b" {
+			t.Fatalf("%s: %d %s, attempts %v", route.name, w.Code, w.Body.String(), attempts)
+		}
+		for _, at := range attempts {
+			for name, values := range at.header {
+				joined := strings.Join(values, " ")
+				for _, credential := range credentials {
+					if strings.Contains(joined, clientValue(credential)) {
+						t.Errorf("%s: target %s received the client's %s in %s", route.name, at.target, credential, name)
+					}
+				}
+				if strings.Contains(joined, testToken) {
+					t.Errorf("%s: target %s received the gateway key in %s", route.name, at.target, name)
+				}
+			}
+			if at.header.Get("X-Tenant-Route") != "blue" {
+				t.Errorf("%s: target %s lost the forwarded header", route.name, at.target)
+			}
+		}
+		own := map[string]string{"a": "upstream-secret", "b": "fallback-secret"}
+		for _, at := range attempts {
+			got := at.header.Get("Authorization")
+			if route.protocol == "anthropic" {
+				got = at.header.Get("X-Api-Key")
+			}
+			if !strings.HasSuffix(got, own[at.target]) || (at.target == "b" && strings.Contains(got, own["a"])) {
+				t.Errorf("%s: target %s credential %q", route.name, at.target, got)
+			}
+		}
+	}
+}

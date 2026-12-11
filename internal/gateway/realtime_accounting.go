@@ -542,7 +542,7 @@ func (rs *rtSession) settle(resp *rtResponse, o rtOutcome) {
 		e.InputTokens, e.OutputTokens, e.CachedInputTokens = &in, &out, o.usage.cached
 	}
 	c := rs.cfg
-	s.logs.offer(c, e, telemetry.FromContext(rs.r.Context()))
+	s.logs.offer(c, e, nil, telemetry.FromContext(rs.r.Context()))
 	if s.usageRepository() != nil && (resp.durable != nil || c.Features["usage_analytics"]) {
 		// The usage write has its own bound: the quota settlement above
 		// may have spent the admission context's.

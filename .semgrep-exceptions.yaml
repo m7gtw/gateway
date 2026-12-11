@@ -50,8 +50,8 @@ rules:
       - cmd/gateway/antigravity.go: 1
       - internal/gateway/mcp_user_oauth.go: 1
       - cmd/console-preview/main.go: 2
-      - internal/gateway/a2a.go: 1
       - internal/gateway/ag_ui.go: 1
+      - internal/gateway/guardrail_agents.go: 2
       - internal/gateway/admin_export.go: 1
       - internal/gateway/analytics_export.go: 1
       - internal/gateway/batches.go: 1

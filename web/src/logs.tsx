@@ -1062,6 +1062,14 @@ export function LogsPage({
                 "gemini_decisions",
                 "interactions",
                 "moderations",
+                "files",
+                "batches",
+                "prompts",
+                "evals",
+                "scores",
+                "traces",
+                "skills",
+                "agents",
               ].map((v) => (
                 <option key={v}>{v}</option>
               ))}

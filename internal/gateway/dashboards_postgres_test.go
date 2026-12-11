@@ -156,10 +156,12 @@ func runCustomDashboards(t *testing.T, analyticsStore bool) {
 	l.scoreOK(testToken, `{"request_id":"res-acme-1","name":"helpful","data_type":"boolean","value":1}`)
 	l.scoreOK(testToken, `{"request_id":"res-acme-2","name":"helpful","data_type":"boolean","value":0}`)
 	l.scoreOK(globexToken, `{"request_id":"res-globex-1","name":"helpful","data_type":"boolean","value":1}`)
+	// The three score calls are requests too (a control request writes a
+	// usage row): acme made 2 chat + 2 score requests, globex 1 + 1.
 	l.waitFor("the requests and results", func() bool {
 		a := l.query(l.admin, "metrics=requests")
 		b := l.query(l.admin, "group_by=evaluation&metrics=evaluations")
-		return len(a.Rows) == 1 && a.Rows[0][0] == float64(3) && len(b.Rows) == 1 && b.Rows[0][1] == float64(3)
+		return len(a.Rows) == 1 && a.Rows[0][0] == float64(6) && len(b.Rows) == 1 && b.Rows[0][1] == float64(3)
 	})
 	l.waitFor("the third request's span", func() bool {
 		_, _, _, err := l.s.traceOfRequest(t.Context(), "res-acme-2", nil)
@@ -219,7 +221,7 @@ func runCustomDashboards(t *testing.T, analyticsStore bool) {
 
 	// A widget's figure is the usage query's own, for the reader who asks.
 	acmeRequests := l.query(l.acmeUser, "metrics=requests").Rows[0][0]
-	if acmeRequests != float64(2) {
+	if acmeRequests != float64(4) {
 		t.Fatal("acme requests", acmeRequests)
 	}
 	w := l.widget(l.acmeUser, private.ID, "w_requests")
@@ -227,11 +229,11 @@ func runCustomDashboards(t *testing.T, analyticsStore bool) {
 		t.Fatalf("single metric = %+v", w)
 	}
 	// The read it names answers the same number.
-	if again := adminGet(l.s, w.Reads[0], l.acmeUser); again.Code != 200 || !strings.Contains(again.Body.String(), `"rows":[[2`) {
+	if again := adminGet(l.s, w.Reads[0], l.acmeUser); again.Code != 200 || !strings.Contains(again.Body.String(), `"rows":[[4`) {
 		t.Fatal("named read:", again.Code, again.Body.String())
 	}
 	w = l.widget(l.acmeUser, private.ID, "w_bymodel")
-	if w.Bucket != "hour" || len(w.Series) != 1 || w.Series[0].Key != l.acmeTeam || w.Series[0].Total != float64(2) || len(w.Reads) != 2 {
+	if w.Bucket != "hour" || len(w.Series) != 1 || w.Series[0].Key != l.acmeTeam || w.Series[0].Total != float64(4) || len(w.Reads) != 2 {
 		t.Fatalf("time series = %+v", w)
 	}
 	sum, points := 0.0, len(w.Series[0].Points)
@@ -240,7 +242,7 @@ func runCustomDashboards(t *testing.T, analyticsStore bool) {
 		sum += v
 	}
 	// Every hour of the day is there, the quiet ones as zero.
-	if sum != 2 || points < 24 || points > 26 {
+	if sum != 4 || points < 24 || points > 26 {
 		t.Fatalf("series sum %v over %d points", sum, points)
 	}
 	if w = l.widget(l.acmeUser, private.ID, "w_quality"); w.Value != float64(2) {
@@ -265,7 +267,7 @@ func runCustomDashboards(t *testing.T, analyticsStore bool) {
 	// A range of the reader's own, and a refused one.
 	from := url.QueryEscape(time.Now().Add(-2 * time.Hour).UTC().Format(time.RFC3339))
 	to := url.QueryEscape(time.Now().Add(time.Second).UTC().Format(time.RFC3339))
-	if got := adminGet(l.s, base+"/"+private.ID+"/widgets/w_requests/data?from="+from+"&to="+to, l.acmeUser); got.Code != 200 || !strings.Contains(got.Body.String(), `"value":2`) {
+	if got := adminGet(l.s, base+"/"+private.ID+"/widgets/w_requests/data?from="+from+"&to="+to, l.acmeUser); got.Code != 200 || !strings.Contains(got.Body.String(), `"value":4`) {
 		t.Fatal("own range:", got.Code, got.Body.String())
 	}
 	if got := adminGet(l.s, base+"/"+private.ID+"/widgets/w_requests/data?range=1y", l.acmeUser); statusCode(got) != "400 invalid_range" {
@@ -274,7 +276,7 @@ func runCustomDashboards(t *testing.T, analyticsStore bool) {
 
 	// The builder's preview stores nothing and reads as the reader.
 	preview := `{"widget":{"type":"single_metric","title":"Preview","source":"usage","metric":"requests"},"range":"24h"`
-	if got := l.do(l.acmeUser, l.acmeUserCSRF, "POST", base+"/preview", preview+`}`); got.Code != 200 || !strings.Contains(got.Body.String(), `"value":2`) {
+	if got := l.do(l.acmeUser, l.acmeUserCSRF, "POST", base+"/preview", preview+`}`); got.Code != 200 || !strings.Contains(got.Body.String(), `"value":4`) {
 		t.Fatal("preview:", got.Code, got.Body.String())
 	}
 	if got := l.do(l.acmeUser, l.acmeUserCSRF, "POST", base+"/preview", preview+`,"visibility":"team","team":"`+l.globTeam+`"}`); statusCode(got) != "403 team_forbidden" {
@@ -292,7 +294,7 @@ func runCustomDashboards(t *testing.T, analyticsStore bool) {
 	if got := l.asAdmin("POST", base+"/preview", `{"widget":{"type":"single_metric","title":"Other","source":"usage","metric":"requests","filters":{"team":["`+l.globTeam+`"]}},"visibility":"team","team":"`+l.acmeTeam+`"}`); got.Code != 200 || !strings.Contains(got.Body.String(), `"value":0`) {
 		t.Fatal("another team inside a team's dashboard:", got.Code, got.Body.String())
 	}
-	if got := l.asAdmin("POST", base+"/preview", `{"widget":{"type":"single_metric","title":"Same","source":"usage","metric":"requests","filters":{"team":["`+l.acmeTeam+`"]}},"visibility":"team","team":"`+l.acmeTeam+`"}`); got.Code != 200 || !strings.Contains(got.Body.String(), `"value":2`) {
+	if got := l.asAdmin("POST", base+"/preview", `{"widget":{"type":"single_metric","title":"Same","source":"usage","metric":"requests","filters":{"team":["`+l.acmeTeam+`"]}},"visibility":"team","team":"`+l.acmeTeam+`"}`); got.Code != 200 || !strings.Contains(got.Body.String(), `"value":4`) {
 		t.Fatal("the team inside its own dashboard:", got.Code, got.Body.String())
 	}
 	// A metric whose feature is off names the source, not the query.
@@ -343,7 +345,7 @@ func runCustomDashboards(t *testing.T, analyticsStore bool) {
 	// The organization admin and the global admin read the team's
 	// dashboard, and its widgets read that team alone.
 	for who, cookie := range map[string]string{"organization admin": l.orgAdmin, "global admin": l.admin} {
-		if w := l.widget(cookie, shared.ID, "w_requests"); w.Value != float64(2) || w.Scope.Visibility != "team" {
+		if w := l.widget(cookie, shared.ID, "w_requests"); w.Value != float64(4) || w.Scope.Visibility != "team" {
 			t.Fatalf("%s, team dashboard = %+v", who, w)
 		}
 		if w := l.widget(cookie, shared.ID, "w_traces"); w.Value != acmeTraces || !strings.HasPrefix(w.Query, `team:"`+l.acmeTeam+`"`) {
@@ -374,7 +376,7 @@ func runCustomDashboards(t *testing.T, analyticsStore bool) {
 		t.Fatalf("a member manages the organization's dashboard: %+v", d)
 	}
 	for who, cookie := range map[string]string{"member": l.acmeUser, "organization admin": l.orgAdmin, "global admin": l.admin} {
-		if w := l.widget(cookie, org.ID, "w_requests"); w.Value != float64(2) {
+		if w := l.widget(cookie, org.ID, "w_requests"); w.Value != float64(4) {
 			t.Fatalf("%s, organization dashboard = %+v", who, w)
 		}
 		if w := l.widget(cookie, org.ID, "w_traces"); w.Value != acmeTraces {
@@ -383,7 +385,7 @@ func runCustomDashboards(t *testing.T, analyticsStore bool) {
 	}
 	// The global admin's own private dashboard reads every team.
 	all := decodeDashboard(t, l.asAdmin("POST", base, dashboardBodyJSON("Everything", "", dashboardWidgets)), 201)
-	if w := l.widget(l.admin, all.ID, "w_requests"); w.Value != float64(3) {
+	if w := l.widget(l.admin, all.ID, "w_requests"); w.Value != float64(6) {
 		t.Fatalf("global private dashboard = %+v", w)
 	}
 	if w := l.widget(l.admin, all.ID, "w_traces"); w.Value != allTraces {
@@ -426,7 +428,7 @@ func runCustomDashboards(t *testing.T, analyticsStore bool) {
 		t.Fatal("version 2:", got.Code, got.Body.String())
 	}
 	// A kept version's widget is read as that version had it.
-	if got := adminGet(l.s, base+"/"+shared.ID+"/widgets/w_requests/data?version=2", l.acmeUser); got.Code != 200 || !strings.Contains(got.Body.String(), `"value":2`) || !strings.Contains(got.Body.String(), `"version":2`) {
+	if got := adminGet(l.s, base+"/"+shared.ID+"/widgets/w_requests/data?version=2", l.acmeUser); got.Code != 200 || !strings.Contains(got.Body.String(), `"value":4`) || !strings.Contains(got.Body.String(), `"version":2`) {
 		t.Fatal("widget of version 2:", got.Code, got.Body.String())
 	}
 	if got := adminGet(l.s, base+"/"+shared.ID+"/widgets/w_requests/data", l.acmeUser); statusCode(got) != "404 widget_not_found" {
@@ -472,7 +474,7 @@ func runCustomDashboards(t *testing.T, analyticsStore bool) {
 	if got := l.do(reader, readerCSRF, "POST", base, dashboardBodyJSON("Reader's team board", `"visibility":"team","team":"`+l.acmeTeam+`",`, "[]")); statusCode(got) != "403 role_forbidden" {
 		t.Fatal("a reader shares:", statusCode(got))
 	}
-	if w := l.widget(reader, shared.ID, "w_requests"); w.Value != float64(2) {
+	if w := l.widget(reader, shared.ID, "w_requests"); w.Value != float64(4) {
 		t.Fatalf("reader's widget = %+v", w)
 	}
 

@@ -253,6 +253,8 @@ func writeModernError(w http.ResponseWriter, id json.RawMessage, e *rpcError) {
 		out.Code = rpcModernRefused
 	case rpcUnavailable:
 		out.Code = rpcModernUnavailable
+	case rpcSessionGuardrailBlocked:
+		out.Code = rpcGuardrailBlocked
 	}
 	writeRPC(w, 200, id, nil, &out)
 }

@@ -86,18 +86,29 @@ func lastSendCost(c *config.Config, u *usageState, status int) (string, bool) {
 }
 
 func costOf(c *config.Config, u *usageState, status int, request bool) (string, bool) {
-	if u == nil || !c.Features["usage_valuation"] || u.valuation == nil {
+	v, ok := valuationFor(c, u, status, request)
+	if !ok {
 		return "", false
+	}
+	return costAmount(v)
+}
+
+// valuationFor is the valuation costOf reads its amount from: the whole
+// request's (request) or its last send's; false when valuation is off, no
+// send was valued or the durable outcome is indeterminate.
+func valuationFor(c *config.Config, u *usageState, status int, request bool) (store.UsageValuation, bool) {
+	if u == nil || !c.Features["usage_valuation"] || u.valuation == nil {
+		return store.UsageValuation{}, false
 	}
 	rate, reason, tokens := u.valuationInputs()
 	if u.durable != nil && u.durable.indeterminate() {
-		return "", false
+		return store.UsageValuation{}, false
 	}
 	n := streamCounts{input: u.inputTokens, output: u.outputTokens, cached: u.cachedInput, tier: u.serviceTier}
 	if !request {
-		return costAmount(sendValuationOf(status, n, u.mediaUnits, u.valuationImageTokens(), rate, reason, tokens))
+		return sendValuationOf(status, n, u.mediaUnits, u.valuationImageTokens(), rate, reason, tokens), true
 	}
-	return costAmount(u.valuationOf(status, n, u.mediaUnits, u.valuationImageTokens(), rate, reason, tokens))
+	return u.valuationOf(status, n, u.mediaUnits, u.valuationImageTokens(), rate, reason, tokens), true
 }
 
 // valuationOf is the whole valuation the usage ledger records for these
@@ -144,12 +155,15 @@ func costAmount(v store.UsageValuation) (string, bool) {
 	if v.State != "known" || v.AmountUSD == nil {
 		return "", false
 	}
-	// The same exact decimal without its trailing zeros.
-	amount := *v.AmountUSD
+	return trimAmount(*v.AmountUSD), true
+}
+
+// trimAmount is the same exact decimal without its trailing zeros.
+func trimAmount(amount string) string {
 	if strings.Contains(amount, ".") {
 		amount = strings.TrimRight(strings.TrimRight(amount, "0"), ".")
 	}
-	return amount, true
+	return amount
 }
 
 // declareCostTrailer announces the cost trailer before any status is

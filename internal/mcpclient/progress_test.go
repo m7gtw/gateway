@@ -96,6 +96,35 @@ func TestCallRelaysProgressForItsOwnToken(t *testing.T) {
 	}
 }
 
+// WithoutProgressMessages keeps the listener and the progress and drops the
+// message; without a listener it asks for none.
+func TestWithoutProgressMessagesKeepsTheProgress(t *testing.T) {
+	var seen string
+	up := progressUpstream(t, func(token string) []string {
+		return []string{`{"jsonrpc":"2.0","method":"notifications/progress","params":{"progressToken":"` + token + `","progress":1,"total":2,"message":"found ana@example.com"}}`}
+	}, &seen)
+	defer up.Close()
+	c := New(up.URL, "secret-mcp-credential", up.Client(), http.Header{})
+	ctx := context.Background()
+	if err := c.Initialize(ctx); err != nil {
+		t.Fatal(err)
+	}
+	tools, err := c.Tools(ctx)
+	if err != nil || len(tools) != 1 {
+		t.Fatal(tools, err)
+	}
+	var got []Progress
+	if _, err := c.Call(WithoutProgressMessages(WithProgress(ctx, func(p Progress) { got = append(got, p) })), tools[0], json.RawMessage(`{}`)); err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].Progress != 1 || got[0].Total == nil || *got[0].Total != 2 || got[0].Message != "" {
+		t.Fatalf("relayed %+v", got)
+	}
+	if WithoutProgressMessages(ctx) != ctx {
+		t.Fatal("a context without a listener gained one")
+	}
+}
+
 func TestProgressRelayIsBounded(t *testing.T) {
 	var seen string
 	up := progressUpstream(t, func(token string) []string {

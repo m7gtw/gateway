@@ -76,7 +76,7 @@ func decodeModelWriteInput(w http.ResponseWriter, r *http.Request) (modelWriteIn
 			}
 			out.PassthroughProvided = true
 			if strings.TrimSpace(string(value)) != "null" {
-				fields, e := exactProviderFields(value, []string{"method", "upstream_path", "include_subpath", "usage_profile", "allowed_query_params"})
+				fields, e := exactProviderFields(value, []string{"method", "upstream_path", "include_subpath", "usage_profile", "allowed_query_params", "client_keepalive"})
 				if e != nil || fields["method"] == nil || fields["upstream_path"] == nil {
 					problem(w, 400, "invalid_model", "Passthrough method and path are required")
 					return out, false

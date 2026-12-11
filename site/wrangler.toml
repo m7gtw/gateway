@@ -1,8 +1,8 @@
 # Cloudflare Pages project of https://m7gtw.com. No secrets here: the D1
 # database and Email Sending account IDs below are identifiers, not
 # credentials; the deploy token and the account ID it authenticates with come
-# from the deploy's environment (.github/workflows/deploy-site.yml, and
-# scripts/deploy-site.sh until the CI deploy is proven); TURNSTILE_SECRET,
+# from the deploy's environment (.github/workflows/deploy-site.yml);
+# TURNSTILE_SECRET,
 # IP_HASH_KEY and EMAIL_SENDING_TOKEN live in the Pages project's secret
 # store. These bindings apply to the production and the preview deployments
 # alike.

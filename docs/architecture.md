@@ -282,7 +282,7 @@ Per-team access policy lives in the control plane as a YAML base with a PostgreS
 
 The HTTP server and the transport reuse connections. Each request has an explicit concurrency limit and timeout. Long-lived goroutines are owned by the process and stopped at shutdown; we do not create one goroutine per SSE event. The stream copies small chunks and flushes, without holding the whole response in memory. Input size is bounded. Non-chat routes buffer up to 8 MiB; that decision needs review before large files and high load. Future asynchronous queues will have defined capacity and overflow policy; durable work will need its own storage/worker.
 
-Review rules: all new shared state needs an explicit owner and synchronization; `go test -race` is part of the full gate; memory, goroutine and latency metrics are measured under load before any GC tuning. `GOGC` or `GOMEMLIMIT` are not tuned by intuition.
+Review rules: all new shared state needs an explicit owner and synchronization; `go test -race` runs daily on `main`; memory, goroutine and latency metrics are measured under load before any GC tuning. `GOGC` or `GOMEMLIMIT` are not tuned by intuition.
 
 **GC pacing (existing profile).** The gateway retains GC percentage 200 and automatic soft memory selection at 90% of a recognized cgroup limit when the corresponding Go environment override is absent. These defaults came from earlier local profiling; this configuration reconciliation adds no new performance measurement. Policy, actual observations and restart provenance are documented in [Go runtime settings](runtime-configuration.md); the historical method remains in [performance methodology](performance/method.md).
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 
 	"github.com/m7gtw/gateway/internal/config"
 )
@@ -79,6 +80,102 @@ func init() {
 		if scope := "route:" + capability; exemptScopes[scope] == "" {
 			countedScopes[scope] = true
 		}
+	}
+}
+
+// controlOperations name the request log row of a counted request whose
+// handler names no operation of its own: every request a key counts leaves
+// one usage row (admitScope), so the control requests (files, batches,
+// prompts, evals, scores, traces, skills, agents, MCP ingress) appear in the
+// usage reads beside the inference calls. A handler that sets its own
+// operation (an MCP tool call, a container, a vector store) wins: it
+// writes after admission and replaces the name.
+var controlOperations = map[string]string{}
+
+// controlScopes are the counted scopes whose requests a control row names:
+// the row's operation is the scope's family (the part before the colon),
+// a vector store's excepted.
+var controlScopes = []string{
+	"mcp:execute",
+	"vector_store:read",
+	"vector_store:write",
+	"scores:write",
+	"traces:write",
+	"traces:read",
+	"evaluations:read",
+	"evaluators:read",
+	"evaluators:write",
+	"reviews:read",
+	"reviews:write",
+	"evals:read",
+	"evals:write",
+	"prompts:read",
+	"prompts:render",
+	"batches:write",
+	"agents:invoke",
+	"skills:install",
+}
+
+func init() {
+	for _, scope := range controlScopes {
+		family, _, _ := strings.Cut(scope, ":")
+		if family == "vector_store" {
+			family = vectorStoresOperation
+		}
+		controlOperations[scope] = family
+	}
+}
+
+// vectorStoresOperation is the operation of a vector store request; its
+// handlers set it themselves and value the row as an inference one (their
+// embeddings are provider calls), so it is not a control operation.
+const vectorStoresOperation = "vector_stores"
+
+// controlOperationNames are the operations of rows that carry no provider
+// charge: measured zero tokens and no valuation, as an MCP execution.
+var controlOperationNames = map[string]bool{"files": true}
+
+func init() {
+	for _, name := range controlOperations {
+		if name != vectorStoresOperation {
+			controlOperationNames[name] = true
+		}
+	}
+}
+
+// unvaluedOperation reports whether a usage row of op is a request that
+// calls no model provider (an MCP execution or a control request): it is
+// "not valued", never a known or an unknown cost of zero.
+func unvaluedOperation(op string) bool {
+	return mcpOperationName(op) || controlOperationNames[op]
+}
+
+// adoptControlOperation names the usage row of a counted request whose
+// scope is not a route's, unless a handler already named it.
+func adoptControlOperation(r *http.Request, scope string) {
+	u := usageFor(r)
+	if u == nil || u.operation != "" {
+		return
+	}
+	name := controlOperations[scope]
+	if name == "batches" && strings.HasPrefix(r.URL.Path, "/v1/files") {
+		// Files and batches share one scope.
+		name = "files"
+	}
+	if name == "" {
+		return
+	}
+	u.operation = name
+}
+
+// settleControlTokens records the measured zero tokens of a control row, as
+// an MCP execution does (a nil count would read as "not measured"). It runs
+// when the row is written, so a handler that named another operation after
+// admission keeps its own tokens.
+func (u *usageState) settleControlTokens() {
+	if controlOperationNames[u.operation] && u.inputTokens == nil && u.outputTokens == nil {
+		zero := int64(0)
+		u.inputTokens, u.outputTokens = &zero, &zero
 	}
 }
 

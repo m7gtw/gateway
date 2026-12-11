@@ -2,6 +2,8 @@ package gateway
 
 import (
 	"encoding/json"
+	"fmt"
+	"math"
 	"strings"
 	"testing"
 
@@ -26,16 +28,16 @@ func TestScoreComplexityTiersInEnglishAndPortuguese(t *testing.T) {
 		"Think step by step and explain your reasoning: evaluate the pros and cons of microservice architecture for a distributed system": "reasoning",
 		"Pense com cuidado e analise passo a passo os prós e contras de usar filas":                                                       "reasoning",
 	} {
-		if got := scoreComplexity(prompt, a); got.Tier != want {
+		if got := scoreComplexity(prompt, a, false); got.Tier != want {
 			t.Errorf("%q: %s (score %.3f, %v)", prompt, got.Tier, got.Score, got.Signals)
 		}
 	}
 	// "api" is a whole word: "capital" must not count as code.
-	if got := scoreComplexity("What is the capital city?", a); strings.Contains(strings.Join(got.Signals, " "), "code") {
+	if got := scoreComplexity("What is the capital city?", a, false); strings.Contains(strings.Join(got.Signals, " "), "code") {
 		t.Fatal("substring matched as a keyword", got.Signals)
 	}
 	rules := &config.AutoRoute{KeywordRules: []config.ComplexityKeywordRule{{Keywords: []string{"contrato"}, Tier: "reasoning"}}}
-	if got := scoreComplexity("oi, revise este contrato", rules); got.Tier != "reasoning" || !got.Rule {
+	if got := scoreComplexity("oi, revise este contrato", rules, false); got.Tier != "reasoning" || !got.Rule {
 		t.Fatal("keyword rule", got)
 	}
 }
@@ -102,8 +104,21 @@ func TestComplexityValidation(t *testing.T) {
 		"tiers on semantic": {EmbeddingModel: "embed", Default: "public", Tiers: map[string]string{"simple": "public"}, Routes: []config.AutoRouteRoute{{Name: "r", Target: "coder", Utterances: []string{"x"}}}},
 		"unknown strategy":  {Strategy: "llm", Default: "public", Tiers: map[string]string{"simple": "public"}},
 		// The prompt is cut to max_input_chars before scoring.
-		"negative input":  {Strategy: "complexity", Default: "public", Tiers: map[string]string{"simple": "public"}, MaxInputChars: -5},
-		"oversized input": {Strategy: "complexity", Default: "public", Tiers: map[string]string{"simple": "public"}, MaxInputChars: 20001},
+		"negative input":     {Strategy: "complexity", Default: "public", Tiers: map[string]string{"simple": "public"}, MaxInputChars: -5},
+		"oversized input":    {Strategy: "complexity", Default: "public", Tiers: map[string]string{"simple": "public"}, MaxInputChars: 20001},
+		"weight above 1":     {Strategy: "complexity", Default: "public", Tiers: map[string]string{"simple": "public"}, Complexity: &config.ComplexityTuning{Weights: &config.ComplexityWeights{Code: new(1.5)}}},
+		"negative weight":    {Strategy: "complexity", Default: "public", Tiers: map[string]string{"simple": "public"}, Complexity: &config.ComplexityTuning{Weights: &config.ComplexityWeights{Simple: new(-0.1)}}},
+		"NaN weight":         {Strategy: "complexity", Default: "public", Tiers: map[string]string{"simple": "public"}, Complexity: &config.ComplexityTuning{Weights: &config.ComplexityWeights{Tokens: new(math.NaN())}}},
+		"keyword mode":       {Strategy: "complexity", Default: "public", Tiers: map[string]string{"simple": "public"}, Complexity: &config.ComplexityTuning{Keywords: &config.ComplexityKeywords{Mode: "merge", Code: []string{"x"}}}},
+		"empty list":         {Strategy: "complexity", Default: "public", Tiers: map[string]string{"simple": "public"}, Complexity: &config.ComplexityTuning{Keywords: &config.ComplexityKeywords{Code: []string{}}}},
+		"blank keyword":      {Strategy: "complexity", Default: "public", Tiers: map[string]string{"simple": "public"}, Complexity: &config.ComplexityTuning{Keywords: &config.ComplexityKeywords{Simple: []string{" "}}}},
+		"dup keyword":        {Strategy: "complexity", Default: "public", Tiers: map[string]string{"simple": "public"}, Complexity: &config.ComplexityTuning{Keywords: &config.ComplexityKeywords{Technical: []string{"Kafka", "kafka"}}}},
+		"long keyword":       {Strategy: "complexity", Default: "public", Tiers: map[string]string{"simple": "public"}, Complexity: &config.ComplexityTuning{Keywords: &config.ComplexityKeywords{Reasoning: []string{strings.Repeat("x", 101)}}}},
+		"many keywords":      {Strategy: "complexity", Default: "public", Tiers: map[string]string{"simple": "public"}, Complexity: &config.ComplexityTuning{Keywords: &config.ComplexityKeywords{Code: manyWords(501)}}},
+		"thresholds":         {Strategy: "complexity", Default: "public", Tiers: map[string]string{"simple": "public"}, Complexity: &config.ComplexityTuning{TokenThresholds: &config.ComplexityTokenThresholds{Simple: 400}}},
+		"threshold cap":      {Strategy: "complexity", Default: "public", Tiers: map[string]string{"simple": "public"}, Complexity: &config.ComplexityTuning{TokenThresholds: &config.ComplexityTokenThresholds{Complex: 5001}}},
+		"neg threshold":      {Strategy: "complexity", Default: "public", Tiers: map[string]string{"simple": "public"}, Complexity: &config.ComplexityTuning{TokenThresholds: &config.ComplexityTokenThresholds{Simple: -1}}},
+		"tuning on semantic": {EmbeddingModel: "embed", Default: "public", Routes: []config.AutoRouteRoute{{Name: "r", Target: "coder", Utterances: []string{"x"}}}, Complexity: &config.ComplexityTuning{}},
 	} {
 		a := a
 		m.AutoRoute = &a
@@ -113,10 +128,87 @@ func TestComplexityValidation(t *testing.T) {
 	}
 }
 
+func manyWords(n int) []string {
+	out := make([]string, n)
+	for i := range out {
+		out[i] = fmt.Sprintf("word%d", i)
+	}
+	return out
+}
+
+// Weights, keyword lists and the length thresholds replace the built-in
+// ones dimension by dimension; the routing test shows each dimension's term
+// and the terms add up to the score.
+func TestComplexityTuning(t *testing.T) {
+	prompt := "Write a Python function that parses a CSV file and returns the rows as a list"
+	if got := scoreComplexity(prompt, &config.AutoRoute{}, false); got.Tier != "medium" || got.Dimensions != nil {
+		t.Fatal("built-in", got)
+	}
+	// Code weighs nothing: only length is left, and the prompt is simple.
+	zero := &config.AutoRoute{Complexity: &config.ComplexityTuning{Weights: &config.ComplexityWeights{Code: new(0.0)}}}
+	if got := scoreComplexity(prompt, zero, false); got.Tier != "simple" || strings.Contains(strings.Join(got.Signals, " "), "code") || got.Evidence {
+		t.Fatal("code weight 0 is off: no score, signal or evidence", got)
+	}
+	// A heavier code weight reaches complex (two code words: 1 x 0.5).
+	heavy := &config.AutoRoute{Complexity: &config.ComplexityTuning{Weights: &config.ComplexityWeights{Code: new(0.5)}}}
+	if got := scoreComplexity(prompt, heavy, false); got.Tier != "complex" {
+		t.Fatal("code weight 0.5", got)
+	}
+	domain := "Review the kafka consumer lag and the debezium connector settings"
+	if got := scoreComplexity(domain, &config.AutoRoute{}, false); got.Tier != "simple" {
+		t.Fatal("domain words are not built in", got)
+	}
+	extend := &config.AutoRoute{Complexity: &config.ComplexityTuning{Keywords: &config.ComplexityKeywords{Technical: []string{"Kafka", "consumer lag", "debezium", "connector"}}}}
+	got := scoreComplexity(domain, extend, true)
+	if got.Tier != "medium" || !strings.Contains(strings.Join(got.Signals, " "), "technical (Kafka") {
+		t.Fatal("extend", got)
+	}
+	sum := 0.0
+	for _, d := range got.Dimensions {
+		sum += d.Contribution
+	}
+	if len(got.Dimensions) != 7 || got.Dimensions[3].Name != "technical" || got.Dimensions[3].Weight != 0.25 || got.Dimensions[3].Value != 1 || math.Abs(sum-got.Score) > 1e-3 {
+		t.Fatalf("dimensions %+v score %v", got.Dimensions, got.Score)
+	}
+	// Extend keeps the built-in words; replace drops them.
+	builtin := "Refactor this Python function to cut latency and memory use in our distributed architecture"
+	if got := scoreComplexity(builtin, extend, false); got.Tier != "complex" {
+		t.Fatal("extend dropped the built-in words", got)
+	}
+	replace := &config.AutoRoute{Complexity: &config.ComplexityTuning{Keywords: &config.ComplexityKeywords{Mode: "replace", Technical: []string{"kafka", "debezium"}, Code: []string{"kafka"}}}}
+	if got := scoreComplexity(builtin, replace, false); strings.Contains(strings.Join(got.Signals, " "), "technical") || strings.Contains(strings.Join(got.Signals, " "), "code") {
+		t.Fatal("replace kept the built-in words", got)
+	}
+	// Replacing one list leaves the others built in.
+	if got := scoreComplexity("Think step by step and deduce", replace, false); !strings.Contains(strings.Join(got.Signals, " "), "reasoning") {
+		t.Fatal("replace touched another list", got)
+	}
+	// Token thresholds: a lower complex threshold makes a medium prompt long.
+	if got := scoreComplexity(prompt, &config.AutoRoute{Complexity: &config.ComplexityTuning{TokenThresholds: &config.ComplexityTokenThresholds{Simple: 5, Complex: 10}}}, true); got.Dimensions[0].Value != 1 || got.Tier != "complex" {
+		t.Fatal("thresholds", got)
+	}
+	// The routing test returns the dimensions; the request path does not.
+	s, _, _ := autoRouteFixture(t)
+	c := s.config.Load()
+	auto := &c.Models[len(c.Models)-1]
+	auto.AutoRoute = &config.AutoRoute{Strategy: "complexity", Default: "public", Tiers: map[string]string{"simple": "public", "complex": "coder"}, Complexity: extend.Complexity}
+	if err := c.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	in := promptInput(domain, nil, "")
+	if d := s.decideAutoRoute(t.Context(), c, &c.Keys[0], auto, in); d.Route != "complex" || d.Dimensions != nil {
+		t.Fatal("request path", d)
+	}
+	in.dryRun = true
+	if d := s.decideAutoRoute(t.Context(), c, &c.Keys[0], auto, in); len(d.Dimensions) != 7 {
+		t.Fatal("routing test", d)
+	}
+}
+
 func BenchmarkScoreComplexity(b *testing.B) {
 	a := &config.AutoRoute{}
 	prompt := strings.Repeat("Refatore esta função para reduzir a latência e o uso de memória na nossa arquitetura distribuída. ", 20)
 	for b.Loop() {
-		scoreComplexity(prompt, a)
+		scoreComplexity(prompt, a, false)
 	}
 }

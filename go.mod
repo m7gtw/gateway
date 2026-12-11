@@ -2,10 +2,12 @@ module github.com/m7gtw/gateway
 
 go 1.26.0
 
-// The oldest toolchain that builds a release: Go 1.27.4 fixes GO-2026-6859
-// in net/http. An older local Go switches to it (GOTOOLCHAIN=auto); the
-// image pins the same patch (Dockerfile).
-toolchain go1.27.4
+// The oldest toolchain that builds a release: Go 1.27.5 fixes GO-2026-7037,
+// GO-2026-7038, GO-2026-7039, GO-2026-7049, GO-2026-7051 and GO-2026-7052 in
+// encoding/json, mime/multipart and net/http (Go 1.27.4 fixed GO-2026-6859).
+// An older local Go switches to it (GOTOOLCHAIN=auto); the image pins the
+// same patch (Dockerfile).
+toolchain go1.27.5
 
 require (
 	github.com/ClickHouse/clickhouse-go/v2 v2.51.0

@@ -62,7 +62,7 @@ func quotaShape(capability string, body map[string]any) (items, tools, parts int
 		// A turn's content and a function result's blocks are its parts.
 		input := list(body["input"])
 		return max(len(input), 1), len(list(body["tools"])), max(widest(input, "content"), widest(input, "result"))
-	case "responses":
+	case "responses", compactDialect:
 		input := list(body["input"])
 		for _, tool := range list(body["tools"]) {
 			// A namespace's members are tools of the request too.

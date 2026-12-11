@@ -24,9 +24,7 @@ scripts/quality-gate.sh                     on this machine only refuses: every 
 git                                         commits, worktrees, pushes
 gh                                          pull requests, runs, the API
 scripts/release-evidence.py                 reads the commit's CI runs through gh (standard library only)
-scripts/deploy-site.sh                      the recorded main checkout's copy only (it refuses any other checkout, before the token is read): the site deploy: the build runs in the runner (scripts/sandbox.py site), wrangler in a container of its own (scripts/sandbox.py wrangler); here only the sequence and its bookkeeping
 scripts/cloudflare-env.sh                   the recorded main checkout's copy only (it refuses any other checkout, before the token is read): reads the Cloudflare token; cf_api is one inline Node fetch with Node's built-ins, holding the token
-scripts/site-deploy-diff.py                 compares the build with what is live, for the upload (standard library only)
 scripts/export-public.py                    builds the export ci_local.py runs (git and the standard library); its checks, the exported tree's scripts and gitleaks, run in the runner (scripts/sandbox.py checks)
 scripts/ci-local.sh                         reproduces one public CI job: the export on this machine (scripts/export-public.py), the job in the runner
 scripts/ci_local.py                         the same, its Python half (standard library only)

@@ -412,6 +412,9 @@ export function InfrastructurePanel({
               {telemetry?.otlp && (
                 <small data-testid="otlp-resource">
                   Resource: service.name {telemetry.otlp.service_name}
+                  {telemetry.otlp.service_instance_id
+                    ? ` · service.instance.id ${telemetry.otlp.service_instance_id} (${telemetry.otlp.service_instance_id_source}, this replica)`
+                    : ""}
                   {telemetry.otlp.service_version
                     ? ` · service.version ${telemetry.otlp.service_version} (${telemetry.otlp.service_version_source})`
                     : ""}

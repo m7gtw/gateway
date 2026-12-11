@@ -236,7 +236,7 @@ So a team can audit every request for a year while its evaluation reviewers read
   - It is not an evaluation record: its `purposes` say `audit` only, whatever the policy says.
 - **The sent view has one shape whether or not a guardrail changed the request.** It is the body the input stage let through.
   - It is in the Chat Completions shape when the gateway translated a Messages, Responses or generateContent request before its guardrails ran (`dialect: chat`), so a judge reads the same structure for every request.
-  - Native generateContent requests are read by no input guardrail: their sent view is the received body, stored once (`same_as_received: true`) when the record keeps both.
+  - A native generateContent request no input guardrail rewrote is sent as received: its sent view is the received body, stored once (`same_as_received: true`) when the record keeps both. One a mask rewrote keeps the body as sent.
 - **A policy for evaluation alone stores only what a judge can read**: served requests (status 200) with a sent view and an answer.
   - Refused and failed requests of such a team leave no record.
   - With the `audit` purpose every outcome is recorded.

@@ -28,11 +28,24 @@ type operation struct {
 	// eitherBody accepts JSON or multipart/form-data, decided per request
 	// by its Content-Type (the Images edit route).
 	eitherBody bool
+	// compact is POST /v1/responses/compact: a Responses call that answers
+	// one JSON compaction of the context window it is sent
+	// (https://developers.openai.com/api/docs/guides/compaction). Every
+	// rule of the Responses route applies; only the upstream path, the
+	// answer's shape and what the call cannot do (stream, background)
+	// differ.
+	compact bool
 }
+
+// compactDialect names the compaction body in the steps that read its
+// fields: request ceilings, the request parameter policy and the budget
+// profile (quotaCompactionRequest, quotaCompactionMeasurement).
+const compactDialect = "responses_compact"
 
 var operations = []operation{
 	{capability: "messages", path: "/messages"},
 	{capability: "responses", path: "/responses"},
+	{capability: "responses", path: "/responses/compact", compact: true},
 	{capability: "embeddings", path: "/embeddings"},
 	{capability: "images", path: "/images/generations"},
 	{capability: "image_edits", path: "/images/edits", eitherBody: true},
@@ -51,6 +64,14 @@ var operations = []operation{
 func (s *Server) operation(declared operation) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		op := declared
+		// dialect is the body's own profile for the steps that read or
+		// write its fields (request ceilings, the parameter policy,
+		// the budget profile): a compaction has no output limit,
+		// sampling or reasoning settings to cap or set.
+		dialect := op.capability
+		if op.compact {
+			dialect = compactDialect
+		}
 		if op.eitherBody {
 			media, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
 			op.multipart = media == "multipart/form-data"
@@ -210,6 +231,11 @@ func (s *Server) operation(declared operation) http.HandlerFunc {
 				problem(w, 422, "unsupported_response_mode", "Responses require a boolean stream and synchronous execution; background mode is not available")
 				return
 			}
+			if op.compact && (isStream(body) || jsonTrue(body["background"])) {
+				// The provider answers a compaction as one JSON object.
+				problem(w, 422, "unsupported_response_mode", "A compaction answers one JSON object: send no stream and no background")
+				return
+			}
 		}
 		var edit imageEditRequest
 		if op.capability == "image_edits" {
@@ -270,6 +296,9 @@ func (s *Server) operation(declared operation) http.HandlerFunc {
 		}
 		if u := usageFor(r); u != nil {
 			u.operation, u.model, u.stream = op.capability, alias, isStream(body)
+			if op.compact {
+				u.compaction, u.compactedItems = true, compactionInputItems(body["input"])
+			}
 		}
 		if op.capability == "responses" && !translatedAlias(s.current(r), model, "responses") {
 			r = deferHealthForOwnership(r)
@@ -286,7 +315,7 @@ func (s *Server) operation(declared operation) http.HandlerFunc {
 		// body, before guardrails, quota and caches.
 		if (op.capability == "messages" || op.capability == "responses") && !op.multipart {
 			var ok bool
-			if body, ok = s.applyNativeCeiling(w, r, k, model, op.capability, body, &payload); !ok {
+			if body, ok = s.applyNativeCeiling(w, r, k, model, dialect, body, &payload); !ok {
 				return
 			}
 		}
@@ -370,6 +399,11 @@ func (s *Server) operation(declared operation) http.HandlerFunc {
 		// through the canonical chat format; stored state,
 		// containers and the native SSE profiles apply only natively.
 		if (op.capability == "messages" || op.capability == "responses") && translatedAlias(s.current(r), model, op.capability) {
+			if op.compact {
+				// The chat format has no compaction to translate to.
+				problem(w, 422, "capability_unsupported", "Compaction is served only by an alias whose targets speak the Responses API natively")
+				return
+			}
 			s.serveTranslatedIngress(w, r, k, alias, model, op.capability, body, false)
 			return
 		}
@@ -458,6 +492,19 @@ func (s *Server) operation(declared operation) http.HandlerFunc {
 			for _, target := range model.Targets {
 				for _, provider := range s.current(r).Providers {
 					if provider.ID == target.Provider && provider.Protocol == "runway" {
+						// The prompt passes the input guardrails before the
+						// job exists: what a mask leaves is what the job
+						// sends, and what its request hash binds.
+						prompt, promptText := body["prompt"], body["promptText"]
+						if !s.applyInputGuardrails(w, r, []string{alias}, op.capability, body, nil) {
+							return
+						}
+						if !bytes.Equal(prompt, body["prompt"]) || !bytes.Equal(promptText, body["promptText"]) {
+							if payload, err = json.Marshal(body); err != nil {
+								problem(w, 400, "invalid_request", "Cannot encode request")
+								return
+							}
+						}
 						s.quotaVideoCreatePrepared(w, r, k, payload)
 						return
 					}
@@ -487,9 +534,14 @@ func (s *Server) operation(declared operation) http.HandlerFunc {
 		// cannot change).
 		precheck := func(margin time.Duration) bool {
 			c := s.current(r)
-			return s.precheckQuota(w, r, model, op.capability, quotaPolicyPayload(c, model, op.capability, true, body, guardedQuotaPayload(c, body, payload)), nil, margin)
+			return s.precheckQuota(w, r, model, dialect, quotaPolicyPayload(c, model, dialect, true, body, guardedQuotaPayload(c, body, payload)), nil, margin)
 		}
 		if !op.multipart && !s.applyInputGuardrails(w, r, []string{alias}, op.capability, body, precheck) {
+			return
+		}
+		// A multipart image edit or transcription: its prompt, and a
+		// transcription's stream, are read from the form.
+		if op.multipart && !s.guardMultipartInput(w, r, alias, op.capability, &payload, precheck) {
 			return
 		}
 		// A native Messages or Responses request larger than the alias's
@@ -505,9 +557,9 @@ func (s *Server) operation(declared operation) http.HandlerFunc {
 		quotaPayload := payload
 		if !op.multipart {
 			quotaPayload = guardedQuotaPayload(s.current(r), body, payload)
-			quotaPayload = quotaPolicyPayload(s.current(r), model, op.capability, true, body, quotaPayload)
+			quotaPayload = quotaPolicyPayload(s.current(r), model, dialect, true, body, quotaPayload)
 		}
-		if !s.prepareQuota(w, r, model, op.capability, quotaPayload) {
+		if !s.prepareQuota(w, r, model, dialect, quotaPayload) {
 			return
 		}
 		if !s.beginDurableUsage(w, r) {
@@ -702,24 +754,26 @@ func (s *Server) operation(declared operation) http.HandlerFunc {
 			}
 			wireCapability := op.capability
 			requestBody := body
+			policyDialect := dialect
 			// A native /v1/responses request to an openai target is the
 			// Responses API, whatever its api says.
 			nativeWire := wirePlan{openai: op.capability == "responses" && provider.Protocol == "openai", responses: true}
 			if plans[targetIndex].wire != "" {
 				wireCapability, requestBody = plans[targetIndex].wire, plans[targetIndex].body
+				policyDialect = wireCapability
 			}
 			// Native Messages and Responses carry the target's request
 			// parameter policy in their own field names.
 			var parameters parameterReport
 			if !op.multipart {
-				requestBody, parameters = nativeAttemptParameters(s.current(r), target, wireCapability, requestBody)
+				requestBody, parameters = nativeAttemptParameters(s.current(r), target, policyDialect, requestBody)
 				if parameters.err != nil {
 					problem(w, 422, "invalid_request", parameters.err.Error())
 					return
 				}
 				// The request ceilings again after the target's policy.
 				if wireCapability == "messages" || wireCapability == "responses" {
-					requestBody = attemptNativeCeiling(s.current(r), s.attemptCeiling(r), target, wireCapability, requestBody)
+					requestBody = attemptNativeCeiling(s.current(r), s.attemptCeiling(r), target, policyDialect, requestBody)
 				}
 				// The models tools name, as this target's provider calls them.
 				if requestBody, err = toolPlan.forTarget(target.Provider, requestBody); err != nil {
@@ -744,6 +798,15 @@ func (s *Server) operation(declared operation) http.HandlerFunc {
 				return
 			}
 			path := target.Paths[wireCapability]
+			if op.compact && path != "" {
+				// A target's own Responses path gains the compaction
+				// suffix; one that does not end in /responses names
+				// no compaction route.
+				if path = compactPath(path); path == "" {
+					problem(w, 422, "capability_unsupported", "Target "+target.Provider+" declares a Responses path without a compaction route")
+					return
+				}
+			}
 			if wireCapability == "systemone" && provider.Protocol == "cloudflare_ai" {
 				path = "/ai/run/@cf/cloudflare/" + target.Model
 			}
@@ -1170,7 +1233,12 @@ func (s *Server) operation(declared operation) http.HandlerFunc {
 				u.provider = target.Provider
 			}
 			var monitors []config.Guardrail
-			if (op.capability == "messages" || op.capability == "responses" || op.capability == "interactions") && !wireStream && status < 300 {
+			// A transcript in text, srt or vtt is read as one text.
+			answerCapability := op.capability
+			if op.capability == "audio_transcriptions" && !strings.Contains(strings.ToLower(upstream.Header.Get("Content-Type")), "json") {
+				answerCapability = "audio_transcriptions_text"
+			}
+			if (op.capability == "messages" || op.capability == "responses" || op.capability == "interactions" || op.capability == "audio_transcriptions" || op.capability == "ocr") && !wireStream && status < 300 {
 				output := s.answerGuardrails(r, alias)
 				if guardedInteractionStream {
 					// Checked whole, then delivered as the events of the
@@ -1189,7 +1257,9 @@ func (s *Server) operation(declared operation) http.HandlerFunc {
 					return
 				}
 				if enforcingGuardrails(output) {
-					s.writeGuardedAnswer(w, r, upstream, output, op.capability, jsonFalse(requestBody["store"]))
+					// A compaction is stateless: nothing of it is stored
+					// at the provider.
+					s.writeGuardedAnswer(w, r, upstream, output, answerCapability, op.compact || jsonFalse(requestBody["store"]))
 					return
 				}
 				monitors = output
@@ -1212,6 +1282,8 @@ func (s *Server) operation(declared operation) http.HandlerFunc {
 				}
 				return
 			}
+			// An error body goes to the client like an answer.
+			s.guardErrorBody(w, r, upstream, alias, op.capability)
 			// gateway:problem-logged forwardMethod provider_response_failed owns upstream HTTP failure metadata
 			w.WriteHeader(status)
 			if op.capability == "interactions" && wireStream && status < 400 {
@@ -1261,7 +1333,7 @@ func (s *Server) operation(declared operation) http.HandlerFunc {
 					}
 				}
 				if len(monitors) > 0 {
-					s.monitorAnswer(r, monitors, op.capability, tap.buf, copyErr == nil && !tap.overflow)
+					s.monitorAnswer(r, monitors, answerCapability, tap.buf, copyErr == nil && !tap.overflow)
 				}
 				if u := usageFor(r); u != nil && status < 300 && (imageOperation(op.capability) || op.capability == "audio_transcriptions") {
 					u.mediaUnits = capture.mediaUnits(imagePricingCapability(op.capability))
@@ -1271,6 +1343,32 @@ func (s *Server) operation(declared operation) http.HandlerFunc {
 			return
 		}
 	}
+}
+
+// compactionInputItems is the size of the window a compaction is sent:
+// its input items, 1 for a string input, 0 for none.
+func compactionInputItems(raw json.RawMessage) int {
+	var items []json.RawMessage
+	if json.Unmarshal(raw, &items) == nil {
+		return len(items)
+	}
+	if responseFieldPresent(raw) {
+		return 1
+	}
+	return 0
+}
+
+// compactPath is a target's Responses path with the compaction suffix
+// before its query, or "" when the path does not end in /responses.
+func compactPath(path string) string {
+	route, query, hasQuery := strings.Cut(path, "?")
+	if !strings.HasSuffix(route, "/responses") {
+		return ""
+	}
+	if hasQuery {
+		return route + "/compact?" + query
+	}
+	return route + "/compact"
 }
 
 func responseFieldPresent(raw json.RawMessage) bool {

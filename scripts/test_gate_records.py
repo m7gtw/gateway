@@ -234,6 +234,9 @@ class RoundTrip(unittest.TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
         os.environ.pop(records.RERUN_ENV, None)
+        # The CI job that runs these tests asks the gate for coverage
+        # profiles; a test sets the variable itself when it means to.
+        os.environ.pop(records.COVERAGE_ENV, None)
 
     def prepare(self, name):
         state = self.scratch / name
@@ -279,6 +282,40 @@ class RoundTrip(unittest.TestCase):
                             encoding="utf-8")
         _, reusable = self.prepare("rekeyed")
         self.assertEqual(reusable, "")
+
+    def test_a_reused_go_round_leaves_the_coverage_it_measured(self):
+        # The Go round of a run asked for coverage profiles passes and keeps
+        # them in its record; a later run on identical inputs reuses the round
+        # and finds the same profiles in its own coverage directory.
+        first = self.scratch / "coverage-first"
+        first.mkdir()
+        (first / "group-1.out").write_text("mode: atomic\nexample.go:1.1,2.2 1 1\n", encoding="utf-8")
+        with mock.patch.dict(os.environ, {records.COVERAGE_ENV: str(first)}):
+            state, reusable = self.prepare("cov-first")
+            self.assertEqual(reusable, "")
+            (state / "passed").write_text("Go round" + "\t" + "200\n", encoding="utf-8")
+            self.assertEqual(records.main(["commit", "--state", str(state), "--status", "0"]), 0)
+
+        second = self.scratch / "coverage-second"
+        with mock.patch.dict(os.environ, {records.COVERAGE_ENV: str(second)}):
+            state, reusable = self.prepare("cov-second")
+            self.assertEqual([line.split("\t")[0] for line in reusable.splitlines()], ["Go round"])
+            (state / "reused").write_text(reusable, encoding="utf-8")
+            self.assertEqual(records.main(["commit", "--state", str(state), "--status", "0"]), 0)
+        self.assertEqual((second / "group-1.out").read_text(encoding="utf-8"),
+                         (first / "group-1.out").read_text(encoding="utf-8"))
+
+        # A record that kept no profile (written before profiles were kept,
+        # or by a run that asked for none) is not reused while profiles are
+        # asked for: the round runs, never a reuse that leaves no coverage.
+        for kept in (self.scratch / "records").glob("*.coverage"):
+            shutil.rmtree(kept)
+        with mock.patch.dict(os.environ, {records.COVERAGE_ENV: str(self.scratch / "coverage-third")}):
+            _, reusable = self.prepare("cov-third")
+        self.assertEqual(reusable, "")
+        # Without profiles asked for, the pass is reused as before.
+        _, reusable = self.prepare("cov-none")
+        self.assertEqual([line.split("\t")[0] for line in reusable.splitlines()], ["Go round"])
 
     def test_the_status_view_lists_every_stage_and_section(self):
         # One table at the
@@ -395,6 +432,9 @@ class NoGateInDouble(unittest.TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
         os.environ.pop(records.RERUN_ENV, None)
+        # The CI job that runs these tests asks the gate for coverage
+        # profiles; a test sets the variable itself when it means to.
+        os.environ.pop(records.COVERAGE_ENV, None)
         self.repo = self.scratch / "repo"
         self.git("init", "-q", "-b", "main", str(self.repo), cwd=self.scratch)
         self.write({"web/src/app.ts": "export const a = 1;\n", "internal/config/a.go": "package config\n",

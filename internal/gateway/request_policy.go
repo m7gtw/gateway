@@ -343,6 +343,12 @@ func nativeParameterField(capability, name string) string {
 		case "reasoning_summary":
 			return "thinking"
 		}
+	case compactDialect:
+		// A compaction takes a service tier and no sampling, output
+		// limit, reasoning or storage setting.
+		if name == "service_tier" {
+			return name
+		}
 	case "responses":
 		switch name {
 		case "temperature", "top_p", "service_tier", "store", "parallel_tool_calls":
@@ -391,7 +397,7 @@ func mergeObjectMembers(b *policyBody, field string, members map[string]json.Raw
 // Responses body, with the names of that dialect.
 func nativeAttemptParameters(c *config.Config, t config.Target, capability string, body map[string]json.RawMessage) (map[string]json.RawMessage, parameterReport) {
 	var report parameterReport
-	if !c.Features["request_parameter_policy"] || (capability != "messages" && capability != "responses") || body == nil {
+	if !c.Features["request_parameter_policy"] || (capability != "messages" && capability != "responses" && capability != compactDialect) || body == nil {
 		return body, report
 	}
 	b := newPolicyBody(body)
@@ -435,7 +441,7 @@ func nativeAttemptParameters(c *config.Config, t config.Target, capability strin
 	}
 	set(t.RequestDefaults, false, &report.defaulted)
 	set(t.RequestOverrides, true, &report.overridden)
-	if t.MaxOutputTokens > 0 {
+	if t.MaxOutputTokens > 0 && capability != compactDialect {
 		field := "max_tokens"
 		if capability == "responses" {
 			field = "max_output_tokens"

@@ -41,7 +41,7 @@ var contentCaptureOperations = map[string]bool{"chat": true, "messages": true, "
 // decide whether a tap is installed at all.
 func contentCaptureRoute(path string) bool {
 	switch path {
-	case "/v1/chat/completions", "/v1/messages", "/v1/responses":
+	case "/v1/chat/completions", "/v1/messages", "/v1/responses", "/v1/responses/compact":
 		return true
 	}
 	return strings.HasPrefix(path, "/v1beta/models/")
@@ -896,13 +896,34 @@ func serverSpanAttributes(u *usageState) map[string]any {
 		}
 		setAutoRouteAttrs(st, u.routeFacts)
 	}
-	for _, more := range []map[string]any{st, agentRunSpanAttributes(u)} {
+	for _, more := range []map[string]any{st, agentRunSpanAttributes(u), compactionSpanAttributes(u)} {
 		if out == nil {
 			out = more
 			continue
 		}
 		for k, v := range more {
 			out[k] = v
+		}
+	}
+	return out
+}
+
+// compactionSpanAttributes mark a request that compacts a conversation, so
+// a trace backend can tell compaction spend from answers: a POST
+// /v1/responses/compact call, with the size of the window it was sent (its
+// input items and the input tokens the provider counted), and a coding
+// agent's turn whose window starts from a compaction summary
+// (agent_recognition). Nil (no allocation) for any other request.
+func compactionSpanAttributes(u *usageState) map[string]any {
+	compacted := u.agentRun != nil && u.agentRun.compacted
+	if !u.compaction && !compacted {
+		return nil
+	}
+	out := map[string]any{"gen_ai.conversation.compacted": true}
+	if u.compaction {
+		out["gateway.compaction.input_items"] = u.compactedItems
+		if u.inputTokens != nil {
+			out["gateway.compaction.input_tokens"] = *u.inputTokens
 		}
 	}
 	return out

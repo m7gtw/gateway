@@ -57,15 +57,16 @@ type catalogKind struct {
 }
 
 var detectorCatalog = map[string]catalogKind{
-	"email":            {Name: "E-mail address", Description: "Finds e-mail addresses in prompts.", Latency: "<1 ms", Cost: "Free, in process"},
-	"cpf":              {Name: "CPF", Description: "Brazilian individual taxpayer numbers, check digits verified.", Latency: "<1 ms", Cost: "Free, in process"},
-	"cnpj":             {Name: "CNPJ", Description: "Brazilian company numbers, check digits verified.", Latency: "<1 ms", Cost: "Free, in process"},
-	"credit_card":      {Name: "Payment card", Description: "Card numbers that pass the Luhn check.", Latency: "<1 ms", Cost: "Free, in process"},
-	"phone":            {Name: "Phone number", Description: "Numbers with a country code or a parenthesized area code.", Latency: "<1 ms", Cost: "Free, in process"},
-	"ipv4":             {Name: "IPv4 address", Description: "Dotted IPv4 addresses.", Latency: "<1 ms", Cost: "Free, in process"},
-	"secret_key":       {Name: "API keys and tokens", Description: "OpenAI-style keys, AWS access key IDs, GitHub and Slack tokens.", Latency: "<1 ms", Cost: "Free, in process"},
-	"private_key":      {Name: "Private key", Description: "PEM private key blocks (RSA, EC, OpenSSH, PGP).", Latency: "<1 ms", Cost: "Free, in process"},
-	"prompt_injection": {Name: "Prompt injection phrasing", Description: "Common instruction-override, system prompt leak, role-play and exfiltration phrasings in English and Portuguese. A heuristic: it misses paraphrases a model-based guard would catch.", Latency: "<1 ms", Cost: "Free, in process"},
+	"email":                   {Name: "E-mail address", Description: "Finds e-mail addresses in prompts.", Latency: "<1 ms", Cost: "Free, in process"},
+	"cpf":                     {Name: "CPF", Description: "Brazilian individual taxpayer numbers, check digits verified.", Latency: "<1 ms", Cost: "Free, in process"},
+	"cnpj":                    {Name: "CNPJ", Description: "Brazilian company numbers, check digits verified.", Latency: "<1 ms", Cost: "Free, in process"},
+	"credit_card":             {Name: "Payment card", Description: "Card numbers that pass the Luhn check.", Latency: "<1 ms", Cost: "Free, in process"},
+	"phone":                   {Name: "Phone number", Description: "Numbers with a country code or a parenthesized area code.", Latency: "<1 ms", Cost: "Free, in process"},
+	"ipv4":                    {Name: "IPv4 address", Description: "Dotted IPv4 addresses.", Latency: "<1 ms", Cost: "Free, in process"},
+	"secret_key":              {Name: "API keys and tokens", Description: "OpenAI-style keys, AWS access key IDs, GitHub and Slack tokens.", Latency: "<1 ms", Cost: "Free, in process"},
+	"private_key":             {Name: "Private key", Description: "PEM private key blocks (RSA, EC, OpenSSH, PGP).", Latency: "<1 ms", Cost: "Free, in process"},
+	config.PromptLeakDetector: {Name: "System prompt leak", Description: "Output only: an answer that recites the request's system prompt, the enforced one or the client's, exactly or near-verbatim (8 consecutive words, case and punctuation aside). Each request brings its own prompt, so the shared datasets do not measure it.", Latency: "<1 ms for a few kilobytes", Cost: "Free, in process", Needs: "system_prompt_leak_check"},
+	"prompt_injection":        {Name: "Prompt injection phrasing", Description: "Common instruction-override, system prompt leak, role-play and exfiltration phrasings in English and Portuguese. A heuristic: it misses paraphrases a model-based guard would catch.", Latency: "<1 ms", Cost: "Free, in process"},
 }
 
 var providerCatalog = []catalogKind{
@@ -192,8 +193,17 @@ func (s *Server) guardrailCatalog(w http.ResponseWriter, r *http.Request) {
 			k = catalogKind{Name: name, Latency: "<1 ms", Cost: "Free, in process"}
 		}
 		k.ID, k.Kind = name, "detector"
-		m := detectorScore(name)
-		e := entry{catalogKind: k, Measured: &m, Evals: []store.GuardrailEval{}, InUse: []string{}}
+		e := entry{catalogKind: k, Evals: []store.GuardrailEval{}, InUse: []string{}}
+		if name == config.PromptLeakDetector {
+			if !c.Features[config.SystemPromptLeakFlag] {
+				continue
+			}
+		} else {
+			// The datasets' prompts are requests; the leak detector
+			// compares an answer with its own request's system prompt.
+			m := detectorScore(name)
+			e.Measured = &m
+		}
 		for _, g := range c.Guardrails {
 			if slices.Contains(g.Detectors, name) {
 				e.InUse = append(e.InUse, g.ID)

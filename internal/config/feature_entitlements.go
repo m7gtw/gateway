@@ -259,6 +259,8 @@ var featurePlanScopes = map[string]string{
 	"guardrail_management":              "operator",
 	"guardrail_streaming":               "operator",
 	"guardrail_stream_responses_mask":   "operator",
+	"system_prompt_leak_check":          "operator",
+	"guardrail_tool_calls":              "operator",
 	"image_input_translation":           "operator",
 	"image_url_download":                "operator",
 	"alert_digests":                     "operator",

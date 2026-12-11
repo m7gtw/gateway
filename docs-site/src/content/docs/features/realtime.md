@@ -66,6 +66,7 @@ The gateway checks, in order, and refuses before the provider is called:
 | --- | --- |
 | Key, scope, RPM (the upgrade counts as one request) | `401`, `403`, `429 rate_limit_exceeded` |
 | Alias, capability, OpenAI-compatible provider | `403`, `404`, `422` |
+| An enforcing [guardrail](/docs/features/guardrails/#routes-and-fields-each-stage-reads) (`mask` or `block`, local or provider) covers the alias, one a key adds with `X-Gateway-Add-Guardrails` included | `400 guardrail_input_unsupported` (input stage) or `400 guardrail_output_unsupported` (output stage) |
 | A slot of the instance's inference limit, held for the whole session | `503 overloaded` with `Retry-After` |
 | Quota storage, when `budget_limits` or `tpm_limits` is on | `503 quota_unavailable` |
 | A budget applies but the realtime model's approved rate has no audio prices | `422 quota_profile_unsupported` |
@@ -73,6 +74,8 @@ The gateway checks, in order, and refuses before the provider is called:
 | The session limit storage | `503 realtime_session_limit_unavailable` |
 
 A key under a budget or TPM policy **gets a session**: the limits are applied to each response inside it, below.
+
+**Guardrails do not run inside a session.** It carries audio and incremental events in both directions, which no guardrail reads, so a session on an alias an enforcing guardrail covers is refused rather than relayed unchecked. Monitors alone do not refuse it. To serve realtime on an alias, keep enforcing guardrails off it with their `models` list.
 
 ### What the client receives from the provider's handshake
 
@@ -244,6 +247,7 @@ new WebSocket("wss://gateway.example.com/v1/realtime?model=voice",
 - A response the provider starts by itself is reserved when it starts, not before: if it is refused, what it produced up to the cancel is recorded but not charged to the budget.
 - Out-of-band responses (`conversation: "none"`) are estimated as if they used the whole conversation.
 - Gemini Live is not supported.
+- Guardrails are not applied inside a session; an enforcing guardrail on the alias refuses the session (above).
 
 ## See also
 

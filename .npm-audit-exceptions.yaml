@@ -6,15 +6,3 @@
 # advisory fails; this one in another tree, on another number of packages or
 # no longer reported fails too, so the entry is removed with the fix.
 rules:
-  - id: GHSA-4x64-245j-54h4
-    paths:
-      - docs-site: 1
-    statement: css-what accepts and re-emits raw CSS delimiters in selectors (moderate). It reaches the documentation site's build only (astro, svgo 4.1.0, css-select 6), never the gateway, its console or its image; the fixed css-what 8.1.0 is a major svgo does not accept yet. Accepted on 2026-12-10 until svgo accepts css-what 8.1.0 or later; an npm override to 8.1.0 is the alternative.
-  - id: GHSA-2xp8-p559-r942
-    paths:
-      - docs-site: 1
-    statement: css-what overflows the parser call stack on deeply nested selectors (moderate). Build-time only, through the same svgo path of the documentation site as GHSA-4x64-245j-54h4, with the same fix (css-what 8.1.0, a major svgo does not accept yet) and the same end of the acceptance.
-  - id: GHSA-9j36-46c5-8qff
-    paths:
-      - docs-site: 1
-    statement: css-what exhausts the call stack serializing deeply nested selector trees (moderate). Build-time only, through the same svgo path of the documentation site as GHSA-4x64-245j-54h4, with the same fix (css-what 8.1.0, a major svgo does not accept yet) and the same end of the acceptance.

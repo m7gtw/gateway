@@ -8,6 +8,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/m7gtw/gateway/internal/config"
 )
 
 // keepaliveComment is the SSE comment sent while a stream is silent.
@@ -69,12 +71,28 @@ func inferencePath(path string) bool {
 // comments: the inference API and the agent routes (/a2a/, /ag-ui/), whose
 // streams wait on a remote agent as an inference stream waits on a provider.
 // A comment line is legal in both agent protocols, which are plain SSE.
-// Passthrough is left out: it promises the provider's bytes unchanged.
+// Passthrough is left out: it promises the provider's bytes unchanged
+// (keepaliveFor admits the aliases that opted in).
 func keepalivePath(path string) bool {
 	if strings.HasPrefix(path, "/v1/passthrough/") {
 		return false
 	}
 	return inferencePath(path) || strings.HasPrefix(path, "/a2a/") || strings.HasPrefix(path, "/ag-ui/")
+}
+
+// keepaliveFor reports whether an SSE answer on path gets keepalive
+// comments: keepalivePath, and a passthrough alias that declares
+// client_keepalive. The alias's byte promise is its own, so the opt-in is
+// the alias's too; the interval stays network.client_keepalive_interval.
+// The comment only ever follows an event boundary of a 200 SSE answer
+// (sseKeepalive), so any other passthrough body is never touched.
+func keepaliveFor(c *config.Config, path string) bool {
+	if alias, ok := strings.CutPrefix(path, "/v1/passthrough/"); ok {
+		alias, _, _ = strings.Cut(alias, "/")
+		m, _ := c.ResolveModel(alias)
+		return m != nil && m.Passthrough != nil && m.Passthrough.ClientKeepalive
+	}
+	return keepalivePath(path)
 }
 
 // eventStream reports whether the response is SSE.

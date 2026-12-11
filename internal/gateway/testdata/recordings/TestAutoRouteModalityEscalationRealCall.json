@@ -1,0 +1,47 @@
+{
+  "format": 1,
+  "test": "TestAutoRouteModalityEscalationRealCall",
+  "covers": [
+    "openai"
+  ],
+  "interactions": [
+    {
+      "request_sha256": "e54e324b5fdb99419f583d5e5a1ba270efbeceab02915e56ed9c81f45caad4c0",
+      "request": [
+        "POST https://api.openai.com/v1/chat/completions",
+        "content-type: application/json",
+        "",
+        "{",
+        "  \"max_completion_tokens\": 5,",
+        "  \"messages\": [",
+        "    {",
+        "      \"content\": [",
+        "        {",
+        "          \"text\": \"One word: the color of this image?\",",
+        "          \"type\": \"text\"",
+        "        },",
+        "        {",
+        "          \"image_url\": {",
+        "            \"url\": \"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAE0lEQVR4nGK5w4AdMMEYQ0MCMAC0ZADvKwNxpQAAAABJRU5ErkJggg==\"",
+        "          },",
+        "          \"type\": \"image_url\"",
+        "        }",
+        "      ],",
+        "      \"role\": \"user\"",
+        "    }",
+        "  ],",
+        "  \"model\": \"gpt-4.1-mini\"",
+        "}"
+      ],
+      "response": {
+        "status": 200,
+        "header": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "body": "{\n  \"id\": \"chatcmpl-recorded0001\",\n  \"object\": \"chat.completion\",\n  \"created\": 1796920183,\n  \"model\": \"gpt-4.1-mini-2025-04-14\",\n  \"choices\": [\n    {\n      \"index\": 0,\n      \"message\": {\n        \"role\": \"assistant\",\n        \"content\": \"Red\",\n        \"refusal\": null,\n        \"annotations\": []\n      },\n      \"logprobs\": null,\n      \"finish_reason\": \"stop\"\n    }\n  ],\n  \"usage\": {\n    \"prompt_tokens\": 17,\n    \"completion_tokens\": 1,\n    \"total_tokens\": 18,\n    \"prompt_tokens_details\": {\n      \"cached_tokens\": 0,\n      \"audio_tokens\": 0\n    },\n    \"completion_tokens_details\": {\n      \"reasoning_tokens\": 0,\n      \"audio_tokens\": 0,\n      \"accepted_prediction_tokens\": 0,\n      \"rejected_prediction_tokens\": 0\n    }\n  },\n  \"service_tier\": \"default\",\n  \"system_fingerprint\": \"recorded0002\"\n}\n"
+      }
+    }
+  ]
+}

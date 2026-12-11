@@ -180,6 +180,12 @@ func (s *Server) agentFor(w http.ResponseWriter, r *http.Request, protocol strin
 	return nil, nil, false
 }
 
+// agentQuotaCall is the rate an agent's call reserves against: the
+// agent's ID, its protocol and its endpoint's fingerprint.
+func agentQuotaCall(a *config.Agent) quotaCall {
+	return quotaCall{unit: config.QuotaUnitAgentCall, providerID: a.ID, model: "agent", variant: a.EffectiveProtocol(), connection: config.QuotaAgentConnection(*a)}
+}
+
 // agentRequest calls the agent with its credential. accept is the media
 // types the caller can relay; version, when set, is the A2A-Version header.
 func (s *Server) agentRequest(ctx context.Context, a *config.Agent, method, target string, body []byte, accept, version string) (*http.Response, error) {
@@ -365,6 +371,20 @@ func (s *Server) invokeAgent(w http.ResponseWriter, r *http.Request) {
 	if !s.a2aAdmit(r.Context(), w, r, k, a, call["id"], named) {
 		return
 	}
+	// The agent's guardrails, before it is called (guardrail_agents.go).
+	if raw, ok = s.a2aGuardCall(w, r, a, method, call, raw); !ok {
+		return
+	}
+	var charge *callCharge
+	if a2aMessageMethods[method] {
+		// A message is the call an agent bills; reading, listing or
+		// cancelling a task and reading the card are not priced.
+		if charge, ok = s.reserveCall(w, r, func() quotaCall { return agentQuotaCall(a) }); !ok {
+			return
+		}
+		defer s.settleCall(r, charge)
+	}
+	charge.send()
 	resp, err := s.agentRequest(r.Context(), a, http.MethodPost, a.URL, raw, a2aAccept, r.Header.Get("A2A-Version"))
 	if err != nil {
 		s.log.WarnContext(r.Context(), "a2a_agent_failed", "agent", a.ID, "error", upstreamCause(err))
@@ -372,6 +392,7 @@ func (s *Server) invokeAgent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer resp.Body.Close()
+	charge.answer(resp.StatusCode, false)
 	if resp.StatusCode >= 300 && resp.StatusCode < 400 {
 		s.log.WarnContext(r.Context(), "a2a_agent_redirect_refused", "agent", a.ID, "upstream_status", resp.StatusCode, "error", "agent redirect refused by outbound policy")
 		jsonRPCError(w, call["id"], -32603, "Agent redirected; refused")
@@ -382,6 +403,13 @@ func (s *Server) invokeAgent(w http.ResponseWriter, r *http.Request) {
 	filtered := named.list && s.store != nil && corekit.OrganizationAdminsEnabled(s.current(r))
 	if filtered && strings.HasPrefix(contentType, "text/event-stream") {
 		s.a2aOwnershipFailed(r.Context(), w, call["id"], a.ID, 502, errors.New("ListTasks answered with a stream, which cannot be filtered by team"))
+		return
+	}
+	if strings.HasPrefix(contentType, "text/event-stream") && !a2aStreamMethods[method] && s.current(r).Features["guardrails"] && len(s.outputGuardrails(r, agentGuardrailAlias(a.ID))) > 0 {
+		// A stream answering a call that asked for one answer: the agent
+		// ran, but an enforcing output guardrail cannot read its events.
+		s.log.WarnContext(r.Context(), "guardrail_output_uninspectable", "request_id", requestIDOf(r), "agent", a.ID, "reason", "agent_stream")
+		s.a2aGuardrailError(w, call["id"], 502, "guardrail_output_unavailable", "The agent answered with a stream, which output guardrails cannot inspect")
 		return
 	}
 	if strings.HasPrefix(contentType, "text/event-stream") {
@@ -395,19 +423,20 @@ func (s *Server) invokeAgent(w http.ResponseWriter, r *http.Request) {
 		if a2aMessageMethods[method] {
 			src = &a2aStreamBinder{s: s, ctx: r.Context(), k: k, a: a, src: bufio.NewReaderSize(resp.Body, 64<<10)}
 		}
-		s.relayStream(w, r, src, a.ID)
+		// The agent accepted the message with its headers; a stream
+		// that completed proves the call, one that broke does not.
+		charge.answer(resp.StatusCode, s.relayStream(w, r, src, a.ID))
 		return
 	}
-	body, _ := io.ReadAll(io.LimitReader(resp.Body, 16<<20))
+	body, readErr := io.ReadAll(io.LimitReader(resp.Body, 16<<20))
+	charge.answer(resp.StatusCode, readErr == nil)
 	body, ok = s.a2aJSONAnswer(r.Context(), r, k, a, named, body)
 	if !ok {
 		s.a2aOwnershipFailed(r.Context(), w, call["id"], a.ID, 502, errors.New("ListTasks answer could not be filtered by team"))
 		return
 	}
-	w.Header().Set("Content-Type", "application/json")
-	// gateway:problem-logged a2a_response_failed owns finite upstream HTTP failure metadata
-	w.WriteHeader(resp.StatusCode)
-	_, _ = w.Write(body)
+	// The agent's output guardrails, before the answer leaves.
+	s.a2aGuardAnswer(w, r, a, method, call["id"], resp.StatusCode, body)
 }
 
 // listAgentsKey lists the agents the key may call, with gateway URLs.

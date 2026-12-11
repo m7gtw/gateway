@@ -508,8 +508,12 @@ type Model struct {
 	ID              string                 `yaml:"id" json:"id"`
 	Targets         []Target               `yaml:"targets" json:"targets"`
 	Capabilities    []string               `yaml:"capabilities" json:"capabilities,omitempty"`
-	Cache           *ExactCachePolicy      `yaml:"cache,omitempty" json:"cache,omitempty"`
-	AutoRoute       *AutoRoute             `yaml:"auto_route,omitempty" json:"auto_route,omitempty"`
+	// InputModalities declares the input the alias takes (text, image,
+	// audio, file); auto routing's modality routing reads it before the
+	// model registry.
+	InputModalities []string          `yaml:"input_modalities,omitempty" json:"input_modalities,omitempty"`
+	Cache           *ExactCachePolicy `yaml:"cache,omitempty" json:"cache,omitempty"`
+	AutoRoute       *AutoRoute        `yaml:"auto_route,omitempty" json:"auto_route,omitempty"`
 	// SemanticCache caches chat answers.
 	SemanticCache *SemanticCachePolicy `yaml:"semantic_cache,omitempty" json:"semantic_cache,omitempty"`
 	// Semantic fallbacks: the alias a request goes to when the
@@ -894,7 +898,9 @@ var FeatureCatalog = []struct{ ID, Group, Description string }{
 	{"guardrail_streaming", "Security", "Output guardrails inspect streamed Chat Completions, Messages and Responses answers in bounded windows before release (guardrail_streaming block); a finding, a failed required check or a buffer limit ends the stream with an error event"},
 	{"image_input_translation", "Inference", "Image parts translated per target: data URLs become the provider's native bytes (as before), and references the provider fetches itself pass through (an https URL to Anthropic; gs:// to Gemini and Vertex and s3:// to Bedrock only under image_inputs.reference_prefixes; Gemini Files API URIs refused); a remote URL a target cannot take is refused with 400 image_url_requires_download, never dropped"},
 	{"image_url_download", "Inference", "Server-side download of https image URLs for targets that need bytes (Gemini, Vertex, Bedrock), with SSRF hardening: https only, each resolved address checked and pinned for the connection, private, loopback, link-local and metadata ranges refused, every redirect checked again, a byte cap, an image content type and a timeout (image_inputs.download); requires image_input_translation"},
+	{"guardrail_tool_calls", "Security", "Local guardrails read tool-call arguments: on every answer, a block blocks and a mask rewrites the arguments' JSON string values in place (holding the answer when it cannot); a finding in a streamed tool call ends the stream; the assistant's tool calls in the request history are read per guardrail (tool_calls, by default by block guardrails only); upstream error bodies pass the local output guardrails; no effect without guardrails"},
 	{"guardrail_stream_responses_mask", "Security", "Masking guardrails rewrite a native OpenAI Responses stream event by event (deltas, then the done events and the terminal response carry the masked text) instead of ending it; sequence numbers and the event order are unchanged; requires guardrail_streaming"},
+	{"system_prompt_leak_check", "Security", "The system_prompt_leak detector of output guardrails: an answer that recites the request's system prompt (the enforced one or the client's), exactly or near-verbatim (8 consecutive words, case and punctuation aside), is blocked, masked or logged by the guardrail's mode; requires guardrails"},
 	{"guardrail_management", "Control plane", "Create, simulate, edit and disable guardrails from the API and console"},
 	{"alert_digests", "Observability", "Additive durable periodic alert summaries"},
 	{"alert_signing_rotation", "Observability", "Rotate a webhook signing secret with an overlap: deliveries carry a v1 signature with the new and with the previous secret until the overlap ends; requires alert_channels"},
@@ -2503,6 +2509,9 @@ func (c *Config) validateRules(installCredentials bool) error {
 			return fmt.Errorf("invalid or duplicate model %q", m.ID)
 		}
 		models[m.ID] = true
+		if err := validateInputModalities(m); err != nil {
+			return err
+		}
 		seen := map[string]bool{}
 		for _, capability := range m.Capabilities {
 			if !Capabilities[capability] || seen[capability] {

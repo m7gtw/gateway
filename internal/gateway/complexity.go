@@ -1,6 +1,8 @@
 package gateway
 
 import (
+	"math"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -28,7 +30,6 @@ var (
 		lazyregexp.New(`\b(step|passo|etapa) \d`),
 		lazyregexp.New(`(?m)^\s*\d+[.)]\s`),
 	}
-	complexityWeights = map[string]float64{"tokens": 0.10, "code": 0.30, "reasoning": 0.25, "technical": 0.25, "simple": 0.05, "multi_step": 0.03, "questions": 0.02}
 )
 
 // promptText is the lowercased prompt plus its set of words, so a single
@@ -71,16 +72,63 @@ type complexityResult struct {
 	Score   float64  `json:"score"`
 	Signals []string `json:"signals"`
 	Rule    bool     `json:"rule"`
+	// Dimensions are the terms of the score, one per dimension, in a fixed
+	// order; empty when a keyword rule decided.
+	Dimensions []complexityDimension `json:"dimensions,omitempty"`
 	// Evidence is whether the tier rests on what the prompt says (a keyword
 	// rule or a content dimension), not only on its length: a short prompt
 	// can be hard, so length alone never lets the classifier be skipped.
 	Evidence bool `json:"-"`
 }
 
+// complexityDimension is one term of the score: the dimension's value
+// (-1 to 1), its weight and what it added to the score.
+type complexityDimension struct {
+	Name         string  `json:"name"`
+	Value        float64 `json:"value"`
+	Weight       float64 `json:"weight"`
+	Contribution float64 `json:"contribution"`
+}
+
+// complexityLists are the keyword lists the score reads: the built-in
+// ones, the configured ones instead of them (replace) or both (extend).
+// The lists are walked in place, so the built-in path allocates nothing.
+type complexityLists struct {
+	builtin, extra []string
+}
+
+func (l complexityLists) matches(p promptText) []string {
+	hits := p.matches(l.builtin)
+	for _, k := range l.extra {
+		if p.has(k) && !slices.ContainsFunc(hits, func(h string) bool { return strings.EqualFold(h, k) }) {
+			hits = append(hits, k)
+		}
+	}
+	return hits
+}
+
+func complexityKeywordLists(a *config.AutoRoute, builtin []string, pick func(*config.ComplexityKeywords) []string) complexityLists {
+	if a.Complexity == nil || a.Complexity.Keywords == nil {
+		return complexityLists{builtin: builtin}
+	}
+	k := a.Complexity.Keywords
+	configured := pick(k)
+	switch {
+	case configured == nil:
+		return complexityLists{builtin: builtin}
+	case k.Mode == "replace":
+		return complexityLists{builtin: configured}
+	}
+	return complexityLists{builtin: builtin, extra: configured}
+}
+
 // scoreComplexity returns the tier of a prompt. Keyword rules decide first;
 // two or more reasoning markers force the reasoning tier once the score
-// clears the simple boundary.
-func scoreComplexity(text string, a *config.AutoRoute) complexityResult {
+// clears the simple boundary. Weights, keyword lists and the length
+// thresholds come from auto_route.complexity over the built-in ones.
+// explain adds each dimension's term, for the routing test only, so the
+// request path allocates nothing for it.
+func scoreComplexity(text string, a *config.AutoRoute, explain bool) complexityResult {
 	p := newPromptText(text)
 	lower := p.lower
 	for _, rule := range a.KeywordRules {
@@ -90,49 +138,72 @@ func scoreComplexity(text string, a *config.AutoRoute) complexityResult {
 			}
 		}
 	}
+	weights := a.EffectiveComplexityWeights()
 	signals := []string{}
 	score := 0.0
 	evidence := false
-	add := func(name string, value float64, signal string) {
-		score += value * complexityWeights[name]
-		evidence = evidence || name != "tokens"
+	names := [...]string{"tokens", "code", "reasoning", "technical", "simple", "multi_step", "questions"}
+	weight := [...]float64{weights.Tokens, weights.Code, weights.Reasoning, weights.Technical, weights.Simple, weights.MultiStep, weights.Questions}
+	var dimensions []complexityDimension
+	if explain {
+		dimensions = make([]complexityDimension, len(names))
+		for i := range names {
+			dimensions[i] = complexityDimension{Name: names[i], Weight: weight[i]}
+		}
+	}
+	add := func(index int, value float64, signal string) {
+		if weight[index] == 0 {
+			// A dimension weighted 0 is off: no score, no evidence, no signal.
+			return
+		}
+		if dimensions != nil {
+			dimensions[index].Value = value
+			dimensions[index].Contribution = math.Round(value*weight[index]*10000) / 10000
+		}
+		score += value * weight[index]
+		evidence = evidence || index != 0
 		if signal != "" {
 			signals = append(signals, signal)
 		}
 	}
 	tokens := utf8.RuneCountInString(text) / 4
+	short, long := a.EffectiveTokenThresholds()
 	switch {
-	case tokens < 15:
-		add("tokens", -1, "short")
-	case tokens > 400:
-		add("tokens", 1, "long")
+	case tokens < short:
+		add(0, -1, "short")
+	case tokens > long:
+		add(0, 1, "long")
 	}
-	tiered := func(name string, hits []string, low, high int, lowScore, highScore float64) {
+	tiered := func(index int, hits []string, low, high int, lowScore, highScore float64) {
+		name := names[index]
 		switch {
 		case len(hits) >= high:
-			add(name, highScore, name+" ("+strings.Join(hits[:min(3, len(hits))], ", ")+")")
+			add(index, highScore, name+" ("+strings.Join(hits[:min(3, len(hits))], ", ")+")")
 		case len(hits) >= low:
-			add(name, lowScore, name+" ("+strings.Join(hits[:min(3, len(hits))], ", ")+")")
+			add(index, lowScore, name+" ("+strings.Join(hits[:min(3, len(hits))], ", ")+")")
 		}
 	}
-	tiered("code", p.matches(complexityCode), 1, 2, 0.5, 1)
-	reasoning := p.matches(complexityReasoning)
-	tiered("reasoning", reasoning, 1, 2, 0.7, 1)
-	tiered("technical", p.matches(complexityTechnical), 2, 4, 0.5, 1)
-	tiered("simple", p.matches(complexitySimple), 1, 2, -1, -1)
+	lists := func(builtin []string, pick func(*config.ComplexityKeywords) []string) []string {
+		return complexityKeywordLists(a, builtin, pick).matches(p)
+	}
+	tiered(1, lists(complexityCode, func(k *config.ComplexityKeywords) []string { return k.Code }), 1, 2, 0.5, 1)
+	reasoning := lists(complexityReasoning, func(k *config.ComplexityKeywords) []string { return k.Reasoning })
+	tiered(2, reasoning, 1, 2, 0.7, 1)
+	tiered(3, lists(complexityTechnical, func(k *config.ComplexityKeywords) []string { return k.Technical }), 2, 4, 0.5, 1)
+	tiered(4, lists(complexitySimple, func(k *config.ComplexityKeywords) []string { return k.Simple }), 1, 2, -1, -1)
 	for _, p := range complexityMultiStep {
 		if p.MatchString(lower) {
-			add("multi_step", 0.5, "multi-step")
+			add(5, 0.5, "multi-step")
 			break
 		}
 	}
 	if n := strings.Count(text, "?"); n > 3 {
-		add("questions", 0.5, "questions")
+		add(6, 0.5, "questions")
 	}
 	b := a.EffectiveBoundaries()
 	tier := "reasoning"
 	switch {
-	case len(reasoning) >= 2 && score >= b.SimpleMedium:
+	case len(reasoning) >= 2 && weights.Reasoning > 0 && score >= b.SimpleMedium:
 	case score < b.SimpleMedium:
 		tier = "simple"
 	case score < b.MediumComplex:
@@ -140,7 +211,7 @@ func scoreComplexity(text string, a *config.AutoRoute) complexityResult {
 	case score < b.ComplexReasoning:
 		tier = "complex"
 	}
-	return complexityResult{Tier: tier, Score: score, Signals: signals, Evidence: evidence}
+	return complexityResult{Tier: tier, Score: score, Signals: signals, Dimensions: dimensions, Evidence: evidence}
 }
 
 // tierAlias maps a tier to its alias: the tier itself, else the next more

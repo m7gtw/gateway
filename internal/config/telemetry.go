@@ -1,6 +1,8 @@
 package config
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"fmt"
 	"net/netip"
 	"net/url"
@@ -74,6 +76,11 @@ type telemetryBoot struct {
 	// buildVersion is the binary's own version, whatever service.version
 	// an operator exports instead.
 	buildVersion string
+	// processInstanceID is this process's random identity, drawn once by
+	// CaptureResource: the server's process_instance_id, and
+	// service.instance.id when neither an override nor a pod name names
+	// the instance.
+	processInstanceID string
 }
 
 // OTLPResource is the resource identity of the exported signals, read once
@@ -85,6 +92,18 @@ type OTLPResource struct {
 	ServiceVersionSource        string `json:"service_version_source"`
 	DeploymentEnvironment       string `json:"deployment_environment"`
 	DeploymentEnvironmentSource string `json:"deployment_environment_source"`
+	// ServiceInstanceID is service.instance.id, unique per replica so that
+	// the cumulative series of two replicas never merge into one:
+	// OTEL_RESOURCE_ATTRIBUTES, then the pod name, then the process
+	// instance ID. Its source is environment, pod or process.
+	ServiceInstanceID       string `json:"service_instance_id"`
+	ServiceInstanceIDSource string `json:"service_instance_id_source"`
+	// K8sPodName and K8sNamespaceName are k8s.pod.name and
+	// k8s.namespace.name, from OTEL_RESOURCE_ATTRIBUTES or the downward
+	// API variables GATEWAY_POD_NAME and GATEWAY_POD_NAMESPACE; empty (not
+	// exported) outside Kubernetes.
+	K8sPodName       string `json:"k8s_pod_name,omitempty"`
+	K8sNamespaceName string `json:"k8s_namespace_name,omitempty"`
 	// ConsoleURL is telemetry.otlp.console_url as read at startup: the
 	// base of every exported span's gateway.console.url.
 	ConsoleURL string `json:"console_url"`
@@ -199,9 +218,14 @@ func (t Telemetry) CaptureMetrics(enabled bool, getenv func(string) string) Tele
 // OTEL_RESOURCE_ATTRIBUTES, then telemetry.otlp.service_version, then the
 // binary's version; deployment.environment.name (or the older
 // deployment.environment) from OTEL_RESOURCE_ATTRIBUTES, then
-// telemetry.otlp.deployment_environment, else none. An override value that
-// is not a valid attribute is ignored, never exported.
+// telemetry.otlp.deployment_environment, else none; service.instance.id as
+// instanceIdentity says. An override value that is not a valid attribute
+// is ignored, never exported.
 func (t Telemetry) CaptureResource(buildVersion string, getenv func(string) string) Telemetry {
+	return t.captureResource(buildVersion, getenv, newProcessInstanceID)
+}
+
+func (t Telemetry) captureResource(buildVersion string, getenv func(string) string, processID func() string) Telemetry {
 	r := OTLPResource{ServiceName: OTLPServiceName, ServiceVersion: buildVersion, ServiceVersionSource: "build"}
 	if t.OTLP.ServiceVersion != "" {
 		r.ServiceVersion, r.ServiceVersionSource = t.OTLP.ServiceVersion, "yaml"
@@ -221,13 +245,59 @@ func (t Telemetry) CaptureResource(buildVersion string, getenv func(string) stri
 	if validOTLPResourceValue(r.ServiceVersion) != nil {
 		r.ServiceVersion, r.ServiceVersionSource = "", ""
 	}
+	id := processID()
+	r.K8sPodName, r.K8sNamespaceName = resourceValue(env, "k8s.pod.name", getenv("GATEWAY_POD_NAME")), resourceValue(env, "k8s.namespace.name", getenv("GATEWAY_POD_NAMESPACE"))
+	r.ServiceInstanceID, r.ServiceInstanceIDSource = instanceIdentity(env, r.K8sPodName, id)
 	if validConsoleURL(t.OTLP.ConsoleURL) == nil {
 		r.ConsoleURL = strings.TrimRight(t.OTLP.ConsoleURL, "/")
 	}
 	t.boot.resource = r
 	t.boot.buildVersion = buildVersion
+	t.boot.processInstanceID = id
 	return t
 }
+
+// instanceIdentity is service.instance.id and its source, unique per
+// replica (the OpenTelemetry resource conventions ask it of every
+// instance sending cumulative series): service.instance.id in
+// OTEL_RESOURCE_ATTRIBUTES; else the pod name, unique among the replicas
+// of a Deployment; else the process instance ID, random per start. The
+// host name is never used: it can carry a private address, and the
+// identity is shown in the admin API.
+func instanceIdentity(env map[string]string, pod, id string) (string, string) {
+	if v, ok := env["service.instance.id"]; ok && validOTLPResourceValue(v) == nil {
+		return v, "environment"
+	}
+	if pod != "" {
+		return pod, "pod"
+	}
+	return id, "process"
+}
+
+// resourceValue is key from OTEL_RESOURCE_ATTRIBUTES, else fallback, when
+// it is a valid attribute value; empty otherwise.
+func resourceValue(env map[string]string, key, fallback string) string {
+	if v, ok := env[key]; ok && validOTLPResourceValue(v) == nil {
+		return v
+	}
+	if validOTLPResourceValue(fallback) == nil {
+		return fallback
+	}
+	return ""
+}
+
+// newProcessInstanceID draws a process identity: 16 random bytes in hex.
+func newProcessInstanceID() string {
+	var b [16]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		panic(err)
+	}
+	return hex.EncodeToString(b[:])
+}
+
+// ProcessInstanceID is the process identity CaptureResource drew; empty
+// before it ran.
+func (t Telemetry) ProcessInstanceID() string { return t.boot.processInstanceID }
 
 // BuildVersion is the binary's own version as CaptureResource received it;
 // empty before. Unlike Resource().ServiceVersion, no configuration changes it.

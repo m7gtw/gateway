@@ -20,7 +20,7 @@ An aggregate expiry fails the gate and leaves any unfinished check without a ver
 
 The validation wrapper requires Python 3 and a POSIX host (Linux, macOS or WSL). Integration runs additionally require a running local Docker engine, Compose with `up --wait`, and the pinned images already present. OrbStack is one local option; no particular Kubernetes distribution or production runtime is required. Native gateway/SDK platform support is a separate certification from this developer wrapper.
 
-Install the browser revision selected by the locked Playwright dependency before a full/release gate. The gate checks that it can launch before starting the browser suite; it never downloads a browser itself. Its default cache is private to the checkout (an explicit `PLAYWRIGHT_BROWSERS_PATH` wins):
+Install the browser revision selected by the locked Playwright dependency before the browser suite runs. The gate checks that it can launch before starting the browser suite; it never downloads a browser itself. Its default cache is private to the checkout (an explicit `PLAYWRIGHT_BROWSERS_PATH` wins):
 
 ```sh
 PLAYWRIGHT_BROWSERS_PATH="$PWD/web/.playwright-browsers" \

@@ -578,14 +578,16 @@ func autoRouteAliases(a *AutoRoute) []string {
 // say: connection and framing headers the gateway's own request carries,
 // cookies, what tells the provider about the network path, the encoding
 // the gateway negotiates itself (it reads the usage from the answer), the
-// gateway's own key and control headers, its tracing headers, and other
-// credentials.
+// gateway's own key and control headers, its tracing headers, other
+// credentials, and the method-override headers some servers read to run
+// another method than the request line's.
 var subscriptionDeniedRequestHeaders = map[string]bool{
 	"connection": true, "keep-alive": true, "te": true, "trailer": true, "transfer-encoding": true, "upgrade": true,
 	"host": true, "content-length": true, "expect": true, "accept-encoding": true,
 	"cookie": true, "forwarded": true, "via": true, "x-real-ip": true,
 	"traceparent": true, "tracestate": true, "baggage": true, "x-request-id": true, "x-correlation-id": true, "x-idempotency-key": true,
 	"x-api-key": true, "api-key": true, "x-goog-api-key": true, "x-key": true, "ocp-apim-subscription-key": true,
+	"x-http-method-override": true, "x-http-method": true, "x-method-override": true,
 }
 
 // SubscriptionForwardedRequestHeader reports whether a client request

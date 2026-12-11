@@ -810,36 +810,37 @@ export function QuotaRateEditor({
         Each entry requires provider_id, connection fingerprint, exact upstream
         model and revision. Text rates use input_usd_per_million and
         output_usd_per_million. Physical rates use unit, variant and unit_usd
-        (USD per unit), with token prices omitted or zero. Use decimal strings.
-        Text rates may add cache_read_usd_per_million and
-        cache_write_usd_per_million: without them, a call whose answer reports
-        prompt-cache tokens keeps its reservation instead of being charged as
-        plain input. Realtime rates add audio_input_usd_per_million and
-        audio_output_usd_per_million together. cache_write_1h_usd_per_million
-        prices one-hour cache writes. long_context sets threshold_tokens and the
-        higher input, output and cache prices billed for a whole request whose
-        input crosses it. service_tiers maps priority, flex or batch to that
-        tier's input, output and optional cache prices: a request asking for a
-        tier reserves at the higher of its price and the standard one, and an
-        answer the provider reports in a tier without approved prices keeps its
-        reservation. image_input_tokens (with optional max_images) is your
-        ceiling of input tokens per image, from the provider's pricing rules;
-        without it, requests with images are refused. Where the provider
-        documents a larger count for an image's size, the reservation uses it.
-        image_urls: true accepts image URLs on a provider that does not document
-        billing a URL as an image only. reasoning: true marks a model that
-        reasons by default, so calls must use max_completion_tokens.
-        max_output_tokens declares the most output tokens the model writes in
-        one answer (1 to 10,000,000): a request asking for more is refused
-        before it is sent, and one that names no limit reserves this one. GPT
-        Image rates add image_input_usd_per_million and
-        image_output_usd_per_million together, and image_output_tokens, your
-        ceiling of output tokens per generated image: a request reserves n times
-        it (needs quota_image_tokens). Optional response_models lists up to
-        eight additional literal response model IDs approved at this rate; an
-        empty list keeps exact matching. This does not change routing. These
-        operator approved rates are separate from advisory price feeds; a rate
-        never proves the provider invoice.
+        (USD per unit), with token prices omitted or zero. Per-call units
+        (agent_call, tool_call, fine_tuning_job, container) price one call; a
+        unit_usd of 0 declares it free. Use decimal strings. Text rates may add
+        cache_read_usd_per_million and cache_write_usd_per_million: without
+        them, a call whose answer reports prompt-cache tokens keeps its
+        reservation instead of being charged as plain input. Realtime rates add
+        audio_input_usd_per_million and audio_output_usd_per_million together.
+        cache_write_1h_usd_per_million prices one-hour cache writes.
+        long_context sets threshold_tokens and the higher input, output and
+        cache prices billed for a whole request whose input crosses it.
+        service_tiers maps priority, flex or batch to that tier's input, output
+        and optional cache prices: a request asking for a tier reserves at the
+        higher of its price and the standard one, and an answer the provider
+        reports in a tier without approved prices keeps its reservation.
+        image_input_tokens (with optional max_images) is your ceiling of input
+        tokens per image, from the provider's pricing rules; without it,
+        requests with images are refused. Where the provider documents a larger
+        count for an image's size, the reservation uses it. image_urls: true
+        accepts image URLs on a provider that does not document billing a URL as
+        an image only. reasoning: true marks a model that reasons by default, so
+        calls must use max_completion_tokens. max_output_tokens declares the
+        most output tokens the model writes in one answer (1 to 10,000,000): a
+        request asking for more is refused before it is sent, and one that names
+        no limit reserves this one. GPT Image rates add
+        image_input_usd_per_million and image_output_usd_per_million together,
+        and image_output_tokens, your ceiling of output tokens per generated
+        image: a request reserves n times it (needs quota_image_tokens).
+        Optional response_models lists up to eight additional literal response
+        model IDs approved at this rate; an empty list keeps exact matching.
+        This does not change routing. These operator approved rates are separate
+        from advisory price feeds; a rate never proves the provider invoice.
       </p>
       {error && (
         <p role="alert" className="quota-error">

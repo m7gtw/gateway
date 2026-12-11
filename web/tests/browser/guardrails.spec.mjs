@@ -23,6 +23,7 @@ const list = {
       declared: true,
     },
   ],
+  targets: ["agent:support", "mcp:crm"],
 };
 
 async function mock(
@@ -147,6 +148,23 @@ test("simulate then save a guardrail with exact fields", async ({ page }) => {
   expect(calls.find((c) => c.path === "/guardrails/simulate").body.text).toBe(
     "ana@example.com TCK-1",
   );
+});
+
+test("a guardrail names an agent and an MCP server", async ({ page }) => {
+  const calls = await mock(page);
+  await page.getByRole("button", { name: "Create guardrail" }).click();
+  const form = page.getByLabel("Guardrail form", { exact: true });
+  await form.getByLabel("ID", { exact: true }).fill("pii-agents");
+  await form.getByLabel("Name", { exact: true }).fill("PII to agents");
+  await expect(form).toContainText("Agents and MCP servers");
+  await form.getByLabel("agent:support", { exact: true }).check();
+  await form.getByLabel("mcp:crm", { exact: true }).check();
+  await form.getByRole("button", { name: "Save guardrail" }).click();
+  await expect.poll(() => calls.some((c) => c.method === "PUT")).toBe(true);
+  expect(calls.find((c) => c.method === "PUT").body.guardrail.models).toEqual([
+    "agent:support",
+    "mcp:crm",
+  ]);
 });
 
 for (const width of [1440, 390])

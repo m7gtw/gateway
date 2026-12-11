@@ -1,11 +1,13 @@
 package gateway
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -16,7 +18,10 @@ import (
 )
 
 func TestGuardrailDetectors(t *testing.T) {
-	g := config.Guardrail{ID: "pii", Name: "PII", Mode: "mask", Detectors: config.GuardrailDetectors(), Patterns: []config.GuardrailPattern{{Name: "ticket", Regex: `TCK-\d{6}`}}}
+	// Every detector with a fixed pattern; system_prompt_leak reads the
+	// request's own system prompt (prompt_leak_test.go).
+	detectors := slices.DeleteFunc(config.GuardrailDetectors(), func(d string) bool { return d == config.PromptLeakDetector })
+	g := config.Guardrail{ID: "pii", Name: "PII", Mode: "mask", Detectors: detectors, Patterns: []config.GuardrailPattern{{Name: "ticket", Regex: `TCK-\d{6}`}}}
 	if err := g.Validate(nil); err != nil {
 		t.Fatal(err)
 	}
@@ -227,15 +232,30 @@ func TestGuardrailsCoverResponsesAndAnthropicMessages(t *testing.T) {
 			t.Fatal("non-text part dropped", string(encoded))
 		}
 	}
-	// Embeddings and other operations are not inspected.
-	body, w := run("embeddings", `{"input":"bob@example.com"}`)
-	if !strings.Contains(string(body["input"]), "bob@example.com") || w.Header().Get("X-Gateway-Guardrails") != "" {
-		t.Fatal("embeddings inspected")
+	// Every text the other operations send is read; identifiers, media
+	// and structure stay as sent.
+	for name, tc := range map[string]struct{ capability, raw, kept string }{
+		"embeddings":         {"embeddings", `{"input":"bob@example.com"}`, ``},
+		"decisions":          {"decisions", `{"input":[{"role":"user","content":[{"type":"input_text","text":"bob@example.com"},{"type":"input_image","image_url":"https://x.example/bob@example.com.png"},{"type":"input_json","data":{"name":"bob@example.com","type":"x"}}]}],"questions":[{"type":"choice","name":"q","instructions":"Is bob@example.com here?","choices":[{"value":"bob@example.com"},{"value":true}]}]}`, `"name":"q"`},
+		"systemone":          {"systemone", `{"state":{"customer":{"name":"bob@example.com"}},"questions":{"q":{"type":"choice","instructions":"Is bob@example.com here?","criteria":{"yes":"bob@example.com said so"}}}}`, `"type":"choice"`},
+		"gemini decisions":   {"gemini_decisions", `{"input":[{"type":"text","text":"bob@example.com"},{"type":"image","uri":"https://x.example/bob@example.com.png","mime_type":"image/png"}],"questions":{"q":{"type":"score","instructions":"How sure is bob@example.com?","levels":[{"label":"low"},{"label":"high"}]}}}`, `"uri":"https://x.example/bob@example.com.png"`},
+		"rerank objects":     {"rerank", `{"query":"bob@example.com","documents":["bob@example.com",{"text":"bob@example.com","rank":3}]}`, `"rank":3`},
+		"speech":             {"audio_speech", `{"input":"bob@example.com","instructions":"bob@example.com","voice":"alloy"}`, `"voice":"alloy"`},
+		"runway video":       {"video", `{"promptText":"bob@example.com","ratio":"1280:720","duration":5}`, `"duration":5`},
+		"generate content":   {"generate_content", `{"system_instruction":{"parts":[{"text":"bob@example.com"}]},"contents":[{"role":"user","parts":[{"text":"bob@example.com"},{"inlineData":{"mimeType":"image/png","data":"Ym9iQGV4YW1wbGUuY29t"}},{"functionResponse":{"name":"lookup","response":{"result":"bob@example.com"}}}]}]}`, `"data":"Ym9iQGV4YW1wbGUuY29t"`},
+		"images prompt list": {"images", `{"prompt":["bob@example.com",null],"n":1}`, `null`},
+	} {
+		body, w := run(tc.capability, tc.raw)
+		encoded, _ := json.Marshal(body)
+		visible := strings.ReplaceAll(string(encoded), "https://x.example/bob@example.com.png", "")
+		if strings.Contains(visible, "bob@example.com") || !strings.Contains(string(encoded), "[REDACTED:email]") || !strings.Contains(string(encoded), tc.kept) || w.Header().Get("X-Gateway-Guardrails") == "" {
+			t.Fatal(name, string(encoded))
+		}
 	}
 	c.Guardrails[0].Mode = "block"
 	var blockBody map[string]json.RawMessage
 	json.Unmarshal([]byte(`{"system":"ana@example.com","messages":[]}`), &blockBody)
-	w = httptest.NewRecorder()
+	w := httptest.NewRecorder()
 	if s.applyGuardrails(w, httptest.NewRequest("POST", "/v1/messages", nil), "public", "messages", blockBody) || w.Code != 400 {
 		t.Fatal("block on Anthropic system prompt", w.Code)
 	}
@@ -617,5 +637,144 @@ func TestGuardrailsReadEveryToolOutputShape(t *testing.T) {
 			!strings.Contains(w.Body.String(), "nested deeper than the guardrails can read") || strings.Contains(w.Body.String(), "messages must be") {
 			t.Error(capability, ": a result nested 40 deep:", w.Code, w.Body.String())
 		}
+	}
+}
+
+// textRoutes is one fake provider behind every route whose request text the
+// input stage reads besides chat: OpenAI-compatible, Anthropic (token
+// counting) and Gemini (native GenerateContent). It records what each path
+// received.
+type textRoutes struct {
+	s     *Server
+	calls atomic.Int64
+	mu    sync.Mutex
+	seen  map[string]string
+}
+
+func newTextRoutes(t *testing.T) *textRoutes {
+	t.Helper()
+	lab := &textRoutes{seen: map[string]string{}}
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		lab.calls.Add(1)
+		lab.mu.Lock()
+		lab.seen[r.URL.Path] = string(body)
+		lab.mu.Unlock()
+		switch {
+		case r.URL.Path == "/v1/audio/speech":
+			w.Header().Set("Content-Type", "audio/mpeg")
+			_, _ = w.Write([]byte("ID3-synthetic"))
+			return
+		case strings.HasSuffix(r.URL.Path, ":generateContent"):
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = io.WriteString(w, `{"candidates":[{"content":{"role":"model","parts":[{"text":"ok"}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":1,"candidatesTokenCount":1}}`)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"object":"list","data":[{"object":"embedding","index":0,"embedding":[0.1]}],"input_tokens":3,"usage":{"prompt_tokens":1,"total_tokens":1}}`)
+	}))
+	t.Cleanup(upstream.Close)
+	lab.s = fixture(t, upstream.URL+"/v1")
+	editLiveConfig(lab.s, func(c *liveConfig) {
+		for _, f := range []string{"guardrails", "anthropic_messages", "openai_responses", "gemini_generate_content"} {
+			c.Features[f] = true
+		}
+		c.Providers = append(c.Providers,
+			config.Provider{ID: "claude", Protocol: "anthropic", BaseURL: upstream.URL + "/v1", APIKeyEnv: "TEST_PROVIDER_KEY"},
+			config.Provider{ID: "gem", Protocol: "gemini", BaseURL: upstream.URL + "/v1beta", APIKeyEnv: "TEST_PROVIDER_KEY"})
+		c.Models[0].Capabilities = []string{"embeddings", "images", "image_edits", "audio_speech", "audio_transcriptions", "video", "rerank", "decisions", "responses"}
+		c.Models[0].Targets[0].Paths = map[string]string{"video": "/videos", "rerank": "/rerank"}
+		c.Models = append(c.Models,
+			config.Model{ID: "claude", Capabilities: []string{"messages"}, Targets: []config.Target{{Provider: "claude", Model: "claude-test"}}},
+			config.Model{ID: "gemini-native", Capabilities: []string{"generate_content"}, Targets: []config.Target{{Provider: "gem", Model: "gemini-test"}}})
+		c.Keys[0].AllowedModels = []string{"public", "claude", "gemini-native"}
+		c.Guardrails = []config.Guardrail{{ID: "pii", Name: "PII", Mode: "mask", Detectors: []string{"email"}}}
+	})
+	return lab
+}
+
+func (lab *textRoutes) send(path, contentType string, body []byte) *httptest.ResponseRecorder {
+	r := httptest.NewRequest("POST", path, bytes.NewReader(body))
+	r.Header.Set("Authorization", "Bearer "+testToken)
+	r.Header.Set("Content-Type", contentType)
+	w := httptest.NewRecorder()
+	lab.s.Handler().ServeHTTP(w, r)
+	return w
+}
+
+func (lab *textRoutes) received(path string) string {
+	lab.mu.Lock()
+	defer lab.mu.Unlock()
+	return lab.seen[path]
+}
+
+// Every route that sends client text to a provider passes the input
+// guardrails: a mask rewrites exactly what the provider receives, a block
+// answers 400 before any provider call, and a monitor records without
+// changing anything.
+func TestInputGuardrailsOnEveryTextRoute(t *testing.T) {
+	lab := newTextRoutes(t)
+	editContent, edit := editMultipart(t, map[string]string{"model": "public", "prompt": "edit for bob@example.com", "size": "1024x1024"}, map[string][]byte{"image": []byte("synthetic-png-bytes")})
+	transcriptionContent, transcription := editMultipart(t, map[string]string{"model": "public", "prompt": "names: bob@example.com"}, map[string][]byte{"file": []byte("RIFF-synthetic-audio")})
+	const jsonType = "application/json"
+	cases := []struct {
+		name, path, contentType, body, upstream, kept string
+	}{
+		{"embeddings", "/v1/embeddings", jsonType, `{"model":"public","input":["mail bob@example.com","clean"]}`, "/v1/embeddings", `"clean"`},
+		{"images", "/v1/images/generations", jsonType, `{"model":"public","prompt":"draw bob@example.com","size":"1024x1024"}`, "/v1/images/generations", `"size":"1024x1024"`},
+		{"image edits json", "/v1/images/edits", jsonType, `{"model":"public","prompt":"edit bob@example.com","images":[{"image_url":"https://example.org/a.png"}]}`, "/v1/images/edits", `"image_url":"https://example.org/a.png"`},
+		{"image edits multipart", "/v1/images/edits", editContent, string(edit), "/v1/images/edits", "synthetic-png-bytes"},
+		{"speech", "/v1/audio/speech", jsonType, `{"model":"public","input":"say bob@example.com","voice":"alloy","instructions":"as if to bob@example.com"}`, "/v1/audio/speech", `"voice":"alloy"`},
+		{"transcription prompt", "/v1/audio/transcriptions", transcriptionContent, string(transcription), "/v1/audio/transcriptions", "RIFF-synthetic-audio"},
+		{"video", "/v1/videos/generations", jsonType, `{"model":"public","prompt":"film bob@example.com","seconds":4}`, "/v1/videos", `"seconds":4`},
+		{"rerank", "/v1/rerank", jsonType, `{"model":"public","query":"bob@example.com","documents":["doc bob@example.com",{"text":"obj bob@example.com","id":7}]}`, "/v1/rerank", `"id":7`},
+		{"decisions", "/v1/decisions", jsonType, `{"model":"public","input":"from bob@example.com","questions":[{"type":"predicate","name":"customer","instructions":"Is bob@example.com a customer?"}]}`, "/v1/decisions", `"name":"customer"`},
+		{"messages token count", "/v1/messages/count_tokens", jsonType, `{"model":"claude","messages":[{"role":"user","content":"bob@example.com"}]}`, "/v1/messages/count_tokens", `"role":"user"`},
+		{"responses token count", "/v1/responses/input_tokens", jsonType, `{"model":"public","input":"bob@example.com"}`, "/v1/responses/input_tokens", `"model":"upstream-model"`},
+		{"generate content", "/v1beta/models/gemini-native:generateContent", jsonType, `{"systemInstruction":{"parts":[{"text":"for bob@example.com"}]},"contents":[{"role":"user","parts":[{"text":"hi bob@example.com"},{"functionResponse":{"name":"lookup","response":{"out":"bob@example.com"}}}]}]}`, "/v1beta/models/gemini-test:generateContent", `"name":"lookup"`},
+	}
+	set := func(mode string) {
+		editLiveConfig(lab.s, func(c *liveConfig) { c.Guardrails[0].Mode = mode })
+	}
+	for _, tc := range cases {
+		set("mask")
+		got := lab.send(tc.path, tc.contentType, []byte(tc.body))
+		sent := lab.received(tc.upstream)
+		if got.Code != 200 || strings.Contains(sent, "bob@example.com") || !strings.Contains(sent, "[REDACTED:email]") || !strings.Contains(sent, tc.kept) || got.Header().Get("X-Gateway-Guardrails") == "" {
+			t.Fatalf("%s mask: %d %v sent %q answer %s", tc.name, got.Code, got.Header(), sent, got.Body)
+		}
+		set("block")
+		before := lab.calls.Load()
+		if got := lab.send(tc.path, tc.contentType, []byte(tc.body)); got.Code != 400 || !strings.Contains(got.Body.String(), "guardrail_blocked") || lab.calls.Load() != before {
+			t.Fatalf("%s block: %d calls %d->%d %s", tc.name, got.Code, before, lab.calls.Load(), got.Body)
+		}
+		set("monitor")
+		got = lab.send(tc.path, tc.contentType, []byte(tc.body))
+		if sent := lab.received(tc.upstream); got.Code != 200 || !strings.Contains(sent, "bob@example.com") || got.Header().Get("X-Gateway-Guardrails") != "" {
+			t.Fatalf("%s monitor: %d sent %q", tc.name, got.Code, sent)
+		}
+	}
+	// A multipart mask keeps every other part as the client sent it.
+	set("mask")
+	lab.send("/v1/images/edits", editContent, edit)
+	if sent := lab.received("/v1/images/edits"); !strings.Contains(sent, `name="image"; filename="in.png"`) || !strings.Contains(sent, "edit for [REDACTED:email]") {
+		t.Fatalf("multipart rewrite: %q", sent)
+	}
+}
+
+// Embeddings given as token IDs cannot be read: an enforcing guardrail
+// refuses them before dispatch, and a monitor lets them through.
+func TestEmbeddingTokenIDsUnderInputGuardrails(t *testing.T) {
+	lab := newTextRoutes(t)
+	for _, input := range []string{`[1,2,3]`, `[[1,2],[3]]`} {
+		body := []byte(`{"model":"public","input":` + input + `}`)
+		got := lab.send("/v1/embeddings", "application/json", body)
+		if got.Code != 400 || !strings.Contains(got.Body.String(), "guardrail_input_unsupported") || lab.calls.Load() != 0 {
+			t.Fatalf("%s under a mask: %d %s", input, got.Code, got.Body)
+		}
+	}
+	editLiveConfig(lab.s, func(c *liveConfig) { c.Guardrails[0].Mode = "monitor" })
+	if got := lab.send("/v1/embeddings", "application/json", []byte(`{"model":"public","input":[1,2,3]}`)); got.Code != 200 || !strings.Contains(lab.received("/v1/embeddings"), "[1,2,3]") {
+		t.Fatalf("token IDs under a monitor: %d %s", got.Code, got.Body)
 	}
 }

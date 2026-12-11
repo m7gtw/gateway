@@ -266,6 +266,53 @@ func TestTelemetryMetricsCaptureDefaultsOverridesAndBounds(t *testing.T) {
 	}
 }
 
+// service.instance.id is unique per replica: service.instance.id in
+// OTEL_RESOURCE_ATTRIBUTES, then the pod name (OTEL_RESOURCE_ATTRIBUTES'
+// k8s.pod.name, then the downward API's GATEWAY_POD_NAME), then the
+// process instance ID. Two processes with the same configuration and no
+// override export distinct identities, and none carries the host name.
+func TestTelemetryResourceInstanceIdentity(t *testing.T) {
+	ids := []string{strings.Repeat("a", 32), strings.Repeat("b", 32)}
+	next := func() string { id := ids[0]; ids = ids[1:]; return id }
+	envOf := func(vars map[string]string) func(string) string { return func(k string) string { return vars[k] } }
+	none := envOf(nil)
+	first := (Telemetry{}).captureResource("1", none, next)
+	second := (Telemetry{}).captureResource("1", none, next)
+	a, b := first.Resource(), second.Resource()
+	if a.ServiceInstanceID != strings.Repeat("a", 32) || a.ServiceInstanceIDSource != "process" || b.ServiceInstanceID != strings.Repeat("b", 32) {
+		t.Fatalf("process identities = %+v, %+v", a, b)
+	}
+	if first.ProcessInstanceID() != a.ServiceInstanceID || a.K8sPodName != "" || a.K8sNamespaceName != "" {
+		t.Fatalf("process = %q, resource = %+v", first.ProcessInstanceID(), a)
+	}
+	if real := (Telemetry{}).CaptureResource("1", none).Resource(); len(real.ServiceInstanceID) != 32 || strings.Trim(real.ServiceInstanceID, "0123456789abcdef") != "" {
+		t.Fatalf("drawn identity = %q", real.ServiceInstanceID)
+	}
+	// The downward API's pod name and namespace.
+	pod := envOf(map[string]string{"GATEWAY_POD_NAME": "gateway-7d9f-x2k4p", "GATEWAY_POD_NAMESPACE": "ai"})
+	r := (Telemetry{}).captureResource("1", pod, newProcessInstanceID).Resource()
+	if r.ServiceInstanceID != "gateway-7d9f-x2k4p" || r.ServiceInstanceIDSource != "pod" || r.K8sPodName != "gateway-7d9f-x2k4p" || r.K8sNamespaceName != "ai" {
+		t.Fatalf("pod = %+v", r)
+	}
+	// OTEL_RESOURCE_ATTRIBUTES wins over the downward API, key by key.
+	both := envOf(map[string]string{"GATEWAY_POD_NAME": "gateway-7d9f-x2k4p", "GATEWAY_POD_NAMESPACE": "ai", "OTEL_RESOURCE_ATTRIBUTES": "k8s.pod.name=p-2,k8s.namespace.name=prod"})
+	r = (Telemetry{}).captureResource("1", both, newProcessInstanceID).Resource()
+	if r.ServiceInstanceID != "p-2" || r.K8sPodName != "p-2" || r.K8sNamespaceName != "prod" {
+		t.Fatalf("attributes over pod = %+v", r)
+	}
+	explicit := envOf(map[string]string{"GATEWAY_POD_NAME": "gateway-7d9f-x2k4p", "OTEL_RESOURCE_ATTRIBUTES": "service.instance.id=eu-1%2Fa"})
+	r = (Telemetry{}).captureResource("1", explicit, newProcessInstanceID).Resource()
+	if r.ServiceInstanceID != "eu-1/a" || r.ServiceInstanceIDSource != "environment" || r.K8sPodName != "gateway-7d9f-x2k4p" {
+		t.Fatalf("explicit = %+v", r)
+	}
+	// An invalid override or pod name is ignored.
+	invalid := envOf(map[string]string{"GATEWAY_POD_NAME": "a\tb", "OTEL_RESOURCE_ATTRIBUTES": "service.instance.id=" + strings.Repeat("x", 129)})
+	r = (Telemetry{}).captureResource("1", invalid, func() string { return strings.Repeat("c", 32) }).Resource()
+	if r.ServiceInstanceID != strings.Repeat("c", 32) || r.ServiceInstanceIDSource != "process" || r.K8sPodName != "" {
+		t.Fatalf("invalid inputs = %+v", r)
+	}
+}
+
 // The resource identity: OTEL_RESOURCE_ATTRIBUTES,
 // then YAML, then the build version; the environment is omitted unless set.
 func TestTelemetryResourcePrecedenceAndBounds(t *testing.T) {

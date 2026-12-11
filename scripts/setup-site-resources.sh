@@ -6,7 +6,7 @@
 #   scripts/setup-site-resources.sh [--rotate-turnstile]
 #
 #   1. D1 database m7gtw-site: created when missing; its ID must match
-#      site/wrangler.toml. Migrations are applied by scripts/deploy-site.sh.
+#      site/wrangler.toml. Migrations are applied by the site deploy (.github/workflows/deploy-site.yml).
 #   2. Turnstile widget m7gtw-site (managed, for m7gtw.com and
 #      m7gtw.pages.dev): created when missing. Its secret goes straight from
 #      the API answer into the Pages project's secret store as
@@ -77,7 +77,7 @@ CLOUDFLARE_API_TOKEN=$pages_token CLOUDFLARE_ACCOUNT_ID=$CLOUDFLARE_ACCOUNT_ID R
     } else if (ROTATE || !has("TURNSTILE_SECRET")) {
       const r = await api("POST", `/challenges/widgets/${w.sitekey}/rotate_secret`, { invalidate_immediately: false });
       await setSecret("TURNSTILE_SECRET", r.secret);
-      console.log("Turnstile widget: secret rotated and stored in the Pages project (production and preview); the old secret keeps working for a grace period: deploy now (scripts/deploy-site.sh) so the new one takes effect");
+      console.log("Turnstile widget: secret rotated and stored in the Pages project (production and preview); the old secret keeps working for a grace period: deploy now (rerun the Deploy the site workflow) so the new one takes effect");
     } else console.log("Turnstile widget: exists; its secret is already in the Pages project");
     console.log(`Turnstile site key (public): ${w.sitekey}`);
     if (!has("IP_HASH_KEY")) {

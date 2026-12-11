@@ -569,8 +569,9 @@ export function QuotaRatesTable({ catalog }: { catalog: QuotaCatalog }) {
         <details className="quota-connections">
           <summary>Connection fingerprints for explicit rate approval</summary>
           {catalog.connections.map((connection) => (
-            <p key={connection.provider_id}>
+            <p key={`${connection.unit ?? ""}/${connection.provider_id}`}>
               <strong>{connection.provider_id}</strong> · {connection.protocol}
+              {connection.unit && ` · ${connection.unit}`}
               <code>{connection.base_url}</code>
               <code>{connection.connection}</code>
             </p>

@@ -52,6 +52,7 @@ from pathlib import Path
 import platform
 import posixpath
 import re
+import shutil
 import subprocess
 import sys
 import uuid
@@ -61,6 +62,14 @@ import gate_select
 ROOT = gate_select.ROOT
 RECORDS_ENV = "GATEWAY_GATE_RECORDS"
 RERUN_ENV = "GATEWAY_GATE_RERUN"
+# The Go coverage profiles a run must leave (the CI Go job merges them into
+# its shard's profile, and the required gate job into the report). The
+# section that writes them keeps a copy in its record, and a reuse of that
+# section restores the copy, so a run that reuses the Go round still leaves
+# the coverage that round measured on these very inputs. A record without
+# the copy is not reused while profiles are asked for: the round runs.
+COVERAGE_ENV = "GATEWAY_GO_COVERAGE_DIR"
+COVERAGE_SECTIONS = {"Go round"}
 
 
 def gates_a_release(environ=None):
@@ -286,6 +295,42 @@ def load_record(directory, key, repo):
     return record
 
 
+def coverage_dir():
+    """The directory the run must leave Go coverage profiles in, or None."""
+    value = os.environ.get(COVERAGE_ENV, "")
+    return Path(value) if value else None
+
+
+def kept_coverage(directory, key):
+    """The profiles a record of a coverage section kept, or [] when none."""
+    kept = directory / f"{key}.coverage"
+    return sorted(kept.glob("*.out")) if kept.is_dir() else []
+
+
+def keep_coverage(directory, key, source):
+    """Copies the run's profiles into the record; False when there are none."""
+    profiles = sorted(source.glob("*.out")) if source and source.is_dir() else []
+    kept = directory / f"{key}.coverage"
+    shutil.rmtree(kept, ignore_errors=True)
+    if not profiles:
+        return False
+    kept.mkdir(parents=True)
+    for profile in profiles:
+        shutil.copyfile(profile, kept / profile.name)
+    return True
+
+
+def restore_coverage(directory, key, target):
+    """Copies a reused record's profiles into the run's coverage directory."""
+    profiles = kept_coverage(directory, key)
+    if not profiles or target is None:
+        return 0
+    target.mkdir(parents=True, exist_ok=True)
+    for profile in profiles:
+        shutil.copyfile(profile, target / profile.name)
+    return len(profiles)
+
+
 def evidence(record):
     return (f"run {record['run']} at {record['time']}, commit {record['commit'][:12]}"
             f"{' with uncommitted changes' if record.get('dirty') else ''}, report {record['report']}")
@@ -310,6 +355,9 @@ def prepare(args):
     if not fresh:
         for name, key in keys.items():
             record = load_record(directory, key, repo)
+            if record and name in COVERAGE_SECTIONS and coverage_dir() and not kept_coverage(directory, key):
+                # Reused, it would leave no coverage profile: it runs.
+                record = None
             if record:
                 # A producer with a pass is deferred, not reused: the gate
                 # runs it before the first later section that runs.
@@ -358,9 +406,14 @@ def commit(args):
             record = {"key": key, "section": name, "repository": repo, "run": run["run"], "time": now,
                       "commit": head, "dirty": dirty, "report": str(report), "mode": run["mode"],
                       "seconds": passed[name]}
+            if name in COVERAGE_SECTIONS and coverage_dir():
+                record["coverage"] = keep_coverage(directory, key, coverage_dir())
             (directory / f"{key}.json").write_text(json.dumps(record, indent=1) + "\n", encoding="utf-8")
         elif name in reused:
             row.update(result="reused", source=reused[name])
+            if name in COVERAGE_SECTIONS and coverage_dir():
+                restored = restore_coverage(directory, key, coverage_dir())
+                print(f"gate records: {name}: {restored} coverage profile(s) of the reused run restored")
         elif name in unaffected:
             row.update(result="not affected")
         else:

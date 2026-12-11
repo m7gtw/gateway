@@ -1681,6 +1681,42 @@ export function ModelEditor({
                 placeholder="chat, responses, embeddings"
               />
             </label>
+            {!draft.auto_route && !draft.passthrough && (
+              <fieldset
+                className="target-routing"
+                aria-label="Input the alias takes"
+              >
+                <legend>Input the alias takes</legend>
+                <small>
+                  Read by auto-routed aliases with modality routing, before the
+                  model catalogs. None ticked: not declared.
+                </small>
+                {(["text", "image", "audio", "file"] as const).map((kind) => (
+                  <label key={kind}>
+                    <input
+                      type="checkbox"
+                      checked={(draft.input_modalities || []).includes(kind)}
+                      onChange={(e) =>
+                        setDraft((d) => {
+                          const next = (
+                            ["text", "image", "audio", "file"] as const
+                          ).filter((k) =>
+                            k === kind
+                              ? e.target.checked
+                              : (d.input_modalities || []).includes(k),
+                          );
+                          return {
+                            ...d,
+                            input_modalities: next.length ? next : undefined,
+                          };
+                        })
+                      }
+                    />
+                    {kind}
+                  </label>
+                ))}
+              </fieldset>
+            )}
             {(features.semantic_fallbacks ||
               draft.context_window_fallback ||
               draft.content_policy_fallback) &&

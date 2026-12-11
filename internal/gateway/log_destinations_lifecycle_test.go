@@ -87,9 +87,9 @@ func TestLogSinksIgnoreStaleRequestSnapshots(t *testing.T) {
 	old := withLogDestinations(t, s.config.Load(), httpLogDestination("one", srv.URL+"/one"))
 	fresh := withLogDestinations(t, s.config.Load(), httpLogDestination("two", srv.URL+"/two"))
 	s.config.Store(fresh)
-	s.logs.offer(fresh, store.UsageEvent{RequestID: "a"})
-	s.logs.offer(old, store.UsageEvent{RequestID: "b"})
-	s.logs.offer(fresh, store.UsageEvent{RequestID: "c"})
+	s.logs.offer(fresh, store.UsageEvent{RequestID: "a"}, nil)
+	s.logs.offer(old, store.UsageEvent{RequestID: "b"}, nil)
+	s.logs.offer(fresh, store.UsageEvent{RequestID: "c"}, nil)
 	flushLogs(t, s)
 	if recv.count("/two") != 3 || recv.count("/one") != 0 {
 		t.Fatalf("records went to /two=%d /one=%d", recv.count("/two"), recv.count("/one"))
@@ -136,7 +136,7 @@ func TestLogSinksDeliverEveryRecordAcrossReloads(t *testing.T) {
 				if i%3 == 0 {
 					snapshot = configs[(w+i)%len(configs)] // a request older (or newer) than the reload
 				}
-				s.logs.offer(snapshot, store.UsageEvent{RequestID: strconv.Itoa(w) + "-" + strconv.Itoa(i)})
+				s.logs.offer(snapshot, store.UsageEvent{RequestID: strconv.Itoa(w) + "-" + strconv.Itoa(i)}, nil)
 			}
 		}()
 	}
@@ -166,9 +166,9 @@ func TestLogFlushWaitsForReplacedSinks(t *testing.T) {
 	first := withLogDestinations(t, s.config.Load(), httpLogDestination("slow", slowSrv.URL+"/slow"))
 	second := withLogDestinations(t, s.config.Load(), httpLogDestination("fast", fastSrv.URL+"/fast"))
 	s.config.Store(first)
-	s.logs.offer(first, store.UsageEvent{RequestID: "before-reload"})
+	s.logs.offer(first, store.UsageEvent{RequestID: "before-reload"}, nil)
 	s.config.Store(second)
-	s.logs.offer(second, store.UsageEvent{RequestID: "after-reload"})
+	s.logs.offer(second, store.UsageEvent{RequestID: "after-reload"}, nil)
 	flushLogs(t, s)
 	if slow.count("/slow") != 1 || fast.count("/fast") != 1 {
 		t.Fatalf("slow=%d fast=%d", slow.count("/slow"), fast.count("/fast"))
@@ -185,13 +185,13 @@ func TestLogOfferDoesNotTakeTheLockWhenUnchanged(t *testing.T) {
 	s := fixture(t)
 	c := withLogDestinations(t, s.config.Load(), httpLogDestination("d", srv.URL+"/d"))
 	s.config.Store(c)
-	s.logs.offer(c, store.UsageEvent{RequestID: "warm"})
+	s.logs.offer(c, store.UsageEvent{RequestID: "warm"}, nil)
 	s.logs.mu.Lock()
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
 		for i := 0; i < 100; i++ {
-			s.logs.offer(c, store.UsageEvent{RequestID: "hot"})
+			s.logs.offer(c, store.UsageEvent{RequestID: "hot"}, nil)
 		}
 	}()
 	select {
@@ -349,12 +349,12 @@ func TestLogSinksSurviveUnrelatedReloads(t *testing.T) {
 	s := fixture(t)
 	c := withLogDestinations(t, s.config.Load(), httpLogDestination("d", srv.URL+"/d"))
 	s.config.Store(c)
-	s.logs.offer(c, store.UsageEvent{RequestID: "a"})
+	s.logs.offer(c, store.UsageEvent{RequestID: "a"}, nil)
 	first := s.logs.current.Load().sinks["d"]
 	reloaded := withLogDestinations(t, c, httpLogDestination("d", srv.URL+"/d"))
 	reloaded.Features["chat_completions"] = false
 	s.config.Store(reloaded)
-	s.logs.offer(reloaded, store.UsageEvent{RequestID: "b"})
+	s.logs.offer(reloaded, store.UsageEvent{RequestID: "b"}, nil)
 	if s.logs.current.Load().sinks["d"] != first {
 		t.Fatal("an unrelated reload restarted the sink")
 	}
@@ -367,7 +367,7 @@ func TestLogSinksSurviveUnrelatedReloads(t *testing.T) {
 	if st := s.logs.status(off); len(st) != 0 {
 		t.Fatalf("flag off keeps sinks %+v", st)
 	}
-	s.logs.offer(c, store.UsageEvent{RequestID: "stale-after-off"})
+	s.logs.offer(c, store.UsageEvent{RequestID: "stale-after-off"}, nil)
 	if len(s.logs.current.Load().sinks) != 0 {
 		t.Fatal("a stale snapshot revived the sinks")
 	}
@@ -378,7 +378,7 @@ func TestLogSinksSurviveUnrelatedReloads(t *testing.T) {
 	// Without a live configuration (no server), the snapshot decides.
 	m := &logSinks{}
 	empty := &config.Config{Features: map[string]bool{}}
-	m.offer(empty, store.UsageEvent{RequestID: "x"})
+	m.offer(empty, store.UsageEvent{RequestID: "x"}, nil)
 	if len(m.status(empty)) != 0 {
 		t.Fatal("no destinations")
 	}

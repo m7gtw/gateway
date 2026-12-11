@@ -237,8 +237,9 @@ type openAPITool struct {
 }
 
 // openAPIExecute lists or calls the approved generated tools of trust after
-// mcpExecute admitted the key, the server and (for a call) the tool grant.
-func (s *Server) openAPIExecute(w http.ResponseWriter, r *http.Request, k *config.Key, trust *config.MCPExecutionServer, call bool, name string, args json.RawMessage) {
+// mcpExecute admitted the key, the server and (for a call) the tool grant;
+// charge is the call's budget reservation, which mcpExecute settles.
+func (s *Server) openAPIExecute(w http.ResponseWriter, r *http.Request, k *config.Key, trust *config.MCPExecutionServer, call bool, name string, args json.RawMessage, charge *callCharge) {
 	ctx := r.Context()
 	started := time.Now()
 	status := http.StatusBadGateway
@@ -359,12 +360,16 @@ func (s *Server) openAPIExecute(w http.ResponseWriter, r *http.Request, k *confi
 		s.fail(w, r, status, "mcp_audit_unavailable", "The MCP execution record could not be written; nothing was sent", err)
 		return
 	}
+	charge.send()
 	resp, err := client.Do(req)
 	if err != nil {
 		status = s.mcpUpstreamProblem(w, r, mcpTransportClass(ctx, err), "API call failed; it was not retried")
 		return
 	}
 	defer resp.Body.Close()
+	// An HTTP API's status is its answer to the call: a body cut short or
+	// over the bound the gateway relays does not undo what it did.
+	charge.answer(resp.StatusCode, true)
 	body, err := io.ReadAll(io.LimitReader(resp.Body, int64(limits.MaxResponseBytes)+1))
 	if err != nil {
 		status = s.mcpUpstreamProblem(w, r, mcpTransportClass(ctx, err), "API response could not be read; the call was not retried")
@@ -385,8 +390,8 @@ func (s *Server) openAPIExecute(w http.ResponseWriter, r *http.Request, k *confi
 		structured["body"] = parsed
 	}
 	mcpAuditFrom(ctx).setToolError(resp.StatusCode < 200 || resp.StatusCode > 299)
-	status = 200
-	_ = json.NewEncoder(w).Encode(map[string]any{"protocol_version": mcpclient.ProtocolVersion, "result": map[string]any{
+	// The server's output guardrails read the answer (guardrail_agents.go).
+	status = s.mcpWriteAnswer(w, r, s.targetAnswerGuardrails(r, config.GuardrailMCPPrefix, trust.ID), map[string]any{"protocol_version": mcpclient.ProtocolVersion, "result": map[string]any{
 		"content":           []any{map[string]any{"type": "text", "text": text}},
 		"isError":           resp.StatusCode < 200 || resp.StatusCode > 299,
 		"structuredContent": structured,

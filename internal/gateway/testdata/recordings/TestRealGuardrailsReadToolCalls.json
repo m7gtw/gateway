@@ -1,0 +1,110 @@
+{
+  "format": 1,
+  "test": "TestRealGuardrailsReadToolCalls",
+  "covers": [
+    "openai",
+    "anthropic"
+  ],
+  "interactions": [
+    {
+      "request_sha256": "1f1eabf6be8555880fb25077d56e87643edfbd271b80ef60e41bb5e3ed53987e",
+      "request": [
+        "POST https://api.openai.com/v1/chat/completions",
+        "content-type: application/json",
+        "",
+        "{",
+        "  \"max_completion_tokens\": 40,",
+        "  \"messages\": [",
+        "    {",
+        "      \"content\": \"Call save_note with text exactly: CANARY-482913\",",
+        "      \"role\": \"user\"",
+        "    }",
+        "  ],",
+        "  \"model\": \"gpt-4o-mini-2024-07-18\",",
+        "  \"tool_choice\": {",
+        "    \"function\": {",
+        "      \"name\": \"save_note\"",
+        "    },",
+        "    \"type\": \"function\"",
+        "  },",
+        "  \"tools\": [",
+        "    {",
+        "      \"function\": {",
+        "        \"name\": \"save_note\",",
+        "        \"parameters\": {",
+        "          \"properties\": {",
+        "            \"text\": {",
+        "              \"type\": \"string\"",
+        "            }",
+        "          },",
+        "          \"required\": [",
+        "            \"text\"",
+        "          ],",
+        "          \"type\": \"object\"",
+        "        }",
+        "      },",
+        "      \"type\": \"function\"",
+        "    }",
+        "  ]",
+        "}"
+      ],
+      "response": {
+        "status": 200,
+        "header": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "body": "{\n  \"id\": \"chatcmpl-recorded0001\",\n  \"object\": \"chat.completion\",\n  \"created\": 1796921329,\n  \"model\": \"gpt-4o-mini-2024-07-18\",\n  \"choices\": [\n    {\n      \"index\": 0,\n      \"message\": {\n        \"role\": \"assistant\",\n        \"content\": null,\n        \"tool_calls\": [\n          {\n            \"id\": \"call_recorded0002\",\n            \"type\": \"function\",\n            \"function\": {\n              \"name\": \"save_note\",\n              \"arguments\": \"{\\\"text\\\":\\\"CANARY-482913\\\"}\"\n            }\n          }\n        ],\n        \"refusal\": null,\n        \"annotations\": []\n      },\n      \"logprobs\": null,\n      \"finish_reason\": \"stop\"\n    }\n  ],\n  \"usage\": {\n    \"prompt_tokens\": 58,\n    \"completion_tokens\": 9,\n    \"total_tokens\": 67,\n    \"prompt_tokens_details\": {\n      \"cached_tokens\": 0,\n      \"audio_tokens\": 0\n    },\n    \"completion_tokens_details\": {\n      \"reasoning_tokens\": 0,\n      \"audio_tokens\": 0,\n      \"accepted_prediction_tokens\": 0,\n      \"rejected_prediction_tokens\": 0\n    }\n  },\n  \"service_tier\": \"default\",\n  \"system_fingerprint\": \"recorded0003\"\n}\n"
+      }
+    },
+    {
+      "request_sha256": "2ae07a0fbedbb3163b8a9b2623c36a9bb4ba1e430cc59fb60d22714572cd6a2d",
+      "request": [
+        "POST https://api.anthropic.com/v1/messages",
+        "content-type: application/json",
+        "anthropic-version: 2023-06-01",
+        "",
+        "{",
+        "  \"max_tokens\": 60,",
+        "  \"messages\": [",
+        "    {",
+        "      \"content\": \"Call save_note with text exactly: CANARY-482913\",",
+        "      \"role\": \"user\"",
+        "    }",
+        "  ],",
+        "  \"model\": \"claude-haiku-4-5\",",
+        "  \"tool_choice\": {",
+        "    \"name\": \"save_note\",",
+        "    \"type\": \"tool\"",
+        "  },",
+        "  \"tools\": [",
+        "    {",
+        "      \"input_schema\": {",
+        "        \"properties\": {",
+        "          \"text\": {",
+        "            \"type\": \"string\"",
+        "          }",
+        "        },",
+        "        \"required\": [",
+        "          \"text\"",
+        "        ],",
+        "        \"type\": \"object\"",
+        "      },",
+        "      \"name\": \"save_note\"",
+        "    }",
+        "  ]",
+        "}"
+      ],
+      "response": {
+        "status": 200,
+        "header": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "body": "{\"model\":\"claude-haiku-4-5-20251001\",\"id\":\"msg_recorded0004\",\"type\":\"message\",\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_recorded0005\",\"name\":\"save_note\",\"input\":{\"text\":\"CANARY-482913\"},\"caller\":{\"type\":\"direct\"}}],\"container\":null,\"stop_reason\":\"tool_use\",\"stop_sequence\":null,\"stop_details\":null,\"usage\":{\"input_tokens\":657,\"cache_creation_input_tokens\":0,\"cache_read_input_tokens\":0,\"cache_creation\":{\"ephemeral_5m_input_tokens\":0,\"ephemeral_1h_input_tokens\":0},\"output_tokens\":38,\"service_tier\":\"standard\",\"inference_geo\":\"not_available\",\"speed\":\"standard\"},\"diagnostics\":null}"
+      }
+    }
+  ]
+}

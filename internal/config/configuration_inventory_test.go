@@ -294,6 +294,7 @@ func TestConfigurationInventoryFrozenReachableYAMLContract(t *testing.T) {
 		// Accepted fields retain their exact source topology.
 		{Path: "models[].passthrough", Type: "*PassthroughPolicy", Owner: "Model", Source: "internal/config/config.go", Shape: "object"},
 		{Path: "models[].passthrough.allowed_query_params", Type: "[]string", Owner: "PassthroughPolicy", Source: "internal/config/passthrough.go", Shape: "list", Terminal: true},
+		{Path: "models[].passthrough.client_keepalive", Type: "bool", Owner: "PassthroughPolicy", Source: "internal/config/passthrough.go", Shape: "scalar", Terminal: true},
 		{Path: "models[].passthrough.include_subpath", Type: "bool", Owner: "PassthroughPolicy", Source: "internal/config/passthrough.go", Shape: "scalar", Terminal: true},
 		{Path: "models[].passthrough.method", Type: "string", Owner: "PassthroughPolicy", Source: "internal/config/passthrough.go", Shape: "scalar", Terminal: true},
 		{Path: "models[].passthrough.upstream_path", Type: "string", Owner: "PassthroughPolicy", Source: "internal/config/passthrough.go", Shape: "scalar", Terminal: true},
@@ -531,6 +532,9 @@ func TestConfigurationInventoryFrozenReachableYAMLContract(t *testing.T) {
 		{Path: "guardrails[].sample_percent", Type: "*int", Owner: "Guardrail", Source: "internal/config/guardrails.go", Shape: "scalar", Terminal: true},
 		// Streaming output guardrails.
 		{Path: "guardrails[].stream", Type: "string", Owner: "Guardrail", Source: "internal/config/guardrails.go", Shape: "scalar", Terminal: true},
+		// Whether a local guardrail reads the assistant's tool calls in the
+		// request history.
+		{Path: "guardrails[].tool_calls", Type: "string", Owner: "Guardrail", Source: "internal/config/guardrails.go", Shape: "scalar", Terminal: true},
 		{Path: "guardrail_streaming", Type: "GuardrailStreaming", Owner: "Config", Source: "internal/config/config.go", Shape: "object"},
 		{Path: "guardrail_streaming.window_bytes", Type: "int", Owner: "GuardrailStreaming", Source: "internal/config/guardrails.go", Shape: "scalar", Terminal: true},
 		{Path: "guardrail_streaming.holdback_bytes", Type: "*int", Owner: "GuardrailStreaming", Source: "internal/config/guardrails.go", Shape: "scalar", Terminal: true},
@@ -1259,6 +1263,28 @@ func TestConfigurationInventoryFrozenReachableYAMLContract(t *testing.T) {
 		{Path: "models[].auto_route.trajectory.tool_classes.observe", Type: "[]string", Owner: "TrajectoryToolClasses", Source: "internal/config/trajectory_routing.go", Shape: "list", Terminal: true},
 		{Path: "models[].auto_route.trajectory.tool_classes.plan", Type: "[]string", Owner: "TrajectoryToolClasses", Source: "internal/config/trajectory_routing.go", Shape: "list", Terminal: true},
 		{Path: "models[].auto_route.trajectory.window", Type: "int", Owner: "TrajectoryRouting", Source: "internal/config/trajectory_routing.go", Shape: "scalar", Terminal: true},
+		// Modality routing on auto routes and the declared input of an alias.
+		{Path: "models[].input_modalities", Type: "[]string", Owner: "Model", Source: "internal/config/config.go", Shape: "list", Terminal: true},
+		{Path: "models[].auto_route.modality_routing", Type: "bool", Owner: "AutoRoute", Source: "internal/config/auto_route.go", Shape: "scalar", Terminal: true},
+		// Complexity score tuning: weights, keyword lists, length thresholds.
+		{Path: "models[].auto_route.complexity", Type: "*ComplexityTuning", Owner: "AutoRoute", Source: "internal/config/auto_route.go", Shape: "object"},
+		{Path: "models[].auto_route.complexity.weights", Type: "*ComplexityWeights", Owner: "ComplexityTuning", Source: "internal/config/auto_route.go", Shape: "object"},
+		{Path: "models[].auto_route.complexity.weights.tokens", Type: "*float64", Owner: "ComplexityWeights", Source: "internal/config/auto_route.go", Shape: "scalar", Terminal: true},
+		{Path: "models[].auto_route.complexity.weights.code", Type: "*float64", Owner: "ComplexityWeights", Source: "internal/config/auto_route.go", Shape: "scalar", Terminal: true},
+		{Path: "models[].auto_route.complexity.weights.reasoning", Type: "*float64", Owner: "ComplexityWeights", Source: "internal/config/auto_route.go", Shape: "scalar", Terminal: true},
+		{Path: "models[].auto_route.complexity.weights.technical", Type: "*float64", Owner: "ComplexityWeights", Source: "internal/config/auto_route.go", Shape: "scalar", Terminal: true},
+		{Path: "models[].auto_route.complexity.weights.simple", Type: "*float64", Owner: "ComplexityWeights", Source: "internal/config/auto_route.go", Shape: "scalar", Terminal: true},
+		{Path: "models[].auto_route.complexity.weights.multi_step", Type: "*float64", Owner: "ComplexityWeights", Source: "internal/config/auto_route.go", Shape: "scalar", Terminal: true},
+		{Path: "models[].auto_route.complexity.weights.questions", Type: "*float64", Owner: "ComplexityWeights", Source: "internal/config/auto_route.go", Shape: "scalar", Terminal: true},
+		{Path: "models[].auto_route.complexity.keywords", Type: "*ComplexityKeywords", Owner: "ComplexityTuning", Source: "internal/config/auto_route.go", Shape: "object"},
+		{Path: "models[].auto_route.complexity.keywords.mode", Type: "string", Owner: "ComplexityKeywords", Source: "internal/config/auto_route.go", Shape: "scalar", Terminal: true},
+		{Path: "models[].auto_route.complexity.keywords.code", Type: "[]string", Owner: "ComplexityKeywords", Source: "internal/config/auto_route.go", Shape: "list", Terminal: true},
+		{Path: "models[].auto_route.complexity.keywords.reasoning", Type: "[]string", Owner: "ComplexityKeywords", Source: "internal/config/auto_route.go", Shape: "list", Terminal: true},
+		{Path: "models[].auto_route.complexity.keywords.technical", Type: "[]string", Owner: "ComplexityKeywords", Source: "internal/config/auto_route.go", Shape: "list", Terminal: true},
+		{Path: "models[].auto_route.complexity.keywords.simple", Type: "[]string", Owner: "ComplexityKeywords", Source: "internal/config/auto_route.go", Shape: "list", Terminal: true},
+		{Path: "models[].auto_route.complexity.token_thresholds", Type: "*ComplexityTokenThresholds", Owner: "ComplexityTuning", Source: "internal/config/auto_route.go", Shape: "object"},
+		{Path: "models[].auto_route.complexity.token_thresholds.simple", Type: "int", Owner: "ComplexityTokenThresholds", Source: "internal/config/auto_route.go", Shape: "scalar", Terminal: true},
+		{Path: "models[].auto_route.complexity.token_thresholds.complex", Type: "int", Owner: "ComplexityTokenThresholds", Source: "internal/config/auto_route.go", Shape: "scalar", Terminal: true},
 		// Agent recognition: the rules, the task capture mode and the
 		// transcript ingest bounds.
 		{Path: "agent_recognition", Type: "AgentRecognitionConfig", Owner: "Config", Source: "internal/config/config.go", Shape: "object"},
@@ -1474,7 +1500,7 @@ func TestConfigurationInventoryFrozenReachableYAMLContract(t *testing.T) {
 		}
 	}
 	expected := map[string]int{"server-lifecycle": 5, "network-connections": 9, "network-storage": 3, "storage": 9, "admission-runtime": 11, "stream-clocks-resilience": 25, "cache": 28, "observability-limits": 84, "bootstrap-trust-providers": 74, "routing-guardrails-finance": 150, "entity-schemas-presentation": 121, "registry-closure": 1}
-	if len(current) != 1591 || len(roots) != 43 || len(terminal) != 439 || containers != 81 || !reflect.DeepEqual(groups, expected) {
+	if len(current) != 1613 || len(roots) != 43 || len(terminal) != 439 || containers != 81 || !reflect.DeepEqual(groups, expected) {
 		t.Fatal("finite registered inventory partition changed")
 	}
 	b, err := json.Marshal(ParameterDefinitionsV11())

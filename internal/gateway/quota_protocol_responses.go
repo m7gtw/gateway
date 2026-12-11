@@ -440,6 +440,56 @@ func quotaJSONResponse(profile, model string, body map[string]any, rate *config.
 	return none, false
 }
 
+// quotaCompactionMeasurement measures the answer of POST
+// /v1/responses/compact: a response.compaction object
+// (https://developers.openai.com/api/reference/resources/responses/methods/compact)
+// with the Responses usage counters. Its output is the compacted window:
+// the encrypted compaction item and the items the provider kept from the
+// window it was sent, none of them a new hosted tool call, so the usage
+// alone prices it. The answer names no model in the provider's reference;
+// one that names a model must name an approved one.
+func quotaCompactionMeasurement(model string, body map[string]any, rate *config.QuotaRate) (config.QuotaTokens, bool) {
+	var none config.QuotaTokens
+	if body["object"] != "response.compaction" || body["error"] != nil {
+		return none, false
+	}
+	if _, exists := body["errors"]; exists {
+		return none, false
+	}
+	if actual, named := body["model"]; named {
+		if name, ok := actual.(string); !ok || !config.QuotaResponseModelAllowed(model, name, rate) {
+			return none, false
+		}
+	}
+	items, ok := body["output"].([]any)
+	if !ok {
+		return none, false
+	}
+	compacted := false
+	for _, value := range items {
+		item, ok := value.(map[string]any)
+		if !ok {
+			return none, false
+		}
+		kind, ok := item["type"].(string)
+		if !ok || kind == "" {
+			return none, false
+		}
+		compacted = compacted || kind == "compaction"
+	}
+	if !compacted {
+		// A compaction without its compaction item is not one.
+		return none, false
+	}
+	tier, _, tierOK := reportedServiceTier(body)
+	if !tierOK {
+		return none, false
+	}
+	tokens, ok := quotaResponsesUsage(body["usage"])
+	tokens.ServiceTier = tier
+	return tokens, ok
+}
+
 // quotaAnswerFields rejects an answer field that may carry a separate
 // charge (a tier, audio, hosted tool output). The usage is left to the
 // profile's own counter parser, which splits the cache categories the

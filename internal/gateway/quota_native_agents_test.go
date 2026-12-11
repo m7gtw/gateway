@@ -103,4 +103,20 @@ func TestQuotaRatesApproveEveryMeteredChatProtocol(t *testing.T) {
 			t.Errorf("%s rerank rate approvable=%v", protocol, got)
 		}
 	}
+	// Fine-tuning jobs and containers exist on the OpenAI APIs only; agent
+	// and tool calls are approved against their agent or server, never a
+	// provider.
+	for _, rate := range []config.QuotaRate{
+		{Model: "gpt-4o-mini", Unit: config.QuotaUnitFineTuningJob, Variant: "supervised", UnitUSD: "5"},
+		{Model: "container", Unit: config.QuotaUnitContainer, Variant: "1g", UnitUSD: "0.03"},
+		{Model: "agent", Unit: config.QuotaUnitAgentCall, Variant: "a2a", UnitUSD: "0.01"},
+		{Model: "lookup", Unit: config.QuotaUnitToolCall, Variant: "mcp", UnitUSD: "0.01"},
+	} {
+		provider := rate.Unit == config.QuotaUnitFineTuningJob || rate.Unit == config.QuotaUnitContainer
+		for protocol, ok := range map[string]bool{"openai": provider, "anthropic": false, "gemini": false, "cohere": false} {
+			if got := quotaRateProviderProfile(config.Provider{Protocol: protocol}, rate); got != ok {
+				t.Errorf("%s %s rate approvable=%v", protocol, rate.Unit, got)
+			}
+		}
+	}
 }

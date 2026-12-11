@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math/big"
 	"net"
 	"net/http"
 	"net/url"
@@ -288,7 +289,10 @@ func (m *logSinks) selectSinks(snapshot *config.Config, nonblocking bool) *logSi
 	}
 }
 
-func (m *logSinks) offer(c *config.Config, e store.UsageEvent, parents ...telemetry.SpanContext) {
+// offer queues e's record for every destination. u is the request's usage
+// state, nil when there is none: the record's ledger fields come from it,
+// worked out only when a destination is declared.
+func (m *logSinks) offer(c *config.Config, e store.UsageEvent, u *usageState, parents ...telemetry.SpanContext) {
 	set := m.selectSinks(c, true)
 	if set == nil {
 		m.droppedDuringReconfiguration.Add(1)
@@ -297,7 +301,7 @@ func (m *logSinks) offer(c *config.Config, e store.UsageEvent, parents ...teleme
 	if len(set.order) == 0 {
 		return
 	}
-	record, err := json.Marshal(logRecord(e, parents...))
+	record, err := json.Marshal(logRecord(e, requestLedger(c, u, e.Status), parents...))
 	if err != nil {
 		return
 	}
@@ -376,10 +380,69 @@ func (m *logSinks) flush(ctx context.Context) {
 }
 
 // logRecord is the analytics event plus what identifies its source.
-func logRecord(e store.UsageEvent, parents ...telemetry.SpanContext) map[string]any {
+// ledgerFields is what a request's record carries beside its usage event: the
+// cost the usage ledger values the request at, its input and output parts
+// when they add up to it, the source of the price, and the token split the
+// valuation proved. A field that is not known is left out, never sent as
+// zero: a destination that reprices from tokens must not see a cost of 0
+// for a request that was not priced.
+type ledgerFields struct {
+	CostUSD       string `json:"cost_usd,omitempty"`
+	InputCostUSD  string `json:"input_cost_usd,omitempty"`
+	OutputCostUSD string `json:"output_cost_usd,omitempty"`
+	PriceSource   string `json:"price_source,omitempty"`
+	// PromptTokens is the whole prompt, prompt-cache reads and writes
+	// included; CacheReadTokens and CacheWriteTokens (five-minute and
+	// one-hour writes) are the parts of it priced apart. All three come
+	// from the valuation's measured split, so they are present together.
+	PromptTokens     *int64 `json:"prompt_tokens,omitempty"`
+	CacheReadTokens  *int64 `json:"cache_read_tokens,omitempty"`
+	CacheWriteTokens *int64 `json:"cache_write_tokens,omitempty"`
+	// ReasoningTokens is the provider's reasoning count, as it reported
+	// it: inside the output tokens on some dialects, beside them on others.
+	ReasoningTokens *int64 `json:"reasoning_tokens,omitempty"`
+}
+
+// requestLedger is u's ledger fields, read the way the cost header and the
+// request log read them (knownCost): the cost only when its valuation is
+// known.
+func requestLedger(c *config.Config, u *usageState, status int) ledgerFields {
+	if u == nil {
+		return ledgerFields{}
+	}
+	l := ledgerFields{ReasoningTokens: u.reasoningTokens}
+	rate, _, tokens := u.valuationInputs()
+	if tokens != nil {
+		prompt, read, write := tokens.Input, tokens.CacheRead, tokens.CacheWrite+tokens.CacheWrite1h
+		l.PromptTokens, l.CacheReadTokens, l.CacheWriteTokens = &prompt, &read, &write
+	}
+	v, ok := valuationFor(c, u, status, true)
+	if !ok {
+		return l
+	}
+	if l.CostUSD, ok = costAmount(v); !ok {
+		return l
+	}
+	l.PriceSource = metricPriceSource(rate)
+	if v.InputAmountUSD != nil && v.OutputAmountUSD != nil {
+		in, okIn := new(big.Rat).SetString(*v.InputAmountUSD)
+		out, okOut := new(big.Rat).SetString(*v.OutputAmountUSD)
+		total, okTotal := new(big.Rat).SetString(*v.AmountUSD)
+		// Parts that do not add up to the total (a tool model's cost, a
+		// discount) are left out rather than shown beside it.
+		if okIn && okOut && okTotal && new(big.Rat).Add(in, out).Cmp(total) == 0 {
+			l.InputCostUSD, l.OutputCostUSD = trimAmount(*v.InputAmountUSD), trimAmount(*v.OutputAmountUSD)
+		}
+	}
+	return l
+}
+
+func logRecord(e store.UsageEvent, ledger ledgerFields, parents ...telemetry.SpanContext) map[string]any {
 	raw, _ := json.Marshal(e)
 	var out map[string]any
 	_ = json.Unmarshal(raw, &out)
+	extra, _ := json.Marshal(ledger)
+	_ = json.Unmarshal(extra, &out)
 	if len(parents) > 0 {
 		p := parents[0]
 		if _, _, _, ok := telemetry.ParseTraceparent(p.Traceparent()); ok {
@@ -812,6 +875,7 @@ func langfuseSpans(batch [][]byte) ([]byte, error) {
 	for _, raw := range batch {
 		var e struct {
 			store.UsageEvent
+			ledgerFields
 			SpanID string `json:"span_id"`
 			Flags  string `json:"trace_flags"`
 		}
@@ -849,6 +913,23 @@ func langfuseSpans(batch [][]byte) ([]byte, error) {
 		}
 		if e.OutputTokens != nil {
 			attrs = append(attrs, num("gen_ai.usage.output_tokens", int64(*e.OutputTokens)))
+		}
+		if usage := langfuseUsage(e.UsageEvent, e.ledgerFields); usage != "" {
+			attrs = append(attrs, str("langfuse.observation.usage_details", usage))
+		}
+		if e.CostUSD != "" {
+			cost := map[string]json.Number{"total": json.Number(e.CostUSD)}
+			if e.InputCostUSD != "" && e.OutputCostUSD != "" {
+				cost["input"], cost["output"] = json.Number(e.InputCostUSD), json.Number(e.OutputCostUSD)
+			}
+			raw, err := json.Marshal(cost)
+			if err != nil {
+				return nil, err
+			}
+			attrs = append(attrs, str("langfuse.observation.cost_details", string(raw)))
+			if e.PriceSource != "" {
+				attrs = append(attrs, str("langfuse.observation.metadata.price_source", e.PriceSource))
+			}
 		}
 		if len(e.Tags) > 0 {
 			tags := []map[string]any{}
@@ -889,6 +970,42 @@ func langfuseSpans(batch [][]byte) ([]byte, error) {
 		"resource":   map[string]any{"attributes": logDestinationResource(func(k, v string) any { return str(k, v) })},
 		"scopeSpans": []any{map[string]any{"scope": map[string]any{"name": "m7gtw"}, "spans": spans}},
 	}}})
+}
+
+// langfuseUsage is a generation's langfuse.observation.usage_details: a
+// flat JSON object of fixed keys, each token in one bucket (Langfuse stores
+// flat usage as given and adds the buckets into a total). With the
+// measured split, input is the prompt without its cache reads and writes,
+// which go to cache_read_input_tokens and cache_creation_input_tokens;
+// without it, input is the provider's own count and no cache key is sent.
+// reasoning_tokens is informational, since some dialects count it inside
+// output: total is set so that it is never added twice. Empty when no
+// token count is known.
+func langfuseUsage(e store.UsageEvent, l ledgerFields) string {
+	usage := map[string]int64{}
+	switch {
+	case l.PromptTokens != nil && l.CacheReadTokens != nil && l.CacheWriteTokens != nil:
+		usage["input"] = max(*l.PromptTokens-*l.CacheReadTokens-*l.CacheWriteTokens, 0)
+		usage["cache_read_input_tokens"], usage["cache_creation_input_tokens"] = *l.CacheReadTokens, *l.CacheWriteTokens
+	case e.InputTokens != nil:
+		usage["input"] = *e.InputTokens
+	}
+	if e.OutputTokens != nil {
+		usage["output"] = *e.OutputTokens
+	}
+	if len(usage) == 0 {
+		return ""
+	}
+	var total int64
+	for _, n := range usage {
+		total += n
+	}
+	usage["total"] = total
+	if l.ReasoningTokens != nil {
+		usage["reasoning_tokens"] = *l.ReasoningTokens
+	}
+	raw, _ := json.Marshal(usage)
+	return string(raw)
 }
 
 type logDestinationStatus struct {
@@ -1000,7 +1117,7 @@ func (s *Server) testLogDestination(w http.ResponseWriter, r *http.Request) {
 	c := s.current(r)
 	in, out := int64(1), int64(1)
 	session, _ := s.readSession(r)
-	record, _ := json.Marshal(logRecord(store.UsageEvent{At: time.Now().UTC(), RequestID: requestIDOf(r) + ".logtest", TraceID: telemetry.FromContext(r.Context()).TraceID, Principal: "console-log-test:" + corekit.ConsoleActor(session), KeyID: "console-log-test", Operation: "log_destination_test", Model: "none", Provider: "none", Status: 200, InputTokens: &in, OutputTokens: &out}, telemetry.FromContext(r.Context())))
+	record, _ := json.Marshal(logRecord(store.UsageEvent{At: time.Now().UTC(), RequestID: requestIDOf(r) + ".logtest", TraceID: telemetry.FromContext(r.Context()).TraceID, Principal: "console-log-test:" + corekit.ConsoleActor(session), KeyID: "console-log-test", Operation: "log_destination_test", Model: "none", Provider: "none", Status: 200, InputTokens: &in, OutputTokens: &out}, ledgerFields{}, telemetry.FromContext(r.Context())))
 	var sink *logSink
 	for {
 		sink = s.logs.sinksFor(c).sinks[r.PathValue("id")]

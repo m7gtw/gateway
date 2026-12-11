@@ -12457,9 +12457,10 @@ paths:
                 team: {type: string, maxLength: 128}
                 position: {type: string, enum: [simple, medium, complex, reasoning], description: "trajectory only: the configured tier the session stands on, to test a turn as its hold would see it. Without it the conversation is judged from the default tier, as a request without a session."}
                 hold: {type: integer, minimum: 0, maximum: 50, description: "trajectory only, with position: turns left of the session's hold"}
+                modalities: {type: array, uniqueItems: true, items: {type: string, enum: [image, audio, file]}, description: "Routers with modality_routing only: test as if the request carried this input, without sending it. Image, audio and file parts in messages count as well."}
       responses:
         '200':
-          description: "Decision: route (route name, tier or default), target alias, score, reason (semantic: matched, below_threshold, no_text, embedding_unavailable; complexity: complexity, keyword_rule, classifier, classifier_fallback; trajectory: signals, override, hold, judge, default, repeat; any tier strategy: tier_not_permitted) and per-route scores"
+          description: "Decision: route (route name, tier or default), target alias, score, reason (semantic: matched, below_threshold, no_text, embedding_unavailable; complexity: complexity, keyword_rule, classifier, classifier_fallback; trajectory: signals, override, hold, judge, default, repeat; any tier strategy: tier_not_permitted) and per-route scores; modality_escalation when modality_routing moved the request, modality_unsupported when no alias could take its input"
           content:
             application/json:
               schema:
@@ -12469,7 +12470,7 @@ paths:
                   route: {type: string}
                   target: {type: string}
                   score: {type: number, description: "semantic: best similarity. complexity: local score. trajectory: signed confidence in -1..1, positive towards a more capable tier."}
-                  reason: {type: string, enum: [matched, below_threshold, no_text, embedding_unavailable, complexity, keyword_rule, classifier, classifier_fallback, tier_not_permitted, signals, override, hold, judge, default, repeat, feature_disabled]}
+                  reason: {type: string, enum: [matched, below_threshold, no_text, embedding_unavailable, complexity, keyword_rule, classifier, classifier_fallback, tier_not_permitted, signals, override, hold, judge, default, repeat, feature_disabled, modality_escalation, modality_unsupported]}
                   tier: {type: string, description: "complexity and trajectory: the tier that serves; absent when default serves"}
                   signals: {type: array, items: {type: string}, description: "complexity: dimensions that fired, plus stalled tool loop when escalated. trajectory: what the window held (errors, writes, passing checks, exploring) or the override; counts only, never tool names or output."}
                   strategy: {type: string, enum: [trajectory]}
@@ -12489,6 +12490,36 @@ paths:
                       outcome: {type: string, enum: [decided, skipped, failed], description: "skipped: the local score was confident; failed: see error, the fallback decided"}
                       tier: {type: string, description: "The classifier's verdict when decided"}
                       error: {type: string, description: "timeout, status_<code>, invalid_verdict or circuit_open"}
+                  dimensions:
+                    type: array
+                    description: "complexity, when the score ran: each dimension's value (-1 to 1), weight and contribution, in the order tokens, code, reasoning, technical, simple, multi_step, questions; the contributions add up to score."
+                    items:
+                      type: object
+                      required: [name, value, weight, contribution]
+                      properties:
+                        name: {type: string, enum: [tokens, code, reasoning, technical, simple, multi_step, questions]}
+                        value: {type: number}
+                        weight: {type: number}
+                        contribution: {type: number}
+                  modality:
+                    type: object
+                    description: "With modality_routing and image, audio or file input: every alias the gate looked at, in order."
+                    required: [input, checked]
+                    properties:
+                      input: {type: array, items: {type: string, enum: [image, audio, file]}}
+                      from: {type: string, description: "The route the request was moved away from"}
+                      refused: {type: string, enum: [no_capable_route, not_permitted], description: "No alias could serve: 422 modality_unsupported, or 403 when only aliases the key may not call take the input"}
+                      checked:
+                        type: array
+                        items:
+                          type: object
+                          required: [route, target, accepts, source, permitted]
+                          properties:
+                            route: {type: string}
+                            target: {type: string}
+                            accepts: {type: boolean}
+                            source: {type: string, enum: [declared, registry, unknown], description: "declared: the alias's input_modalities. registry: the model catalogs. unknown: neither says, and the alias is kept."}
+                            permitted: {type: boolean}
                   scores:
                     type: array
                     items:
@@ -12729,6 +12760,7 @@ paths:
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {description: "MCP override not found or feature disabled"}
         '409': {description: "YAML server is operator-owned or version conflict"}
+        '422': {description: "mcp_server_in_use: a guardrail names the server (mcp:<id>) in its models; remove it there first"}
   /api/v1/admin/mcp/health:
     get:
       tags: [MCP administration]
@@ -16306,6 +16338,7 @@ paths:
                   detectors: {type: array, items: {type: string}}
                   scope: {type: string}
                   guardrail_streaming: {$ref: '#/components/schemas/GuardrailStreamingSettings'}
+                  targets: {type: array, items: {type: string}, description: "The agents (agent:<agent_id>) and MCP servers (mcp:<server_id>) a guardrail's models may name, besides the model aliases"}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/FeatureDisabled'}
@@ -16317,7 +16350,7 @@ paths:
       parameters:
         - {name: id, in: path, required: true, schema: {type: string, pattern: '^[a-z][a-z0-9_-]{0,63}$'}}
         - {$ref: '#/components/parameters/CSRFToken'}
-      description: Versioned, audited console override (PostgreSQL v44). Patterns are RE2 (linear time, no backreferences), at most 8 of 256 characters, and must not match empty text. Takes effect on the next Chat Completions, Anthropic Messages or Responses request on every replica after sync; other operations are not inspected. Requires guardrail_management and guardrails:manage.
+      description: Versioned, audited console override (PostgreSQL v44). Patterns are RE2 (linear time, no backreferences), at most 8 of 256 characters, and must not match empty text. Takes effect on the next request on every replica after sync, on every route the guardrail's stages read (see guardrails[].stages), A2A and AG-UI agent calls and MCP tool calls included. Requires guardrail_management and guardrails:manage.
       requestBody:
         required: true
         content:
@@ -18180,13 +18213,14 @@ paths:
                 network_policy: {type: object, additionalProperties: true}
                 skills: {type: array, items: {type: object, additionalProperties: true}, description: "Inline skills only"}
       responses:
-        '200': {description: "container object, as the provider returned it"}
+        '200': {description: "container object, as the provider returned it. Under a budget, X-Gateway-Quota-Reservation names the container's reservation at the provider's container rate for its memory_limit (1g when omitted), made before the provider was called; a created container settles one call, a provider refusal a known zero."}
+        '429': {$ref: '#/components/responses/CallLimitRefused'}
         '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {description: "containers disabled, unknown model, or a file not of the key's team"}
         '415': {description: application/json required}
-        '422': {description: "No OpenAI provider for this key or alias, or model_required"}
+        '422': {description: "No OpenAI provider for this key or alias, or model_required; or quota_profile_unsupported: a budget applies and no approved container rate prices the container's memory limit (reason approved_container_rate_required or container_memory_limit_not_priced; nothing was sent)"}
         '502': {$ref: '#/components/responses/UpstreamError'}
         '503': {description: "Container storage unavailable (the provider container is deleted)"}
     get:
@@ -18437,6 +18471,7 @@ paths:
         '403': {description: Model not allowed for this key}
         '404': {description: Unknown model or capability disabled}
         '422': {description: No Anthropic target on this alias}
+        '400': {$ref: '#/components/responses/GuardrailBadRequest'}
   /code-assist/{call}:
     post:
       tags: [Text generation]
@@ -18493,6 +18528,69 @@ paths:
         '403': {description: Model not allowed for this key}
         '404': {description: Unknown model or capability disabled}
         '422': {description: No OpenAI-protocol target on this alias}
+        '400': {$ref: '#/components/responses/GuardrailBadRequest'}
+  /v1/responses/compact:
+    post:
+      tags: [Text generation]
+      operationId: compactOpenAIResponse
+      summary: Compact a Responses context window
+      parameters:
+        - {$ref: '#/components/parameters/GatewayKeyHeader'}
+        - {$ref: '#/components/parameters/GatewayTimeout'}
+        - {$ref: '#/components/parameters/UsageTagsHeader'}
+        - {$ref: '#/components/parameters/AddGuardrailsHeader'}
+        - {$ref: '#/components/parameters/EndUserHeader'}
+        - {$ref: '#/components/parameters/SessionHeader'}
+        - {$ref: '#/components/parameters/AgentIdHeader'}
+        - {$ref: '#/components/parameters/TurnIdHeader'}
+        - {$ref: '#/components/parameters/ParentSessionHeader'}
+        - {$ref: '#/components/parameters/RequestID'}
+        - {$ref: '#/components/parameters/Traceparent'}
+      description: |
+        The provider's Responses compaction (POST /responses/compact): the client sends a
+        context window and gets back a response.compaction object whose output is the
+        compacted window, an encrypted compaction item and the items the provider kept, to
+        send as-is in its next /v1/responses call. A metered model call served exactly like
+        POST /v1/responses: openai_responses flag, route:responses scope, a model alias with
+        responses capability, the key's RPM and concurrency, model rate limits, budgets and
+        TPM (settled at the answer's usage), input and output guardrails, request ceilings,
+        usage and cost recording, the request log and traces. Native only: an alias whose
+        target would be translated through Chat Completions answers 422
+        capability_unsupported; a target with its own Responses path is called at that path
+        plus /compact (422 when the path does not end in /responses). stream and background
+        answer 422 unsupported_response_mode before any call. With responses_lifecycle a
+        gateway previous_response_id is routed to the provider holding it; a stateless
+        compaction falls back and retries like a stateless Responses request. The answer is
+        relayed as the provider sent it; an output guardrail that blocks returns a
+        response.compaction whose window is the refusal message alone.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [model]
+              additionalProperties: true
+              properties:
+                model: {type: string, description: "Public model alias"}
+                input: {description: "The context window to compact: a string or an array of Responses input items"}
+                instructions: {type: string, description: "System instructions for the compaction"}
+                previous_response_id: {type: string, description: "A gateway response ID (responses_lifecycle) is routed to its origin provider; any other ID requires a single-target alias"}
+      responses:
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '200':
+          description: "The provider's response.compaction object: id, object, created_at, output (the compacted window) and usage"
+          content:
+            application/json:
+              schema: {type: object, additionalProperties: true}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/FeatureDisabled'}
+        '422': {$ref: '#/components/responses/CapabilityUnsupported'}
+        '502': {$ref: '#/components/responses/UpstreamError'}
+        '503': {$ref: '#/components/responses/Overloaded'}
+        default: {$ref: '#/components/responses/OperationResponse'}
   /v1/messages:
     post:
       tags: [Text generation]
@@ -18576,7 +18674,7 @@ paths:
       responses:
         '429': {$ref: '#/components/responses/RateLimited'}
         '200': {description: "Native Gemini JSON response"}
-        '400': {$ref: '#/components/responses/BadRequest'}
+        '400': {$ref: '#/components/responses/GuardrailBadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/FeatureDisabled'}
@@ -18617,7 +18715,7 @@ paths:
       responses:
         '429': {$ref: '#/components/responses/RateLimited'}
         '200': {description: "Native Gemini SSE events", content: {text/event-stream: {schema: {type: string}}}}
-        '400': {$ref: '#/components/responses/BadRequest'}
+        '400': {$ref: '#/components/responses/GuardrailBadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/FeatureDisabled'}
@@ -18642,7 +18740,7 @@ paths:
       responses:
         '429': {$ref: '#/components/responses/RateLimited'}
         '200': {$ref: '#/components/responses/OperationResponse'}
-        '400': {$ref: '#/components/responses/BadRequest'}
+        '400': {$ref: '#/components/responses/GuardrailBadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '422': {$ref: '#/components/responses/CapabilityUnsupported'}
@@ -18667,7 +18765,7 @@ paths:
       responses:
         '429': {$ref: '#/components/responses/RateLimited'}
         '200': {$ref: '#/components/responses/OperationResponse'}
-        '400': {$ref: '#/components/responses/BadRequest'}
+        '400': {$ref: '#/components/responses/GuardrailBadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '422': {$ref: '#/components/responses/CapabilityUnsupported'}
@@ -18725,7 +18823,7 @@ paths:
       responses:
         '429': {$ref: '#/components/responses/RateLimited'}
         '200': {$ref: '#/components/responses/OperationResponse'}
-        '400': {$ref: '#/components/responses/BadRequest'}
+        '400': {$ref: '#/components/responses/GuardrailBadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '422': {$ref: '#/components/responses/CapabilityUnsupported'}
@@ -18760,7 +18858,7 @@ paths:
             audio/*:
               schema: {type: string, format: binary}
         '404': {description: "feature_disabled: audio_speech is off, or the flag of the target's speech provider is", content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
-        '400': {$ref: '#/components/responses/BadRequest'}
+        '400': {$ref: '#/components/responses/GuardrailBadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '422': {$ref: '#/components/responses/CapabilityUnsupported'}
@@ -18835,7 +18933,7 @@ paths:
       responses:
         '429': {$ref: '#/components/responses/RateLimited'}
         '200': {$ref: '#/components/responses/OperationResponse'}
-        '400': {$ref: '#/components/responses/BadRequest'}
+        '400': {$ref: '#/components/responses/GuardrailBadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '422': {$ref: '#/components/responses/CapabilityUnsupported'}
@@ -18875,7 +18973,7 @@ paths:
       responses:
         '429': {$ref: '#/components/responses/RateLimited'}
         '200': {$ref: '#/components/responses/OperationResponse'}
-        '400': {$ref: '#/components/responses/BadRequest'}
+        '400': {$ref: '#/components/responses/GuardrailBadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '422': {$ref: '#/components/responses/CapabilityUnsupported'}
@@ -18900,7 +18998,7 @@ paths:
       responses:
         '429': {$ref: '#/components/responses/RateLimited'}
         '200': {$ref: '#/components/responses/OperationResponse'}
-        '400': {$ref: '#/components/responses/BadRequest'}
+        '400': {$ref: '#/components/responses/GuardrailBadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '422': {$ref: '#/components/responses/CapabilityUnsupported'}
@@ -18947,7 +19045,7 @@ paths:
       responses:
         '429': {$ref: '#/components/responses/RateLimited'}
         '200': {$ref: '#/components/responses/OperationResponse'}
-        '400': {$ref: '#/components/responses/BadRequest'}
+        '400': {$ref: '#/components/responses/GuardrailBadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '422': {$ref: '#/components/responses/CapabilityUnsupported'}
@@ -19043,7 +19141,7 @@ paths:
                   model: {type: string}
                   answers: {type: object, minProperties: 1}
                   usage: {type: object, properties: {input_tokens: {type: integer}, output_tokens: {type: integer}}}
-        '400': {$ref: '#/components/responses/BadRequest'}
+        '400': {$ref: '#/components/responses/GuardrailBadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/FeatureDisabled'}
@@ -19121,7 +19219,7 @@ paths:
                   answers: {type: object, description: "Keyed by question ID: {type, noul | choice + probabilities | score + probabilities + legend, confidence 0-1}"}
                   usage: {type: object, properties: {total_input_tokens: {type: integer}, total_output_tokens: {type: integer}, total_tokens: {type: integer}}}
                   prompt_feedback: {type: object}
-        '400': {$ref: '#/components/responses/BadRequest'}
+        '400': {$ref: '#/components/responses/GuardrailBadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/FeatureDisabled'}
@@ -19403,6 +19501,7 @@ paths:
       responses:
         '200': {description: "Pages with markdown, as returned by the provider"}
         '400': {description: "Missing model or invalid document"}
+        '502': {description: "guardrail_blocked_output: a local output guardrail without a refusal blocked the extracted text, or held a mask it could not apply (a finding in a page field the gateway does not know); guardrail_output_unavailable: the answer could not be inspected. A guardrail with a refusal answers 200 with one page whose markdown is the refusal", content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
         '401': {description: "Missing or invalid key"}
         '403': {description: "scope_forbidden or model_forbidden"}
         '404': {description: "Feature disabled or unknown model"}
@@ -19452,7 +19551,7 @@ paths:
         - {name: model, in: query, required: true, schema: {type: string}}
       responses:
         '101': {description: "Switching Protocols; WebSocket session with the provider"}
-        '400': {description: "Not a WebSocket upgrade, or model missing"}
+        '400': {description: "Not a WebSocket upgrade, or model missing; or an enforcing guardrail (mask or block, local or provider, one added with X-Gateway-Add-Guardrails included) covers the alias: a session is not inspected, so it is refused before the provider is reached with guardrail_input_unsupported (an input guardrail) or guardrail_output_unsupported (an output guardrail). Monitors alone do not refuse it."}
         '401': {description: "Missing or invalid key"}
         '403': {description: "scope_forbidden or model_forbidden"}
         '404': {description: "Feature disabled or unknown model"}
@@ -19477,27 +19576,30 @@ paths:
     post:
       tags: [Agents]
       operationId: invokeAgent
-      description: 'A2A JSON-RPC 2.0, forwarded as sent with the agent credential (never exposed) and the A2A-Version header. Methods: 0.3 (message/send, message/stream, tasks/get, tasks/cancel, tasks/resubscribe, agent/getAuthenticatedExtendedCard) and 1.0 (SendMessage, SendStreamingMessage, GetTask, ListTasks, CancelTask, SubscribeToTask, GetExtendedAgentCard). Push notification configs are not proxied (-32601). Streams come back as SSE. Task and context IDs in an answer to a message are bound to the calling key''s team; with organization_admins, a call naming a task or context of another team, or a task ID the gateway never handed to the team, answers 404 with JSON-RPC error -32001 before reaching the agent, and ListTasks keeps only the team''s tasks and drops totalSize. Redirects from the agent are refused. Bodies up to 4 MiB.'
+      description: 'A2A JSON-RPC 2.0, forwarded as sent with the agent credential (never exposed) and the A2A-Version header. Methods: 0.3 (message/send, message/stream, tasks/get, tasks/cancel, tasks/resubscribe, agent/getAuthenticatedExtendedCard) and 1.0 (SendMessage, SendStreamingMessage, GetTask, ListTasks, CancelTask, SubscribeToTask, GetExtendedAgentCard). Push notification configs are not proxied (-32601). Streams come back as SSE. Task and context IDs in an answer to a message are bound to the calling key''s team; with organization_admins, a call naming a task or context of another team, or a task ID the gateway never handed to the team, answers 404 with JSON-RPC error -32001 before reaching the agent, and ListTasks keeps only the team''s tasks and drops totalSize. Redirects from the agent are refused. Bodies up to 4 MiB. With guardrails, the guardrails covering agent:<agent_id> (an empty models list covers every agent) read the text and data parts of the message a call sends before the agent is called, and the messages of an answer that is not streamed (a Message, a Task''s status message, artifacts and history, an error message); a mask rewrites what the agent receives or the client gets. While a mask or block output guardrail covers the agent, a stream method is refused before the agent is called.'
       requestBody:
         required: true
         content:
           application/json:
             schema: {type: object, required: [jsonrpc, method], properties: {jsonrpc: {const: "2.0"}, id: {}, method: {type: string}, params: {type: object}}}
       responses:
-        '429': {$ref: '#/components/responses/KeyLimitRefused'}
-        '200': {description: "JSON-RPC result or error (-32600 invalid request, -32601 method not proxied, -32603 agent unavailable or redirected), or an SSE stream"}
+        '429': {$ref: '#/components/responses/CallLimitRefused'}
+        '422': {$ref: '#/components/responses/CallRateRequired'}
+        '200': {description: "JSON-RPC result or error (-32600 invalid request, also for a member the input guardrails read named twice or in another spelling; -32601 method not proxied; -32603 agent unavailable or redirected; -31003 with data.code guardrail_blocked_output when an output guardrail with a refusal blocked the answer, the refusal being the message), or an SSE stream. X-Gateway-Guardrails and X-Gateway-Guardrails-Output carry finding counts. Under a budget, a message (message/send, message/stream, SendMessage, SendStreamingMessage) carries X-Gateway-Quota-Reservation: it was reserved at the agent's agent_call rate before it was sent and settles as one call once the agent's answer, or its stream, completes; other methods are not priced."}
+        '400': {description: "JSON-RPC error with data {code, guardrail, stage, http_status}: -31003 guardrail_blocked, an input guardrail blocked the message and the agent was not called; -32004 guardrail_output_unsupported, a stream method under a mask or block output guardrail, refused before the agent is called; -32600 invalid_request, a message the guardrails cannot read"}
+        '502': {description: "JSON-RPC error: -31003 guardrail_blocked_output, an output guardrail without a refusal blocked the answer (the agent ran); -32603 guardrail_output_unavailable, an answer the output guardrails could not read, or a stream answering a call that is not streamed"}
         '401': {description: "Missing or invalid key"}
         '403': {description: "Key without agents:invoke"}
         '404': {description: "Feature disabled, or an agent that does not exist or that the key's team may not use (same answer); with organization_admins, a task or context of another team (JSON-RPC -32001)"}
         '413': {description: "Body over 4 MiB"}
-        '503': {description: "With organization_admins, task ownership could not be read (JSON-RPC -32603)"}
+        '503': {description: "With organization_admins, task ownership could not be read (JSON-RPC -32603); or a guardrail service with on_error block failed (JSON-RPC -32603, data.code guardrail_unavailable)"}
   /ag-ui/{agent_id}:
     parameters:
       - {name: agent_id, in: path, required: true, schema: {type: string, maxLength: 63}}
     post:
       tags: [Agents]
       operationId: runAGUIAgent
-      description: 'Requires ag_ui_agents and agents:invoke. Starts a run on an AG-UI agent (agents[].protocol ag_ui): the body is the AG-UI RunAgentInput, forwarded byte for byte with the agent credential (never exposed), and the answer is the agent event stream, relayed without interpreting event types. The agent is always asked for Server-Sent Events. The top-level threadId (or thread_id) is bound to the first team that names it on that agent; thread IDs that differ only in letter case are one thread; with organization_admins a run naming another team thread answers 404 before the agent is called. A 4xx answered by the agent, other than 401, 403 and 407, is relayed with up to 64 KiB of its body (JSON or plain text); the agent 5xx, a refused gateway credential and an answer quoting the agent credential answer 502. Runs are not counted by the key request rate, concurrency or budget limits.'
+      description: 'Requires ag_ui_agents and agents:invoke. Starts a run on an AG-UI agent (agents[].protocol ag_ui): the body is the AG-UI RunAgentInput, forwarded byte for byte with the agent credential (never exposed), and the answer is the agent event stream, relayed without interpreting event types. The agent is always asked for Server-Sent Events. The top-level threadId (or thread_id) is bound to the first team that names it on that agent; thread IDs that differ only in letter case are one thread; with organization_admins a run naming another team thread answers 404 before the agent is called. A 4xx answered by the agent, other than 401, 403 and 407, is relayed with up to 64 KiB of its body (JSON or plain text); the agent 5xx, a refused gateway credential and an answer quoting the agent credential answer 502. Under a budget, a run is reserved at the agent''s agent_call rate before the agent is called (X-Gateway-Quota-Reservation) and settles as one call when its event stream completes; a refusal by the agent is a known zero, and a stream that breaks is held as unknown.'
       requestBody:
         required: true
         content:
@@ -19511,20 +19613,21 @@ paths:
                 runId: {type: string}
               additionalProperties: true
       responses:
-        '429': {$ref: '#/components/responses/KeyLimitRefused'}
+        '429': {$ref: '#/components/responses/CallLimitRefused'}
+        '422': {$ref: '#/components/responses/CallRateRequired'}
         '200':
           description: "The agent event stream"
           content:
             text/event-stream:
               schema: {type: string}
-        '400': {description: "invalid_run_input: not one JSON object in valid UTF-8, or threadId missing, empty, not a string, over 256 bytes, holding control characters or surrounding spaces, or named more than once or in another spelling"}
+        '400': {description: "invalid_run_input: not one JSON object in valid UTF-8, or threadId missing, empty, not a string, over 256 bytes, holding control characters or surrounding spaces, or named more than once or in another spelling; or, while an input guardrail covers the agent, a member the guardrails read named twice or in another spelling. guardrail_blocked: an input guardrail covering agent:<agent_id> blocked messages[].content or context[].value; the agent was not called. guardrail_output_unsupported: a mask or block output guardrail covers the agent, whose event stream is not inspected; refused before the agent is called. invalid_request: messages or context the guardrails cannot read"}
         '401': {description: "Missing or invalid key"}
         '403': {description: "Key without agents:invoke, or a plan without ag_ui_agents"}
         '404': {description: "feature_disabled; agent_not_found for an agent that does not exist, is turned off, speaks A2A or that the key team may not use (same answer); with organization_admins, thread_not_found for a thread of another team"}
         '413': {description: "Body over 4 MiB"}
         '4XX': {description: "Any other 4xx is the agent own refusal of the input (for example 422), relayed with its status and up to 64 KiB of its body, as application/json when the agent says so and the body is whole, else text/plain"}
         '502': {description: "agent_unavailable: the agent could not be reached, redirected, answered a run without an event stream, failed (5xx), refused the gateway credential (401, 403, 407), quoted its credential in a refusal or did not finish sending a refusal within 10 seconds"}
-        '503': {description: "storage_unavailable: thread ownership could not be recorded or read; or charged usage records of earlier requests wait for the database; the run was not sent"}
+        '503': {description: "storage_unavailable: thread ownership could not be recorded or read; or charged usage records of earlier requests wait for the database; guardrail_unavailable: a guardrail service with on_error block failed; the run was not sent"}
   /a2a/{agent_id}/.well-known/agent-card.json:
     parameters:
       - {name: agent_id, in: path, required: true, schema: {type: string, maxLength: 63}}
@@ -19615,6 +19718,7 @@ paths:
         '401': {$ref: '#/components/responses/Unauthorized'}
         '404': {description: "Feature disabled or no console override"}
         '409': {description: "version_conflict"}
+        '422': {description: "agent_in_use: a guardrail names the agent (agent:<agent_id>) in its models; remove it there first"}
   /api/v1/admin/agents/{agent_id}/kill_switch:
     post:
       tags: [Agents]
@@ -21167,11 +21271,12 @@ paths:
           application/json:
             schema: {type: object, required: [model, training_file], additionalProperties: false, properties: {model: {type: string}, training_file: {type: string}, validation_file: {type: [string, 'null']}, hyperparameters: {type: object}, suffix: {type: string}, seed: {type: integer}, method: {type: object}, metadata: {type: object, additionalProperties: {type: string}, maxProperties: 16}}}
       responses:
-        '200': {description: "fine_tuning.job object"}
+        '200': {description: "fine_tuning.job object. Under a budget, X-Gateway-Quota-Reservation names the job's reservation at the provider's fine_tuning_job rate for the upstream base model and method (supervised when omitted), made before the training files were copied; a created job settles one call, a provider refusal a known zero."}
+        '429': {$ref: '#/components/responses/CallLimitRefused'}
         '400': {description: "Invalid input, or the provider refusal passed through"}
         '403': {description: "scope_forbidden, team_required or model_forbidden"}
         '404': {description: "Feature disabled, unknown model, or a file not visible to the key team"}
-        '422': {description: "The alias lacks fine_tuning or an OpenAI-protocol first target"}
+        '422': {description: "The alias lacks fine_tuning or an OpenAI-protocol first target; or quota_profile_unsupported: a budget applies and no approved fine_tuning_job rate prices the job (reason approved_fine_tuning_job_rate_required or fine_tuning_method_not_priced; nothing was sent)"}
         '503': {description: "Storage unavailable"}
     get:
       tags: [Fine-tuning]
@@ -22536,9 +22641,10 @@ paths:
           type: string
           maxLength: 128
       responses:
-        '429': {$ref: '#/components/responses/KeyLimitRefused'}
+        '429': {$ref: '#/components/responses/CallLimitRefused'}
+        '422': {$ref: '#/components/responses/CallRateRequired'}
         '200':
-          description: Authorized bounded MCP response; result.isError can indicate a tool-level error. With mcp_execution_audit the X-MCP-Execution-Id header names the execution record.
+          description: Authorized bounded MCP response; result.isError can indicate a tool-level error. With mcp_execution_audit the X-MCP-Execution-Id header names the execution record. Under a budget, X-Gateway-Quota-Reservation names the call's reservation at the tool's tool_call rate, made before the server was contacted; a result (tool errors included) settles one call, a refused credential a known zero, and a failure or timeout after the call left holds it as unknown. Listing tools is never priced.
           headers:
             X-MCP-Execution-Id: {description: 'Execution record, present while the trail is on', schema: {type: string, pattern: '^mcx_[0-9a-f]{24}$'}}
           content:
@@ -22546,7 +22652,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/MCPToolResult'
         '400':
-          description: Invalid request or interval beyond 90 days
+          description: 'Invalid request or interval beyond 90 days; guardrail_blocked when an input guardrail covering mcp:<server_id> (an empty models list covers every server) blocked a string of the arguments, nothing was sent. With guardrails, a mask rewrites the arguments the server gets, and the output guardrails read the result''s text items, an embedded resource''s text and every string of structuredContent; X-Gateway-Guardrails and X-Gateway-Guardrails-Output carry the counts, and an output guardrail with a refusal answers 200 with a result marked isError whose only content is the refusal'
         '401': {description: "Missing key, or mcp_auth_required with connect_url when the server is per_user_oauth and the key owner has not connected (never falls back to a team credential)"}
         '403':
           description: Resource or team forbidden
@@ -22554,9 +22660,9 @@ paths:
           description: Feature disabled or resource unavailable
         '409': {description: "mcp_tool_quarantined: a console-managed tool whose schema changed since approval; an administrator must review it again. mcp_call_already_attempted: the Idempotency-Key was already used by this key; X-MCP-Execution-Id names the earlier record and nothing was sent"}
         '503':
-          description: Storage unavailable, mcp_busy when every MCP operation slot stayed taken for the admission wait (three seconds), or mcp_audit_unavailable when mcp_execution_audit is on with require_record and the execution record could not be written (nothing was sent)
+          description: Storage unavailable, mcp_busy when every MCP operation slot stayed taken for the admission wait (three seconds), mcp_audit_unavailable when mcp_execution_audit is on with require_record and the execution record could not be written (nothing was sent), or guardrail_unavailable when a guardrail service with on_error block could not check the arguments or the answer
         '502':
-          description: 'Upstream failed; never retried. mcp_upstream_unauthorized (the server refused the gateway credential, HTTP 401/403), mcp_upstream_unreachable (connection refused or name not resolved), mcp_upstream_failed (any other failure or a protocol violation)'
+          description: 'Upstream failed; never retried. mcp_upstream_unauthorized (the server refused the gateway credential, HTTP 401/403), mcp_upstream_unreachable (connection refused or name not resolved), mcp_upstream_failed (any other failure or a protocol violation); guardrail_blocked_output (an output guardrail without a refusal blocked the answer; the tool ran) or guardrail_output_unavailable (the answer could not be read by the output guardrails)'
         '504': {description: "mcp_upstream_timeout: the server did not answer within 30 seconds"}
       requestBody:
         required: true
@@ -22622,7 +22728,7 @@ paths:
     post:
       tags: [MCP]
       operationId: mcpIngressMessage
-      description: 'MCP ingress (flag mcp_ingress with mcp_execution and mcp_registry; plan rights mcp_execution and mcp_ingress). The gateway is an MCP server for protocol revision 2025-11-25 over Streamable HTTP; the body is one JSON-RPC 2.0 message (batches refused) of at most 72 KiB, and every request is answered with one application/json message. Supported: initialize (creates a session owned by the calling key and returns it in Mcp-Session-Id; capabilities are tools only), notifications/initialized, ping, tools/list (the tools the key may run, exactly as GET /v1/mcp/servers/{id}/tools), tools/call (exactly as POST /v1/mcp/servers/{id}/tools/call, never retried; Idempotency-Key is honored as there) and notifications/cancelled (cancels an in-flight call of the same session on the same replica). Any other method gets JSON-RPC error -32601; resources, prompts, sampling, completion, logging and elicitation are not advertised. After initialize every message needs Mcp-Session-Id and MCP-Protocol-Version 2025-11-25 and the same key; a session of another key, terminated or expired answers 404. Requires key scopes mcp:read and mcp:execute; Origin must match the host. Errors of an operation are JSON-RPC errors - -32602 for invalid params or a tool the key may not run, -32001 for a refusal (401/403/409/429 of the REST route, with data.connect_url for per-user OAuth), -32002 for an unavailable server, -32603 for an upstream failure, -32800 for a cancelled call - with data.code (the REST problem code), data.http_status and data.execution_id when the execution trail is on. With flag mcp_protocol_2026_07_28 the endpoint is dual-era: a request whose params._meta carries io.modelcontextprotocol/protocolVersion (or that has no Mcp-Session-Id and no 2025-11-25 header) is served statelessly under revision 2026-07-28, which mcp_execution.ingress.protocol_versions must list. Such a request needs _meta io.modelcontextprotocol/protocolVersion and clientCapabilities (else 400 with -32602), MCP-Protocol-Version equal to it and Mcp-Method equal to the method (else 400 with -32020 HeaderMismatch), and for tools/call Mcp-Name equal to params.name plus every Mcp-Param-{Name} header the tool''s x-mcp-header annotations require, matching the arguments (else 400 with -32020 and nothing is sent). An unserved version answers 400 with -32022 and data.supported. Served methods are server/discover (supportedVersions, tools capability, ttlMs 0, cacheScope private), tools/list (resultType complete, ttlMs 0, cacheScope private) and tools/call (resultType complete); every result carries _meta io.modelcontextprotocol/serverInfo. Other methods (ping, logging/setLevel, subscriptions/listen, resources, prompts) answer 404 with -32601. The gateway codes become -31001 (refused) and -31002 (unavailable), outside the JSON-RPC reserved range. No session is created; each request is authenticated, authorized and audited alone, and closing the connection cancels the call. When the flag is on and 2025-11-25 is not listed, initialize answers 400 with -32022 naming the served versions.'
+      description: 'MCP ingress (flag mcp_ingress with mcp_execution and mcp_registry; plan rights mcp_execution and mcp_ingress). The gateway is an MCP server for protocol revision 2025-11-25 over Streamable HTTP; the body is one JSON-RPC 2.0 message (batches refused) of at most 72 KiB, and every request is answered with one application/json message. Supported: initialize (creates a session owned by the calling key and returns it in Mcp-Session-Id; capabilities are tools only), notifications/initialized, ping, tools/list (the tools the key may run, exactly as GET /v1/mcp/servers/{id}/tools), tools/call (exactly as POST /v1/mcp/servers/{id}/tools/call, never retried, priced under a budget at the tool''s tool_call rate; a budget refusal, spent or without an approved rate, is JSON-RPC -32001 with data.code quota_exceeded or quota_profile_unsupported; Idempotency-Key is honored as there) and notifications/cancelled (cancels an in-flight call of the same session on the same replica). Any other method gets JSON-RPC error -32601; resources, prompts, sampling, completion, logging and elicitation are not advertised. After initialize every message needs Mcp-Session-Id and MCP-Protocol-Version 2025-11-25 and the same key; a session of another key, terminated or expired answers 404. Requires key scopes mcp:read and mcp:execute; Origin must match the host. Errors of an operation are JSON-RPC errors - -32602 for invalid params or a tool the key may not run, -32001 for a refusal (401/403/409/429 of the REST route, with data.connect_url for per-user OAuth), -32002 for an unavailable server, -32003 when a guardrail of the server blocked the arguments (nothing sent) or the answer (with data.guardrail and data.stage input or output), -32603 for an upstream failure, -32800 for a cancelled call - with data.code (the REST problem code), data.http_status and data.execution_id when the execution trail is on. With flag mcp_protocol_2026_07_28 the endpoint is dual-era: a request whose params._meta carries io.modelcontextprotocol/protocolVersion (or that has no Mcp-Session-Id and no 2025-11-25 header) is served statelessly under revision 2026-07-28, which mcp_execution.ingress.protocol_versions must list. Such a request needs _meta io.modelcontextprotocol/protocolVersion and clientCapabilities (else 400 with -32602), MCP-Protocol-Version equal to it and Mcp-Method equal to the method (else 400 with -32020 HeaderMismatch), and for tools/call Mcp-Name equal to params.name plus every Mcp-Param-{Name} header the tool''s x-mcp-header annotations require, matching the arguments (else 400 with -32020 and nothing is sent). An unserved version answers 400 with -32022 and data.supported. Served methods are server/discover (supportedVersions, tools capability, ttlMs 0, cacheScope private), tools/list (resultType complete, ttlMs 0, cacheScope private) and tools/call (resultType complete); every result carries _meta io.modelcontextprotocol/serverInfo. Other methods (ping, logging/setLevel, subscriptions/listen, resources, prompts) answer 404 with -32601. The gateway codes become -31001 (refused), -31002 (unavailable) and -31003 (guardrail), outside the JSON-RPC reserved range. No session is created; each request is authenticated, authorized and audited alone, and closing the connection cancels the call. When the flag is on and 2025-11-25 is not listed, initialize answers 400 with -32022 naming the served versions.'
       parameters:
         - {name: id, in: path, required: true, schema: {type: string, maxLength: 128}}
         - {name: Mcp-Session-Id, in: header, schema: {type: string, maxLength: 128}, description: Required after initialize}
@@ -26362,7 +26468,7 @@ components:
     AddGuardrailsHeader:
       name: X-Gateway-Add-Guardrails
       in: header
-      description: "request_guardrails. Optional comma-separated list of 1-8 distinct guardrail IDs added to this Chat Completions, Messages or Responses request. Each must exist, apply to the alias and list the key's team (or *) in selectable_teams; otherwise 403 guardrail_not_selectable before any guardrail or provider call. The header only adds checks; it never removes a configured one. With the flag off it is refused with 400 request_guardrails_disabled, never ignored."
+      description: "request_guardrails. Optional comma-separated list of 1-8 distinct guardrail IDs added to this request, on every inference route a guardrail reads (see guardrails[].stages; /v1/moderations excepted) and on a /v1/realtime upgrade, where an added enforcing guardrail refuses the session. Each must exist, apply to the alias and list the key's team (or *) in selectable_teams; otherwise 403 guardrail_not_selectable before any guardrail or provider call. The header only adds checks; it never removes a configured one. With the flag off it is refused with 400 request_guardrails_disabled, never ignored."
       schema: {type: string, maxLength: 600, example: 'pii-mask,injection-block'}
     UsageTagsHeader:
       name: X-Gateway-Tags
@@ -32734,11 +32840,46 @@ components:
           description: "routing_strategies flag. cost puts the cheapest resolved price first (price book and published catalogs, input plus output per million; unknown prices last); least_busy puts the destination with fewest in-flight requests first in this process. Needs two or more targets and no weights, latency_routing or auto_route. Only the order changes: fallbacks, admission and breakers apply, and Responses keeps the declared order."
         auto_route:
           type: object
-          description: "Auto routing (auto_routing flag). The alias has no targets; each request goes to the alias its strategy picks, else to default. It serves the capabilities it declares among chat, messages and responses (chat when it declares none); every routed alias must serve them all, and stored Responses state (previous_response_id, conversation) answers 422 stateful_route_unsupported. Only routes whose target the key may call compete. Responses include X-Gateway-Auto-Route; the trajectory strategy adds X-Gateway-Auto-Route-Reason and, with a session, X-Gateway-Auto-Route-Transition."
+          description: "Auto routing (auto_routing flag). The alias has no targets; each request goes to the alias its strategy picks, else to default. It serves the capabilities it declares among chat, messages and responses (chat when it declares none); every routed alias must serve them all, and stored Responses state (previous_response_id, conversation) answers 422 stateful_route_unsupported. Only routes whose target the key may call compete. Responses include X-Gateway-Auto-Route; the trajectory strategy adds X-Gateway-Auto-Route-Reason and, with a session, X-Gateway-Auto-Route-Transition; the other strategies add X-Gateway-Auto-Route-Reason only when modality_routing moved the request (modality_escalation)."
           required: [default]
           additionalProperties: false
           properties:
             strategy: {type: string, enum: [semantic, complexity, trajectory], description: "semantic (default) needs embedding_model and routes; complexity scores the prompt locally (code, reasoning, technical and simple keywords in English and Portuguese, length, multi-step, questions; default weights and 0.15/0.35/0.60 boundaries) and needs tiers. trajectory (tool_aware_routing flag) reads the newest tool results of the conversation and moves the session one tier up or down across tiers; it needs two or more tiers and a default that is the alias of one of them. No model call unless classifier is set."}
+            modality_routing: {type: boolean, default: false, description: "Every strategy. A request with image, audio or file input (in any turn or tool result) skips a routed alias that cannot take it: up the tiers from the tier of the alias that would serve, never down (complexity, trajectory) or to the next route that passed its threshold, best score first (semantic), then default as the last resort. What an alias takes comes from its input_modalities, else from the model catalogs (automatic_price_catalog), and an alias neither describes is kept. With none, 422 modality_unsupported before any provider call (403 model_forbidden when only aliases the key may not call take it); when no alias of the router takes it, before the embedding or classifier call too. A move serves that request only and is never held by a trajectory session. The reason is modality_escalation in X-Gateway-Auto-Route-Reason and auto_route_reason."}
+            complexity:
+              type: object
+              additionalProperties: false
+              description: "complexity only: tunes the local score. Anything omitted keeps its built-in value."
+              properties:
+                weights:
+                  type: object
+                  additionalProperties: false
+                  description: "Weight of each dimension, 0 to 1, not renormalized: the boundaries read the weighted sum. 0 turns a dimension off. simple is subtracted."
+                  properties:
+                    tokens: {type: number, minimum: 0, maximum: 1, default: 0.10}
+                    code: {type: number, minimum: 0, maximum: 1, default: 0.30}
+                    reasoning: {type: number, minimum: 0, maximum: 1, default: 0.25}
+                    technical: {type: number, minimum: 0, maximum: 1, default: 0.25}
+                    simple: {type: number, minimum: 0, maximum: 1, default: 0.05}
+                    multi_step: {type: number, minimum: 0, maximum: 1, default: 0.03}
+                    questions: {type: number, minimum: 0, maximum: 1, default: 0.02}
+                keywords:
+                  type: object
+                  additionalProperties: false
+                  description: "Keyword lists of four dimensions, matched as whole words (an expression of several words as a substring). A list left out keeps the built-in English and Portuguese one."
+                  properties:
+                    mode: {type: string, enum: [extend, replace], default: extend, description: "extend adds each list given to the built-in one; replace uses it instead"}
+                    code: {type: array, minItems: 1, maxItems: 500, items: {type: string, minLength: 1, maxLength: 100}}
+                    reasoning: {type: array, minItems: 1, maxItems: 500, items: {type: string, minLength: 1, maxLength: 100}}
+                    technical: {type: array, minItems: 1, maxItems: 500, items: {type: string, minLength: 1, maxLength: 100}}
+                    simple: {type: array, minItems: 1, maxItems: 500, items: {type: string, minLength: 1, maxLength: 100}}
+                token_thresholds:
+                  type: object
+                  additionalProperties: false
+                  description: "Estimated tokens (characters of the prompt text divided by four): below simple the length dimension counts -1, above complex +1. 1 <= simple < complex <= 5000; 0 means the default."
+                  properties:
+                    simple: {type: integer, minimum: 0, maximum: 4999, default: 15}
+                    complex: {type: integer, minimum: 0, maximum: 5000, default: 400}
             trajectory:
               type: object
               additionalProperties: false
@@ -32849,6 +32990,7 @@ components:
         semantic_cache: {$ref: '#/components/schemas/SemanticCachePolicy'}
         id: {type: string}
         capabilities: {type: array, items: {type: string}}
+        input_modalities: {type: array, uniqueItems: true, maxItems: 4, items: {type: string, enum: [text, image, audio, file]}, description: "The input the alias's models take. Read by auto routes with modality_routing before the model catalogs; an alias that declares it and omits a kind cannot be routed a request carrying that kind. Empty: not declared. Refused on an auto_route alias and on an alias_of entry."}
         disabled: {type: boolean, description: "Exclude alias from listing and inference while retaining its declaration"}
         alias_of: {type: string, description: "model_aliases: ID of the canonical model this entry is another client name for. Such an entry declares only id, alias_of and disabled (targets empty or omitted); it serves the canonical model's targets and policies. The canonical model must exist, must not be an alias itself (no chains or cycles) nor a wildcard; guardrails and model quota policies name the canonical model. Granting the canonical model grants its aliases; granting the alias grants only the alias. Validated with the flag off; with it off the alias resolves to nothing (404)."}
         follows:
@@ -34482,7 +34624,7 @@ components:
           output_usd_per_million: {minLength: 1}
       - required: [unit, variant, unit_usd]
         properties:
-          unit: {enum: [image, audio_second, video_second, rerank_search]}
+          unit: {enum: [image, audio_second, video_second, rerank_search, agent_call, tool_call, fine_tuning_job, container]}
           response_models: {maxItems: 0}
           variant: {minLength: 1}
           unit_usd: {minLength: 1}
@@ -34547,7 +34689,7 @@ components:
         image_output_tokens: {type: integer, format: int64, minimum: 1, maximum: 1000000, description: 'Optional, beside the image token prices: the operator ceiling of output tokens one generated image can bill, from the provider pricing rules. A GPT Image request under quota_image_tokens reserves n times it; without it the request is refused (422 quota_profile_unsupported), under a budget or a token ceiling.'}
         max_output_tokens: {type: integer, format: int64, minimum: 1, maximum: 10000000, description: 'Optional, text rates only: the most output tokens this model writes in one answer, as the provider documents it. A request that asks for more is refused before the call (output_limit). Omitted, only quotas.settings.max_output_tokens bounds the limit.'}
         reasoning: {type: boolean, description: 'Optional, text rates only: the model reasons by default, so an OpenAI-compatible chat call must bound its output with max_completion_tokens (max_tokens may not bound reasoning); a call with max_tokens only is refused (422).'}
-        unit: {type: string, enum: ['', image, audio_second, video_second, rerank_search]}
+        unit: {type: string, enum: ['', image, audio_second, video_second, rerank_search, agent_call, tool_call, fine_tuning_job, container], description: "Physical or per-call billing unit. A per-call unit prices one call at unit_usd (0 declares it free): agent_call (provider_id the agent's ID, model agent, variant a2a or ag_ui, connection the agent's fingerprint), tool_call (provider_id the MCP server's ID, model the tool's name, variant mcp, connection the server's fingerprint), fine_tuning_job (an OpenAI connection, model the job's upstream base model, variant supervised, dpo or reinforcement) and container (an OpenAI connection, model container, variant the memory limit 1g, 4g, 16g or 64g). Rates of one model that differ only in variant each need their own revision."}
         variant: {type: string, pattern: '^$|^[a-z0-9][a-z0-9_-]{0,127}$'}
         unit_usd: {type: string, pattern: '^$|^(0|[1-9][0-9]{0,4})(\.[0-9]{1,6})?$', description: "Approved USD per physical unit, maximum six decimal places"}
         revision: {type: string, pattern: '^[a-z][a-z0-9_-]{1,63}$'}
@@ -34636,9 +34778,10 @@ components:
             properties:
               provider_id: {type: string}
               connection: {type: string}
-              protocol: {type: string}
+              protocol: {type: string, description: "A provider's protocol; an agent's (a2a or ag_ui); an MCP server's kind (mcp or openapi)"}
               base_url: {type: string}
-              api_version: {type: string}
+              api_version: {type: string, description: "A provider's API version; empty for an agent or an MCP server"}
+              unit: {type: string, enum: [agent_call, tool_call], description: "Present for an agent (agent_call) or an MCP server (tool_call): the per-call unit whose rates this fingerprint approves. Absent for a provider."}
     QuotaStatus:
       type: object
       required: [observed_at, items, tpm_enabled, budget_enabled]
@@ -36280,13 +36423,17 @@ components:
               type: object
               additionalProperties: false
               description: "telemetry.otlp: the resource attributes every exported signal carries, read at startup, under the YAML names"
-              required: [service_name, service_version, service_version_source, deployment_environment, deployment_environment_source]
+              required: [service_name, service_version, service_version_source, deployment_environment, deployment_environment_source, service_instance_id, service_instance_id_source]
               properties:
                 service_name: {type: string, const: m7gtw}
                 service_version: {type: string, description: "service.version; empty only when the configured value was not valid"}
                 service_version_source: {type: string, enum: ['', build, yaml, environment]}
                 deployment_environment: {type: string, description: "deployment.environment.name; empty when not set (not exported)"}
                 deployment_environment_source: {type: string, enum: ['', yaml, environment]}
+                service_instance_id: {type: string, maxLength: 128, description: "service.instance.id of the replica that answered, unique per replica so that two replicas' cumulative series never merge"}
+                service_instance_id_source: {type: string, enum: [environment, pod, process], description: "environment: service.instance.id in OTEL_RESOURCE_ATTRIBUTES; pod: the pod name (k8s.pod.name in OTEL_RESOURCE_ATTRIBUTES, else GATEWAY_POD_NAME); process: the process instance ID, random per start"}
+                k8s_pod_name: {type: string, maxLength: 128, description: "k8s.pod.name; absent outside Kubernetes"}
+                k8s_namespace_name: {type: string, maxLength: 128, description: "k8s.namespace.name; absent outside Kubernetes"}
                 console_url: {type: string, description: "telemetry.otlp.console_url read at startup: the base of every exported span's gateway.console.url; empty exports no link"}
         logging: {$ref: '#/components/schemas/LoggingSnapshot'}
     CacheBackendEnvelope:
@@ -41561,7 +41708,7 @@ components:
         key_id: {type: string}
         team: {type: string}
         organization_id: {type: string, description: "The team's organization when the request resolved it (organizations on), stored on the row; omitted otherwise"}
-        operation: {type: string, description: "The request's operation (chat, embeddings, ...; mcp_tools_call and mcp_tools_list for MCP executions)"}
+        operation: {type: string, description: "The request's operation (chat, embeddings, ...; mcp_tools_call and mcp_tools_list for MCP executions; files, batches, prompts, evals, evaluations, evaluators, reviews, scores, traces, skills, agents and mcp for the control requests a key counts, with measured zero tokens and no valuation)"}
         model: {type: string}
         provider: {type: string}
         status: {type: integer}
@@ -41997,7 +42144,7 @@ components:
         mode: {type: string, enum: [mask, block, monitor], description: "mask replaces findings with [REDACTED:<name>] and forwards; block rejects with 400 guardrail_blocked; monitor evaluates the request text and the non-streaming answer as monitor_action would, on sample_percent of requests, and changes nothing: no rewrite, block, refusal or client header. It records would_block or would_mask in the request event (logging.request_events), gateway_guardrail_findings_total{guardrail,outcome} and an Info guardrail_monitor log line, never the matched text. A provider monitor that fails records error_allowed whatever on_error says; it neither refuses streams nor enters the semantic cache key. The parameter catalog (V10/V11) still lists mask and block only."}
         monitor_action: {type: string, enum: [block, mask], description: "Mode monitor only: what the guardrail would do; default block. A provider guardrail only blocks. Switching to enforcement is mode set to this value."}
         sample_percent: {type: integer, minimum: 0, maximum: 100, description: "Mode monitor only: share of requests evaluated at each stage, drawn independently per stage with crypto/rand; default 100. 0 evaluates nothing. Enforcing modes always run."}
-        detectors: {type: array, items: {type: string, enum: [cnpj, cpf, credit_card, email, ipv4, phone, private_key, prompt_injection, secret_key]}}
+        detectors: {type: array, items: {type: string, enum: [cnpj, cpf, credit_card, email, ipv4, phone, private_key, prompt_injection, secret_key, system_prompt_leak]}, description: "Built-in detectors. system_prompt_leak (with system_prompt_leak_check) finds an answer reciting the request's system prompt and needs stages [output]"}
         default_on: {type: boolean, description: "false: runs only where a guardrail policy adds it; absent means true"}
         selectable_teams: {type: array, maxItems: 64, uniqueItems: true, items: {type: string}, description: "(request_guardrails): teams whose keys may add this guardrail to one request with X-Gateway-Add-Guardrails; * is any team. Empty or absent means no key may add it."}
         patterns:
@@ -42010,8 +42157,9 @@ components:
             properties:
               name: {type: string, pattern: '^[a-z][a-z0-9_]{0,31}$'}
               regex: {type: string, maxLength: 256}
-        models: {type: array, items: {type: string}, description: "Model aliases; empty means every model"}
-        stages: {type: array, items: {type: string, enum: [input, output]}, uniqueItems: true, description: "input (default) inspects request text; output inspects non-streaming answers of Chat Completions (choices[].message.content), Anthropic Messages (content[] text blocks) and Responses (output[].content[] output_text), native or translated. mask rewrites the text; block replaces the answer with the refusal (200, the route's own shape: finish_reason content_filter, stop_reason refusal, or status incomplete with incomplete_details.reason content_filter; the provider's usage is kept and billed) or, for a local guardrail without a refusal, answers 502 guardrail_blocked_output. An unparseable answer is refused with 502 guardrail_output_unavailable. Output findings are counted in X-Gateway-Guardrails-Output. Streams are inspected at output only with features.guardrail_streaming (see stream); otherwise, with a provider guardrail on the output stage, a stream, a Responses background request, a Responses request in a conversation, native Gemini GenerateContent and a /v1/realtime session are refused with 400 guardrail_output_unsupported before dispatch. An answer longer than the service checks is withheld with 502 guardrail_output_unavailable whatever on_error says."}
+        models: {type: array, items: {type: string}, description: "Model aliases, agents as agent:<agent_id> and MCP servers as mcp:<server_id> (their calls: A2A, AG-UI and MCP tool calls on every surface); empty means every model, agent and MCP server. A name that is not a configured alias, agent or MCP server is refused with 422 invalid_guardrail"}
+        stages: {type: array, items: {type: string, enum: [input, output]}, uniqueItems: true, description: "input (default) inspects the request text every inference route sends: Chat Completions, Messages, Responses, Interactions and token counting; native GenerateContent (systemInstruction and contents[].parts[].text, either spelling, and the strings of functionResponse and codeExecutionResult); embeddings input (strings or objects; token IDs are refused with 400 guardrail_input_unsupported under an enforcing guardrail); image, video (prompt, Runway promptText) and transcription prompts, in JSON or multipart; speech input and instructions; rerank query and documents; decisions and System One input or state and question texts. /v1/moderations is never inspected (it is the guardrail) and an OCR document is not text. output inspects non-streaming answers of Chat Completions (choices[].message.content), Anthropic Messages (content[] text blocks) and Responses (output[].content[] output_text), native or translated, native GenerateContent (candidates[].content.parts[].text), transcripts (text, segments[].text and words[].word; a text, srt or vtt answer as one text) and OCR (pages[].markdown, pages[].images[].image_annotation, document_annotation). A realtime session, a native streamGenerateContent and a transcription with stream true are refused before dispatch under any enforcing guardrail, local or provider (a realtime session under an input guardrail too), with 400 guardrail_input_unsupported or guardrail_output_unsupported. mask rewrites the text; block replaces the answer with the refusal (200, the route's own shape: finish_reason content_filter, stop_reason refusal, or status incomplete with incomplete_details.reason content_filter; the provider's usage is kept and billed) or, for a local guardrail without a refusal, answers 502 guardrail_blocked_output. An unparseable answer is refused with 502 guardrail_output_unavailable. Output findings are counted in X-Gateway-Guardrails-Output. Streams are inspected at output only with features.guardrail_streaming (see stream); otherwise, with a provider guardrail on the output stage, a stream, a Responses background request and a Responses request in a conversation are refused with 400 guardrail_output_unsupported before dispatch. An answer longer than the service checks is withheld with 502 guardrail_output_unavailable whatever on_error says."}
+        tool_calls: {type: string, enum: [read, ignore], description: "Local guardrail with the input stage only (features.guardrail_tool_calls): whether it reads the arguments of the tool calls the assistant made earlier in the request history (Chat tool_calls and function_call, Messages tool_use input, Responses function_call and custom_tool_call items, Interactions function_call items). Absent means read for block (and a monitor that would block) and ignore for mask. read: a block refuses the request with 400 guardrail_blocked; a mask rewrites the JSON string values in place, keeping the arguments valid JSON, and refuses the request when the finding is in a member name or a number. Answers are read whole whatever it says."}
         stream: {type: string, enum: [inspect, refuse], description: "Output stage only: with features.guardrail_streaming, inspect (default) checks streamed Chat Completions, Messages and Responses answers in bounded windows before release (guardrail_streaming block); a finding of a block guardrail, a required check that failed or a buffer limit ends the stream with one error event in the route's dialect (code guardrail_blocked_output with the refusal as message, guardrail_unavailable or guardrail_output_unavailable) after the provider's end, so its usage is measured; refuse keeps answering stream requests with 400 guardrail_output_unsupported. Without the flag the field has no effect."}
         refusal: {type: string, minLength: 1, maxLength: 500, description: "Text that replaces an answer this guardrail blocks at output; needs mode block (or mode monitor that would block, where it is kept unused until the mode changes) and the output stage; no surrounding spaces; line breaks allowed, no other control, line-separator or bidirectional-override characters. Empty: a provider guardrail uses 'This answer was withheld by a content policy.', a local guardrail answers 502 guardrail_blocked_output."}
         provider:
@@ -47333,6 +47481,10 @@ components:
         include_subpath:
           type: boolean
           default: false
+        client_keepalive:
+          type: boolean
+          default: false
+          description: "When true and network.client_keepalive_interval is set, an SSE answer of this alias (a 200 text/event-stream) gets the comment \": keepalive\" between events after that much silence; the provider's bytes are otherwise unchanged. Without the interval it does nothing. Never applied to a body that is not an event stream."
         usage_profile:
           type: string
           enum:
@@ -50977,6 +51129,19 @@ components:
         provider:
           $ref: '#/components/schemas/NamedOIDCPolicy'
   responses:
+    CallLimitRefused:
+      description: "The key's limits refused a priced call (an A2A message, an AG-UI run, an MCP tool call, a fine-tuning job or a container) before the upstream was called: rate_limit_exceeded or concurrency_limit_exceeded as for every request of the key, or quota_exceeded: reserving the call at its approved per-call rate would pass a budget of the key, its team, its organization, its user, its end user or its customer, or a global or provider-scoped budget (X-Gateway-Quota-Policy names it; Retry-After says when its window resets). Nothing was sent."
+      headers:
+        Retry-After: {schema: {type: integer}, description: "Seconds until the request can be sent again"}
+        X-Gateway-Quota-Policy: {schema: {type: string}, description: "The refusing budget policy, for quota_exceeded"}
+      content:
+        application/json:
+          schema: {type: object, additionalProperties: true}
+    CallRateRequired:
+      description: "quota_profile_unsupported: a budget policy applies to this call and no approved per-call rate prices it (reason approved_agent_call_rate_required, approved_tool_call_rate_required, approved_fine_tuning_job_rate_required or approved_container_rate_required), or the call names a fine-tuning method or a container memory limit no rate can price (reason fine_tuning_method_not_priced or container_memory_limit_not_priced). Approve a rate in quotas.rates, the quota rates API or the console; a unit_usd of 0 declares the call free. Nothing was sent."
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
     KeyLimitRefused:
       description: "The key's limits refused the request before any work was done for it: rate_limit_exceeded (a requests-per-minute policy of the key, its team, its organization or its end user is spent; the message names the policy) or concurrency_limit_exceeded (a max_concurrent cap of the key, its team or its organization is full in this replica). Retry-After says when to send again. Every request of a key counts in both, whatever the route; only the model list, the MCP server list and the metrics scrape do not. The messages that stop the key's own work (A2A tasks/cancel, MCP notifications/cancelled, the end of an MCP session) count in requests per minute and take no concurrency slot."
       headers:
@@ -50997,6 +51162,7 @@ components:
         application/octet-stream:
           schema: {type: string, format: binary}
     BadRequest: {description: "Invalid input", content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+    GuardrailBadRequest: {description: "Invalid input, or refused by the alias's guardrails before any provider call: guardrail_blocked (a block guardrail found something in the request text the route sends; see guardrails[].stages for the fields each route reads), guardrail_input_unsupported (an enforcing input guardrail covers the alias and the request carries what it cannot read: an embeddings input given as token IDs, a multipart prompt or stream field sent twice, encoded or as a file, or a masked multipart prompt in a body without CRLF line breaks), guardrail_output_unsupported (an enforcing output guardrail covers the alias and the answer cannot be inspected: a native streamGenerateContent, a transcription with stream true, and the other cases of guardrails[].stages)", content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
     Unauthorized: {description: "Missing or invalid bearer key", content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
     Forbidden: {description: "Model not allowed", content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
     FeatureDisabled: {description: "Feature disabled", content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}

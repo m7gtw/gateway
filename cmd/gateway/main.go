@@ -245,10 +245,10 @@ func run(args []string, getenv func(string) string, stdout, stderr io.Writer) in
 	}
 	c.Telemetry = c.Telemetry.Capture(c.Features["otlp_logs"], c.Features["otlp_traces"], getenv).CaptureMetrics(c.Features["otlp_metrics"], getenv)
 	// The resource identity of every exported signal, read once:
-	// service.version and deployment.environment.name.
+	// service.instance.id, service.version and deployment.environment.name.
 	c.Telemetry = c.Telemetry.CaptureResource(version, getenv)
 	resource := c.Telemetry.Resource()
-	telemetry.SetResource(resource.ServiceVersion, resource.DeploymentEnvironment)
+	telemetry.SetResource(telemetry.Resource{Version: resource.ServiceVersion, Environment: resource.DeploymentEnvironment, InstanceID: resource.ServiceInstanceID, PodName: resource.K8sPodName, Namespace: resource.K8sNamespaceName})
 	telemetry.SetConsoleURL(resource.ConsoleURL)
 	level := slog.LevelInfo
 	if c.Logging.EffectiveLevel() == "warn" {

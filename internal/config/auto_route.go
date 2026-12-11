@@ -37,6 +37,165 @@ type AutoRoute struct {
 	StallEscalation *StallEscalation `yaml:"stall_escalation,omitempty" json:"stall_escalation,omitempty"`
 	// Trajectory tunes the trajectory strategy.
 	Trajectory *TrajectoryRouting `yaml:"trajectory,omitempty" json:"trajectory,omitempty"`
+	// ModalityRouting moves a request that carries image, audio or file
+	// input off a routed alias that cannot take it: to the next more
+	// capable tier (or the next matching route) that can, else to default;
+	// with none, the request is refused before any provider call.
+	ModalityRouting bool `yaml:"modality_routing,omitempty" json:"modality_routing,omitempty"`
+	// Complexity tunes the local complexity score (complexity).
+	Complexity *ComplexityTuning `yaml:"complexity,omitempty" json:"complexity,omitempty"`
+}
+
+// InputModalities are the kinds of request input an alias may declare it
+// takes (models[].input_modalities) and that modality routing reads.
+var InputModalities = []string{"text", "image", "audio", "file"}
+
+// ComplexityTuning replaces the complexity score's built-in weights, keyword
+// lists and length thresholds. Anything omitted keeps its built-in value.
+type ComplexityTuning struct {
+	Weights         *ComplexityWeights         `yaml:"weights,omitempty" json:"weights,omitempty"`
+	Keywords        *ComplexityKeywords        `yaml:"keywords,omitempty" json:"keywords,omitempty"`
+	TokenThresholds *ComplexityTokenThresholds `yaml:"token_thresholds,omitempty" json:"token_thresholds,omitempty"`
+}
+
+// ComplexityWeights weigh the seven dimensions of the score. Weights are
+// not renormalized: the boundaries are read against the weighted sum.
+type ComplexityWeights struct {
+	Tokens    *float64 `yaml:"tokens,omitempty" json:"tokens,omitempty"`
+	Code      *float64 `yaml:"code,omitempty" json:"code,omitempty"`
+	Reasoning *float64 `yaml:"reasoning,omitempty" json:"reasoning,omitempty"`
+	Technical *float64 `yaml:"technical,omitempty" json:"technical,omitempty"`
+	Simple    *float64 `yaml:"simple,omitempty" json:"simple,omitempty"`
+	MultiStep *float64 `yaml:"multi_step,omitempty" json:"multi_step,omitempty"`
+	Questions *float64 `yaml:"questions,omitempty" json:"questions,omitempty"`
+}
+
+// ComplexityKeywords replace or extend the built-in English and Portuguese
+// word lists of four dimensions. A list left out keeps the built-in one.
+type ComplexityKeywords struct {
+	// Mode is extend (default: the list is added to the built-in one) or
+	// replace (the list is used instead of it).
+	Mode      string   `yaml:"mode,omitempty" json:"mode,omitempty"`
+	Code      []string `yaml:"code,omitempty" json:"code,omitempty"`
+	Reasoning []string `yaml:"reasoning,omitempty" json:"reasoning,omitempty"`
+	Technical []string `yaml:"technical,omitempty" json:"technical,omitempty"`
+	Simple    []string `yaml:"simple,omitempty" json:"simple,omitempty"`
+}
+
+// ComplexityTokenThresholds are the estimated token counts (characters
+// divided by four) below which a prompt counts as short and above which it
+// counts as long.
+type ComplexityTokenThresholds struct {
+	Simple  int `yaml:"simple,omitempty" json:"simple,omitempty"`
+	Complex int `yaml:"complex,omitempty" json:"complex,omitempty"`
+}
+
+// ComplexityWeightValues are the effective weights, one per dimension.
+type ComplexityWeightValues struct {
+	Tokens, Code, Reasoning, Technical, Simple, MultiStep, Questions float64
+}
+
+// DefaultComplexityWeights are the built-in dimension weights.
+var DefaultComplexityWeights = ComplexityWeightValues{Tokens: 0.10, Code: 0.30, Reasoning: 0.25, Technical: 0.25, Simple: 0.05, MultiStep: 0.03, Questions: 0.02}
+
+const (
+	// DefaultComplexitySimpleTokens and DefaultComplexityComplexTokens are
+	// the built-in thresholds of the length dimension.
+	DefaultComplexitySimpleTokens  = 15
+	DefaultComplexityComplexTokens = 400
+	// MaxComplexityTokens is the longest prompt the router reads
+	// (max_input_chars, at most 20000 characters) in estimated tokens.
+	MaxComplexityTokens = 5000
+	// MaxComplexityKeywords bounds each keyword list.
+	MaxComplexityKeywords = 500
+)
+
+// EffectiveComplexityWeights are the configured weights over the defaults.
+func (a AutoRoute) EffectiveComplexityWeights() ComplexityWeightValues {
+	w := DefaultComplexityWeights
+	if a.Complexity == nil || a.Complexity.Weights == nil {
+		return w
+	}
+	c := a.Complexity.Weights
+	for _, f := range []struct{ set, to *float64 }{{c.Tokens, &w.Tokens}, {c.Code, &w.Code}, {c.Reasoning, &w.Reasoning}, {c.Technical, &w.Technical}, {c.Simple, &w.Simple}, {c.MultiStep, &w.MultiStep}, {c.Questions, &w.Questions}} {
+		if f.set != nil {
+			*f.to = *f.set
+		}
+	}
+	return w
+}
+
+// EffectiveTokenThresholds are the configured length thresholds over the
+// defaults (15 and 400 estimated tokens).
+func (a AutoRoute) EffectiveTokenThresholds() (simple, complex int) {
+	simple, complex = DefaultComplexitySimpleTokens, DefaultComplexityComplexTokens
+	if a.Complexity == nil || a.Complexity.TokenThresholds == nil {
+		return simple, complex
+	}
+	if t := a.Complexity.TokenThresholds; t.Simple != 0 {
+		simple = t.Simple
+	}
+	if t := a.Complexity.TokenThresholds; t.Complex != 0 {
+		complex = t.Complex
+	}
+	return simple, complex
+}
+
+func validateComplexityTuning(id string, t *ComplexityTuning) error {
+	if t == nil {
+		return nil
+	}
+	if w := t.Weights; w != nil {
+		for _, f := range []struct {
+			name  string
+			value *float64
+		}{{"tokens", w.Tokens}, {"code", w.Code}, {"reasoning", w.Reasoning}, {"technical", w.Technical}, {"simple", w.Simple}, {"multi_step", w.MultiStep}, {"questions", w.Questions}} {
+			// The negated range also refuses NaN.
+			if f.value != nil && !(*f.value >= 0 && *f.value <= 1) {
+				return fmt.Errorf("auto-routed model %q: complexity weight %s must be between 0 and 1", id, f.name)
+			}
+		}
+	}
+	if k := t.Keywords; k != nil {
+		if k.Mode != "" && k.Mode != "extend" && k.Mode != "replace" {
+			return fmt.Errorf("auto-routed model %q: complexity keywords mode must be extend or replace", id)
+		}
+		for _, f := range []struct {
+			name string
+			list []string
+		}{{"code", k.Code}, {"reasoning", k.Reasoning}, {"technical", k.Technical}, {"simple", k.Simple}} {
+			if f.list != nil && (len(f.list) == 0 || len(f.list) > MaxComplexityKeywords) {
+				return fmt.Errorf("auto-routed model %q: complexity keywords %s needs 1 to %d keywords; set its weight to 0 to turn the dimension off", id, f.name, MaxComplexityKeywords)
+			}
+			seen := map[string]bool{}
+			for _, word := range f.list {
+				key := strings.ToLower(strings.TrimSpace(word))
+				if key == "" || utf8.RuneCountInString(word) > 100 || seen[key] {
+					return fmt.Errorf("auto-routed model %q: complexity keywords %s must be unique and 1 to 100 characters", id, f.name)
+				}
+				seen[key] = true
+			}
+		}
+	}
+	if th := t.TokenThresholds; th != nil {
+		simple, complex := AutoRoute{Complexity: t}.EffectiveTokenThresholds()
+		if th.Simple < 0 || th.Complex < 0 || simple < 1 || complex <= simple || complex > MaxComplexityTokens {
+			return fmt.Errorf("auto-routed model %q: complexity token_thresholds need 1 <= simple < complex <= %d", id, MaxComplexityTokens)
+		}
+	}
+	return nil
+}
+
+// validateInputModalities checks a model's declared input modalities.
+func validateInputModalities(m Model) error {
+	seen := map[string]bool{}
+	for _, v := range m.InputModalities {
+		if !slices.Contains(InputModalities, v) || seen[v] {
+			return fmt.Errorf("model %q: input_modalities takes text, image, audio and file, each once", m.ID)
+		}
+		seen[v] = true
+	}
+	return nil
 }
 
 // ComplexityClassifier asks a chat alias for the tier. The alias runs as
@@ -223,8 +382,14 @@ func (c *Config) validateRoutingModes() error {
 			}
 			return true
 		}
+		if len(m.InputModalities) > 0 {
+			return fmt.Errorf("auto-routed model %q declares no input_modalities: the aliases it routes to do", m.ID)
+		}
 		if !candidate(a.Default) {
 			return fmt.Errorf("auto-routed model %q: default %q must be an alias that is not auto-routed or a wildcard and serves every capability of the router", m.ID, a.Default)
+		}
+		if a.Strategy != "complexity" && a.Complexity != nil {
+			return fmt.Errorf("auto-routed model %q: complexity belongs to the complexity strategy", m.ID)
 		}
 		if a.Strategy != AutoRouteTrajectory && a.Trajectory != nil {
 			return fmt.Errorf("auto-routed model %q: trajectory belongs to the trajectory strategy", m.ID)
@@ -343,6 +508,9 @@ func validateComplexity(id string, a *AutoRoute, candidate, plainChat func(strin
 	}
 	if b := a.Boundaries; b != nil && !(0 < b.SimpleMedium && b.SimpleMedium < b.MediumComplex && b.MediumComplex < b.ComplexReasoning && b.ComplexReasoning <= 1) {
 		return fmt.Errorf("auto-routed model %q: boundaries must increase within (0, 1]", id)
+	}
+	if err := validateComplexityTuning(id, a.Complexity); err != nil {
+		return err
 	}
 	if len(a.KeywordRules) > 32 {
 		return fmt.Errorf("auto-routed model %q: at most 32 keyword_rules", id)

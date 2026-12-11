@@ -201,10 +201,19 @@ func TestLocalMaskHoldsAnswersWithUnmaskedFindings(t *testing.T) {
 		"reasoning": `{"choices":[{"index":0,"message":{"role":"assistant","content":"mail ana@example.com","reasoning_content":"I will write ana@example.com"}}]}`,
 		"tool call": `{"choices":[{"index":0,"message":{"role":"assistant","content":"mail ana@example.com","tool_calls":[{"id":"t","type":"function","function":{"name":"send","arguments":"{\"to\":\"ana@example.com\"}"}}]}}]}`,
 	} {
+		// The tool call is read on its own with guardrail_tool_calls; this
+		// is the rule without it.
+		editLiveConfig(chat.s, func(cfg *liveConfig) { cfg.Features["guardrail_tool_calls"] = false })
 		got := chat.send("/v1/chat/completions", answer, ask)
 		if got.Code != 502 || strings.Contains(got.Body.String(), "ana@example.com") {
 			t.Fatalf("%s: %d %s", name, got.Code, got.Body)
 		}
+	}
+	// With guardrail_tool_calls the mask rewrites the tool call's value in
+	// place too, so the answer goes out masked.
+	editLiveConfig(chat.s, func(cfg *liveConfig) { cfg.Features["guardrail_tool_calls"] = true })
+	if got := chat.send("/v1/chat/completions", `{"choices":[{"index":0,"message":{"role":"assistant","content":"mail ana@example.com","tool_calls":[{"id":"t","type":"function","function":{"name":"send","arguments":"{\"to\":\"ana@example.com\"}"}}]}}]}`, ask); got.Code != 200 || strings.Contains(got.Body.String(), "ana@example.com") || !strings.Contains(got.Body.String(), `{\"to\":\"[REDACTED:email]\"}`) {
+		t.Fatalf("tool call with the flag: %d %s", got.Code, got.Body)
 	}
 	// Two masks fired and the answer was held: both are counted blocked.
 	got := chat.send("/v1/chat/completions", `{"choices":[{"index":0,"message":{"role":"assistant","content":"ana@example.com sk-abcdefghijklmnopqrstuvwxyz0123"},"logprobs":{"content":[{"token":"x"}]}}]}`, ask)

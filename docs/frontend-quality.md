@@ -89,7 +89,7 @@ PLAYWRIGHT_BROWSERS_PATH="$PWD/web/.playwright-browsers" npm --prefix web run te
 
 The browser wrapper starts and owns `cmd/console-preview` on a retained dynamic loopback listener, using the application's Go renderer, embedded bundle and CSP. It gives Playwright the exact origin and private synthetic filter preferences, then checks the actual server's exit and cleanup itself; no Playwright-managed web server can swallow a shutdown failure. Temporary state is removed on shutdown. The preview embeds `web/dist` as it is, so the wrapper refuses to start when the bundle is missing or older than any build input (sources, public files, Vite/TypeScript config, package manifests): run `npm --prefix web run build` after editing the console. An explicit `CONSOLE_PREVIEW_PORT` overrides port zero. On a host with Google Chrome installed, `PLAYWRIGHT_CHANNEL=chrome npm --prefix web run test:browser` uses that browser. In Linux CI, install the system dependencies with the official `playwright install --with-deps chromium` command before the gate. See [validation isolation](validation-isolation.md) for gate ownership and cache setup. Do not run browser downloads in the gateway process.
 
-`quality-gate.sh full` and `release` include the suite (in CI). `fast` keeps the console's build, unit tests and contracts; the console's browser verification is a mandatory part of the full gate. The m7gtw.com site's browser specs run in full and release, not in `fast`.
+The suite runs in CI only, once a day on `main` (`daily.yml`), not on the pull request; a red daily run refuses the next tag. The pull request's fast gate keeps the console's build, unit tests and contracts. The m7gtw.com site's browser specs do not run in the fast gate.
 
 ## What the suite proves
 

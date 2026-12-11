@@ -118,7 +118,7 @@ func publicFeatureRights(r *http.Request, scope string, c *config.Config) []stri
 		rights = append(rights, "containers")
 	case strings.HasPrefix(path, "/v1/realtime/client_secrets"):
 		rights = append(rights, "realtime_client_secrets")
-	case strings.HasPrefix(path, "/v1/responses/") && path != "/v1/responses/input_tokens":
+	case strings.HasPrefix(path, "/v1/responses/") && path != "/v1/responses/input_tokens" && path != "/v1/responses/compact":
 		rights = append(rights, "responses_lifecycle")
 	case path == "/v1/model/info":
 		rights = append(rights, "model_info")
@@ -283,7 +283,8 @@ func (s *Server) requireResponseBodyFeatures(w http.ResponseWriter, r *http.Requ
 	if responseFieldPresent(body["conversation"]) && !s.requireFeatureRight(w, r, k, "conversations") {
 		return false
 	}
-	countOnly := r.URL.Path == "/v1/responses/input_tokens"
+	// Counting tokens and compacting store nothing: neither takes store.
+	countOnly := r.URL.Path == "/v1/responses/input_tokens" || r.URL.Path == "/v1/responses/compact"
 	stored := true
 	_ = json.Unmarshal(body["store"], &stored)
 	var background bool

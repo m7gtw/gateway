@@ -83,11 +83,17 @@ Every call on this page is a request of the key, like an inference request ([whi
 - **Requests per minute.** A call, a card read and the agent list each take one slot in the RPM policies of the key, its team and its organization. Over the limit the call answers `429 rate_limit_exceeded` with `Retry-After`, and the agent is not called.
 - **Concurrency.** A call holds one slot of each `max_concurrent` cap of the key, its team and its organization until its answer or its stream ends. Over a cap it answers `429 concurrency_limit_exceeded`.
 - **Cancelling is never refused by a full cap.** `tasks/cancel` (`CancelTask` in 1.0) takes no concurrency slot, so a key at its cap can always stop the task that holds the slot. It counts in RPM like any call. A call whose body names a member twice, or in another spelling, takes its slot whatever its method.
-- **Budgets.** An agent call has no price the gateway knows, so budgets do not count it yet.
+- **Budgets.** Under a budget, a message (`message/send`, `message/stream`, `SendMessage`, `SendStreamingMessage`) is priced at the agent's approved `agent_call` rate: reserved before it is sent and settled as one call when the agent's answer, or its stream, completes. Without an approved rate it answers `422 quota_profile_unsupported`; a spent budget answers `429 quota_exceeded`. Reading or cancelling a task and reading the card are not priced. See [per-call rates](/docs/features/budgets-and-tpm/#per-call-rates).
 
 A stream that stays silent while the agent works gets [keepalive comments](/docs/features/stream-timeouts/#keepalive-comments-to-the-client) when `network.client_keepalive_interval` is set, so a load balancer's idle timeout does not cut it.
 
 **Upgrading.** Earlier releases did not count agent calls. A key with a rate policy now spends it on agent calls too: raise the policy by that traffic, or keep it as the ceiling of everything the key sends.
+
+### Guardrails on agent calls
+
+With `guardrails` on, a call passes the guardrails that cover `agent:<agent_id>` (a guardrail with an empty `models` list covers every agent): the input stage reads the text and data parts of the message a call sends, before the agent is called; the output stage reads the messages in an answer that is not streamed (a Message, a Task's status message, artifacts and history). A mask rewrites what the agent receives or what the client gets; a block answers a JSON-RPC error `-31003` whose `data` names the guardrail and the stage. While a `mask` or `block` output guardrail covers the agent, a stream (`message/stream`, `SendStreamingMessage`, `tasks/resubscribe`, `SubscribeToTask`) is refused before the agent is called with JSON-RPC error `-32004` and `data.code: guardrail_output_unsupported`: the gateway relays stream events unread, so it cannot hold them. What is read, what is not and why, and every refusal are on [Guardrails: agents and MCP tools](/docs/features/guardrails/#agents-and-mcp-tools).
+
+**Upgrading.** Agent calls passed no guardrail before this release. A guardrail with an empty `models` list now covers every agent: list its model aliases in `models` to keep it to models.
 
 ## Tasks belong to the team that created them
 

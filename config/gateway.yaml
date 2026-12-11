@@ -171,6 +171,8 @@ features:
   image_input_translation: false # Native image references pass through per target (https URL to Anthropic; gs:// and s3:// only under image_inputs.reference_prefixes); a URL a target cannot take is refused with 400
   image_url_download: false # Download https image URLs for targets that need bytes, SSRF-hardened (image_inputs.download); requires image_input_translation
   guardrail_stream_responses_mask: false # Mask (not end) native Responses streams event by event; requires guardrail_streaming
+  system_prompt_leak_check: false # Output guardrails may list the system_prompt_leak detector (an answer reciting the system prompt); requires guardrails
+  guardrail_tool_calls: true # Local guardrails read tool-call arguments in answers, streams, the history (per guardrail tool_calls) and upstream error bodies; no effect without guardrails
   playground_images: false # One image per playground session sent as OpenAI image content; requires playground
   playground_media: false # Media in the playground; requires playground and applicable routes
   playground_decisions: false # Playground Decisions tab for decision-capability aliases; requires playground and the decision route flags

@@ -152,7 +152,6 @@ class EntryPoint(unittest.TestCase):
 # Inline code the host entry points run, each with the reason it may: no
 # package, only the runtime's built-ins, on data of the deploy or the API.
 INLINE_ALLOWED = {
-    "scripts/deploy-site.sh": ("node -e", "parses wrangler's JSON answers with Node's built-ins"),
     "scripts/cloudflare-env.sh": ("node -e", "cf_api: one fetch to Cloudflare's API with the token, Node's built-ins"),
 }
 SHELL_CALL = re.compile(r"(?:^\s*|[;&|(`]\s*|\$\(\s*|\bexec\s+|\bif\s+!?\s*|\bthen\s+)"
@@ -206,7 +205,7 @@ def host_call_problems(path, text, allowed):
     return problems
 
 
-WRANGLER_CALLERS = ("scripts/deploy-site.sh", "scripts/cloudflare-env.sh")
+WRANGLER_CALLERS = ("scripts/cloudflare-env.sh",)
 
 
 class HostEntryPoints(unittest.TestCase):
@@ -237,7 +236,7 @@ class HostEntryPoints(unittest.TestCase):
                           "could not reach api.cloudflare.com"])
         self.assertEqual(sandbox.proxy_refusals(""), [])
 
-    SHELL = ["scripts/deploy-site.sh", "scripts/cloudflare-env.sh", "scripts/ci-local.sh"]
+    SHELL = ["scripts/cloudflare-env.sh", "scripts/ci-local.sh"]
 
     def test_they_run_only_what_the_allowlist_names(self):
         allowed = allowlisted()
@@ -259,7 +258,7 @@ class HostEntryPoints(unittest.TestCase):
 
     def test_the_python_entry_points_start_only_listed_scripts(self):
         allowed = allowlisted()
-        entry_points = ["scripts/integration-pipeline.py", "scripts/ci_local.py", "scripts/site-deploy-diff.py",
+        entry_points = ["scripts/integration-pipeline.py", "scripts/ci_local.py",
                         "scripts/release-evidence.py"]
         for path in entry_points:
             with self.subTest(path=path):
@@ -334,12 +333,6 @@ class ChecksGuard(unittest.TestCase):
 
 
 class Deploy(unittest.TestCase):
-    def test_the_site_builds_in_the_runner(self):
-        text = (ROOT / "scripts/deploy-site.sh").read_text(encoding="utf-8")
-        code = "\n".join(l for l in text.splitlines() if not l.lstrip().startswith("#"))
-        self.assertIn('python3 -I -S "$sandbox_launcher" site', code)
-        self.assertNotIn("build-site.sh", code)
-
     def test_the_outputs_come_back_only_under_their_directories(self):
         tree = Path(tempfile.mkdtemp(prefix="site-out-"))
         self.addCleanup(shutil.rmtree, tree, ignore_errors=True)

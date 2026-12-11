@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -199,6 +200,25 @@ func (s *Server) deleteAgent(w http.ResponseWriter, r *http.Request) {
 	}
 	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&input) != nil || input.Version == nil {
 		problem(w, 400, "invalid_request", "version is required")
+		return
+	}
+	// A guardrail that names the agent (agent:<id>) keeps it: without it the
+	// configuration would not load on any replica. A YAML agent comes back
+	// when its override goes.
+	id := r.PathValue("agent_id")
+	c, err := cloneConfig(s.config.Load())
+	if err != nil {
+		s.fail(w, r, 500, "internal_error", "Cannot copy configuration", err)
+		return
+	}
+	c.Agents = slices.DeleteFunc(c.Agents, func(a config.Agent) bool { return a.ID == id })
+	for _, base := range s.base.Agents {
+		if base.ID == id {
+			c.Agents = append(c.Agents, base)
+		}
+	}
+	if err = c.Validate(); err != nil {
+		problem(w, 422, "agent_in_use", err.Error())
 		return
 	}
 	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)

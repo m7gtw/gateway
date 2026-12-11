@@ -5,7 +5,7 @@
 #   2. the hosted build of the site (DOCS_SITE_TARGET=hosted), under /docs/;
 #   3. the Pages root: _headers, _redirects, robots.txt, llms.txt, 404.html;
 #   4. the offline checks of the result (links, SEO, CSP, budgets).
-# scripts/deploy-hosted-docs.sh uploads it. The gateway
+# The docs-only upload was retired: the site workflow deploys docs and landing together. The gateway
 # build that docs_site.dir serves is still `npm --prefix docs-site run build`
 # (docs-site/dist/); the two never share an output directory.
 # Pass --offline to install from the local npm cache only.

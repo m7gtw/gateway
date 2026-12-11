@@ -487,7 +487,8 @@ func valuationAnswer(value any) any {
 		copy["response"] = valuationAnswer(nested)
 		return copy
 	}
-	if object["object"] != "response" {
+	// A compaction (POST /v1/responses/compact) echoes the same settings.
+	if object["object"] != "response" && object["object"] != "response.compaction" {
 		return value
 	}
 	copy := maps.Clone(object)

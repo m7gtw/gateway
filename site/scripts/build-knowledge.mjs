@@ -8,9 +8,9 @@
 // it into sections, and writes to site/build/ (ignored by Git):
 //   features.md     the feature document, one file, for reading and review
 //   knowledge.sql   the statements that replace the D1 table kb (FTS5), all at once
-//   knowledge.json  the sections and the hash; deploy-site.sh loads only the
+//   knowledge.json  the sections and the hash; the site deploy loads only the
 //                   sections that changed (site/scripts/kb-diff.mjs)
-//   knowledge.hash  the content hash; scripts/deploy-site.sh skips the load
+//   knowledge.hash  the content hash; the site deploy skips the load
 //                   when D1 already holds it
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { createHash } from "node:crypto";

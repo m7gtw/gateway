@@ -2,29 +2,45 @@ package telemetry
 
 import "sync/atomic"
 
-// The resource identity of every exported signal:
-// service.name, and service.version and deployment.environment.name when
-// they are known. It is set once at startup, before the exporters run,
-// and read by each send; a test that never sets it exports the service
-// name alone.
+// The resource identity of every exported signal: service.name,
+// service.instance.id, and service.version, deployment.environment.name and
+// the Kubernetes pod and namespace when they are known. It is set once at
+// startup, before the exporters run, and read by each send; a test that
+// never sets it exports the service name alone.
 
 // serviceName is the fixed service.name of the gateway's signals.
 const serviceName = "m7gtw"
 
 var resourceAttrs atomic.Pointer[[]attribute]
 
-// SetResource records the resource identity. An empty version or
-// environment leaves its attribute out. deployment.environment is written
-// next to deployment.environment.name: the older name is what several
-// backends still read to tag a service.
-func SetResource(version, environment string) {
+// Resource is the identity SetResource records; an empty field leaves its
+// attribute out.
+type Resource struct {
+	Version, Environment string
+	// InstanceID is service.instance.id, unique per replica: without it
+	// the cumulative series two replicas push carry the same resource and
+	// a backend merges them into one.
+	InstanceID string
+	// PodName and Namespace are k8s.pod.name and k8s.namespace.name.
+	PodName, Namespace string
+}
+
+// SetResource records the resource identity. deployment.environment is
+// written next to deployment.environment.name: the older name is what
+// several backends still read to tag a service.
+func SetResource(r Resource) {
 	attrs := []attribute{{Key: "service.name", Value: anyValue{StringValue: serviceName}}}
-	if version != "" {
-		attrs = append(attrs, attribute{Key: "service.version", Value: anyValue{StringValue: version}})
+	add := func(key, value string) {
+		if value != "" {
+			attrs = append(attrs, attribute{Key: key, Value: anyValue{StringValue: value}})
+		}
 	}
-	if environment != "" {
-		attrs = append(attrs, attribute{Key: "deployment.environment.name", Value: anyValue{StringValue: environment}}, attribute{Key: "deployment.environment", Value: anyValue{StringValue: environment}})
-	}
+	add("service.instance.id", r.InstanceID)
+	add("service.version", r.Version)
+	add("deployment.environment.name", r.Environment)
+	add("deployment.environment", r.Environment)
+	add("k8s.pod.name", r.PodName)
+	add("k8s.namespace.name", r.Namespace)
 	resourceAttrs.Store(&attrs)
 }
 

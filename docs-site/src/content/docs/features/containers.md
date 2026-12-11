@@ -14,7 +14,7 @@ Containers are the sandboxes where the Responses code interpreter (and the hoste
 | What it does | Serves the OpenAI Containers API (`/v1/containers` and container files) with an ownership table per team: lists show only the caller's containers, and Responses may only use, or reuse through input items, containers of the caller's owner |
 | Edition | [Community](/docs/operate/editions/) |
 | Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
-| When on | containers behave as described below; the session is billed by the provider, outside budget and TPM |
+| When on | containers behave as described below; under a budget, creating a container is priced at its approved per-container rate; TPM does not count it |
 | When off | `/v1/containers` answers `404 feature_disabled`, and Responses passes containers through without checking the owner |
 | Requires | `openai_responses` and PostgreSQL |
 | Change it | YAML; at run time from the console (**Settings & sources**) or `PUT /api/v1/admin/features/containers` when `feature_management` is on |
@@ -71,7 +71,8 @@ client.containers.delete(box.id)
 | **Responses** | Every container cited in the request must belong to the key's owner: `container` of a `code_interpreter` tool, `container_reference` of a `shell` tool, and `container_id` of `code_interpreter_call`/`shell_call` items in `input`. The request goes to those containers' provider, even on a multi-target alias |
 | **Auto mode** | `container: {"type": "auto"}` keeps working. The container the provider creates becomes owned by the key's owner, in JSON and in the stream, before the event reaches the client. `file_ids` in auto mode is refused (400 `invalid_container`): those IDs would be provider files |
 | **Refused** | `skills` with `skill_reference` at creation (the provider's skill belongs to the whole account); unknown query parameters |
-| **Usage** | Each call goes into the ledger as `containers`, with no tokens. The session is billed by the provider, outside budget and TPM |
+| **Usage** | Each call goes into the ledger as `containers`, with no tokens. TPM does not count a container |
+| **Budget** | Under a budget, `POST /v1/containers` is priced at the approved `container` rate of the provider connection and the memory limit (`1g` when the request names none, `4g`, `16g` or `64g`). It is reserved before the provider is called and settled as one container once the provider returns its ID, even if the gateway deletes it afterwards; a provider refusal is a known zero, and a failure or an unreadable answer is held as unknown. Without an approved rate it answers `422 quota_profile_unsupported`, a spent budget `429 quota_exceeded`, and nothing is sent. Containers the provider creates in auto mode during a Responses call are not priced here. See [per-call rates](/docs/features/budgets-and-tpm/#per-call-rates) |
 | **Console** | **Containers** screen: containers by team, origin (API or Responses), last state, memory, expiration, and deletion for the team admin |
 
 ## Errors
@@ -93,7 +94,7 @@ client.containers.delete(box.id)
 - Expiration is the provider's (20 minutes without activity, by default); the console shows the last reported state.
 - Uploads up to 50 MiB.
 - Deleting a team does not delete its containers at the provider; they expire on their own.
-- The session cost does not go into budget, TPM, or valuation: the provider does not report usage per container.
+- A budget counts a container at your approved per-container rate, not at its session time: the provider does not report usage per container, so the rate is your estimate of one container's cost. TPM and valuation do not count it.
 
 ## Admin API routes
 

@@ -1,7 +1,7 @@
 import { configParameterCatalog } from "./parameterCatalog.ts";
 import { policyEnum } from "./policyConstraints.ts";
 import { matchingParameterCatalog } from "./parameterCatalog.ts";
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { FlaskConical, Plus, ShieldAlert, X } from "lucide-react";
 import { api, can, type Config } from "./api";
 import { Empty } from "./components";
@@ -94,6 +94,8 @@ export function GuardrailsPage({
     "guardrails",
   );
   const [detectors, setDetectors] = useState<string[]>([]);
+  // Agents (agent:<id>) and MCP servers (mcp:<id>) a guardrail may name.
+  const [targets, setTargets] = useState<string[]>([]);
   const [streaming, setStreaming] = useState<GuardrailStreaming | null>(null);
   const [version, setVersion] = useState(config.version);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -120,10 +122,12 @@ export function GuardrailsPage({
         data: View[];
         detectors: string[];
         guardrail_streaming?: GuardrailStreaming;
+        targets?: string[];
       }>("/guardrails");
       if (id !== request.current) return;
       setItems(result.data);
       setDetectors(result.detectors);
+      setTargets(result.targets || []);
       setStreaming(result.guardrail_streaming || null);
       setVersion(result.version);
     } catch (e) {
@@ -297,6 +301,7 @@ export function GuardrailsPage({
       provider: g?.provider ? { ...g.provider } : undefined,
       refusal: g?.refusal || "",
       stream: g?.stream,
+      tool_calls: g?.tool_calls,
       disabled: !!g?.disabled,
       default_on: g?.default_on,
       selectable_teams: g?.selectable_teams,
@@ -588,6 +593,35 @@ export function GuardrailsPage({
                     <small>{streamingSummary(streaming)}</small>
                   </label>
                 )}
+              {(draft.stages || []).includes("input") && !draft.provider && (
+                <label className="guardrail-text">
+                  Assistant's tool calls in the history
+                  <select
+                    aria-label="Assistant's tool calls in the history"
+                    value={draft.tool_calls || ""}
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        tool_calls:
+                          e.target.value === "read" ||
+                          e.target.value === "ignore"
+                            ? e.target.value
+                            : undefined,
+                      })
+                    }
+                  >
+                    <option value="">
+                      Default (a block reads them, a mask leaves them)
+                    </option>
+                    <option value="read">Read</option>
+                    <option value="ignore">Leave as sent</option>
+                  </select>
+                  <small>
+                    Answers are always read, tool calls included, while
+                    guardrail_tool_calls is on.
+                  </small>
+                </label>
+              )}
               <label>
                 <input
                   type="checkbox"
@@ -1383,25 +1417,42 @@ export function GuardrailsPage({
                 <div className="identity-message">{parsed.error}</div>
               )}
               <div className="identity-field-title">
-                Models (none selected = every model)
+                Models (none selected here or below = every model, agent and MCP
+                server)
               </div>
-              <div className="identity-checks">
-                {models.map((m) => (
-                  <label key={m}>
-                    <input
-                      type="checkbox"
-                      checked={!!draft.models?.includes(m)}
-                      onChange={(e) =>
-                        setDraft({
-                          ...draft,
-                          models: toggle(draft.models, m, e.target.checked),
-                        })
-                      }
-                    />
-                    {m}
-                  </label>
-                ))}
-              </div>
+              {[models, targets].map(
+                (names, i) =>
+                  names.length > 0 && (
+                    <Fragment key={i}>
+                      {i > 0 && (
+                        <div className="identity-field-title">
+                          Agents and MCP servers
+                        </div>
+                      )}
+                      <div className="identity-checks">
+                        {names.map((m) => (
+                          <label key={m}>
+                            <input
+                              type="checkbox"
+                              checked={!!draft.models?.includes(m)}
+                              onChange={(e) =>
+                                setDraft({
+                                  ...draft,
+                                  models: toggle(
+                                    draft.models,
+                                    m,
+                                    e.target.checked,
+                                  ),
+                                })
+                              }
+                            />
+                            {m}
+                          </label>
+                        ))}
+                      </div>
+                    </Fragment>
+                  ),
+              )}
               <label className="guardrail-text">
                 Simulator sample (never sent upstream or stored)
                 <textarea
@@ -1491,7 +1542,9 @@ export function GuardrailsPage({
                         ].join(", ")}
                   </span>
                   <span className="identity-scopes">
-                    {g.models?.length ? g.models.join(", ") : "All models"}
+                    {g.models?.length
+                      ? g.models.join(", ")
+                      : "All models, agents and MCP servers"}
                   </span>
                   <span className={g.disabled ? "status-off" : "status-on"}>
                     {g.disabled ? "Disabled" : "Active"}

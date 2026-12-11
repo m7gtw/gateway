@@ -71,7 +71,7 @@ Every member is always present. `null` means unknown or not applicable, never ze
 | `duration_ms` | integer | Same value as the usage record and the console's Request logs. |
 | `ttfb_ms` | integer or null | Time to the first body byte the gateway wrote (time to first token for streams); null when nothing was written. |
 | `method`, `route` | string | HTTP method and route pattern, such as `POST /v1/chat/completions`. |
-| `operation` | string | The route's operation: `chat`, `messages`, `responses`, `generate_content`, `embeddings`, `moderations`, `rerank`, `images`, `audio_speech`, `audio_transcriptions`, `video`, `ocr`, `realtime`, `mcp_tools_call`, `mcp_tools_list` and so on. |
+| `operation` | string | The route's operation: `chat`, `messages`, `responses`, `generate_content`, `embeddings`, `moderations`, `rerank`, `images`, `audio_speech`, `audio_transcriptions`, `video`, `ocr`, `realtime`, `mcp_tools_call`, `mcp_tools_list` and, for a control request a key counts that calls no model (a file or batch, a prompt, an evaluation, a score, a trace, a skill feed, an agent list, MCP ingress), `files`, `batches`, `prompts`, `evals`, `evaluations`, `evaluators`, `reviews`, `scores`, `traces`, `skills`, `agents` or `mcp` ([usage rows of control requests](/docs/features/rate-limits/#a-control-request-leaves-a-usage-row)) and so on. |
 | `internal` | boolean | `true` for a call the gateway made to itself on behalf of a client. |
 | `requested_model` | string or null | The model name the client sent. Differs from `model` only when the client used a [model alias](/docs/features/model-aliases/). Null when the request was refused before its model was resolved. |
 | `model` | string or null | The canonical model that served the request. |

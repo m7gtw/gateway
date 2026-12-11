@@ -176,6 +176,17 @@ func (s *Server) mcpExecute(w http.ResponseWriter, r *http.Request, call bool) {
 		zero := int64(0)
 		u.operation, u.inputTokens, u.outputTokens = mcpOperation(call), &zero, &zero
 	}
+	// A tool call is priced under a budget; a listing is discovery and
+	// stays free, through every entry point (REST, ingress, composition,
+	// code mode), which all run here.
+	var charge *callCharge
+	if call {
+		var ok bool
+		if charge, ok = s.reserveCall(w, r, func() quotaCall { return toolQuotaCall(trust, name) }); !ok {
+			return
+		}
+		defer s.settleCall(r, charge)
+	}
 	// The record is written before anything is sent.
 	argsBytes := 0
 	if call {
@@ -189,8 +200,18 @@ func (s *Server) mcpExecute(w http.ResponseWriter, r *http.Request, call bool) {
 	w = audited
 	ctx = r.Context()
 	defer record.finish(ctx, audited)
+	// The server's input guardrails read the arguments before anything is
+	// sent; a mask rewrites what the server gets (guardrail_agents.go). The
+	// Mcp-Param-* headers are checked against what the client sent.
+	clientArgs := args
+	if call {
+		var ok bool
+		if args, ok = s.mcpGuardArguments(w, r, trust.ID, args); !ok {
+			return
+		}
+	}
 	if trust.Kind == "openapi" {
-		s.openAPIExecute(w, r, k, trust, call, name, args)
+		s.openAPIExecute(w, r, k, trust, call, name, args, charge)
 		return
 	}
 	var credential string
@@ -347,7 +368,7 @@ func (s *Server) mcpExecute(w http.ResponseWriter, r *http.Request, call bool) {
 			}
 			// A stateless ingress call must mirror the tool's x-mcp-header
 			// parameters exactly (2026-07-28); nothing is sent otherwise.
-			if e := mcpCheckParamHeaders(ctx, tool, args); e != nil {
+			if e := mcpCheckParamHeaders(ctx, tool, clientArgs); e != nil {
 				status = 400
 				// gateway:problem-client the adjacent assignment bounds this validation status to 400 409 or 404
 				problem(w, status, "mcp_header_mismatch", "Mcp-Param headers do not match the tool arguments")
@@ -358,7 +379,17 @@ func (s *Server) mcpExecute(w http.ResponseWriter, r *http.Request, call bool) {
 				s.fail(w, r, status, "mcp_audit_unavailable", "The MCP execution record could not be written; nothing was sent", e)
 				return
 			}
-			result, e := session.Call(ctx, tool, args)
+			rails := s.targetAnswerGuardrails(r, config.GuardrailMCPPrefix, trust.ID)
+			callCtx := ctx
+			if slices.ContainsFunc(rails, func(g config.Guardrail) bool { return !g.Monitor() }) {
+				// A progress message arrives before the answer it describes
+				// and cannot be held for the output guardrails: it is
+				// dropped, and the progress itself still flows.
+				callCtx = mcpclient.WithoutProgressMessages(ctx)
+			}
+			charge.send()
+			result, e := session.Call(callCtx, tool, args)
+			mcpCallAnswer(charge, e)
 			if e != nil {
 				if errors.Is(e, mcpclient.ErrArguments) || errors.Is(e, mcpclient.ErrSchema) {
 					status = 400
@@ -372,8 +403,7 @@ func (s *Server) mcpExecute(w http.ResponseWriter, r *http.Request, call bool) {
 			if isError, ok := mcpToolErrorOf(result); ok {
 				record.setToolError(isError)
 			}
-			status = 200
-			_ = json.NewEncoder(w).Encode(map[string]any{"protocol_version": mcpclient.ProtocolVersion, "upstream_protocol_version": session.Negotiated(), "result": result})
+			status = s.mcpWriteAnswer(w, r, rails, map[string]any{"protocol_version": mcpclient.ProtocolVersion, "upstream_protocol_version": session.Negotiated(), "result": result})
 			return
 		}
 	}
@@ -386,6 +416,29 @@ func (s *Server) mcpExecute(w http.ResponseWriter, r *http.Request, call bool) {
 	status = 404
 	// gateway:problem-client the adjacent assignment bounds this validation status to 400 409 or 404
 	problem(w, status, "not_found", "MCP tool unavailable in the supported schema profile")
+}
+
+// toolQuotaCall is the rate a tool call reserves against: the server's ID,
+// the tool's name and the server's endpoint fingerprint.
+func toolQuotaCall(trust *config.MCPExecutionServer, name string) quotaCall {
+	return quotaCall{unit: config.QuotaUnitToolCall, providerID: trust.ID, model: name, variant: "mcp", connection: config.QuotaToolConnection(*trust)}
+}
+
+// mcpCallAnswer records what a tool call's outcome proves. A result,
+// even one the tool marks as an error, is the server's answer to a call
+// it ran. Arguments, schema and header checks fail before the call leaves;
+// a refused credential is a refusal before work. Anything else (no
+// answer, a timeout, a server error, an answer outside the protocol) is
+// unknown.
+func mcpCallAnswer(charge *callCharge, e error) {
+	switch {
+	case e == nil:
+		charge.answer(http.StatusOK, true)
+	case errors.Is(e, mcpclient.ErrArguments), errors.Is(e, mcpclient.ErrSchema), errors.Is(e, mcpclient.ErrTool), errors.Is(e, mcpclient.ErrHeaderMismatch):
+		charge.unsent()
+	case errors.Is(e, mcpclient.ErrUnauthorized):
+		charge.answer(http.StatusUnauthorized, true)
+	}
 }
 
 func (s *Server) mcpRegistryScopes(r *http.Request, id string) []string {

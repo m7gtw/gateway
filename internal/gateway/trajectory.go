@@ -662,14 +662,14 @@ func (s *Server) trajectoryDecision(ctx context.Context, d autoRouteDecision, c 
 func (s *Server) finishTrajectory(d autoRouteDecision, c *config.Config, model *config.Model, in autoRouteInput, state trajectoryState, step trajectoryStep, permitted func(string) bool) autoRouteDecision {
 	a := model.AutoRoute
 	d.Reason, d.HoldRemaining = step.reason, step.holdRemaining
-	alias := a.Default
 	if step.position >= 0 {
 		d.Tier = config.ComplexityTiers[step.position]
-		alias = a.Tiers[d.Tier]
+		alias := a.Tiers[d.Tier]
 		if !permitted(alias) {
 			// As in complexity: a tier the key may not call falls to the
 			// default, never to another tier, and leaves no hold behind.
 			d.Reason, d.Tier, d.HoldRemaining = "tier_not_permitted", "", 0
+			s.gateModality(c, a, &d, in.modalities, permitted)
 			return d
 		}
 		d.Route, d.Target = d.Tier, alias
@@ -683,8 +683,15 @@ func (s *Server) finishTrajectory(d autoRouteDecision, c *config.Config, model *
 	if d.Target == "" {
 		return d
 	}
+	// A move for the request's input serves this turn only: the session
+	// keeps the tier it was decided on, and the cache transition names the
+	// alias that really serves.
+	s.gateModality(c, a, &d, in.modalities, permitted)
+	if d.Modality != nil && d.Modality.Refused != "" {
+		return d
+	}
 	if in.session != nil {
-		step.next.visit(state, alias)
+		step.next.visit(state, d.Target)
 		d.Transition = step.next.transition
 		if !in.dryRun {
 			s.trajectory.save(c, model, *in.session, step.next)

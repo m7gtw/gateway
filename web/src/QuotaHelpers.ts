@@ -484,6 +484,24 @@ function validServiceTiers(value: unknown, rate: Record<string, unknown>) {
     },
   );
 }
+// Per-call units: the model their rate names ("" for any) and the
+// variants they accept, as the gateway validates them.
+const quotaCallUnits: Record<string, [string, string[]]> = {
+  agent_call: ["agent", ["a2a", "ag_ui"]],
+  tool_call: ["", ["mcp"]],
+  fine_tuning_job: ["", ["supervised", "dpo", "reinforcement"]],
+  container: ["container", ["1g", "4g", "16g", "64g"]],
+};
+function validQuotaCallRate(
+  unit: string,
+  model: unknown,
+  variant: string,
+): boolean {
+  const call = quotaCallUnits[unit];
+  return (
+    !call || ((!call[0] || model === call[0]) && call[1].includes(variant))
+  );
+}
 function validQuotaRatePricing(rate: Record<string, unknown>): boolean {
   if (rate.unit === undefined || rate.unit === "") {
     return (
@@ -516,11 +534,12 @@ function validQuotaRatePricing(rate: Record<string, unknown>): boolean {
   if (textRateFields.some((field) => rate[field] !== undefined)) return false;
   return (
     typeof rate.unit === "string" &&
-    ["image", "audio_second", "video_second", "rerank_search"].includes(
-      rate.unit,
-    ) &&
+    ["image", "audio_second", "video_second", "rerank_search"]
+      .concat(Object.keys(quotaCallUnits))
+      .includes(rate.unit) &&
     typeof rate.variant === "string" &&
     /^[a-z0-9][a-z0-9_-]{0,127}$/.test(rate.variant) &&
+    validQuotaCallRate(rate.unit, rate.model, rate.variant) &&
     (rate.input_usd_per_million === undefined ||
       rate.input_usd_per_million === "" ||
       rate.input_usd_per_million === "0") &&

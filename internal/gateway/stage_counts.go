@@ -51,6 +51,10 @@ func stageCountedRequest(r *http.Request) bool {
 	if !inferencePath(path) || r.Method != http.MethodPost && path != "/v1/realtime" {
 		return false
 	}
+	if path == "/v1/responses/compact" {
+		// A compaction calls the model, under the lifecycle prefix.
+		return true
+	}
 	for _, prefix := range stageResourcePrefixes {
 		if strings.HasPrefix(path, prefix) {
 			return false

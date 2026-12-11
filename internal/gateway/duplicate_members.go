@@ -35,17 +35,23 @@ func (s *Server) refuseRepeatedMembers(w http.ResponseWriter, r *http.Request, a
 // A monitor does not count: it must not change what a request gets,
 // so it evaluates the decoded body as is.
 func (s *Server) inputGuardrailsApply(r *http.Request, aliases []string) bool {
+	return s.enforcingInputGuardrail(r, aliases) != ""
+}
+
+// enforcingInputGuardrail is the ID of the first enforcing input guardrail
+// of the aliases, or "" when none runs.
+func (s *Server) enforcingInputGuardrail(r *http.Request, aliases []string) string {
 	c := s.current(r)
 	if !c.Features["guardrails"] {
-		return false
+		return ""
 	}
 	runs := s.policyFilter(r, c, aliases)
 	for _, g := range c.Guardrails {
 		if slices.ContainsFunc(aliases, g.AppliesTo) && g.RunsAt("input") && runs(g) && !g.Monitor() {
-			return true
+			return g.ID
 		}
 	}
-	return false
+	return ""
 }
 
 // repeatsMember reports whether any object in raw, a JSON document the

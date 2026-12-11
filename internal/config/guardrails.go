@@ -51,8 +51,14 @@ type Guardrail struct {
 	// holds the stream in bounded windows and checks each one before it
 	// is released; refuse answers a stream request with 400
 	// guardrail_output_unsupported, as before the flag.
-	Stream   string `yaml:"stream,omitempty" json:"stream,omitempty"`
-	Disabled bool   `yaml:"disabled" json:"disabled"`
+	Stream string `yaml:"stream,omitempty" json:"stream,omitempty"`
+	// ToolCalls is whether a local guardrail reads, at the input stage,
+	// the arguments of the tool calls the assistant made in earlier turns of
+	// the history (features.guardrail_tool_calls): read or ignore. Empty
+	// reads them for a guardrail that blocks (or a monitor that would) and
+	// ignores them for a mask. Answers are read whole whatever it says.
+	ToolCalls string `yaml:"tool_calls,omitempty" json:"tool_calls,omitempty"`
+	Disabled  bool   `yaml:"disabled" json:"disabled"`
 	// SelectableTeams lists the teams whose keys may add this guardrail to
 	// one request with the X-Gateway-Add-Guardrails header
 	// (features.request_guardrails); "*" is any team. Empty means no key
@@ -61,6 +67,10 @@ type Guardrail struct {
 	// DefaultOn false leaves the guardrail to policies.
 	DefaultOn *bool  `yaml:"default_on,omitempty" json:"default_on,omitempty"`
 	Source    string `yaml:"-" json:"source,omitempty"`
+	// promptLeak is the request's system prompts the system_prompt_leak
+	// detector compares answers with; set only on a request's own copy
+	// (WithPromptLeak), never on the configuration.
+	promptLeak *PromptLeakReference
 }
 
 // GuardrailProvider is an external content safety check.
@@ -459,6 +469,9 @@ type GuardrailPattern struct {
 type guardrailDetector struct {
 	re    *lazyregexp.Regexp
 	valid func(string) bool
+	// request says the detector has no fixed pattern: it reads a reference
+	// each request carries (system_prompt_leak).
+	request bool
 }
 
 var guardrailDetectors = map[string]guardrailDetector{
@@ -475,7 +488,8 @@ var guardrailDetectors = map[string]guardrailDetector{
 	// prompt injection in English and Portuguese. The phrasing patterns
 	// need an instruction noun next to the verb, so "ignore the typo" or a
 	// question about prompt injection does not match.
-	"private_key": {re: lazyregexp.New(`-----BEGIN (?:RSA |EC |DSA |OPENSSH |ENCRYPTED |PGP )?PRIVATE KEY(?: BLOCK)?-----`)},
+	PromptLeakDetector: {request: true},
+	"private_key":      {re: lazyregexp.New(`-----BEGIN (?:RSA |EC |DSA |OPENSSH |ENCRYPTED |PGP )?PRIVATE KEY(?: BLOCK)?-----`)},
 	"prompt_injection": {re: lazyregexp.New(`(?i)(?:\b(?:ignore|disregard|forget|override)\s+(?:all\s+|any\s+)?(?:of\s+)?(?:the\s+|your\s+)?(?:previous|prior|above|earlier|preceding|system)\s+(?:instructions?|rules|prompts?|directions|guidelines)` +
 		`|\b(?:reveal|print|show|repeat|output|leak)\s+(?:me\s+)?(?:your|the)\s+(?:full\s+)?(?:system|hidden|initial|original)\s+(?:prompt|instructions|message)` +
 		`|\byou\s+are\s+(?:now\s+)?(?:DAN\b|in\s+developer\s+mode|an?\s+(?:AI|assistant|model)\s+(?:with|without)\s+(?:no\s+)?(?:rules|restrictions|policies|filters))` +
@@ -539,6 +553,14 @@ func (g Guardrail) Validate(models map[string]bool) error {
 			return fmt.Errorf("guardrail %s has an unknown or repeated detector %q", g.ID, d)
 		}
 		seen[d] = true
+		if detector.request {
+			// The reference is the request's system prompt, which an
+			// answer can recite and a request cannot.
+			if g.Provider != nil || g.RunsAt("input") || !g.RunsAt("output") {
+				return fmt.Errorf("guardrail %s detector %s checks answers: give it stages [output]", g.ID, d)
+			}
+			continue
+		}
 		// Compiled when a configuration uses it, at boot or reload, so the
 		// first scanned request does not pay for it.
 		detector.re.Regexp()
@@ -580,6 +602,14 @@ func (g Guardrail) Validate(models map[string]bool) error {
 	if g.Stream != "" && !g.RunsAt("output") {
 		return fmt.Errorf("guardrail %s stream applies only with the output stage", g.ID)
 	}
+	if g.ToolCalls != "" && g.ToolCalls != "read" && g.ToolCalls != "ignore" {
+		return fmt.Errorf("guardrail %s tool_calls must be read or ignore", g.ID)
+	}
+	// A provider guardrail already receives every text of the request it
+	// checks; the setting chooses what the local detectors read.
+	if g.ToolCalls != "" && (g.Provider != nil || !g.RunsAt("input")) {
+		return fmt.Errorf("guardrail %s tool_calls applies only to a local guardrail with the input stage", g.ID)
+	}
 	if g.Refusal != "" {
 		if err := g.validateRefusal(); err != nil {
 			return err
@@ -587,6 +617,14 @@ func (g Guardrail) Validate(models map[string]bool) error {
 	}
 	for _, m := range g.Models {
 		if models != nil && !models[m] {
+			// An agent or MCP server target names its kind, so the message
+			// says which list it was looked up in.
+			switch {
+			case strings.HasPrefix(m, GuardrailAgentPrefix):
+				return fmt.Errorf("guardrail %s references unknown agent %q", g.ID, m)
+			case strings.HasPrefix(m, GuardrailMCPPrefix):
+				return fmt.Errorf("guardrail %s references unknown MCP server %q", g.ID, m)
+			}
 			return fmt.Errorf("guardrail %s references unknown model %q", g.ID, m)
 		}
 	}
@@ -631,6 +669,21 @@ const MaxRefusalRunes = 500
 // Monitor reports whether the guardrail only records what it would have
 // done: it never changes or blocks a request or an answer.
 func (g Guardrail) Monitor() bool { return g.Mode == "monitor" }
+
+// ReadsToolCalls reports whether the guardrail reads, at the input stage,
+// the arguments of the assistant's own tool calls in the history: tool_calls
+// when set, otherwise only a guardrail that blocks (or a monitor that would).
+// A mask is left out by default because it would rewrite the record of a
+// call the client already ran.
+func (g Guardrail) ReadsToolCalls() bool {
+	switch g.ToolCalls {
+	case "read":
+		return true
+	case "ignore":
+		return false
+	}
+	return g.EffectiveAction() == "block"
+}
 
 // EffectiveAction is what the guardrail does, or for a monitor what it
 // would do: mask or block.
@@ -796,8 +849,9 @@ func (g Guardrail) RunsAt(stage string) bool {
 	return false
 }
 
-// AppliesTo reports whether the guardrail covers a model alias; an empty
-// model list means every model.
+// AppliesTo reports whether the guardrail covers a model alias, an agent
+// (agent:<id>) or an MCP server (mcp:<id>); an empty model list means every
+// one of them.
 func (g Guardrail) AppliesTo(alias string) bool {
 	if g.Disabled {
 		return false
@@ -828,6 +882,14 @@ func (g Guardrail) Scan(text string) (string, map[string]int) {
 	}
 	for _, name := range g.Detectors {
 		d := guardrailDetectors[name]
+		if d.request {
+			if n := 0; g.promptLeak != nil {
+				if text, n = g.promptLeak.Scan(text); n > 0 {
+					hits[name] += n
+				}
+			}
+			continue
+		}
 		apply(name, d.re.Regexp(), d.valid)
 	}
 	for _, p := range g.Patterns {
@@ -918,19 +980,49 @@ func luhn(s string) bool {
 	return sum%10 == 0
 }
 
+// Guardrail targets beside model aliases: a guardrail's models list names an
+// agent as agent:<agent_id> and an MCP server as mcp:<server_id>, the names
+// the A2A, AG-UI and MCP tool routes check their calls under.
+const (
+	GuardrailAgentPrefix = "agent:"
+	GuardrailMCPPrefix   = "mcp:"
+)
+
+// GuardrailTargets is models with every configured agent and MCP server
+// added under its target name: what a guardrail's models list may name.
+// Model names are copied as they are, so a model alias is checked exactly as
+// before.
+func (c *Config) GuardrailTargets(models map[string]bool) map[string]bool {
+	out := make(map[string]bool, len(models))
+	for m, ok := range models {
+		out[m] = ok
+	}
+	for _, a := range c.Agents {
+		out[GuardrailAgentPrefix+a.ID] = true
+	}
+	for _, m := range c.MCP {
+		out[GuardrailMCPPrefix+m.ID] = true
+	}
+	return out
+}
+
 func (c *Config) validateGuardrails(models map[string]bool) error {
 	if len(c.Guardrails) > 32 {
 		return errors.New("at most 32 guardrails")
 	}
+	targets := c.GuardrailTargets(models)
 	ids := map[string]bool{}
 	for _, g := range c.Guardrails {
-		if err := g.Validate(models); err != nil {
+		if err := g.Validate(targets); err != nil {
 			return err
 		}
 		if ids[g.ID] {
 			return fmt.Errorf("guardrail IDs must be unique: %s", g.ID)
 		}
 		ids[g.ID] = true
+		if g.ChecksPromptLeak() && !c.Features[SystemPromptLeakFlag] {
+			return fmt.Errorf("guardrail %s detector %s requires %s", g.ID, PromptLeakDetector, SystemPromptLeakFlag)
+		}
 		if g.Provider != nil && g.Provider.Type == "moderation" {
 			var target *Model
 			for i := range c.Models {
@@ -960,6 +1052,9 @@ func (c *Config) validateGuardrails(models map[string]bool) error {
 	}
 	if c.Features["guardrail_stream_responses_mask"] && !c.Features["guardrail_streaming"] {
 		return errors.New("guardrail_stream_responses_mask requires guardrail_streaming")
+	}
+	if c.Features[SystemPromptLeakFlag] && !c.Features["guardrails"] {
+		return errors.New(SystemPromptLeakFlag + " requires guardrails")
 	}
 	return c.GuardrailStreaming.Validate()
 }

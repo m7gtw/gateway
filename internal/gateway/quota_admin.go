@@ -7,6 +7,7 @@ import (
 	"github.com/m7gtw/gateway/internal/store"
 	"github.com/m7gtw/gateway/internal/telemetry"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -103,6 +104,30 @@ func (s *Server) quotaCatalog(w http.ResponseWriter, r *http.Request) {
 	connections := []map[string]string{}
 	for _, p := range c.Providers {
 		connections = append(connections, map[string]string{"provider_id": p.ID, "connection": config.QuotaConnection(p), "protocol": p.Protocol, "base_url": sanitizedURL(p.BaseURL), "api_version": p.APIVersion})
+	}
+	// The agents and MCP servers a per-call rate can approve.
+	for _, a := range c.Agents {
+		connections = append(connections, map[string]string{"provider_id": a.ID, "unit": config.QuotaUnitAgentCall, "connection": config.QuotaAgentConnection(a), "protocol": a.EffectiveProtocol(), "base_url": sanitizedURL(a.URL), "api_version": ""})
+	}
+	servers := slices.Clone(s.base.MCPExecution.Servers)
+	if c.Features["mcp_connect"] {
+		managed, e := s.store.ListMCPManaged(ctx)
+		if e != nil {
+			s.quotaError(w, r, e)
+			return
+		}
+		for _, m := range managed {
+			if m.Status == "active" && !slices.ContainsFunc(servers, func(b config.MCPExecutionServer) bool { return b.ID == m.ID }) {
+				servers = append(servers, *managedTrust(m))
+			}
+		}
+	}
+	for _, trust := range servers {
+		kind := trust.Kind
+		if kind == "" {
+			kind = "mcp"
+		}
+		connections = append(connections, map[string]string{"provider_id": trust.ID, "unit": config.QuotaUnitToolCall, "connection": config.QuotaToolConnection(trust), "protocol": kind, "base_url": sanitizedURL(trust.EndpointURL), "api_version": ""})
 	}
 	adminJSONResponse(w, map[string]any{"configuration_version": configurationVersion, "quota_base_access": s.quotaBaseAccessView(r, c, v), "version": v.Version, "base_fingerprint": v.BaseFingerprint, "stored_base_fingerprint": v.StoredBaseFingerprint, "base_mismatch": v.BaseMismatch, "policies": v.Policies, "rates": v.Rates, "settings": effectiveQuotaSettingsResponse(v.Settings), "settings_source": v.SettingsSource, "connections": connections, "rates_source": func() string {
 		if v.RatesSource != "" {
@@ -454,7 +479,7 @@ func (s *Server) quotaRatesReplace(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for _, rate := range rates {
-		valid := false
+		valid := s.quotaRateCaller(r, rate)
 		for _, p := range s.current(r).Providers {
 			if p.ID == rate.ProviderID && quotaRateProviderProfile(p, rate) && rate.Connection == config.QuotaConnection(p) {
 				valid = true
@@ -571,6 +596,39 @@ func (s *Server) quotaRatesRevert(w http.ResponseWriter, r *http.Request) {
 	adminJSONResponse(w, map[string]any{"version": v})
 }
 
+// quotaRateCaller approves a per-call rate of an agent or an MCP tool: the
+// agent of that ID and protocol, or a trusted server of that ID granting
+// that tool, at its current endpoint.
+func (s *Server) quotaRateCaller(r *http.Request, rate config.QuotaRate) bool {
+	switch rate.Unit {
+	case config.QuotaUnitAgentCall:
+		for _, a := range s.current(r).Agents {
+			if a.ID == rate.ProviderID && a.EffectiveProtocol() == rate.Variant && rate.Connection == config.QuotaAgentConnection(a) {
+				return true
+			}
+		}
+	case config.QuotaUnitToolCall:
+		var trust *config.MCPExecutionServer
+		for i := range s.base.MCPExecution.Servers {
+			if s.base.MCPExecution.Servers[i].ID == rate.ProviderID {
+				trust = &s.base.MCPExecution.Servers[i]
+			}
+		}
+		if trust == nil {
+			trust = s.activeManagedTrust(r.Context(), r, rate.ProviderID)
+		}
+		if trust == nil || rate.Connection != config.QuotaToolConnection(*trust) {
+			return false
+		}
+		for _, grant := range trust.Tools {
+			if grant.Name == rate.Model {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // Approval is restricted to profiles implemented by quota admission. Registering
 // a provider never proves that its other protocols or billing units are covered.
 func quotaRateProviderProfile(provider config.Provider, rate config.QuotaRate) bool {
@@ -597,6 +655,10 @@ func quotaRateProviderProfile(provider config.Provider, rate config.QuotaRate) b
 			return rate.Model == "whisper-1" && rate.Variant == "whisper_duration"
 		case "rerank_search":
 			return rate.Variant == "cohere_v2"
+		case config.QuotaUnitFineTuningJob, config.QuotaUnitContainer:
+			// The native fine-tuning and Containers APIs; the variants
+			// are the methods and memory limits the provider documents.
+			return true
 		case "image":
 			variants := map[string]bool{}
 			if rate.Model == "dall-e-3" {

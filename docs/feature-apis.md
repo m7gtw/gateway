@@ -5,6 +5,7 @@ Besides chat, the gateway serves the other API families that SDKs expect, with t
 | API | What it does | Flag | Learn more |
 |---|---|---|---|
 | **Responses** | The OpenAI Responses API with state, retrieval, cancellation and background mode | `openai_responses`, `responses_lifecycle` | [Capabilities](capabilities.md) |
+| **Compaction** | `/v1/responses/compact`: a long Responses context window made shorter, metered like any model call | `openai_responses` | [Compaction](capabilities.md#compaction) |
 | **Conversations** | Conversations with signed IDs, owned by a team | `conversations` | [Capabilities](capabilities.md) |
 | **Realtime** | Real-time voice and text over WebSocket, with ephemeral tokens for the browser | `realtime`, `realtime_client_secrets` | [Realtime](realtime.md) |
 | **Files and Batches** | Files and batches in the OpenAI format, run by the gateway itself against any provider | `batches` | [Batches](batches.md) |

@@ -40,9 +40,24 @@ func (s *Server) writeGuardedAnswer(w http.ResponseWriter, r *http.Request, upst
 	// whole answer.
 	spanGuardrailMark(r)
 	body, err := io.ReadAll(io.LimitReader(upstream.Body, guardedAnswerLimit+1))
-	capture := newUsageCapture(usageFor(r))
-	_, _ = capture.Write(body)
-	capture.parse(usageFor(r))
+	// An agent's or an MCP tool's answer carries no model usage: its
+	// request row keeps what its route measured.
+	if !agentCapability(capability) {
+		capture := newUsageCapture(usageFor(r))
+		if capability == "generate_content" {
+			// Inline media blobs are observed empty, as on the relayed path.
+			_, _ = newGeminiReducingWriter(capture).Write(body)
+			capture.parseGemini(usageFor(r))
+		} else {
+			_, _ = capture.Write(body)
+			capture.parse(usageFor(r))
+		}
+		if u := usageFor(r); u != nil && upstream.StatusCode < 300 && strings.HasPrefix(capability, "audio_transcriptions") {
+			// The audio was transcribed and billed whatever the guardrails
+			// do with the transcript.
+			u.mediaUnits = capture.mediaUnits("audio_transcriptions")
+		}
+	}
 	// Monitor guardrails alone never change what the client gets:
 	// an answer they cannot inspect goes out as it came, as it would
 	// without them.
@@ -81,8 +96,32 @@ func (s *Server) writeGuardedAnswer(w http.ResponseWriter, r *http.Request, upst
 		}
 	}
 	guarded, blocked, total, monitorFindings, ok := scanAnswerMonitored(local, capability, body)
-	localBlocked := blocked
 	var categories []string
+	// The arguments of the answer's tool calls, on every answer
+	// (guardrail_tool_calls): a block blocks, a mask rewrites their string
+	// values in place, and a finding no mask can rewrite holds the answer.
+	if ok && blocked == "" && len(local) > 0 && guardToolCalls(s.current(r)) {
+		t := newToolArgScan(local)
+		out, parsed := scanAnswerToolCalls(t, capability, guarded)
+		for id, n := range t.total {
+			total[id] += n
+		}
+		for id, n := range t.monitor {
+			monitorFindings[id] += n
+		}
+		switch {
+		case !parsed:
+			ok = false
+		case t.blocked != "":
+			blocked = t.blocked
+			if t.held {
+				categories = []string{rewriteNotApplicable}
+			}
+		default:
+			guarded = out
+		}
+	}
+	localBlocked := blocked
 	// A local mask rewrote the answer: when the original stays
 	// readable elsewhere in it (logprobs, a generated text the mask does not
 	// rewrite: reasoning, a transcript, a tool call, a raw block) or through
@@ -276,7 +315,7 @@ func (s *Server) writeGuardedAnswer(w http.ResponseWriter, r *http.Request, upst
 			problem(w, 502, "guardrail_blocked_output", "The answer was blocked by guardrail "+blocked)
 			return nil
 		}
-		out, err := refusalAnswer(capability, body, refusal)
+		out, err := refusalAnswer(capability, body, refusal, blocked)
 		if err != nil {
 			// gateway:problem-policy an explicit guardrail verdict intentionally withholds the generated answer
 			problem(w, 502, "guardrail_blocked_output", "The answer was blocked by guardrail "+blocked)
@@ -328,9 +367,12 @@ func (s *Server) providerOutputGuardrails(r *http.Request, alias string) []confi
 // With features.guardrail_streaming a Chat Completions, Messages or
 // Responses stream is inspected instead (streamGuard), unless an enforcing
 // output guardrail of the alias, local or provider, says stream: refuse.
+// A realtime session, a native GenerateContent stream and a streamed
+// transcription are never inspected: any enforcing guardrail of the alias
+// refuses them (a realtime session for its input guardrails too).
 func (s *Server) refuseUninspectedOutput(w http.ResponseWriter, r *http.Request, alias, capability string, body map[string]json.RawMessage, stream bool) bool {
 	rails := s.providerOutputGuardrails(r, alias)
-	inspected := stream && capability != "generate_content" && capability != "realtime" && s.current(r).Features["guardrail_streaming"]
+	inspected := stream && capability != "generate_content" && capability != "realtime" && capability != "audio_transcriptions" && s.current(r).Features["guardrail_streaming"]
 	if inspected {
 		for _, g := range s.outputGuardrails(r, alias) {
 			if g.RefusesStreams() {
@@ -362,17 +404,35 @@ func (s *Server) refuseUninspectedOutput(w http.ResponseWriter, r *http.Request,
 			}
 		}
 	}
+	// What no guardrail can read is refused when any enforcing guardrail,
+	// local or provider, covers it; monitors alone never refuse. A realtime
+	// session carries audio and incremental events in both directions, and
+	// the stream guard parses only Chat Completions, Messages and Responses
+	// events: a native GenerateContent stream and a streamed transcription
+	// would reach the client unread. This is the written exemption from
+	// inspection, and the reason the session or stream is refused.
+	if capability == "realtime" || stream && (capability == "generate_content" || capability == "audio_transcriptions") {
+		code, id, reason, detail := "guardrail_output_unsupported", "", "stream", "a streamed answer of this route is not inspected; send it unstreamed"
+		if all := s.outputGuardrails(r, alias); len(all) > 0 {
+			id = all[0].ID
+		} else if capability == "realtime" {
+			code, id = "guardrail_input_unsupported", s.enforcingInputGuardrail(r, []string{alias})
+		}
+		if id == "" {
+			return true
+		}
+		if capability == "realtime" {
+			reason, detail = "realtime", "a realtime session carries audio and incremental events the guardrails cannot read, so it is refused"
+		}
+		s.log.InfoContext(r.Context(), "guardrail_output_uninspectable", "request_id", requestIDOf(r), "guardrail_id", id, "reason", reason)
+		problem(w, 400, code, "Guardrail "+id+" checks this alias: "+detail)
+		return false
+	}
 	if len(rails) == 0 {
 		return true
 	}
 	reason, detail := "", ""
 	switch {
-	case capability == "generate_content":
-		// The native Gemini relay has no guardrail hook; only an alias
-		// translated through the canonical chat format is inspected.
-		reason, detail = "native_generate_content", "an alias served natively by Gemini is not inspected, so GenerateContent is refused on it; use an alias served through translation"
-	case capability == "realtime":
-		reason, detail = "realtime", "a realtime session is not inspected"
 	case stream && !inspected:
 		reason, detail = "stream", "a streamed answer is not inspected; send stream false"
 	case capability == "responses" && jsonTrue(body["background"]):
@@ -639,11 +699,77 @@ func (a *answerWalk) parts(raw json.RawMessage, editable bool) json.RawMessage {
 
 // answer walks the answer and returns it with the replacements written.
 func (a *answerWalk) answer(capability string, body []byte) ([]byte, bool) {
+	if capability == "audio_transcriptions_text" {
+		// A transcript in text, srt or vtt is one editable text.
+		out, _ := json.Marshal(string(body))
+		if kept := a.text(out, true); !bytes.Equal(kept, out) {
+			var text string
+			_ = json.Unmarshal(kept, &text)
+			return []byte(text), true
+		}
+		return body, true
+	}
 	var doc map[string]json.RawMessage
 	if json.Unmarshal(body, &doc) != nil {
 		return nil, false
 	}
 	switch capability {
+	case "a2a", "mcp_call":
+		if !a.agentAnswer(capability, doc) {
+			return nil, false
+		}
+		return a.finish(doc, body)
+	case "audio_transcriptions":
+		if _, ok := doc["text"]; !ok {
+			return nil, false
+		}
+		setPresent(doc, "text", a.text(doc["text"], true))
+		setPresent(doc, "segments", a.members(doc["segments"], "text", transcriptSegmentFields))
+		setPresent(doc, "words", a.members(doc["words"], "word", transcriptWordFields))
+		a.unknown(doc, transcriptionAnswerFields)
+		return a.finish(doc, body)
+	case "ocr":
+		var pages []map[string]json.RawMessage
+		if json.Unmarshal(doc["pages"], &pages) != nil {
+			return nil, false
+		}
+		before := a.changed
+		for _, page := range pages {
+			if page == nil {
+				continue
+			}
+			setPresent(page, "markdown", a.text(page["markdown"], true))
+			setPresent(page, "images", a.members(page["images"], "image_annotation", ocrImageFields))
+			a.unknown(page, ocrPageFields)
+		}
+		if a.changed > before {
+			doc["pages"], _ = json.Marshal(pages)
+		}
+		setPresent(doc, "document_annotation", a.text(doc["document_annotation"], true))
+		a.unknown(doc, ocrAnswerFields)
+		return a.finish(doc, body)
+	case "generate_content":
+		var candidates []map[string]json.RawMessage
+		if raw, ok := doc["candidates"]; ok && json.Unmarshal(raw, &candidates) != nil {
+			return nil, false
+		}
+		before := a.changed
+		for _, candidate := range candidates {
+			if candidate == nil {
+				continue
+			}
+			if raw, ok := candidate["content"]; ok {
+				setPresent(candidate, "content", a.geminiContent(raw))
+			}
+			// Citation, grounding and URL context metadata quote their
+			// sources: read whole.
+			a.unknown(candidate, geminiCandidateFields)
+		}
+		if a.changed > before {
+			doc["candidates"], _ = json.Marshal(candidates)
+		}
+		a.unknown(doc, geminiAnswerFields)
+		return a.finish(doc, body)
 	case "interactions":
 		var steps []map[string]json.RawMessage
 		if json.Unmarshal(doc["steps"], &steps) != nil {
@@ -795,6 +921,83 @@ func (a *answerWalk) answer(capability string, body []byte) ([]byte, bool) {
 	return a.finish(doc, body)
 }
 
+// members visits one editable text member of each object of a list (a
+// transcript's segments or words, an OCR page's images); the other members
+// beyond known go whole, as does a value that is not a list of objects.
+func (a *answerWalk) members(raw json.RawMessage, member string, known map[string]bool) json.RawMessage {
+	if !carriesValue(raw) {
+		return raw
+	}
+	var items []map[string]json.RawMessage
+	if json.Unmarshal(raw, &items) != nil {
+		a.stray(raw)
+		return raw
+	}
+	before := a.changed
+	for _, item := range items {
+		setPresent(item, member, a.text(item[member], true))
+		a.unknown(item, known)
+	}
+	if a.changed == before {
+		return raw
+	}
+	out, _ := json.Marshal(items)
+	return out
+}
+
+// geminiContent visits a candidate's content: the text of its parts
+// (a thought summary is read, never rewritten), a function call's
+// arguments whole, inline and file data not at all, and any other part as
+// one the walk does not know.
+func (a *answerWalk) geminiContent(raw json.RawMessage) json.RawMessage {
+	var content map[string]json.RawMessage
+	if json.Unmarshal(raw, &content) != nil || content == nil {
+		a.stray(raw)
+		return raw
+	}
+	var parts []map[string]json.RawMessage
+	if json.Unmarshal(content["parts"], &parts) != nil {
+		a.unknown(content, fieldSet("role"))
+		return raw
+	}
+	before := a.changed
+	for _, p := range parts {
+		switch {
+		case p == nil:
+		case p["text"] != nil:
+			setPresent(p, "text", a.text(p["text"], !jsonTrue(p["thought"])))
+			a.unknown(p, geminiTextPartFields)
+		case p["functionCall"] != nil:
+			a.whole(mustJSON(p["functionCall"]))
+		case p["inlineData"] != nil || p["fileData"] != nil:
+			// Media the model returned; not text.
+		default:
+			a.stray(mustJSON(p))
+		}
+	}
+	a.unknown(content, fieldSet("role", "parts"))
+	if a.changed == before {
+		return raw
+	}
+	content["parts"], _ = json.Marshal(parts)
+	out, _ := json.Marshal(content)
+	return out
+}
+
+// The fields of the answers of transcriptions, OCR and native
+// GenerateContent the walk knows (see the route fields above).
+var (
+	transcriptionAnswerFields = fieldSet("text", "task", "language", "duration", "segments", "words", "usage", "logprobs")
+	transcriptSegmentFields   = fieldSet("id", "seek", "start", "end", "text", "tokens", "temperature", "avg_logprob", "compression_ratio", "no_speech_prob", "speaker", "type")
+	transcriptWordFields      = fieldSet("word", "start", "end")
+	ocrAnswerFields           = fieldSet("pages", "model", "document_annotation", "usage_info")
+	ocrPageFields             = fieldSet("index", "markdown", "images", "dimensions")
+	ocrImageFields            = fieldSet("id", "top_left_x", "top_left_y", "bottom_right_x", "bottom_right_y", "image_base64", "image_annotation")
+	geminiAnswerFields        = fieldSet("candidates", "promptFeedback", "usageMetadata", "modelVersion", "responseId", "createTime", "modelStatus")
+	geminiCandidateFields     = fieldSet("content", "finishReason", "finishMessage", "index", "safetyRatings", "avgLogprobs", "logprobsResult", "tokenCount")
+	geminiTextPartFields      = fieldSet("text", "thought", "thoughtSignature")
+)
+
 // rewriteNotApplicable labels an answer held because a rewrite (a local
 // mask or an applied redaction) would not remove the original from it.
 const rewriteNotApplicable = "redaction_not_applicable"
@@ -814,18 +1017,53 @@ const rewriteNotApplicable = "redaction_not_applicable"
 // Messages answers carry neither. An answer that cannot be parsed leaks by
 // definition: the rewrite could not be checked.
 func rewriteLeaks(capability string, body []byte, unstored bool) bool {
+	if capability == "audio_transcriptions_text" {
+		return false
+	}
 	var doc map[string]json.RawMessage
 	if json.Unmarshal(body, &doc) != nil {
 		return true
 	}
 	switch capability {
-	case "messages":
+	case "messages", "ocr":
+		return false
+	case "audio_transcriptions":
+		// A verbose transcript's token IDs and the logprobs of the
+		// gpt-4o transcribers spell the original text out again.
+		if logprobsCarry(doc["logprobs"]) {
+			return true
+		}
+		var segments []struct {
+			Tokens json.RawMessage `json:"tokens"`
+		}
+		_ = json.Unmarshal(doc["segments"], &segments)
+		for _, segment := range segments {
+			if carriesValue(segment.Tokens) {
+				return true
+			}
+		}
+		return false
+	case "generate_content":
+		var candidates []struct {
+			Logprobs json.RawMessage `json:"logprobsResult"`
+		}
+		_ = json.Unmarshal(doc["candidates"], &candidates)
+		for _, candidate := range candidates {
+			if logprobsCarry(candidate.Logprobs) {
+				return true
+			}
+		}
 		return false
 	case "interactions":
 		// A stored interaction keeps the original at the provider, where
 		// its ID reads it; the route forces store false under an output
 		// guardrail, and an ID in the answer says that did not hold.
 		return !unstored || carriesValue(doc["id"])
+	case "a2a", "mcp_call":
+		// Neither carries logprobs. A task an agent keeps is read back
+		// through tasks/get on this gateway, whose answer passes the same
+		// output guardrails.
+		return false
 	case "responses":
 		if _, echoed := doc["store"]; echoed && !jsonFalse(doc["store"]) || !echoed && !unstored {
 			return true
@@ -987,7 +1225,12 @@ func withoutOpaque(v any) any {
 // never a field that could carry generated content, and the usage stays:
 // the provider generated and billed the answer. A Responses refusal gets a
 // fresh, unsigned ID, so the stored original cannot be fetched or continued.
-func refusalAnswer(capability string, body []byte, text string) ([]byte, error) {
+// An agent's answer becomes a JSON-RPC error naming guardrail, an MCP tool's
+// a tool result marked isError (guardrail_agents.go).
+func refusalAnswer(capability string, body []byte, text, guardrail string) ([]byte, error) {
+	if capability == "audio_transcriptions_text" {
+		return []byte(text), nil
+	}
 	var doc map[string]json.RawMessage
 	if err := json.Unmarshal(body, &doc); err != nil {
 		return nil, err
@@ -1001,6 +1244,19 @@ func refusalAnswer(capability string, body []byte, text string) ([]byte, error) 
 	}
 	out := map[string]any{}
 	switch capability {
+	case "a2a", "mcp_call":
+		return agentRefusal(capability, doc, text, guardrail)
+	case "audio_transcriptions":
+		// The transcript is the refusal; segments and words are dropped.
+		keep(out, "task", "language", "duration", "usage")
+		out["text"] = text
+	case "ocr":
+		keep(out, "model", "usage_info")
+		out["pages"] = []any{map[string]any{"index": 0, "markdown": text, "images": []any{}, "dimensions": nil}}
+	case "generate_content":
+		// Gemini's own finish signal for a safety filter.
+		keep(out, "usageMetadata", "modelVersion", "responseId", "createTime")
+		out["candidates"] = []any{map[string]any{"index": 0, "finishReason": "SAFETY", "content": map[string]any{"role": "model", "parts": []any{map[string]string{"text": text}}}}}
 	case "interactions":
 		// The refusal in the route's own shape: a completed interaction
 		// whose only step is the refusal text, with the provider's usage.
@@ -1014,6 +1270,14 @@ func refusalAnswer(capability string, body []byte, text string) ([]byte, error) 
 		out["content"] = []any{map[string]string{"type": "text", "text": text}}
 		out["stop_reason"], out["stop_sequence"] = "refusal", nil
 	case "responses":
+		if string(doc["object"]) == `"response.compaction"` {
+			// A refused compaction keeps its own shape: the window is
+			// the refusal alone, with the provider's usage.
+			keep(out, "object", "created_at", "usage")
+			out["id"] = "resp_" + corekit.RandomHex(16)
+			out["output"] = []any{responsesMessageItem("msg_"+corekit.RandomHex(16), text, "completed")}
+			break
+		}
 		out["object"] = "response"
 		keep(out, "object", "created_at", "model", "usage", "instructions", "max_output_tokens", "max_tool_calls", "metadata", "parallel_tool_calls",
 			"reasoning", "service_tier", "store", "temperature", "text", "tool_choice", "tools", "top_logprobs", "top_p", "truncation", "user",

@@ -349,6 +349,76 @@ func TestAGUITracePropagation(t *testing.T) {
 	}
 }
 
+// An AG-UI agent's input guardrails read the run's messages and context: a
+// mask rewrites exactly what the agent receives (state and forwardedProps
+// as sent), a block refuses before the agent is called. Its answer is a
+// stream of events: an enforcing output guardrail refuses the run before the
+// agent is called; monitors alone let it run.
+func TestAGUIGuardrails(t *testing.T) {
+	agent := &fakeAGUIAgent{}
+	url := agent.serve(t)
+	s := fixture(t, "http://localhost:1/v1")
+	c := s.config.Load()
+	c.Features["ag_ui_agents"], c.Features["guardrails"] = true, true
+	c.Agents = []config.Agent{
+		{ID: "chat", Name: "Chat", Protocol: "ag_ui", URL: url + "/run", Teams: []string{"platform"}},
+		{ID: "other", Name: "Other", Protocol: "ag_ui", URL: url + "/run", Teams: []string{"platform"}},
+	}
+	c.Keys[0].Team = "platform"
+	c.Keys[0].Scopes = append(c.Keys[0].Scopes, "agents:invoke")
+	c.Guardrails = []config.Guardrail{
+		{ID: "pii", Name: "PII", Mode: "mask", Detectors: []string{"email"}, Models: []string{"agent:chat"}},
+		{ID: "blk", Name: "Codeword", Mode: "block", Patterns: []config.GuardrailPattern{{Name: "codeword", Regex: "forbidden-codeword"}}},
+	}
+	if err := c.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	input := `{"threadId":"t1","runId":"r1","state":{"owner":"ana@example.com"},"messages":[{"id":"u1","role":"user","content":"mail ana@example.com"},{"id":"u2","role":"user","content":[{"type":"text","text":"or bob@example.com"},{"type":"binary","mimeType":"image/png","data":"AAAA"}]},{"id":"t1","role":"tool","toolCallId":"c1","content":"found carol@example.com"}],"tools":[],"context":[{"description":"signed-in user","value":"dan@example.com"}],"forwardedProps":{"reply_to":"eve@example.com"}}`
+	run := call(s, "POST", "/ag-ui/chat", testToken, input)
+	if run.Code != 200 || run.Body.String() != aguiEvents || run.Header().Get("X-Gateway-Guardrails") != "pii=4" {
+		t.Fatal(run.Code, run.Header(), run.Body.String())
+	}
+	_, sent := agent.last()
+	for _, leaked := range []string{"mail ana@", "bob@", "carol@", "dan@"} {
+		if strings.Contains(sent, leaked) {
+			t.Fatal("agent received", leaked, sent)
+		}
+	}
+	if strings.Count(sent, "[REDACTED:email]") != 4 || !strings.Contains(sent, `"owner":"ana@example.com"`) || !strings.Contains(sent, `"reply_to":"eve@example.com"`) || !strings.Contains(sent, `"data":"AAAA"`) {
+		t.Fatal("agent received", sent)
+	}
+	// Not covered by pii: forwarded byte for byte.
+	plain := `{"threadId":"t2","runId":"r2","messages":[{"id":"u1","role":"user","content":"mail ana@example.com"}]}`
+	if got := call(s, "POST", "/ag-ui/other", testToken, plain); got.Code != 200 {
+		t.Fatal(got.Code, got.Body.String())
+	}
+	if _, body := agent.last(); body != plain {
+		t.Fatal("rewritten", body)
+	}
+	before := agent.calls()
+	blocked := call(s, "POST", "/ag-ui/other", testToken, `{"threadId":"t3","runId":"r3","messages":[{"id":"u1","role":"user","content":"say forbidden-codeword"}]}`)
+	if blocked.Code != 400 || !strings.Contains(blocked.Body.String(), `"guardrail_blocked"`) || agent.calls() != before {
+		t.Fatal(blocked.Code, blocked.Body.String())
+	}
+	// A member the guardrails read in another spelling is refused.
+	if got := call(s, "POST", "/ag-ui/chat", testToken, `{"threadId":"t4","runId":"r4","Messages":[{"id":"u1","role":"user","content":"say forbidden-codeword"}]}`); got.Code != 400 || !strings.Contains(got.Body.String(), "invalid_run_input") || agent.calls() != before {
+		t.Fatal(got.Code, got.Body.String())
+	}
+
+	c.Guardrails = []config.Guardrail{{ID: "out-pii", Name: "PII out", Mode: "mask", Detectors: []string{"email"}, Stages: []string{"output"}, Models: []string{"agent:chat"}}}
+	refused := call(s, "POST", "/ag-ui/chat", testToken, plain)
+	if refused.Code != 400 || !strings.Contains(refused.Body.String(), "guardrail_output_unsupported") || agent.calls() != before {
+		t.Fatal(refused.Code, refused.Body.String())
+	}
+	if got := call(s, "POST", "/ag-ui/other", testToken, plain); got.Code != 200 || agent.calls() != before+1 {
+		t.Fatal("uncovered agent refused", got.Code)
+	}
+	c.Guardrails = []config.Guardrail{{ID: "watch", Name: "Watch", Mode: "monitor", Detectors: []string{"email"}, Stages: []string{"output"}}}
+	if got := call(s, "POST", "/ag-ui/chat", testToken, plain); got.Code != 200 || got.Body.String() != aguiEvents {
+		t.Fatal("monitor refused a run", got.Code, got.Body.String())
+	}
+}
+
 func TestAGUIPathsAreDataPlane(t *testing.T) {
 	if !protectedSourcePath("/ag-ui/chat") || !dataPlane("/ag-ui/chat") {
 		t.Fatal("/ag-ui/ is not treated as a key-authenticated data path")

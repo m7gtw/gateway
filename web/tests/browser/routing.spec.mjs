@@ -391,3 +391,55 @@ test("F03 routing controls preserve zero selectors and continuous accepted value
   });
   expect(body.stall_escalation).toEqual({ window: 0, repeat_threshold: 0 });
 });
+
+test("auto routing saves modality routing, score tuning and the input an alias takes", async ({
+  page,
+}) => {
+  const requests = await mockRouting(page, { auto: true });
+  await navigate(page, "Model catalog");
+  await page
+    .getByRole("button", { name: "Edit routing", exact: true })
+    .first()
+    .click();
+  // A plain alias declares the input its models take.
+  const input = page.getByRole("group", { name: "Input the alias takes" });
+  await input.getByLabel("text", { exact: true }).check();
+  await input.getByLabel("image", { exact: true }).check();
+  await page.getByRole("button", { name: "Save model", exact: true }).click();
+  await expect.poll(() => requests.some((r) => r.method === "PUT")).toBe(true);
+  expect(
+    requests.find((r) => r.method === "PUT").body.model.input_modalities,
+  ).toEqual(["text", "image"]);
+  const group = page.getByRole("group", { name: "Auto routing", exact: true });
+  await group
+    .getByLabel("Route by prompt meaning instead of fixed targets")
+    .check();
+  // A router does not declare input of its own.
+  await expect(input).toHaveCount(0);
+  await group
+    .getByRole("combobox", { name: "Strategy", exact: true })
+    .selectOption("complexity");
+  await group
+    .getByLabel(/^Send image, audio and file input only to aliases/)
+    .check();
+  const tuning = group.getByRole("group", {
+    name: "Complexity score tuning",
+  });
+  await tuning.getByLabel("Code", { exact: true }).fill("0.4");
+  await tuning.getByLabel(/^Short below/).fill("20");
+  await tuning
+    .getByLabel(/^Technical terms \(one per line/)
+    .fill("kafka\ndebezium\n");
+  await page.getByRole("button", { name: "Save model", exact: true }).click();
+  await expect
+    .poll(() => requests.filter((r) => r.method === "PUT").length)
+    .toBe(2);
+  const body = requests.filter((r) => r.method === "PUT").at(-1).body
+    .model.auto_route;
+  expect(body.modality_routing).toBe(true);
+  expect(body.complexity).toEqual({
+    weights: { code: 0.4 },
+    token_thresholds: { simple: 20 },
+    keywords: { technical: ["kafka", "debezium"] },
+  });
+});

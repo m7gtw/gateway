@@ -62,11 +62,13 @@ func runDashboardFollowUp(t *testing.T, analyticsStore bool) {
 	// calls' traces asynchronously, so the counts below are read only once
 	// both are written; reading earlier counted one trace for a tenant
 	// and two a moment later.
+	// The score calls are requests too (a control request writes a usage
+	// row): acme has 2 chat + 1 score requests, globex 1 + 1, together 5.
 	l.waitFor("the requests, results and spans", func() bool {
 		a := l.query(l.admin, "metrics=requests")
 		b := l.query(l.admin, "group_by=evaluation&metrics=evaluations")
 		_, _, _, err := l.s.traceOfRequest(t.Context(), "res-acme-2", nil)
-		return err == nil && len(a.Rows) == 1 && a.Rows[0][0] == float64(3) && len(b.Rows) == 1 && b.Rows[0][1] == float64(2) &&
+		return err == nil && len(a.Rows) == 1 && a.Rows[0][0] == float64(5) && len(b.Rows) == 1 && b.Rows[0][1] == float64(2) &&
 			l.chartTotal(l.acmeUser, "") == float64(2) && l.chartTotal(l.globexUser, "") == float64(2)
 	})
 
@@ -115,7 +117,8 @@ func runDashboardFollowUp(t *testing.T, analyticsStore bool) {
 		}
 		return len(out.Events)
 	}
-	if n := logs(l.admin, "organization:"+l.acme); n != 2 {
+	// Acme's score call is a logged request too: 2 chat + 1 score.
+	if n := logs(l.admin, "organization:"+l.acme); n != 3 {
 		t.Fatal("request log rows of the organization:", n)
 	}
 	for _, q := range []string{"organization:*", "organization:acme*"} {
@@ -156,7 +159,7 @@ func runDashboardFollowUp(t *testing.T, analyticsStore bool) {
 	org := decodeDashboard(t, l.do(l.orgAdmin, l.orgAdminCSRF, "POST", base, dashboardBodyJSON("Acme overview", `"visibility":"organization","organization":"`+l.acme+`",`, orgWidgets)), 201)
 	for who, cookie := range map[string]string{"a team reader": wide, "organization admin of 40 teams": l.orgAdmin, "global admin": l.admin, "member": l.acmeUser} {
 		// Both sources read the same organization by the same rule.
-		if w := l.widget(cookie, org.ID, "w_requests"); w.Value != float64(2) {
+		if w := l.widget(cookie, org.ID, "w_requests"); w.Value != float64(3) {
 			t.Fatalf("%s, usage widget = %+v", who, w)
 		}
 		w := l.widget(cookie, org.ID, "w_traces")
@@ -174,7 +177,7 @@ func runDashboardFollowUp(t *testing.T, analyticsStore bool) {
 	if got.Code != 200 || json.Unmarshal(got.Body.Bytes(), &table) != nil {
 		t.Fatal("table", got.Code, got.Body.String())
 	}
-	if strings.Join(table.Columns, ",") != "team,requests,errors,p95_latency_ms" || len(table.Rows) != 1 || table.Rows[0][0] != l.acmeTeam || table.Rows[0][1] != float64(2) || table.Units["p95_latency_ms"] != "ms" {
+	if strings.Join(table.Columns, ",") != "team,requests,errors,p95_latency_ms" || len(table.Rows) != 1 || table.Rows[0][0] != l.acmeTeam || table.Rows[0][1] != float64(3) || table.Units["p95_latency_ms"] != "ms" {
 		t.Fatalf("usage table = %+v", table)
 	}
 	table = tableOut{}
@@ -281,7 +284,7 @@ func runDashboardFollowUp(t *testing.T, analyticsStore bool) {
 		t.Fatal("a member's view of the links:", got.Code, got.Body.String())
 	}
 	for _, d := range []string{first.ID, second.ID} {
-		if w := l.widget(l.acmeUser, d, "w_link0"); w.Value != float64(2) || w.Unit != "count" {
+		if w := l.widget(l.acmeUser, d, "w_link0"); w.Value != float64(3) || w.Unit != "count" {
 			t.Fatalf("linked widget = %+v", w)
 		}
 	}
@@ -305,7 +308,7 @@ func runDashboardFollowUp(t *testing.T, analyticsStore bool) {
 	if got := adminGet(l.s, base+"/"+first.ID+"/widgets/w_link0/data", l.acmeUser); statusCode(got) != "404 library_widget_not_found" {
 		t.Fatal("a link to a removed widget:", statusCode(got))
 	}
-	if w := l.widget(l.acmeUser, first.ID, "w_link1"); w.Value != float64(2) {
+	if w := l.widget(l.acmeUser, first.ID, "w_link1"); w.Value != float64(3) {
 		t.Fatalf("the other link = %+v", w)
 	}
 
@@ -352,7 +355,8 @@ func runDashboardFollowUp(t *testing.T, analyticsStore bool) {
 		})
 	}
 	// It reads with the reader's own permissions: each tenant its own.
-	for cookie, want := range map[string]float64{l.acmeUser: 2, l.globexUser: 1, l.admin: 3} {
+	// The score calls are requests too: acme made 2 chat + 1 score, globex 1 + 1.
+	for cookie, want := range map[string]float64{l.acmeUser: 3, l.globexUser: 2, l.admin: 5} {
 		if w := l.widget(cookie, "dbb_traffic", "w_requests"); w.Value != want {
 			t.Fatalf("built-in widget = %+v, want %v", w, want)
 		}

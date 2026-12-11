@@ -32,6 +32,8 @@ type autoRouteScore struct {
 	Score     float64 `json:"score"`
 	Threshold float64 `json:"threshold"`
 	Permitted bool    `json:"permitted"`
+	// passed is the unrounded score at or above the threshold.
+	passed bool
 }
 
 type autoRouteDecision struct {
@@ -45,6 +47,11 @@ type autoRouteDecision struct {
 	Signals []string `json:"signals,omitempty"`
 	// Classifier says whether the model classifier ran and what it said.
 	Classifier *classifierOutcome `json:"classifier,omitempty"`
+	// Dimensions are the complexity score's terms, one per dimension.
+	Dimensions []complexityDimension `json:"dimensions,omitempty"`
+	// Modality says what modality routing did with image, audio or file
+	// input (auto_route.modality_routing).
+	Modality *modalityOutcome `json:"modality,omitempty"`
 	// The rest explains a trajectory decision. Detail is why
 	// nothing was decided, Override which override fired, Direction a move
 	// to another tier, Transition what the turn did to the prompt cache.
@@ -70,6 +77,9 @@ type autoRouteInput struct {
 	// and testState stands for the session's record in that test.
 	dryRun    bool
 	testState *trajectoryState
+	// modalities is the request's non-text input, read only when the
+	// router has modality_routing on.
+	modalities inputModalities
 }
 
 // complexityDecision scores the prompt, lets the classifier override the
@@ -79,8 +89,8 @@ type autoRouteInput struct {
 func (s *Server) complexityDecision(ctx context.Context, d autoRouteDecision, k *config.Key, model *config.Model, in autoRouteInput, permitted func(string) bool) autoRouteDecision {
 	text, requestID := in.history.lastUserText, in.requestID
 	a := model.AutoRoute
-	r := scoreComplexity(text, a)
-	d.Tier, d.Signals, d.Score, d.Reason = r.Tier, r.Signals, math.Round(r.Score*10000)/10000, "complexity"
+	r := scoreComplexity(text, a, in.dryRun)
+	d.Tier, d.Signals, d.Score, d.Reason, d.Dimensions = r.Tier, r.Signals, math.Round(r.Score*10000)/10000, "complexity", r.Dimensions
 	if r.Rule {
 		// A keyword rule is the operator's explicit choice: no model call.
 		d.Reason = "keyword_rule"
@@ -265,13 +275,32 @@ func (s *Server) routeIndex(ctx context.Context, c *config.Config, m *config.Mod
 	return index, nil
 }
 
+// decideAutoRoute decides a request, then moves it off an alias that cannot
+// take its image, audio or file input when modality routing is on. A
+// request no alias of the router can serve is refused before any helper
+// call; the trajectory strategy applies the move before it records the
+// turn, so a move is never held.
 func (s *Server) decideAutoRoute(ctx context.Context, c *config.Config, k *config.Key, m *config.Model, in autoRouteInput) autoRouteDecision {
 	a := m.AutoRoute
-	text, requestID := in.history.lastUserText, in.requestID
 	permitted := func(alias string) bool {
 		target, _ := c.ResolveModel(alias)
 		return target != nil && !target.Disabled && allowed(k, alias)
 	}
+	if in.modalities != 0 {
+		if refused := s.modalityPrecheck(c, a, in.modalities, permitted); refused != nil {
+			return autoRouteDecision{Route: "default", Reason: "modality_unsupported", Scores: []autoRouteScore{}, Modality: refused}
+		}
+	}
+	d := s.decideStrategy(ctx, c, k, m, in, permitted)
+	if d.Strategy != config.AutoRouteTrajectory {
+		s.gateModality(c, a, &d, in.modalities, permitted)
+	}
+	return d
+}
+
+func (s *Server) decideStrategy(ctx context.Context, c *config.Config, k *config.Key, m *config.Model, in autoRouteInput, permitted func(string) bool) autoRouteDecision {
+	a := m.AutoRoute
+	text, requestID := in.history.lastUserText, in.requestID
 	d := autoRouteDecision{Route: "default", Target: a.Default, Scores: []autoRouteScore{}}
 	if !permitted(a.Default) {
 		d.Target = ""
@@ -324,9 +353,9 @@ func (s *Server) decideAutoRoute(ctx context.Context, c *config.Config, k *confi
 			}
 			score = max(score, dot)
 		}
-		item := autoRouteScore{Route: r.Name, Target: r.Target, Score: math.Round(score*10000) / 10000, Threshold: r.EffectiveThreshold(), Permitted: permitted(r.Target)}
+		item := autoRouteScore{Route: r.Name, Target: r.Target, Score: math.Round(score*10000) / 10000, Threshold: r.EffectiveThreshold(), Permitted: permitted(r.Target), passed: score >= r.EffectiveThreshold()}
 		d.Scores = append(d.Scores, item)
-		if item.Permitted && score >= item.Threshold && (best < 0 || score > d.Scores[best].Score) {
+		if item.Permitted && item.passed && (best < 0 || score > d.Scores[best].Score) {
 			best = i
 		}
 	}
@@ -365,6 +394,9 @@ func (s *Server) routeAutoModel(w http.ResponseWriter, r *http.Request, k *confi
 		return route.alias, routed, true
 	}
 	in := autoRouteInput{history: requestHistory(capability, body, a.EffectiveMaxInputChars()), requestID: requestIDOf(r)}
+	if a.ModalityRouting {
+		in.modalities = requestModalities(capability, body)
+	}
 	trajectory := a.Strategy == config.AutoRouteTrajectory && c.Features["tool_aware_routing"]
 	if trajectory {
 		in.session = s.trajectorySession(r, k, model)
@@ -372,6 +404,15 @@ func (s *Server) routeAutoModel(w http.ResponseWriter, r *http.Request, k *confi
 	started := time.Now()
 	d := s.decideAutoRoute(r.Context(), c, k, model, in)
 	elapsed := time.Since(started)
+	if refused := d.Modality; refused != nil && refused.Refused != "" {
+		kinds := strings.Join(refused.Input, " and ")
+		if refused.Refused == "not_permitted" {
+			problem(w, 403, "model_forbidden", "No route of this auto-routed model that takes "+kinds+" input is allowed for this key")
+			return "", nil, false
+		}
+		problem(w, 422, "modality_unsupported", "No alias this auto-routed model can move the request to takes "+kinds+" input; declare input_modalities on an alias that takes it, or send the request without that content")
+		return "", nil, false
+	}
 	if d.Target == "" {
 		problem(w, 403, "model_forbidden", "No route of this auto-routed model is allowed for this key")
 		return "", nil, false
@@ -388,6 +429,11 @@ func (s *Server) routeAutoModel(w http.ResponseWriter, r *http.Request, k *confi
 	facts := &autoRouteFacts{alias: model.ID, strategy: strategy, route: d.Route, reason: d.Reason, detail: d.Detail, override: d.Override, direction: d.Direction, transition: d.Transition, target: d.Target, confidence: d.Score, holdRemaining: d.HoldRemaining, windowResults: d.WindowResults, stateless: d.Stateless, scored: trajectory}
 	facts.baseline = s.autoRouteBaseline(c, k, a)
 	w.Header().Set("X-Gateway-Auto-Route", d.Route)
+	if !trajectory && d.Reason == "modality_escalation" {
+		// The other strategies say their reason only when the input moved
+		// the request: a fixed word.
+		w.Header().Set("X-Gateway-Auto-Route-Reason", d.Reason)
+	}
 	if trajectory {
 		// The reason and the cache transition are fixed words; nothing of
 		// the conversation, the tools or the session goes into a header.
@@ -488,6 +534,9 @@ func (s *Server) testAutoRoute(w http.ResponseWriter, r *http.Request) {
 		// default tier.
 		Position string `json:"position"`
 		Hold     int    `json:"hold"`
+		// Modalities stands for non-text input (image, audio, file)
+		// without sending it; content parts in messages count as well.
+		Modalities []string `json:"modalities"`
 	}
 	if !decodeAdminJSON(w, r, &input, 1<<20) {
 		return
@@ -515,6 +564,22 @@ func (s *Server) testAutoRoute(w http.ResponseWriter, r *http.Request) {
 			text = string([]rune(text)[:a.EffectiveMaxInputChars()])
 		}
 		in.history = agentHistory{parsed: true, lastUserText: text}
+	}
+	if a.ModalityRouting {
+		if len(input.Messages) > 0 {
+			in.modalities = scanModalities(input.Messages)
+		}
+		for _, name := range input.Modalities {
+			bit := modalityBit(name)
+			if bit == 0 {
+				problem(w, 400, "invalid_request", "modalities takes image, audio and file")
+				return
+			}
+			in.modalities |= bit
+		}
+	} else if len(input.Modalities) > 0 {
+		problem(w, 400, "invalid_request", "modalities needs auto_route.modality_routing on this model")
+		return
 	}
 	if input.Position != "" || input.Hold != 0 {
 		position := slices.Index(config.ComplexityTiers, input.Position)

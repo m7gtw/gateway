@@ -1,6 +1,11 @@
 import { policyEnum } from "./policyConstraints.ts";
 import { useState } from "react";
-import { api, type AutoRoute, type Model } from "./api";
+import {
+  api,
+  type AutoRoute,
+  type ComplexityDimension,
+  type Model,
+} from "./api";
 import { ModelTrajectoryFields } from "./ModelTrajectoryFields";
 
 type Decision = {
@@ -28,6 +33,24 @@ type Decision = {
     threshold: number;
     permitted: boolean;
   }[];
+  dimensions?: {
+    name: ComplexityDimension;
+    value: number;
+    weight: number;
+    contribution: number;
+  }[];
+  modality?: {
+    input: string[];
+    from?: string;
+    refused?: "no_capable_route" | "not_permitted";
+    checked: {
+      route: string;
+      target: string;
+      accepts: boolean;
+      source: "declared" | "registry" | "unknown";
+      permitted: boolean;
+    }[];
+  };
 };
 
 const reasons: Record<string, string> = {
@@ -47,7 +70,32 @@ const reasons: Record<string, string> = {
   default: "Nothing decided; default used",
   repeat: "The same turn sent again; served as before",
   feature_disabled: "Tool-aware routing is off; default used",
+  modality_escalation: "Moved to an alias that takes the input",
+  modality_unsupported: "No alias takes the input; refused",
 };
+const modalitySources: Record<string, string> = {
+  declared: "declared on the alias",
+  registry: "from the model catalogs",
+  unknown: "not described; kept",
+};
+// The complexity score's built-in weights and length thresholds
+// (config DefaultComplexityWeights, EffectiveTokenThresholds).
+const dimensionDefaults: [ComplexityDimension, string, number][] = [
+  ["tokens", "Length", 0.1],
+  ["code", "Code", 0.3],
+  ["reasoning", "Reasoning", 0.25],
+  ["technical", "Technical terms", 0.25],
+  ["simple", "Simple-question words (subtracted)", 0.05],
+  ["multi_step", "Multiple steps", 0.03],
+  ["questions", "Many questions", 0.02],
+];
+const keywordLists = [
+  ["code", "Code words"],
+  ["reasoning", "Reasoning words"],
+  ["technical", "Technical terms"],
+  ["simple", "Simple-question words"],
+] as const;
+const inputKinds = ["image", "audio", "file"] as const;
 const details: Record<string, string> = {
   no_tool_history: "no tool results in the conversation",
   ambiguous: "the score is inside the confidence band",
@@ -113,6 +161,7 @@ export function ModelAutoRouteFields({
 }) {
   const [sample, setSample] = useState("");
   const [conversation, setConversation] = useState("");
+  const [testKinds, setTestKinds] = useState<string[]>([]);
   // What the operator typed in each one-per-line box, so a trailing Enter
   // stays while the stored list holds only non-empty lines.
   const [lines, setLines] = useState<Record<string, string>>({});
@@ -163,6 +212,35 @@ export function ModelAutoRouteFields({
   const auto = model.auto_route;
   const update = (next: Partial<AutoRoute>) =>
     auto && onChange({ ...model, auto_route: { ...auto, ...next } });
+  type Tuning = NonNullable<AutoRoute["complexity"]>;
+  // Each part of the tuning is dropped when it is back to the defaults, so
+  // an untouched form saves no complexity block.
+  const updateComplexity = (next: Partial<Tuning>) => {
+    const merged: Tuning = { ...auto?.complexity, ...next };
+    for (const key of Object.keys(merged) as (keyof Tuning)[]) {
+      if (merged[key] === undefined) delete merged[key];
+    }
+    update({ complexity: Object.keys(merged).length ? merged : undefined });
+  };
+  const updateKeywords = (next: Partial<NonNullable<Tuning["keywords"]>>) => {
+    const merged = { ...auto?.complexity?.keywords, ...next };
+    for (const key of Object.keys(merged) as (keyof typeof merged)[]) {
+      if (merged[key] === undefined) delete merged[key];
+    }
+    updateComplexity({
+      keywords: Object.keys(merged).length ? merged : undefined,
+    });
+  };
+  const updateThresholds = (
+    next: Partial<NonNullable<Tuning["token_thresholds"]>>,
+  ) => {
+    const merged = { ...auto?.complexity?.token_thresholds, ...next };
+    if (merged.simple === undefined) delete merged.simple;
+    if (merged.complex === undefined) delete merged.complex;
+    updateComplexity({
+      token_thresholds: Object.keys(merged).length ? merged : undefined,
+    });
+  };
   type Route = NonNullable<AutoRoute["routes"]>[number];
   const routes = auto?.routes || [];
   const complexity = auto?.strategy === "complexity";
@@ -182,11 +260,14 @@ export function ModelAutoRouteFields({
           "/auto-routes/test",
           {
             method: "POST",
-            body: JSON.stringify(
-              conversation.trim()
+            body: JSON.stringify({
+              ...(conversation.trim()
                 ? { model: model.id, messages: JSON.parse(conversation) }
-                : { model: model.id, text: sample },
-            ),
+                : { model: model.id, text: sample }),
+              ...(saved?.modality_routing && testKinds.length
+                ? { modalities: testKinds }
+                : {}),
+            }),
           },
           csrf,
         ),
@@ -232,6 +313,7 @@ export function ModelAutoRouteFields({
                     ...model,
                     targets: [],
                     capabilities: ["chat"],
+                    input_modalities: undefined,
                     cache: undefined,
                     semantic_cache: undefined,
                     retry: undefined,
@@ -322,6 +404,21 @@ export function ModelAutoRouteFields({
               )}
             </select>
           </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={Boolean(auto.modality_routing)}
+              onChange={(e) =>
+                update({ modality_routing: e.target.checked || undefined })
+              }
+            />
+            Send image, audio and file input only to aliases that take it{" "}
+            <small>
+              ({tiered ? "next more capable tier" : "next matching route"}, then
+              the default; refused when none can. An alias declares its input
+              under Input the alias takes, else the model catalogs say)
+            </small>
+          </label>
           {tiered &&
             tiers.map((tier) => (
               <label key={tier}>
@@ -373,6 +470,108 @@ export function ModelAutoRouteFields({
                       );
                       update({ boundaries: isDefault ? undefined : next });
                     }}
+                  />
+                </label>
+              ))}
+            </fieldset>
+          )}
+          {complexity && (
+            <fieldset
+              className="auto-route-boundaries"
+              aria-label="Complexity score tuning"
+            >
+              <legend>
+                Score weights{" "}
+                <small>
+                  (0 to 1, not renormalized; 0 turns a dimension off)
+                </small>
+              </legend>
+              {dimensionDefaults.map(([key, label, fallback]) => (
+                <label key={key}>
+                  {label}
+                  <input
+                    type="number"
+                    min={0}
+                    max={1}
+                    step="any"
+                    placeholder={String(fallback)}
+                    value={auto.complexity?.weights?.[key] ?? ""}
+                    onChange={(e) => {
+                      const weights = { ...auto.complexity?.weights };
+                      const value = optionalNumber(e.target.value);
+                      if (value === undefined) delete weights[key];
+                      else weights[key] = value;
+                      updateComplexity({
+                        weights: Object.keys(weights).length
+                          ? weights
+                          : undefined,
+                      });
+                    }}
+                  />
+                </label>
+              ))}
+              <label>
+                Short below <small>(estimated tokens, default 15)</small>
+                <input
+                  type="number"
+                  min={0}
+                  max={4999}
+                  placeholder="15"
+                  value={auto.complexity?.token_thresholds?.simple ?? ""}
+                  onChange={(e) =>
+                    updateThresholds({
+                      simple: optionalNumber(e.target.value),
+                    })
+                  }
+                />
+              </label>
+              <label>
+                Long above{" "}
+                <small>(estimated tokens, default 400, up to 5000)</small>
+                <input
+                  type="number"
+                  min={0}
+                  max={5000}
+                  placeholder="400"
+                  value={auto.complexity?.token_thresholds?.complex ?? ""}
+                  onChange={(e) =>
+                    updateThresholds({
+                      complex: optionalNumber(e.target.value),
+                    })
+                  }
+                />
+              </label>
+              <label>
+                Your keyword lists
+                <select
+                  value={auto.complexity?.keywords?.mode || "extend"}
+                  onChange={(e) =>
+                    updateKeywords({
+                      mode:
+                        e.target.value === "replace" ? "replace" : undefined,
+                    })
+                  }
+                >
+                  <option value="extend">
+                    Add to the built-in English and Portuguese words
+                  </option>
+                  <option value="replace">Replace the built-in words</option>
+                </select>
+              </label>
+              {keywordLists.map(([key, label]) => (
+                <label key={key}>
+                  {label}{" "}
+                  <small>(one per line; empty keeps the built-in list)</small>
+                  <textarea
+                    rows={2}
+                    {...lineBox(
+                      `complexity-${key}`,
+                      auto.complexity?.keywords?.[key] || [],
+                      (words) =>
+                        updateKeywords({
+                          [key]: words.length ? words : undefined,
+                        }),
+                    )}
                   />
                 </label>
               ))}
@@ -941,6 +1140,32 @@ export function ModelAutoRouteFields({
                   />
                 </label>
               )}
+              {saved.modality_routing && (
+                <fieldset aria-label="Input to test with">
+                  <legend>
+                    As if the request carried{" "}
+                    <small>(no content is sent)</small>
+                  </legend>
+                  {inputKinds.map((kind) => (
+                    <label key={kind}>
+                      <input
+                        type="checkbox"
+                        checked={testKinds.includes(kind)}
+                        onChange={(e) =>
+                          setTestKinds(
+                            inputKinds.filter((k) =>
+                              k === kind
+                                ? e.target.checked
+                                : testKinds.includes(k),
+                            ),
+                          )
+                        }
+                      />
+                      {kind}
+                    </label>
+                  ))}
+                </fieldset>
+              )}
               <button
                 type="button"
                 className="secondary"
@@ -971,6 +1196,57 @@ export function ModelAutoRouteFields({
                   )}
                   {decision.classifier && (
                     <p>{classifierOutcome(decision.classifier)}</p>
+                  )}
+                  {decision.modality && (
+                    <div aria-label="Input check">
+                      <p>
+                        Input: {decision.modality.input.join(", ")}
+                        {decision.modality.from
+                          ? ` · moved from ${decision.modality.from}`
+                          : ""}
+                        {decision.modality.refused === "not_permitted"
+                          ? " · refused: only aliases the key may not call take it (403)"
+                          : decision.modality.refused
+                            ? " · refused: no alias takes it (422)"
+                            : ""}
+                      </p>
+                      <ul>
+                        {decision.modality.checked.map((c) => (
+                          <li key={c.route + c.target}>
+                            {c.route} → {c.target}:{" "}
+                            {c.accepts ? "takes it" : "does not take it"} (
+                            {modalitySources[c.source] || c.source})
+                            {c.permitted ? "" : " · not allowed for the key"}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                  {decision.dimensions && (
+                    <table aria-label="Score by dimension">
+                      <thead>
+                        <tr>
+                          <th scope="col">Dimension</th>
+                          <th scope="col">Value</th>
+                          <th scope="col">Weight</th>
+                          <th scope="col">Adds</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {decision.dimensions.map((d) => (
+                          <tr key={d.name}>
+                            <td>
+                              {dimensionDefaults.find(
+                                ([k]) => k === d.name,
+                              )?.[1] || d.name}
+                            </td>
+                            <td>{d.value}</td>
+                            <td>{d.weight}</td>
+                            <td>{d.contribution}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
                   )}
                   <ul>
                     {decision.scores.map((s) => (

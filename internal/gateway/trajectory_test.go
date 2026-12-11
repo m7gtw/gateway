@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -1240,5 +1241,33 @@ func TestTrajectoryShadowCopyIsNotRoutedAgain(t *testing.T) {
 	r = r.WithContext(context.WithValue(r.Context(), shadowRouteKey{}, shadowRoute{alias: "nowhere"}))
 	if _, _, ok := s.routeAutoModel(httptest.NewRecorder(), r, &c.Keys[0], model, "chat", body); ok {
 		t.Fatal("a copy to an unknown alias was routed")
+	}
+}
+
+// A turn moved for its image input serves that turn only: the session's
+// tier stays where the trajectory put it, and the cache transition names
+// the alias that really served.
+func TestTrajectoryModalityMoveIsNotHeld(t *testing.T) {
+	s, up := trajectoryFixture(t, func(a *config.AutoRoute) { a.ModalityRouting = true })
+	c := s.config.Load()
+	c.Models[slices.IndexFunc(c.Models, func(m config.Model) bool { return m.ID == "small" })].InputModalities = []string{"text"}
+	send := func(content any) *httptest.ResponseRecorder {
+		raw, _ := json.Marshal(map[string]any{"model": "agent", "messages": []map[string]any{{"role": "user", "content": content}}})
+		r := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(string(raw)))
+		r.Header.Set("Authorization", "Bearer "+testToken)
+		r.Header.Set("X-Gateway-Session-Id", "with-image")
+		w := httptest.NewRecorder()
+		s.Handler().ServeHTTP(w, r)
+		return w
+	}
+	got := send([]map[string]any{{"type": "text", "text": "what is in this picture?"}, {"type": "image_url", "image_url": map[string]string{"url": "data:image/png;base64,iVBORw0KGgo="}}})
+	h := got.Header()
+	if got.Code != 200 || up.last() != "big-upstream" || h.Get("X-Gateway-Auto-Route") != "complex" || h.Get("X-Gateway-Auto-Route-Reason") != "modality_escalation" || h.Get("X-Gateway-Auto-Route-Transition") != "first" {
+		t.Fatal(got.Code, up.last(), h)
+	}
+	got = send("and in words?")
+	h = got.Header()
+	if got.Code != 200 || up.last() != "small-upstream" || h.Get("X-Gateway-Auto-Route") != "default" || h.Get("X-Gateway-Auto-Route-Transition") != "switched" {
+		t.Fatal("the move was held", got.Code, up.last(), h)
 	}
 }

@@ -58,6 +58,7 @@ Each operation of a program is one step through the same route as a direct call:
 
 - the live configuration is read and the key is authenticated again, with its `mcp:read` scope and the `mcp_execution` and `mcp_code_mode` plan rights, so a key revoked or narrowed, or the flag turned off, during a run stops it at the next step (`key_refused`); a temporary verification failure fails only that step;
 - registry scopes, tool grants, access-group toolsets, quarantine and approved schemas are checked live; searches share the bounded MCP operation slots;
+- the [guardrails](guardrails.md#agents-and-mcp-tools) of the server (`mcp:<server_id>`) read the arguments and the answer, as on a direct call: a block is an exception whose code is `guardrail_blocked` (arguments, nothing sent) or `guardrail_blocked_output` (answer withheld), and a mask rewrites what the server gets or what the program reads;
 - arguments are validated against the tool schema; the server credential is resolved inside the gateway and never reaches the program;
 - the call is recorded in the [MCP execution trail](mcp-execution-audit.md) with surface `code_mode` and the run ID as its session, and the step trail carries its execution ID;
 - a refused or failed call is an exception with a code that the program may catch and recover from; calls are never retried.

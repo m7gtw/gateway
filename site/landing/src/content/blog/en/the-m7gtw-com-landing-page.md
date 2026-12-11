@@ -36,7 +36,7 @@ The contact form posts to `/api/contact`, which stores the message in D1 behind 
 
 ## One build, one deployment
 
-The landing page, the docs and the two Functions ship as one Cloudflare Pages deployment. Three scripts cover it: `scripts/setup-site-resources.sh` creates the resources, `scripts/build-site.sh` builds and checks the site, and `scripts/deploy-site.sh` publishes it.
+The landing page, the docs and the two Functions ship as one Cloudflare Pages deployment. Two scripts and a workflow cover it: `scripts/setup-site-resources.sh` creates the resources, `scripts/build-site.sh` builds and checks the site, and `.github/workflows/deploy-site.yml` publishes it.
 
 ```sh
 scripts/build-site.sh

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/m7gtw/gateway/internal/config"
 	"github.com/m7gtw/gateway/internal/corekit"
 )
 
@@ -97,6 +98,15 @@ func TestMCPManagementWithPostgres(t *testing.T) {
 	if got := call(s, "GET", "/v1/mcp/servers", testToken, ""); got.Code != 200 || strings.Contains(got.Body.String(), id) {
 		t.Fatalf("disabled server visible = %d %s", got.Code, got.Body.String())
 	}
+	// A guardrail that names the server keeps it: the configuration
+	// without it would not load.
+	editLiveConfig(s, func(cfg *liveConfig) {
+		cfg.Guardrails = []config.Guardrail{{ID: "pii", Name: "PII", Mode: "mask", Detectors: []string{"email"}, Models: []string{"mcp:" + id}}}
+	})
+	if got := adminProviderRequest(s, "DELETE", path, cookie, csrf, `{"version":`+strconv.FormatInt(s.version.Load(), 10)+`}`); got.Code != 422 || !strings.Contains(got.Body.String(), "mcp_server_in_use") {
+		t.Fatalf("referenced delete = %d %s", got.Code, got.Body.String())
+	}
+	editLiveConfig(s, func(cfg *liveConfig) { cfg.Guardrails = nil })
 	deleteVersion := s.version.Load()
 	deleted := adminProviderRequest(s, "DELETE", path, cookie, csrf, `{"version":`+strconv.FormatInt(deleteVersion, 10)+`}`)
 	if deleted.Code != 204 {

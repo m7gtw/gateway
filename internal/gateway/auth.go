@@ -520,6 +520,8 @@ func (s *Server) admitScope(w http.ResponseWriter, r *http.Request, k *config.Ke
 		if !s.admitAttribution(w, r, k) {
 			return false
 		}
+	} else {
+		adoptControlOperation(r, scope)
 	}
 	if slotDeferred(r) {
 		// The route counts the request itself once it has read the

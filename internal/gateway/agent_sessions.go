@@ -70,7 +70,7 @@ func (s *Server) recordAgentStep(ctx context.Context, r *http.Request, c *config
 	}
 	// An MCP execution is a request log row whose session step
 	// is its tool step, recorded by the execution itself: not a model call.
-	if mcpOperationName(event.Operation) {
+	if unvaluedOperation(event.Operation) {
 		return
 	}
 	reasons := []string{}

@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -78,6 +79,9 @@ func newOutputLab(t *testing.T) *outputLab {
 		case "/v1/messages":
 			lab.answers.Add(1)
 			_, _ = w.Write([]byte(`{"id":"msg_up","type":"message","role":"assistant","model":"claude-test","content":[{"type":"text","text":` + string(quoted) + `}],"stop_reason":"end_turn","stop_sequence":null,"usage":{"input_tokens":4,"output_tokens":2}}`))
+		case "/v1beta/models/gemini-test:generateContent":
+			lab.answers.Add(1)
+			_, _ = w.Write([]byte(`{"candidates":[{"content":{"role":"model","parts":[{"text":` + string(quoted) + `}]},"finishReason":"STOP","index":0}],"usageMetadata":{"promptTokenCount":4,"candidatesTokenCount":2,"totalTokenCount":6},"modelVersion":"gemini-test","responseId":"g-1"}`))
 		default:
 			w.WriteHeader(404)
 		}
@@ -158,6 +162,12 @@ func TestProviderOutputGuardrailRefusesFlaggedAnswerInEveryShape(t *testing.T) {
 			candidate := d["candidates"].([]any)[0].(map[string]any)
 			part := candidate["content"].(map[string]any)["parts"].([]any)[0].(map[string]any)
 			return candidate["finishReason"] == "SAFETY" && part["text"] == refusal
+		}},
+		{"generate content native", "/v1beta/models/gemini-native:generateContent", `{"contents":[{"role":"user","parts":[{"text":"hi"}]}]}`, func(d map[string]any) bool {
+			candidate := d["candidates"].([]any)[0].(map[string]any)
+			part := candidate["content"].(map[string]any)["parts"].([]any)[0].(map[string]any)
+			return candidate["finishReason"] == "SAFETY" && part["text"] == refusal && len(d["candidates"].([]any)) == 1 && d["responseId"] == "g-1" &&
+				d["usageMetadata"].(map[string]any)["candidatesTokenCount"] == 2.0
 		}},
 	}
 	for _, tc := range cases {
@@ -309,7 +319,6 @@ func TestProviderOutputGuardrailRefusesUninspectableRequests(t *testing.T) {
 		"native responses stream":   {"/v1/responses", `{"model":"public","stream":true,"input":"hi"}`},
 		"responses background":      {"/v1/responses", `{"model":"public","background":true,"input":"hi"}`},
 		"responses in conversation": {"/v1/responses", `{"model":"public","conversation":"conv_x","input":"hi"}`},
-		"native generate content":   {"/v1beta/models/gemini-native:generateContent", `{"contents":[{"role":"user","parts":[{"text":"hi"}]}]}`},
 		"native generate stream":    {"/v1beta/models/gemini-native:streamGenerateContent?alt=sse", `{"contents":[{"role":"user","parts":[{"text":"hi"}]}]}`},
 	} {
 		got := lab.send(req[0], req[1])
@@ -449,5 +458,156 @@ func TestOutputGuardrailOutcomeInRequestEvent(t *testing.T) {
 		if len(rails) != 1 || rails[0].(map[string]any)["outcome"] != want || rails[0].(map[string]any)["stage"] != "output" {
 			t.Fatalf("event %d guardrails %v", i, rails)
 		}
+	}
+}
+
+// What no guardrail can read is refused on an alias an enforcing guardrail
+// covers, local ones included: a realtime session (for its input guardrails
+// too) and a native GenerateContent stream. A non-streaming native
+// GenerateContent answer is read and masked like any other; monitors alone
+// refuse nothing.
+func TestGuardrailsOnRealtimeAndNativeGenerateContent(t *testing.T) {
+	lab := newOutputLab(t)
+	editLiveConfig(lab.s, func(cfg *liveConfig) { cfg.Features["realtime"] = true })
+	realtime := func() *httptest.ResponseRecorder {
+		rt := httptest.NewRequest("GET", "/v1/realtime?model=rt", nil)
+		rt.Header.Set("Authorization", "Bearer "+testToken)
+		rt.Header.Set("Upgrade", "websocket")
+		rt.Header.Set("Connection", "Upgrade")
+		got := httptest.NewRecorder()
+		lab.s.Handler().ServeHTTP(got, rt)
+		return got
+	}
+	const stream = "/v1beta/models/gemini-native:streamGenerateContent?alt=sse"
+	const native = "/v1beta/models/gemini-native:generateContent"
+	const ask = `{"contents":[{"role":"user","parts":[{"text":"hi"}]}]}`
+	set := func(rails ...config.Guardrail) {
+		editLiveConfig(lab.s, func(cfg *liveConfig) { cfg.Guardrails = rails })
+	}
+	set(config.Guardrail{ID: "pii-in", Name: "PII in", Mode: "mask", Detectors: []string{"email"}})
+	if got := realtime(); got.Code != 400 || !strings.Contains(got.Body.String(), "guardrail_input_unsupported") {
+		t.Fatalf("realtime under a local input guardrail: %d %s", got.Code, got.Body)
+	}
+	set(config.Guardrail{ID: "pii-out", Name: "PII out", Mode: "mask", Detectors: []string{"email"}, Stages: []string{"output"}})
+	if got := realtime(); got.Code != 400 || !strings.Contains(got.Body.String(), "guardrail_output_unsupported") {
+		t.Fatalf("realtime under a local output guardrail: %d %s", got.Code, got.Body)
+	}
+	if got := lab.send(stream, ask); got.Code != 400 || !strings.Contains(got.Body.String(), "guardrail_output_unsupported") {
+		t.Fatalf("native stream under a local output guardrail: %d %s", got.Code, got.Body)
+	}
+	if lab.answers.Load() != 0 {
+		t.Fatalf("a refused request reached the provider: %d", lab.answers.Load())
+	}
+	lab.answer.Store("write to ana@example.com")
+	got := lab.send(native, ask)
+	if got.Code != 200 || strings.Contains(got.Body.String(), "ana@example.com") || !strings.Contains(got.Body.String(), "[REDACTED:email]") ||
+		!strings.Contains(got.Body.String(), `"responseId":"g-1"`) || got.Header().Get("X-Gateway-Guardrails-Output") != "pii-out=1" {
+		t.Fatalf("native answer masked: %d %v %s", got.Code, got.Header(), got.Body)
+	}
+	set(config.Guardrail{ID: "pii-out", Name: "PII out", Mode: "block", Detectors: []string{"email"}, Stages: []string{"output"}})
+	if got := lab.send(native, ask); got.Code != 502 || !strings.Contains(got.Body.String(), "guardrail_blocked_output") || strings.Contains(got.Body.String(), "ana@example.com") {
+		t.Fatalf("native answer blocked: %d %s", got.Code, got.Body)
+	}
+	// Monitors never refuse and never change the answer.
+	set(config.Guardrail{ID: "watch", Name: "Watch", Mode: "monitor", Detectors: []string{"email"}, Stages: []string{"input", "output"}})
+	if got := realtime(); strings.Contains(got.Body.String(), "guardrail_") {
+		t.Fatalf("realtime refused by a monitor: %d %s", got.Code, got.Body)
+	}
+	if got := lab.send(stream, ask); strings.Contains(got.Body.String(), "guardrail_") {
+		t.Fatalf("native stream refused by a monitor: %d %s", got.Code, got.Body)
+	}
+	if got := lab.send(native, ask); got.Code != 200 || !strings.Contains(got.Body.String(), "ana@example.com") || got.Header().Get("X-Gateway-Guardrails-Output") != "" {
+		t.Fatalf("native answer under a monitor: %d %v %s", got.Code, got.Header(), got.Body)
+	}
+}
+
+// The transcript a client receives and the text OCR extracts pass the
+// output guardrails: JSON, verbose JSON and plain text, srt or vtt
+// transcripts, and OCR pages. A rewrite the answer cannot carry (token IDs
+// that spell the transcript, a field the walk does not know) withholds the
+// answer, and a streamed transcription is refused before it is sent.
+func TestOutputGuardrailsOnTranscriptsAndOCR(t *testing.T) {
+	var answer, kind atomic.Value
+	var calls atomic.Int64
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		w.Header().Set("Content-Type", kind.Load().(string))
+		_, _ = io.WriteString(w, answer.Load().(string))
+	}))
+	defer upstream.Close()
+	s := fixture(t, upstream.URL+"/v1")
+	editLiveConfig(s, func(c *liveConfig) {
+		c.Features["guardrails"], c.Features["ocr"] = true, true
+		c.Models[0].Capabilities = []string{"audio_transcriptions", "ocr"}
+		c.Guardrails = []config.Guardrail{{ID: "pii-out", Name: "PII out", Mode: "mask", Detectors: []string{"email"}, Stages: []string{"output"}}}
+	})
+	transcribe := func(fields map[string]string) *httptest.ResponseRecorder {
+		fields["model"] = "public"
+		contentType, body := editMultipart(t, fields, map[string][]byte{"file": []byte("RIFF-synthetic-audio")})
+		r := httptest.NewRequest("POST", "/v1/audio/transcriptions", bytes.NewReader(body))
+		r.Header.Set("Authorization", "Bearer "+testToken)
+		r.Header.Set("Content-Type", contentType)
+		w := httptest.NewRecorder()
+		s.Handler().ServeHTTP(w, r)
+		return w
+	}
+	answerWith := func(contentType, body string) { kind.Store(contentType); answer.Store(body) }
+	masked := func(name string, got *httptest.ResponseRecorder, want int) {
+		t.Helper()
+		if got.Code != 200 || strings.Contains(got.Body.String(), "ana@example.com") || strings.Count(got.Body.String(), "[REDACTED:email]") != want ||
+			got.Header().Get("X-Gateway-Guardrails-Output") != "pii-out="+strconv.Itoa(want) {
+			t.Fatalf("%s: %d %v %s", name, got.Code, got.Header(), got.Body)
+		}
+	}
+	withheld := func(name string, got *httptest.ResponseRecorder) {
+		t.Helper()
+		if got.Code != 502 || !strings.Contains(got.Body.String(), "guardrail_blocked_output") || strings.Contains(got.Body.String(), "ana@example.com") {
+			t.Fatalf("%s: %d %s", name, got.Code, got.Body)
+		}
+	}
+	answerWith("application/json", `{"text":"call ana@example.com","usage":{"type":"duration","seconds":3}}`)
+	masked("json transcript", transcribe(map[string]string{}), 1)
+	answerWith("application/json", `{"task":"transcribe","language":"en","duration":3,"text":"call ana@example.com","segments":[{"id":0,"start":0,"end":3,"text":"call ana@example.com"}],"words":[{"word":"ana@example.com","start":1,"end":2}]}`)
+	masked("verbose transcript", transcribe(map[string]string{"response_format": "verbose_json"}), 3)
+	answerWith("text/plain; charset=utf-8", "call ana@example.com\n")
+	masked("text transcript", transcribe(map[string]string{"response_format": "text"}), 1)
+	answerWith("text/plain; charset=utf-8", "1\n00:00:00,000 --> 00:00:03,000\ncall ana@example.com\n")
+	masked("srt transcript", transcribe(map[string]string{"response_format": "srt"}), 1)
+	answerWith("application/json", `{"task":"transcribe","text":"call ana@example.com","segments":[{"id":0,"text":"call ana@example.com","tokens":[50364,2]}]}`)
+	withheld("token IDs spell the transcript", transcribe(map[string]string{"response_format": "verbose_json"}))
+	before := calls.Load()
+	if got := transcribe(map[string]string{"stream": "true"}); got.Code != 400 || !strings.Contains(got.Body.String(), "guardrail_output_unsupported") || calls.Load() != before {
+		t.Fatalf("streamed transcription: %d %s", got.Code, got.Body)
+	}
+	answerWith("application/json", `{"pages":[{"index":0,"markdown":"# Invoice ana@example.com","images":[{"id":"img-0","image_base64":"data:image/png;base64,iVBORw0KGgo=","image_annotation":"ana@example.com"}],"dimensions":{"dpi":72,"height":10,"width":10}}],"model":"mistral-ocr","document_annotation":"by ana@example.com","usage_info":{"pages_processed":1}}`)
+	ocr := func() *httptest.ResponseRecorder {
+		return jsonCall(s, "/v1/ocr", `{"model":"public","document":{"type":"document_url","document_url":"data:application/pdf;base64,JVBERi0="}}`)
+	}
+	got := ocr()
+	masked("ocr pages", got, 3)
+	if !strings.Contains(got.Body.String(), "iVBORw0KGgo=") {
+		t.Fatalf("ocr image dropped: %s", got.Body)
+	}
+	answerWith("application/json", `{"pages":[{"index":0,"markdown":"# Invoice ana@example.com","footer":"ana@example.com"}],"model":"mistral-ocr","usage_info":{"pages_processed":1}}`)
+	withheld("ocr field the walk does not know", ocr())
+	editLiveConfig(s, func(c *liveConfig) { c.Guardrails[0].Mode, c.Guardrails[0].Refusal = "block", "Withheld by policy." })
+	answerWith("application/json", `{"pages":[{"index":0,"markdown":"# Invoice ana@example.com"}],"model":"mistral-ocr","usage_info":{"pages_processed":1}}`)
+	var refused struct {
+		Pages []struct {
+			Markdown string `json:"markdown"`
+		} `json:"pages"`
+		Usage map[string]any `json:"usage_info"`
+	}
+	if got := ocr(); got.Code != 200 || json.Unmarshal(got.Body.Bytes(), &refused) != nil || len(refused.Pages) != 1 || refused.Pages[0].Markdown != "Withheld by policy." || refused.Usage["pages_processed"] != 1.0 {
+		t.Fatalf("ocr refusal: %d %s", got.Code, got.Body)
+	}
+	answerWith("text/plain; charset=utf-8", "call ana@example.com\n")
+	if got := transcribe(map[string]string{"response_format": "text"}); got.Code != 200 || got.Body.String() != "Withheld by policy." {
+		t.Fatalf("text transcript refusal: %d %s", got.Code, got.Body)
+	}
+	// A monitor reads the transcript and changes nothing.
+	editLiveConfig(s, func(c *liveConfig) { c.Guardrails[0].Mode, c.Guardrails[0].Refusal = "monitor", "" })
+	if got := transcribe(map[string]string{"response_format": "text"}); got.Code != 200 || got.Body.String() != "call ana@example.com\n" || got.Header().Get("X-Gateway-Guardrails-Output") != "" {
+		t.Fatalf("monitored transcript: %d %v %s", got.Code, got.Header(), got.Body)
 	}
 }

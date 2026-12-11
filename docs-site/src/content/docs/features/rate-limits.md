@@ -223,6 +223,29 @@ A key with no rate policy is unaffected.
 A later model refusal can consume a prior legacy RPM slot. This is not an all-or-nothing transaction across the two groups. Use a model policy when the ceiling is specifically about admitted requests to that alias.
 :::
 
+### A control request leaves a usage row
+
+A request that counts in a key's limits leaves one usage row, with `usage_analytics` on, so the [usage reads](/docs/features/request-events/) and the request log show it beside the inference calls. Before this release only the inference routes did; files, batches, vector stores, prompts, evaluation and review APIs, scores, traces, the skill feed, the agent list and agent cards, and MCP ingress counted in the limits and left no row.
+
+| Scope | Operation of the row |
+| --- | --- |
+| `batches:write` | `files` on `/v1/files`, `batches` on the batch routes |
+| `prompts:read`, `prompts:render` | `prompts` |
+| `evals:read`, `evals:write` | `evals` |
+| `evaluations:read` | `evaluations` |
+| `evaluators:read`, `evaluators:write` | `evaluators` |
+| `reviews:read`, `reviews:write` | `reviews` |
+| `scores:write` | `scores` |
+| `traces:read`, `traces:write` | `traces` |
+| `skills:install` | `skills` |
+| `agents:invoke` | `agents` (an agent call names its protocol, `a2a` or `ag_ui`) |
+| `mcp:execute` | `mcp` (a tool call or listing names `mcp_tools_call` or `mcp_tools_list`) |
+| `vector_store:read`, `vector_store:write` | `vector_stores`, as before |
+
+The row carries the key, team and organization like any other, no model and no provider, and zero tokens measured (not "unknown"). It has no valuation: a control request is neither a known nor an unknown cost, so no screen shows a cost of zero for it. A handler that names its own operation keeps it. An exempt scope (the model list, the MCP server list, the metrics scrape) leaves no row. A request is recorded once however many times it is admitted, and the calls the gateway makes inside a counted request (an embedding for a vector search, a summary) keep the rows they already wrote.
+
+**Upgrade.** Request counts in the usage reads, analytics and the request log rise by the control requests; a dashboard that counts requests by operation shows the new operations. Their tokens and cost stay zero and unvalued.
+
 ### What counts as a model admission
 
 | Case | Model admission |

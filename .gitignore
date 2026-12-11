@@ -61,7 +61,7 @@ docs-site/src/content/docs/404.md
 docs-site/public/api/
 docs-site/public/api.md
 docs-site/dist-hosted/
-# wrangler's local state from scripts/deploy-hosted-docs.sh.
+# wrangler's local state.
 docs-site/.wrangler/
 # The m7gtw.com landing: its dependencies, Astro's cache, the m7 ai
 # index built from docs/ and wrangler's local state; dist/ is ignored above.

@@ -547,12 +547,20 @@ func mcpInnerError(c *mcpCapture, call bool) *rpcError {
 		status = 499
 	}
 	code := rpcInternalError
+	guardrail, stage := "", ""
 	switch {
+	case p.Error.Code == "guardrail_blocked" || p.Error.Code == "guardrail_blocked_output":
+		// A guardrail of the server blocked the arguments (nothing was
+		// sent) or the answer (the tool ran; its answer is withheld).
+		code, guardrail, stage = rpcSessionGuardrailBlocked, blockedGuardrail(p.Error.Message), "input"
+		if p.Error.Code == "guardrail_blocked_output" {
+			stage = "output"
+		}
 	case status == 400 || status == 404 && call:
 		code = rpcInvalidParams
 	case status == 404:
 		code = rpcUnavailable
-	case status == 401 || status == 403 || status == 409 || status == 429 || p.Error.Code == "mcp_busy" || p.Error.Code == "mcp_audit_unavailable":
+	case status == 401 || status == 403 || status == 409 || status == 429 || p.Error.Code == "mcp_busy" || p.Error.Code == "mcp_audit_unavailable" || p.Error.Code == "quota_profile_unsupported":
 		// Refused before anything was sent.
 		code = rpcRefused
 	case status == 499:
@@ -571,6 +579,12 @@ func mcpInnerError(c *mcpCapture, call bool) *rpcError {
 	}
 	if p.Error.ConnectURL != "" {
 		data["connect_url"] = p.Error.ConnectURL
+	}
+	if guardrail != "" {
+		data["guardrail"] = guardrail
+	}
+	if stage != "" {
+		data["stage"] = stage
 	}
 	return &rpcError{Code: code, Message: message, Data: data}
 }

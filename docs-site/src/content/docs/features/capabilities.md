@@ -12,7 +12,7 @@ That way, nobody calls `/v1/images/generations` on a text model by mistake and g
 | Capability | Route | Format | Body limit | Flag |
 |---|---|---|---|---|
 | `chat` | `/v1/chat/completions` | Chat Completions, with streaming | 1 MiB | [`chat_completions`](/docs/reference/inference-flags/#every-route-flag-in-the-table) |
-| `responses` | `/v1/responses` | OpenAI Responses, with streaming | 8 MiB | [`openai_responses`](/docs/reference/inference-flags/#every-route-flag-in-the-table) |
+| `responses` | `/v1/responses`; `/v1/responses/compact` compacts a context window ([compaction](#compaction)) | OpenAI Responses, with streaming | 8 MiB | [`openai_responses`](/docs/reference/inference-flags/#every-route-flag-in-the-table) |
 | `messages` | `/v1/messages` | Anthropic Messages, with streaming | 8 MiB | [`anthropic_messages`](/docs/reference/inference-flags/#every-route-flag-in-the-table) |
 | `generate_content` | `/v1beta/models/{alias}:generateContent` and `:streamGenerateContent` | Native Gemini | 8 MiB | [`gemini_generate_content`](/docs/reference/inference-flags/#every-route-flag-in-the-table) |
 | `embeddings` | `/v1/embeddings` | JSON | 8 MiB | [`embeddings`](/docs/reference/inference-flags/#every-route-flag-in-the-table) |
@@ -112,7 +112,7 @@ In multi-tenant mode, a request naming stored state the gateway cannot attribute
 
 File IDs in replayed output (citations, annotations, code-execution results) are not refused.
 
-Responses is never retried automatically, because it may have executed tools.
+A Responses request is retried and falls back to the next target only when it is stateless: no `previous_response_id`, `conversation`, `prompt` or `background`, only client-side tools, and no input item that lives at one provider (an `item_reference`, a reasoning item without `encrypted_content`, a `file_id`). Anything else is sent once, to one target, because it may run tools or read state at that provider.
 
 #### `responses_lifecycle` flag
 
@@ -131,6 +131,47 @@ features:
   openai_responses: true
   responses_lifecycle: true
 ```
+
+### Compaction
+
+`POST /v1/responses/compact` is the provider's Responses compaction: send a long context window and get back a shorter one to continue from. The answer is a `response.compaction` object whose `output` is the compacted window: an encrypted `compaction` item that carries the earlier state, plus the items the provider kept. Send that `output` as-is, followed by the next user message, as the `input` of your next `/v1/responses` call.
+
+It is a model call like any other, so everything that applies to `/v1/responses` applies to it:
+
+- the `openai_responses` flag, a key with `route:responses` and an alias that declares `responses`;
+- the key's RPM and concurrency, model rate limits, budgets and TPM, settled at the answer's `usage`;
+- input and output guardrails, request ceilings, usage and cost recording, the request log and traces.
+
+There is no setting of its own. Turn on Responses and the route answers:
+
+```yaml
+features: {openai_responses: true}
+models:
+  - id: assistant
+    capabilities: [responses]
+    targets: [{provider: openai, model: gpt-5.1}]
+```
+
+```bash
+curl -sS "$GATEWAY_URL/v1/responses/compact" \
+  -H "Authorization: Bearer $GATEWAY_KEY" -H 'Content-Type: application/json' \
+  -d '{"model":"assistant","input":[{"role":"user","content":"Plan a trip to Lisbon."},{"role":"assistant","content":"Day 1: Alfama. Day 2: Belém."}]}'
+```
+
+| Field | What it does |
+| --- | --- |
+| `model` | Required. The alias, as on `/v1/responses` |
+| `input` | The window to compact: a string or an array of Responses input items. It must fit the model's context window |
+| `instructions` | Optional system instructions, passed to the provider |
+| `previous_response_id` | Optional. With `responses_lifecycle`, a gateway response ID is sent to the provider that holds it, even on an alias with several targets |
+
+What the gateway refuses before any provider call:
+
+- `stream: true` or `background: true`: `422 unsupported_response_mode`, since the provider answers a compaction as one JSON object;
+- an alias whose target would be translated through Chat Completions: `422 capability_unsupported`, since the chat format has no compaction. Use a target that speaks the Responses API natively;
+- a target whose own Responses path (`targets[].paths.responses`) does not end in `/responses`: `422 capability_unsupported`. A path that does gets `/compact` appended, before any query string.
+
+A compaction stores nothing at the provider, so without `previous_response_id` it falls back to the next target and retries like a stateless `/v1/responses` request. When an output guardrail blocks the answer, the client gets a `response.compaction` whose window is the refusal message alone, with the provider's usage.
 
 ### Anthropic Messages
 

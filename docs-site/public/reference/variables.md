@@ -2,7 +2,7 @@
 
 Every feature flag of m7gtw (the switches of the `features:` block) on one page: what it does, its default, whether a change needs a restart, and what it requires. Each flag links to its full description, with the effect on and off, the requirements and an example.
 
-m7gtw has **470 feature flags**. 91 are on in the configuration that ships with the gateway (`config/gateway.yaml`); the rest are off until you turn them on. 436 can change while the gateway runs; 34 take effect only at startup.
+m7gtw has **472 feature flags**. 92 are on in the configuration that ships with the gateway (`config/gateway.yaml`); the rest are off until you turn them on. 438 can change while the gateway runs; 34 take effect only at startup.
 
 ## How to read and change them
 
@@ -24,7 +24,7 @@ To list them from the command line, with the code's defaults: `go run ./cmd/edit
 | --- | --- |
 | [Observability](#observability) | 85 |
 | [Governance](#governance) | 73 |
-| [Security](#security) | 71 |
+| [Security](#security) | 73 |
 | [Inference](#inference) | 54 |
 | [Catalog](#catalog) | 42 |
 | [Resilience](#resilience) | 35 |
@@ -230,6 +230,7 @@ To list them from the command line, with the code's defaults: `go run ./cmd/edit
 | <a id="flag-guardrail_policies"></a>[`guardrail_policies`](/docs/features/guardrails/#guardrail_policies-flag) | Groups guardrails into policies attached to teams, keys or models, with inheritance, removal, templates and a simulator. | Enterprise | `false` / `false` | Run time | — |
 | <a id="flag-guardrail_stream_responses_mask"></a>[`guardrail_stream_responses_mask`](/docs/features/guardrails/#guardrail_stream_responses_mask-flag) | Masking guardrails rewrite a native OpenAI Responses stream event by event instead of ending it. | Community | `false` / `false` | Run time | [`guardrail_streaming`](#flag-guardrail_streaming) |
 | <a id="flag-guardrail_streaming"></a>[`guardrail_streaming`](/docs/features/guardrails/#guardrail_streaming-flag) | Output guardrails inspect streamed Chat Completions, Messages and Responses answers in bounded windows before release. | Community | `false` / `false` | Run time | [`guardrails`](#flag-guardrails), [`stream_usage`](#flag-stream_usage) |
+| <a id="flag-guardrail_tool_calls"></a>[`guardrail_tool_calls`](/docs/features/guardrails/#guardrail_tool_calls-flag) | Local guardrails read tool-call arguments in answers, streams, the request history and upstream error bodies. | Community | `true` / `true` | Run time | — |
 | <a id="flag-guardrails"></a>[`guardrails`](/docs/features/guardrails/#guardrails-flag) | Runs the configured guardrails on Chat, Messages and Responses request text and, with the `output` stage, on answers. | Community | `false` / `false` | Run time | — |
 | <a id="flag-identity_management"></a>[`identity_management`](/docs/features/access-control/#identity_management-flag) | Create and revoke virtual keys and service accounts from the console and the admin API | Community | `false` / `true` | Run time | [`ui`](#flag-ui), [`team_management`](#flag-team_management) |
 | <a id="flag-idp_team_sync"></a>[`idp_team_sync`](/docs/features/idp-team-sync/#idp_team_sync-flag) | Map exact IdP group IDs (OIDC claim, SAML attribute or SCIM groups) to existing teams as member memberships tagged `idp:<group>`; a sync at sign-in or on a SCIM update adds and removes only those, never manual memberships, and never creates a team or grants a role | Enterprise | `false` / `false` | Run time | [`console_users`](#flag-console_users), [`team_management`](#flag-team_management), [`team_scoped_console`](#flag-team_scoped_console) |
@@ -276,6 +277,7 @@ To list them from the command line, with the code's defaults: `go run ./cmd/edit
 | <a id="flag-session_key_rotation"></a>[`session_key_rotation`](/docs/security/keyring-rotation/#session_key_rotation-flag) | Enables current and previous session signing keys with absolute previous-key retirement | Community | `false` / `false` | Restart | — |
 | <a id="flag-setup_token"></a>[`setup_token`](/docs/features/setup-token/#setup_token-flag) | Creates the first named administrator from the console's first-visit screen, in exchange for the one-use secret in the variable named by `admin.setup_token_env` | Community | `false` / `true` | Run time | [`ui`](#flag-ui), [`console_users`](#flag-console_users) |
 | <a id="flag-source_ip_controls"></a>[`source_ip_controls`](/docs/security/source-ip-controls/#source_ip_controls-flag) | Turns on trusted client source resolution and explicit key/admin CIDR restrictions | Community | `false` / `false` | Restart | — |
+| <a id="flag-system_prompt_leak_check"></a>[`system_prompt_leak_check`](/docs/features/guardrails/#system_prompt_leak_check-flag) | Makes the `system_prompt_leak` detector available to output guardrails: an answer that recites the request's system prompt, exactly or near-verbatim, is blocked, masked or logged by the guardrail's mode. | Community | `false` / `false` | Run time | [`guardrails`](#flag-guardrails) |
 | <a id="flag-team_admin_console"></a>[`team_admin_console`](/docs/features/access-control/#team_admin_console-flag) | Team administrators (`team_admin`) manage keys only inside their active memberships | Enterprise | `false` / `true` | Restart | [`team_scoped_console`](#flag-team_scoped_console) |
 | <a id="flag-team_deletion"></a>[`team_deletion`](/docs/features/access-control/#team_deletion-flag) | Lets a global admin delete a console team | Community | `false` / `true` | Run time | [`team_management`](#flag-team_management) |
 | <a id="flag-team_management"></a>[`team_management`](/docs/features/access-control/#team_management-flag) | Create, list and rename teams | Community | `false` / `true` | Run time | [`ui`](#flag-ui) |

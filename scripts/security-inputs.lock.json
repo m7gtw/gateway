@@ -119,7 +119,7 @@
     ".zizmor-exceptions.yaml": "7c0b4fd3975c169053603e23b5283773040d4e0e1deac14af69ddc1a909811ad",
     "scripts/check-malicious-packages.py": "1b1d6ba5bd658dd8974b25faff7830daafd30addcaa6b5562dba9dbbf6af455d",
     "scripts/npm_audit.py": "b8ce9c20833cef541fc797a5725a2371cb34ec5a18b2285f183451364b061486",
-    ".npm-audit-exceptions.yaml": "40cc9c67e91404f13827b4b3ea380e19ca4e50867e8c2df7c1df0654acb45324"
+    ".npm-audit-exceptions.yaml": "5e237310f54f4281c81484f116555613b59375aace64707d4325d89bbbd92c3b"
   },
   "advisories": {
     "go_vulndb": {"source": "https://vuln.go.dev/vulndb.zip", "pin": "publication_manifest"},

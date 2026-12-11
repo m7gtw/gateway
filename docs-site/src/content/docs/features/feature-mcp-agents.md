@@ -35,3 +35,4 @@ Each feature below is behind its own flag, documented on the page in **Learn mor
 - **Network:** each server's address is pinned, and the gateway refuses redirects and special internal addresses (SSRF).
 - **Permissions:** a server is trusted only through operator configuration; approving it in the console does not grant trust on its own.
 - **Logs:** they record the tool and the HTTP result, never the arguments or the content.
+- **Guardrails:** tool calls and agent calls pass the [guardrails](/docs/features/guardrails/#agents-and-mcp-tools) that cover `mcp:<server_id>` or `agent:<agent_id>`, on the arguments or message and on the answer.

@@ -987,6 +987,7 @@ function ConsoleApp() {
             id: value.id,
             targets: value.targets,
             capabilities: value.capabilities,
+            input_modalities: value.input_modalities,
             cache: value.cache,
             semantic_cache: value.semantic_cache,
             retry: value.retry,

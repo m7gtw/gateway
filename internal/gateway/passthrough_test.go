@@ -443,3 +443,56 @@ func TestPassthroughUnexpectedUpgradeCauseAndReceiptClosure(t *testing.T) {
 		t.Fatal("unowned or unsafe upgrade diagnostics")
 	}
 }
+
+// methodOverrideHeaders are the headers some servers read to run another
+// method than the request line's. The provider receives the alias's pinned
+// method and none of them, and the gateway itself never reads them.
+var methodOverrideHeaders = []string{"X-HTTP-Method-Override", "X-HTTP-Method", "X-Method-Override"}
+
+func TestPassthroughNeverForwardsMethodOverrideHeaders(t *testing.T) {
+	var sends atomic.Int32
+	var seenMethod, leaked atomic.Value
+	origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		sends.Add(1)
+		seenMethod.Store(r.Method)
+		for _, name := range methodOverrideHeaders {
+			if len(r.Header.Values(name)) > 0 {
+				leaked.Store(name)
+			}
+		}
+		io.WriteString(w, "ok")
+	}))
+	defer origin.Close()
+	s := passthroughFixture(t, origin.URL, &config.PassthroughPolicy{Method: "POST", UpstreamPath: "/native"})
+	r := httptest.NewRequest("POST", "/v1/passthrough/public", strings.NewReader("{}"))
+	r.Header.Set("Authorization", "Bearer "+testToken)
+	r.Header.Set("Content-Type", "application/json")
+	for _, name := range methodOverrideHeaders {
+		r.Header.Set(name, "DELETE")
+	}
+	w := httptest.NewRecorder()
+	s.Handler().ServeHTTP(w, r)
+	if w.Code != 200 || sends.Load() != 1 {
+		t.Fatalf("relay: %d %s, %d sends", w.Code, w.Body.String(), sends.Load())
+	}
+	if got, _ := seenMethod.Load().(string); got != "POST" {
+		t.Fatalf("the provider received method %q", got)
+	}
+	if name, _ := leaked.Load().(string); name != "" {
+		t.Fatalf("the provider received %s", name)
+	}
+	// An override never turns a refused method into the alias's one.
+	for _, name := range methodOverrideHeaders {
+		r := httptest.NewRequest("PATCH", "/v1/passthrough/public", strings.NewReader("{}"))
+		r.Header.Set("Authorization", "Bearer "+testToken)
+		r.Header.Set(name, "POST")
+		w := httptest.NewRecorder()
+		s.Handler().ServeHTTP(w, r)
+		if w.Code != 405 || w.Header().Get("Allow") != "POST" {
+			t.Fatalf("PATCH with %s: POST: %d %s", name, w.Code, w.Body.String())
+		}
+	}
+	if sends.Load() != 1 {
+		t.Fatal("a refused method reached the provider")
+	}
+}

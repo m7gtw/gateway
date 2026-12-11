@@ -358,7 +358,58 @@ func TestMCPIngressOfficialPythonSDK(t *testing.T) {
 	}
 }
 
+// The MCP ingress answers a guardrail block as a JSON-RPC error that names
+// the guardrail and the stage: -32003 in a 2025-11-25 session, -31003 on the
+// stateless 2026-07-28 revision. An input block sends nothing; a mask
+// rewrites the result the client gets.
+func TestMCPIngressGuardrailsPostgres(t *testing.T) {
+	db, _ := isolatedPostgresStore(t)
+	s, calls, _ := mcpExecutionFixture(t)
+	s.SetStore(db, 0)
+	c := s.config.Load()
+	c.Features["mcp_ingress"], c.Features["guardrails"] = true, true
+	c.Guardrails = []config.Guardrail{
+		{ID: "blk", Name: "Codeword", Mode: "block", Patterns: []config.GuardrailPattern{{Name: "codeword", Regex: "forbidden-codeword"}}, Models: []string{"mcp:internal"}},
+		{ID: "out-mask", Name: "Private out", Mode: "mask", Patterns: []config.GuardrailPattern{{Name: "secretword", Regex: "private"}}, Stages: []string{"output"}},
+	}
+	session := initSession(t, s, testToken)
+	before := calls.Load()
+	blocked := rpcCall(s, context.Background(), "POST", ingressPath, testToken, session, `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"lookup","arguments":{"city":"forbidden-codeword"}}}`)
+	reply := decodeRPC(t, blocked)
+	if reply.Error == nil || reply.Error.Code != rpcSessionGuardrailBlocked || reply.Error.Data["guardrail"] != "blk" || reply.Error.Data["stage"] != "input" || reply.Error.Data["code"] != "guardrail_blocked" || calls.Load() != before {
+		t.Fatal(blocked.Code, blocked.Body.String(), calls.Load()-before)
+	}
+	masked := decodeRPC(t, rpcCall(s, context.Background(), "POST", ingressPath, testToken, session, `{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"lookup","arguments":{"city":"Lisbon"}}}`))
+	if masked.Error != nil || !strings.Contains(string(masked.Result), "synthetic-[REDACTED:secretword]-tool-result") {
+		t.Fatal(string(masked.Result), masked.Error)
+	}
+	c.Guardrails = []config.Guardrail{{ID: "out-blk", Name: "Private out", Mode: "block", Patterns: []config.GuardrailPattern{{Name: "secretword", Regex: "private"}}, Stages: []string{"output"}}}
+	held := decodeRPC(t, rpcCall(s, context.Background(), "POST", ingressPath, testToken, session, `{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"lookup","arguments":{"city":"Lisbon"}}}`))
+	if held.Error == nil || held.Error.Code != rpcSessionGuardrailBlocked || held.Error.Data["guardrail"] != "out-blk" || held.Error.Data["stage"] != "output" || strings.Contains(string(held.Result), "private") {
+		t.Fatal(held.Result, held.Error)
+	}
+	c.Features["mcp_protocol_2026_07_28"] = true
+	modern := modernRPC(s, ingressPath, testToken, map[string]string{"Mcp-Method": "tools/call", "Mcp-Name": "lookup"}, `{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"lookup","arguments":{"city":"Lisbon"},`+modernMeta+`}}`)
+	if r := decodeRPC(t, modern); r.Error == nil || r.Error.Code != rpcGuardrailBlocked || r.Error.Data["guardrail"] != "out-blk" {
+		t.Fatal(modern.Code, modern.Body.String())
+	}
+}
+
 func lastLine(b []byte) []byte {
 	lines := strings.Split(strings.TrimSpace(string(b)), "\n")
 	return []byte(lines[len(lines)-1])
+}
+
+// Through the MCP ingress, a tool call a budget refused (spent, or without
+// an approved per-call rate) is a refusal before anything was sent, as the
+// REST route's 429 and 422 say.
+func TestIngressBudgetRefusalIsRefusedBeforeSending(t *testing.T) {
+	for status, code := range map[int]string{429: "quota_exceeded", 422: "quota_profile_unsupported"} {
+		c := newMCPCapture()
+		c.status = status
+		c.body.WriteString(`{"error":{"code":"` + code + `","message":"refused"}}`)
+		if got := mcpInnerError(c, true); got.Code != rpcRefused {
+			t.Errorf("%s answered JSON-RPC %d, want %d", code, got.Code, rpcRefused)
+		}
+	}
 }

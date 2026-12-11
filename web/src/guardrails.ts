@@ -62,6 +62,9 @@ export type Guardrail = {
   // With guardrail_streaming on, inspect (default) checks streamed
   // answers in windows; refuse keeps answering streams with 400.
   stream?: "inspect" | "refuse";
+  // Input stage of a local guardrail: whether it reads the assistant's
+  // earlier tool calls in the history. Absent: block reads, mask ignores.
+  tool_calls?: "read" | "ignore";
   disabled: boolean;
   // false: runs only where a policy adds it.
   default_on?: boolean;
@@ -187,6 +190,14 @@ export function guardrailPayload(g: Guardrail) {
   // inspect is the default and is omitted; the field needs the output stage.
   if (g.stream === "refuse" && out.stages?.includes("output"))
     out.stream = "refuse";
+  // The mode's default is omitted; the field needs a local input guardrail.
+  const inputStage = !out.stages || out.stages.includes("input");
+  if (g.tool_calls && inputStage && !out.provider) {
+    const action =
+      out.mode === "monitor" ? out.monitor_action || "block" : out.mode;
+    const fallback = action === "block" ? "read" : "ignore";
+    if (g.tool_calls !== fallback) out.tool_calls = g.tool_calls;
+  }
   return out;
 }
 

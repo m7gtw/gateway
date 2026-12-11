@@ -1,4 +1,4 @@
-# Shared by scripts/deploy-site.sh and scripts/setup-site-resources.sh
+# Used by scripts/setup-site-resources.sh
 #; sourced with `.`, never run alone. It reads the deploy
 # account and token, keeps the token out of the environment of everything
 # but wrangler and the Cloudflare API calls, and defines:

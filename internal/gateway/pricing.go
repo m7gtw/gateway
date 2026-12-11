@@ -6,6 +6,7 @@ import (
 	"errors"
 	"math/big"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -74,7 +75,35 @@ type resolvedPrice struct {
 	CacheReadPerMillion string        `json:"cache_read_per_million,omitempty"`
 	PriceWindow         string        `json:"price_window,omitempty"`
 	Native              *nativePrices `json:"native_prices,omitempty"`
+	// inputModalities is what the catalogs that list the target name as
+	// its input (text, image, audio, file), for modality routing;
+	// modalitiesListed says a catalog that enumerates input modalities
+	// listed it, so a kind missing from inputModalities is ruled out.
+	inputModalities  []string
+	modalitiesListed bool
 }
+
+// addModalities records what one catalog lists as the target's input. The
+// cost map's list is derived from flags whose absence says nothing, so only
+// what it names counts.
+func (r *resolvedPrice) addModalities(source string, listed []string) {
+	if len(listed) == 0 {
+		return
+	}
+	for _, v := range listed {
+		v = strings.ToLower(v)
+		if v == "pdf" {
+			v = "file"
+		}
+		if slices.Contains(config.InputModalities, v) && !slices.Contains(r.inputModalities, v) {
+			r.inputModalities = append(r.inputModalities, v)
+		}
+	}
+	if source != "cost_map" {
+		r.modalitiesListed = true
+	}
+}
+
 type pricingFeed struct {
 	snapshot catalogSnapshot
 	stale    bool
@@ -172,6 +201,7 @@ func resolvePrices(c *config.Config, feeds map[string]pricingFeed, now time.Time
 					continue
 				}
 				listed = true
+				item.addModalities(ref.Source, model.InputModalities)
 				// Metadata comes from the first catalog that lists the model.
 				if item.MetadataSource == "" && (model.ContextLength != nil || len(model.Parameters) > 0 || len(model.Metadata) > 0 || len(model.Pricing) > 0) {
 					item.ContextLength, item.Parameters, item.Metadata, item.PublishedPricing = model.ContextLength, model.Parameters, model.Metadata, model.Pricing

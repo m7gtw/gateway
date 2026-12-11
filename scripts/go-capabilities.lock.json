@@ -1,7 +1,7 @@
 {
  "schema": 1,
  "comment": "Capabilities of each Go dependency module's own code (capslock, the union of the linux/amd64 and linux/arm64 builds), for scripts/check-go-capabilities.py. Written by its --update, never by hand.",
- "inputs_sha256": "7c7fcf8f36e48128bf92674a161ee574f1b5599532eb6b5683609dc432a97d15",
+ "inputs_sha256": "32cb634ca0ca174d6383966c7e4540787082028c9afda023fe3aaba92b70548f",
  "modules": {
   "cloud.google.com/go/compute/metadata": {
    "version": "v0.10.0",

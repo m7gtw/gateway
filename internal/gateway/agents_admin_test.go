@@ -52,6 +52,14 @@ func TestManagedAgentsLifecyclePostgres(t *testing.T) {
 	if got := write("POST", "/api/v1/admin/agents/declared/kill_switch", `{"version":`+v()+`,"disabled":true}`); !strings.HasPrefix(got, "200") || invoke("declared") != 404 {
 		t.Fatal("kill YAML agent", got)
 	}
+	// A guardrail naming the YAML agent does not stop the revert: the
+	// agent stays, as YAML declares it.
+	guardOn := func(target string) {
+		editLiveConfig(s, func(c *liveConfig) {
+			c.Guardrails = []config.Guardrail{{ID: "pii", Name: "PII", Mode: "mask", Detectors: []string{"email"}, Models: []string{target}}}
+		})
+	}
+	guardOn("agent:declared")
 	if got := write("DELETE", "/api/v1/admin/agents/declared", `{"version":`+v()+`}`); !strings.HasPrefix(got, "200") || invoke("declared") != 200 {
 		t.Fatal("revert YAML agent", got)
 	}
@@ -64,6 +72,13 @@ func TestManagedAgentsLifecyclePostgres(t *testing.T) {
 			t.Errorf("%s accepted: %s", name, got)
 		}
 	}
+	// A guardrail naming a console agent keeps it: without it the
+	// configuration would not load.
+	guardOn("agent:helper")
+	if got := write("DELETE", "/api/v1/admin/agents/helper", `{"version":`+v()+`}`); !strings.HasPrefix(got, "422") || !strings.Contains(got, "agent_in_use") || invoke("helper") != 200 {
+		t.Fatal("referenced delete", got)
+	}
+	editLiveConfig(s, func(c *liveConfig) { c.Guardrails = nil })
 	if got := write("DELETE", "/api/v1/admin/agents/helper", `{"version":`+v()+`}`); !strings.HasPrefix(got, "200") || invoke("helper") != 404 {
 		t.Fatal("delete", got)
 	}

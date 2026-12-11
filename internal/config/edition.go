@@ -107,7 +107,7 @@ func ParseEditionManifest(raw []byte) (EditionManifest, error) {
 	return out, nil
 }
 func legacyEditionDefaults() map[string]bool {
-	return map[string]bool{"emergency_stop": true, "model_test": true, "provider_presets": true, "wildcard_aliases": true, "docs_site": true, "google_oidc_login": true, "microsoft_oidc_login": true, "console_compression": true, "console_revalidation": true}
+	return map[string]bool{"emergency_stop": true, "model_test": true, "provider_presets": true, "wildcard_aliases": true, "docs_site": true, "google_oidc_login": true, "microsoft_oidc_login": true, "console_compression": true, "console_revalidation": true, "guardrail_tool_calls": true}
 }
 func editionDefaults() map[string]bool {
 	out := legacyEditionDefaults()
@@ -124,7 +124,7 @@ func editionDefault(id string) bool {
 		return v
 	}
 	switch id {
-	case "emergency_stop", "model_test", "provider_presets", "wildcard_aliases", "docs_site", "google_oidc_login", "microsoft_oidc_login", "console_compression", "console_revalidation":
+	case "emergency_stop", "model_test", "provider_presets", "wildcard_aliases", "docs_site", "google_oidc_login", "microsoft_oidc_login", "console_compression", "console_revalidation", "guardrail_tool_calls":
 		return true
 	default:
 		return false
@@ -148,6 +148,7 @@ var editionDependencies = map[string][]string{
 	"chat_cache_cross_tenant":         {"exact_chat_cache"},
 	"client_ip_logging":               {"source_ip_controls"},
 	"guardrail_stream_responses_mask": {"guardrail_streaming"},
+	"system_prompt_leak_check":        {"guardrails"},
 	"image_url_download":              {"image_input_translation"},
 	"log_destination_management":      {"log_destinations", "ui"},
 	"prompt_scoped_write":             {"prompt_management", "prompt_scoped_read", "console_users", "granular_rbac"},

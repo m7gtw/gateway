@@ -175,6 +175,15 @@ func quotaProfileWire(c *config.Config, m *config.Model, capability string, payl
 		a.OutputTokens, estimate, reason = quotaResponsesRequest(c, body)
 		// max_output_tokens includes reasoning tokens (Responses API).
 		a.ReasoningBounded = true
+	case compactDialect:
+		// POST /v1/responses/compact, on the native Responses API only.
+		if provider.Protocol != "openai" || !target.NativeResponses() {
+			return a, "unsupported_provider"
+		}
+		a.OutputTokens, estimate, reason = quotaCompactionRequest(c, target, body)
+		// The compacted window is bounded by the model's own output
+		// maximum, reasoning included.
+		a.ReasoningBounded = true
 	case "gemini_decisions":
 		// Gemini Decisions: no output, so the input is the whole
 		// bill. Text input is bounded by the request's bytes (shared input,
@@ -208,7 +217,7 @@ func quotaProfileWire(c *config.Config, m *config.Model, capability string, payl
 	if reason != "" {
 		return a, reason
 	}
-	if capability == "chat" || capability == "responses" {
+	if capability == "chat" || capability == "responses" || capability == compactDialect {
 		// The tier the request asks for decides which approved prices the
 		// reservation holds.
 		// quotaChatRequest and quotaResponsesRequest refused a tier that is
@@ -682,7 +691,14 @@ func observeQuotaResponse(u *usageState, payload []byte) {
 		}
 		return
 	}
-	tokens, valid := quotaJSONResponse(q.profile, q.reservation.UpstreamModel, body, config.QuotaResponseModelRate(q.reservation.Rate, q.reservation.UpstreamModel, q.reservation.ResponseModels), q.images)
+	rate := config.QuotaResponseModelRate(q.reservation.Rate, q.reservation.UpstreamModel, q.reservation.ResponseModels)
+	var tokens config.QuotaTokens
+	var valid bool
+	if q.profile == compactDialect {
+		tokens, valid = quotaCompactionMeasurement(q.reservation.UpstreamModel, body, rate)
+	} else {
+		tokens, valid = quotaJSONResponse(q.profile, q.reservation.UpstreamModel, body, rate, q.images)
+	}
 	if valid && q.profile == "generate_content" {
 		// The header tier of a usage that names none; one that
 		// contradicts the usage proves neither price.

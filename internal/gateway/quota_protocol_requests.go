@@ -1252,6 +1252,47 @@ func quotaResponsesFunctionTool(item any) bool {
 	return ok && name != ""
 }
 
+// quotaCompactionFields are the members of a compaction request a budget
+// admits: the provider's reference
+// (https://developers.openai.com/api/reference/resources/responses/methods/compact)
+// lists these and an image setting, previous_response_id and the prompt
+// cache options. A stored previous response brings input the request
+// does not carry, and the image setting changes how images are counted:
+// neither can be bounded from the body.
+var quotaCompactionFields = []string{"model", "input", "instructions", "prompt_cache_key", "prompt_cache_retention", "safety_identifier", "service_tier"}
+
+// quotaCompactionRequest is the budget profile of POST
+// /v1/responses/compact. The request carries no output limit: the
+// compacted window is bounded by the most the model writes in one answer,
+// the max_output_tokens of the target's approved rate, which the
+// reservation holds. Without it the request is refused
+// (output_limit_required), as an unbounded Responses request is.
+func quotaCompactionRequest(c *config.Config, t config.Target, body map[string]any) (int64, quotaEstimate, string) {
+	var e quotaEstimate
+	if !quotaKeys(body, quotaCompactionFields...) {
+		return 0, e, "unsupported_parameter"
+	}
+	if _, ok := requestedServiceTier(body); !ok {
+		return 0, e, "unsupported_service_tier"
+	}
+	if v, exists := body["prompt_cache_retention"]; exists && v != "in_memory" && v != "24h" {
+		return 0, e, "unsupported_parameter"
+	}
+	if instructions, exists := body["instructions"]; exists {
+		if _, ok := instructions.(string); !ok {
+			return 0, e, "text_messages_only"
+		}
+	}
+	output := int64(targetOutputMaximum(c, t))
+	if output < 1 {
+		return 0, e, "output_limit_required"
+	}
+	if reason := quotaResponsesInput(body["input"], &e); reason != "" {
+		return 0, e, reason
+	}
+	return output, e, ""
+}
+
 func quotaResponsesRequest(c *config.Config, body map[string]any) (int64, quotaEstimate, string) {
 	var e quotaEstimate
 	fields := quotaResponsesFields
@@ -1414,23 +1455,32 @@ func quotaResponsesRequest(c *config.Config, body map[string]any) (int64, quotaE
 			return 0, e, "unsupported_reasoning_effort"
 		}
 	}
-	switch input := body["input"].(type) {
+	if reason := quotaResponsesInput(body["input"], &e); reason != "" {
+		return 0, e, reason
+	}
+	return output, e, ""
+}
+
+// quotaResponsesInput checks the input of a Responses or compaction
+// request, a string or a list of stateless items, and counts its items.
+func quotaResponsesInput(value any, e *quotaEstimate) string {
+	switch input := value.(type) {
 	case string:
 		e.items++
 	case []any:
 		if len(input) < 1 || len(input) > config.QuotaMaxItemsBound {
-			return 0, e, "text_messages_only"
+			return "text_messages_only"
 		}
 		for _, item := range input {
-			if reason := quotaResponsesItem(item, &e); reason != "" {
-				return 0, e, reason
+			if reason := quotaResponsesItem(item, e); reason != "" {
+				return reason
 			}
 		}
 		e.items += len(input)
 	default:
-		return 0, e, "text_messages_only"
+		return "text_messages_only"
 	}
-	return output, e, ""
+	return ""
 }
 
 // quotaResponsesItem accepts an input item of a stateless tool loop: a
@@ -1510,6 +1560,13 @@ func quotaResponsesItem(value any, images *quotaEstimate) string {
 		_, output := item["output"].(string)
 		if !id || !output || !quotaKeys(item, "type", "id", "call_id", "output", "status") {
 			return "function_tools_only"
+		}
+	case "compaction":
+		// The window a compaction returned, handed back: like reasoning,
+		// stateless only with its encrypted content, which the request's
+		// bytes bound.
+		if content, ok := item["encrypted_content"].(string); !ok || content == "" || !quotaKeys(item, "type", "id", "encrypted_content", "created_by") {
+			return "stored_state_not_bounded"
 		}
 	case "reasoning":
 		// Only the encrypted content makes the item stateless: by ID alone

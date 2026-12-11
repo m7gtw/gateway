@@ -1,6 +1,7 @@
 package gateway
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"io"
@@ -124,15 +125,38 @@ func (s *Server) geminiContent(w http.ResponseWriter, r *http.Request) {
 	if !s.refuseUninspectedOutput(w, r, alias, "generate_content", nil, stream) {
 		return
 	}
-	// No input guardrail reads a native generateContent body, so what is
-	// sent on is what came in: the content tap's sent view.
-	noteSentView(r, "generate_content", nil)
-	noteNativeMedia(r, payload)
-	s.noteStructure(r, "generate_content", body)
-	s.noteAgentRun(r, "generate_content", body)
 	if !s.refuseRepeatedMembers(w, r, []string{alias}, payload) {
 		return
 	}
+	// The input guardrails read the system instruction and every part of
+	// the contents. A mask re-encodes the body, which is then what is
+	// reserved, valued and sent; otherwise the client's bytes go on.
+	var precheck guardrailQuotaPrecheck
+	if s.current(r).Features["guardrails"] {
+		// Copies, so the request path captures nothing when guardrails are
+		// off: the check runs before any mask re-encodes the payload.
+		rw, req, priced, sized := w, r, model, payload
+		precheck = func(margin time.Duration) bool {
+			return s.precheckQuota(rw, req, priced, "generate_content", sized, nil, margin)
+		}
+	}
+	read := [...]json.RawMessage{body["systemInstruction"], body["system_instruction"], body["contents"]}
+	if !s.runInputGuardrails(w, r, []string{alias}, "generate_content", body, precheck) {
+		return
+	}
+	if !bytes.Equal(read[0], body["systemInstruction"]) || !bytes.Equal(read[1], body["system_instruction"]) || !bytes.Equal(read[2], body["contents"]) {
+		if payload, err = json.Marshal(body); err != nil {
+			problem(w, 400, "invalid_request", "Cannot encode request")
+			return
+		}
+		noteSentView(r, "generate_content", body)
+	} else {
+		// What is sent on is what came in: the content tap's sent view.
+		noteSentView(r, "generate_content", nil)
+	}
+	noteNativeMedia(r, payload)
+	s.noteStructure(r, "generate_content", body)
+	s.noteAgentRun(r, "generate_content", body)
 	// The request ceilings on generationConfig, before quota; the
 	// payload is the same for every attempt.
 	if capped, ok := s.applyNativeCeiling(w, r, k, model, "generate_content", body, &payload); !ok {
@@ -387,6 +411,23 @@ func (s *Server) geminiContent(w http.ResponseWriter, r *http.Request) {
 		if u := usageFor(r); u != nil {
 			u.provider = target.Provider
 		}
+		// The output guardrails read a whole answer; a stream an enforcing
+		// one covers was refused before dispatch, and a monitor cannot read
+		// Gemini's events, so it records that it did not run.
+		output := s.answerGuardrails(r, alias)
+		var monitors []config.Guardrail
+		switch {
+		case stream && status < 400:
+			for _, g := range output {
+				s.recordMonitor(r, g, "output", "incomplete", 0)
+			}
+		case status < 300 && enforcingGuardrails(output):
+			usageFor(r).noteGeminiHeaderTier(upstream.Header.Values(geminiServiceTierHeader))
+			s.writeGuardedAnswer(w, r, upstream, output, "generate_content", false)
+			return
+		case status < 300:
+			monitors = output
+		}
 		// gateway:problem-logged forwardMethod provider_response_failed owns upstream HTTP failure metadata
 		w.WriteHeader(status)
 		if stream && status < 400 {
@@ -395,10 +436,18 @@ func (s *Server) geminiContent(w http.ResponseWriter, r *http.Request) {
 			capture := newUsageCapture(usageFor(r))
 			// Inline media blobs are observed empty, so the usage after a
 			// generated image fits the capture.
-			_, _ = relayCopy(w, io.TeeReader(upstream.Body, newGeminiReducingWriter(capture)))
+			var source io.Reader = io.TeeReader(upstream.Body, newGeminiReducingWriter(capture))
+			var tap answerTap
+			if len(monitors) > 0 {
+				source = io.TeeReader(source, &tap)
+			}
+			_, copyErr := relayCopy(w, source)
 			// A JSON answer may name its tier in a header.
 			usageFor(r).noteGeminiHeaderTier(upstream.Header.Values(geminiServiceTierHeader))
 			capture.parseGemini(usageFor(r))
+			if len(monitors) > 0 {
+				s.monitorAnswer(r, monitors, "generate_content", tap.buf, copyErr == nil && !tap.overflow)
+			}
 		}
 		return
 	}

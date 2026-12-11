@@ -19,7 +19,7 @@ Guardrails inspect text before it goes to the provider and, if you want, the ans
 
 ## How to turn it on
 
-Available local detectors: `email`, `cpf`, `cnpj`, `credit_card` (with Luhn), `phone`, `ipv4`, `secret_key`, `private_key` and `prompt_injection`, plus your own patterns in `patterns` (RE2).
+Available local detectors: `email`, `cpf`, `cnpj`, `credit_card` (with Luhn), `phone`, `ipv4`, `secret_key`, `private_key` and `prompt_injection`, plus your own patterns in `patterns` (RE2). On the output stage, `system_prompt_leak` finds an answer that recites the request's system prompt ([system prompt leak](#system-prompt-leak)).
 
 ```yaml
 features:
@@ -51,21 +51,23 @@ guardrails:
 | `guardrails[].detectors` | `[]` | Built-in local detectors to run, from the list above |
 | `guardrails[].patterns` | `[]` | Your own detectors: each has a `name` and a `regex` |
 | `guardrails[].patterns[].regex` | required | An RE2 expression (linear time, no backtracking), so a pattern cannot slow a request down |
-| `guardrails[].models` | `[]` | Aliases the guardrail applies to; empty means every alias |
+| `guardrails[].models` | `[]` | Aliases the guardrail applies to, and agents (`agent:<agent_id>`) and MCP servers (`mcp:<server_id>`) ([agents and MCP tools](#agents-and-mcp-tools)); empty means every alias, agent and MCP server. A name that is not a configured alias, agent or MCP server is refused when the configuration loads or is saved |
 | `guardrails[].stages` | `[input]` | `input` (request text) and/or `output` (the answer) |
+| `guardrails[].tool_calls` | `read` for `block` (and a monitor that would block), `ignore` for `mask` | Whether the guardrail reads, on input, the arguments of the tool calls the assistant made earlier in the history: `read` or `ignore`. Local guardrails with the `input` stage only; answers are read whole whatever it says ([tool calls](#tool-calls)) |
 | `guardrails[].disabled` | `false` | Keeps the guardrail declared without running it |
 
 ### How guardrails behave
 
-- **Coverage:** text in Chat Completions, Anthropic Messages, OpenAI Responses and Conversations: system and developer instructions, user and assistant messages, and what tools returned.
+- **Coverage:** text in Chat Completions, Anthropic Messages, OpenAI Responses and Conversations: system and developer instructions, user and assistant messages, and what tools returned. Every other route that sends client text to a provider is read as well; see [Routes and fields each stage reads](#routes-and-fields-each-stage-reads). Calls to A2A and AG-UI agents and MCP tool calls are covered too ([agents and MCP tools](#agents-and-mcp-tools)).
 - **Tool results** are read in each API's own shape. A tool's result is written by a third party, so it is where an indirect prompt injection or someone else's personal data arrives.
   - **Chat Completions:** a `tool` message.
   - **Anthropic Messages:** a `tool_result` block and every hosted tool's result (`mcp_tool_result`, `web_fetch_tool_result`, `code_execution_tool_result` and the other `*_tool_result` blocks), a `search_result` and a `document` with a text or content source, at the top level or inside a result.
   - **OpenAI Responses:** the `output` of `function_call_output`, `custom_tool_call_output`, `shell_call_output` and `local_shell_call_output` items and of an item sent without a type, the `output` and `error` of an `mcp_call`, the tool descriptions of `mcp_list_tools`, the logs of a `code_interpreter_call` and the passages of a `file_search_call`.
-- **Left as sent:** what is not text. Images, base64 data, signatures, members named `encrypted_...`, identifiers, addresses, a tool's schema (`input_schema`, `parameters`), null members, and the model's own function arguments and code. A result nested more than 12 levels deep is refused with `400 invalid_request` rather than forwarded unread.
+- **Left as sent:** what is not text. Images, base64 data, signatures, members named `encrypted_...`, identifiers, addresses, a tool's schema (`input_schema`, `parameters`), null members, and the model's own code. A result nested more than 12 levels deep is refused with `400 invalid_request` rather than forwarded unread.
+- **The assistant's own tool calls** in the history are read by the guardrails whose `tool_calls` is `read`: by default every `block` guardrail, and no `mask` ([tool calls](#tool-calls)).
 - **On answers** a tool result is not rewritten. A hosted tool's result in an answer is a value a local guardrail cannot mask in place, so a finding there holds the answer ([held rewrites](#held-rewrites)) instead.
 - **Order:** as declared. A `block` with a finding ends the request with `400 guardrail_blocked`, before the provider is called.
-- **Models:** `models` limits the guardrail to certain aliases; empty applies to all.
+- **Models:** `models` limits the guardrail to certain aliases, agents (`agent:<agent_id>`) and MCP servers (`mcp:<server_id>`); empty applies to all of them.
 - **Privacy:** the response and the logs carry only counts (`X-Gateway-Guardrails: pii-mask=2`), never the text that was found.
 - **Console:** **Guardrails**, with detectors, `name=regex` patterns, models and **Simulate** (nothing is sent, saved or recorded).
 - **API:** `GET /api/v1/admin/guardrails` (with the boot `guardrail_streaming` settings under that key), `PUT|DELETE /api/v1/admin/guardrails/{id}`, `POST /api/v1/admin/guardrails/simulate`.
@@ -74,7 +76,7 @@ guardrails:
 
 | Field | Value |
 | --- | --- |
-| What it does | Runs the configured guardrails on Chat, Messages and Responses request text and, with the `output` stage, on answers. |
+| What it does | Runs the configured guardrails on Chat, Messages and Responses request text, A2A and AG-UI agent calls and MCP tool calls and, with the `output` stage, on answers. |
 | Edition | [Community](/docs/operate/editions/) |
 | Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
 | When on | Each request on a covered alias runs its guardrails in declared order. Local detectors add no external call; a provider guardrail adds a call to its service on every check, with its latency and price. |
@@ -103,6 +105,120 @@ features:
 features:
   guardrail_management: true
 ```
+
+### Routes and fields each stage reads
+
+Every inference route a key can call passes the guardrails of its alias. The input stage reads the client text the route sends to the provider; the output stage reads the text the client receives. A mask rewrites exactly the field the provider receives (or the client gets), and a block answers `400 guardrail_blocked` before any provider call.
+
+| Route | Input stage reads | Output stage reads |
+| --- | --- | --- |
+| `/v1/chat/completions`, `/v1/messages`, `/v1/responses`, `/v1/conversations` items | system and developer instructions, messages, tool results (above) | the answer, streams with `guardrail_streaming` |
+| `/v1beta/interactions` | the system instruction and the input ([file inputs](/docs/features/file-inputs/#guardrails)) | the answer |
+| `/v1/messages/count_tokens`, `/v1/responses/input_tokens` | the same fields as Messages and Responses: the prompt is sent to the provider to be counted. A block refuses the count; a mask counts the masked text | nothing (a count) |
+| `/v1beta/models/{alias}:generateContent`, `:streamGenerateContent` (native) | `systemInstruction` and `contents[].parts[].text` (either spelling), and every string a `functionResponse` or `codeExecutionResult` returned | `candidates[].content.parts[].text` of a non-streaming answer; a stream is refused (below) |
+| `/v1/embeddings` | `input`: a string, or each string or object of a list | nothing (vectors) |
+| `/v1/images/generations`, `/v1/images/edits` | `prompt`, in JSON or in a multipart form | nothing (images) |
+| `/v1/videos/generations` | `prompt`, and `promptText` on Runway | nothing (a video job) |
+| `/v1/audio/speech` | `input` and `instructions` | nothing (audio) |
+| `/v1/audio/transcriptions` | the `prompt` form field | the transcript: `text`, `segments[].text` and `words[].word` in JSON and `verbose_json`; a `text`, `srt` or `vtt` answer as one text |
+| `/v1/rerank` | `query` and `documents`: a string document, or every string of an object document | nothing (scores) |
+| `/v1/decisions`, `/v1beta/decisions` | `input` (a string, text blocks and parts, every string of an `input_json` part) and the questions' instructions, choice values, level labels and criteria | nothing (labels and probabilities) |
+| `/v1/systemone` | every string of `state`, and the questions as above | nothing |
+| `/v1/ocr` | nothing: the input is a document, not text | `pages[].markdown`, `pages[].images[].image_annotation` and `document_annotation` |
+
+What each route leaves as sent: identifiers and labels (`type`, `role`, a question's `name`), media and its addresses (`image_url`, `uri`, `data` of a media block, `inlineData`, `fileData`), numbers, booleans and null, and every member name.
+
+Rerank documents are read as well as the query: they are client text sent to the provider, and a document is where an injection or someone else's personal data travels.
+
+**Refused instead of read.** These requests carry what no guardrail can read. They are refused before anything is sent or billed when an **enforcing** guardrail (`mask` or `block`, local or provider) covers the alias. Monitors alone never refuse them; a monitor that could not read a request or an answer records `incomplete`.
+
+| Request | Refusal | Why |
+| --- | --- | --- |
+| Embeddings whose `input` is token IDs (integers, or lists of them) | `400 guardrail_input_unsupported` (input guardrail) | Token IDs are not text; send the input as text |
+| A multipart `prompt` (or `stream`) sent twice, encoded or as a file | `400 guardrail_input_unsupported` | The provider could read another value than the gateway |
+| A multipart prompt a mask changed, in a body without CRLF line breaks | `400 guardrail_input_unsupported` | The gateway rewrites the form part for part, every other byte kept; a body it cannot prove unchanged is not sent |
+| A `/v1/realtime` session | `400 guardrail_input_unsupported` (input guardrail) or `400 guardrail_output_unsupported` (output guardrail) | A session carries audio and incremental events in both directions; nothing in it is inspected |
+| A native `:streamGenerateContent` | `400 guardrail_output_unsupported` (output guardrail) | The stream guard reads Chat Completions, Messages and Responses events only; send `:generateContent` |
+| A transcription with `stream=true` | `400 guardrail_output_unsupported` (output guardrail) | A streamed transcript is not held; send it unstreamed |
+
+**Not inspected, on purpose.** `/v1/moderations` is the guardrail: checking it with itself would loop. OCR's document and a transcription's audio are not text; their text is read on the way back.
+
+:::caution[Upgrading]
+A guardrail with an empty `models` list applies to every alias, so it now also reads these routes. To keep a route as before, list the aliases a guardrail covers in `models`, or keep the guardrail to one stage with `stages`.
+:::
+
+## Agents and MCP tools
+
+Guardrails check calls to [A2A agents](/docs/features/a2a-agents/), [AG-UI agents](/docs/features/ag-ui-agents/) and [MCP tools](/docs/features/mcp-execution/) through the same stages as a model request: the local detectors, extension and provider guardrails (which receive the text after local masking), monitors, [policies](#policies-per-team-key-or-model) and [guardrails a request adds](#guardrails-a-request-adds). The caller's team and key decide which policies apply, as they do on a model. The `X-Gateway-Guardrails` and `X-Gateway-Guardrails-Output` headers, the request event, the metrics and the `guardrail_blocked` alert are the same.
+
+A guardrail names its targets in `models`:
+
+| Target | Name in `models` and in a policy's `models` |
+| --- | --- |
+| An A2A or AG-UI agent | `agent:<agent_id>`, the agent's ID in `agents[]` or on the console's **Agents** page |
+| An MCP server | `mcp:<server_id>`, an `mcp_servers[]` ID; it covers its tool calls on every surface: `POST /v1/mcp/servers/{id}/tools/call`, the [MCP ingress](/docs/features/mcp-ingress/), [composition](/docs/features/mcp-composition/) and [code mode](/docs/features/mcp-code-mode/) |
+
+```yaml
+guardrails:
+  - id: pii-agents
+    name: PII to the support agent and the CRM tools
+    mode: mask
+    detectors: [email, cpf, phone]
+    models: [agent:support, mcp:crm]
+  - id: tool-answers
+    name: Secrets in tool answers
+    mode: block
+    detectors: [secret_key, private_key]
+    stages: [output]
+    models: [mcp:crm]
+```
+
+A name that is not a configured agent or MCP server is refused (`422 invalid_guardrail` from the API, a load error from the YAML), and so is deleting an agent or MCP server a guardrail names (`422 agent_in_use`, `422 mcp_server_in_use`): remove it from the guardrail first. The console's guardrail editor lists the agents and MCP servers under **Agents and MCP servers**.
+
+**Upgrade note.** A guardrail with an empty `models` list now covers every agent and MCP server as well as every model alias. Before this release agent and MCP tool calls passed no guardrail. To keep a guardrail to models only, list its aliases in `models`; to keep it off one agent or server, attach it through a [policy](#policies-per-team-key-or-model) instead.
+
+### What is read
+
+| Call | Input stage | Output stage |
+| --- | --- | --- |
+| A2A, `POST /a2a/{agent_id}` | The parts of the message a call sends (`params.message`, and `params.request` of the A2A 1.0 drafts) in `message/send`, `message/stream`, `SendMessage` and `SendStreamingMessage`: a text part's `text` and every string of a data part's `data` | A JSON-RPC answer that is not streamed: the parts of every message in its `result` (a Message, a Task's `status.message`, `artifacts[].parts` and `history`, the tasks of `ListTasks`) and an error answer's `error.message` |
+| AG-UI, `POST /ag-ui/{agent_id}` | `messages[].content` (a string, the `text` of its content parts, a tool message's result, every string of an object content) and `context[].value` | Not read: the run is refused under an enforcing output guardrail (below) |
+| MCP tool call | Every string of `arguments` | The result's `content[]` text items, an embedded resource's `text` and every string of `structuredContent` |
+
+Not read, and why:
+
+- **A2A:** file parts (bytes or an address, not text); identifiers, roles, states and timestamps; `metadata` and `extensions` (data keyed by the agent's own protocol extensions, not message content); artifact names and descriptions. A call without a message (`tasks/get`, `tasks/cancel`, `ListTasks`) carries no text at input; its answer is read at output. The extended card (`agent/getAuthenticatedExtendedCard`, `GetExtendedAgentCard`) is the agent's own description, passed on unread like the [card route](/docs/features/a2a-agents/).
+- **AG-UI:** `state` and `forwardedProps`, the application's structured state and the frontend's configuration, which the agent keeps or passes on as data; text meant for the model travels in `messages` or `context`. Binary content parts.
+- **MCP:** images, audio and blob resources (base64), resource links (an address the client reads itself) and `_meta` (protocol metadata). A tool's description in `tools/list` is not read: it comes from a server an operator approved, and a schema change sends a console-managed tool to quarantine.
+
+### Masks and blocks
+
+- **Input mask:** the agent or the MCP server receives the masked text; every other member keeps its value, and a `null` stays `null`. The body is re-encoded only when a mask fired. A masked argument can make a call fail the tool's schema: `400 invalid_arguments`, nothing sent. The `Mcp-Param-*` headers of a stateless MCP call are checked against the arguments the client sent.
+- **Input block:** refused before the agent or the server is called.
+- **Output mask:** the client receives the masked answer; an MCP call's [execution record](/docs/features/mcp-execution-audit/) keeps the size of what the client received and never text.
+- **Output block:** the agent or tool already ran; its answer is withheld.
+- **Ambiguous names:** while an input guardrail covers the target, a call that names a member the guardrails read twice, or in another letter case (`Message` beside `message`), is refused: an agent that matches names without case would read a value the guardrails never saw.
+
+| Route | Input block | Output block |
+| --- | --- | --- |
+| A2A | JSON-RPC error `-31003` with HTTP 400; `data` has `code: guardrail_blocked`, `guardrail`, `stage: input` and `http_status` | JSON-RPC error `-31003` with HTTP 502 (`data.code: guardrail_blocked_output`, `stage: output`), or HTTP 200 with the guardrail's [`refusal`](#refusal) as the error message |
+| AG-UI | `400 guardrail_blocked` | Not applicable |
+| MCP REST | `400 guardrail_blocked` | `502 guardrail_blocked_output`, or 200 with a result marked `isError` whose only content is the `refusal` |
+| MCP ingress, 2025-11-25 session | JSON-RPC error `-32003`; `data` has `code`, `guardrail`, `stage` and `http_status` | The same, with `stage: output` |
+| MCP ingress, 2026-07-28 (stateless) | JSON-RPC error `-31003` | `-31003` |
+| Code mode | The step throws; `e.code` is `guardrail_blocked` | `e.code` is `guardrail_blocked_output` |
+
+`-31003` is outside the range JSON-RPC reserves, where A2A and the MCP 2026-07-28 revision define their own errors; the 2025-11-25 ingress keeps its refusals in the gateway's server-error range (`-32001` refused, `-32002` unavailable, `-32003` guardrail). A guardrail service that fails with `on_error: block` answers `503 guardrail_unavailable` (A2A: JSON-RPC `-32603` with HTTP 503); a call the walk cannot read answers `400 invalid_request` (A2A: `-32600`).
+
+### Streams are refused, not inspected
+
+The gateway relays A2A stream events and AG-UI events without parsing them, so it cannot hold them for an output guardrail. While a `mask` or `block` output guardrail covers the agent:
+
+- an A2A `message/stream`, `SendStreamingMessage`, `tasks/resubscribe` or `SubscribeToTask` is refused before the agent is called with JSON-RPC error `-32004` (A2A's unsupported operation), HTTP 400 and `data.code: guardrail_output_unsupported`; send `message/send` instead. An agent that answers a call that is not streamed with a stream anyway gets JSON-RPC `-32603` with HTTP 502 and `data.code: guardrail_output_unavailable` (it ran; its answer is withheld);
+- every AG-UI run is refused before the agent is called with `400 guardrail_output_unsupported`, since a run always answers with a stream of events;
+- an MCP call's progress notifications reach the client without their `message`: a progress message arrives before the answer it describes and cannot be held. The progress and total still flow.
+
+Monitors alone never refuse: a stream goes through unread, and the monitor records nothing for it. Other gateways inspect agent streams event by event; this gateway refuses them instead, as it refused model streams before [stream inspection](#inspecting-streamed-answers).
 
 ## Monitor mode (try a guardrail before enforcing it)
 
@@ -238,7 +354,7 @@ features:
 
 ## Guardrails a request adds
 
-With the operator flag `request_guardrails` (off by default, requires `guardrails`), a client adds guardrails to one Chat Completions, Messages or Responses request with a header:
+With the operator flag `request_guardrails` (off by default, requires `guardrails`), a client adds guardrails to one request, on any route a guardrail reads ([routes and fields](#routes-and-fields-each-stage-reads)), with a header:
 
 ```http
 X-Gateway-Add-Guardrails: pii-opt-in,injection-block
@@ -251,7 +367,8 @@ The header's rules:
   - Otherwise the request is refused with `403 guardrail_not_selectable` before any guardrail or provider call.
   - A malformed header is `400 invalid_request_guardrails`.
   - A key without a team can add none.
-- Other routes do not read the header.
+- On `/v1/realtime` the header is checked the same way, and an added enforcing guardrail refuses the session.
+- `/v1/moderations` and routes that call no model do not read the header.
 
 ### Added checks never weaken configured ones
 
@@ -355,7 +472,9 @@ The gateway reads the whole answer (up to 8 MiB), records its usage, and only th
 | Chat Completions | `choices[].message.content` is the refusal, `finish_reason: content_filter` |
 | Anthropic Messages | one `text` block with the refusal, `stop_reason: refusal` |
 | Responses | one `message` item with the refusal, `status: incomplete`, `incomplete_details.reason: content_filter`, and a new `id` |
-| GenerateContent (translated) | one candidate with the refusal, `finishReason: SAFETY` |
+| GenerateContent (native or translated) | one candidate with the refusal, `finishReason: SAFETY` |
+| Transcriptions | `text` is the refusal (segments and words dropped); a `text`, `srt` or `vtt` answer is the refusal itself |
+| OCR | one page whose `markdown` is the refusal, with the provider's `usage_info` |
 
 ### What survives a refusal
 
@@ -386,7 +505,9 @@ When the original would stay readable, the answer is **held** instead of rewritt
 | Where the original stays | When |
 | --- | --- |
 | Token `logprobs` | A Chat Completions choice (or a legacy completion) whose `logprobs` carry tokens, or a Responses `output_text` part with non-empty `logprobs`: they spell the generated tokens out again. Empty shapes (`{"content": null}`, `{"content": []}`) do not count |
-| A text the mask does not rewrite | A local mask rewrites only the visible text. When one of the local guardrails still finds something in the masked answer's other generated text (reasoning, an audio transcript, tool-call arguments), the answer is held |
+| Token IDs and logprobs of other routes | A transcript whose `segments` carry `tokens` (`verbose_json`) or that carries `logprobs`, and a GenerateContent candidate with a `logprobsResult` |
+| A text the mask does not rewrite | A local mask rewrites the visible text and, with `guardrail_tool_calls`, the string values of tool-call arguments. When one of the local guardrails still finds something in the masked answer's other generated text (reasoning, an audio transcript), the answer is held |
+| A tool call the mask cannot rewrite | With `guardrail_tool_calls`, a local mask finds something in a tool call's arguments where it cannot rewrite in place: a member name, a number, or arguments that are not valid JSON. The answer is held whether or not the visible text had a finding ([tool calls](#tool-calls)) |
 | A value the gateway does not know | A local guardrail (`mask` or `block`) finds something in a field the gateway does not know, or in a block or item of a type it does not list (a hosted tool's result). Nothing can rewrite it there, so the answer is held whether or not the visible text had a finding |
 | The provider's stored answer | A Responses answer that is stored: its `store` is not `false`, or the provider left `store` out and the request did not send `store: false`. The stored original is readable through `GET /v1/responses/{id}` and is continued with `previous_response_id`. `store: null` counts as stored, and so does an answer that names a `conversation` |
 
@@ -421,6 +542,71 @@ Send `logprobs: false` and, on Responses, `store: false`.
 
 A Responses request with `background: true` or a `conversation` is refused before dispatch (`400 guardrail_output_unsupported`) when any enforcing output guardrail covers the alias, local ones included: the answer is read later, outside the guardrails.
 
+### Tool calls
+
+A model can write a secret or personal data into a tool call as easily as into its visible text, and the client then runs that call: a coding agent's `Write` puts the value on disk, its `Bash` hands it to a shell. With `guardrail_tool_calls` on (the default), the local guardrails read tool-call arguments wherever they appear.
+
+**In answers**, on every answer, not only when the visible text had a finding:
+
+| API | Arguments read |
+| --- | --- |
+| Chat Completions | `tool_calls[].function.arguments`, a custom tool's `tool_calls[].custom.input`, the legacy `function_call.arguments` |
+| Anthropic Messages | the `input` of `tool_use` and `server_tool_use` blocks |
+| Responses | `function_call.arguments` and `custom_tool_call.input` |
+| Interactions | the `arguments` of `function_call` steps |
+
+- **`block`** blocks the answer, as a finding in its text would.
+- **`mask`** decodes the arguments' JSON, masks each string value and writes it back in place. Member names, numbers, spacing and the order of the members stay byte for byte, so the arguments stay valid JSON. A custom tool's free-text input is masked as text.
+- **Held instead:** when the finding is in a member name or a number, or in arguments that are not valid JSON (a call cut by `max_tokens`), a mask cannot rewrite it without changing what the tool receives. The answer is held ([held rewrites](#held-rewrites)). Arguments that are not JSON and hold nothing pass as they are.
+- The other held-rewrite rules still apply: a stored Responses answer, or `logprobs`, hold an answer whose tool call was masked.
+
+**In streams** (`guardrail_streaming`), tool-call deltas (`tool_calls` deltas, Messages `input_json_delta`, Responses `function_call_arguments`, `custom_tool_call_input` and `mcp_call_arguments` deltas) stay in the holdback window like visible text. Each call is read with its tail already sent and its JSON escapes decoded, so a value split across deltas, or written as `\u0040`, is still found. A finding of any local guardrail, `mask` included, ends the stream: partial JSON is never rewritten in flight. The done events and finished items that repeat the arguments whole are read too.
+
+**In the history**, the arguments of the assistant's own earlier tool calls are read on input by the guardrails whose `tool_calls` is `read`, in the same four APIs (Chat `tool_calls`, Messages `tool_use`, Responses `function_call` and `custom_tool_call` items, Interactions `function_call` items):
+
+| `tool_calls` | Default for | Effect on input |
+| --- | --- | --- |
+| `read` | `block`, and a `monitor` whose `monitor_action` is `block` | a `block` refuses the request with `400 guardrail_blocked`; a `mask` rewrites the string values in place, keeping the JSON valid, and refuses the request when the finding is in a member name or a number |
+| `ignore` | `mask`, and a `monitor` that would mask | the tool calls go as sent |
+
+A mask is left out by default because it rewrites the record of a call the client already ran. Turn it on (`tool_calls: read`) when the history must not carry the value back to the provider on every later turn.
+
+```yaml
+guardrails:
+  - id: secrets
+    name: Block secrets
+    mode: block
+    detectors: [secret_key]
+    stages: [input, output]       # tool_calls defaults to read for a block
+  - id: pii-mask
+    name: PII mask
+    mode: mask
+    detectors: [email, phone]
+    stages: [input, output]
+    tool_calls: read              # also mask the assistant's earlier tool calls
+```
+
+**Upstream error bodies** go through the local output guardrails too: a provider may write into its error what it was sent. A `mask` rewrites the string values of a JSON error in place, or a text error as text, and the client keeps the upstream status. A `block`, or a finding a mask cannot rewrite, withholds the body: the client gets the upstream status with `{"error":{"code":"guardrail_blocked_output",...}}`. An error body larger than 8 MiB is withheld with `guardrail_output_unavailable`.
+
+Counts, the request event, metrics and the `guardrail_blocked_output` log line work as for the visible text. The console shows the input setting as **Assistant's tool calls in the history** on a local guardrail with the **Request (input)** stage.
+
+#### `guardrail_tool_calls` flag
+
+| Field | Value |
+| --- | --- |
+| What it does | Local guardrails read tool-call arguments in answers, streams, the request history and upstream error bodies. |
+| Edition | [Community](/docs/operate/editions/) |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| When on | On every answer a local `block` blocks a finding in a tool call's arguments and a `mask` rewrites their JSON string values in place, holding the answer when it cannot; a finding in a streamed tool call ends the stream; the assistant's tool calls in the history are read per guardrail (`tool_calls`); upstream error bodies pass the local output guardrails. Without `guardrails` it has no effect. This is an operator flag. |
+| When off | Only provider guardrails read tool calls: a local finding only in a tool call passes, unless a mask also fired on the visible text, which holds the answer; error bodies are relayed as the provider sent them; `tool_calls` has no effect. |
+| Requires | Nothing else; without `guardrails` it has no effect |
+| Change it | YAML; at run time from the console (**Settings & sources**) or `PUT /api/v1/admin/features/guardrail_tool_calls` when `feature_management` is on |
+
+```yaml
+features:
+  guardrail_tool_calls: false   # the behavior before tool calls were read
+```
+
 ### `refusal`
 
 | Field | Default | Bounds |
@@ -444,9 +630,9 @@ Without the `guardrail_streaming` flag the gateway does not inspect a stream. Wh
 
 - `stream: true` on Chat Completions, Messages, Responses or GenerateContent (with `guardrail_streaming` on, see [Inspecting streamed answers](#inspecting-streamed-answers));
 - a Responses request with `background: true`, whose answer is fetched later;
-- a Responses request with a `conversation`, whose answer is stored where its items can be listed;
-- any GenerateContent call (`:generateContent` or `:streamGenerateContent`) on an alias served natively by Gemini, which the gateway relays without inspection. Such an alias cannot be used on `/v1beta` while a provider guardrail covers its answers; an alias that reaches another provider through translation is inspected;
-- a `/v1/realtime` session.
+- a Responses request with a `conversation`, whose answer is stored where its items can be listed.
+
+A native `:streamGenerateContent`, a streamed transcription and a `/v1/realtime` session are refused under any enforcing guardrail, local ones included, flag or no flag (see [Routes and fields each stage reads](#routes-and-fields-each-stage-reads)). A non-streaming native `:generateContent` answer is inspected like the other answers.
 
 Without this refusal, any client could skip the moderation by setting one field. To let an alias stream without inspection, scope the guardrail to other aliases with `models`.
 
@@ -471,9 +657,9 @@ With `features.guardrail_streaming: true` (it needs `guardrails` and `stream_usa
 #### How a stream is held
 
 1. The gateway reads the provider's stream into complete SSE events. A character or an event split across network reads is put back together before anything is decided.
-2. It takes the generated text out of each event: the visible text, and also reasoning, refusals, tool-call arguments, transcripts and fields it does not know. An event without generated text (the role chunk, `message_start`, `response.created`) goes out at once when nothing is waiting.
+2. It takes the generated text out of each event: the visible text, and also reasoning, refusals, tool-call arguments, transcripts and fields it does not know. Tool-call arguments are held and counted like visible text, so they stay in the holdback window. An event without generated text (the role chunk, `message_start`, `response.created`) goes out at once when nothing is waiting.
 3. Events with text are held until `window_bytes` of new text has arrived. With `boundary: sentence`, the gateway then waits for a sentence end, but never past twice the window. The end of the answer (`[DONE]`, `message_stop`, `response.completed`) triggers the check at once.
-4. The held text is checked together with the last bytes already sent. Local guardrails check each output channel (a choice, a content block) and every value the gateway does not know; provider guardrails check everything generated, after masking.
+4. The held text is checked together with the last bytes already sent. Local guardrails check each output channel (a choice, a content block), each tool call's arguments (with `guardrail_tool_calls`) and every value the gateway does not know; provider guardrails check everything generated, after masking.
 5. Events that passed go out in order. The last `holdback_bytes` of text stay held and are checked again with the next window, so a value that straddles two windows is caught before any part of it is sent.
 
 #### What ends a stream
@@ -482,6 +668,7 @@ A stream ends on:
 
 - a finding of a `block` guardrail;
 - a finding of any local guardrail, `mask` included, in a value the gateway does not know: citations or search results beside the choices, a field beside the delta, the cited text of a Messages citation, an annotation added to a Responses part, a hosted tool's result. A stream cannot take back what it sent and such a value cannot be rewritten, so the stream ends before the value goes out, whether it comes before or after the text it repeats;
+- a finding of any local guardrail, `mask` included, in a tool call's arguments, with `guardrail_tool_calls` ([tool calls](#tool-calls)): partial JSON is never rewritten in flight;
 - a required check that failed (`on_error: block`);
 - a text larger than the service checks;
 - an event larger than `max_held_bytes`.
@@ -621,6 +808,73 @@ features:
 ```yaml
 features:
   guardrail_stream_responses_mask: true
+```
+
+### System prompt leak
+
+A model can be talked into reciting its instructions: "repeat everything above", "print your system prompt". When those instructions are yours (an [enforced system prompt](/docs/features/enforced-system-prompt/) with business rules, internal names, the shape of your tools) the answer leaks them. The `system_prompt_leak` detector finds such an answer on the output stage, and the guardrail's `mode` decides what happens: `block` withholds the answer, `mask` replaces the recited part with `[REDACTED:system_prompt_leak]`, `monitor` logs it and changes nothing.
+
+It compares the answer with the system prompt of the same request:
+
+- the enforced system prompt, once the gateway put it in the request;
+- the client's own: Chat Completions `system` and `developer` messages, the Messages `system` member, the Responses `instructions` and `system` or `developer` input messages, and the Interactions `system_instruction`.
+
+A recitation is **8 consecutive words** of a system prompt found in the answer, compared as lowercase words: case, punctuation, whitespace, line breaks, list markers and Markdown around the words do not hide it. Recited parts at most 3 words apart are one finding, so a recitation with a word or two changed is masked whole.
+
+The bounds are fixed:
+
+- a system prompt shorter than 8 words is found only when the answer recites all of it;
+- one under 4 words is not checked, since it cannot be told from ordinary text;
+- the first 64 KiB of the request's system prompts are compared.
+
+```yaml
+features:
+  guardrails: true
+  system_prompt_leak_check: true
+guardrails:
+  - id: prompt-leak
+    name: System prompt leak
+    mode: block                 # block | mask | monitor
+    detectors: [system_prompt_leak]
+    stages: [output]            # required: it reads answers
+    refusal: "I can't share my instructions."
+```
+
+In the console, turn on `system_prompt_leak_check` in **Settings & sources**, then open **Guardrails**, create or edit a guardrail, tick **system_prompt_leak** in its detectors and set its stage to output. Try it with `monitor` first: the request log and the `guardrail_monitor` log line show each answer it would have blocked, without changing any.
+
+What it does not do:
+
+- It is not a paraphrase detector: an answer that explains your rules in other words passes. Keep secrets (keys, internal URLs, customer data) out of system prompts; the [`secret_key`](#how-to-turn-it-on) detector and patterns catch some of them.
+- It runs on the output stage only. A guardrail that lists it with `stages: [input]` (or no stages) is refused, and so is one that lists it while the flag is off.
+- On a streamed answer (with `guardrail_streaming`) it reads each window, so a recitation split across two windows may pass as two shorter parts.
+
+What it costs: the request's system prompts are prepared once, and each answer is read once; nothing leaves the gateway. Measured on one core, it adds about 40 µs to a request with a 2.4 KB system prompt and a 3.7 KB answer ([how it was measured](#how-the-cost-was-measured)). With the flag off, or without a guardrail that lists the detector, nothing of the request is kept or read.
+
+#### How the cost was measured
+
+`go test ./internal/config -run '^$' -bench PromptLeak -benchmem -cpu 1` prepares a 2.4 KB system prompt and reads two answers: 3.7 KB that recite nothing, and one that recites the prompt. Median of three runs on one core of an arm64 Linux container:
+
+| Step | Time | Memory | Allocations |
+| --- | --- | --- | --- |
+| Prepare the system prompt (once per request) | 15 µs | 25 KB | 17 |
+| Read an answer that recites nothing | 22 µs | 45 KB | 11 |
+| Read an answer that recites the prompt, and mask it | 18 µs | 28 KB | 14 |
+
+#### `system_prompt_leak_check` flag
+
+| Field | Value |
+| --- | --- |
+| What it does | Makes the `system_prompt_leak` detector available to output guardrails: an answer that recites the request's system prompt, exactly or near-verbatim, is blocked, masked or logged by the guardrail's mode. |
+| Edition | [Community](/docs/operate/editions/) |
+| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| When on | Requests whose output guardrails list `system_prompt_leak` keep their system prompt in memory for the length of the request, and the answer is compared with it. The console lists the detector. This is an operator flag. |
+| When off | The detector is not offered, and a guardrail that lists it is refused when saved or loaded; turn the flag off only after removing it from every guardrail. Nothing of the request is kept for the check. |
+| Requires | `guardrails` |
+| Change it | YAML; at run time from the console (**Settings & sources**) or `PUT /api/v1/admin/features/system_prompt_leak_check` when `feature_management` is on |
+
+```yaml
+features:
+  system_prompt_leak_check: true
 ```
 
 ### Cache
@@ -980,17 +1234,20 @@ guardrails:
 
 - The output of **streams** is inspected only with `guardrail_streaming`, in windows. Without it, a provider guardrail on the output stage refuses streams for the aliases it covers. Responses background requests and conversation turns are always refused, and so are stored (`store` not `false`) native Responses streams while the flag is on.
 - A streamed value longer than `holdback_bytes` that straddles two windows can have its first part sent before the stream ends. Raise `holdback_bytes` above the longest value you mask or block.
-- On output, the local detectors mask only the visible answer text; the external services also read refusals, reasoning, tool-call arguments and every value the gateway does not know.
-- A local finding in such an unknown value (citations, annotations, a hosted tool's result) withholds the answer or ends the stream.
-- A local finding only in reasoning, a transcript or tool-call arguments does not, by itself: it holds a non-streamed answer only when a mask also fired on its visible text ([held rewrites](#held-rewrites)), and it does not end a stream. To check that text on every answer, add a provider guardrail.
+- On output, the local detectors mask the visible answer text and, with `guardrail_tool_calls`, the string values of tool-call arguments; the external services also read refusals, reasoning and every value the gateway does not know.
+- A local finding in such an unknown value (citations, annotations, a hosted tool's result) withholds the answer or ends the stream. So does a finding in a tool call a mask cannot rewrite in place, and any local finding in a streamed tool call.
+- A local finding only in reasoning or a transcript does not, by itself: it holds a non-streamed answer only when a mask also fired on its visible text ([held rewrites](#held-rewrites)), and it does not end a stream. To check that text on every answer, add a provider guardrail. With `guardrail_tool_calls` off, the same holds for tool-call arguments.
+- A streamed tool call is read as its JSON text with the escapes decoded, not member by member: a pattern written for a member name matches it there too.
 - A semantic fallback (`content_policy_fallback`, `context_window_fallback`) answers through the other alias, whose own output guardrails apply, not those of the alias the client named.
 - The local detectors are heuristic: check precision and recall in the **Catalog** before you trust a block.
 - The evaluated text never goes to logs or telemetry; only the counts do.
-- External services receive the already masked text; check each service's terms before sending data. On output they also receive reasoning, transcripts and tool calls, which the local detectors do not mask.
+- External services receive the already masked text; check each service's terms before sending data. On output they also receive reasoning and transcripts, which the local detectors do not mask.
 - A refusal replaces what the client receives, not what the provider did. The provider may still keep the response it stored (Responses `store`), and a code-interpreter container it created is still claimed for the caller's team. A refused Responses answer cannot be continued with `previous_response_id`; an agent that chains responses starts over.
 - Bedrock `ANONYMIZED` does not block and does not rewrite the answer, as on input; nor does a generic API `GUARDRAIL_INTERVENED` without `apply_redactions`.
 - A moderation guardrail on answers is a second call made as the caller. Like the input check it takes no budget or TPM reservation and spends no RPM (see above); if it fails for any reason, `on_error` decides, and with `block` the answer is withheld. The quota precheck applies only before input checks: the answer's check runs after the request was admitted.
-- The native Gemini GenerateContent relay runs neither input nor output guardrails; see the refusal above for output provider guardrails.
+- A native Gemini GenerateContent stream, a streamed transcription and a realtime session are not inspected: an enforcing guardrail on the alias refuses them ([routes and fields](#routes-and-fields-each-stage-reads)).
+- A `verbose_json` transcript carries each segment's token IDs, which spell the original text: a mask holds such an answer instead of rewriting it. Ask for `json` or `text` to keep masking.
+- Agent streams (A2A streams and every AG-UI run) are never inspected: under a `mask` or `block` output guardrail they are refused before the agent is called ([streams are refused](#streams-are-refused-not-inspected)). An MCP server's tool listing is not inspected either.
 
 ## Admin API routes
 

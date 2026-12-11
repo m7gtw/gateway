@@ -66,6 +66,16 @@ type streamSegment struct {
 	// back what it sent, so this does not wait for a mask on the visible
 	// text: the value may come before the text it repeats.
 	stray bool
+	// tool names the tool call whose arguments this delta continues
+	// (guardrail_tool_calls): local guardrails read the call's text with
+	// the tail already released, its JSON escapes decoded, and any finding
+	// ends the stream, since partial JSON is never rewritten in flight.
+	tool string
+	// toolText, when set, is the whole of a tool call's arguments an event
+	// repeats (a done event, a finished item): local guardrails read it
+	// alone, and any finding ends the stream. It adds no text to the event:
+	// provider guardrails read the event whole already.
+	toolText string
 }
 
 type heldEvent struct {
@@ -111,6 +121,10 @@ type streamGuard struct {
 	// check.
 	releasedVisible map[string]string
 	releasedAll     string
+	// toolCalls (guardrail_tool_calls): local guardrails read tool-call
+	// arguments; releasedTool is the released tail of each tool call.
+	toolCalls    bool
+	releasedTool map[string]string
 	// Running hashes of the Responses output_text deltas, so a done event
 	// that repeats them is not checked twice and one that differs is.
 	deltaHash map[string]hash.Hash64
@@ -165,7 +179,8 @@ func (s *Server) newStreamGuard(r *http.Request, alias, dialect string) *streamG
 	spanGuardrailMark(r)
 	g := &streamGuard{s: s, r: r, dialect: dialect, settings: c.GuardrailStreaming, rails: rails,
 		releasedVisible: map[string]string{}, deltaHash: map[string]hash.Hash64{}, deltaLen: map[string]int{}, logprobs: map[string]bool{},
-		total: map[string]int{}, outcomes: map[string]string{}, checked: map[string]bool{}, monVisible: map[string]*strings.Builder{}}
+		total: map[string]int{}, outcomes: map[string]string{}, checked: map[string]bool{}, monVisible: map[string]*strings.Builder{},
+		toolCalls: guardToolCalls(c), releasedTool: map[string]string{}}
 	if dialect == "responses" && c.Features["guardrail_stream_responses_mask"] {
 		g.maskResponses, g.releasedText, g.masked = true, map[string]*strings.Builder{}, map[string]bool{}
 	}
@@ -336,12 +351,17 @@ func (g *streamGuard) collect(ev heldEvent, generated bool) {
 		return
 	}
 	for _, seg := range ev.segments {
-		if generated && seg.channel != "" {
-			b := g.monVisible[seg.channel]
+		channel := seg.channel
+		if channel == "" && seg.tool != "" && g.toolCalls {
+			// A local monitor reads tool calls as the enforcing ones do.
+			channel = "tool " + seg.tool
+		}
+		if generated && channel != "" {
+			b := g.monVisible[channel]
 			if b == nil {
 				b = &strings.Builder{}
-				g.monVisible[seg.channel] = b
-				g.monOrder = append(g.monOrder, seg.channel)
+				g.monVisible[channel] = b
+				g.monOrder = append(g.monOrder, channel)
 			}
 			b.WriteString(seg.text)
 			g.monBytes += len(seg.text)
@@ -479,6 +499,9 @@ func (g *streamGuard) check(final bool) {
 				}
 			}
 		}
+	}
+	if g.toolCalls && g.checkToolCalls() {
+		return
 	}
 	changed := map[string]bool{}
 	for _, ch := range order {
@@ -618,6 +641,9 @@ func (g *streamGuard) release(n int) {
 					b.WriteString(seg.text)
 				}
 			}
+			if seg.tool != "" {
+				g.releasedTool[seg.tool] = textTail(g.releasedTool[seg.tool]+seg.text, keep)
+			}
 			g.releasedAll = textTail(g.releasedAll+seg.text, keep)
 		}
 		if g.enforcing {
@@ -628,6 +654,55 @@ func (g *streamGuard) release(n int) {
 	if len(g.held) == 0 {
 		g.heldBytes = 0
 	}
+}
+
+// checkToolCalls reads the tool-call arguments of the held events with the
+// local guardrails (guardrail_tool_calls): each call's held deltas with its
+// tail already released, and the whole arguments an event repeats. Partial
+// JSON is never rewritten in flight, so a finding of a mask ends the stream
+// as a block's does. It reports whether the stream ended.
+func (g *streamGuard) checkToolCalls() bool {
+	var calls []string
+	text := map[string]string{}
+	for _, ev := range g.held {
+		for _, seg := range ev.segments {
+			if seg.toolText != "" && g.toolFinding(seg.toolText) {
+				return true
+			}
+			if seg.tool == "" {
+				continue
+			}
+			if _, ok := text[seg.tool]; !ok {
+				calls = append(calls, seg.tool)
+			}
+			text[seg.tool] += seg.text
+		}
+	}
+	for _, call := range calls {
+		if g.toolFinding(g.releasedTool[call] + text[call]) {
+			return true
+		}
+	}
+	return false
+}
+
+// toolFinding scans one tool call's text, its JSON escapes decoded, and
+// ends the stream on the first finding of an enforcing local guardrail.
+func (g *streamGuard) toolFinding(text string) bool {
+	decoded := toolCallText(text)
+	for _, rail := range g.local {
+		_, hits := rail.Scan(decoded)
+		n := 0
+		for _, v := range hits {
+			n += v
+		}
+		if n > 0 {
+			g.total[rail.ID] += n
+			g.block(rail.ID, nil)
+			return true
+		}
+	}
+	return false
 }
 
 // textTail is the last n bytes of s, starting at a character boundary.
@@ -864,6 +939,30 @@ func (g *streamGuard) extract(ev heldEvent) []streamSegment {
 			segs[i].stray = true
 		}
 	}
+	// tool is a delta of a tool call's arguments, the call named call:
+	// provider guardrails read it like other text, the local ones as the
+	// call's text.
+	tool := func(raw json.RawMessage, call string) {
+		before := len(segs)
+		other(raw)
+		for i := before; i < len(segs); i++ {
+			segs[i].tool = call
+		}
+	}
+	// wholeTool is a tool call's whole arguments, repeated by an event that
+	// provider guardrails already read whole.
+	wholeTool := func(raw json.RawMessage) {
+		var text string
+		if json.Unmarshal(raw, &text) != nil {
+			if !carriesValue(raw) {
+				return
+			}
+			text = string(raw)
+		}
+		if strings.TrimSpace(text) != "" {
+			segs = append(segs, streamSegment{toolText: text})
+		}
+	}
 	switch g.dialect {
 	case "messages":
 		var kind string
@@ -885,7 +984,7 @@ func (g *streamGuard) extract(ev heldEvent) []streamSegment {
 			case "thinking_delta":
 				other(delta["thinking"])
 			case "input_json_delta":
-				other(delta["partial_json"])
+				tool(delta["partial_json"], "m"+strconv.Itoa(index))
 			case "signature_delta":
 			default:
 				// A citation's cited text, or a new delta type.
@@ -904,7 +1003,9 @@ func (g *streamGuard) extract(ev heldEvent) []streamSegment {
 				other(block["thinking"])
 			case "redacted_thinking":
 			case "tool_use", "server_tool_use":
-				other(block["input"])
+				var index int
+				_ = json.Unmarshal(doc["index"], &index)
+				tool(block["input"], "m"+strconv.Itoa(index))
 			default:
 				stray(mustJSON(block))
 			}
@@ -935,6 +1036,10 @@ func (g *streamGuard) extract(ev heldEvent) []streamSegment {
 			}
 		case kind == "response.audio.delta" || kind == "response.output_audio.delta":
 			// Base64 audio; its transcript arrives in its own deltas.
+		case kind == "response.function_call_arguments.delta" || kind == "response.custom_tool_call_input.delta" || kind == "response.mcp_call_arguments.delta":
+			var item int
+			_ = json.Unmarshal(doc["output_index"], &item)
+			tool(doc["delta"], "r"+strconv.Itoa(item))
 		case strings.HasSuffix(kind, ".delta"):
 			other(doc["delta"])
 		case kind == "response.output_text.done":
@@ -972,6 +1077,12 @@ func (g *streamGuard) extract(ev heldEvent) []streamSegment {
 			// deltas, but nothing proves it: they are checked again.
 			if kind != "response.output_item.done" {
 				other(mustJSON(doc))
+				switch kind {
+				case "response.function_call_arguments.done", "response.mcp_call_arguments.done":
+					wholeTool(doc["arguments"])
+				case "response.custom_tool_call_input.done":
+					wholeTool(doc["input"])
+				}
 				break
 			}
 			// A finished item: one of a type the guard does not know (a
@@ -989,6 +1100,8 @@ func (g *streamGuard) extract(ev heldEvent) []streamSegment {
 				}
 			case "function_call", "custom_tool_call", "reasoning":
 				other(mustJSON(doc))
+				wholeTool(item["arguments"])
+				wholeTool(item["input"])
 			default:
 				stray(mustJSON(doc))
 			}
@@ -1084,19 +1197,29 @@ func (g *streamGuard) extract(ev heldEvent) []streamSegment {
 			}
 			var calls []map[string]json.RawMessage
 			_ = json.Unmarshal(delta["tool_calls"], &calls)
-			for _, c := range calls {
+			for position, c := range calls {
+				// A call's later deltas name it by its index only.
+				call := strconv.Itoa(position)
+				if raw, ok := c["index"]; ok {
+					call = strings.TrimSpace(string(raw))
+				}
 				var function struct {
 					Name      json.RawMessage `json:"name"`
 					Arguments json.RawMessage `json:"arguments"`
 				}
 				_ = json.Unmarshal(c["function"], &function)
-				other(function.Arguments)
+				tool(function.Arguments, "c"+strconv.Itoa(index)+":"+call)
+				var custom struct {
+					Input json.RawMessage `json:"input"`
+				}
+				_ = json.Unmarshal(c["custom"], &custom)
+				tool(custom.Input, "c"+strconv.Itoa(index)+":"+call)
 			}
 			var legacy struct {
 				Arguments json.RawMessage `json:"arguments"`
 			}
 			if json.Unmarshal(delta["function_call"], &legacy) == nil {
-				other(legacy.Arguments)
+				tool(legacy.Arguments, "c"+strconv.Itoa(index)+":f")
 			}
 			if len(rest) > 0 {
 				stray(mustJSON(rest))
@@ -1174,7 +1297,14 @@ func (g *streamGuard) responsesItem(raw, outputIndex json.RawMessage) []streamSe
 		}
 		return segs
 	case "function_call", "custom_tool_call", "reasoning":
-		return []streamSegment{{text: string(mustJSON(item))}}
+		segs := []streamSegment{{text: string(mustJSON(item))}}
+		for _, field := range []string{"arguments", "input"} {
+			var text string
+			if json.Unmarshal(item[field], &text) == nil && strings.TrimSpace(text) != "" {
+				segs = append(segs, streamSegment{toolText: text})
+			}
+		}
+		return segs
 	}
 	return []streamSegment{{text: string(mustJSON(item)), stray: true}}
 }

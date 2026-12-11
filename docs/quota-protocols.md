@@ -17,6 +17,7 @@ Rules common to all profiles:
 | Chat, JSON | `tpm_limits`/`budget_limits` | An output limit; text, function tools and agent parameters (below) | Approved model, one final choice (text, refusal or function tool calls) and complete counters |
 | Chat, stream | `quota_streaming` + `stream_usage` | On the openai protocol, `stream_options.include_usage: true`, or on an alias with `stream_usage: inject` `stream_options` absent, `null`, or with only `include_usage` (`true`, `false` or `null`) and `include_obfuscation`; on a translated provider, nothing more | Stable model and ID, a finish, the final `usage` (on the usage-only chunk or the finishing one; a repeat must match) and `[DONE]` (a repeated `[DONE]` is ignored); on a translated provider, the native terminal usage |
 | Responses API (native, `api: responses` or `auto` target) | `tpm_limits`/`budget_limits`; stream also the stream flags | `max_output_tokens`; text or stateless tool-loop input items; function tools, alone or grouped in a `namespace`; `client_metadata` ([Codex CLI](#codex-cli)) | `completed` (or `incomplete` for the output limit or a content filter), only messages, reasoning and function calls in the output, the default tier and the usage |
+| Responses compaction (`/v1/responses/compact`, native target) | `tpm_limits`/`budget_limits` | `model`, `input` (text or stateless items, `compaction` items with their `encrypted_content` included), `instructions`, `prompt_cache_key`, `prompt_cache_retention`, `safety_identifier`, `service_tier`; no `previous_response_id`. The output reserved is the approved rate's `max_output_tokens`, since the request carries no limit ([compaction](#responses-compaction)) | A `response.compaction` with a `compaction` item, an approved `model` when it names one, a known tier and the usage |
 | Anthropic Messages, JSON or stream | `quota_native_protocols` (stream also requires the stream flags) | Text, client tools and their results, `5m`/`1h` cache breakpoints; `max_tokens` | Approved model; `message_start` → final `message_delta` → `message_stop` |
 | Gemini Interactions, JSON or stream | `quota_native_protocols` (stream also requires the stream flags); background needs `quota_background_responses` | Text input, function tools and results, an inline PDF with a closed `page_image` range; `generation_config.max_output_tokens`; no continuation, agent or hosted tool ([file inputs](file-inputs.md#under-a-budget-or-token-ceiling)) | Approved `model`, status `completed` or `incomplete`, steps of text, thoughts and function calls; thoughts count as output |
 | Gemini, JSON or stream | `quota_native_protocols` (same) | Text, function declarations, calls and responses; a `thinkingConfig` ([Gemini CLI](#gemini-cli)); with `gemini_file_inputs`, an inline PDF with a closed page range whose layers name `page_image` alone, each page reserved like an image ([file inputs](file-inputs.md#budgets-and-token-ceilings)); `generationConfig.maxOutputTokens` | Approved `modelVersion`, one final candidate and counters; thoughts count as output |
@@ -26,6 +27,7 @@ Rules common to all profiles:
 | Whisper transcription (WAV PCM) | `quota_media` | Valid WAV PCM, up to 8 MiB; `response_format: verbose_json` | `usage.type: duration` and `usage.seconds` |
 | Rerank (Cohere) | `quota_media` | Query and documents | Valid results and `meta.billed_units.search_units`, on a native Cohere v2 connection (`protocol: cohere`) or an `openai` connection with `paths.rerank` to Cohere's `/v2/rerank` |
 | Video (Runway) | `quota_video` | See [asynchronous video](quota-video.md) | — |
+| Agent calls, MCP tool calls, fine-tuning jobs, containers | `budget_limits` | An approved per-call rate for the agent, the tool, the job's base model and method, or the container's memory limit; token ceilings do not apply | A success answer received whole settles one call; a refusal before work is a known zero; see [per-call rates](budgets-and-tpm.md#per-call-rates) |
 | Realtime, per response | `tpm_limits`/`budget_limits` | Under a budget, an approved rate with audio prices; output from `max_output_tokens` or `realtime.default_max_output_tokens` | `response.done` with consistent totals and text/audio details; see [realtime](realtime.md) |
 
 The Messages, Responses and GenerateContent routes translated to another provider ([protocol translation](protocol-translation.md)) are measured as chat: the canonical request must fit the chat profile, and the answer is measured as below.
@@ -379,6 +381,28 @@ Cursor cannot be run under a budget on a gateway that only your own machine or n
 
 On a paid plan the Cursor editor can be pointed at a gateway that is published on the internet (**Settings → Models → Override OpenAI Base URL**). What it then sends was not measured here (the test account was on the Free plan): the requests would come from Cursor's servers, with a prompt Cursor builds, so the rules above for other clients do not describe them. Put a budget on such a key only after reading the refusals its first requests produce.
 
+## Responses compaction
+
+A [compaction](capabilities.md#compaction) request has no output limit of its own: the provider decides how long the compacted window is, up to what the model writes in one answer. Under a budget or TPM ceiling the reservation therefore holds the approved rate's `max_output_tokens`, the model's own output maximum, and settles at the answer's `usage` like any other call.
+
+Set it on the rate of every model a key may compact with:
+
+```yaml
+quotas:
+  rates:
+    - provider_id: openai
+      model: gpt-5.1
+      connection: "<hash shown in the console>"
+      input_usd_per_million: "1.25"
+      output_usd_per_million: "10"
+      max_output_tokens: 128000   # what the model writes at most in one answer
+      revision: rev-1
+```
+
+Without it the request is refused with `422 quota_profile_unsupported` (reason `output_limit_required`), before any call. The request parameter policy and request ceilings do not add a `max_output_tokens` to a compaction: the provider's compaction takes none. A `previous_response_id` brings stored input the body does not bound, so it is refused under a budget (`unsupported_parameter`); send the window itself.
+
+The next `/v1/responses` call carries the compacted window back as input. Under a budget that input is admitted: a `compaction` item with its `encrypted_content` is bounded by the request's bytes, like a reasoning item with its encrypted content.
+
 ## Translated providers
 
 Behind the chat route (and every translated route), Bedrock, Anthropic, Gemini, Cohere and an openai target with `api: responses` (or `api: auto`, when the request goes to Responses) answer in their own format, which the adapter translates. The translated body names the public alias and folds cache reads into `prompt_tokens`, so it cannot prove the billed model or price the cache. The adapter reads the native answer anyway; under a budget it hands what that answer proves to the settlement, and the bytes the client receives do not change.
@@ -576,6 +600,8 @@ models:
 ## Physical units
 
 Images, seconds of audio and search units use a per-unit rate: `unit`, `variant` (for example `1024x1024_standard`, `whisper_duration`, `cohere_v2`) and `unit_usd`, with up to six decimal places. The console shows the human unit separately from tokens.
+
+Calls priced as a whole use the same form with a per-call unit: `agent_call`, `tool_call`, `fine_tuning_job` and `container`, where `unit_usd` is the price of one call and `0` declares it free. Their keys, and when such a call is reserved, settled or held, are in [per-call rates](budgets-and-tpm.md#per-call-rates).
 
 ## Proof of usage
 

@@ -170,6 +170,8 @@ var featureEditions = map[string]string{
 	"guardrail_management":              "community",
 	"guardrail_policies":                "enterprise",
 	"guardrail_stream_responses_mask":   "community",
+	"system_prompt_leak_check":          "community",
+	"guardrail_tool_calls":              "community",
 	"guardrail_streaming":               "community",
 	"guardrails":                        "community",
 	"health_based_routing":              "community",

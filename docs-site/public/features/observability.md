@@ -499,8 +499,10 @@ Every exported log, span and metric carries the same resource attributes, so a b
 | Attribute | Value | Set by |
 | --- | --- | --- |
 | `service.name` | `m7gtw` | Fixed |
+| `service.instance.id` | Unique per replica: the pod name on Kubernetes, else the process instance ID (32 random hexadecimal characters drawn at each start) | `service.instance.id` in `OTEL_RESOURCE_ATTRIBUTES`; the pod name from `k8s.pod.name` in `OTEL_RESOURCE_ATTRIBUTES` or `GATEWAY_POD_NAME` |
 | `service.version` | The gateway's version (`gateway version` prints it) | `telemetry.otlp.service_version`, or `service.version` in `OTEL_RESOURCE_ATTRIBUTES` |
 | `deployment.environment.name` and `deployment.environment` | Your environment, such as `production` or `staging`; left out when not set | `telemetry.otlp.deployment_environment`, or `deployment.environment.name` (or `deployment.environment`) in `OTEL_RESOURCE_ATTRIBUTES` |
+| `k8s.pod.name` and `k8s.namespace.name` | The pod and its namespace; left out outside Kubernetes | `k8s.pod.name` and `k8s.namespace.name` in `OTEL_RESOURCE_ATTRIBUTES`, else `GATEWAY_POD_NAME` and `GATEWAY_POD_NAMESPACE` |
 
 ```yaml
 telemetry:
@@ -520,7 +522,32 @@ The older name `deployment.environment` is written next to `deployment.environme
 | `telemetry.otlp.service_version` | The binary's version | 1 to 128 printable characters | `service.version` on every exported signal |
 | `telemetry.otlp.deployment_environment` | Not set (the attributes are left out) | 1 to 128 printable characters | `deployment.environment.name` and `deployment.environment` on every exported signal |
 
-The values are read once at startup and take 1 to 128 printable characters. They come from the standard `OTEL_RESOURCE_ATTRIBUTES` variable first, then the YAML, then the binary's version (for the version only); an override value that is not valid is ignored. Other keys of `OTEL_RESOURCE_ATTRIBUTES` are not exported.
+The values are read once at startup and take 1 to 128 printable characters. They come from the standard `OTEL_RESOURCE_ATTRIBUTES` variable first, then the YAML, then the binary's version (for the version only); an override value that is not valid is ignored. Of `OTEL_RESOURCE_ATTRIBUTES`, only the keys in the table are exported.
+
+#### One identity per replica
+
+`service.instance.id` tells replicas apart. Without it, two replicas pushing the same counter send identical resources and attributes, and a backend merges them into one series: values jump between the replicas' totals, `rate()` sees false resets and totals are undercounted. The gateway picks the first of these that is set and valid:
+
+1. `service.instance.id` in `OTEL_RESOURCE_ATTRIBUTES`, for an identity you manage yourself;
+2. the pod name: `k8s.pod.name` in `OTEL_RESOURCE_ATTRIBUTES`, else `GATEWAY_POD_NAME`. The Helm chart and the Kustomize base set `GATEWAY_POD_NAME` and `GATEWAY_POD_NAMESPACE` from the Kubernetes downward API, so nothing needs configuring there;
+3. the process instance ID, a random value drawn at each start, which the console's status pages show as `process_instance_id`. The host name is not used, since it can carry a private address.
+
+| Variable | Default | Allowed values | Effect |
+| --- | --- | --- | --- |
+| `GATEWAY_POD_NAME` | Not set; the Helm chart and the Kustomize base set it to `metadata.name` | 1 to 128 printable characters | `k8s.pod.name` and, without an override, `service.instance.id` |
+| `GATEWAY_POD_NAMESPACE` | Not set; the Helm chart and the Kustomize base set it to `metadata.namespace` | 1 to 128 printable characters | `k8s.namespace.name` |
+
+To set them in your own manifest:
+
+```yaml
+env:
+  - name: GATEWAY_POD_NAME
+    valueFrom: {fieldRef: {fieldPath: metadata.name}}
+  - name: GATEWAY_POD_NAMESPACE
+    valueFrom: {fieldRef: {fieldPath: metadata.namespace}}
+```
+
+A replica restarted under the same pod name keeps its `service.instance.id`; its counters start again from zero, which backends read as a reset, as with a Prometheus target that restarts.
 
 The same attributes go on [log destinations](#log-destinations) that speak OTLP, and **Settings → Infrastructure** shows the values in effect with their source. They are not metric labels on `/metrics`.
 
@@ -675,6 +702,7 @@ Two spans describe each model call:
 | `gen_ai.conversation.id` | string | ✓ | ✓ | `X-Gateway-Session-Id`, under `session_tracking`; caller-declared. With [`agent_recognition`](/docs/features/agent-recognition/), a recognized coding-agent run that declared no session carries its run ID here (the client's own, or a derived one). Otherwise no fallback ID is invented. |
 | `gen_ai.agent.name` | string | | ✓ | Under [`agent_recognition`](/docs/features/agent-recognition/): the recognized client (the name of the rule that matched, such as `claude-code`). |
 | `gateway.agent_run.class`, `gateway.agent_run.basis`, `gateway.agent_run.turn`, `gateway.agent_run.compacted`, `gateway.agent_run.tool_steps` | string, string, int, boolean, int | | ✓ | Under `agent_recognition`: the request class (`main`, `subagent`, `compaction`, `auxiliary`), how the run ID was known (`client`, `declared`, `derived`), the number of typed messages in the context window, `true` when that window starts from a compaction summary, and the tool steps this request reported. Labels and counts, never text. |
+| `gen_ai.conversation.compacted`, `gateway.compaction.input_items`, `gateway.compaction.input_tokens` | boolean, int, int | | ✓ | `true` on a request that compacts a conversation, so a backend can tell compaction spend from answers: a [`/v1/responses/compact`](/docs/features/capabilities/#compaction) call, and, under `agent_recognition`, a coding agent's turn whose window starts from a compaction summary. A `/v1/responses/compact` call also carries the size of the window it was sent: its input items (1 for a string input) and the input tokens the provider counted (absent when not reported). Absent on every other request. |
 | `gateway.agent.id`, `gateway.turn.id`, `gateway.conversation.parent_id` | string | | ✓ | The [asserted agent labels](#agent-session-graph), under `agent_sessions`. |
 | `server.address`, `server.port` | string, int | ✓ | | Host and port of the connection's base URL (default 443/80); never the path, query or user information. |
 | `error.type` | string | ✓ | ✓ | Attempt: the provider's HTTP status (`429`, `500`, ...), or `timeout`, `cancelled`, `transport_error` before any answer; the span status is then error. Request: the status the client received, when 400 or more, or `stream_interrupted` when the provider cut an answer that had already started (the status is then the 200 already sent; the span status is error and `gateway.stream_cut` says `provider`). |
@@ -855,9 +883,21 @@ It is a stable, versioned record for an audit or billing pipeline, with IDs, tim
 With `log_destinations`, each request becomes a metadata record (the request log row's fields, including `feedback_key` when the request carried [`X-Gateway-Feedback-Key`](/docs/features/evaluation-results/#feedback-keys)) delivered in batches to:
 
 - S3, GCS or Azure Blob, as JSON Lines;
-- Langfuse, as a `generation` span over OTLP (v3 and v4);
+- Langfuse, as a `generation` span over OTLP (v3 and v4) with the gateway's own cost and token buckets ([below](#what-langfuse-receives));
 - Datadog;
 - an HTTP endpoint.
+
+Beside the request log row's fields, a record carries what the usage ledger knows of the request. Each field is left out when it is not known, never sent as zero:
+
+| Field | Present when | Value |
+| --- | --- | --- |
+| `cost_usd` | The request's [valuation](/docs/features/usage-valuation/) is known | The cost the ledger records, as an exact decimal (the `X-Gateway-Cost` value) |
+| `input_cost_usd`, `output_cost_usd` | The cost is known and its input and output parts add up to it | The two parts, as exact decimals |
+| `price_source` | The cost is known | `catalog` (an automatic catalog price), `price_book` or `price_book_override` (a price book entry, the latter replacing an available catalog price) |
+| `prompt_tokens`, `cache_read_tokens`, `cache_write_tokens` | The answer's usage proved the split the valuation prices | The whole prompt, prompt-cache reads and writes included; the cache reads; the cache writes (five-minute and one-hour) |
+| `reasoning_tokens` | The provider reported a reasoning count | That count, as reported: inside the output tokens on some providers, beside them on others |
+
+A request that is not priced (no price, valuation off, a failed or cancelled answer, an indeterminate outcome) and a Realtime session's record carry no cost fields.
 
 ```yaml
 features:
@@ -906,6 +946,19 @@ Each destination has its own bounded in-memory queue:
 - Retries may duplicate delivery.
 
 **Settings & sources** shows current worker-generation status and can send a correlated synthetic test record.
+
+### What Langfuse receives
+
+Each request becomes one `generation` observation. Its usage and cost are the gateway's, so Langfuse shows what the usage ledger recorded instead of repricing the tokens from its own model table (which differs for cache reads and writes, service tiers and negotiated prices):
+
+| Attribute | Value |
+| --- | --- |
+| `langfuse.observation.usage_details` | A JSON object, one bucket per token: `input`, `output`, `total`; with the measured split, `input` leaves out the cache, which goes to `cache_read_input_tokens` and `cache_creation_input_tokens`. `reasoning_tokens` is added when known and is not counted in `total` |
+| `langfuse.observation.cost_details` | `{"total": <cost_usd>}`, with `input` and `output` when the parts add up to it; only when the cost is known |
+| `langfuse.observation.metadata.price_source` | The record's `price_source`; only when the cost is known |
+| `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens` | The provider's counts, for Langfuse versions that do not read `usage_details` |
+
+Without a known cost, `cost_details` is left out and Langfuse falls back to its own price for the model, if it has one; it never records a cost of zero for an unpriced request.
 
 :::caution
 This is best-effort export, not durable or exactly-once delivery.
@@ -1406,13 +1459,14 @@ telemetry:
 
 The values are captured once at startup; the source of the endpoint (`default`, `yaml`, `environment`) appears in the `telemetry_boot` log and in the infrastructure view of the console, never the URL. YAML values are validated even with the flag off; an invalid value with the flag on stops the boot with the setting named.
 
-What the receiver gets: one `ExportMetricsServiceRequest` per interval with resource `service.name=m7gtw` and scope `m7gtw`. Each Prometheus family keeps its name and labels (as attributes): counters become cumulative monotonic sums, gauges stay gauges and histograms become cumulative explicit-bucket histograms with the same bounds. Units come from the name (`s`, `By`, `{token}`, `USD`). Start time is the process start.
+What the receiver gets: one `ExportMetricsServiceRequest` per interval with the [resource](#the-service-every-signal-names) of the replica (`service.name=m7gtw` and its own `service.instance.id`) and scope `m7gtw`. Each Prometheus family keeps its name and labels (as attributes): counters become cumulative monotonic sums, gauges stay gauges and histograms become cumulative explicit-bucket histograms with the same bounds. Units come from the name (`s`, `By`, `{token}`, `USD`). Start time is the process start.
 
 Behavior and failure:
 
 - One background worker collects a snapshot and sends it; nothing waits on it in the request path. There is no queue: every value is cumulative, so a send still running when the next interval comes skips that interval, and a failed send loses only that snapshot (the next carries the totals).
 - A Collector that is down, slow or rejecting costs only telemetry: the send is abandoned after `metrics_timeout`, its data points are added to `gateway_otel_dropped_total{signal="metrics"}`, and one `otlp_metrics_export_failed` warning (with a fixed reason: `unreachable`, `timeout`, `status_<code>`, never the endpoint) is logged per failure streak, then `otlp_metrics_export_recovered` when sends succeed again.
 - On shutdown the exporter abandons a send in progress (the final snapshot carries its totals) and sends one last snapshot, bounded by `metrics_timeout` and at most 2 seconds, before the database closes. The shipped grace (180s) and the Helm cleanup allowance already include those 2 seconds; add them to a [shutdown grace period](/docs/operate/shutdown/#size-the-external-grace-period) you size yourself.
+- Every replica pushes its own series, told apart by `service.instance.id` as Prometheus tells scrape targets apart by `instance`. Counters and histograms add up across replicas with `sum`. Gauges read from shared state (`gateway_budget_remaining_usd`, `gateway_evaluation_pending` and the [model server series](#model-server-metrics) the gateway re-exports) report the same value on every replica: aggregate them with `max`, not `sum`, over OTLP as on `/metrics`. Gauges whose help text says "in this process" are per replica and add up.
 - Collection takes the same locks as a `/metrics` scrape and, like a scrape, pings the database and, with `budget_limits`, reads budget remainders in one short transaction, each bounded by `storage.database.acquire_timeout`. Both hold a pool connection while they run, so a very frequent scrape or interval competes with requests for the pool.
 
 The example Collector configuration (`deploy/base/collector/collector.yaml` and the Helm copy) has a `metrics` pipeline to the `debug` exporter. Helm sets `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` to its Collector (or `gateway.otlpMetricsEndpoint`); it is used only when `features.otlp_metrics` is on in the gateway YAML. Do not scrape `/metrics` and receive OTLP metrics into the same backend for the same replicas, or every series is counted twice.

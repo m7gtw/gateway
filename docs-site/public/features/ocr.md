@@ -37,6 +37,10 @@ vector_stores:
   ocr_model: reader     # PDFs and images enter vector stores through OCR
 ```
 
+## Guardrails
+
+The extracted text passes the output guardrails of the alias: `pages[].markdown`, `pages[].images[].image_annotation` and `document_annotation` are masked or blocked like an answer; a finding in a page field the gateway does not know withholds the answer. The document itself is not text and is not inspected. See [routes and fields each stage reads](/docs/features/guardrails/#routes-and-fields-each-stage-reads).
+
 ## In vector stores
 
 With `vector_stores.ocr_model`, a PDF or image (up to 20 MiB) attached to a vector store is converted to text by the gateway's own `/v1/ocr`:

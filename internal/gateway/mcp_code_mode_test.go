@@ -272,3 +272,44 @@ return "done"`)
 		}
 	}
 }
+
+// A code mode step is a tool call through the REST handler, so the server's
+// guardrails check it there: an input block never reaches the server, and
+// an output block withholds the answer; the program sees each as an
+// exception with the problem code.
+func TestMCPCodeModeStepsPassTheGuardrails(t *testing.T) {
+	mcp, upstreamCalls := codeModeMCP(t, nil)
+	s := fixture(t, "http://localhost:1/v1")
+	c := s.config.Load()
+	for _, f := range []string{"mcp_execution", "guardrails", "extensions", "extension_javascript", "mcp_code_mode"} {
+		c.Features[f] = true
+	}
+	c.Keys[0].Scopes = []string{"mcp:read", "mcp:execute"}
+	c.Keys[0].Team = "platform"
+	grants := []config.MCPToolGrant{{Name: "add", AllowedTeamIDs: []string{"platform"}}, {Name: "report_00", AllowedTeamIDs: []string{"platform"}}}
+	c.MCP = []config.MCPServer{{ID: "tools", Name: "Tools", URL: mcp.URL, Transport: "streamable_http"}}
+	c.MCPExecution = config.MCPExecutionConfig{ProtocolVersion: "2025-11-25", AllowedOrigins: []string{mcp.URL}, AllowLoopbackHTTP: true, Servers: []config.MCPExecutionServer{{ID: "tools", EndpointURL: mcp.URL, CredentialEnv: "TEST_CODE_MCP_SECRET", Tools: grants}}}
+	c.Extensions = config.ExtensionsConfig{CodeMode: config.CodeModeConfig{MaxSteps: 12, TimeoutMS: 1500, TeamConcurrency: 1, SearchLimit: 5}}
+	c.Guardrails = []config.Guardrail{
+		{ID: "blk", Name: "Codeword", Mode: "block", Patterns: []config.GuardrailPattern{{Name: "codeword", Regex: "forbidden-codeword"}}, Models: []string{"mcp:tools"}},
+		{ID: "out-blk", Name: "Seven", Mode: "block", Patterns: []config.GuardrailPattern{{Name: "seven", Regex: `"n":7`}}, Stages: []string{"output"}, Models: []string{"mcp:tools"}},
+	}
+	if err := c.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("TEST_CODE_MCP_SECRET", "synthetic-code-mode-upstream-credential")
+	b, _ := json.Marshal(map[string]string{"program": `let a, b, n;
+try { tools.call("tools", "report_00", {region: "forbidden-codeword"}) } catch (e) { a = e.code }
+try { tools.call("tools", "add", {n: 6}) } catch (e) { b = e.code }
+n = JSON.parse(tools.call("tools", "add", {n: 1}).content[0].text).n;
+return [a, b, n];`})
+	got := mcpExecutionCall(s, "POST", "/v1/mcp/code/execute", testToken, string(b))
+	var out map[string]any
+	json.Unmarshal(got.Body.Bytes(), &out)
+	if got.Code != 200 || fmt.Sprint(out["result"]) != "[guardrail_blocked guardrail_blocked_output 2]" {
+		t.Fatal(got.Code, got.Body.String())
+	}
+	if v, ok := upstreamCalls.Load("report_00"); ok && v.(*atomic.Int32).Load() > 0 {
+		t.Fatal("a blocked step reached the server")
+	}
+}

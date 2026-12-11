@@ -898,6 +898,8 @@ func (s *Server) serveChat(w http.ResponseWriter, r *http.Request, k *config.Key
 			}
 			monitors = output
 		}
+		// An error body goes to the client like an answer.
+		s.guardErrorBody(w, r, upstream, alias, "chat")
 		// gateway:problem-logged forwardMethod provider_response_failed owns upstream HTTP failure metadata
 		w.WriteHeader(upstream.StatusCode)
 		if stream && upstream.StatusCode < 400 {
@@ -1337,9 +1339,12 @@ func (a *answerWriter) Write(p []byte) (int, error) {
 
 // relayStream copies a provider body to the client and logs, once, a copy
 // that stopped early. The status line is already out by then, so the log is
-// the only trace of a truncated answer.
-func (s *Server) relayStream(w http.ResponseWriter, r *http.Request, src io.Reader, provider string) {
-	s.logStreamCopy(r, provider, copyStream(w, src))
+// the only trace of a truncated answer. It reports whether the copy
+// reached the end of the body.
+func (s *Server) relayStream(w http.ResponseWriter, r *http.Request, src io.Reader, provider string) bool {
+	c := copyStream(w, src)
+	s.logStreamCopy(r, provider, c)
+	return c.readErr == nil && c.writeErr == nil
 }
 
 // logStreamCopy logs a copy interrupted by the provider at Warn, and one

@@ -185,3 +185,91 @@ func TestLoginReviewRealSocketDeadlineSaturationAndDisconnect(t *testing.T) {
 		t.Fatalf("valid real login regression=%d", response.StatusCode)
 	}
 }
+
+// The console session cookie is written (by a sign-in) and cleared (by a
+// sign-out) only for a request from the gateway's own origin, and a
+// sign-out also needs the session's CSRF token. A page on another origin, a
+// sandboxed frame (Origin: null), a sibling or look-alike host, and a
+// cross-site request without Origin all get 403 and no Set-Cookie. No
+// console route and no inference route upgrades to a WebSocket on the
+// console cookie, so a page elsewhere cannot open one with it.
+func TestConsoleSessionCookieWritesOnlyFromTheGatewayOrigin(t *testing.T) {
+	s, cookie := adminFixture(t)
+	csrf := strings.Split(cookie, ".")[1]
+	const token = "gw_admin_test_token_with_enough_entropy"
+	foreign := map[string]func(*http.Request){
+		"another origin":   func(r *http.Request) { r.Header.Set("Origin", "https://attacker.example") },
+		"a sandboxed page": func(r *http.Request) { r.Header.Set("Origin", "null") },
+		"a sibling host":   func(r *http.Request) { r.Header.Set("Origin", "http://console.example.com") },
+		"a look-alike":     func(r *http.Request) { r.Header.Set("Origin", "http://example.com.attacker.example") },
+		"a userinfo trick": func(r *http.Request) { r.Header.Set("Origin", "http://example.com@attacker.example") },
+		"cross-site, no Origin": func(r *http.Request) {
+			r.Header.Set("Sec-Fetch-Site", "cross-site")
+		},
+	}
+	login := func(set func(*http.Request)) *httptest.ResponseRecorder {
+		r := httptest.NewRequest("POST", "/api/v1/admin/login", strings.NewReader(`{"token":"`+token+`"}`))
+		set(r)
+		w := httptest.NewRecorder()
+		s.Handler().ServeHTTP(loginBodyRecorder{ResponseRecorder: w}, r)
+		return w
+	}
+	logout := func(set func(*http.Request), withCSRF bool) *httptest.ResponseRecorder {
+		r := httptest.NewRequest("POST", "/api/v1/admin/logout", nil)
+		r.Header.Set("Cookie", cookie)
+		if withCSRF {
+			r.Header.Set("X-CSRF-Token", csrf)
+		}
+		set(r)
+		w := httptest.NewRecorder()
+		s.Handler().ServeHTTP(w, r)
+		return w
+	}
+	invitation := func(set func(*http.Request)) *httptest.ResponseRecorder {
+		r := httptest.NewRequest("POST", "/api/v1/admin/invitations/accept", strings.NewReader(`{"token":"x"}`))
+		set(r)
+		w := httptest.NewRecorder()
+		s.Handler().ServeHTTP(loginBodyRecorder{ResponseRecorder: w}, r)
+		return w
+	}
+	for name, set := range foreign {
+		for route, w := range map[string]*httptest.ResponseRecorder{"login": login(set), "logout": logout(set, true), "invitation": invitation(set)} {
+			if w.Code != 403 || len(w.Result().Cookies()) != 0 {
+				t.Errorf("%s from %s: %d %s, cookies %v", route, name, w.Code, w.Body.String(), w.Result().Cookies())
+			}
+		}
+	}
+	same := func(r *http.Request) { r.Header.Set("Origin", "http://example.com") }
+	if w := logout(same, false); w.Code != 403 || len(w.Result().Cookies()) != 0 {
+		t.Fatalf("sign-out without CSRF: %d %s", w.Code, w.Body.String())
+	}
+	// The inverse: the gateway's own origin signs in and out.
+	signedIn := login(same)
+	if signedIn.Code != 200 || len(signedIn.Result().Cookies()) != 1 {
+		t.Fatalf("same-origin sign-in: %d %s", signedIn.Code, signedIn.Body.String())
+	}
+	if w := logout(same, true); w.Code != 204 || len(w.Result().Cookies()) != 1 || w.Result().Cookies()[0].MaxAge >= 0 {
+		t.Fatalf("same-origin sign-out: %d %s", w.Code, w.Body.String())
+	}
+
+	// A WebSocket handshake from another origin with the console cookie.
+	fresh := signedIn.Result().Cookies()[0].String()
+	editLiveConfig(s, func(cfg *liveConfig) { cfg.Features["realtime"] = true })
+	for _, path := range []string{"/api/v1/admin/session", "/api/v1/admin/config", "/ui", "/v1/realtime?model=public"} {
+		r := httptest.NewRequest("GET", path, nil)
+		r.Header.Set("Cookie", fresh)
+		r.Header.Set("Origin", "https://attacker.example")
+		r.Header.Set("Connection", "Upgrade")
+		r.Header.Set("Upgrade", "websocket")
+		r.Header.Set("Sec-WebSocket-Version", "13")
+		r.Header.Set("Sec-WebSocket-Key", strings.Repeat("A", 22)+"==") // 16 zero bytes, base64
+		w := httptest.NewRecorder()
+		s.Handler().ServeHTTP(w, r)
+		if w.Code == http.StatusSwitchingProtocols || w.Header().Get("Sec-WebSocket-Accept") != "" || w.Header().Get("Upgrade") != "" || len(w.Result().Cookies()) != 0 {
+			t.Errorf("%s upgraded or wrote a cookie: %d %v", path, w.Code, w.Header())
+		}
+		if strings.HasPrefix(path, "/v1/") && w.Code != 401 {
+			t.Errorf("%s accepted the console cookie: %d %s", path, w.Code, w.Body.String())
+		}
+	}
+}

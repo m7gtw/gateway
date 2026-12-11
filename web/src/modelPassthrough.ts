@@ -107,6 +107,7 @@ export function passthroughPolicyError(
           "include_subpath",
           "usage_profile",
           "allowed_query_params",
+          "client_keepalive",
         ].includes(k),
     ) ||
     typeof p.method !== "string" ||
@@ -114,6 +115,8 @@ export function passthroughPolicyError(
     !validPassthroughPath(p.upstream_path, d.upstream_path.maximum_bytes) ||
     (Object.hasOwn(p, "include_subpath") &&
       typeof p.include_subpath !== "boolean") ||
+    (Object.hasOwn(p, "client_keepalive") &&
+      typeof p.client_keepalive !== "boolean") ||
     (Object.hasOwn(p, "usage_profile") &&
       !d.usage_profile.values.includes(p.usage_profile as never))
   )

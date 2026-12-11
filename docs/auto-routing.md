@@ -129,21 +129,65 @@ models:
 | `auto_route.keyword_rules[].keywords` | required | 1 to 100 keywords, each 1 to 100 characters | Words or expressions; a prompt containing any of them goes straight to the rule's tier, before scoring |
 | `auto_route.keyword_rules[].tier` | required | `simple`, `medium`, `complex` or `reasoning` | The tier the rule selects |
 
-- **Dimensions**, with the weights and the tier limits (0.15 / 0.35 / 0.60):
+- **Dimensions**, with their built-in weights and the tier limits (0.15 / 0.35 / 0.60):
   - code (0.30);
   - reasoning (0.25);
   - technical terms (0.25);
   - length (0.10);
   - simple-question indicators (−0.05);
-  - multiple steps;
-  - many questions.
+  - multiple steps (0.03);
+  - many questions (0.02).
 
-  The word lists cover English and Portuguese.
+  The word lists cover English and Portuguese. Weights, word lists and the length thresholds can be changed per alias (see "Tune the score" below).
 - **Whole words:** a single word counts only as a whole word ("api" does not match "capital"). Multi-word expressions match as a substring of the text.
 - **Reasoning override:** two reasoning markers lead to the `reasoning` tier once the score passes the first limit.
 - **Keyword rules:** `keyword_rules` decide before scoring.
 - **Access:** a tier whose alias the key cannot call goes to `default`, never to a more capable tier.
-- **Testing:** the endpoint and the console show the tier, the score and the signals.
+- **Testing:** the endpoint and the console show the tier, the score, the signals and what each dimension added to the score.
+
+### Tune the score
+
+The built-in weights and word lists suit general English and Portuguese traffic. When your prompts use their own vocabulary (product names, a domain's jargon) or you want one dimension to count more, tune the score per alias. Everything is optional; what you leave out keeps its built-in value.
+
+```yaml
+models:
+  - id: smart
+    auto_route:
+      strategy: complexity
+      default: small
+      tiers: {simple: small, complex: big}
+      complexity:
+        weights: {code: 0.40, simple: 0.10}      # the other five keep their defaults
+        keywords:
+          mode: extend                          # add to the built-in words (default)
+          technical: [kafka, debezium, consumer lag]
+        token_thresholds: {simple: 20, complex: 600}
+```
+
+| Parameter | Default | Allowed values | Effect |
+| --- | --- | --- | --- |
+| `auto_route.complexity.weights.tokens` | `0.10` | 0 to 1 | Weight of the length dimension |
+| `auto_route.complexity.weights.code` | `0.30` | 0 to 1 | Weight of the code words |
+| `auto_route.complexity.weights.reasoning` | `0.25` | 0 to 1 | Weight of the reasoning markers |
+| `auto_route.complexity.weights.technical` | `0.25` | 0 to 1 | Weight of the technical terms |
+| `auto_route.complexity.weights.simple` | `0.05` | 0 to 1 | Weight of the simple-question words, subtracted from the score |
+| `auto_route.complexity.weights.multi_step` | `0.03` | 0 to 1 | Weight of multi-step patterns (first … then, numbered steps) |
+| `auto_route.complexity.weights.questions` | `0.02` | 0 to 1 | Weight of more than three question marks |
+| `auto_route.complexity.keywords.mode` | `extend` | `extend`, `replace` | `extend` adds each list you give to the built-in one; `replace` uses your list instead of it |
+| `auto_route.complexity.keywords.code` | built-in list | 1 to 500 words, each 1 to 100 characters, no duplicates | Words that count as code |
+| `auto_route.complexity.keywords.reasoning` | built-in list | Same | Words that count as reasoning markers; two or more still force the `reasoning` tier past the first limit |
+| `auto_route.complexity.keywords.technical` | built-in list | Same | Words that count as technical terms |
+| `auto_route.complexity.keywords.simple` | built-in list | Same | Words that mark a simple question |
+| `auto_route.complexity.token_thresholds.simple` | `15` | 1 up to `complex` − 1 | Estimated tokens (characters ÷ 4) below which a prompt counts as short (length −1) |
+| `auto_route.complexity.token_thresholds.complex` | `400` | Above `simple`, up to 5,000 | Estimated tokens above which a prompt counts as long (length +1) |
+
+- **Weights are not renormalized.** The score is the weighted sum of the dimensions, and the tier limits read that sum. Raising one weight moves prompts that hit that dimension up; it does not lower the others. A weight of 0 turns a dimension off: it adds nothing, shows no signal and does not count as evidence for the classifier; with `reasoning` at 0, two reasoning markers no longer force the `reasoning` tier.
+- **A list left out keeps the built-in list,** also with `mode: replace`; `mode` applies to every list you give. To turn a dimension off, set its weight to 0 rather than sending an empty list, which is refused.
+- **Matching is the same as for the built-in words:** a single word counts only as a whole word, case-insensitive, and an expression of several words matches as a substring.
+- **The length is estimated** from the prompt text the router reads, at most `max_input_chars` characters, so a threshold above 5,000 estimated tokens could never fire and is refused.
+- **Check a change before saving it:** **Test routing** (and `POST /api/v1/admin/auto-routes/test`) lists, for each dimension, its value from −1 to 1, its weight and what it added; the terms add up to the score. A keyword rule decides before the score, so it shows no dimensions.
+- **Cost:** none. The tuning is read from the configuration; with nothing set the scorer runs exactly as before.
+- **Where to set it:** YAML, the model API (`PUT /api/v1/admin/models/{id}`) or the console's model editor (**Score weights**), applied on the next request.
 
 ## Classifier model
 
@@ -374,7 +418,7 @@ By default an undecided turn goes to `default`, with no model call. You can have
 | Where | What |
 | --- | --- |
 | `X-Gateway-Auto-Route` | The tier that served (`simple`, `medium`, `complex`, `reasoning`) or `default` |
-| `X-Gateway-Auto-Route-Reason` | `signals` (the score), `override`, `hold`, `judge`, `default` (nothing decided), `repeat` (the same turn sent again) or `tier_not_permitted` |
+| `X-Gateway-Auto-Route-Reason` | `signals` (the score), `override`, `hold`, `judge`, `default` (nothing decided), `repeat` (the same turn sent again), `tier_not_permitted` or `modality_escalation` (see [Image, audio and file input](#image-audio-and-file-input)) |
 | `X-Gateway-Auto-Route-Transition` | With a session: `first` (first routed request of the session), `kept` (same model as the previous request), `switched` (a model the session had not used) or `back` (a model it used earlier). `kept` is the only one where the provider's prompt cache can still be warm |
 | Request log and request events | `auto_route_choice`, `auto_route_reason` and `auto_route_transition`, beside `auto_route` and `auto_route_baseline`; shown in the request journey |
 | Request span | `gateway.auto_route.strategy`, `.tier` (`.route` for a semantic route name), `.reason`, `.baseline`, `.detail`, `.override`, `.direction`, `.transition`, `.confidence`, `.hold_remaining`, `.window_results` and `.stateless`, stored and exported over OTLP with the span |
@@ -414,6 +458,73 @@ The **Auto-router usage** tab of a key shows the same comparison per session fro
 - A canary shadow copy of a routed request goes to the alias that served the original; it is not decided again and counts no turn.
 - Two replicas serving the same session between two syncs each see the hold as of the last sync; a hold can therefore last a request or two longer, never shorter than on one replica.
 - Text heuristics are in English, like the tools' own output.
+
+## Image, audio and file input
+
+The strategies read text. A request that also carries an image, a recording or a document can score `simple` and land on a text-only model, which then fails at the provider. With `modality_routing`, the router checks that the alias it chose takes that input, and moves the request when it does not.
+
+```yaml
+models:
+  - id: smart
+    auto_route:
+      strategy: complexity
+      default: small
+      tiers: {simple: small, complex: big}
+      modality_routing: true
+  - id: small
+    input_modalities: [text]                # declares that this alias takes text only
+    targets: [{provider: openai, model: gpt-4.1-nano}]
+  - id: big
+    input_modalities: [text, image, file]
+    targets: [{provider: openai, model: gpt-4.1}]
+```
+
+With this configuration a short question goes to `small`; the same question with an image goes to `big`, and the response says `X-Gateway-Auto-Route: complex` and `X-Gateway-Auto-Route-Reason: modality_escalation`. A request with audio is refused with 422, because neither alias takes audio.
+
+| Parameter | Default | Allowed values | Effect |
+| --- | --- | --- | --- |
+| `auto_route.modality_routing` | `false` | `true`, `false`; every strategy | Moves a request with image, audio or file input off a routed alias that cannot take it |
+| `models[].input_modalities` | not declared | Any of `text`, `image`, `audio`, `file`, each once | The input the alias's models take. Declared on the routed aliases, read before the model catalogs. Not on `alias_of` entries or on the router itself |
+
+### What counts as input
+
+The router looks at every turn of the request and inside tool results, because the whole conversation goes to the routed model:
+
+| Input | Chat Completions | Messages | Responses |
+| --- | --- | --- | --- |
+| Image | `image_url` part | `image` block | `input_image` item, computer-use screenshot |
+| Audio | `input_audio` part | none | `input_audio` item |
+| File | `file` part | `document` block | `input_file` item |
+
+Only the type of each part is read, in one pass over the request's bytes; the image or file itself is not decoded, copied or sent anywhere. The arguments of a tool call are not parts and are not read.
+
+### Which alias takes what
+
+1. **The alias's `input_modalities`.** An alias that declares the list takes exactly what it names.
+2. **Otherwise the model catalogs,** with [automatic pricing](automatic-pricing.md) on (`automatic_price_catalog`): the input modalities the catalogs publish for each target's upstream model. A kind is ruled out only by a catalog that lists the model's input modalities without it; the community cost map counts only for what it names, because a field it leaves out says nothing. An alias with several targets takes a kind only if none of its targets is ruled out.
+3. **Neither says:** the alias is kept. Modality routing never turns away a model nothing describes; declare `input_modalities` on such an alias to make the choice explicit.
+
+The catalogs are read from the copy the price refresh keeps in memory, every five minutes, never on the request path; a configuration change keeps using the last copy until the next refresh. Until the first refresh after a start, only declarations count.
+
+### Where the request goes
+
+- **`complexity` and `trajectory`:** up the configured tiers, starting from the tier of the alias that would serve, to the first whose alias takes the input and the key may call. The walk never goes down a tier. When no tier above takes it, `default` is the last resort, wherever it sits.
+- **`semantic`:** to the next route that passed its threshold, best score first, whose target takes the input; then `default`.
+- **None can:** 422 `modality_unsupported`, naming the kinds of input, before the request reaches a provider. When no alias of the router takes the input at all, the refusal comes before the embedding or classifier call too.
+- **Only aliases the key may not call take it:** 403 `model_forbidden`. The move never widens access.
+- **A trajectory session is not moved.** The escalation serves that request only: the session keeps the tier its tool results gave it, and the next text-only turn goes back to that tier. The cache transition (`X-Gateway-Auto-Route-Transition`) names the alias that really served.
+- **Reason:** `modality_escalation` in `X-Gateway-Auto-Route-Reason` (on every strategy when the request moved) and in the request log's `auto_route_reason`; `X-Gateway-Auto-Route` names the tier, route or `default` that served.
+
+### Test it
+
+In the model editor, **Test routing** shows **As if the request carried** with image, audio and file boxes once `modality_routing` is saved. Through the API, add `"modalities": ["image"]` to `POST /api/v1/admin/auto-routes/test`; content parts inside `messages` count as well. The answer's `modality` field lists every alias the router looked at, whether it takes the input, where that answer came from (`declared`, `registry` or `unknown`) and whether the key may call it.
+
+### Cost and limits
+
+- **Off by default.** With `modality_routing` off nothing is read and nothing changes.
+- **When on,** the router reads the type of each content part once per request; it makes no call.
+- **Video** and other kinds are not checked.
+- **Upgrade:** existing routers keep routing as before until you set `modality_routing: true`; declare `input_modalities` on the aliases whose models you know, then turn it on.
 
 ## Limits
 

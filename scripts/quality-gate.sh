@@ -4,7 +4,7 @@ root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 mode="${1:-fast}"
 requested=$mode
 # The gate runs in CI only (AGENTS.md rules 15 and 16): a pull request's
-# jobs run the public gate, a push to main also the release gate. There is no
+# jobs run the public gate and the release gate. There is no
 # local gate: a change goes from its branch through
 # scripts/integration-pipeline.py, which runs the tests of what it touches in
 # the isolated runner and opens the pull request whose CI decides. So this

@@ -136,7 +136,15 @@ export type QuotaRate = {
   response_models?: string[];
   /** The model's own maximum output; a request above it is refused. */
   max_output_tokens?: number;
-  unit?: "image" | "audio_second" | "video_second" | "rerank_search";
+  unit?:
+    | "image"
+    | "audio_second"
+    | "video_second"
+    | "rerank_search"
+    | "agent_call"
+    | "tool_call"
+    | "fine_tuning_job"
+    | "container";
   variant?: string;
   unit_usd?: string;
   provider_id: string;
@@ -199,6 +207,8 @@ export type QuotaCatalog = {
     protocol: string;
     base_url: string;
     api_version?: string;
+    /** agent_call or tool_call for an agent or MCP server; absent for a provider. */
+    unit?: string;
   }[];
   policies: QuotaPolicy[];
   rates: QuotaRate[];

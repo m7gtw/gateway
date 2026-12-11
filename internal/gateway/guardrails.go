@@ -46,6 +46,33 @@ type guardScan struct {
 	// values a local guardrail cannot rewrite, so a finding there holds the
 	// answer as before.
 	thirdParty bool
+	// notText says the walk met input that is not text at all (embeddings
+	// given as token IDs): nothing in it can be read, so an enforcing
+	// guardrail refuses the request instead of sending it unchecked.
+	notText bool
+}
+
+// inputInspected says whether the input stage reads the request text of an
+// operation (walkGuardedInput). Moderation is left out on purpose: it is
+// the guardrail, and checking it with itself would loop. OCR reads a
+// document (a PDF or an image), not text, and is inspected at the output
+// stage; a realtime session is refused instead (refuseUninspectedOutput).
+func inputInspected(capability string) bool {
+	switch capability {
+	case "chat", "messages", "responses", "interactions", "generate_content",
+		"embeddings", "images", "image_edits", "audio_speech", "audio_transcriptions", "video", "rerank",
+		"decisions", "systemone", "gemini_decisions",
+		// Calls to an agent or an MCP tool (guardrail_agents.go).
+		"a2a", "ag_ui", "mcp_call":
+		return true
+	}
+	return false
+}
+
+// guardedOperation says whether a guardrail can run on an operation at
+// either stage, so a key may add one to it per request (request_guardrails).
+func guardedOperation(capability string) bool {
+	return inputInspected(capability) || capability == "ocr"
 }
 
 func (g *guardScan) text(in string) string {
@@ -277,6 +304,7 @@ func (s *Server) applyInputGuardrails(w http.ResponseWriter, r *http.Request, al
 	if !s.runInputGuardrails(w, r, aliases, capability, body, precheck) {
 		return false
 	}
+	s.notePromptLeak(r, aliases, capability, body)
 	if body != nil {
 		noteSentView(r, capability, body)
 		// The shape of the conversation, without its text, for the request
@@ -298,12 +326,12 @@ func (s *Server) runInputGuardrails(w http.ResponseWriter, r *http.Request, alia
 	c := s.current(r)
 	// Guardrails a key adds to this request are admitted or
 	// refused before anything runs.
-	if (capability == "chat" || capability == "messages" || capability == "responses" || capability == "interactions") && !s.admitRequestGuardrails(w, r, c, aliases) {
+	if guardedOperation(capability) && !s.admitRequestGuardrails(w, r, c, aliases) {
 		return false
 	}
 	// Only these operations carry inspected text; deciding first keeps a
 	// monitor's sample draw for requests it can evaluate.
-	if !c.Features["guardrails"] || body == nil || (capability != "chat" && capability != "messages" && capability != "responses" && capability != "interactions") {
+	if !c.Features["guardrails"] || body == nil || !inputInspected(capability) {
 		return true
 	}
 	scan := &guardScan{total: map[string]int{}}
@@ -329,9 +357,24 @@ func (s *Server) runInputGuardrails(w http.ResponseWriter, r *http.Request, alia
 	// each provider check below is timed on its own.
 	spanGuardrailMark(r)
 	rewritten, ok := walkGuardedInput(capability, body, scan)
+	if ok && scan.notText {
+		return s.notTextInput(w, r, scan.active, external, monitored)
+	}
 	if !ok {
+		if agentCapability(capability) {
+			problem(w, 400, "invalid_request", agentUnreadable(capability))
+			return false
+		}
+		if capability == "generate_content" && !scan.unreadable {
+			problem(w, 400, "invalid_request", "contents and systemInstruction must be objects whose parts the guardrails can read")
+			return false
+		}
 		if scan.unreadable && capability != "interactions" {
-			problem(w, 400, "invalid_request", "a tool result is nested deeper than the guardrails can read")
+			nested := "a tool result is nested deeper than the guardrails can read"
+			if capability != "chat" && capability != "messages" && capability != "responses" && capability != "generate_content" {
+				nested = "a request value is nested deeper than the guardrails can read"
+			}
+			problem(w, 400, "invalid_request", nested)
 			return false
 		}
 		if capability == "interactions" {
@@ -340,6 +383,11 @@ func (s *Server) runInputGuardrails(w http.ResponseWriter, r *http.Request, alia
 		}
 		problem(w, 400, "invalid_request", "messages must be an array of objects")
 		return false
+	}
+	// The assistant's own tool calls in the history, for the guardrails
+	// that read them (tool_calls; guardrail_tool_calls).
+	if scan.blocked == "" && guardToolCalls(c) {
+		historyToolCalls(capability, rewritten, scan)
 	}
 	// The request event lists what each guardrail did: IDs, stage,
 	// outcome and finding counts, never the matched text.
@@ -537,11 +585,297 @@ func walkGuardedInput(capability string, body map[string]json.RawMessage, scan *
 				rewritten["input"] = scan.content(raw)
 			}
 		}
+	case "generate_content":
+		// Native Gemini: the system instruction, then every part of
+		// every turn. Gemini reads its JSON members in either spelling, so
+		// both are walked.
+		for _, name := range []string{"systemInstruction", "system_instruction"} {
+			if raw, ok := body[name]; ok && responseFieldPresent(raw) && scan.blocked == "" {
+				out, known := scan.geminiContent(raw)
+				if !known {
+					return nil, false
+				}
+				rewritten[name] = out
+			}
+		}
+		if raw, ok := body["contents"]; ok && scan.blocked == "" {
+			var contents []json.RawMessage
+			if json.Unmarshal(raw, &contents) != nil {
+				return nil, false
+			}
+			for i := range contents {
+				out, known := scan.geminiContent(contents[i])
+				if !known {
+					return nil, false
+				}
+				contents[i] = out
+				if scan.blocked != "" || scan.unreadable {
+					break
+				}
+			}
+			rewritten["contents"], _ = json.Marshal(contents)
+		}
+	case "embeddings":
+		// A string or a list of strings is text; token IDs (a list of
+		// integers, or of lists of them) are not, and nothing reads them.
+		if raw, ok := body["input"]; ok && responseFieldPresent(raw) {
+			if !embeddingText(raw) {
+				scan.notText = true
+				break
+			}
+			rewritten["input"] = scan.fieldTexts(raw, 0)
+		}
+	case "images", "image_edits", "audio_transcriptions":
+		// The prompt; a transcription's prompt is the text that guides it.
+		scan.fields(body, rewritten, "prompt")
+	case "video":
+		// prompt (the OpenAI shape) and promptText (Runway's).
+		scan.fields(body, rewritten, "prompt", "promptText")
+	case "audio_speech":
+		scan.fields(body, rewritten, "input", "instructions")
+	case "rerank":
+		// The documents are client text sent to the provider as well as the
+		// query, so both are read: a document is where an injection or a
+		// leaked value travels. An object document is read string by string.
+		scan.fields(body, rewritten, "query", "documents")
+	case "decisions", "gemini_decisions":
+		for _, name := range []string{"input", "questions"} {
+			if raw, ok := body[name]; ok && scan.blocked == "" {
+				rewritten[name] = scan.decisionTexts(raw, 0)
+			}
+		}
+	case "systemone":
+		// The state is the caller's data in any shape: every string of it.
+		scan.fields(body, rewritten, "state")
+		if raw, ok := body["questions"]; ok && scan.blocked == "" {
+			rewritten["questions"] = scan.decisionTexts(raw, 0)
+		}
+	case "a2a", "ag_ui", "mcp_call":
+		// Calls to an agent or an MCP tool (guardrail_agents.go).
+		if !scan.agentInput(capability, body, rewritten) {
+			return nil, false
+		}
 	}
 	if scan.unreadable {
 		return nil, false
 	}
 	return rewritten, true
+}
+
+// fields passes the named members of body, each in any JSON shape, through
+// the scan in order (fieldTexts), into rewritten.
+func (g *guardScan) fields(body, rewritten map[string]json.RawMessage, names ...string) {
+	for _, name := range names {
+		if raw, ok := body[name]; ok && responseFieldPresent(raw) && g.blocked == "" {
+			rewritten[name] = g.fieldTexts(raw, 0)
+		}
+	}
+}
+
+// fieldTexts passes every string of a request value through the scan, in
+// the order a decoder with sorted keys visits them. Member names, numbers,
+// booleans and null stay as sent.
+func (g *guardScan) fieldTexts(raw json.RawMessage, depth int) json.RawMessage {
+	if g.blocked != "" || g.unreadable || !responseFieldPresent(raw) {
+		return raw
+	}
+	if depth > 16 {
+		g.unreadable = true
+		return raw
+	}
+	var text string
+	if json.Unmarshal(raw, &text) == nil {
+		out, _ := json.Marshal(g.text(text))
+		return out
+	}
+	var list []json.RawMessage
+	if json.Unmarshal(raw, &list) == nil {
+		for i := range list {
+			list[i] = g.fieldTexts(list[i], depth+1)
+		}
+		out, _ := json.Marshal(list)
+		return out
+	}
+	var object map[string]json.RawMessage
+	if json.Unmarshal(raw, &object) != nil || object == nil {
+		return raw
+	}
+	names := make([]string, 0, len(object))
+	for name := range object {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		object[name] = g.fieldTexts(object[name], depth+1)
+	}
+	out, _ := json.Marshal(object)
+	return out
+}
+
+// memberTexts passes one member of each object of a list through the scan
+// (a transcript's segments or words, an OCR page's images). Other members,
+// and a value that is not a list of objects, stay as sent.
+func (g *guardScan) memberTexts(raw json.RawMessage, member string) json.RawMessage {
+	var items []map[string]json.RawMessage
+	if json.Unmarshal(raw, &items) != nil {
+		return raw
+	}
+	for _, item := range items {
+		if value, ok := item[member]; ok && g.blocked == "" {
+			item[member] = g.fieldTexts(value, 0)
+		}
+	}
+	out, _ := json.Marshal(items)
+	return out
+}
+
+// embeddingText says whether an embeddings input is text: a string, or a
+// list of strings or objects. A number or a nested list is a token ID.
+func embeddingText(raw json.RawMessage) bool {
+	var text string
+	if json.Unmarshal(raw, &text) == nil {
+		return true
+	}
+	var list []json.RawMessage
+	if json.Unmarshal(raw, &list) != nil {
+		return false
+	}
+	for _, item := range list {
+		if trimmed := strings.TrimSpace(string(item)); trimmed == "" || (trimmed[0] != '"' && trimmed[0] != '{') {
+			return false
+		}
+	}
+	return true
+}
+
+// decisionStructure names the members of a decision request that are not
+// text a model reads: identifiers, roles and the descriptors of media.
+var decisionStructure = map[string]bool{"type": true, "role": true, "name": true, "id": true, "mime_type": true, "media_type": true,
+	"resolution": true, "detail": true, "format": true, "uri": true, "url": true, "image_url": true, "file_id": true, "file_url": true, "file_data": true}
+
+// decisionTexts passes the texts of a decision request's input or questions
+// through the scan: plain strings, text blocks and parts, instructions,
+// choice values and level labels, every string of structured data (an
+// input_json part's data, a question's criteria). Media blocks keep their
+// data and addresses, which are not text.
+func (g *guardScan) decisionTexts(raw json.RawMessage, depth int) json.RawMessage {
+	if g.blocked != "" || g.unreadable || !responseFieldPresent(raw) {
+		return raw
+	}
+	if depth > 16 {
+		g.unreadable = true
+		return raw
+	}
+	var list []json.RawMessage
+	if json.Unmarshal(raw, &list) == nil {
+		for i := range list {
+			list[i] = g.decisionTexts(list[i], depth+1)
+		}
+		out, _ := json.Marshal(list)
+		return out
+	}
+	var object map[string]json.RawMessage
+	if json.Unmarshal(raw, &object) != nil || object == nil {
+		return g.fieldTexts(raw, depth)
+	}
+	kind := stringField(object, "type")
+	names := make([]string, 0, len(object))
+	for name := range object {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		switch {
+		case decisionStructure[name], name == "data" && kind != "text" && kind != "input_json":
+		case name == "data" || name == "criteria":
+			object[name] = g.fieldTexts(object[name], depth+1)
+		default:
+			object[name] = g.decisionTexts(object[name], depth+1)
+		}
+	}
+	out, _ := json.Marshal(object)
+	return out
+}
+
+// geminiContent passes the texts of one Gemini content (a turn or the system
+// instruction) through the scan: each part's text, and the string leaves of
+// what a function or the code executor returned, like a tool's result
+// elsewhere. Inline and file data, function calls and code the model wrote
+// stay as sent. ok is false for a content that is not an object or whose
+// parts are not a list of objects.
+func (g *guardScan) geminiContent(raw json.RawMessage) (json.RawMessage, bool) {
+	var content map[string]json.RawMessage
+	if json.Unmarshal(raw, &content) != nil || content == nil {
+		return raw, false
+	}
+	if !responseFieldPresent(content["parts"]) {
+		return raw, true
+	}
+	var parts []map[string]json.RawMessage
+	if json.Unmarshal(content["parts"], &parts) != nil {
+		return raw, false
+	}
+	for _, p := range parts {
+		if p == nil {
+			return raw, false
+		}
+		if text, ok := p["text"]; ok && responseFieldPresent(text) {
+			var value string
+			if json.Unmarshal(text, &value) != nil {
+				return raw, false
+			}
+			p["text"], _ = json.Marshal(g.text(value))
+		}
+		for _, name := range []string{"functionResponse", "function_response", "codeExecutionResult", "code_execution_result"} {
+			result, ok := p[name]
+			if !ok || !responseFieldPresent(result) {
+				continue
+			}
+			var fields map[string]json.RawMessage
+			if json.Unmarshal(result, &fields) != nil || fields == nil {
+				return raw, false
+			}
+			// A function's response object, or the executor's output.
+			for _, member := range []string{"response", "output"} {
+				if value, ok := fields[member]; ok {
+					fields[member] = g.toolText(value, 1)
+				}
+			}
+			p[name], _ = json.Marshal(fields)
+		}
+		if g.blocked != "" || g.unreadable {
+			return raw, true
+		}
+	}
+	content["parts"], _ = json.Marshal(parts)
+	out, _ := json.Marshal(content)
+	return out, true
+}
+
+// notTextInput answers a request whose input the walk found to be no text
+// at all (embeddings given as token IDs). An enforcing guardrail cannot
+// vouch for what it cannot read, so the request is refused before
+// dispatch; monitors alone let it through and record that they could not
+// evaluate it. It returns false when it answered.
+func (s *Server) notTextInput(w http.ResponseWriter, r *http.Request, local, external, monitored []config.Guardrail) bool {
+	id := ""
+	if i := slices.IndexFunc(local, func(g config.Guardrail) bool { return !g.Monitor() }); i >= 0 {
+		id = local[i].ID
+	} else if len(external) > 0 {
+		id = external[0].ID
+	}
+	if id != "" {
+		s.log.InfoContext(r.Context(), "guardrail_input_uninspectable", "request_id", requestIDOf(r), "guardrail_id", id, "reason", "token_ids")
+		problem(w, 400, "guardrail_input_unsupported", "Guardrail "+id+" checks request text: an input given as token IDs cannot be read; send the input as text")
+		return false
+	}
+	for _, g := range local {
+		s.recordMonitor(r, g, "input", "incomplete", 0)
+	}
+	for _, g := range monitored {
+		noteGuardrail(r, g.ID, "input", "incomplete", 0)
+	}
+	return true
 }
 
 func guardrailSummary(total map[string]int) string {
@@ -613,10 +947,11 @@ func (s *Server) listGuardrails(w http.ResponseWriter, r *http.Request) {
 		}
 		items = append(items, view{Guardrail: g, Declared: declared})
 	}
-	scope := "Request text of Chat Completions, Anthropic Messages (system and messages) and OpenAI Responses (instructions and input); with the output stage, their non-streaming answers"
+	scope := "Request text of Chat Completions, Anthropic Messages, OpenAI Responses, Gemini Interactions and GenerateContent, token counting, embeddings, image, video and transcription prompts, speech input, rerank query and documents, and decisions; with the output stage, the non-streaming answers of the text routes and GenerateContent, transcripts and OCR text"
 	if c.Features["guardrail_streaming"] {
-		scope += " and their streamed answers, in bounded windows"
+		scope += ", and the streamed answers of Chat Completions, Messages and Responses, in bounded windows"
 	}
+	scope += "; A2A and AG-UI agent calls and MCP tool calls (agent:<id>, mcp:<server_id>), with the output stage A2A and MCP answers that are not streamed. Realtime sessions, native GenerateContent streams and agent streams are refused on a target with an enforcing guardrail"
 	// The boot window settings, read-only here: the console shows
 	// them next to each guardrail's stream setting.
 	boundary := "bytes"
@@ -625,10 +960,16 @@ func (s *Server) listGuardrails(w http.ResponseWriter, r *http.Request) {
 	}
 	streaming := map[string]any{"enabled": c.Features["guardrail_streaming"], "window_bytes": c.GuardrailStreaming.Window(), "holdback_bytes": c.GuardrailStreaming.Holdback(),
 		"boundary": boundary, "max_held_bytes": c.GuardrailStreaming.MaxHeld(), "responses_mask": c.Features["guardrail_stream_responses_mask"]}
-	corekit.WriteJSON(w, 200, map[string]any{"version": version, "data": items, "detectors": config.GuardrailDetectors(), "scope": scope, "guardrail_streaming": streaming})
+	detectors := config.GuardrailDetectors()
+	if !c.Features[config.SystemPromptLeakFlag] {
+		// Offered only with its flag; a guardrail naming it is refused
+		// without the flag.
+		detectors = slices.DeleteFunc(detectors, func(d string) bool { return d == config.PromptLeakDetector })
+	}
+	corekit.WriteJSON(w, 200, map[string]any{"version": version, "data": items, "detectors": detectors, "scope": scope, "guardrail_streaming": streaming, "targets": guardrailAgentTargets(c)})
 }
 
-var guardrailFields = map[string]map[string]bool{"version": nil, "guardrail": {"id": true, "name": true, "mode": true, "detectors": true, "patterns": true, "models": true, "stages": true, "provider": true, "refusal": true, "monitor_action": true, "sample_percent": true, "stream": true, "disabled": true, "default_on": true}}
+var guardrailFields = map[string]map[string]bool{"version": nil, "guardrail": {"id": true, "name": true, "mode": true, "detectors": true, "patterns": true, "models": true, "stages": true, "provider": true, "refusal": true, "monitor_action": true, "sample_percent": true, "stream": true, "tool_calls": true, "disabled": true, "default_on": true}}
 
 func (s *Server) modelSet(c *config.Config) map[string]bool {
 	models := map[string]bool{}
@@ -638,7 +979,8 @@ func (s *Server) modelSet(c *config.Config) map[string]bool {
 			models[m.ID] = true
 		}
 	}
-	return models
+	// And the agents and MCP servers, as agent:<id> and mcp:<id>.
+	return c.GuardrailTargets(models)
 }
 
 func (s *Server) upsertGuardrail(w http.ResponseWriter, r *http.Request) {
@@ -796,7 +1138,7 @@ func (s *Server) outputRails(r *http.Request, alias string, monitors bool) []con
 			out = append(out, g)
 		}
 	}
-	return out
+	return promptLeakRails(r, out)
 }
 
 // scanAnswerMonitored is scanAnswer that also returns the findings of the
@@ -808,11 +1150,87 @@ func scanAnswerMonitored(active []config.Guardrail, capability string, body []by
 }
 
 func scanAnswerWith(scan *guardScan, capability string, body []byte) ([]byte, string, map[string]int, bool) {
+	if capability == "audio_transcriptions_text" {
+		// A transcript in text, srt or vtt: the body is one text.
+		out := scan.text(string(body))
+		switch {
+		case scan.blocked != "":
+			return nil, scan.blocked, scan.total, true
+		case !scan.changed:
+			return body, "", scan.total, true
+		}
+		return []byte(out), "", scan.total, true
+	}
 	var doc map[string]json.RawMessage
 	if json.Unmarshal(body, &doc) != nil {
 		return body, "", scan.total, false
 	}
 	switch capability {
+	case "a2a", "mcp_call":
+		return scanAgentAnswer(scan, capability, doc, body)
+	case "audio_transcriptions":
+		// The transcript, each segment's text and each word.
+		if _, ok := doc["text"]; !ok {
+			return body, "", scan.total, false
+		}
+		doc["text"] = scan.fieldTexts(doc["text"], 0)
+		for _, list := range [][2]string{{"segments", "text"}, {"words", "word"}} {
+			if raw, ok := doc[list[0]]; ok && scan.blocked == "" {
+				doc[list[0]] = scan.memberTexts(raw, list[1])
+			}
+		}
+		return finishAnswer(scan, doc, body)
+	case "ocr":
+		// Every page's markdown and image annotation, and the document's
+		// annotation.
+		var pages []map[string]json.RawMessage
+		if json.Unmarshal(doc["pages"], &pages) != nil {
+			return body, "", scan.total, false
+		}
+		for _, page := range pages {
+			if page == nil || scan.blocked != "" {
+				continue
+			}
+			if raw, ok := page["markdown"]; ok {
+				page["markdown"] = scan.fieldTexts(raw, 0)
+			}
+			if raw, ok := page["images"]; ok && scan.blocked == "" {
+				page["images"] = scan.memberTexts(raw, "image_annotation")
+			}
+		}
+		doc["pages"], _ = json.Marshal(pages)
+		if raw, ok := doc["document_annotation"]; ok && scan.blocked == "" {
+			doc["document_annotation"] = scan.fieldTexts(raw, 0)
+		}
+		return finishAnswer(scan, doc, body)
+	case "generate_content":
+		// The text of every candidate's parts; a thought summary is read
+		// by the external checks only (answerTexts).
+		var candidates []map[string]json.RawMessage
+		if raw, ok := doc["candidates"]; ok && json.Unmarshal(raw, &candidates) != nil {
+			return body, "", scan.total, false
+		}
+		for _, candidate := range candidates {
+			var content map[string]json.RawMessage
+			if candidate == nil || scan.blocked != "" || json.Unmarshal(candidate["content"], &content) != nil || content == nil {
+				continue
+			}
+			var parts []map[string]json.RawMessage
+			if json.Unmarshal(content["parts"], &parts) != nil {
+				continue
+			}
+			for _, part := range parts {
+				if raw, ok := part["text"]; ok && part != nil && !jsonTrue(part["thought"]) && scan.blocked == "" {
+					part["text"] = scan.fieldTexts(raw, 0)
+				}
+			}
+			content["parts"], _ = json.Marshal(parts)
+			candidate["content"], _ = json.Marshal(content)
+		}
+		if candidates != nil {
+			doc["candidates"], _ = json.Marshal(candidates)
+		}
+		return finishAnswer(scan, doc, body)
 	case "interactions":
 		// The text of every model_output step.
 		var steps []map[string]json.RawMessage
@@ -1008,6 +1426,11 @@ func (g *guardScan) strings(raw json.RawMessage, depth int) json.RawMessage {
 	}
 	if depth > 16 {
 		g.unreadable = true
+		return raw
+	}
+	// A null is not an empty text: it stays null, or a rewrite elsewhere
+	// in the value would send a string where the caller sent null.
+	if strings.TrimSpace(string(raw)) == "null" {
 		return raw
 	}
 	var text string

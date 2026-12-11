@@ -96,6 +96,18 @@ export function ModelPassthroughFields({
             />
             Allow a bounded client path suffix below this endpoint
           </label>
+          <label className="checkbox-label">
+            <input
+              type="checkbox"
+              checked={value.client_keepalive ?? false}
+              disabled={busy || !write}
+              onChange={(e) =>
+                onChange({ ...value, client_keepalive: e.target.checked })
+              }
+            />
+            Send SSE keepalive comments to the client while the provider is
+            silent (needs network.client_keepalive_interval)
+          </label>
           <label>
             Usage decoder
             <select

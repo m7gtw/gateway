@@ -1,8 +1,12 @@
 package config
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"math/big"
+	"slices"
+	"strings"
 
 	"github.com/m7gtw/gateway/internal/lazyregexp"
 )
@@ -16,7 +20,54 @@ func ValidQuotaUnit(unit string) bool {
 	case "image", "audio_second", "video_second", "rerank_search":
 		return true
 	}
-	return false
+	_, call := quotaCallUnits[unit]
+	return call
+}
+
+// Per-call units price one call as a whole: an agent call (an A2A message
+// or an AG-UI run), an MCP tool call, a fine-tuning job and a container. A
+// call reserves and settles QuotaCallMeasurement millionths of its unit,
+// one call, at the approved unit_usd.
+const (
+	QuotaUnitAgentCall     = "agent_call"
+	QuotaUnitToolCall      = "tool_call"
+	QuotaUnitFineTuningJob = "fine_tuning_job"
+	QuotaUnitContainer     = "container"
+	QuotaCallMeasurement   = 1_000_000
+)
+
+// quotaCallUnits are the per-call units, with the model their rate names
+// (empty: the job's upstream model or the tool's name, which vary) and the
+// variants they accept: the agent's protocol, mcp, the fine-tuning method
+// and the container's memory limit, as the provider documents them.
+var quotaCallUnits = map[string]struct {
+	model    string
+	variants []string
+}{
+	QuotaUnitAgentCall:     {"agent", []string{AgentProtocolA2A, AgentProtocolAGUI}},
+	QuotaUnitToolCall:      {"", []string{"mcp"}},
+	QuotaUnitFineTuningJob: {"", []string{"supervised", "dpo", "reinforcement"}},
+	QuotaUnitContainer:     {"container", []string{"1g", "4g", "16g", "64g"}},
+}
+
+// QuotaAgentConnection is the connection fingerprint an agent_call rate
+// approves: the agent's protocol and endpoint, as QuotaConnection is a
+// provider's. Moving the agent to another endpoint voids its rate.
+func QuotaAgentConnection(a Agent) string {
+	h := sha256.Sum256([]byte("agent\x00" + a.EffectiveProtocol() + "\x00" + a.URL))
+	return hex.EncodeToString(h[:])
+}
+
+// QuotaToolConnection is the connection fingerprint a tool_call rate
+// approves: the server's kind (an MCP server, or a generated API source)
+// and its endpoint. Moving the server to another endpoint voids its rates.
+func QuotaToolConnection(s MCPExecutionServer) string {
+	kind := s.Kind
+	if kind == "" {
+		kind = "mcp"
+	}
+	h := sha256.Sum256([]byte("tool\x00" + kind + "\x00" + s.EndpointURL))
+	return hex.EncodeToString(h[:])
 }
 func ValidateQuotaRateUnit(rate QuotaRate) error {
 	if rate.Unit == "" {
@@ -27,6 +78,14 @@ func ValidateQuotaRateUnit(rate QuotaRate) error {
 	}
 	if !ValidQuotaUnit(rate.Unit) || !quotaVariant.MatchString(rate.Variant) {
 		return fmt.Errorf("quota unit/variant must be explicit canonical billing profile")
+	}
+	if call, ok := quotaCallUnits[rate.Unit]; ok {
+		if call.model != "" && rate.Model != call.model {
+			return fmt.Errorf("a %s rate names model %q", rate.Unit, call.model)
+		}
+		if !slices.Contains(call.variants, rate.Variant) {
+			return fmt.Errorf("a %s rate's variant is one of %s", rate.Unit, strings.Join(call.variants, ", "))
+		}
 	}
 	if rate.InputUSDPerMillion != "" && rate.InputUSDPerMillion != "0" || rate.OutputUSDPerMillion != "" && rate.OutputUSDPerMillion != "0" || rate.AudioInputUSDPerMillion != "" || rate.AudioOutputUSDPerMillion != "" || rate.CacheReadUSDPerMillion != "" || rate.CacheWriteUSDPerMillion != "" || rate.CacheWrite1hUSDPerMillion != "" || rate.LongContext != nil || rate.ImageInputTokens != 0 || rate.MaxImages != 0 || rate.ImageURLs || rate.ImageFloor != "" || rate.Reasoning || rate.ImageInputUSDPerMillion != "" || rate.ImageOutputUSDPerMillion != "" || rate.ImageOutputTokens != 0 {
 		return fmt.Errorf("physical units cannot also price text tokens")

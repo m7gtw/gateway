@@ -49,6 +49,9 @@ func fixClassRoutes() []fixClassRoute {
 		{name: "messages native", path: "/v1/messages", model: "messages-native", body: `{"model":"messages-native","max_tokens":8,` + chat + `}`},
 		{name: "responses", path: "/v1/responses", model: "responses", body: `{"model":"responses","max_output_tokens":8,"input":"plan a picnic","store":false}`},
 		{name: "responses background", path: "/v1/responses", model: "responses", body: `{"model":"responses","max_output_tokens":8,"input":"plan a picnic","background":true}`},
+		// No output maximum on the approved rate: a compaction cannot be
+		// bounded (TestResponsesCompactBudgetPostgres settles one that can).
+		{name: "responses compact", path: "/v1/responses/compact", model: "responses", body: `{"model":"responses","input":"plan a picnic"}`},
 		{name: "generateContent translated", path: "/v1beta/models/generate_content:generateContent", model: "generate_content", body: `{"contents":[{"role":"user","parts":[{"text":"plan a picnic"}]}],"generationConfig":{"maxOutputTokens":8}}`},
 		{name: "generateContent native", path: "/v1beta/models/gemini-native:generateContent", model: "gemini-native", body: `{"contents":[{"role":"user","parts":[{"text":"plan a picnic"}]}],"generationConfig":{"maxOutputTokens":8}}`},
 		{name: "streamGenerateContent native", path: "/v1beta/models/gemini-native:streamGenerateContent?alt=sse", model: "gemini-native", body: `{"contents":[{"role":"user","parts":[{"text":"plan a picnic"}]}],"generationConfig":{"maxOutputTokens":8}}`},

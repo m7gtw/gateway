@@ -156,12 +156,25 @@ func (s *Server) runAGUIAgent(w http.ResponseWriter, r *http.Request) {
 	if !s.aguiAdmit(w, r, k, a, thread) {
 		return
 	}
+	// The agent's guardrails, before it is called (guardrail_agents.go).
+	if raw, ok = s.aguiGuardRun(w, r, a, raw); !ok {
+		return
+	}
+	charge, ok := s.reserveCall(w, r, func() quotaCall { return agentQuotaCall(a) })
+	if !ok {
+		return
+	}
+	defer s.settleCall(r, charge)
+	charge.send()
 	resp, err := s.agentRequest(r.Context(), a, http.MethodPost, a.URL, raw, aguiAccept, "")
 	if err != nil {
 		s.failAs(w, r, "ag_ui_agent_failed", 502, "agent_unavailable", "The agent could not be reached", err)
 		return
 	}
 	defer resp.Body.Close()
+	// Only a run's completed event stream proves it; any other answer is
+	// a refusal before work by its status, or unknown.
+	charge.answer(resp.StatusCode, false)
 	if resp.StatusCode >= 300 && resp.StatusCode < 400 {
 		s.failAs(w, r, "ag_ui_agent_redirect_refused", 502, "agent_unavailable", "The agent redirected; refused", errAgentRedirect)
 		return
@@ -172,7 +185,7 @@ func (s *Server) runAGUIAgent(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
 		w.Header().Set("Cache-Control", "no-cache")
 		w.WriteHeader(http.StatusOK)
-		s.relayStream(w, r, resp.Body, a.ID)
+		charge.answer(resp.StatusCode, s.relayStream(w, r, resp.Body, a.ID))
 	case aguiClientError(resp.StatusCode):
 		// The agent refused this input: its status and answer are the
 		// client's, unless the answer quotes the agent's credential.

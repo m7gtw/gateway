@@ -9,7 +9,7 @@ The gateway creates and monitors fine-tuning jobs on the OpenAI API, with files 
 | What it does | Serves OpenAI-compatible `/v1/fine_tuning/jobs`: jobs run at the provider of the alias's first target (OpenAI protocol), with team-owned training files from `/v1/files` and team-isolated reads, lists, events and cancellation |
 | Edition | [Community](editions.md) |
 | Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
-| When on | jobs are created and read as described below; `/v1/files` also accepts `purpose: fine-tune`. Training is billed by the provider, outside budget and TPM |
+| When on | jobs are created and read as described below; `/v1/files` also accepts `purpose: fine-tune`. Under a budget, each job is priced at its approved per-job rate; TPM does not count it |
 | When off | `/v1/fine_tuning/jobs` answers `404 feature_disabled` |
 | Requires | `batches` and storage |
 | Change it | YAML; at run time from the console (**Settings & sources**) or `PUT /api/v1/admin/features/fine_tuning` when `feature_management` is on |
@@ -57,7 +57,8 @@ client.fine_tuning.jobs.cancel(job.id)
 | **Object** | Shows the alias in `model` and the gateway's file IDs. Status, `fine_tuned_model` and `trained_tokens` come from the provider |
 | **Errors** | A provider rejection arrives as it came (status and body) |
 | **Rejected** | `integrations`, because the W&B integration belongs to the provider organization |
-| **Usage** | Each call enters the ledger as `fine_tuning`, with no tokens. Training is billed by the provider, outside budget and TPM |
+| **Usage** | Each call enters the ledger as `fine_tuning`, with no tokens. TPM does not count training |
+| **Budget** | Under a budget, creating a job is priced at the approved `fine_tuning_job` rate of the provider connection, the upstream base model and the method (`supervised` when the request names none, `dpo` or `reinforcement`). It is reserved before the training files are copied and settled as one job once the provider returns the job's ID; a provider refusal is a known zero, and a failure or an unreadable answer is held as unknown. Without an approved rate the job answers `422 quota_profile_unsupported`, a spent budget `429 quota_exceeded`, and nothing is sent. See [per-call rates](budgets-and-tpm.md#per-call-rates) |
 | **Console** | The **Fine-tuning** screen: jobs per team, with the last reported state and cancellation for the team admin |
 
 ## Using the trained model

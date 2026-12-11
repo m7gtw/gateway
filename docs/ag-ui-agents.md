@@ -88,7 +88,7 @@ Keep the gateway key on your server. A browser application calls its own backend
 
 ### What the gateway relays
 
-- The `RunAgentInput` reaches the agent byte for byte: messages, tools, state, context and forwarded properties are the client's, and the gateway does not rewrite them.
+- The `RunAgentInput` reaches the agent byte for byte: messages, tools, state, context and forwarded properties are the client's, and the gateway does not rewrite them, except where a guardrail masks a message or a context value (see [guardrails on runs](#guardrails-on-runs)).
 - Events come back as the agent sends them. The gateway does not interpret event types, so types a newer protocol revision adds pass unchanged.
 - The gateway asks the agent for Server-Sent Events. The binary event encoding the protocol also defines is not relayed.
 - An input is limited to 4 MiB and must be one JSON object in valid UTF-8, with a `threadId` string of at most 256 bytes, without control characters or surrounding spaces.
@@ -97,7 +97,9 @@ Keep the gateway key on your server. A browser application calls its own backend
 
 | Status | Code | When |
 | --- | --- | --- |
-| `400` | `invalid_run_input` | The body is not one JSON object in valid UTF-8, or its `threadId` is missing, empty, not a string, too long, holds control characters or surrounding spaces, or is named more than once or in another spelling |
+| `400` | `invalid_run_input` | The body is not one JSON object in valid UTF-8, or its `threadId` is missing, empty, not a string, too long, holds control characters or surrounding spaces, or is named more than once or in another spelling; or, while an input guardrail covers the agent, a member the guardrails read (`messages`, `context`, a message's `content`, a part's `type` or `text`, a context item's `value`) is named twice or in another spelling |
+| `400` | `guardrail_blocked` | An input guardrail blocked the run; the agent was not called |
+| `400` | `guardrail_output_unsupported` | A `mask` or `block` output guardrail covers the agent: a run answers with a stream of events, which is not inspected, so it is refused before the agent is called |
 | `401`, `403` | | The key is missing, lacks `agents:invoke`, or its plan does not include AG-UI agents |
 | `404` | `agent_not_found` | No such agent for this key: unknown, turned off, of another team, or an A2A agent |
 | `404` | `thread_not_found` | The thread belongs to another team (see below) |
@@ -133,7 +135,7 @@ The thread is read from the top-level `threadId` member (or `thread_id`, which t
 - Each run is one row of the request log, with operation `ag_ui` and model `agent:<id>`, for the key, its team and organization. It appears in the console's request log like any other request.
 - The request's `traceparent` and `X-Request-Id` are sent to the agent, so the agent's own spans join the gateway's trace.
 - Message content, state and events are not stored or logged.
-- A run carries no token count and is not a model call: it is recorded, and the key's request rate limits, concurrency limits and budgets do not count it (the same holds for A2A). The model calls your agent makes are limited and metered where they happen; point the agent's model client at this gateway to have them under the key's limits and budgets. Protect an agent from too many runs at the agent or at your load balancer.
+- A run carries no token count and is not a model call. It counts in the key's [limits on runs](#limits-on-runs) and, under a budget, at the agent's per-call rate. The model calls your agent makes are limited and metered where they happen; point the agent's model client at this gateway to have them under the key's limits and budgets too.
 - A run's stream is relayed for as long as the agent and the client keep it open; the gateway adds no keepalive of its own to it, so set your load balancer's idle timeout above the longest silence your agent has between events.
 
 ## Admin API routes
@@ -150,12 +152,22 @@ The agent's `url` is listed without its query string or fragment; saving an edit
 
 ## Limits on runs
 
-A run is a request of the key, like an inference request ([which requests count](rate-limits.md#which-requests-count)). It takes one slot in the RPM policies of the key, its team and its organization, and holds one slot of each `max_concurrent` cap until its event stream ends. Budgets do not count a run yet: the gateway knows no price for it.
+A run is a request of the key, like an inference request ([which requests count](rate-limits.md#which-requests-count)). It takes one slot in the RPM policies of the key, its team and its organization, and holds one slot of each `max_concurrent` cap until its event stream ends.
+
+Under a budget, a run is priced at the agent's approved `agent_call` rate (`variant: ag_ui`): reserved before the agent is called and settled as one call when its event stream completes. A refusal by the agent (a 4xx other than 408) is a known zero; a stream that breaks, a server error or no answer is held as unknown. Without an approved rate the run answers `422 quota_profile_unsupported`, and a spent budget `429 quota_exceeded`, before the agent is called. See [per-call rates](budgets-and-tpm.md#per-call-rates).
 
 A run that stays silent while the agent works gets [keepalive comments](stream-timeouts.md#keepalive-comments-to-the-client) when `network.client_keepalive_interval` is set. The comment is an SSE comment line, which AG-UI clients ignore.
 
+## Guardrails on runs
+
+With `guardrails` on, a run passes the input guardrails that cover `agent:<agent_id>` (a guardrail with an empty `models` list covers every agent) before the agent is called. They read `messages[].content` (a string, the `text` of its content parts, a tool message's result, every string of an object content) and `context[].value`, which agents add to their prompt. A mask rewrites what the agent receives; a block answers `400 guardrail_blocked`. `state` and `forwardedProps` are not read: they are the application's structured state and the frontend's configuration, which the agent keeps or passes on as data, and text meant for the model travels in `messages` or `context`.
+
+A run always answers with a stream of events the gateway relays unread, so a `mask` or `block` output guardrail on the agent refuses every run with `400 guardrail_output_unsupported` before the agent is called. Output monitors alone let runs through. Details: [Guardrails: agents and MCP tools](guardrails.md#agents-and-mcp-tools).
+
 ## Upgrade notes
 
+- Runs now pass the guardrails. A guardrail with an empty `models` list covers every agent, and an output guardrail with an empty list refuses every run: list model aliases in `models` to keep a guardrail to models.
+- Under a budget, runs now need an approved `agent_call` rate, or they answer `422 quota_profile_unsupported`. Approve one per agent, `unit_usd: "0"` for an agent that costs nothing ([per-call rates](budgets-and-tpm.md#upgrade-note)).
 - Runs now count in the key's request rate and concurrency policies. A key with a rate policy spends it on runs too: raise the policy by that traffic, or keep it as the ceiling of everything the key sends.
 - Existing agents have no `protocol` and stay A2A agents. Nothing changes for them.
 - `GET /v1/agents` now returns `protocol` on every agent. `card_url` is present on A2A agents only.

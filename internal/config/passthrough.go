@@ -30,6 +30,11 @@ type PassthroughPolicy struct {
 	IncludeSubpath     bool     `yaml:"include_subpath,omitempty" json:"include_subpath,omitempty"`
 	UsageProfile       string   `yaml:"usage_profile,omitempty" json:"usage_profile"`
 	AllowedQueryParams []string `yaml:"allowed_query_params,omitempty" json:"allowed_query_params"`
+	// ClientKeepalive lets the gateway write SSE keepalive comments to the
+	// client of this alias while its provider is silent. Passthrough promises
+	// the provider's bytes unchanged, so the comment (which carries no data)
+	// is an opt-in of the alias; the interval is network.client_keepalive_interval.
+	ClientKeepalive bool `yaml:"client_keepalive,omitempty" json:"client_keepalive,omitempty"`
 }
 
 func ClonePassthroughPolicy(p *PassthroughPolicy) *PassthroughPolicy {
@@ -125,7 +130,7 @@ func (p *PassthroughPolicy) UnmarshalJSON(raw []byte) error {
 			if s, ok := v.(string); !ok || s == "" {
 				return errPassthrough
 			}
-		case "include_subpath":
+		case "include_subpath", "client_keepalive":
 			if _, ok := v.(bool); !ok {
 				return errPassthrough
 			}
@@ -174,7 +179,7 @@ func (p *PassthroughPolicy) UnmarshalYAML(n *yaml.Node) error {
 				return errPassthrough
 			}
 			obj[k.Value] = v.Value
-		case "include_subpath":
+		case "include_subpath", "client_keepalive":
 			if v.Kind != yaml.ScalarNode || v.Tag != "!!bool" || (v.Value != "true" && v.Value != "false") {
 				return errPassthrough
 			}

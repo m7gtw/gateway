@@ -2920,6 +2920,22 @@ export const endpoints: Endpoint[] = [
   },
   {
     method: "POST",
+    path: "/v1/responses/compact",
+    title: "Compact a Responses context window",
+    category: "Inference",
+    scope: "route:responses",
+    capability: "responses",
+    feature: "openai_responses",
+    body: {
+      model: "$MODEL",
+      input: [
+        { role: "user", content: "Plan a three-day trip to Lisbon." },
+        { role: "assistant", content: "Day 1: Alfama. Day 2: Belém." },
+      ],
+    },
+  },
+  {
+    method: "POST",
     path: "/v1beta/models/{model}:generateContent",
     title: "Gemini GenerateContent (native)",
     category: "Inference",

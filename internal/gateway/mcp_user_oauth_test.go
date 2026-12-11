@@ -59,6 +59,15 @@ type fakeOAuthMCP struct {
 	bothIn     chan struct{}
 	// registerAs makes registration issue this public client ID.
 	registerAs string
+	// rotate makes every refresh issue a new refresh token and refuse the
+	// one it replaced with invalid_grant, as rotating authorization servers
+	// do; currentRefresh is the one it accepts ("" is the first one).
+	rotate         bool
+	currentRefresh string
+	// refreshIssued, when set, is closed once a rotating refresh has spent
+	// the old token, and the answer is then held until holdRefresh closes
+	// or the client goes away.
+	refreshIssued, holdRefresh chan struct{}
 }
 
 func (f *fakeOAuthMCP) clientID() string {
@@ -167,6 +176,10 @@ func (f *fakeOAuthMCP) serve(w http.ResponseWriter, r *http.Request) {
 				w.WriteHeader(code)
 				return
 			}
+			if f.rotate {
+				f.rotateRefresh(w, r)
+				return
+			}
 			if r.Form.Get("refresh_token") != "user-refresh-1" {
 				w.WriteHeader(400)
 				return
@@ -212,6 +225,35 @@ func (f *fakeOAuthMCP) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		f.json(w, map[string]any{"jsonrpc": "2.0", "id": q.ID, "result": result})
 	}
+}
+
+// rotateRefresh answers a refresh grant of a rotating authorization server:
+// the presented token is spent whatever happens to the answer, and the
+// N-th refresh issues user-access-(N+1) and user-refresh-(N+1).
+func (f *fakeOAuthMCP) rotateRefresh(w http.ResponseWriter, r *http.Request) {
+	f.mu.Lock()
+	current := f.currentRefresh
+	if current == "" {
+		current = "user-refresh-1"
+	}
+	if r.Form.Get("refresh_token") != current {
+		f.mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(400)
+		w.Write([]byte(`{"error":"invalid_grant"}`))
+		return
+	}
+	n := strconv.Itoa(int(f.refreshes.Add(1)) + 1)
+	f.currentRefresh = "user-refresh-" + n
+	issued, hold := f.refreshIssued, f.holdRefresh
+	f.mu.Unlock()
+	if issued != nil {
+		close(issued)
+		if !testwait.Hold(f.t, r, hold, "f.holdRefresh") {
+			return
+		}
+	}
+	f.json(w, map[string]any{"access_token": "user-access-" + n, "token_type": "bearer", "expires_in": 3600, "refresh_token": "user-refresh-" + n})
 }
 
 // authorize plays the provider's consent screen: it records the challenge

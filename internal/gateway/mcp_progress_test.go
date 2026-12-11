@@ -8,6 +8,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/m7gtw/gateway/internal/config"
 )
 
 // progressIngressFixture points the ingress fixture's server at an upstream
@@ -123,6 +125,18 @@ func TestMCPProgressRelayPostgres(t *testing.T) {
 	if string(msgs[2].ID) != "2" || !strings.Contains(string(msgs[2].Result), "synthetic-private-tool-result") {
 		t.Fatalf("result: %+v", msgs[2])
 	}
+
+	// Under an enforcing output guardrail a progress message cannot be held
+	// for it: the progress flows without its message; the result is checked.
+	c := s.config.Load()
+	c.Features["guardrails"] = true
+	c.Guardrails = []config.Guardrail{{ID: "out", Name: "Out", Mode: "mask", Patterns: []config.GuardrailPattern{{Name: "secretword", Regex: "private"}}, Stages: []string{"output"}, Models: []string{"mcp:internal"}}}
+	w = rpcCall(s, ctx, "POST", ingressPath, testToken, session, call)
+	guarded := readSSEMessages(t, w.Body.String())
+	if len(guarded) != 3 || guarded[0].Params.Progress != 1 || guarded[0].Params.Message != "" || guarded[1].Params.Message != "" || !strings.Contains(string(guarded[2].Result), "synthetic-[REDACTED:secretword]-tool-result") {
+		t.Fatal(w.Body.String())
+	}
+	c.Features["guardrails"], c.Guardrails = false, nil
 
 	// An integer token is echoed as an integer.
 	w = rpcCall(s, ctx, "POST", ingressPath, testToken, session, strings.Replace(call, `"caller-7"`, `42`, 1))

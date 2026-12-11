@@ -238,15 +238,25 @@ func (s *Server) createContainer(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	charge, ok := s.reserveCall(w, r, func() quotaCall { return containerQuotaCall(provider, body["memory_limit"]) })
+	if !ok {
+		return
+	}
+	defer s.settleCall(r, charge)
 	payload, _ := json.Marshal(body)
 	ctx, cancel := context.WithTimeout(r.Context(), c.Network.TotalTimeout())
 	defer cancel()
+	charge.send()
 	resp, err := s.containerCall(ctx, provider, http.MethodPost, "/containers", "application/json", payload)
+	if providerNotSent(err) {
+		charge.unsent()
+	}
 	if err != nil {
 		s.upstreamFailed(w, r, ctx, provider.ID, err)
 		return
 	}
 	defer resp.Body.Close()
+	charge.answer(resp.StatusCode, false)
 	if resp.StatusCode >= 300 {
 		passProviderError(w, resp)
 		return
@@ -256,6 +266,9 @@ func (s *Server) createContainer(w http.ResponseWriter, r *http.Request) {
 	if err == nil && (json.Unmarshal(doc["id"], &id) != nil || !containerIDPattern.MatchString(id)) {
 		err = errors.New("provider returned no container id")
 	}
+	// A container with its ID is the provider's proof that it exists, and
+	// it is billed from then on, even if the gateway deletes it below.
+	charge.answer(resp.StatusCode, err == nil)
 	if err != nil {
 		s.log.ErrorContext(r.Context(), "container_create_unreadable", "provider", provider.ID, "error", err)
 		// gateway:problem-logged container_create_unreadable records provider response decoding cause
@@ -299,6 +312,23 @@ func (s *Server) createContainer(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Gateway-Provider", provider.ID)
 	// gateway:problem-logged forwardMethod provider_response_failed owns upstream HTTP failure metadata
 	corekit.WriteManagedJSON(w, resp.StatusCode, json.RawMessage(raw))
+}
+
+// containerQuotaCall is the rate a container reserves against: the
+// provider connection and the container's memory limit (1g when the
+// request names none, as the provider documents). A limit the provider
+// does not document cannot be priced.
+func containerQuotaCall(p *config.Provider, memory json.RawMessage) quotaCall {
+	call := quotaCall{unit: config.QuotaUnitContainer, providerID: p.ID, model: "container", variant: "1g", connection: config.QuotaConnection(*p)}
+	if responseFieldPresent(memory) {
+		var limit string
+		if json.Unmarshal(memory, &limit) != nil || limit != "1g" && limit != "4g" && limit != "16g" && limit != "64g" {
+			call.reason = "container_memory_limit_not_priced"
+			return call
+		}
+		call.variant = limit
+	}
+	return call
 }
 
 // dropContainer deletes a container the caller will not get, and records

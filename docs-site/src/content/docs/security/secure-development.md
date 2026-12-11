@@ -56,9 +56,9 @@ Tool versions are pinned in `scripts/security-inputs.lock.json` and installed by
   - Tooling Compose files that never ship (the owned test runner's services) are listed under `excluded`, only below `deploy/validation/` or `docs/benchmarks/`, with a reason, and an exclusion of a missing file fails.
   - Today it accepts two kinds of finding. The first is the image by tag, for the gateway (the project's own build, in Compose and its external profile) and for both images of the offline bundle, which approves them by content ID in its manifest because a loaded archive cannot be referenced by registry digest offline.
   - The second is the two read-only host paths of the external profile, the operator's reviewed gateway YAML and certificate directory, which the check cannot see;
-- in `npm audit` (`scripts/npm_audit.py`), each accepted advisory goes into `.npm-audit-exceptions.yaml` by its GitHub advisory ID, in the Semgrep format below: the exact npm trees, the number of packages of each tree's report that carry it, and a statement of why it is accepted and what ends the acceptance. A package passes only when every advisory behind it, through its dependencies, is accepted in its tree; any other advisory, the same one in another tree, another count or an entry nothing reports any more fails. The documentation site's tree accepts three moderate `css-what` advisories, reached only through the site's build (`svgo`), until `svgo` accepts the fixed `css-what` 8.1.0;
+- in `npm audit` (`scripts/npm_audit.py`), each accepted advisory goes into `.npm-audit-exceptions.yaml` by its GitHub advisory ID, in the Semgrep format below: the exact npm trees, the number of packages of each tree's report that carry it, and a statement of why it is accepted and what ends the acceptance. A package passes only when every advisory behind it, through its dependencies, is accepted in its tree; any other advisory, the same one in another tree, another count or an entry nothing reports any more fails;
 - in `zizmor`, each accepted finding's rule and exact workflow file go into `.zizmor-exceptions.yaml`, in the Semgrep format below, with the number of findings and a statement of why it is a false positive; inline `zizmor: ignore` comments and configuration files are not honoured;
-- in Semgrep CE (the push workflow, and the gate's security step over this tree and the exported public one: continuous integration), each accepted finding's rule and exact file go into `.semgrep-exceptions.yaml` with a statement of why; a stale entry fails too.
+- in Semgrep CE (the pull request's run, and the gate's security step over this tree and the exported public one: continuous integration), each accepted finding's rule and exact file go into `.semgrep-exceptions.yaml` with a statement of why; a stale entry fails too.
 
 **Counter-test:** the scan was exercised with a planted secret, a command built from request input and a dependency downgraded to a vulnerable version. It failed in all three cases, each in the right scanner.
 
@@ -267,9 +267,9 @@ A release is published only by the release workflow, from a `v*` tag of the publ
   - A finding, an executable a scanner could not read, or one built for another target or by another Go toolchain than the one the source declares stops the release.
   - The publish job adds the source SBOM the scan judged, signs each archive and `SHA256SUMS` keyless, and attests the build provenance of every file. It checks the files against the final digest again before it signs, so nothing else enters the transparency log.
   - Every job checks what it downloads against a digest the job that made it stated as a job output, never against the copy it downloaded: the archives against the build job's `SHA256SUMS` digest, the source SBOM and each image SBOM against the scan job's, and, in the release-page job, the final `SHA256SUMS` and the record that lists every attached file, signatures included, against the publish job's.
-- **The release page is written by the workflow, never by a person's token.** After the publish job, a last job (the only one with `contents: write`) creates the GitHub release from the versioned notes `release/notes/<tag>.md`. Its author is the Actions bot. The tag workflow refuses to build anything when the notes or the change log's `## [<version>]` entry are missing.
+- **The release page is written by the workflow, never by a person's token.** After the publish job, a last job (the only one with `contents: write`) creates the GitHub release from the notes `release/notes/<tag>.md` when that file exists, else the change log's `## [<version>]` section, else its `[Unreleased]` section. Its author is the Actions bot. No notes file is required before a tag.
 - **The page carries the digests and the files.** The job appends the published digests of the image index, each platform and the Helm chart, lists each attached file with its SHA-256 and the verification commands, and attaches the files in the same call, each checked against the record: a release is published with all of its files or not at all.
-- **Re-creating a release page** uses the manual `github-release.yml` workflow, in the same `release` environment and with the same approval: it takes an existing `vX.Y.Z` tag and writes its notes file byte for byte, refusing when a release already exists.
+- **Re-creating a release page** uses the manual `github-release.yml` workflow, in the same `release` environment and with the same approval: it takes an existing `vX.Y.Z` tag and writes its notes (same sources as above) byte for byte, refusing when a release already exists.
 
 To publish: push the tag, then approve the `release` deployment in the workflow run (Actions → the run → Review deployments). The image's digest, signature and provenance can be checked by anyone without credentials ([operations](/docs/operate/operations/#verifying-a-release-image)).
 
@@ -285,10 +285,10 @@ Besides the gate, the public repository runs these controls on GitHub. Each work
 
 `zizmor` reads every workflow as an attacker would, in every gate mode and in the release scan (`scripts/check-workflows.py`, about 0.15 seconds). It runs pinned and offline, with the pedantic persona, and fails on any finding that `.zizmor-exceptions.yaml` does not accept. Its first run found two issues, both fixed:
 
-- **Cache poisoning.** The push workflow, whose result the tag workflow requires, read the npm, Go and scanner caches. A push now reads no cache and installs the pinned scanners afresh; pull requests keep their own caches. The release's scan jobs read no cache at all.
+- **Cache poisoning.** A tag publishes what a pull request's run built, so that build reads no cache an earlier run could have poisoned: the release build and its scan jobs read nothing but the pinned security tools, restored by the exact key of their lock. A push to `main` only seeds caches.
 - **Undocumented permissions.** Every write permission of the release workflow now says why it is there.
 
-The one accepted entry is the push workflow's pull-request-only caches: the tool cannot evaluate an event condition.
+The one accepted entry is the pull-request-only caches: the tool cannot evaluate an event condition.
 
 ### Code scanning (CodeQL)
 
@@ -525,7 +525,7 @@ On every scan, `syft` generates `test-results/security/sbom-source.cdx.json`, wi
 ## Dependencies
 
 - A reachable vulnerability in a dependency is fixed by upgrading the version, not annotated as an exception.
-- The image pins the Go patch version (`golang:1.27.4-alpine`): the minor-version tag once pulled a vulnerable standard library from the local cache. `go.mod` names the same patch as its `toolchain`, so a native build with an older local Go switches to it (Go 1.27.4 fixes GO-2026-6859 in `net/http`).
+- The image pins the Go patch version (`golang:1.27.5-alpine`): the minor-version tag once pulled a vulnerable standard library from the local cache. `go.mod` names the same patch as its `toolchain`, so a native build with an older local Go switches to it (Go 1.27.5 fixes GO-2026-7037, GO-2026-7038, GO-2026-7039, GO-2026-7049, GO-2026-7051 and GO-2026-7052 in `encoding/json`, `mime/multipart` and `net/http`; Go 1.27.4 fixed GO-2026-6859).
 - Every dependency is pinned to an exact version: npm packages without ranges (with `save-exact=true` and `ignore-scripts=true` in each `.npmrc`; see [install scripts stay off](#install-scripts-stay-off)), Python locks with `==` and hashes, tools by exact release, and every third-party image by exact tag **and** `@sha256` digest, so a re-pushed tag cannot change a build. `scripts/check-pinned-deps.py` enforces this in the gate. An upgrade is a deliberate commit that changes the version and the digest together.
 - The image base is distroless, with no shell or package manager, and runs as non-root.
 

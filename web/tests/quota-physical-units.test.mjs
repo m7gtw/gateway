@@ -32,6 +32,35 @@ test("physical rates retain explicit unit/variant and exact decimal strings", ()
     assert.throws(() => parseQuotaRates(JSON.stringify([bad])));
   assert.throws(() => parseQuotaRates(JSON.stringify([rate, rate])));
 });
+test("per-call rates name their unit's model and variants, a zero rate included", () => {
+  const call = (unit, model, variant, unit_usd = "0.25") => ({
+    provider_id: "echo",
+    model,
+    connection: "b".repeat(64),
+    revision: "calls_v1",
+    unit,
+    variant,
+    unit_usd,
+  });
+  for (const good of [
+    call("agent_call", "agent", "a2a"),
+    call("agent_call", "agent", "ag_ui", "0"),
+    call("tool_call", "github.create_issue", "mcp"),
+    call("fine_tuning_job", "gpt-4o-mini", "dpo", "25"),
+    call("container", "container", "64g"),
+  ])
+    assert.deepEqual(parseQuotaRates(JSON.stringify([good])), [good]);
+  for (const bad of [
+    call("agent_call", "echo", "a2a"),
+    call("agent_call", "agent", "grpc"),
+    call("tool_call", "lookup", "a2a"),
+    call("fine_tuning_job", "gpt-4o-mini", "distill"),
+    call("container", "gpt-4o", "1g"),
+    call("container", "container", "2g"),
+    { ...call("agent_call", "agent", "a2a"), input_usd_per_million: "1" },
+  ])
+    assert.throws(() => parseQuotaRates(JSON.stringify([bad])));
+});
 test("physical counts show exact millionths and absence does not become zero", () => {
   assert.equal(quotaPhysicalCount(333333), "0.333333");
   assert.equal(quotaPhysicalCount(1000000), "1");
