@@ -16,6 +16,8 @@ Each feature below is behind its own flag, documented on the page in **Learn mor
 | **Tool execution** | Lists and calls tools on trusted servers, with per-tool permission | `mcp_execution` | [MCP](mcp-execution.md) |
 | **OpenAPI tools** | Turns the operations of an OpenAPI document into reviewed tools, with an explicit HTTP mapping and per-team approval | `mcp_openapi_tools` | [OpenAPI tools](mcp-openapi-tools.md) |
 | **Tool search** | Ranks only the tools a key may run, lexically or through an embeddings alias charged to that key | `mcp_tool_search` | [Tool search](mcp-tool-search.md) |
+| **Argument conditions** | A tool grant restricts named arguments to a list of exact values or a numeric ceiling, so a team may call `create_issue` only on its own repositories | `mcp_argument_conditions` | [Argument conditions](mcp-execution.md#argument-conditions) |
+| **Tool listing scan** | Reads each tool's name and whole description when a listing is recorded and shows injection phrasing, hidden instructions, invisible characters and credential paths in the review screen, before anyone approves the tool | `mcp_tool_scan` | [Tool listing scan](mcp-discovery-history.md#tool-listing-scan) |
 | **Connect and import** | Registers a server from the console: tests it, records the schema, and approves tool by tool, per team | `mcp_connect` | [MCP](mcp-execution.md) |
 | **Per-team credentials** | Each team brings its own server credential (BYOK), encrypted | `mcp_team_credentials` | [MCP](mcp-execution.md) |
 | **Per-user OAuth** | OAuth 2.1 with PKCE on behalf of each user | `mcp_user_oauth` | [MCP](mcp-execution.md) |

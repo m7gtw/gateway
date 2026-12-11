@@ -167,9 +167,14 @@ func cloneBootTrust(source, destination *config.Config) {
 		for j := range m.Servers[i].Tools {
 			m.Servers[i].Tools[j].AllowedTeamIDs = slices.Clone(m.Servers[i].Tools[j].AllowedTeamIDs)
 			m.Servers[i].Tools[j].AllowedKeyIDs = slices.Clone(m.Servers[i].Tools[j].AllowedKeyIDs)
+			m.Servers[i].Tools[j].Arguments = config.CloneMCPArgumentConditions(m.Servers[i].Tools[j].Arguments)
 		}
 	}
 	destination.MCPExecution = m
+	// The external authorization service is boot trust (json:"-"): without
+	// this a configuration applied from the console would lose the endpoint
+	// while the flag stays on, and every request would be refused.
+	destination.ExternalAuthorization = source.ExternalAuthorization
 	// vector_stores and the agents' secret references are YAML-only
 	// (json:"-"); a JSON clone would otherwise drop the limits, the OCR
 	// model and every agent credential.

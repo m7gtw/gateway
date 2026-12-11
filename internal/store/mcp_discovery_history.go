@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"sort"
 	"time"
 
@@ -125,10 +126,15 @@ type MCPSnapshotChange struct {
 	BeforeUnsupported  bool   `json:"before_unsupported,omitempty"`
 	AfterUnsupported   bool   `json:"after_unsupported,omitempty"`
 	DescriptionChanged bool   `json:"description_changed,omitempty"`
+	// Findings are the scan's findings on the tool as it is after.
+	Findings []string `json:"findings,omitempty"`
 }
 
-// DiffMCPSnapshots lists added, removed, schema_changed, support_changed and
-// description_changed tools from before to after, sorted by name.
+// DiffMCPSnapshots lists added, removed, schema_changed, support_changed,
+// description_changed and findings_changed tools from before to after,
+// sorted by name. findings_changed is a tool whose stored fields are equal
+// and whose scan findings are not: text past what a snapshot keeps changed,
+// or the scan was turned on or off between the two.
 func DiffMCPSnapshots(before, after []MCPSnapshotTool) ([]MCPSnapshotChange, int) {
 	old := map[string]MCPSnapshotTool{}
 	for _, t := range before {
@@ -140,7 +146,7 @@ func DiffMCPSnapshots(before, after []MCPSnapshotTool) ([]MCPSnapshotChange, int
 	for _, t := range after {
 		seen[t.Name] = true
 		prev, ok := old[t.Name]
-		c := MCPSnapshotChange{Name: t.Name, AfterSchema: t.SchemaSHA256, AfterUnsupported: t.Unsupported}
+		c := MCPSnapshotChange{Name: t.Name, AfterSchema: t.SchemaSHA256, AfterUnsupported: t.Unsupported, Findings: t.Findings}
 		switch {
 		case !ok:
 			c.Change = "added"
@@ -150,6 +156,8 @@ func DiffMCPSnapshots(before, after []MCPSnapshotTool) ([]MCPSnapshotChange, int
 			c.Change = "support_changed"
 		case prev.Description != t.Description || prev.DescriptionSHA256 != t.DescriptionSHA256:
 			c.Change = "description_changed"
+		case !slices.Equal(prev.Findings, t.Findings):
+			c.Change = "findings_changed"
 		default:
 			unchanged++
 			continue

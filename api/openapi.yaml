@@ -12458,9 +12458,10 @@ paths:
                 position: {type: string, enum: [simple, medium, complex, reasoning], description: "trajectory only: the configured tier the session stands on, to test a turn as its hold would see it. Without it the conversation is judged from the default tier, as a request without a session."}
                 hold: {type: integer, minimum: 0, maximum: 50, description: "trajectory only, with position: turns left of the session's hold"}
                 modalities: {type: array, uniqueItems: true, items: {type: string, enum: [image, audio, file]}, description: "Routers with modality_routing only: test as if the request carried this input, without sending it. Image, audio and file parts in messages count as well."}
+                session_hold: {type: string, maxLength: 64, description: "Routers with auto_route.session only: the configured tier (complexity) or route name (semantic) a session holds, to test a request as that session would get it. Without it the request is judged alone, as one without a session. The test writes no session state."}
       responses:
         '200':
-          description: "Decision: route (route name, tier or default), target alias, score, reason (semantic: matched, below_threshold, no_text, embedding_unavailable; complexity: complexity, keyword_rule, classifier, classifier_fallback; trajectory: signals, override, hold, judge, default, repeat; any tier strategy: tier_not_permitted) and per-route scores; modality_escalation when modality_routing moved the request, modality_unsupported when no alias could take its input"
+          description: "Decision: route (route name, tier or default), target alias, score, reason (semantic: matched, below_threshold, no_text, embedding_unavailable; complexity: complexity, keyword_rule, classifier, classifier_fallback; trajectory: signals, override, hold, judge, default, repeat; any tier strategy: tier_not_permitted) and per-route scores; modality_escalation when modality_routing moved the request, modality_unsupported when no alias could take its input; session_hold when the session's hold (auto_route.session) chose the alias"
           content:
             application/json:
               schema:
@@ -12470,8 +12471,17 @@ paths:
                   route: {type: string}
                   target: {type: string}
                   score: {type: number, description: "semantic: best similarity. complexity: local score. trajectory: signed confidence in -1..1, positive towards a more capable tier."}
-                  reason: {type: string, enum: [matched, below_threshold, no_text, embedding_unavailable, complexity, keyword_rule, classifier, classifier_fallback, tier_not_permitted, signals, override, hold, judge, default, repeat, feature_disabled, modality_escalation, modality_unsupported]}
-                  tier: {type: string, description: "complexity and trajectory: the tier that serves; absent when default serves"}
+                  reason: {type: string, enum: [matched, below_threshold, no_text, embedding_unavailable, complexity, keyword_rule, classifier, classifier_fallback, tier_not_permitted, signals, override, hold, judge, default, repeat, feature_disabled, modality_escalation, modality_unsupported, session_hold]}
+                  tier: {type: string, description: "complexity and trajectory: the tier that serves; absent when default serves. With a session hold applied, the tier the request scored on its own, while route is the held tier that serves"}
+                  session_hold:
+                    type: object
+                    description: "Routers with auto_route.session: what the session's hold did to this decision."
+                    required: [mode, applied]
+                    properties:
+                      mode: {type: string, enum: [hold_highest, pin_first]}
+                      held: {type: string, description: "The tier or route the session held before this request; absent for a session that held nothing"}
+                      applied: {type: boolean, description: "True when the hold, not the request's own decision, chose the alias"}
+                      stateless: {type: boolean, description: "Judged without a session, so without a hold"}
                   signals: {type: array, items: {type: string}, description: "complexity: dimensions that fired, plus stalled tool loop when escalated. trajectory: what the window held (errors, writes, passing checks, exploring) or the override; counts only, never tool names or output."}
                   strategy: {type: string, enum: [trajectory]}
                   detail: {type: string, enum: [no_tool_history, ambiguous, unknown_tools, unreadable, judge_failed], description: "trajectory: why nothing was decided"}
@@ -12830,7 +12840,7 @@ paths:
         - {name: id, in: path, required: true, schema: {type: string, pattern: '^[a-z][a-z0-9_-]{0,63}$'}}
         - {name: from, in: query, schema: {type: integer, format: int64, minimum: 1}, description: "Default: the parent of to (none for the first snapshot, or when it left the bounded history)"}
         - {name: to, in: query, schema: {type: integer, format: int64, minimum: 1}, description: "Default: the latest snapshot"}
-      description: "The same tool diff as the console-managed history (added, removed, schema_changed, support_changed, description_changed; descriptions are compared by hash and never stored) between two snapshots of a boot server, plus missing_grants: the YAML grants the to snapshot does not offer in the validated profile."
+      description: "The same tool diff as the console-managed history (added, removed, schema_changed, support_changed, description_changed, findings_changed; descriptions are compared by hash and never stored) between two snapshots of a boot server, plus missing_grants: the YAML grants the to snapshot does not offer in the validated profile."
       responses:
         '200':
           description: Diff
@@ -14024,8 +14034,8 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/MCPManagedServer'}
-        '400': {description: "invalid_mcp_server, team_not_found when a granted team is not active, or side_effects_unacknowledged for a non-GET generated tool without acknowledge_side_effects"}
-        '404': {description: "Feature disabled, server or snapshot not found"}
+        '400': {description: "invalid_mcp_server, team_not_found when a granted team is not active, side_effects_unacknowledged for a non-GET generated tool without acknowledge_side_effects, or invalid_mcp_argument_condition when a tool's arguments break a bound (at most 8 conditions, unique names, allowed_values or max and not both, at most 32 values of 256 bytes)"}
+        '404': {description: "Feature disabled (also when a tool carries arguments while mcp_argument_conditions is off), server or snapshot not found"}
         '409': {description: "version_conflict, mcp_server_state when a tool is outside the snapshot, unsupported, or its hash differs, or mcp_review_required when base_snapshot_id is missing or is not the approved snapshot"}
   /api/v1/admin/mcp/managed-servers/{id}/snapshots:
     get:
@@ -14069,7 +14079,7 @@ paths:
       tags: [MCP administration]
       operationId: diffMCPSnapshots
       security: [{adminSession: []}]
-      description: 'Tool-level diff between two snapshots of the same server. from defaults to the approved snapshot (none for a never-approved server, so every tool is added), to to the latest snapshot. Each change is added, removed, schema_changed, support_changed (moved in or out of the validated JSON Schema profile) or description_changed. affected_approvals lists currently approved tools that would not run against to (missing, unsupported or a schema other than the approved hash). Requires mcp_discovery_history and mcp_connect:read.'
+      description: 'Tool-level diff between two snapshots of the same server. from defaults to the approved snapshot (none for a never-approved server, so every tool is added), to to the latest snapshot. Each change is added, removed, schema_changed, support_changed (moved in or out of the validated JSON Schema profile), description_changed or findings_changed (only the scan findings of mcp_tool_scan differ). affected_approvals lists currently approved tools that would not run against to (missing, unsupported or a schema other than the approved hash). Requires mcp_discovery_history and mcp_connect:read.'
       parameters:
         - {name: id, in: path, required: true, schema: {type: string, maxLength: 64}}
         - {name: from, in: query, schema: {type: integer, format: int64, minimum: 1}}
@@ -14094,12 +14104,13 @@ paths:
                       required: [name, change]
                       properties:
                         name: {type: string}
-                        change: {type: string, enum: [added, removed, schema_changed, support_changed, description_changed]}
+                        change: {type: string, enum: [added, removed, schema_changed, support_changed, description_changed, findings_changed], description: "findings_changed: the stored fields are equal and the scan findings (mcp_tool_scan) are not"}
                         before_schema_sha256: {type: string}
                         after_schema_sha256: {type: string}
                         before_unsupported: {type: boolean}
                         after_unsupported: {type: boolean}
                         description_changed: {type: boolean}
+                        findings: {type: array, items: {type: string}, description: "With mcp_tool_scan: the scan's findings on the tool as it is in to"}
         '400': {description: invalid_filter}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
@@ -22655,7 +22666,7 @@ paths:
           description: 'Invalid request or interval beyond 90 days; guardrail_blocked when an input guardrail covering mcp:<server_id> (an empty models list covers every server) blocked a string of the arguments, nothing was sent. With guardrails, a mask rewrites the arguments the server gets, and the output guardrails read the result''s text items, an embedded resource''s text and every string of structuredContent; X-Gateway-Guardrails and X-Gateway-Guardrails-Output carry the counts, and an output guardrail with a refusal answers 200 with a result marked isError whose only content is the refusal'
         '401': {description: "Missing key, or mcp_auth_required with connect_url when the server is per_user_oauth and the key owner has not connected (never falls back to a team credential)"}
         '403':
-          description: Resource or team forbidden
+          description: "Resource or team forbidden. mcp_argument_denied: the tool grant carries argument conditions (mcp_argument_conditions) and the call's arguments are outside them: a conditioned argument is absent, repeated, of another JSON type or outside its list or ceiling. The message names the argument, never the value; nothing was sent and no budget is charged. Through the MCP ingress: JSON-RPC -32001 with data.code mcp_argument_denied."
         '404':
           description: Feature disabled or resource unavailable
         '409': {description: "mcp_tool_quarantined: a console-managed tool whose schema changed since approval; an administrator must review it again. mcp_call_already_attempted: the Idempotency-Key was already used by this key; X-MCP-Execution-Id names the earlier record and nothing was sent"}
@@ -32840,7 +32851,7 @@ components:
           description: "routing_strategies flag. cost puts the cheapest resolved price first (price book and published catalogs, input plus output per million; unknown prices last); least_busy puts the destination with fewest in-flight requests first in this process. Needs two or more targets and no weights, latency_routing or auto_route. Only the order changes: fallbacks, admission and breakers apply, and Responses keeps the declared order."
         auto_route:
           type: object
-          description: "Auto routing (auto_routing flag). The alias has no targets; each request goes to the alias its strategy picks, else to default. It serves the capabilities it declares among chat, messages and responses (chat when it declares none); every routed alias must serve them all, and stored Responses state (previous_response_id, conversation) answers 422 stateful_route_unsupported. Only routes whose target the key may call compete. Responses include X-Gateway-Auto-Route; the trajectory strategy adds X-Gateway-Auto-Route-Reason and, with a session, X-Gateway-Auto-Route-Transition; the other strategies add X-Gateway-Auto-Route-Reason only when modality_routing moved the request (modality_escalation)."
+          description: "Auto routing (auto_routing flag). The alias has no targets; each request goes to the alias its strategy picks, else to default. It serves the capabilities it declares among chat, messages and responses (chat when it declares none); every routed alias must serve them all, and stored Responses state (previous_response_id, conversation) answers 422 stateful_route_unsupported. Only routes whose target the key may call compete. Responses include X-Gateway-Auto-Route; the trajectory strategy adds X-Gateway-Auto-Route-Reason and, with a session, X-Gateway-Auto-Route-Transition; the other strategies add X-Gateway-Auto-Route-Reason only when modality_routing moved the request (modality_escalation) or the session's hold chose the alias (session_hold)."
           required: [default]
           additionalProperties: false
           properties:
@@ -32925,6 +32936,15 @@ components:
                 max_local_tier: {type: string, enum: [simple, medium, complex], description: "local_first only"}
                 boundary_margin: {type: number, minimum: 0, maximum: 0.5, description: "near_boundary only; 0 means 0.05"}
                 fallback: {type: string, enum: [local, default], description: "When the classifier fails: local (the scored tier, default) or default (the default alias). trajectory accepts only default."}
+            session:
+              type: object
+              additionalProperties: false
+              description: "semantic and complexity (auto_route_session_hold flag): holds a session where its earlier requests were served, so it never routes down while the hold lives and the provider's prompt cache stays warm. The session is the value of header, under one key, team and organization; a request without it is judged alone. A hold never widens access, and a modality_routing move serves one request without changing it. Holds are kept per replica as keyed digests and shared through shared_routing_state. trajectory holds sessions with trajectory.hold instead."
+              properties:
+                mode: {type: string, enum: [hold_highest, pin_first], description: "hold_highest (complexity only, and its default): the session is served by the highest tier any of its requests reached. pin_first (the only mode of semantic, and its default): the session stays on the first tier or route decided for it, and a pinned request runs no scoring, embedding or classifier call."}
+                header: {type: string, maxLength: 64, description: "Request header that carries the session identifier; default X-Gateway-Session-Id. Letters, digits and dashes, never a credential or hop-by-hop header."}
+                ttl: {type: string, description: "How long a hold lives after the session's last request: a duration from 1m to 24h; default 1h."}
+                max_entries: {type: integer, minimum: 0, maximum: 100000, description: "0 means 10000; otherwise 100 to 100000 sessions tracked per replica for this alias, the least recently used dropped past it. Session and trajectory holds of every alias together: at most 200000."}
             stall_escalation:
               type: object
               additionalProperties: false
@@ -44310,6 +44330,12 @@ components:
           maxItems: 4096
           description: Aliases running the trajectory strategy and the sessions the answering replica tracks; empty with tool_aware_routing off. No session value, key ID or scope digest is shown.
           items: {$ref: '#/components/schemas/TrajectoryAliasStatus'}
+        auto_route_session_hold: {type: boolean}
+        session_holds:
+          type: array
+          maxItems: 4096
+          description: Semantic and complexity aliases with auto_route.session and the sessions the answering replica holds; empty with auto_route_session_hold off. No session value, key ID or scope digest is shown.
+          items: {$ref: '#/components/schemas/SessionHoldAliasStatus'}
         canary_routing: {type: boolean}
         canary:
           type: array
@@ -45210,6 +45236,7 @@ components:
         description: {type: string}
         schema_sha256: {type: string}
         unsupported: {type: boolean}
+        findings: {type: array, uniqueItems: true, items: {type: string, enum: [hidden_characters, hidden_instruction, private_key, prompt_injection, secret_key, sensitive_path, tool_redirection]}, description: "With mcp_tool_scan: what the listing scan matched in the tool's name and whole description when the snapshot was recorded, sorted. Detector names only, never the matched text; advisory, it decides nothing. Absent when nothing matched or the scan was off."}
     MCPToolApproval:
       type: object
       required: [name, allowed_team_ids]
@@ -45217,6 +45244,20 @@ components:
         name: {type: string, pattern: '^[A-Za-z0-9_.-]{1,128}$'}
         schema_sha256: {type: string, description: "Hash shown to the reviewer; must match the snapshot when sent"}
         allowed_team_ids: {type: array, minItems: 1, maxItems: 128, items: {type: string}}
+        arguments:
+          type: array
+          maxItems: 8
+          description: "With mcp_argument_conditions: narrows the grant by the values of named arguments of the call. Every condition must hold; a conditioned argument that is absent, repeated, of another JSON type or outside its list or ceiling is refused with 403 mcp_argument_denied before anything is sent. No expression, pattern or path. Sent while the flag is off: 404 feature_disabled. Conditions already stored stay enforced when the flag is turned off."
+          items: {$ref: '#/components/schemas/MCPArgumentCondition'}
+    MCPArgumentCondition:
+      type: object
+      additionalProperties: false
+      required: [name]
+      description: "One condition on one top-level argument of a tool call: allowed_values or max, exactly one."
+      properties:
+        name: {type: string, minLength: 1, maxLength: 128, description: "The top-level argument the condition reads; unique in the grant, without control characters"}
+        allowed_values: {type: array, minItems: 1, maxItems: 32, uniqueItems: true, items: {type: string, minLength: 1, maxLength: 256}, description: "The exact strings the argument may be, compared byte for byte after JSON decoding"}
+        max: {type: number, description: "The highest number the argument may be; the argument must be a JSON number"}
     MCPImportOutcome:
       type: object
       required: [name]
@@ -45963,7 +46004,7 @@ components:
           type:
           - array
           - 'null'
-          maxItems: 108
+          maxItems: 109
           uniqueItems: true
           items:
             type: string
@@ -46064,6 +46105,7 @@ components:
             - skill_registry
             - systemone_decisions
             - tool_aware_routing
+            - auto_route_session_hold
             - tool_call_analytics
             - session_explorer
             - end_user_pages
@@ -46130,7 +46172,7 @@ components:
           type:
           - array
           - 'null'
-          maxItems: 108
+          maxItems: 109
           uniqueItems: true
           items:
             type: string
@@ -46231,6 +46273,7 @@ components:
             - skill_registry
             - systemone_decisions
             - tool_aware_routing
+            - auto_route_session_hold
             - tool_call_analytics
             - session_explorer
             - end_user_pages
@@ -46431,6 +46474,7 @@ components:
             - skill_registry
             - systemone_decisions
             - tool_aware_routing
+            - auto_route_session_hold
             - tool_call_analytics
             - session_explorer
             - end_user_pages
@@ -46753,6 +46797,20 @@ components:
         hits: {type: integer, minimum: 0, description: Answers from the pinned target}
         misses: {type: integer, minimum: 0, description: Requests with a usable subject and no live pin}
         moves: {type: integer, minimum: 0, description: Pins moved to another target that answered}
+        evictions: {type: integer, minimum: 0}
+        expired: {type: integer, minimum: 0}
+    SessionHoldAliasStatus:
+      type: object
+      required: [alias, strategy, mode, header, ttl_seconds, max_entries, sessions, stateless_requests, evictions, expired]
+      properties:
+        alias: {type: string}
+        strategy: {type: string, enum: [semantic, complexity]}
+        mode: {type: string, enum: [hold_highest, pin_first]}
+        header: {type: string}
+        ttl_seconds: {type: integer, minimum: 60}
+        max_entries: {type: integer, minimum: 100}
+        sessions: {type: integer, minimum: 0, description: Sessions holding a tier or route on the answering replica}
+        stateless_requests: {type: integer, minimum: 0, description: "Requests judged without a usable session header, so without a hold"}
         evictions: {type: integer, minimum: 0}
         expired: {type: integer, minimum: 0}
     TrajectoryAliasStatus:

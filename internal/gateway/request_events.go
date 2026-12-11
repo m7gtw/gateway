@@ -230,8 +230,12 @@ type requestEvent struct {
 	// BudgetFallback is the budget tier that chose the serving alias,
 	// added within schema version 1; omitted when none did.
 	BudgetFallback *requestEventBudgetFallback `json:"budget_fallback,omitempty"`
-	Provider       *string                     `json:"provider"`
-	ProviderModel  *string                     `json:"provider_model"`
+	// ExternalAuthorization is the decision of the external authorization
+	// service (external_authorization), added within schema version 1;
+	// omitted when the service was not asked.
+	ExternalAuthorization *requestEventExternalAuthorization `json:"external_authorization,omitempty"`
+	Provider              *string                            `json:"provider"`
+	ProviderModel         *string                            `json:"provider_model"`
 	// WireAPI is the OpenAI API that provider_model was called with,
 	// added within schema version 1.
 	WireAPI   *string `json:"wire_api"`
@@ -453,6 +457,9 @@ func (s *Server) offerRequestEvent(r *http.Request, c *config.Config, usage *usa
 	}
 	if f := usage.budgetFallback; f != nil {
 		ev.BudgetFallback = &requestEventBudgetFallback{PolicyID: f.policy, AtPercent: f.atPercent, From: f.from, To: f.to}
+	}
+	if usage.externalAuthorization != 0 {
+		ev.ExternalAuthorization = &requestEventExternalAuthorization{Decision: externalDecisionNames[usage.externalAuthorization], DurationMS: int64(usage.externalAuthorizationMS)}
 	}
 	if !rec.firstWrite.IsZero() {
 		ms := rec.firstWrite.Sub(e.At).Milliseconds()
@@ -741,4 +748,12 @@ type requestEventBudgetFallback struct {
 	AtPercent int    `json:"at_percent"`
 	From      string `json:"from"`
 	To        string `json:"to"`
+}
+
+// requestEventExternalAuthorization is what the external authorization
+// service decided for a request (allowed, denied or unavailable) and how
+// long its answer took.
+type requestEventExternalAuthorization struct {
+	Decision   string `json:"decision"`
+	DurationMS int64  `json:"duration_ms"`
 }

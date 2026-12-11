@@ -7,6 +7,7 @@ import {
   type Model,
 } from "./api";
 import { ModelTrajectoryFields } from "./ModelTrajectoryFields";
+import { ModelSessionHoldFields } from "./ModelSessionHoldFields";
 
 type Decision = {
   route: string;
@@ -51,6 +52,12 @@ type Decision = {
       permitted: boolean;
     }[];
   };
+  session_hold?: {
+    mode: string;
+    held?: string;
+    applied: boolean;
+    stateless?: boolean;
+  };
 };
 
 const reasons: Record<string, string> = {
@@ -72,6 +79,7 @@ const reasons: Record<string, string> = {
   feature_disabled: "Tool-aware routing is off; default used",
   modality_escalation: "Moved to an alias that takes the input",
   modality_unsupported: "No alias takes the input; refused",
+  session_hold: "Held where the session was served",
 };
 const modalitySources: Record<string, string> = {
   declared: "declared on the alias",
@@ -148,6 +156,7 @@ export function ModelAutoRouteFields({
   model,
   saved,
   toolAware = false,
+  sessionHold = false,
   models,
   csrf,
   onChange,
@@ -155,6 +164,7 @@ export function ModelAutoRouteFields({
   model: Model;
   saved?: AutoRoute;
   toolAware?: boolean;
+  sessionHold?: boolean;
   models: Model[];
   csrf: string;
   onChange: (model: Model) => void;
@@ -162,6 +172,7 @@ export function ModelAutoRouteFields({
   const [sample, setSample] = useState("");
   const [conversation, setConversation] = useState("");
   const [testKinds, setTestKinds] = useState<string[]>([]);
+  const [testHold, setTestHold] = useState("");
   // What the operator typed in each one-per-line box, so a trailing Enter
   // stays while the stored list holds only non-empty lines.
   const [lines, setLines] = useState<Record<string, string>>({});
@@ -267,6 +278,7 @@ export function ModelAutoRouteFields({
               ...(saved?.modality_routing && testKinds.length
                 ? { modalities: testKinds }
                 : {}),
+              ...(saved?.session && testHold ? { session_hold: testHold } : {}),
             }),
           },
           csrf,
@@ -419,6 +431,13 @@ export function ModelAutoRouteFields({
               under Input the alias takes, else the model catalogs say)
             </small>
           </label>
+          {!trajectory && (sessionHold || auto.session) && (
+            <ModelSessionHoldFields
+              auto={auto}
+              enabled={sessionHold}
+              update={update}
+            />
+          )}
           {tiered &&
             tiers.map((tier) => (
               <label key={tier}>
@@ -1166,6 +1185,27 @@ export function ModelAutoRouteFields({
                   ))}
                 </fieldset>
               )}
+              {saved.session && (
+                <label>
+                  As a session holding{" "}
+                  <small>(nothing is written to a real session)</small>
+                  <select
+                    aria-label="Session hold to test with"
+                    value={testHold}
+                    onChange={(e) => setTestHold(e.target.value)}
+                  >
+                    <option value="">
+                      Nothing (a session's first request)
+                    </option>
+                    {(saved.strategy === "complexity"
+                      ? tiers.filter((tier) => saved.tiers?.[tier])
+                      : (saved.routes || []).map((r) => r.name)
+                    ).map((name) => (
+                      <option key={name}>{name}</option>
+                    ))}
+                  </select>
+                </label>
+              )}
               <button
                 type="button"
                 className="secondary"
@@ -1196,6 +1236,14 @@ export function ModelAutoRouteFields({
                   )}
                   {decision.classifier && (
                     <p>{classifierOutcome(decision.classifier)}</p>
+                  )}
+                  {decision.session_hold && (
+                    <p aria-label="Session hold">
+                      Session hold ({decision.session_hold.mode}):{" "}
+                      {decision.session_hold.held
+                        ? `the session holds ${decision.session_hold.held}; ${decision.session_hold.applied ? "the hold chose the alias" : "this request's own decision serves"}`
+                        : "the session holds nothing yet; this request decides"}
+                    </p>
                   )}
                   {decision.modality && (
                     <div aria-label="Input check">

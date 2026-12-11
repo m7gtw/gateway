@@ -1,9 +1,9 @@
 {
  "generated_by": "scripts/render-feature-flags.py from the flag catalog, docs/edition-capabilities.json and docs/edition-plans.json; do not edit",
- "intro": "Both editions are the same binary. Of its 472 feature flags, 392 are in both and 80 are Enterprise only, turned on by a licence key. Grouped into 60 capabilities: 38 in both, 4 with Enterprise options, 18 Enterprise only.",
- "features": 472,
- "community": 392,
- "enterprise_only": 80,
+ "intro": "Both editions are the same binary. Of its 476 feature flags, 395 are in both and 81 are Enterprise only, turned on by a licence key. Grouped into 61 capabilities: 38 in both, 4 with Enterprise options, 19 Enterprise only.",
+ "features": 476,
+ "community": 395,
+ "enterprise_only": 81,
  "plans": {
   "community": {
    "label": "Free, Apache 2.0",
@@ -185,7 +185,7 @@
    }
   ]
  },
- "capabilities": 60,
+ "capabilities": 61,
  "groups": [
   {
    "name": "Inference",
@@ -252,7 +252,7 @@
      "label": "Routing strategies and auto-routing",
      "href": "routing-strategies.md",
      "edition": "community",
-     "flags": 13,
+     "flags": 14,
      "enterprise_flags": []
     },
     {
@@ -305,7 +305,7 @@
      "label": "MCP gateway and tools",
      "href": "mcp-execution.md",
      "edition": "community",
-     "flags": 24,
+     "flags": 26,
      "enterprise_flags": []
     },
     {
@@ -647,6 +647,15 @@
       "membership_roles",
       "team_admin_console",
       "team_scoped_console"
+     ]
+    },
+    {
+     "label": "External authorization service",
+     "href": "external-authorization.md",
+     "edition": "enterprise",
+     "flags": 1,
+     "enterprise_flags": [
+      "external_authorization"
      ]
     },
     {

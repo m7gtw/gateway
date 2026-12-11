@@ -115,14 +115,18 @@ type Config struct {
 	Models               []Model                 `yaml:"models"`
 	JWTAuth              *JWTAuthConfig          `yaml:"jwt_auth" json:"-"`
 	MCPExecution         MCPExecutionConfig      `yaml:"mcp_execution" json:"-"`
-	MCP                  []MCPServer             `yaml:"mcp_servers"`
-	VectorStores         VectorStoresConfig      `yaml:"vector_stores" json:"-"`
-	RatePolicies         []RatePolicy            `yaml:"rate_policies"`
-	TeamPolicies         []TeamPolicy            `yaml:"team_policies"`
-	TeamRequirements     []TeamRequirement       `yaml:"team_requirements,omitempty"`
-	PriceBook            []ManualPrice           `yaml:"price_book"`
-	Agents               []Agent                 `yaml:"agents,omitempty"`
-	PriceBookSource      string                  `yaml:"-" json:"-"`
+	// ExternalAuthorization is the decision service of
+	// external_authorization; boot trust, never served or edited at run
+	// time.
+	ExternalAuthorization ExternalAuthorization `yaml:"external_authorization" json:"-"`
+	MCP                   []MCPServer           `yaml:"mcp_servers"`
+	VectorStores          VectorStoresConfig    `yaml:"vector_stores" json:"-"`
+	RatePolicies          []RatePolicy          `yaml:"rate_policies"`
+	TeamPolicies          []TeamPolicy          `yaml:"team_policies"`
+	TeamRequirements      []TeamRequirement     `yaml:"team_requirements,omitempty"`
+	PriceBook             []ManualPrice         `yaml:"price_book"`
+	Agents                []Agent               `yaml:"agents,omitempty"`
+	PriceBookSource       string                `yaml:"-" json:"-"`
 	// CatalogArchive is the approved catalog archive (catalog_review):
 	// the rows in effect and the scheduled ones, loaded with the control
 	// snapshot. Never read from YAML.
@@ -658,6 +662,7 @@ func manualMediaUnit(unit string) bool {
 // FeatureCatalog is the complete operational flag registry exposed to the admin UI.
 var FeatureCatalog = []struct{ ID, Group, Description string }{
 	{"source_ip_controls", "Security", "Boot: trusted client source resolution and explicit key/admin CIDR restrictions"},
+	{"external_authorization", "Security", "Boot: one fail-closed HTTP decision per counted client request at the service of external_authorization.endpoint (the Open Policy Agent Data API shape), asked after the gateway's own authorization, concurrency caps and RPM counters admitted the request, with a typed input that holds no content; the answer can only refuse (403 external_authorization_denied) and a missing answer refuses too (503 external_authorization_unavailable); recorded in the request event"},
 	{"client_ip_logging", "Observability", "Opt-in verified client address in structured request logs and OTLP; not financial persistence"},
 	{"provider_key_rotation", "Security", "Boot: current and previous provider encryption keys with explicit offline re-encryption"},
 	{"session_key_rotation", "Security", "Boot: current and previous session signing keys with absolute previous-key retirement"},
@@ -894,6 +899,8 @@ var FeatureCatalog = []struct{ ID, Group, Description string }{
 	{"asset_discovery", "Developer", "GET /v1/assets: one private, key-authenticated listing of the aliases, MCP servers, OpenAPI sources, tools and product skills the key may use, filtered by each registry's own rules before search, counts and pagination; discovery grants nothing"},
 	{"mcp_openapi_tools", "MCP", "Import a bounded OpenAPI 3.0/3.1 document as draft API-operation tools with explicit method/path/parameter mapping; callable only after per-tool, per-team review pinned to the mapping hash; requires mcp_connect"},
 	{"mcp_tool_search", "MCP", "Search the MCP tools the calling key may run, lexically or through an embeddings alias charged to that key; authorization is applied before ranking and embedding; requires mcp_execution and mcp_registry"},
+	{"mcp_argument_conditions", "MCP", "Typed argument conditions on MCP tool grants: a grant restricts named top-level arguments of a call to a bounded list of exact strings or to a numeric ceiling, with no expression; a call outside them answers 403 mcp_argument_denied before anything is sent; conditions already stored stay enforced when the flag is off; requires mcp_execution"},
+	{"mcp_tool_scan", "MCP", "Review-time scan of MCP tool listings: when a listing is recorded (a console test, a health check, an imported API document) each tool's name and whole description are read for injection phrasing, instructions hidden from the user, tool redirection, invisible characters, credential paths and secrets; findings are detector names shown in the review screen and decide nothing; a tool call scans nothing unless it records a schema drift; requires mcp_execution"},
 	{"guardrails", "Security", "Mask or block PII, secrets and operator RE2 patterns in Chat, Messages and Responses request text before it reaches a provider"},
 	{"guardrail_streaming", "Security", "Output guardrails inspect streamed Chat Completions, Messages and Responses answers in bounded windows before release (guardrail_streaming block); a finding, a failed required check or a buffer limit ends the stream with an error event"},
 	{"image_input_translation", "Inference", "Image parts translated per target: data URLs become the provider's native bytes (as before), and references the provider fetches itself pass through (an https URL to Anthropic; gs:// to Gemini and Vertex and s3:// to Bedrock only under image_inputs.reference_prefixes; Gemini Files API URIs refused); a remote URL a target cannot take is refused with 400 image_url_requires_download, never dropped"},
@@ -924,6 +931,7 @@ var FeatureCatalog = []struct{ ID, Group, Description string }{
 	{"stream_settle_on_disconnect", "Observability", "Operator control: when the client of a measured stream disconnects, keep reading the provider's answer to its end, without writing to the client, so the usage is measured and the reservation settles instead of staying unknown; bounded by the stream clocks and the reservation's size. The provider generates and bills the whole answer. Requires stream_usage"},
 	{"stream_settle_overrides", "Observability", "Operator control: per key (keys[].stream_settle_on_disconnect, managed keys) and per model alias (models[].stream_settle_on_disconnect) override of stream_settle_on_disconnect: on, off or inherit; the key wins over the alias, the alias over the global flag, and on does not need the global flag. Requires stream_usage"},
 	{"auto_routing", "Resilience", "Auto routing: semantic matching or complexity tiers, with optional caller-authorized classifier and bounded stall escalation"},
+	{"auto_route_session_hold", "Resilience", "Session hold on semantic and complexity auto routes: auto_route.session keeps a session on the highest tier its requests reached (hold_highest) or on the first tier or route decided for it (pin_first), so it never routes down while the hold lives; holds are keyed digests in the routing state; requires auto_routing"},
 	{"tool_aware_routing", "Resilience", "Auto routing strategy trajectory: an agent's tool results (names, shell commands, result text, error flags) move its session one tier up or down across auto_route.tiers, with holds kept per key in the routing state; decided locally, with an optional judge for undecided turns; requires auto_routing"},
 	{"ocr", "Inference", "Document OCR at /v1/ocr (Mistral OCR shape) through models with the ocr capability; documents by https or data URL"},
 	{"emergency_stop", "Resilience", "Emergency stop engagement. Existing stops remain visible and releasable when disabled"},
@@ -1153,7 +1161,7 @@ func (c *Config) FeatureOn(name string) bool {
 // process startup. All other flags are still checked by Config.Validate before
 // a versioned override is persisted.
 func RuntimeMutableFeature(name string) bool {
-	return KnownFeature(name) && name != "enterprise_license" && name != "enterprise_trial" && name != "source_ip_controls" && name != "provider_key_rotation" && name != "session_key_rotation" && name != "content_key_rotation" && name != "stream_admission" && name != "membership_roles" && name != "secret_files" && name != "secret_manager" && name != "budget_limits" && name != "tpm_limits" && name != "tpd_limits" && name != "organizations" && name != "oidc_group_policy" && name != "jwt_inference" && name != "oidc_backchannel_logout" && name != "oidc_epoch_guard" && name != "mcp_execution" && name != "oidc_login" && name != "federated_jit" && name != "ui" && name != "admin_viewer" && name != "console_users" && name != "granular_rbac" && name != "team_scoped_console" && name != "team_admin_console" && name != "team_policy_enforcement" && name != "team_policy_management" && name != "feature_management" && name != "otlp_logs" && name != "otlp_traces" && name != "otlp_metrics" && name != "gitops_source_of_truth"
+	return KnownFeature(name) && name != "enterprise_license" && name != "enterprise_trial" && name != "source_ip_controls" && name != "provider_key_rotation" && name != "session_key_rotation" && name != "content_key_rotation" && name != "stream_admission" && name != "membership_roles" && name != "secret_files" && name != "secret_manager" && name != "budget_limits" && name != "tpm_limits" && name != "tpd_limits" && name != "organizations" && name != "oidc_group_policy" && name != "jwt_inference" && name != "oidc_backchannel_logout" && name != "oidc_epoch_guard" && name != "mcp_execution" && name != "oidc_login" && name != "federated_jit" && name != "ui" && name != "admin_viewer" && name != "console_users" && name != "granular_rbac" && name != "team_scoped_console" && name != "team_admin_console" && name != "team_policy_enforcement" && name != "team_policy_management" && name != "feature_management" && name != "otlp_logs" && name != "otlp_traces" && name != "otlp_metrics" && name != "gitops_source_of_truth" && name != "external_authorization"
 }
 
 func (m Model) Supports(capability string) bool {
@@ -1594,6 +1602,9 @@ func (c *Config) validateRules(installCredentials bool) error {
 	if c.Features["tool_aware_routing"] && !c.Features["auto_routing"] {
 		return errors.New("tool_aware_routing requires auto_routing")
 	}
+	if c.Features["auto_route_session_hold"] && !c.Features["auto_routing"] {
+		return errors.New("auto_route_session_hold requires auto_routing")
+	}
 	if c.Features["gemini_retries"] && !c.Features["inference_retries"] {
 		return errors.New("gemini_retries requires inference_retries")
 	}
@@ -1961,6 +1972,9 @@ func (c *Config) validateRules(installCredentials bool) error {
 		return err
 	}
 	if err := c.ValidateMCPExecution(); err != nil {
+		return err
+	}
+	if err := c.validateExternalAuthorization(); err != nil {
 		return err
 	}
 	if c.Features["usage_valuation"] && !c.Features["usage_analytics"] {

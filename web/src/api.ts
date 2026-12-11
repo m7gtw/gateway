@@ -105,6 +105,13 @@ export type AutoRoute = {
   };
   stall_escalation?: { window?: number; repeat_threshold?: number };
   modality_routing?: boolean;
+  // Semantic and complexity; every field optional, defaults on the server.
+  session?: {
+    mode?: "hold_highest" | "pin_first";
+    header?: string;
+    ttl?: string;
+    max_entries?: number;
+  };
   complexity?: {
     weights?: Partial<Record<ComplexityDimension, number>>;
     keywords?: {

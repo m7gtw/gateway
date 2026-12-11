@@ -189,7 +189,7 @@ Not read, and why:
 
 - **A2A:** file parts (bytes or an address, not text); identifiers, roles, states and timestamps; `metadata` and `extensions` (data keyed by the agent's own protocol extensions, not message content); artifact names and descriptions. A call without a message (`tasks/get`, `tasks/cancel`, `ListTasks`) carries no text at input; its answer is read at output. The extended card (`agent/getAuthenticatedExtendedCard`, `GetExtendedAgentCard`) is the agent's own description, passed on unread like the [card route](a2a-agents.md).
 - **AG-UI:** `state` and `forwardedProps`, the application's structured state and the frontend's configuration, which the agent keeps or passes on as data; text meant for the model travels in `messages` or `context`. Binary content parts.
-- **MCP:** images, audio and blob resources (base64), resource links (an address the client reads itself) and `_meta` (protocol metadata). A tool's description in `tools/list` is not read: it comes from a server an operator approved, and a schema change sends a console-managed tool to quarantine.
+- **MCP:** images, audio and blob resources (base64), resource links (an address the client reads itself) and `_meta` (protocol metadata). A tool's description in `tools/list` is not read: it comes from a server an operator approved, and a schema change sends a console-managed tool to quarantine. The [tool listing scan](mcp-discovery-history.md#tool-listing-scan) (`mcp_tool_scan`) reads names and descriptions when a listing is recorded for review, and shows what it finds to the reviewer.
 
 ### Masks and blocks
 

@@ -13,7 +13,9 @@ type Change = {
     | "removed"
     | "schema_changed"
     | "support_changed"
-    | "description_changed";
+    | "description_changed"
+    | "findings_changed";
+  findings?: string[];
 };
 type Diff = {
   from?: number;
@@ -48,6 +50,7 @@ const changeLabel: Record<Change["change"], string> = {
   schema_changed: "Schema changed",
   support_changed: "Validation support changed",
   description_changed: "Description changed",
+  findings_changed: "Scan findings changed",
 };
 
 export function MCPDiscoveryHistory({
@@ -105,6 +108,9 @@ export function MCPDiscoveryHistory({
               {diff.changes.map((c) => (
                 <li key={c.name}>
                   <code>{c.name}</code> · {changeLabel[c.change]}
+                  {c.findings?.length
+                    ? ` · scan findings: ${c.findings.join(", ")}`
+                    : ""}
                   {diff.affected_approvals.includes(c.name) &&
                     " · approved tool, quarantined until re-approved"}
                 </li>

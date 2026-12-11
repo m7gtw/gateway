@@ -253,6 +253,93 @@ An agent working with a small model can get stuck calling the same tool with the
 - The decision carries the signal `stalled tool loop`. To see it in the routing test, send a conversation (`messages`) instead of a single prompt.
 - It works the same on Chat Completions, Messages and Responses, and the `trajectory` strategy accepts the same block.
 
+## Session hold
+
+The semantic and complexity strategies decide each request on its own. In a conversation that is a problem: after a hard question the follow-up is often "ok, and in Python?", which alone scores `simple`. The session drops to the small model, which has not seen the conversation in its prompt cache, and comes back up a turn later. Every such switch pays for the whole context again, because a provider's prompt cache is per model.
+
+With `auto_route.session` the router holds a session where its earlier requests were served. **A session never routes down while its hold lives.**
+
+```yaml
+features:
+  auto_routing: true
+  auto_route_session_hold: true
+models:
+  - id: auto
+    auto_route:
+      strategy: complexity
+      default: small
+      tiers: {simple: small, complex: mid, reasoning: big}
+      session: {}                 # every field has a default
+```
+
+Have the client send a session identifier in `X-Gateway-Session-Id`, one value per conversation.
+
+| Mode | Strategy | What the session gets |
+| --- | --- | --- |
+| `hold_highest` | `complexity` (its default) | The highest tier any of its requests reached. A request that scores higher moves the session up, and it stays there |
+| `pin_first` | `complexity`, `semantic` (its default and only mode) | The first tier or route decided for it. Nothing moves it afterwards, and a pinned request runs no scoring, no embedding call and no classifier call |
+
+Semantic routes have no order, so `hold_highest` is refused on a semantic router.
+
+**What starts a hold.** On a complexity router, the first request that a tier serves. On a semantic router, the first request that matches a route: a greeting that falls to `default` pins nothing, and the next request is compared again.
+
+**What a hold never does:**
+
+- **It never widens access.** A held tier or route whose alias the key may not call is not served: the request is decided on its own, as without a hold.
+- **It never keeps an input move.** With [modality routing](#image-audio-and-file-input), an image sent to a session held on a text-only alias is moved for that request only; the hold stays where it was.
+- **It never crosses a boundary.** A hold belongs to one session: the value of the session header under one key, one team and one organization. The same value sent by another key, team or organization is another session.
+- **It never outlives its router.** A hold on a tier or route removed from the configuration is dropped, and the request decides again.
+
+**Without the session header there is no hold**: the request is judged alone, and the status page counts those requests so you can tell. A request with several values in the header, or a value that is not 1 to 256 visible ASCII characters, counts as having none.
+
+### `auto_route_session_hold` flag
+
+| Field | Value |
+| --- | --- |
+| What it does | Lets a semantic or complexity auto route hold a session on the tier or route that served it (`auto_route.session`), so it never routes down while the hold lives |
+| Edition | [Community](editions.md) |
+| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| When on | An alias with `auto_route.session` holds sessions; routing status adds the `session_holds` field |
+| When off | An alias with `auto_route.session` is refused at load (`auto-routed model "auto": session requires the auto_route_session_hold feature`) and by the API; aliases without the block are unchanged |
+| Requires | `auto_routing` (the configuration fails to load with `auto_route_session_hold requires auto_routing`). With [plans](entitlements.md), the team's `auto_route_session_hold` entitlement. [`shared_routing_state`](routing-and-admission.md#shared_routing_state-flag) to share holds across replicas |
+| Change it | YAML; at run time from the console (**Settings & sources**) or `PUT /api/v1/admin/features/auto_route_session_hold` when `feature_management` is on |
+
+### Session hold settings
+
+Each alias sets them in YAML, through the models API or in the console's model editor, under **Session hold**.
+
+| Field | Default | Bounds | What it does |
+| --- | --- | --- | --- |
+| `auto_route.session.mode` | `hold_highest` on `complexity`, `pin_first` on `semantic` | `hold_highest` (complexity only) or `pin_first` | How the session is held (table above) |
+| `auto_route.session.header` | `X-Gateway-Session-Id` | Letters, digits and dashes, never a credential header | Request header that carries the session identifier |
+| `auto_route.session.ttl` | `1h` | `1m` to `24h` | How long a hold lives after the session's last request; each request renews it |
+| `auto_route.session.max_entries` | `10000` | 100 to 100000 per alias; session and trajectory holds of all aliases together at most 200000 | Sessions tracked per replica for this alias; past it the least recently used is dropped |
+
+The `trajectory` strategy refuses the block: it holds sessions with [`trajectory.hold`](#holds).
+
+### Where a hold is kept
+
+The state is kept per replica, bounded by `max_entries` and `ttl`. With [`shared_routing_state`](routing-and-admission.md) on it is shared across replicas and survives restarts, through the same tables as routing affinity. A row is a keyed digest (HMAC) of the session's scope and 32 opaque bytes: it names no session, key or model.
+
+- **Requests that arrive together.** A request records what it decided before it reads what the session holds, so of two requests of one session sent at the same moment, the second is served as the first left the session.
+- **Several replicas.** A hold written on one replica reaches the others on their next sync (`routing_state.sync_interval`). Until then a replica that has not seen the session judges the request alone. After the sync, replicas that each saw part of a session agree: on the higher tier under `hold_highest`, on one of their pins under `pin_first`.
+
+### What the response says
+
+| Where | What |
+| --- | --- |
+| `X-Gateway-Auto-Route` | The tier or route that served |
+| `X-Gateway-Auto-Route-Reason` | `session_hold` when the hold, not the request's own decision, chose the alias |
+| Request log and request events | `auto_route_choice` and `auto_route_reason` (`session_hold`) |
+| Request span | `gateway.auto_route.reason` |
+| Metrics | `gateway_auto_route_decisions_total{reason="session_hold"}`, by alias and route |
+
+None of them carries the session value.
+
+**Status:** Providers → Routing shows, per alias with a session block, the sessions held on the answering replica and how many requests came without a session. API: `GET /api/v1/admin/routing-status`, field `session_holds`.
+
+**Test it:** in the model editor, **Test routing** has **As a session holding**: pick a tier or route and the test shows what a request of that session would get, and whether the hold or the request's own decision chose it. Through the API, `POST /api/v1/admin/auto-routes/test` with `{"model":"auto","text":"ok, and in Python?","session_hold":"reasoning"}`. The test writes no session state.
+
 ## Trajectory strategy
 
 A coding agent sends its task once and then works for dozens of turns. What tells you whether the small model is coping is not that first prompt: it is what the tools return. With `strategy: trajectory` the router reads the newest tool results of each request and moves the session between the tiers:

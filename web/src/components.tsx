@@ -1647,6 +1647,7 @@ export function ModelEditor({
                 model={draft}
                 saved={model.auto_route}
                 toolAware={Boolean(features.tool_aware_routing)}
+                sessionHold={Boolean(features.auto_route_session_hold)}
                 models={models}
                 csrf={csrf}
                 onChange={setDraft}

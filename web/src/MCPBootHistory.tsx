@@ -32,6 +32,7 @@ const changeLabels: Record<string, string> = {
   schema_changed: "schema changed",
   support_changed: "support changed",
   description_changed: "description changed",
+  findings_changed: "scan findings changed",
 };
 
 export function MCPBootHistory({ serverID }: { serverID: string }) {

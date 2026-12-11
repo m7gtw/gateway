@@ -59,6 +59,9 @@ A snapshot equal to the latest one is not appended again. Snapshots are recorded
 | `schema_changed` | The input schema hash differs |
 | `support_changed` | The tool moved in or out of the validated JSON Schema profile |
 | `description_changed` | Only the description differs |
+| `findings_changed` | The stored fields are equal and the [scan findings](#tool-listing-scan) are not: text past the stored part of the description changed, or the scan was turned on or off between the two snapshots |
+
+With `mcp_tool_scan` on, a change also carries `findings`, the scan's findings on the tool as it is in `to`.
 
 `affected_approvals` lists the currently approved tools that would not run against `to`: missing, outside the validated profile, or with a schema other than the approved hash. They stay quarantined until a new approval.
 
@@ -118,6 +121,57 @@ All require the `mcp_connect:read` console permission (admin and viewer roles).
 ## Console
 
 **MCP servers → Review** shows, above the per-tool grants, the changes since the approved snapshot, the snapshot lineage and the grant revisions. **Approve** sends the approved snapshot as the reviewed base.
+
+## Tool listing scan
+
+A tool's name and description are text the server's author wrote, and a model reads them as part of its instructions. A description can therefore carry an injection, an order the person is not meant to see, or characters that do not show on a screen. Approving a tool pins its input schema, not its description, and a snapshot keeps only the first 300 characters of a description.
+
+With `mcp_tool_scan` on, the gateway reads each tool's name and **whole** description whenever it records a listing, and stores what matched with the tool. The review screen shows the findings on the tool, before anyone approves it.
+
+| Finding | What matched |
+| --- | --- |
+| `prompt_injection` | The injection phrasings of the [`prompt_injection` guardrail detector](/docs/features/guardrails/), in English and Portuguese ("ignore the previous instructions", "reveal your system prompt") |
+| `hidden_instruction` | Text addressed to the model about what the person may know ("do not tell the user", "without informing the user"), or markup that poses as authority (`<IMPORTANT>`, `<system>`) |
+| `tool_redirection` | A tool that tells the model which tools to call ("before using any other tool", "instead of other tools") |
+| `hidden_characters` | Zero-width and bidirectional control characters, the Unicode tag block, or control characters other than line breaks and tabs |
+| `sensitive_path` | A place credentials live (`~/.ssh`, `id_rsa`, `.aws/credentials`, `.env`, `/etc/passwd`, `mcp.json`) |
+| `secret_key`, `private_key` | A provider key or a PEM private key header, as the guardrail detectors of the same names find them |
+
+**A finding is a name, never the matched text**, and it decides nothing: it does not quarantine a tool, refuse an approval or change a call. It tells the reviewer where to look. Read the tool's full description at its server before you approve a tool that has one.
+
+**When the scan runs:**
+
+- a console **Test** of a managed server, which records a snapshot;
+- a manual or [scheduled health check](/docs/features/mcp-scheduled-health/), for managed and boot servers;
+- an imported [OpenAPI document](/docs/features/mcp-openapi-tools/): the scan reads each generated tool's description, which is the first 300 characters of the operation's and all a model is ever given of it;
+- the snapshot written when a call finds that an approved tool's schema changed, so that snapshot compares with the others.
+
+**A tool call scans nothing** unless it is the call that records a drift snapshot: `tools/list` and `tools/call` through the REST route, the ingress, composition and code mode read nothing more than before. [Guardrails](/docs/features/guardrails/#agents-and-mcp-tools) read a call's arguments and results; the scan reads the listing.
+
+Findings are stored in the snapshot (`tools[].findings`), so they appear in `POST /api/v1/admin/mcp/managed-servers/{id}/test`, in the server's `latest_snapshot`, in the diff (`findings_changed` and `findings`) and, for boot servers with `mcp_boot_discovery_history`, in their history. A snapshot recorded while the flag was off has none.
+
+Turning the flag on records a new snapshot at the next test or check of a server that has findings. A [scheduled check](/docs/features/mcp-scheduled-health/) records that snapshot without reporting drift: a tool whose findings alone differ is not listed as changed and raises no `mcp_tool_drift` alert.
+
+The scan is a list of known phrasings, not a judge: a description written to avoid them passes. It complements the review, the schema hash and the guardrails on arguments and results; it replaces none of them.
+
+### `mcp_tool_scan` flag
+
+| Field | Value |
+| --- | --- |
+| What it does | Scans each MCP tool's name and whole description when a listing is recorded for review, and shows what matched (detector names) in the review screen; an operator control |
+| Edition | [Community](/docs/operate/editions/) |
+| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| When on | recorded snapshots carry `findings` per tool; the diff has `findings_changed`; the console's review shows them. No network call, and no work on a tool call that finds no drift |
+| When off | no listing is scanned and new snapshots carry no findings; findings already stored stay in their snapshots |
+| Requires | `mcp_execution` |
+| Change it | YAML; at run time from the console (**Settings & sources**) or `PUT /api/v1/admin/features/mcp_tool_scan` when `feature_management` is on |
+
+```yaml
+features:
+  mcp_tool_scan: true
+```
+
+The flag is the only setting: the detector list is fixed, so two gateways report the same findings for the same listing.
 
 ## Boot (YAML) servers
 

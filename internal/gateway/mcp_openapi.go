@@ -94,7 +94,13 @@ func (s *Server) generateOpenAPI(w http.ResponseWriter, r *http.Request, in open
 		if desc == "" {
 			desc = op.Method + " " + op.Path
 		}
-		tools = append(tools, store.MCPSnapshotTool{Name: op.Tool, Description: desc, SchemaSHA256: op.Hash(openapitools.Binding(in.BaseURL, res.SecurityHeader, res.SecurityPrefix)), Unsupported: len(op.Unsupported) > 0})
+		tool := store.MCPSnapshotTool{Name: op.Tool, Description: desc, SchemaSHA256: op.Hash(openapitools.Binding(in.BaseURL, res.SecurityHeader, res.SecurityPrefix)), Unsupported: len(op.Unsupported) > 0}
+		if s.current(r).Features["mcp_tool_scan"] {
+			// A generated tool's description is text of the imported
+			// document, reviewed like a server's own.
+			tool.Findings = mcpToolFindings(op.Tool, desc)
+		}
+		tools = append(tools, tool)
 	}
 	ops, _ := json.Marshal(res.Operations)
 	diags, _ := json.Marshal(res.Diagnostics)

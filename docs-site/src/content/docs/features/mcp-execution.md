@@ -85,6 +85,7 @@ The execution trust:
 | `mcp_execution.servers[].tools[].allowed_team_ids` | `[]` | Up to 128 teams whose keys may call the tool |
 | `mcp_execution.servers[].tools[].allowed_key_ids` | `[]` | Up to 128 key IDs that may call the tool; a grant needs teams, keys or both |
 | `mcp_execution.servers[].tools[].description` | empty | Your reviewed description of the tool for [tool search](/docs/features/mcp-tool-search/); the upstream's own text is never copied |
+| `mcp_execution.servers[].tools[].arguments` | none | Up to 8 [argument conditions](#argument-conditions) that narrow the grant by the values of named arguments (`name` with `allowed_values` or `max`); needs `mcp_argument_conditions` |
 | `mcp_execution.oauth_redirect_url` | empty | The callback registered at every authorization server for [per-user OAuth](#per-user-oauth): exactly `<console origin>/api/v1/admin/mcp/oauth/callback` |
 | `mcp_execution.client_identity` | see [the OAuth client identity](#the-oauth-client-identity) | How the gateway names itself to authorization servers: `name`, `uri`, `logo_uri` and `metadata_document` |
 
@@ -320,6 +321,66 @@ The gateway serves its document at `<origin of oauth_redirect_url>/mcp/oauth/cli
 
 See [access groups](/docs/features/access-control/#access-groups).
 
+## Argument conditions
+
+A grant says which teams may call a tool. Sometimes that is too wide: a team should open issues with `create_issue`, but only in its own repositories; a team may run `export_rows`, but never more than a thousand at a time. With `mcp_argument_conditions` on, a grant can restrict **named arguments of the call**:
+
+```yaml
+features:
+  mcp_argument_conditions: true
+mcp_execution:
+  servers:
+    - id: tracker
+      endpoint_url: https://tracker.example.com/mcp
+      tools:
+        - name: create_issue
+          allowed_team_ids: [team_web]
+          arguments:
+            - name: repo
+              allowed_values: [acme/web, acme/design-system]
+        - name: export_rows
+          allowed_team_ids: [team_web]
+          arguments:
+            - name: limit
+              max: 1000
+```
+
+For a console-managed server, the same conditions are set per tool in **MCP servers → Review**, under **Argument conditions**, and sent with the approval (`tools[].arguments` of `POST /api/v1/admin/mcp/managed-servers/{id}/approve`). They are part of what the reviewer approves: the server's `approvals` list them and, with [discovery history](/docs/features/mcp-discovery-history/), every grant revision keeps the conditions before and after.
+
+| Field | Default | Bounds | What it does |
+| --- | --- | --- | --- |
+| `tools[].arguments` | none | Up to 8 conditions per grant, one per argument name | Every condition must hold for the call to go through |
+| `tools[].arguments[].name` | required | 1 to 128 bytes, no control characters | The top-level argument the condition reads |
+| `tools[].arguments[].allowed_values` | none | 1 to 32 strings of up to 256 bytes each | The exact strings the argument may be, compared byte for byte |
+| `tools[].arguments[].max` | none | A finite number | The highest number the argument may be |
+
+A condition takes `allowed_values` or `max`, exactly one.
+
+**A call must prove it is inside the condition.** It is refused when the conditioned argument:
+
+- is absent (the tool's own default could be anything);
+- appears twice in the arguments object, or beside a member whose name differs only in letter case (`repo` and `Repo`): a server may read the first where another reader takes the last, or read both names as one;
+- is of another JSON type: a list, an object or a number where a string is listed, a numeric string where a ceiling is set;
+- is a string outside the list, also when it differs only in case or has a listed value as its prefix;
+- is a number above the ceiling. The comparison is exact, also for integers too large for a floating-point number. A ceiling has no floor: a negative number is under it.
+
+The refusal is `403 mcp_argument_denied`. It names the argument, which is your own word from the grant, and never the value sent. Nothing reaches the server, and under a [budget](/docs/features/budgets-and-tpm/) the call's reservation is released without a charge.
+
+- Through the [MCP ingress](/docs/features/mcp-ingress/) it is JSON-RPC `-32001` with `data.code: mcp_argument_denied`.
+- It is a different answer from a schema error (`invalid_arguments`) and from a guardrail block (`guardrail_blocked`), so a client and an auditor can tell an authorization refusal from the other two.
+- With the [execution audit](/docs/features/mcp-execution-audit/), the call's record ends with `403` and the code `mcp_argument_denied`, like every refusal before sending.
+
+**An approval replaces the whole grant.** A tool approved again without `arguments` has none afterwards, exactly as a team left out of `allowed_team_ids` loses the tool. The console sends the stored conditions back with every approval; an API client must send them too.
+
+What a condition is **not**:
+
+- **Not an expression.** There is no operator to choose, no pattern, no wildcard and no path into nested values: the name is a top-level argument and the comparison follows from the field you set. [Why m7gtw has no policy language](/docs/features/conditional-routing/#why-there-is-no-policy-language) gives the reasons.
+- **Not a grant.** A condition only narrows: a key outside `allowed_team_ids` and `allowed_key_ids` never reaches the tool, whatever it sends.
+- **Not a guardrail.** [Guardrails](/docs/features/guardrails/#agents-and-mcp-tools) read every string of the arguments for content (a secret, personal data); a condition reads one named argument for authorization. A guardrail's mask runs first, and the condition reads what the server would get.
+- **Not checked against the tool's schema.** The gateway does not verify that the tool has the argument. A condition on a name the tool never receives refuses every call, which is the safe direction: test the grant after you set it.
+
+Listing tools is not a call: a tool with conditions stays in `tools/list` and in [tool search](/docs/features/mcp-tool-search/) for the teams that may call it.
+
 ## Health check
 
 With `mcp_health_checks`, admin and operator check a boot server at `POST /api/v1/admin/mcp/servers/{id}/health` or on the catalog card. The check runs `initialize` + `tools/list`, without calling tools, within 10 s.
@@ -342,6 +403,7 @@ A failure can trigger the `mcp_health_failed` alert ([alerts](/docs/features/ale
 | `mcp_upstream_unreachable` | 502 | Connection refused, host unreachable, or name not resolved |
 | `mcp_upstream_failed` | 502 | Another failure or a profile violation |
 | `mcp_tool_quarantined` | 409 | The schema changed since approval |
+| `mcp_argument_denied` | 403 | The tool grant has [argument conditions](#argument-conditions) and the call's arguments are outside them; nothing was sent |
 | `mcp_auth_required` | 401 | The user's OAuth is missing |
 | `guardrail_blocked` | 400 | An input guardrail of the server blocked the arguments; nothing was sent |
 | `guardrail_blocked_output` | 502 | An output guardrail of the server blocked the answer; the tool ran. With the guardrail's `refusal`, the answer is instead `200` with a result marked `isError` whose only content is the refusal |
@@ -568,6 +630,24 @@ features:
 features:
   mcp_execution: true
   mcp_aws_sigv4: true
+```
+
+### `mcp_argument_conditions` flag
+
+| Field | Value |
+| --- | --- |
+| What it does | Lets a tool grant restrict named arguments of a call to a bounded list of exact values or a numeric ceiling ([argument conditions](#argument-conditions)); an operator control |
+| Edition | [Community](/docs/operate/editions/) |
+| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| When on | a YAML grant and a console approval may carry `arguments`; a call outside them answers `403 mcp_argument_denied` before anything is sent |
+| When off | a configuration with `tools[].arguments` does not load (`arguments requires the mcp_argument_conditions feature`) and an approval that carries them answers `404 feature_disabled`: a condition is refused, never ignored. **Conditions already stored with a console approval stay enforced**: turning the flag off never widens a grant. To lift a condition, approve the tool again without it |
+| Requires | `mcp_execution` |
+| Change it | YAML; at run time from the console (**Settings & sources**) or `PUT /api/v1/admin/features/mcp_argument_conditions` when `feature_management` is on |
+
+```yaml
+features:
+  mcp_execution: true
+  mcp_argument_conditions: true
 ```
 
 ## Admin API routes

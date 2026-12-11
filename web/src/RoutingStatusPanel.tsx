@@ -28,8 +28,13 @@ import {
   TrajectoryRoutingStatus,
   type TrajectoryAliasStatus,
 } from "./TrajectoryRoutingStatus";
+import {
+  SessionHoldStatus,
+  type SessionHoldAliasStatus,
+} from "./ModelSessionHoldFields";
 
 type RoutingStatus = {
+  session_holds?: SessionHoldAliasStatus[];
   trajectory?: TrajectoryAliasStatus[];
   latency?: LatencyAliasStatus[];
   adaptive?: AdaptiveAliasStatus[];
@@ -224,6 +229,13 @@ export function RoutingStatusPanel({ config }: { config: Config }) {
           {config.features.tool_aware_routing && (
             <TrajectoryRoutingStatus
               items={Array.isArray(data.trajectory) ? data.trajectory : []}
+            />
+          )}
+          {config.features.auto_route_session_hold && (
+            <SessionHoldStatus
+              items={
+                Array.isArray(data.session_holds) ? data.session_holds : []
+              }
             />
           )}
           {config.features.canary_routing && (

@@ -210,7 +210,7 @@ func (s *Server) probeMCPWith(ctx context.Context, trust *config.MCPExecutionSer
 	if err != nil {
 		return finish("discovery_failed")
 	}
-	listed = snapshotOf(tools, session.Unsupported())
+	listed = s.snapshotOf(tools, session.Unsupported())
 	result.Reachable = true
 	result.ToolCount = len(tools)
 	offered := make(map[string]bool, len(tools))

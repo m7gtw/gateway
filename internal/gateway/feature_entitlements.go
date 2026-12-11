@@ -174,6 +174,9 @@ func modelFeatureRights(c *config.Config, m *config.Model, capability string) []
 		if m.AutoRoute.Strategy == config.AutoRouteTrajectory && c.Features["tool_aware_routing"] {
 			out = append(out, "tool_aware_routing")
 		}
+		if _, ok := sessionHoldAlias(c, m); ok {
+			out = append(out, "auto_route_session_hold")
+		}
 	}
 	if m.SemanticCache != nil && m.SemanticCache.Enabled && c.Features["semantic_cache"] && capability == "chat" {
 		out = append(out, "semantic_cache")

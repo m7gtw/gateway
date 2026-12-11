@@ -212,6 +212,7 @@ export function ProvidersPage({
         config.features.adaptive_routing ||
         config.features.routing_affinity ||
         config.features.tool_aware_routing ||
+        config.features.auto_route_session_hold ||
         config.features.canary_routing ||
         config.features.shared_routing_state)) ||
       (config.features.resilience_management &&
@@ -1483,6 +1484,7 @@ export function ProvidersPage({
               config.features.adaptive_routing ||
               config.features.routing_affinity ||
               config.features.tool_aware_routing ||
+              config.features.auto_route_session_hold ||
               config.features.canary_routing ||
               config.features.shared_routing_state) && (
               <RoutingStatusPanel config={config} />

@@ -1212,3 +1212,45 @@ type TopicsHooks struct {
 // Topics is set by ee/topicsapi. Nil: Topics are not in the build; no
 // route is served, the worker does nothing and a topic term names nothing.
 var Topics *TopicsHooks
+
+// ExternalAuthorizationInput is everything the external authorization
+// service is told about a request (external_authorization): who asks and
+// for which kind of operation. It is typed and holds no content: no prompt,
+// body, header, credential, client address or model answer. What a client
+// chose in it is bounded and already admitted: the request ID it sent (when
+// it sent a valid one) and its usage tags.
+type ExternalAuthorizationInput struct {
+	RequestID    string `json:"request_id"`
+	KeyID        string `json:"key_id"`
+	KeyKind      string `json:"key_kind"`
+	Principal    string `json:"principal"`
+	Team         string `json:"team"`
+	Organization string `json:"organization"`
+	// Operation is the gateway's name for the request when it is counted:
+	// an inference route's capability (chat, embeddings) or the family of
+	// another scope (mcp, a2a); it may be empty. Method and Route are the
+	// HTTP method and the route's pattern, never the path the client sent.
+	Operation string `json:"operation"`
+	Method    string `json:"method"`
+	Route     string `json:"route"`
+	// Tags are the request's admitted usage tags.
+	Tags map[string]string `json:"tags"`
+}
+
+// ExternalAuthorizationHooks is external authorization as the core calls
+// it.
+type ExternalAuthorizationHooks struct {
+	// Enabled reports whether the feature is on in c.
+	Enabled func(c *config.Config) bool
+	// Authorize asks the service of c about one request the gateway
+	// already admitted and counted. allowed false is the service's refusal;
+	// an error is a service that did not give a decision (a timeout, a
+	// failed connection, a status other than 200, an answer that is not
+	// JSON), which the caller treats as a refusal too. The error text names
+	// a class, never anything the service sent.
+	Authorize func(ctx context.Context, client *http.Client, c *config.Config, in ExternalAuthorizationInput) (allowed bool, err error)
+}
+
+// ExternalAuthorization is set by ee/externalauthz. Nil: the feature is not
+// in the build and nothing is asked.
+var ExternalAuthorization *ExternalAuthorizationHooks

@@ -32,7 +32,7 @@ func (s *Server) recordBootSnapshot(ctx context.Context, c *config.Config, trust
 	}
 	tools := make([]store.MCPSnapshotTool, len(listed))
 	for i, t := range listed {
-		tools[i] = store.MCPSnapshotTool{Name: t.Name, SchemaSHA256: t.SchemaSHA256, Unsupported: t.Unsupported}
+		tools[i] = store.MCPSnapshotTool{Name: t.Name, SchemaSHA256: t.SchemaSHA256, Unsupported: t.Unsupported, Findings: t.Findings}
 		if t.Description != "" {
 			sum := sha256.Sum256([]byte(t.Description))
 			tools[i].DescriptionSHA256 = hex.EncodeToString(sum[:])

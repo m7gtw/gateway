@@ -173,6 +173,9 @@ func (t *trajectoryRouter) reconcileLocked(c *config.Config) {
 		if hold, ok := trajectoryAlias(c, &c.Models[i]); ok {
 			configured[c.Models[i].ID] = hold.Capacity()
 		}
+		if hold, ok := sessionHoldAlias(c, &c.Models[i]); ok {
+			configured[c.Models[i].ID] = hold.Capacity()
+		}
 	}
 	for alias, table := range t.tables {
 		capacity, ok := configured[alias]
@@ -206,26 +209,32 @@ func (t *trajectoryRouter) tableLocked(alias string, capacity int) *trajectoryTa
 // load returns the session's record, refreshing its recency; an expired one
 // is removed.
 func (t *trajectoryRouter) load(c *config.Config, alias string, key affinityKey) trajectoryState {
+	return decodeTrajectoryState(t.loadRecord(c, alias, key))
+}
+
+// loadRecord is load for any record kept under a router alias; a session
+// without a live record reads as the zero record, which no decoder accepts.
+func (t *trajectoryRouter) loadRecord(c *config.Config, alias string, key affinityKey) affinityTarget {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.reconcileLocked(c)
 	table := t.tables[alias]
 	if table == nil {
-		return trajectoryState{}
+		return affinityTarget{}
 	}
 	element := table.entries[key]
 	if element == nil {
-		return trajectoryState{}
+		return affinityTarget{}
 	}
 	entry := element.Value.(*affinityEntry)
 	if !t.now().Before(entry.expires) {
 		delete(table.entries, key)
 		table.order.Remove(element)
 		table.counters.Expired++
-		return trajectoryState{}
+		return affinityTarget{}
 	}
 	table.order.MoveToFront(element)
-	return decodeTrajectoryState(entry.target)
+	return entry.target
 }
 
 // save writes the session's record after a turn and publishes it.
@@ -291,14 +300,23 @@ func (s *Server) applyRemoteTrajectory(c *config.Config, pins []store.RoutingPin
 			policies[c.Models[i].ID] = hold
 		}
 	}
-	if len(policies) == 0 {
+	// A router alias runs one strategy, so its records are of one kind:
+	// session holds of semantic and complexity routers travel the same way.
+	sessions := map[string]*config.Model{}
+	for i := range c.Models {
+		if _, ok := sessionHoldAlias(c, &c.Models[i]); ok {
+			sessions[c.Models[i].ID] = &c.Models[i]
+		}
+	}
+	if len(policies) == 0 && len(sessions) == 0 {
 		return pins
 	}
 	rest := pins[:0:0]
 	now := s.trajectory.now()
 	for _, pin := range pins {
 		hold, ok := policies[pin.Alias]
-		if !ok {
+		model := sessions[pin.Alias]
+		if !ok && model == nil {
 			rest = append(rest, pin)
 			continue
 		}
@@ -307,9 +325,16 @@ func (s *Server) applyRemoteTrajectory(c *config.Config, pins []store.RoutingPin
 		if keyErr != nil || targetErr != nil || len(key) != 32 || len(target) != 32 || pin.TTL <= 0 {
 			continue
 		}
-		entry := affinityEntry{expires: now.Add(min(pin.TTL, hold.TTLDuration()))}
+		var entry affinityEntry
 		copy(entry.key[:], key)
 		copy(entry.target[:], target)
+		if model != nil {
+			if state := decodeSessionHold(entry.target); state.valid {
+				s.trajectory.mergeHold(c, model, entry.key, state, now.Add(min(pin.TTL, model.AutoRoute.Session.TTLDuration())), affinityTarget{}, true)
+			}
+			continue
+		}
+		entry.expires = now.Add(min(pin.TTL, hold.TTLDuration()))
 		if !decodeTrajectoryState(entry.target).valid {
 			continue
 		}
@@ -324,11 +349,17 @@ func (s *Server) applyRemoteTrajectory(c *config.Config, pins []store.RoutingPin
 // is organization, team, key, alias and session, so the same session value
 // under another key, team or organization is another session.
 func (s *Server) trajectorySession(r *http.Request, k *config.Key, model *config.Model) *affinityKey {
+	return s.routerSession(r, k, model, "routing-trajectory-v1", model.AutoRoute.EffectiveTrajectory().EffectiveHold().Header)
+}
+
+// routerSession is the keyed digest of a session of one router alias. The
+// domain separates the kinds of record, so a session's scope under one
+// strategy is never its scope under another.
+func (s *Server) routerSession(r *http.Request, k *config.Key, model *config.Model, domain, header string) *affinityKey {
 	if k == nil || k.ID == "" || shadowCall(r) {
 		return nil
 	}
-	hold := model.AutoRoute.EffectiveTrajectory().EffectiveHold()
-	subject, ok := affinitySubject(r, k, &config.RoutingAffinityPolicy{Mode: config.AffinityModeSession, Header: hold.Header})
+	subject, ok := affinitySubject(r, k, &config.RoutingAffinityPolicy{Mode: config.AffinityModeSession, Header: header})
 	if !ok {
 		return nil
 	}
@@ -336,7 +367,7 @@ func (s *Server) trajectorySession(r *http.Request, k *config.Key, model *config
 	if u := usageFor(r); u != nil {
 		organization = u.organization
 	}
-	raw, _ := json.Marshal([]string{"routing-trajectory-v1", organization, k.Team, k.ID, model.ID, subject})
+	raw, _ := json.Marshal([]string{domain, organization, k.Team, k.ID, model.ID, subject})
 	key := affinityKey(s.routingDigest(raw))
 	return &key
 }

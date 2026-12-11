@@ -212,14 +212,14 @@ func (s *Server) adminRoutingStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c := s.current(r)
-	if !c.Features["weighted_routing"] && !c.Features["routing_strategies"] && !c.Features["destination_limits"] && !c.Features["latency_routing"] && !c.Features["adaptive_routing"] && !c.Features["routing_affinity"] && !c.Features["shared_routing_state"] && !c.Features["canary_routing"] && !c.Features["tool_aware_routing"] {
+	if !c.Features["weighted_routing"] && !c.Features["routing_strategies"] && !c.Features["destination_limits"] && !c.Features["latency_routing"] && !c.Features["adaptive_routing"] && !c.Features["routing_affinity"] && !c.Features["shared_routing_state"] && !c.Features["canary_routing"] && !c.Features["tool_aware_routing"] && !c.Features["auto_route_session_hold"] {
 		problem(w, 404, "feature_disabled", "Routing controls are disabled")
 		return
 	}
 	destinations, totals := s.routingDestinations()
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "private, no-store")
-	_ = json.NewEncoder(w).Encode(map[string]any{"scope": "process", "process_instance_id": s.breakers.instanceID, "observed_at": time.Now().UTC(), "weighted_routing": c.Features["weighted_routing"], "routing_strategies": c.Features["routing_strategies"], "destination_limits": c.Features["destination_limits"], "aliases": s.routingAliases(c), "latency_routing": c.Features["latency_routing"], "latency": s.latencyStatuses(c), "adaptive_routing": c.Features["adaptive_routing"], "adaptive": s.adaptiveStatuses(c), "routing_affinity": c.Features["routing_affinity"], "affinity": s.affinityStatuses(c), "canary_routing": c.Features["canary_routing"], "canary": s.canaryStatuses(c), "shared_routing_state": c.Features["shared_routing_state"], "shared_state": s.routingStateStatus(c), "tool_aware_routing": c.Features["tool_aware_routing"], "trajectory": s.trajectoryStatuses(c), "destinations": destinations, "totals": totals})
+	_ = json.NewEncoder(w).Encode(map[string]any{"scope": "process", "process_instance_id": s.breakers.instanceID, "observed_at": time.Now().UTC(), "weighted_routing": c.Features["weighted_routing"], "routing_strategies": c.Features["routing_strategies"], "destination_limits": c.Features["destination_limits"], "aliases": s.routingAliases(c), "latency_routing": c.Features["latency_routing"], "latency": s.latencyStatuses(c), "adaptive_routing": c.Features["adaptive_routing"], "adaptive": s.adaptiveStatuses(c), "routing_affinity": c.Features["routing_affinity"], "affinity": s.affinityStatuses(c), "canary_routing": c.Features["canary_routing"], "canary": s.canaryStatuses(c), "shared_routing_state": c.Features["shared_routing_state"], "shared_state": s.routingStateStatus(c), "tool_aware_routing": c.Features["tool_aware_routing"], "trajectory": s.trajectoryStatuses(c), "auto_route_session_hold": c.Features["auto_route_session_hold"], "session_holds": s.sessionHoldStatuses(c), "destinations": destinations, "totals": totals})
 }
 
 // Aggregates process-local observations; no model IDs, paths or request IDs are labels.

@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/m7gtw/gateway/internal/config"
 )
 
 // Managed MCP servers: added at runtime, executable only after an
@@ -33,6 +35,9 @@ type MCPSnapshotTool struct {
 	// DescriptionSHA256 replaces the description of a boot server's tool:
 	// upstream text is not kept, its change still shows in a diff.
 	DescriptionSHA256 string `json:"description_sha256,omitempty"`
+	// Findings names what the review-time scan matched in the tool's name
+	// and whole description (sorted detector names, never the text).
+	Findings []string `json:"findings,omitempty"`
 }
 
 type MCPToolSnapshot struct {
@@ -45,6 +50,25 @@ type MCPToolApproval struct {
 	Name           string   `json:"name"`
 	SchemaSHA256   string   `json:"schema_sha256"`
 	AllowedTeamIDs []string `json:"allowed_team_ids"`
+	// Arguments narrows the grant by the values of named arguments
+	// (mcp_argument_conditions); every condition must hold.
+	Arguments []config.MCPArgumentCondition `json:"arguments,omitempty"`
+}
+
+// migrateMCPArgumentConditions (migration 440) gives a tool approval its
+// argument conditions. The column is added with a constant default, which
+// PostgreSQL stores in the catalog without rewriting the table, and the
+// table holds one row per approved tool of a console-managed server, so it
+// does not grow with traffic. Existing approvals keep every value and get
+// no condition.
+func migrateMCPArgumentConditions(ctx context.Context, tx pgx.Tx) error {
+	var exists bool
+	if e := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM gateway_schema_migrations WHERE version=440)`).Scan(&exists); e != nil || exists {
+		return e
+	}
+	_, e := tx.Exec(ctx, `ALTER TABLE gateway_mcp_tool_approvals ADD COLUMN argument_conditions JSONB NOT NULL DEFAULT '[]'::jsonb;
+INSERT INTO gateway_schema_migrations(version) VALUES(440)`)
+	return e
 }
 
 type MCPManagedServer struct {
@@ -106,13 +130,19 @@ func (s *Store) loadManagedDetails(ctx context.Context, q interface {
 	QueryRow(context.Context, string, ...any) pgx.Row
 }, m *MCPManagedServer) error {
 	m.Approvals = []MCPToolApproval{}
-	rows, err := q.Query(ctx, `SELECT tool_name,schema_sha256,allowed_team_ids FROM gateway_mcp_tool_approvals WHERE server_id=$1 ORDER BY tool_name`, m.ID)
+	rows, err := q.Query(ctx, `SELECT tool_name,schema_sha256,allowed_team_ids,argument_conditions FROM gateway_mcp_tool_approvals WHERE server_id=$1 ORDER BY tool_name`, m.ID)
 	if err != nil {
 		return err
 	}
 	for rows.Next() {
 		var a MCPToolApproval
-		if err := rows.Scan(&a.Name, &a.SchemaSHA256, &a.AllowedTeamIDs); err != nil {
+		var conditions []byte
+		if err := rows.Scan(&a.Name, &a.SchemaSHA256, &a.AllowedTeamIDs, &conditions); err != nil {
+			rows.Close()
+			return err
+		}
+		// A condition that cannot be read must not become no condition.
+		if err := json.Unmarshal(conditions, &a.Arguments); err != nil {
 			rows.Close()
 			return err
 		}
@@ -142,7 +172,7 @@ func (s *Store) loadManagedDetails(ctx context.Context, q interface {
 // snapshot in one statement; loading the details per server cost two more
 // queries per row (N+1) on every GET /v1/mcp/servers.
 const listManagedSQL = `SELECT ` + managedColumns + `,
-  COALESCE((SELECT json_agg(json_build_object('name',a.tool_name,'schema_sha256',a.schema_sha256,'allowed_team_ids',a.allowed_team_ids) ORDER BY a.tool_name)
+  COALESCE((SELECT json_agg(json_build_object('name',a.tool_name,'schema_sha256',a.schema_sha256,'allowed_team_ids',a.allowed_team_ids,'arguments',a.argument_conditions) ORDER BY a.tool_name)
             FROM gateway_mcp_tool_approvals a WHERE a.server_id=s.id),'[]'::json),
   snap.snap_id,snap.snap_captured_at,snap.snap_tools
 FROM gateway_mcp_managed_servers s
@@ -398,10 +428,18 @@ func (s *Store) ApproveMCPManagedReviewed(ctx context.Context, id string, snapsh
 		if active != len(t.AllowedTeamIDs) {
 			return cur, ErrMCPUnknownTeam
 		}
-		if _, err = tx.Exec(ctx, `INSERT INTO gateway_mcp_tool_approvals(server_id,tool_name,schema_sha256,allowed_team_ids) VALUES($1,$2,$3,$4)`, id, t.Name, hash, t.AllowedTeamIDs); err != nil {
+		if err = config.ValidateMCPArgumentConditions(t.Arguments); err != nil {
+			return cur, ErrMCPManagedState
+		}
+		conditions := t.Arguments
+		if conditions == nil {
+			conditions = []config.MCPArgumentCondition{}
+		}
+		rawConditions, _ := json.Marshal(conditions)
+		if _, err = tx.Exec(ctx, `INSERT INTO gateway_mcp_tool_approvals(server_id,tool_name,schema_sha256,allowed_team_ids,argument_conditions) VALUES($1,$2,$3,$4,$5)`, id, t.Name, hash, t.AllowedTeamIDs, rawConditions); err != nil {
 			return cur, err
 		}
-		approved = append(approved, MCPToolApproval{Name: t.Name, SchemaSHA256: hash, AllowedTeamIDs: t.AllowedTeamIDs})
+		approved = append(approved, MCPToolApproval{Name: t.Name, SchemaSHA256: hash, AllowedTeamIDs: t.AllowedTeamIDs, Arguments: t.Arguments})
 	}
 	if review.Record {
 		sort.Slice(approved, func(i, j int) bool { return approved[i].Name < approved[j].Name })

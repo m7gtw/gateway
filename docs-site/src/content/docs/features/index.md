@@ -86,6 +86,7 @@ Every feature flag on one page, with its defaults: [All variables](/docs/referen
 - [Custom permission ceilings](/docs/features/custom-roles/): Give a named console user a smaller, explicit set of actions while preserving the user's existing built-in role and team boundaries.
 - [Request rate limits](/docs/features/rate-limits/): Rate policies cap the requests a key sends: every request of a key counts, whatever the route, unless this page lists it as exempt.
 - [Request ceilings](/docs/features/request-ceilings/): Request ceilings limit what one request may ask for, per organization, team, key and end user: the output tokens, the reasoning effort, and the model a request gets when it names…
+- [External authorization](/docs/features/external-authorization/): With external_authorization on, the gateway asks a service you run for one decision about every client request it has already admitted.
 - [SSO login (OIDC)](/docs/features/oidc/): Console users sign in with their corporate account (Google, Keycloak, Okta, authentik, Auth0, or any OpenID Connect provider), with no new password to manage.
 - [Multiple OIDC login providers](/docs/features/oidc-providers/): Offer several corporate sign-in buttons on the console login screen.
 - [Google and Microsoft console login](/docs/features/oidc-vendors/): Use named OIDC providers to offer Google and Microsoft Entra ID beside other corporate login buttons.

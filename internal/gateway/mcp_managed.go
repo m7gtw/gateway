@@ -67,7 +67,7 @@ func managedTrust(m store.MCPManagedServer) *config.MCPExecutionServer {
 		t.Snapshot = *m.ApprovedSnapshot
 	}
 	for _, a := range m.Approvals {
-		t.Tools = append(t.Tools, config.MCPToolGrant{Name: a.Name, AllowedTeamIDs: a.AllowedTeamIDs})
+		t.Tools = append(t.Tools, config.MCPToolGrant{Name: a.Name, AllowedTeamIDs: a.AllowedTeamIDs, Arguments: a.Arguments})
 		t.ApprovedSchemas[a.Name] = a.SchemaSHA256
 	}
 	return t
@@ -110,14 +110,22 @@ func schemaHash(raw json.RawMessage) string {
 	return hex.EncodeToString(sum[:])
 }
 
-func snapshotOf(tools, unsupported []mcpclient.Tool) []store.MCPSnapshotTool {
+// snapshotOf is the listing as a snapshot keeps it. With mcp_tool_scan the
+// scan reads each tool's whole description before it is cut to what the
+// snapshot stores, so text past the cut still leaves its findings.
+func (s *Server) snapshotOf(tools, unsupported []mcpclient.Tool) []store.MCPSnapshotTool {
+	scan := s.config.Load().Features["mcp_tool_scan"]
 	out := make([]store.MCPSnapshotTool, 0, len(tools)+len(unsupported))
 	add := func(t mcpclient.Tool, unsupported bool) {
 		desc := t.Description
 		if utf8.RuneCountInString(desc) > 300 {
 			desc = string([]rune(desc)[:300])
 		}
-		out = append(out, store.MCPSnapshotTool{Name: t.Name, Description: desc, SchemaSHA256: schemaHash(t.InputSchema), Unsupported: unsupported})
+		tool := store.MCPSnapshotTool{Name: t.Name, Description: desc, SchemaSHA256: schemaHash(t.InputSchema), Unsupported: unsupported}
+		if scan {
+			tool.Findings = mcpToolFindings(t.Name, t.Description)
+		}
+		out = append(out, tool)
 	}
 	for _, t := range tools {
 		add(t, false)
@@ -149,7 +157,7 @@ func (s *Server) quarantine(ctx context.Context, trust *config.MCPExecutionServe
 	if changed {
 		recordCtx, cancel := s.admissionStepContext(context.WithoutCancel(ctx), "mcp_quarantine_snapshot", 2*time.Second)
 		defer cancel()
-		_, _ = s.store.RecordMCPSnapshotFrom(recordCtx, trust.ID, snapshotOf(tools, unsupported), true, requestIDFrom(ctx))
+		_, _ = s.store.RecordMCPSnapshotFrom(recordCtx, trust.ID, s.snapshotOf(tools, unsupported), true, requestIDFrom(ctx))
 	}
 	return quarantined, changed
 }
@@ -416,7 +424,7 @@ func (s *Server) testMCPManaged(w http.ResponseWriter, r *http.Request) {
 		s.mcpUpstreamProblem(w, r, err, "MCP tool discovery failed for the supported profile")
 		return
 	}
-	snapshot := snapshotOf(tools, mcp.Unsupported())
+	snapshot := s.snapshotOf(tools, mcp.Unsupported())
 	dctx, dcancel = s.adminStoreContext(r.Context(), 5*time.Second)
 	defer dcancel()
 	id, err := s.store.RecordMCPSnapshotFrom(dctx, m.ID, snapshot, false, requestIDOf(r))
@@ -464,6 +472,17 @@ func (s *Server) approveMCPManaged(w http.ResponseWriter, r *http.Request) {
 				problem(w, 400, "invalid_mcp_server", "Team grants must be explicit team IDs")
 				return
 			}
+		}
+		if len(t.Arguments) > 0 && !s.current(r).Features["mcp_argument_conditions"] {
+			// Refused, never dropped: an approval that lost its
+			// conditions would be wider than the reviewer wrote it.
+			problem(w, 404, "feature_disabled", "Argument conditions are disabled (mcp_argument_conditions); approve the tool without arguments or turn the feature on")
+			return
+		}
+		if err := config.ValidateMCPArgumentConditions(t.Arguments); err != nil {
+			// gateway:problem-client the validation error is the gateway's own fixed text with a bound and, at most, the argument name the administrator sent
+			problem(w, 400, "invalid_mcp_argument_condition", "Tool "+t.Name+": "+err.Error())
+			return
 		}
 	}
 	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)

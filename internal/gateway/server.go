@@ -564,6 +564,15 @@ type usageState struct {
 	// durable receipt because the database did not answer, or the usage
 	// backlog. Its usage record skips the synchronous write (shedUsage).
 	shed bool
+	// externalAuthorization is what the external authorization service
+	// decided for the request (externalAllowed, externalDenied or
+	// externalUnavailable), zero when it was not asked;
+	// externalAuthorizationMS how long the decision took. Both sit in the
+	// padding after shed: a field anywhere else grows this struct, which
+	// every request allocates, into the next size class (256 bytes more
+	// per request with the feature off).
+	externalAuthorization   uint8
+	externalAuthorizationMS uint32
 	// subscription names the profile of the person's own provider plan
 	// that paid for the request (subscription_passthrough); empty for
 	// every other request. It is valued as covered, outside dollar budgets.

@@ -199,6 +199,10 @@
   "class": "free",
   "evidence": "integrity audit, shipped: same data; budget: same data"
  },
+ "auto_route_session_hold": {
+  "class": "free",
+  "evidence": "gateway tests with the flag on and off: it changes which permitted alias serves a request and records the reason (session_hold); usage, tokens and cost are measured on the alias that served, as for any routed request"
+ },
  "auto_routing": {
   "class": "free",
   "evidence": "integrity audit, shipped: same data; budget: same data"
@@ -535,6 +539,10 @@
   "class": "free",
   "evidence": "integrity audit, shipped: same data; budget: same data"
  },
+ "external_authorization": {
+  "class": "free",
+  "evidence": "gateway tests with the flag on and off against a local decision service: a refused request is answered 403 or 503 before any provider call and is recorded with its error code and decision like any refused request; an allowed request records the same usage and cost as without the flag"
+ },
  "external_model_catalog": {
   "class": "free",
   "evidence": "integrity audit, shipped: same data; budget: same data"
@@ -807,6 +815,10 @@
   "class": "free",
   "evidence": "integrity audit, shipped: same data; budget: same data"
  },
+ "mcp_argument_conditions": {
+  "class": "free",
+  "evidence": "gateway tests on PostgreSQL with the flag on and off: it gates whether a grant may carry argument conditions; a refused call is answered 403 before anything is sent, its reservation is released as no attempt and its request row records the refusal; no recorded usage or cost value changes"
+ },
  "mcp_aws_sigv4": {
   "class": "free",
   "evidence": "integrity audit, services profile (a local MCP server speaking both revisions, an OIDC and JWT issuer, SAML and skill keys, SCIM, Redis and a Vault dev server in containers): same data"
@@ -906,6 +918,10 @@
  "mcp_token_exchange": {
   "class": "free",
   "evidence": "integrity audit, services profile (a local MCP server speaking both revisions, an OIDC and JWT issuer, SAML and skill keys, SCIM, Redis and a Vault dev server in containers): same data"
+ },
+ "mcp_tool_scan": {
+  "class": "free",
+  "evidence": "gateway tests with the flag on and off: it adds detector names to recorded tool snapshots and nothing else; no request, usage or cost value is read or written"
  },
  "mcp_tool_search": {
   "class": "free",

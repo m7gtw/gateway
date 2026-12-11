@@ -17,6 +17,7 @@ import (
 	_ "github.com/m7gtw/gateway/ee/evalcomments"
 	_ "github.com/m7gtw/gateway/ee/evals"
 	_ "github.com/m7gtw/gateway/ee/evaluationmetrics"
+	_ "github.com/m7gtw/gateway/ee/externalauthz"
 	_ "github.com/m7gtw/gateway/ee/guardrailpolicies"
 	_ "github.com/m7gtw/gateway/ee/keyrotation"
 	_ "github.com/m7gtw/gateway/ee/latencymonitors"

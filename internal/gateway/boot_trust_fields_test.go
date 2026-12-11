@@ -169,9 +169,10 @@ func TestCloneBootTrustPrivateFieldInventory(t *testing.T) {
 		"Prompts":          []config.PromptDefinition{{ID: "private-prompt", Messages: []config.PromptMessage{{Role: "user", Content: "sentinel"}}}},
 		"PlanEntitlements": config.PlanEntitlementsConfig{Plans: []config.EntitlementPlan{{ID: "private-plan", Rights: []string{"exact_cache"}}}, TeamBindings: []config.TeamPlanBinding{{TeamID: "team", PlanID: "private-plan"}}},
 		"DocsSite":         config.DocsSite{Dir: "private-docs-dir"}, "JWTAuth": &config.JWTAuthConfig{IssuerURL: "https://private.example", Algorithms: []string{"RS256"}, Bindings: []config.JWTSubjectBinding{{Subject: "private", KeyID: "key"}}},
-		"MCPExecution":    config.MCPExecutionConfig{ProtocolVersion: "2025-11-25", Servers: []config.MCPExecutionServer{{ID: "private-mcp", ApprovedSchemas: map[string]string{"tool": "private-hash"}, OAuth: &config.MCPOAuthClient{ClientID: "private-client", Scopes: []string{"tool:read"}}}}},
-		"VectorStores":    config.VectorStoresConfig{MaxDocuments: 13, Stores: []config.DeclaredVectorStore{{ID: "private-store", SharedWith: []string{"team"}}}},
-		"PriceBookSource": "console", "ResiliencySource": "yaml", "SecretManager": config.SecretManagerConfig{Kind: "vault", Names: []string{"CLONE_PRIVATE_NAME"}},
+		"MCPExecution":          config.MCPExecutionConfig{ProtocolVersion: "2025-11-25", Servers: []config.MCPExecutionServer{{ID: "private-mcp", ApprovedSchemas: map[string]string{"tool": "private-hash"}, OAuth: &config.MCPOAuthClient{ClientID: "private-client", Scopes: []string{"tool:read"}}}}},
+		"ExternalAuthorization": config.ExternalAuthorization{Endpoint: "https://private-decisions.example/v1/data/authz/allow", Timeout: "70ms", BearerTokenEnv: "CLONE_PRIVATE_DECISION_TOKEN"},
+		"VectorStores":          config.VectorStoresConfig{MaxDocuments: 13, Stores: []config.DeclaredVectorStore{{ID: "private-store", SharedWith: []string{"team"}}}},
+		"PriceBookSource":       "console", "ResiliencySource": "yaml", "SecretManager": config.SecretManagerConfig{Kind: "vault", Names: []string{"CLONE_PRIVATE_NAME"}},
 		"LogDestinations":            []config.LogDestination{{ID: "private-log", Type: "http", AuthHeaderEnv: "CLONE_PRIVATE_LOG_AUTH"}},
 		"CostAdjustments":            config.CostAdjustments{Discounts: map[string]float64{"global": 0.1}, Margins: map[string]config.CostMargin{"global": {Percent: 0.2}}},
 		"ModelRegistry":              config.ModelRegistryConfig{FetchTimeout: "40s", CacheTTL: "20m"},
@@ -293,6 +294,26 @@ func TestCloneMCPPrivateMutableOwnership(t *testing.T) {
 				t.Fatal("private MCP material escaped config JSON")
 			}
 		})
+	}
+}
+
+// A grant's argument conditions survive a configuration clone, so a
+// configuration applied from the console never drops one, and the clone
+// shares none of them with its source.
+func TestCloneMCPArgumentConditions(t *testing.T) {
+	ceiling := 100.0
+	source := config.Config{MCPExecution: config.MCPExecutionConfig{Servers: []config.MCPExecutionServer{{ID: "mcp", Tools: []config.MCPToolGrant{{Name: "create_issue", AllowedTeamIDs: []string{"team"}, Arguments: []config.MCPArgumentCondition{{Name: "repo", AllowedValues: []string{"acme/web"}}, {Name: "limit", Max: &ceiling}}}}}}}}
+	clone, err := cloneConfig(&source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := clone.MCPExecution.Servers[0].Tools[0].Arguments
+	if !reflect.DeepEqual(got, source.MCPExecution.Servers[0].Tools[0].Arguments) {
+		t.Fatalf("the clone lost the conditions: %+v", got)
+	}
+	got[0].AllowedValues[0], *got[1].Max = "acme/billing", 1e9
+	if kept := source.MCPExecution.Servers[0].Tools[0].Arguments; kept[0].AllowedValues[0] != "acme/web" || *kept[1].Max != 100 {
+		t.Fatalf("a change to the clone widened the source's conditions: %+v", kept)
 	}
 }
 

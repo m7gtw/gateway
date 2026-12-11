@@ -7,6 +7,7 @@ import (
 	"errors"
 	"math/big"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -295,7 +296,11 @@ func (s *Server) mcpScheduledManagedDrift(ctx context.Context, trust *config.MCP
 	sort.Strings(stored.AddedTools)
 	sort.Strings(stored.RemovedTools)
 	sort.Strings(stored.ChangedTools)
-	if len(stored.AddedTools)+len(stored.RemovedTools)+len(stored.ChangedTools) == 0 {
+	// A tool whose scan findings alone differ (findings_changed) is not
+	// drift: the server lists what it listed. Its snapshot is still
+	// recorded, so the findings reach the review screen, but no tool is
+	// reported changed and no drift alert is raised: the scan is advice.
+	if len(stored.AddedTools)+len(stored.RemovedTools)+len(stored.ChangedTools) == 0 && !slices.ContainsFunc(changes, func(ch store.MCPSnapshotChange) bool { return ch.Change == "findings_changed" }) {
 		return
 	}
 	live := map[string]store.MCPSnapshotTool{}

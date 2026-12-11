@@ -59,7 +59,7 @@ type MCPBootSnapshotSummary struct {
 func (s *Store) RecordMCPBootSnapshot(ctx context.Context, serverID, endpoint string, tools []MCPSnapshotTool, source, protocol, requestID string) (int64, bool, error) {
 	clean := make([]MCPSnapshotTool, len(tools))
 	for i, t := range tools {
-		clean[i] = MCPSnapshotTool{Name: t.Name, SchemaSHA256: t.SchemaSHA256, Unsupported: t.Unsupported, DescriptionSHA256: t.DescriptionSHA256}
+		clean[i] = MCPSnapshotTool{Name: t.Name, SchemaSHA256: t.SchemaSHA256, Unsupported: t.Unsupported, DescriptionSHA256: t.DescriptionSHA256, Findings: t.Findings}
 	}
 	raw, err := json.Marshal(clean)
 	if err != nil {

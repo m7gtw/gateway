@@ -202,7 +202,10 @@ func (s *Server) countCaller(w http.ResponseWriter, r *http.Request, k *config.K
 	return s.admitConcurrency(w, r, k) && s.countRequest(w, r, k, moderation)
 }
 
-// countRequest counts the request once in the RPM counters of k.
+// countRequest counts the request once in the RPM counters of k. A request
+// it counts is then put to the external authorization service, when one is
+// configured: last, about a request the gateway itself admitted, and once,
+// because a request is counted once.
 func (s *Server) countRequest(w http.ResponseWriter, r *http.Request, k *config.Key, moderation bool) bool {
 	u := usageFor(r)
 	if u != nil && u.countedKey == k.ID || countedByParent(r, k) {
@@ -232,7 +235,7 @@ func (s *Server) countRequest(w http.ResponseWriter, r *http.Request, k *config.
 	if u != nil {
 		u.countedKey = k.ID
 	}
-	return true
+	return s.externallyAuthorized(w, r, k)
 }
 
 type countedParentKey struct{}

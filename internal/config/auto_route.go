@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 	"unicode/utf8"
 )
 
@@ -44,6 +45,94 @@ type AutoRoute struct {
 	ModalityRouting bool `yaml:"modality_routing,omitempty" json:"modality_routing,omitempty"`
 	// Complexity tunes the local complexity score (complexity).
 	Complexity *ComplexityTuning `yaml:"complexity,omitempty" json:"complexity,omitempty"`
+	// Session keeps a session on the tier or route its requests reached
+	// (semantic and complexity; auto_route_session_hold).
+	Session *AutoRouteSession `yaml:"session,omitempty" json:"session,omitempty"`
+}
+
+// AutoRouteSession holds a session of a semantic or complexity router where
+// its earlier requests were served, so a short follow-up does not drop the
+// conversation to a cheaper model and lose the provider's prompt cache. It
+// needs a session identifier; without one every request is judged alone.
+type AutoRouteSession struct {
+	// Mode is hold_highest (complexity only, and its default: the session
+	// is served by the highest tier any of its requests reached) or
+	// pin_first (the session stays on the first tier or route decided for
+	// it; the only mode of semantic, and its default).
+	Mode string `yaml:"mode,omitempty" json:"mode,omitempty"`
+	// Header names the request header carrying the session identifier
+	// (default X-Gateway-Session-Id), with the rules of affinity.header.
+	Header string `yaml:"header,omitempty" json:"header,omitempty"`
+	// TTL is how long a hold lives after the session's last request
+	// (1m..24h; default 1h).
+	TTL string `yaml:"ttl,omitempty" json:"ttl,omitempty"`
+	// MaxEntries bounds the sessions this alias tracks per replica
+	// (100..100000; default 10000); past it the least recently used goes.
+	MaxEntries int `yaml:"max_entries,omitempty" json:"max_entries,omitempty"`
+}
+
+const (
+	SessionHoldHighest  = "hold_highest"
+	SessionHoldPinFirst = "pin_first"
+)
+
+// EffectiveSessionMode is the hold mode of a router with a session block:
+// the configured one, else hold_highest on tiers and pin_first on routes.
+func (a AutoRoute) EffectiveSessionMode() string {
+	if a.Session != nil && a.Session.Mode != "" {
+		return a.Session.Mode
+	}
+	if a.Strategy == "complexity" {
+		return SessionHoldHighest
+	}
+	return SessionHoldPinFirst
+}
+
+// HeaderName is the canonical session header.
+func (h AutoRouteSession) HeaderName() string {
+	return RoutingAffinityPolicy{Header: h.Header}.HeaderName()
+}
+
+// TTLDuration is the parsed TTL; validation guarantees the bounds.
+func (h AutoRouteSession) TTLDuration() time.Duration {
+	return RoutingAffinityPolicy{TTL: h.TTL}.TTLDuration()
+}
+
+// Capacity is the effective per-replica session bound.
+func (h AutoRouteSession) Capacity() int {
+	return RoutingAffinityPolicy{MaxEntries: h.MaxEntries}.Capacity()
+}
+
+// validateAutoRouteSession checks the session block of a semantic or
+// complexity router.
+func validateAutoRouteSession(c *Config, id string, a *AutoRoute) error {
+	h := a.Session
+	if h == nil {
+		return nil
+	}
+	if !c.Features["auto_route_session_hold"] {
+		return fmt.Errorf("auto-routed model %q: session requires the auto_route_session_hold feature", id)
+	}
+	switch {
+	case h.Mode == "" || h.Mode == SessionHoldPinFirst:
+	case h.Mode == SessionHoldHighest && a.Strategy == "complexity":
+	case h.Mode == SessionHoldHighest:
+		return fmt.Errorf("auto-routed model %q: session mode hold_highest needs the tiers of the complexity strategy; semantic routes have no order, use pin_first", id)
+	default:
+		return fmt.Errorf("auto-routed model %q: session mode must be hold_highest or pin_first", id)
+	}
+	if h.Header != "" && !validAffinityHeader(h.Header) {
+		return fmt.Errorf("auto-routed model %q: session header must be 1..64 letters, digits or dashes and not a credential or hop-by-hop header", id)
+	}
+	if h.TTL != "" {
+		if d, err := time.ParseDuration(h.TTL); err != nil || d < time.Minute || d > 24*time.Hour {
+			return fmt.Errorf("auto-routed model %q: session ttl must be a duration from 1m to 24h", id)
+		}
+	}
+	if h.MaxEntries != 0 && (h.MaxEntries < 100 || h.MaxEntries > 100000) {
+		return fmt.Errorf("auto-routed model %q: session max_entries must be 100..100000", id)
+	}
+	return nil
 }
 
 // InputModalities are the kinds of request input an alias may declare it
@@ -401,10 +490,21 @@ func (c *Config) validateRoutingModes() error {
 			if err := validateTrajectory(m.ID, a, candidate, plainChat); err != nil {
 				return err
 			}
+			if a.Session != nil {
+				return fmt.Errorf("auto-routed model %q: session belongs to the semantic and complexity strategies; the trajectory strategy holds sessions with trajectory.hold", m.ID)
+			}
 			if total += a.EffectiveTrajectory().EffectiveHold().Capacity(); total > MaxAffinityEntriesTotal {
 				return fmt.Errorf("trajectory hold max_entries of every alias together exceed %d", MaxAffinityEntriesTotal)
 			}
 			continue
+		}
+		if err := validateAutoRouteSession(c, m.ID, a); err != nil {
+			return err
+		}
+		if a.Session != nil {
+			if total += a.Session.Capacity(); total > MaxAffinityEntriesTotal {
+				return fmt.Errorf("session and trajectory hold max_entries of every alias together exceed %d", MaxAffinityEntriesTotal)
+			}
 		}
 		if a.Strategy == "complexity" {
 			if err := validateComplexity(m.ID, a, candidate, plainChat); err != nil {

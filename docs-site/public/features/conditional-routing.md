@@ -73,6 +73,21 @@ The full model-write JSON envelope also retains its 400 KiB (409600-byte) bound:
 
 The API and console use the same typed definition, in parameter catalog **V19** (107 definitions) and later; the current console uses **V21** (109 definitions), with the same condition profile. Lower catalog selectors and the omitted V1 response do not include it.
 
+## Why there is no policy language
+
+A condition here is a typed list, not an expression, and that is true of every policy in m7gtw: team policies, guardrail policies, [MCP tool grants](/docs/features/mcp-execution/#argument-conditions), budgets and console roles. The gateway has no rule language, embedded policy engine, regular expression or wildcard in any of them. This is a decision, not a missing feature:
+
+- **A condition can only narrow.** A typed list of key IDs, team IDs or tags removes targets from what the caller may already use. An expression can be written to do the opposite by accident (a negation, a misplaced `or`), and nothing short of testing every input shows it.
+- **Every condition has a bound you can read.** 32 IDs, 8 tag names, 16,384 bytes. The cost of checking one is a few map lookups, the same on every request. An expression's cost depends on what someone wrote.
+- **A mistake is refused when you save, not found in production.** An unknown field, a wrong type or an ID that does not exist fails the load or the save with the reason. An expression that is valid and wrong is accepted.
+- **The person reviewing is not the person who wrote it.** A list of teams reads the same to both. The console builds its editor from the same typed definition, so there is no second form of the rule to keep in step.
+- **There is one source of truth.** Keys, teams and tags live in the gateway's database and change at run time. A policy engine would need a copy of them, pushed on every change or sent on every call.
+- **Less code that decides who gets through.** A policy engine is a large dependency on the path that authorizes every request, with its own language, its own advisories and its own audit trail beside the gateway's.
+
+When a condition you need cannot be expressed, the answer is a new typed field with its own bounds, not a language: say what the request carries, what should match and what must never match.
+
+If you already run a policy server and want its rules applied to gateway traffic, [external authorization](/docs/features/external-authorization/) (Enterprise) asks it for one decision per request. That keeps the language where it already lives, outside the gateway, and the answer can only refuse.
+
 ## Selection, weights and fallback
 
 A target without `when` is eligible for everyone who is otherwise authorized for the alias. A matching condition makes its target eligible; a nonmatching condition excludes it. There is **no implicit conditional-first priority**. Existing [weights and capacity](/docs/features/routing-and-admission/) and [strategies](/docs/features/routing-strategies/) choose among the eligible set, and fallback/retry cannot reintroduce an excluded target. Existing `target.tags` restrictions also apply.

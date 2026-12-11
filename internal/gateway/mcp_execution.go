@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"slices"
+	"strconv"
 	"time"
 
 	"github.com/m7gtw/gateway/internal/config"
@@ -14,6 +15,11 @@ import (
 	"github.com/m7gtw/gateway/internal/mcpclient"
 	"github.com/m7gtw/gateway/internal/telemetry"
 )
+
+// mcpArgumentDenied is the refusal of a call whose arguments fall outside
+// the conditions of its tool grant: an authorization refusal, apart from a
+// schema error (invalid_arguments) and from a guardrail block.
+const mcpArgumentDenied = "mcp_argument_denied"
 
 func mcpToolAllowed(grant config.MCPToolGrant, key *config.Key) bool {
 	// Each configured axis is required (AND); lists within an axis are alternatives (OR).
@@ -125,6 +131,9 @@ func (s *Server) mcpExecute(w http.ResponseWriter, r *http.Request, call bool) {
 	r = r.WithContext(ctx)
 	name := ""
 	args := json.RawMessage(`{}`)
+	// conditions are the argument conditions of the grant that allows
+	// this call (mcp_argument_conditions).
+	var conditions []config.MCPArgumentCondition
 	if call {
 		deadline, _ := ctx.Deadline()
 		if err := controller.SetReadDeadline(deadline); err != nil {
@@ -159,6 +168,7 @@ func (s *Server) mcpExecute(w http.ResponseWriter, r *http.Request, call bool) {
 		for _, grant := range trust.Tools {
 			if grant.Name == name && mcpToolAllowed(grant, k) {
 				allowed = true
+				conditions = grant.Arguments
 			}
 		}
 		allowed = allowed && s.current(r).GroupToolAllowed(k.GroupRefs, s.mcpRegistryScopes(r, trust.ID), trust.ID, name)
@@ -207,6 +217,17 @@ func (s *Server) mcpExecute(w http.ResponseWriter, r *http.Request, call bool) {
 	if call {
 		var ok bool
 		if args, ok = s.mcpGuardArguments(w, r, trust.ID, args); !ok {
+			return
+		}
+		// The grant's argument conditions read what the server would get,
+		// after any mask, and before anything is sent. They are part of
+		// the grant, so they hold whatever the flag says now: turning
+		// mcp_argument_conditions off stops new conditions, never lifts
+		// one. The refusal names the argument (the operator's own word),
+		// never the value, and is the record's outcome in the audit trail.
+		if denied := config.MCPArgumentsAllowed(conditions, args); denied != "" {
+			// gateway:problem-client the argument name is the operator's own configured word, bounded and without control characters; the value is never echoed
+			problem(w, 403, mcpArgumentDenied, "The grant for this tool does not allow the value sent for the argument "+strconv.Quote(denied))
 			return
 		}
 	}

@@ -111,6 +111,9 @@ type MCPToolGrant struct {
 	// Description is optional operator-reviewed text for tool search;
 	// a boot grant never copies the upstream's own description.
 	Description string `yaml:"description,omitempty"`
+	// Arguments narrows the grant by the values of named arguments
+	// (mcp_argument_conditions); every condition must hold.
+	Arguments []MCPArgumentCondition `yaml:"arguments,omitempty"`
 }
 
 var mcpToolName = lazyregexp.New(`^[A-Za-z0-9_.-]{1,128}$`)
@@ -286,6 +289,12 @@ func (c *Config) ValidateMCPExecution() error {
 	if c.Features["mcp_discovery_history"] && !c.Features["mcp_connect"] {
 		return fmt.Errorf("mcp_discovery_history requires mcp_connect")
 	}
+	if c.Features["mcp_tool_scan"] && !c.Features["mcp_execution"] {
+		return fmt.Errorf("mcp_tool_scan requires mcp_execution")
+	}
+	if c.Features["mcp_argument_conditions"] && !c.Features["mcp_execution"] {
+		return fmt.Errorf("mcp_argument_conditions requires mcp_execution")
+	}
 	if c.Features["mcp_execution_audit"] && !c.Features["mcp_execution"] {
 		return fmt.Errorf("mcp_execution_audit requires mcp_execution")
 	}
@@ -348,6 +357,14 @@ func (c *Config) ValidateMCPExecution() error {
 			}
 			if len(tool.AllowedTeamIDs)+len(tool.AllowedKeyIDs) == 0 || len(tool.AllowedTeamIDs) > 128 || len(tool.AllowedKeyIDs) > 128 {
 				return fmt.Errorf("mcp_execution tool requires a bounded nonempty identity allowlist")
+			}
+			if len(tool.Arguments) > 0 && !c.Features["mcp_argument_conditions"] {
+				// Refused, never ignored: a condition that silently did
+				// nothing would leave the grant wider than it was written.
+				return fmt.Errorf("mcp_execution server %s tool %s: arguments requires the mcp_argument_conditions feature", server.ID, tool.Name)
+			}
+			if err := ValidateMCPArgumentConditions(tool.Arguments); err != nil {
+				return fmt.Errorf("mcp_execution server %s tool %s: %w", server.ID, tool.Name, err)
 			}
 			for _, list := range [][]string{tool.AllowedTeamIDs, tool.AllowedKeyIDs} {
 				ids := map[string]bool{}

@@ -700,6 +700,16 @@ func TestConfigurationInventoryFrozenReachableYAMLContract(t *testing.T) {
 		{Path: "mcp_execution.servers[].token_exchange.scopes", Type: "[]string", Owner: "MCPTokenExchange", Source: "internal/config/mcp_token_exchange.go", Shape: "list", Terminal: true},
 		{Path: "mcp_execution.servers[].token_exchange.allowed_key_ids", Type: "[]string", Owner: "MCPTokenExchange", Source: "internal/config/mcp_token_exchange.go", Shape: "list", Terminal: true},
 		{Path: "mcp_execution.servers[].tools[].description", Type: "string", Owner: "MCPToolGrant", Source: "internal/config/mcp_execution.go", Shape: "scalar", Terminal: true},
+		// The external authorization service.
+		{Path: "external_authorization", Type: "ExternalAuthorization", Owner: "Config", Source: "internal/config/config.go", Shape: "object"},
+		{Path: "external_authorization.endpoint", Type: "string", Owner: "ExternalAuthorization", Source: "internal/config/external_authorization.go", Shape: "scalar", Terminal: true},
+		{Path: "external_authorization.timeout", Type: "string", Owner: "ExternalAuthorization", Source: "internal/config/external_authorization.go", Shape: "scalar", Terminal: true},
+		{Path: "external_authorization.bearer_token_env", Type: "string", Owner: "ExternalAuthorization", Source: "internal/config/external_authorization.go", Shape: "scalar", Terminal: true},
+		// Argument conditions on MCP tool grants.
+		{Path: "mcp_execution.servers[].tools[].arguments", Type: "[]MCPArgumentCondition", Owner: "MCPToolGrant", Source: "internal/config/mcp_execution.go", Shape: "list"},
+		{Path: "mcp_execution.servers[].tools[].arguments[].name", Type: "string", Owner: "MCPArgumentCondition", Source: "internal/config/mcp_argument_conditions.go", Shape: "scalar", Terminal: true},
+		{Path: "mcp_execution.servers[].tools[].arguments[].allowed_values", Type: "[]string", Owner: "MCPArgumentCondition", Source: "internal/config/mcp_argument_conditions.go", Shape: "list", Terminal: true},
+		{Path: "mcp_execution.servers[].tools[].arguments[].max", Type: "*float64", Owner: "MCPArgumentCondition", Source: "internal/config/mcp_argument_conditions.go", Shape: "scalar", Terminal: true},
 		// Governed attribution groups.
 		{Path: "attribution_groups", Type: "AttributionGroupPolicy", Owner: "Config", Source: "internal/config/config.go", Shape: "object"},
 		{Path: "attribution_groups.groups", Type: "[]AttributionGroup", Owner: "AttributionGroupPolicy", Source: "internal/config/attribution_groups.go", Shape: "list"},
@@ -1266,6 +1276,12 @@ func TestConfigurationInventoryFrozenReachableYAMLContract(t *testing.T) {
 		// Modality routing on auto routes and the declared input of an alias.
 		{Path: "models[].input_modalities", Type: "[]string", Owner: "Model", Source: "internal/config/config.go", Shape: "list", Terminal: true},
 		{Path: "models[].auto_route.modality_routing", Type: "bool", Owner: "AutoRoute", Source: "internal/config/auto_route.go", Shape: "scalar", Terminal: true},
+		// Session hold on semantic and complexity auto routes.
+		{Path: "models[].auto_route.session", Type: "*AutoRouteSession", Owner: "AutoRoute", Source: "internal/config/auto_route.go", Shape: "object"},
+		{Path: "models[].auto_route.session.mode", Type: "string", Owner: "AutoRouteSession", Source: "internal/config/auto_route.go", Shape: "scalar", Terminal: true},
+		{Path: "models[].auto_route.session.header", Type: "string", Owner: "AutoRouteSession", Source: "internal/config/auto_route.go", Shape: "scalar", Terminal: true},
+		{Path: "models[].auto_route.session.ttl", Type: "string", Owner: "AutoRouteSession", Source: "internal/config/auto_route.go", Shape: "scalar", Terminal: true},
+		{Path: "models[].auto_route.session.max_entries", Type: "int", Owner: "AutoRouteSession", Source: "internal/config/auto_route.go", Shape: "scalar", Terminal: true},
 		// Complexity score tuning: weights, keyword lists, length thresholds.
 		{Path: "models[].auto_route.complexity", Type: "*ComplexityTuning", Owner: "AutoRoute", Source: "internal/config/auto_route.go", Shape: "object"},
 		{Path: "models[].auto_route.complexity.weights", Type: "*ComplexityWeights", Owner: "ComplexityTuning", Source: "internal/config/auto_route.go", Shape: "object"},
@@ -1500,7 +1516,7 @@ func TestConfigurationInventoryFrozenReachableYAMLContract(t *testing.T) {
 		}
 	}
 	expected := map[string]int{"server-lifecycle": 5, "network-connections": 9, "network-storage": 3, "storage": 9, "admission-runtime": 11, "stream-clocks-resilience": 25, "cache": 28, "observability-limits": 84, "bootstrap-trust-providers": 74, "routing-guardrails-finance": 150, "entity-schemas-presentation": 121, "registry-closure": 1}
-	if len(current) != 1613 || len(roots) != 43 || len(terminal) != 439 || containers != 81 || !reflect.DeepEqual(groups, expected) {
+	if len(current) != 1626 || len(roots) != 43 || len(terminal) != 439 || containers != 81 || !reflect.DeepEqual(groups, expected) {
 		t.Fatal("finite registered inventory partition changed")
 	}
 	b, err := json.Marshal(ParameterDefinitionsV11())

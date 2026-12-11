@@ -52,6 +52,9 @@ type autoRouteDecision struct {
 	// Modality says what modality routing did with image, audio or file
 	// input (auto_route.modality_routing).
 	Modality *modalityOutcome `json:"modality,omitempty"`
+	// Hold says what the session hold of a semantic or complexity router
+	// did (auto_route.session).
+	Hold *sessionHoldOutcome `json:"session_hold,omitempty"`
 	// The rest explains a trajectory decision. Detail is why
 	// nothing was decided, Override which override fired, Direction a move
 	// to another tier, Transition what the turn did to the prompt cache.
@@ -77,6 +80,9 @@ type autoRouteInput struct {
 	// and testState stands for the session's record in that test.
 	dryRun    bool
 	testState *trajectoryState
+	// testHold stands for the session's hold of a semantic or complexity
+	// router in that test.
+	testHold *sessionHoldState
 	// modalities is the request's non-text input, read only when the
 	// router has modality_routing on.
 	modalities inputModalities
@@ -300,7 +306,6 @@ func (s *Server) decideAutoRoute(ctx context.Context, c *config.Config, k *confi
 
 func (s *Server) decideStrategy(ctx context.Context, c *config.Config, k *config.Key, m *config.Model, in autoRouteInput, permitted func(string) bool) autoRouteDecision {
 	a := m.AutoRoute
-	text, requestID := in.history.lastUserText, in.requestID
 	d := autoRouteDecision{Route: "default", Target: a.Default, Scores: []autoRouteScore{}}
 	if !permitted(a.Default) {
 		d.Target = ""
@@ -314,6 +319,22 @@ func (s *Server) decideStrategy(ctx context.Context, c *config.Config, k *config
 		}
 		return s.trajectoryDecision(ctx, d, c, k, m, in, permitted)
 	}
+	hold := s.sessionHoldTurn(c, m, in, permitted)
+	if hold != nil && hold.pinned(&d) {
+		return d
+	}
+	d = s.decideRequest(ctx, d, c, k, m, in, permitted)
+	if hold != nil {
+		hold.apply(&d)
+	}
+	return d
+}
+
+// decideRequest decides a semantic or complexity request on what it carries
+// alone.
+func (s *Server) decideRequest(ctx context.Context, d autoRouteDecision, c *config.Config, k *config.Key, m *config.Model, in autoRouteInput, permitted func(string) bool) autoRouteDecision {
+	a := m.AutoRoute
+	text, requestID := in.history.lastUserText, in.requestID
 	if text == "" {
 		d.Reason = "no_text"
 		return d
@@ -401,6 +422,10 @@ func (s *Server) routeAutoModel(w http.ResponseWriter, r *http.Request, k *confi
 	if trajectory {
 		in.session = s.trajectorySession(r, k, model)
 	}
+	sessionHold, holdsSessions := sessionHoldAlias(c, model)
+	if holdsSessions {
+		in.session = s.routerSession(r, k, model, "routing-session-hold-v1", sessionHold.Header)
+	}
 	started := time.Now()
 	d := s.decideAutoRoute(r.Context(), c, k, model, in)
 	elapsed := time.Since(started)
@@ -429,10 +454,14 @@ func (s *Server) routeAutoModel(w http.ResponseWriter, r *http.Request, k *confi
 	facts := &autoRouteFacts{alias: model.ID, strategy: strategy, route: d.Route, reason: d.Reason, detail: d.Detail, override: d.Override, direction: d.Direction, transition: d.Transition, target: d.Target, confidence: d.Score, holdRemaining: d.HoldRemaining, windowResults: d.WindowResults, stateless: d.Stateless, scored: trajectory}
 	facts.baseline = s.autoRouteBaseline(c, k, a)
 	w.Header().Set("X-Gateway-Auto-Route", d.Route)
-	if !trajectory && d.Reason == "modality_escalation" {
-		// The other strategies say their reason only when the input moved
-		// the request: a fixed word.
+	if !trajectory && (d.Reason == "modality_escalation" || d.Reason == "session_hold") {
+		// The other strategies say their reason only when the input or the
+		// session's hold moved the request: a fixed word.
 		w.Header().Set("X-Gateway-Auto-Route-Reason", d.Reason)
+	}
+	if holdsSessions && in.session == nil {
+		// Counted, so a hold that silently does nothing is visible.
+		s.trajectory.stateless(c, model.ID, sessionHold.Capacity())
 	}
 	if trajectory {
 		// The reason and the cache transition are fixed words; nothing of
@@ -537,6 +566,9 @@ func (s *Server) testAutoRoute(w http.ResponseWriter, r *http.Request) {
 		// Modalities stands for non-text input (image, audio, file)
 		// without sending it; content parts in messages count as well.
 		Modalities []string `json:"modalities"`
+		// SessionHold is the tier or route a session of a router with
+		// auto_route.session holds, to test a request as that session.
+		SessionHold string `json:"session_hold"`
 	}
 	if !decodeAdminJSON(w, r, &input, 1<<20) {
 		return
@@ -580,6 +612,21 @@ func (s *Server) testAutoRoute(w http.ResponseWriter, r *http.Request) {
 	} else if len(input.Modalities) > 0 {
 		problem(w, 400, "invalid_request", "modalities needs auto_route.modality_routing on this model")
 		return
+	}
+	if input.SessionHold != "" {
+		// The session's hold as a request would find it: a configured tier
+		// of a complexity router or a route of a semantic one.
+		held := sessionHoldState{valid: true, tier: -1, route: aliasHash(input.SessionHold)}
+		known := slices.ContainsFunc(a.Routes, func(r config.AutoRouteRoute) bool { return r.Name == input.SessionHold })
+		if a.Strategy == "complexity" {
+			held = sessionHoldState{valid: true, tier: slices.Index(config.ComplexityTiers, input.SessionHold)}
+			known = a.Tiers[input.SessionHold] != ""
+		}
+		if _, ok := sessionHoldAlias(c, model); !ok || !known {
+			problem(w, 400, "invalid_request", "session_hold is a configured tier or route of a router with auto_route.session")
+			return
+		}
+		in.testHold = &held
 	}
 	if input.Position != "" || input.Hold != 0 {
 		position := slices.Index(config.ComplexityTiers, input.Position)

@@ -190,6 +190,7 @@ features:
   provider_credential_pools: false # weight only proven stateless text Chat; explicit primary for every other path
   provider_credential_cooldowns: false # future weighted-selection exclusion; requires provider_credential_pools; no new retries
   source_ip_controls: false # boot trust and key/admin CIDR enforcement; rollout required
+  external_authorization: false # Enterprise, boot: one fail-closed HTTP decision per counted request at external_authorization.endpoint; it can only refuse; rollout required; see https://m7gtw.com/docs/features/external-authorization/
   client_ip_logging: false # opt-in stdout/OTLP only; requires source_ip_controls; no ledger/SQL-history IP
   provider_key_rotation: false # current-key versioned writes and optional previous-key reads; boot/rollout only
   session_key_rotation: false # current-only signing plus bounded previous-key verification; boot/rollout only
@@ -300,6 +301,7 @@ features:
   context_overflow: false # Per-alias context_overflow policy: escalate, truncate oldest turns or summarize them with a named alias; refused otherwise; requires context_window_check
   routing_affinity: false # Sticky session/key routing; requires an explicit per-alias affinity policy.
   tool_aware_routing: false # Auto-routing strategy trajectory: tool results move an agent session across tiers; requires auto_routing.
+  auto_route_session_hold: false # Session hold on semantic and complexity auto routes (auto_route.session): a session never routes down while its hold lives; requires auto_routing.
   shared_routing_state: false # Latency, occupancy, destination ceilings and affinity pins shared across replicas through PostgreSQL; falls back to local state.
   weighted_routing: true
   destination_limits: true
@@ -423,6 +425,8 @@ features:
   mcp_code_mode: false # Bounded discover/schema/execute of authorized MCP tools from a sandboxed JavaScript program; requires extension_javascript and mcp_execution; see https://m7gtw.com/docs/features/mcp-code-mode/
   mcp_openapi_tools: false # Import OpenAPI documents as draft API tools, callable only after per-tool review; bounds in mcp_execution.openapi; requires mcp_connect; see https://m7gtw.com/docs/features/mcp-openapi-tools/
   mcp_discovery_history: false # Snapshot provenance, diffs and grant revisions for console-managed MCP servers; re-approval names the reviewed base snapshot; requires mcp_connect; see https://m7gtw.com/docs/features/mcp-discovery-history/
+  mcp_argument_conditions: false # MCP tool grants may restrict named arguments to a list of exact values or a numeric ceiling; a call outside them answers 403 mcp_argument_denied; requires mcp_execution; see https://m7gtw.com/docs/features/mcp-execution/#argument-conditions
+  mcp_tool_scan: false # Review-time scan of MCP tool names and descriptions; findings are shown in the review screen and decide nothing; requires mcp_execution; see https://m7gtw.com/docs/features/mcp-discovery-history/#tool-listing-scan
   mcp_submissions: false # Team administrators propose MCP servers for their team; global review and approval only for that team; requires mcp_connect; see https://m7gtw.com/docs/features/mcp-delegation/
   mcp_session_management: false # List and terminate MCP ingress sessions (team roles for their teams), audited; requires mcp_ingress; see https://m7gtw.com/docs/features/mcp-delegation/
   mcp_connect: false # Console add/import of remote MCP servers: draft → test snapshot → per-tool, per-team approval pinned to schema hash; drift quarantines

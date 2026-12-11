@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { MCPCatalog, catalogServerID } from "./MCPCatalog";
 import { MCPDiscoveryHistory } from "./MCPDiscoveryHistory";
+import {
+  MCPArgumentConditions,
+  type ArgumentCondition,
+} from "./MCPArgumentConditions";
 import { FlaskConical, Plus, ShieldCheck, Upload, X } from "lucide-react";
 import { api, can, time, type Config, type Team } from "./api";
 import { Empty } from "./components";
@@ -14,6 +18,20 @@ type SnapshotTool = {
   schema_sha256: string;
   // Outside the validated JSON Schema profile: shown, never approvable.
   unsupported?: boolean;
+  // What the listing scan matched in the name and whole description
+  // (mcp_tool_scan): detector names, never the text.
+  findings?: string[];
+};
+
+// What each finding of the listing scan means to a reviewer.
+const findingLabels: Record<string, string> = {
+  prompt_injection: "injection phrasing",
+  hidden_instruction: "an instruction hidden from the user",
+  tool_redirection: "tells the model which tools to call",
+  hidden_characters: "invisible characters",
+  sensitive_path: "names a credential file",
+  secret_key: "contains a secret key",
+  private_key: "contains a private key",
 };
 type Managed = {
   id: string;
@@ -35,6 +53,7 @@ type Managed = {
     name: string;
     schema_sha256: string;
     allowed_team_ids: string[];
+    arguments?: ArgumentCondition[];
   }[];
   latest_snapshot?: { id: number; captured_at: string; tools: SnapshotTool[] };
 };
@@ -51,6 +70,8 @@ type Mapping = {
 type Review = {
   server: Managed;
   grants: Record<string, string[]>;
+  // Argument conditions per tool, sent with its grant.
+  conditions: Record<string, ArgumentCondition[]>;
   notes: string;
   mapping?: Record<string, Mapping>;
   base_url?: string;
@@ -87,6 +108,7 @@ export function MCPServersPage({
   // Diffs, lineage and grant revisions; a re-approval names its
   // reviewed base snapshot.
   const history = Boolean(config.features.mcp_discovery_history);
+  const argumentConditions = Boolean(config.features.mcp_argument_conditions);
   const [items, setItems] = useState<Managed[]>([]);
   const [teams, setTeams] = useState<Team[]>([]);
   const [message, setMessageState] = useState({ text: "", ok: true });
@@ -145,8 +167,12 @@ export function MCPServersPage({
     );
   function openReview(m: Managed) {
     const grants: Record<string, string[]> = {};
-    for (const a of m.approvals) grants[a.name] = [...a.allowed_team_ids];
-    setReview({ server: m, grants, notes: "", acknowledge: false });
+    const conditions: Record<string, ArgumentCondition[]> = {};
+    for (const a of m.approvals) {
+      grants[a.name] = [...a.allowed_team_ids];
+      if (a.arguments?.length) conditions[a.name] = a.arguments;
+    }
+    setReview({ server: m, grants, conditions, notes: "", acknowledge: false });
     if (m.kind === "openapi" && m.latest_snapshot)
       void api<{ base_url: string; operations: Mapping[] }>(
         `/mcp/openapi-sources/${encodeURIComponent(m.id)}/snapshots/${m.latest_snapshot.id}`,
@@ -192,6 +218,9 @@ export function MCPServersPage({
         name,
         schema_sha256: shown.get(name)!.schema_sha256,
         allowed_team_ids,
+        ...(review.conditions[name]?.length
+          ? { arguments: review.conditions[name] }
+          : {}),
       }));
     await run(
       () =>
@@ -626,6 +655,20 @@ export function MCPServersPage({
                       ) && <span className="status-off">Schema changed</span>}
                     </legend>
                     {tool.description && <small>{tool.description}</small>}
+                    {tool.findings?.length ? (
+                      <small
+                        className="status-off"
+                        aria-label={`Scan findings for ${tool.name}`}
+                      >
+                        Scan findings:{" "}
+                        {tool.findings
+                          .map((f) => findingLabels[f] || f)
+                          .join(", ")}
+                        . Read the tool's full description at its server before
+                        you approve it: only the first 300 characters are shown
+                        here.
+                      </small>
+                    ) : null}
                     {review.mapping?.[tool.name] && (
                       <small className="mcp-hash">
                         {review.mapping[tool.name].method} {review.base_url}
@@ -678,6 +721,24 @@ export function MCPServersPage({
                         ))}
                       </div>
                     )}
+                    {!tool.unsupported &&
+                      (argumentConditions ||
+                        (review.conditions[tool.name]?.length ?? 0) > 0) && (
+                        <MCPArgumentConditions
+                          tool={tool.name}
+                          enabled={argumentConditions}
+                          conditions={review.conditions[tool.name] || []}
+                          onChange={(next) =>
+                            setReview({
+                              ...review,
+                              conditions: {
+                                ...review.conditions,
+                                [tool.name]: next,
+                              },
+                            })
+                          }
+                        />
+                      )}
                   </fieldset>
                 ))}
               </div>
@@ -770,7 +831,7 @@ export function MCPServersPage({
                   ? m.approvals
                       .map(
                         (a) =>
-                          `${a.name} (${a.allowed_team_ids.map(teamName).join(", ")})`,
+                          `${a.name} (${a.allowed_team_ids.map(teamName).join(", ")})${a.arguments?.length ? ` when ${a.arguments.map((c) => (c.max !== undefined ? `${c.name} ≤ ${c.max}` : `${c.name} in [${(c.allowed_values || []).join(", ")}]`)).join(" and ")}` : ""}`,
                       )
                       .join("; ")
                   : "None"}
