@@ -67,10 +67,10 @@ def run_of(run_id, attempt=1, path=".github/workflows/ci.yml", name="CI", conclu
 class GitHub:
     """The API the script reads and writes, from fixtures; every call kept."""
 
-    def __init__(self, runs, jobs, logs=None, notes=None, issues=(), active=(), workflow=CI):
+    def __init__(self, runs, jobs, logs=None, notes=None, issues=(), active=(), workflow=CI, releases=()):
         self.runs, self.jobs, self.logs, self.notes = runs, jobs, logs or {}, notes or {}
         self.issues, self.active, self.workflow, self.calls = list(issues), list(active), workflow, []
-        self.comments = {}
+        self.comments, self.releases = {}, list(releases)
 
     def __call__(self, path, *args):
         self.calls.append((path, *args))
@@ -113,6 +113,8 @@ class GitHub:
         match = re.fullmatch(r"issues/(\d+)/comments\?per_page=100", path)
         if match:
             return json.dumps(self.comments.get(int(match.group(1)), []))
+        if path == "releases?per_page=100":
+            return json.dumps(self.releases)
         if path.startswith("issues?"):
             state = path.split("state=")[1].split("&")[0]
             return json.dumps([issue for issue in self.issues if state == "all" or issue["state"] == state])
@@ -338,10 +340,67 @@ class OnePass(unittest.TestCase):
         self.assertIn("run 7, attempt 2", github.comments[1][0]["body"])
         github.calls = []
         self.assertEqual((one_pass(github)[0], github.writes()), ({7: "reported"}, []))
-        # A closed issue is history: the next failure of the tag opens a new one.
+        # Closed, the issue still holds its attempts: neither is written again,
+        # however many passes follow.
         github.issues[0]["state"] = "closed"
+        for _pass in range(3):
+            github.calls = []
+            done, output = one_pass(github)
+            self.assertEqual((done, github.writes(), len(github.issues)), ({7: "reported"}, [], 1))
+        self.assertIn("issue #1 already names this attempt", output)
+        github.runs[0]["run_attempt"] = 1
+        github.calls = []
+        self.assertEqual((one_pass(github)[0], github.writes(), len(github.issues)), ({7: "reported"}, [], 1))
+        # A new attempt that fails the same way is new: with no open issue it opens one.
         github.runs[0]["run_attempt"] = 3
-        self.assertEqual((one_pass(github)[0], len(github.issues)), ({7: "by-hand"}, 2))
+        github.calls = []
+        self.assertEqual((one_pass(github)[0], github.writes(), len(github.issues)), ({7: "by-hand"}, ["issues"], 2))
+        self.assertIn("run 7, attempt 3", github.issues[1]["body"])
+        github.issues[1]["state"] = "closed"
+        github.calls = []
+        self.assertEqual((one_pass(github)[0], github.writes()), ({7: "reported"}, []))
+
+    def test_a_release_run_of_a_tag_older_than_the_newest_published_release_is_ignored(self):
+        def published(tag, **kw):
+            return {"tag_name": tag, "draft": False, "prerelease": False, **kw}
+
+        def tagged(tag, releases):
+            github = self.release(releases=releases)
+            github.runs[0]["head_branch"] = tag
+            done, output = one_pass(github)
+            return done[7], github.writes(), output
+
+        # 0.1.3 was never published and 0.1.4 shipped its content: superseded.
+        status, writes, output = tagged("v0.1.3", [published("v0.1.2"), published("v0.1.4")])
+        self.assertEqual((status, writes), ("superseded", []))
+        self.assertIn("v0.1.3 is older than the newest published release v0.1.4", output)
+        for tag, releases in (("v0.1.3", [published("v0.1.10")]), ("v0.1.4-rc.1", [published("v0.1.4")]),
+                              ("v0.1.4-rc.1", [published("v0.1.4-rc.2", prerelease=True), published("v0.1.4")])):
+            with self.subTest(tag=tag, releases=releases):
+                self.assertEqual(tagged(tag, releases)[:2], ("superseded", []))
+        # The newest tag, a newer one, or nothing published newer: the issue is opened.
+        for tag, releases in (("v0.1.4", [published("v0.1.4")]), ("v0.1.5", [published("v0.1.4")]),
+                              ("v0.1.5", []), ("v0.2.0-rc.1", [published("v0.1.9")]),
+                              ("v0.1.3", [published("v0.1.2")]),
+                              # A draft or a candidate is not a published release.
+                              ("v0.1.3", [published("v0.1.4", draft=True)]),
+                              ("v0.1.3", [published("v0.1.4-rc.1", prerelease=True)]),
+                              # A tag or a release name this cannot order is never a reason to stay silent.
+                              ("v0.1.3", [published("nightly")]), ("release-candidate", [published("v0.1.4")])):
+            with self.subTest(tag=tag, releases=releases):
+                self.assertEqual(tagged(tag, releases)[:2], ("by-hand", ["issues"]))
+
+    def test_only_runs_of_the_last_24_hours_are_read(self):
+        """Whatever the API returns: a failure older than the window never
+        comes back, a release run's or any other's."""
+        for created, expected in (("2026-12-10T11:59:59Z", {}), ("2026-12-09T08:00:00Z", {}),
+                                  ("2026-12-10T12:00:01Z", {7: "by-hand"})):
+            github = self.release()
+            github.runs[0]["created_at"] = created
+            self.assertEqual((one_pass(github)[0], bool(github.writes())), (expected, bool(expected)), created)
+        for created, expected in (("2026-12-10T11:00:00Z", {}), ("2026-12-10T13:00:00Z", {1: "rerun"})):
+            github = GitHub([run_of(1, created=created)], {1: [(11, "lint", "failure")]}, logs={11: REKOR})
+            self.assertEqual(one_pass(github)[0], expected, created)
 
     def test_a_release_failure_about_the_commit_gets_no_issue(self):
         github = self.release()

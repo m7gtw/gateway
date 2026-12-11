@@ -9,7 +9,9 @@ person to notice and press rerun is the slow step, so a scheduled workflow
 fifteen minutes. One pass:
 
   1. reads the runs that failed in the last 24 hours, the newest of each
-     workflow, branch and event only (a run a newer one replaced is left);
+     workflow, branch and event only (a run a newer one replaced is left;
+     a run created before the window is never read, so an old failure
+     never comes back);
   2. reads each failed job's log, the lines before its last error line,
      for a known infrastructure cause (CAUSES below), and its annotations
      for a lost runner, which leaves no log;
@@ -33,7 +35,10 @@ the maintainer's call. A failed run of it with an infrastructure cause gets
 one issue instead, opened once and commented on when a later attempt fails
 the same way, naming the tag, the run, the failed jobs, the causes and the
 command to rerun it by hand once the service is back; the maintainer then
-approves once. It never approves a deployment and holds no call that could.
+approves once. An attempt written in an issue, open or closed, is never
+written again: closing the issue is the maintainer's answer. A run of a tag
+older than the newest published release is superseded and gets no issue.
+It never approves a deployment and holds no call that could.
 It never reruns its own workflow.
 
 Usage: rerun-infrastructure-failures.py --repository OWNER/NAME [--dry-run]
@@ -59,7 +64,8 @@ ISSUE_TITLE = "Reruns did not clear an infrastructure failure: {workflow} run {r
 # The workflows no job of which is ever rerun from here.
 NEVER_RERUN = (".github/workflows/release.yml",)
 BY_HAND_TITLE = "The release of {tag} failed on infrastructure: rerun it by hand"
-ISSUES = "issues?state={state}&per_page=100&creator=github-actions%5Bbot%5D"
+# Every issue this workflow wrote, open or closed.
+ISSUES = "issues?state=all&per_page=100&creator=github-actions%5Bbot%5D"
 
 HOSTS = (r"(?:ghcr\.io|docker\.io|registry-1\.docker\.io|auth\.docker\.io|mirror\.gcr\.io|gcr\.io|quay\.io"
          r"|registry\.npmjs\.org|proxy\.golang\.org|sum\.golang\.org|pypi\.org|files\.pythonhosted\.org"
@@ -96,6 +102,16 @@ DEPENDS = "a job it needs failed"
 
 class Failed(Exception):
     pass
+
+
+def version(tag):
+    """A release tag as something to order: v1.2.3 after every v1.2.3-rc.N.
+    None for a name that is not a release tag."""
+    match = re.fullmatch(r"v(\d+)\.(\d+)\.(\d+)(?:-rc\.(\d+))?", tag or "")
+    if not match:
+        return None
+    major, minor, patch, candidate = match.groups()
+    return (int(major), int(minor), int(patch), float("inf") if candidate is None else int(candidate))
 
 
 def workflow_reader():
@@ -172,6 +188,8 @@ class Pass:
     def candidates(self):
         """The failed runs worth reading: the newest of each workflow, branch
         and event, completed in the window, never this workflow's own."""
+        # The window is asked of the API and held here too: what the API
+        # returns is never the only bound.
         since = (self.now - datetime.timedelta(hours=WINDOW_HOURS)).strftime("%Y-%m-%dT%H:%M:%SZ")
         runs = []
         for page in range(1, PAGES + 1):
@@ -181,6 +199,8 @@ class Pass:
                 break
         newest, found = set(), []
         for run in sorted(runs, key=lambda run: run["created_at"], reverse=True):
+            if run["created_at"] <= since:
+                continue
             key = (run["path"], run["head_branch"], run["event"])
             if key in newest:
                 continue
@@ -265,7 +285,7 @@ class Pass:
 
     def give_up(self, run, causes):
         title = ISSUE_TITLE.format(workflow=run["name"], run=run["id"])
-        if any(issue["title"] == title for issue in self.get(ISSUES.format(state="all"))):
+        if any(issue["title"] == title for issue in self.get(ISSUES)):
             self.out(f"run {run['id']}: gave up earlier; its issue exists")
             return "reported"
         body = (f"[{run['name']} run {run['id']}]({run['html_url']}) on `{run['head_sha'][:12]}` failed {run['run_attempt']} "
@@ -279,10 +299,21 @@ class Pass:
         self.out(f"run {run['id']}: gave up after {run['run_attempt']} attempts; issue opened: {title}")
         return "gave-up"
 
+    def superseded(self, run):
+        """The newest published release when the run's tag is older than it,
+        else None. A draft or a candidate is not published; a name that is
+        not a release tag is never older."""
+        tag = version(run["head_branch"])
+        published = [release["tag_name"] for release in self.get("releases?per_page=100")
+                     if not release.get("draft") and not release.get("prerelease") and version(release["tag_name"])]
+        newest = max(published, key=version, default=None)
+        return newest if tag and newest and tag < version(newest) else None
+
     def by_hand(self, run, causes):
-        """A run that is never rerun from here: one open issue per tag says
-        what failed and how to rerun it. An attempt already written there is
-        not written again."""
+        """A run that is never rerun from here: one issue per tag says what
+        failed and how to rerun it. An attempt already written in an issue of
+        that tag, open or closed, is never written again; a new attempt goes
+        to the open issue, or opens one."""
         title = BY_HAND_TITLE.format(tag=run["head_branch"])
         attempt = f"run {run['id']}, attempt {run['run_attempt']}"
         text = (f"[{run['name']}]({run['html_url']}) of `{run['head_branch']}` ({attempt}, commit `{run['head_sha'][:12]}`) "
@@ -291,17 +322,20 @@ class Pass:
                 + "\nThis workflow is never rerun automatically. Once the service is back, rerun the failed jobs: "
                 f"`gh run rerun {run['id']} --repo {self.repository} --failed`, then approve the publish job once "
                 "(Actions, the run, Review deployments).\n")
-        found = next((issue for issue in self.get(ISSUES.format(state="open")) if issue["title"] == title), None)
+        issues = [issue for issue in self.get(ISSUES) if issue["title"] == title]
+        for issue in issues:
+            written = [issue.get("body") or ""] + [comment.get("body") or "" for comment in
+                                                   self.get(f"issues/{issue['number']}/comments?per_page=100")]
+            if any(attempt in body for body in written):
+                self.out(f"run {run['id']} ({run['name']}): never rerun from here; issue #{issue['number']} already names "
+                         "this attempt")
+                return "reported"
+        found = next((issue for issue in issues if issue["state"] == "open"), None)
         if found is None:
             if not self.dry_run:
                 self.api(f"repos/{self.repository}/issues", "-X", "POST", "-f", f"title={title}", "-f", f"body={text}")
             self.out(f"run {run['id']} ({run['name']}): never rerun from here; issue opened: {title}")
             return "by-hand"
-        written = [found.get("body") or ""] + [comment.get("body") or "" for comment in
-                                               self.get(f"issues/{found['number']}/comments?per_page=100")]
-        if any(attempt in body for body in written):
-            self.out(f"run {run['id']} ({run['name']}): never rerun from here; issue #{found['number']} already names this attempt")
-            return "reported"
         if not self.dry_run:
             self.api(f"repos/{self.repository}/issues/{found['number']}/comments", "-X", "POST", "-f", f"body={text}")
         self.out(f"run {run['id']} ({run['name']}): never rerun from here; issue #{found['number']} updated with {attempt}")
@@ -311,6 +345,12 @@ class Pass:
         """One pass; returns what it did with each run it read."""
         done, reran = {}, False
         for run in self.candidates():
+            newer = self.superseded(run) if run["path"] in NEVER_RERUN else None
+            if newer:
+                self.out(f"run {run['id']} ({run['name']}): left alone; {run['head_branch']} is older than the newest "
+                         f"published release {newer}")
+                done[run["id"]] = "superseded"
+                continue
             causes, other = self.verdict(run)
             if other or not causes:
                 self.out(f"run {run['id']} ({run['name']}): left alone; "
