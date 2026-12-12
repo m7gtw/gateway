@@ -8,6 +8,6 @@
 rules:
   - id: self-repository
     paths:
-      - .github/workflows/ci.yml: 20
+      - .github/workflows/ci.yml: 22
       - .github/workflows/daily.yml: 1
     statement: The jobs call the repository's own setup, scanner-tools and seed actions by the path of the checkout (./.github/actions/...), right after the job checked out the commit under test, so the action that runs is that commit's own file. The `$/` form the audit suggests is refused by the pinned actionlint (1.7.12) and by the pin check, which reads every `uses:` (scripts/check-pinned-deps.py); no workflow here starts on pull_request_target or checks out another repository's code before these steps, the case in which the two forms differ.
