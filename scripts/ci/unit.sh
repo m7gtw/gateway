@@ -23,7 +23,7 @@ scripts)
   python3 scripts/test_host_isolation.py
   python3 scripts/test_sandbox.py
   python3 scripts/test_gate_fix.py
-  python3 scripts/test_normalize_mtimes.py
+  GATEWAY_MTIME_COLD_CACHE=1 go test -count=1 ./scripts/normalize-mtimes
   go test ./scripts/go-coverage ./scripts/install-ci-tools
   go test ./scripts/go-test-times ./scripts/check-integrated-ci
   python3 -m unittest discover -s scripts -p test_test_services.py

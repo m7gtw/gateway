@@ -43,12 +43,12 @@ if want and key(have) < key(want[1]):
 # isolated runner's fetch phase does. With GATEWAY_CONTENT_MTIMES=1 (the
 # workflow's Go jobs) every file's time then comes from its content, so Go's
 # test-result cache, restored from the run of main that seeded it, serves a
-# package whose inputs did not change (scripts/normalize-mtimes.py).
+# package whose inputs did not change (scripts/normalize-mtimes).
 ci_console() {
   [ -d web/node_modules ] || npm --prefix web ci --ignore-scripts --no-audit --no-fund
   npm --prefix web run build
   if [ "${GATEWAY_CONTENT_MTIMES:-}" = 1 ]; then
-    python3 scripts/normalize-mtimes.py
+    go run ./scripts/normalize-mtimes
   fi
 }
 # ci_services MODE "$@": run this script again, once, under the owned runner
