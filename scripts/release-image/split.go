@@ -40,6 +40,11 @@ func compactJSON(v any) ([]byte, error) {
 	return bytes.TrimSuffix(b.Bytes(), []byte("\n")), nil
 }
 func platformMetadata(img platformImage) ([]byte, []byte, error) {
+	platform, err := platformJSON(img.descriptor.Platform)
+	if err != nil {
+		return nil, nil, err
+	}
+	img.descriptor.Platform = platform
 	idx := struct {
 		Schema    int          `json:"schemaVersion"`
 		MediaType string       `json:"mediaType"`
@@ -206,7 +211,7 @@ func (l *layout) verify(want, recordPath string, requireArchive bool) error {
 		return err
 	}
 	var fields map[string]json.RawMessage
-	if err := json.Unmarshal(data, &fields); err != nil {
+	if err := readJSON(data, &fields); err != nil {
 		return err
 	}
 	var indexID, archiveID string

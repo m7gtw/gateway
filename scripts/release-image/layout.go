@@ -19,6 +19,7 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+	"unicode/utf8"
 )
 
 const indexType = "application/vnd.oci.image.index.v1+json"
@@ -307,11 +308,11 @@ func (l *layout) object(d descriptor, v any) error {
 	if err != nil {
 		return err
 	}
-	return json.Unmarshal(raw, v)
+	return readJSON(raw, v)
 }
 func (l *layout) images() (string, map[string]platformImage, error) {
 	var top, index indexDoc
-	if err := json.Unmarshal(l.files["index.json"], &top); err != nil || len(top.Manifests) != 1 || top.Manifests[0].MediaType != indexType {
+	if err := readJSON(l.files["index.json"], &top); err != nil || len(top.Manifests) != 1 || top.Manifests[0].MediaType != indexType {
 		return "", nil, errors.New("expected exactly one image index")
 	}
 	id := top.Manifests[0]
@@ -402,4 +403,11 @@ func (m *manifestDoc) UnmarshalJSON(data []byte) error {
 		return err
 	}
 	return json.Unmarshal(fields["layers"], &m.Layers)
+}
+
+func readJSON(raw []byte, v any) error {
+	if !utf8.Valid(raw) {
+		return errors.New("invalid UTF-8 in release JSON")
+	}
+	return json.Unmarshal(raw, v)
 }

@@ -319,3 +319,29 @@ func sourceRoot() string {
 	}
 	return root
 }
+
+func TestLegacyPlatformEncoding(t *testing.T) {
+	in := json.RawMessage(`{ "os":"\u006cinux","architecture":"amd64", "os.features":["café","😀","\u007f"],"value":[1E3,1.0e-7,-0] }`)
+	got, err := platformJSON(in)
+	must(t, err)
+	want := `{"os":"linux","architecture":"amd64","os.features":["caf\u00e9","\ud83d\ude00","\u007f"],"value":[1000.0,1e-07,0]}`
+	if string(got) != want {
+		t.Fatalf("platform JSON %s", got)
+	}
+}
+func TestInvalidUTF8OptionalMetadata(t *testing.T) {
+	dir := t.TempDir()
+	img := makeImage(t, "amd64", "arm64")
+	for n, e := range img.entries {
+		if e.name == "index.json" {
+			raw := append([]byte(`{"optional":"`), 0xff)
+			raw = append(raw, []byte(`",`)...)
+			img.entries[n].data = append(raw, e.data[1:]...)
+		}
+	}
+	path := filepath.Join(dir, "image.tar")
+	writeLayout(t, path, img.entries)
+	if _, err := invoke(t, "verify", path, img.index); err == nil || !strings.Contains(err.Error(), "expected exactly one image index") {
+		t.Fatal("accepted malformed index", err)
+	}
+}

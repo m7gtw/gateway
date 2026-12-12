@@ -42,7 +42,7 @@ func private(registry, repository string, client *http.Client) (int, error) {
 			return 0, err
 		}
 		var obj map[string]json.RawMessage
-		if len(b) > maxToken || json.Unmarshal(b, &obj) != nil || json.Unmarshal(obj["token"], &token) != nil || token == "" {
+		if len(b) > maxToken || readJSON(b, &obj) != nil || json.Unmarshal(obj["token"], &token) != nil || token == "" {
 			return 0, errors.New("invalid anonymous token response")
 		}
 	} else if !refusal(response.StatusCode) {

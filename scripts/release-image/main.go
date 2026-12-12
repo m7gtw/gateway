@@ -51,7 +51,7 @@ func nextVersion(root string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	text := strings.ReplaceAll(string(data), "\r\n", "\n")
+	text := strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(string(data))
 	if !strings.HasSuffix(text, "\n") || strings.Count(text, "\n") != 1 {
 		return "", errors.New("release/next-version must contain one line")
 	}
