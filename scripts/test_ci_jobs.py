@@ -14,6 +14,8 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
+import textwrap
 import tempfile
 import unittest
 
@@ -104,8 +106,26 @@ class RequiredCheck(unittest.TestCase):
         self.assertEqual(sorted(needs), sorted(jobs), "the job CI must need every job of ci.yml, so none fails unseen")
         # It fails on anything but success or skipped, and on a selection
         # that did not run.
-        self.assertIn('result not in ("success", "skipped")', ci)
-        self.assertIn('results["changes"] != "success"', ci)
+        self.assertIn('wanted = "success" if job in expected else "skipped"', ci)
+
+    def test_editorial_verdict_refuses_a_skipped_or_missing_selected_job(self):
+        text = jobs_of(WORKFLOW)["ci"]
+        rule = textwrap.dedent(text.split("python3 -I - <<'PY'\n", 1)[1].split("\n          PY", 1)[0])
+        selected = {"changes", "hygiene", "semgrep", "security-scan", "dependency-review", "private-lists",
+                    "site", "browser-site"}
+        base = {name: {"result": "success" if name in selected else "skipped"}
+                for name in jobs_of(WORKFLOW) if name != "ci"}
+        base["changes"]["outputs"] = {"editorial": "true", "go": "false", "race": "[]", "fuzz": "false",
+                                      "console": "false", "site": "true", "build": "false"}
+        for result in ("success", "skipped", "cancelled", "missing"):
+            reports = dict(base)
+            if result == "missing":
+                del reports["site"]
+            else:
+                reports["site"] = {"result": result}
+            env = dict(os.environ, RESULTS=json.dumps(reports), EVENT="pull_request", OWN_PR="true", BOT_PR="false")
+            done = subprocess.run([sys.executable, "-I", "-c", rule], env=env, capture_output=True, text=True)
+            self.assertEqual(done.returncode == 0, result == "success", done.stderr)
 
     def test_a_job_with_a_condition_of_its_own_still_reports_a_failed_need(self):
         """A job that runs after others only when selected is skipped when

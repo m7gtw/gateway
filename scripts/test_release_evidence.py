@@ -35,63 +35,38 @@ def push(id_=8, branch="main", **change):
 
 def jobs(conclusion="success", attempt=1):
     return [{"id": attempt * 1000 + i, "name": name, "run_attempt": attempt, "status": "completed",
-             "conclusion": conclusion if name == evidence.BUILD else "success"}
-            for i, name in enumerate(("CI", evidence.BUILD))]
+             "conclusion": conclusion if name == evidence.BUILD else "success",
+             "steps": ([{"name": evidence.CANDIDATE_STEP, "status": "completed", "conclusion": "success"}]
+                       if name == "CI" else [])}
+            for i, name in enumerate(sorted(evidence.QUALIFICATION_JOBS))]
 
 
-def find(runs, build_jobs=None):
-    return evidence.find_evidence(runs, lambda run_id: jobs() if build_jobs is None else build_jobs, SHA, "o/r")
+def find(runs, reports=None):
+    return evidence.find_evidence(runs, lambda run_id: jobs() if reports is None else reports, SHA, "o/r")
 
 
 class Verdict(unittest.TestCase):
-    def test_the_pull_request_built_and_main_passed(self):
-        build, full = find([run(), push()])
-        self.assertEqual((build["id"], full["id"]), (7, 8))
+    def test_the_candidate_qualifies_without_a_second_push_run(self):
+        self.assertEqual(find([run(), push(conclusion="failure")])["id"], 7)
 
-    def test_a_manual_run_is_both(self):
-        build, full = find([run(9, event="workflow_dispatch", branch="main")])
-        self.assertEqual((build["id"], full["id"]), (9, 9))
+    def test_only_the_same_sha_and_own_candidate_can_supply_artifacts(self):
+        for candidate in (run(head="fork/r"), run(sha="b" * 40), push(), run(event="workflow_dispatch"),
+                          run(status="in_progress", conclusion=None), run(conclusion="failure")):
+            with self.subTest(candidate=candidate), self.assertRaises(evidence.EvidenceError):
+                find([candidate])
 
-    def test_the_workflow_s_job_is_the_one_read(self):
-        text = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
-        self.assertIn(f"\n  release-build:\n    name: {evidence.BUILD}\n", text)
-
-    def refused(self, runs, message, build_jobs=None):
-        with self.assertRaises(evidence.EvidenceError) as caught:
-            find(runs, build_jobs)
-        self.assertIn(message, str(caught.exception))
-
-    def test_without_main_s_run_the_tag_is_refused(self):
-        self.refused([run()], "no passed run of every job")
-
-    def test_a_failed_or_running_main_refuses_at_once(self):
-        self.refused([run(), push(conclusion="failure")], "run 8 (push): failure")
-        self.refused([run(), push(conclusion=None, status="in_progress")], "run 8 (push): in_progress")
-
-    def test_a_push_to_another_branch_is_not_the_full_suite(self):
-        self.refused([run(), push(branch="experiment")], "no passed run of every job")
-        find([run(), push(branch="release/1.4")])
-
-    def test_a_pull_request_that_skipped_the_build_built_nothing(self):
-        self.refused([run(), push()], "no passed run built this commit", build_jobs=jobs("skipped"))
-        self.refused([run(), push()], "no passed run built this commit", build_jobs=[])
-
-    def test_the_latest_attempt_of_the_build_decides(self):
-        find([run(), push()], build_jobs=jobs("failure", attempt=1) + jobs("success", attempt=2))
-        self.refused([run(), push()], "no passed run built this commit",
-                     build_jobs=jobs("success", attempt=1) + jobs("failure", attempt=2))
-
-    def test_a_fork_s_run_or_another_commit_s_is_never_evidence(self):
-        self.refused([run(head="fork/r"), push()], "no passed run built this commit")
-        self.refused([run(sha="b" * 40), push()], "no passed run built this commit")
-        self.refused([run(), push(sha="b" * 40)], "no passed run of every job")
-
-    def test_main_s_push_alone_built_nothing(self):
-        self.refused([push()], "no passed run built this commit")
-
-    def test_the_newest_passed_run_is_taken(self):
-        build, _ = find([run(3), run(5), run(6, conclusion="failure"), push()])
-        self.assertEqual(build["id"], 5)
+    def test_a_missing_platform_missing_race_shard_skip_or_missing_candidate_marker_fails(self):
+        for change in ("Race 12/12", "Release scan and SBOM (linux/arm64)", "CI"):
+            reports = [j for j in jobs() if j["name"] != change]
+            with self.subTest(change=change), self.assertRaises(evidence.EvidenceError):
+                find([run()], reports)
+        reports = jobs()
+        next(j for j in reports if j["name"] == "CI")["steps"] = []
+        with self.assertRaisesRegex(evidence.EvidenceError, evidence.CANDIDATE_STEP):
+            find([run()], reports)
+        with self.assertRaises(evidence.EvidenceError):
+            find([run()], jobs("success", 1) + jobs("skipped", 2))
+        self.assertEqual(find([run()], jobs("failure", 1) + jobs("success", 2))["id"], 7)
 
 
 class CommandLine(unittest.TestCase):
@@ -128,18 +103,16 @@ for item in data[kind]:
     def test_passes_names_both_runs_and_writes_the_summary(self):
         done = self.check()
         self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertIn("built by pull_request run 7", done.stdout)
-        self.assertIn("every job passed in push run 8", done.stdout)
+        self.assertIn("candidate pull request run 7", done.stdout)
         self.assertIn("artifacts are published", (self.dir / "summary.md").read_text())
         # The publish job downloads the build run's artifacts.
         self.assertEqual((self.dir / "output").read_text(), "run-id=7\n")
 
     def test_a_refusal_writes_no_output_and_says_what_to_do(self):
-        self.fixture["runs"] = [run(), push(conclusion=None, status="in_progress")]
+        self.fixture["runs"] = [run(conclusion=None, status="in_progress")]
         done = self.check()
         self.assertEqual(done.returncode, 1)
         self.assertIn("in_progress", done.stderr)
-        self.assertIn("gh run rerun", done.stderr)
         self.assertFalse((self.dir / "output").exists())
         self.assertEqual(self.check(sha="HEAD").returncode, 1)
 

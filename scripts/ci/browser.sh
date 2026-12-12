@@ -8,8 +8,12 @@
 . "$(dirname "$0")/lib.sh"
 suite=${1:?usage: browser.sh console|site K/N}
 shard=${2:?usage: browser.sh console|site K/N}
-ci_services release "$@"
-ci_console
+if [ "$suite" = console ]; then
+  ci_services release "$@"
+  ci_console
+else
+  ci_services fast "$@"
+fi
 PLAYWRIGHT_BROWSERS_PATH="${PLAYWRIGHT_BROWSERS_PATH:-$PWD/web/.playwright-browsers}"
 export PLAYWRIGHT_BROWSERS_PATH
 case "$suite" in
@@ -19,11 +23,19 @@ console)
   ;;
 site)
   node web/scripts/check-browser.mjs chromium webkit
-  sh scripts/build-site.sh --offline
+  if [ "${SITE_PREBUILT:-0}" = 1 ]; then
+    test -s site/dist/index.html && test -s site/dist/docs/index.html || exit 1
+  else
+    sh scripts/build-site.sh --offline
+  fi
   # A free loopback port of its own, so two runs never meet on the default.
   DOCS_HOSTED_PORT=$(python3 -I -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1]); s.close()')
   export DOCS_HOSTED_PORT
-  npm --prefix web run test:docs-hosted -- --shard="$shard"
+  set -- --shard="$shard"
+  if [ "${EDITORIAL:-false}" = true ]; then
+    set -- "$@" blog.spec.mjs
+  fi
+  npm --prefix web run test:docs-hosted -- "$@"
   ;;
 *) echo 'usage: browser.sh console|site K/N' >&2; exit 2 ;;
 esac

@@ -27,6 +27,11 @@ on:
     branches: [main, "release/*"]
   pull_request:
   workflow_dispatch:
+    inputs:
+      base:
+        description: Optional ancestor SHA for rehearsing the selected jobs of this branch
+        required: false
+        type: string
 
 permissions: {}
 
@@ -52,6 +57,8 @@ jobs:
     permissions:
       contents: read
     outputs:
+      editorial: ${{ steps.select.outputs.editorial }}
+      candidate: ${{ steps.select.outputs.candidate }}
       go: ${{ steps.select.outputs.go }}
       console: ${{ steps.select.outputs.console }}
       site: ${{ steps.select.outputs.site }}
@@ -62,15 +69,18 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
           persist-credentials: false
       - id: select
         name: scripts/ci-changes.py
         env:
           EVENT: ${{ github.event_name }}
-          BASE: ${{ github.event.pull_request.base.sha }}
+          BASE: ${{ github.event.pull_request.base.sha || inputs.base }}
         run: |
-          if [ "$EVENT" = pull_request ]; then
+          if [ "$EVENT" = pull_request ] || [ -n "$BASE" ]; then
+            [[ "$BASE" =~ ^[0-9a-f]{40}$ ]] || { echo "Expected a full base SHA"; exit 1; }
+            git merge-base --is-ancestor "$BASE" HEAD || { echo "Rebase this change before qualifying it"; exit 1; }
             python3 -I scripts/ci-changes.py --base "$BASE" | tee -a "$GITHUB_OUTPUT"
           else
             python3 -I scripts/ci-changes.py --all | tee -a "$GITHUB_OUTPUT"
@@ -78,6 +88,8 @@ jobs:
 
   static:
     name: Static ${{ matrix.part }}
+    needs: changes
+    if: needs.changes.outputs.editorial == 'false'
     strategy:
       fail-fast: false
       matrix:
@@ -89,6 +101,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           # The ratchets compare with the pull request's base, the release
           # content check with the last release's commit.
           fetch-depth: 0
@@ -103,7 +116,7 @@ jobs:
         env:
           PART: ${{ matrix.part }}
           # A pull request leaves the deprecated-API check's extra builds to main.
-          ALL_BUILDS: ${{ github.event_name != 'pull_request' && '--all-builds' || '' }}
+          ALL_BUILDS: ${{ (github.event_name != 'pull_request' || needs.changes.outputs.candidate == 'true') && '--all-builds' || '' }}
           # The base the ratchets compare with (scripts/check-config-parity.py,
           # scripts/check-sleep-budget-growth.py); empty on a push or a manual
           # run, where they derive it from the history.
@@ -118,6 +131,8 @@ jobs:
 
   unit:
     name: Unit ${{ matrix.part }}
+    needs: changes
+    if: needs.changes.outputs.editorial == 'false'
     strategy:
       fail-fast: false
       matrix:
@@ -129,6 +144,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           # The release content tests read the last release's commit.
           fetch-depth: 0
           persist-credentials: false
@@ -154,9 +170,11 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - uses: ./.github/actions/setup
         with:
+          tools: helm kubectl
           go-cache: go
       - name: scripts/ci/go.sh unit
         env:
@@ -185,9 +203,11 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - uses: ./.github/actions/setup
         with:
+          tools: helm kubectl
           go-cache: postgres
           services: "true"
       - name: scripts/ci/go.sh postgres
@@ -214,9 +234,11 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - uses: ./.github/actions/setup
         with:
+          tools: helm kubectl
           go-cache: race
           services: "true"
       - name: scripts/ci/go.sh race
@@ -249,6 +271,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - uses: ./.github/actions/setup
         with:
@@ -273,6 +296,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - uses: ./.github/actions/setup
         with:
@@ -299,6 +323,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - uses: ./.github/actions/setup
         with:
@@ -325,6 +350,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
@@ -352,6 +378,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - uses: ./.github/actions/setup
         with:
@@ -373,12 +400,12 @@ jobs:
 
   browser-site:
     name: Browser site ${{ matrix.shard }}
-    needs: changes
+    needs: [changes, site]
     if: needs.changes.outputs.site == 'true'
     strategy:
       fail-fast: false
       matrix:
-        shard: [1/6, 2/6, 3/6, 4/6, 5/6, 6/6]
+        shard: ${{ fromJSON(needs.changes.outputs.editorial == 'true' && '["1/1"]' || '["1/6","2/6","3/6","4/6","5/6","6/6"]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -386,16 +413,22 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - uses: ./.github/actions/setup
         with:
           site: "true"
           webkit: "true"
-          services: "true"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: checked-site
+          path: site/dist
       - name: scripts/ci/browser.sh site
         env:
           SHARD: ${{ matrix.shard }}
           PLAYWRIGHT_CHANNEL: chrome
+          SITE_PREBUILT: "1"
+          EDITORIAL: ${{ needs.changes.outputs.editorial }}
         run: sh scripts/ci/browser.sh site "$SHARD"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ failure() }}
@@ -418,7 +451,9 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
+          fetch-depth: 0
       - id: node
         name: Node version of the image build
         run: |
@@ -431,6 +466,21 @@ jobs:
           package-manager-cache: false
       - name: scripts/build-site.sh, as the deploy runs it
         run: sh scripts/build-site.sh
+      - name: Verify the article and its release links
+        if: needs.changes.outputs.editorial == 'true'
+        run: |
+          python3 scripts/check-public-tree.py
+          python3 scripts/check-product-name.py
+          python3 scripts/check-paragraph-length.py
+          python3 scripts/check-release-content.py --release-gate
+          npm --prefix site/landing test
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: checked-site
+          path: site/dist/
+          if-no-files-found: error
+          include-hidden-files: true
+          retention-days: 1
 
   hygiene:
     name: Secrets, commit and description rules, actionlint
@@ -442,6 +492,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -495,6 +546,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -532,6 +584,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - name: Rules at the pinned commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -567,6 +620,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           # gitleaks reads the complete history.
           fetch-depth: 0
           persist-credentials: false
@@ -638,9 +692,8 @@ jobs:
     name: Release image (nothing pushed)
     needs: changes
     if: >-
-      ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request'
-      && github.event.pull_request.head.repo.full_name == github.repository
-      && needs.changes.outputs.build == 'true') }}
+      ${{ needs.changes.outputs.build == 'true' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request'
+      && github.event.pull_request.head.repo.full_name == github.repository)) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -698,9 +751,8 @@ jobs:
     name: Release executables (${{ matrix.goos }})
     needs: changes
     if: >-
-      ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request'
-      && github.event.pull_request.head.repo.full_name == github.repository
-      && needs.changes.outputs.build == 'true') }}
+      ${{ needs.changes.outputs.build == 'true' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request'
+      && github.event.pull_request.head.repo.full_name == github.repository)) }}
     strategy:
       fail-fast: true
       matrix:
@@ -961,9 +1013,8 @@ jobs:
     # from (both builds must agree). It runs whenever the build was selected,
     # so a failed build job fails it; it is skipped with the build.
     if: >-
-      ${{ always() && (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request'
-      && github.event.pull_request.head.repo.full_name == github.repository
-      && needs.changes.outputs.build == 'true')) }}
+      ${{ always() && (needs.changes.outputs.build == 'true' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request'
+      && github.event.pull_request.head.repo.full_name == github.repository))) }}
     needs: [changes, release-image, release-binaries, release-pack, release-scan]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -1059,19 +1110,64 @@ jobs:
       - name: Every job passed or was not selected
         env:
           RESULTS: ${{ toJSON(needs) }}
+          EVENT: ${{ github.event_name }}
+          OWN_PR: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+          BOT_PR: ${{ github.event.pull_request.user.login == 'dependabot[bot]' }}
         run: |
           python3 -I - <<'PY'
           import json, os, sys
-          results = {job: need["result"] for job, need in json.loads(os.environ["RESULTS"]).items()}
-          for job, result in sorted(results.items()):
-              print(f"{result:10} {job}")
-          bad = sorted(job for job, result in results.items() if result not in ("success", "skipped"))
-          if results["changes"] != "success":
-              bad.append("changes (the selection must run)")
+          needs = json.loads(os.environ["RESULTS"])
+          if needs["changes"]["result"] != "success":
+              sys.exit("The impact plan did not finish.")
+          plan = needs["changes"]["outputs"]
+          def flag(name):
+              value = plan[name]
+              if value not in ("true", "false"):
+                  sys.exit(f"Invalid plan value for {name}: {value!r}")
+              return value == "true"
+          pr = os.environ["EVENT"] == "pull_request"
+          own = os.environ["OWN_PR"] == "true"
+          build = flag("build") and (os.environ["EVENT"] == "workflow_dispatch" or (pr and own))
+          expected = {"changes", "hygiene", "semgrep", "security-scan"}
+          if not flag("editorial"):
+              expected.update(("static", "unit"))
+          if flag("go"):
+              expected.update(("go", "postgres", "guards", "dynamic-scan", "dynamic-scan-judge"))
+          if json.loads(plan["race"]):
+              expected.add("race")
+          if flag("fuzz"):
+              expected.add("fuzz")
+          if flag("console"):
+              expected.add("browser")
+          if flag("site"):
+              expected.update(("site", "browser-site"))
+          if pr:
+              expected.add("dependency-review")
+          if not pr or (own and os.environ["BOT_PR"] != "true"):
+              expected.add("private-lists")
+          if build:
+              expected.update(("release-image", "release-binaries", "release-pack", "release-scan", "release-build"))
+          bad = []
+          for job in sorted(set(needs) | expected):
+              actual = needs.get(job, {}).get("result", "missing")
+              wanted = "success" if job in expected else "skipped"
+              print(f"{job}: {actual} (expected {wanted})")
+              if actual != wanted:
+                  bad.append(job)
           if bad:
-              sys.exit("::error::not passed: " + ", ".join(bad) + ". Read the job's log; rerun only what failed with: gh run rerun "
-                       + os.environ["GITHUB_RUN_ID"] + " --failed")
+              sys.exit("The following jobs disagree with the plan: " + ", ".join(bad))
           PY
+      - name: Confirm the full release candidate
+        if: github.event_name == 'pull_request' && needs.changes.outputs.candidate == 'true' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          FULL_RACE: ${{ needs.changes.outputs.race }}
+          FULL_CONSOLE: ${{ needs.changes.outputs.console }}
+          FULL_SITE: ${{ needs.changes.outputs.site }}
+          BUILD_RESULT: ${{ needs.release-build.result }}
+        run: |
+          test "$BUILD_RESULT" = success
+          test "$FULL_CONSOLE" = true && test "$FULL_SITE" = true
+          python3 -I -c 'import json, os; assert json.loads(os.environ["FULL_RACE"]) == [f"{n}/12" for n in range(1,13)]'
       - name: Open an issue when main fails
         if: ${{ failure() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
         env:
@@ -1082,7 +1178,7 @@ jobs:
         run: |
           set -euo pipefail
           title="The full suite failed on main"
-          body="The run of every job on \`$COMMIT\` failed: $RUN_URL. The next pull request fixes it; no tag is published from a commit whose run on main failed (docs/ci.md, When a job fails)."
+          body="The run of every job on \`$COMMIT\` failed: $RUN_URL. The next pull request fixes it; inspect the candidate evidence before any publication (docs/ci.md, When a job fails)."
           open=$(gh issue list --repo "$REPOSITORY" --state open --search "\"$title\" in:title" --json number --jq '.[0].number // empty')
           if [ -n "$open" ]; then
             gh issue comment "$open" --repo "$REPOSITORY" --body "$body"

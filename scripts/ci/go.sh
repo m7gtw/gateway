@@ -25,6 +25,11 @@ postgres) ;;
 esac
 shift
 ci_go_toolchain
+case "$round" in
+unit|postgres|race|race-changed)
+  command -v helm >/dev/null && command -v kubectl >/dev/null || { echo "missing pinned helm or kubectl" >&2; exit 1; }
+  ;;
+esac
 ci_console
 case "$round" in
 unit)
@@ -44,7 +49,10 @@ race)
 race-changed)
   [ "$#" -gt 0 ] || { echo 'go.sh race-changed: name at least one package' >&2; exit 2; }
   plan=$(mktemp "${TMPDIR:-/tmp}/race-plan.XXXXXX")
-  python3 -I -c 'import json, sys; json.dump({"go_unit": sys.argv[2:]}, open(sys.argv[1], "w"))' "$plan" "$@"
+  graph=$(mktemp "${TMPDIR:-/tmp}/race-graph.XXXXXX")
+  trap 'rm -f "$plan" "$graph"' EXIT
+  go list -race -f '{{.ImportPath}} {{join .Imports " "}} {{join .TestImports " "}} {{join .XTestImports " "}}' ./... > "$graph"
+  python3 scripts/ci-changes.py --race-graph "$graph" --packages "$@" > "$plan"
   python3 scripts/go-test-shards.py --deny-network --race --count=1 --timeout=60m --plan "$plan"
   ;;
 fuzz)

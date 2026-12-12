@@ -6,7 +6,7 @@ Every notable change to m7gtw, in the [Keep a Changelog](https://keepachangelog.
 
 ### Changed
 
-- **CI is one workflow of plain job scripts, with one required check** (contributors): `ci.yml` runs one script of `scripts/ci/` per job. A pull request runs the jobs its changed paths can affect (`scripts/ci-changes.py`), the race round, the fuzzing and the browser suites among them; the push to `main` runs every job, and a tag needs that run green beside the pull request's release build (`scripts/release-evidence.py`). The job `CI` is the only required check. Gone: the gate's modes, profiles, groups and records, the selection map nobody selected with, the scheduled rerun workflow, the main-only-jobs check, the local CI mirror. The daily run only detects new advisories and a missing release record. [docs/ci.md](docs/ci.md) describes all of it.
+- **CI is one workflow of plain job scripts, with one required check** (contributors): `ci.yml` runs one script of `scripts/ci/` per job. A pull request runs the jobs its changed paths can affect (`scripts/ci-changes.py`), the race round, the fuzzing and the browser suites among them; the push to `main` runs every job, and a tag verifies the candidate pull request's complete matrix and release build (`scripts/release-evidence.py`). The job `CI` is the only required check. Gone: the gate's modes, profiles, groups and records, the selection map nobody selected with, the scheduled rerun workflow, the main-only-jobs check, the local CI mirror. The daily run only detects new advisories and a missing release record. [docs/ci.md](docs/ci.md) describes all of it.
 
 ## [0.1.5] - 2026-12-12
 

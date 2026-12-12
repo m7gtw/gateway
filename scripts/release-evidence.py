@@ -1,29 +1,11 @@
 #!/usr/bin/env python3
-"""A tag publishes what the pull request built, from a commit whose full run passed.
-
-The workflow .github/workflows/ci.yml runs twice on a commit that reaches
-main (docs/ci.md): on its pull request, where the jobs the change can affect
-run and the release build makes the image, the executables, their scans and
-SBOMs and a record of every digest; and on the push to main, where every job
-runs whatever changed. A tag builds and checks nothing again: this script is
-what the release's evidence job runs (release.yml), and what a person runs
-before tagging:
+"""Release qualification on the exact commit built by the repository's candidate PR.
 
     release-evidence.py check --repository OWNER/REPO --sha SHA [--github-output FILE]
 
-It fails closed unless both hold for that exact commit:
-
-- the build: a completed, successful run from a pull request of this
-  repository (never a fork's) or a manual run, whose job "Release build"
-  passed (skipped is not passed);
-- the full suite: a completed, successful run from the push to main or to a
-  release line (release/X.Y), or a manual run, which run every job.
-
-A run's conclusion is success only when its job "CI" passed, which needs
-every other job. It never waits: a run still going refuses the tag at once.
-A job rerun alone (gh run rerun RUN --failed) is a new attempt of the same
-run, and the run's conclusion follows it. With --github-output it appends
-`run-id=` (the run whose artifacts the publish job downloads) to that file.
+A successful CI verdict, candidate marker and every matrix member must be
+present in the same pull request run. An ordinary workflow dispatch can
+exercise these jobs without producing evidence a tag may publish.
 
     release-evidence.py record --record build.json --sha SHA --version X.Y.Z [--github-output FILE]
 
@@ -48,67 +30,57 @@ SHA = re.compile(r"[0-9a-f]{40}")
 DIGEST = re.compile(r"[0-9a-f]{64}")
 REPOSITORY = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
 VERSION = re.compile(r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)(?:-rc\.[1-9][0-9]*)?")
-LINE = re.compile(r"main|release/(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)")
 
 
 class EvidenceError(Exception):
     pass
 
 
-def builds(run, repository):
-    """A run that may hold the release build: a manual run, or a pull request
-    whose head is a branch of this repository."""
-    if run.get("event") == "pull_request":
-        return (run.get("head_repository") or {}).get("full_name") == repository
-    return run.get("event") == "workflow_dispatch"
+CANDIDATE_STEP = "Confirm the full release candidate"
+QUALIFICATION_JOBS = {
+    "CI", BUILD, "What the change can affect", "Static checks", "Static go",
+    "Unit scripts", "Unit web", "Go tests", "Dynamic scan floors", "Site build",
+    "Secrets, commit and description rules, actionlint",
+    "Personal data and other products' names (private lists)", "Semgrep", "Dependency review",
+    "Release image (nothing pushed)", "Release binaries for six targets (nothing attached)",
+    *(f"Release executables ({system})" for system in ("linux", "darwin", "windows")),
+    *(f"Release scan and SBOM (linux/{arch})" for arch in ("amd64", "arm64")),
+    *(f"{name} {part}/2" for name in ("PostgreSQL tests", "Fuzz", "Security scan") for part in (1, 2)),
+    *(f"Guards {part}" for part in (1, 2)), *(f"Dynamic scan {part}" for part in (1, 2, 3)),
+    *(f"Race {part}/12" for part in range(1, 13)),
+    *(f"Browser console {part}/12" for part in range(1, 13)),
+    *(f"Browser site {part}/6" for part in range(1, 7)),
+}
 
 
-def runs_everything(run):
-    """A run of every job: the push to main or a release line, or a manual run."""
-    if run.get("event") == "push":
-        return bool(LINE.fullmatch(str(run.get("head_branch") or "")))
-    return run.get("event") == "workflow_dispatch"
+def passed(result):
+    return result.get("status") == "completed" and result.get("conclusion") == "success"
 
 
-def passed(run):
-    return run.get("status") == "completed" and run.get("conclusion") == "success"
-
-
-def state(run):
-    return f"run {run.get('id')} ({run.get('event')}): {run.get('conclusion') or run.get('status')}"
-
-
-def built(jobs):
-    """Whether the run's latest attempt of the job "Release build" passed."""
-    attempts = [j for j in jobs if j.get("name") == BUILD]
-    if not attempts:
-        return False
-    latest = max(attempts, key=lambda j: (j.get("run_attempt") or 0, j.get("id") or 0))
-    return latest.get("status") == "completed" and latest.get("conclusion") == "success"
+def qualification_errors(jobs):
+    latest = {}
+    for job in sorted(jobs, key=lambda item: (int(item.get("run_attempt") or 1), int(item["id"]))):
+        latest[job["name"]] = job
+    missing = [name for name in sorted(QUALIFICATION_JOBS) if not passed(latest.get(name, {}))]
+    if not any(step.get("name") == CANDIDATE_STEP and passed(step)
+               for step in latest.get("CI", {}).get("steps", [])):
+        missing.append(CANDIDATE_STEP)
+    return missing
 
 
 def find_evidence(runs, jobs_of, sha, repository):
-    """(build run, full run), newest first, or EvidenceError naming what is
-    missing and what to do."""
-    runs = sorted((r for r in runs if r.get("head_sha") == sha), key=lambda r: r.get("id") or 0, reverse=True)
-    problems = []
-    candidates = [r for r in runs if builds(r, repository)]
-    build = next((r for r in candidates if passed(r) and built(jobs_of(r["id"]))), None)
-    if build is None:
-        seen = "; ".join(state(r) for r in candidates) or "none"
-        problems.append(f"no passed run built this commit (pull request or manual runs: {seen}): the release build "
-                        "runs on a pull request that changes what is built, as the one that declares the version "
-                        "does, or on a manual run (gh workflow run ci.yml --ref main)")
-    candidates = [r for r in runs if runs_everything(r)]
-    full = next((r for r in candidates if passed(r)), None)
-    if full is None:
-        seen = "; ".join(state(r) for r in candidates) or "none"
-        problems.append(f"no passed run of every job on this commit (pushes to main or manual runs: {seen}): wait "
-                        "for the run of main to end, rerun its failed jobs (gh run rerun RUN --failed), or fix "
-                        "the failure in a pull request and release that commit")
-    if problems:
-        raise EvidenceError(f"{sha} cannot be released: " + " | ".join(problems))
-    return build, full
+    reasons = []
+    candidates = (r for r in runs if r.get("head_sha") == sha and r.get("event") == "pull_request"
+                  and (r.get("head_repository") or {}).get("full_name") == repository)
+    for run in sorted(candidates, key=lambda r: r["id"], reverse=True):
+        if not passed(run):
+            reasons.append(f"run {run['id']} is {run.get('conclusion') or run.get('status')}")
+            continue
+        missing = qualification_errors(jobs_of(run["id"]))
+        if not missing:
+            return run
+        reasons.append(f"run {run['id']} lacks: " + ", ".join(missing))
+    raise EvidenceError(f"{sha} has no qualified candidate PR: " + (" | ".join(reasons) or "no matching run"))
 
 
 def json_items(text, what):
@@ -208,14 +180,13 @@ def main(argv=None):
             return 0
         if not args.repository:
             raise EvidenceError("check needs --repository")
-        build, full = evidence(args.repository, args.sha)
+        build = evidence(args.repository, args.sha)
     except (EvidenceError, OSError, ValueError, subprocess.TimeoutExpired) as error:
         print(f"release evidence: {error}", file=sys.stderr)
         return 1
     append_outputs(args.github_output, {"run-id": build["id"]})
-    line = (f"release evidence for {args.sha}: built by {build.get('event')} run {build['id']} "
-            f"({build.get('html_url', '')}); every job passed in {full.get('event')} run {full['id']} "
-            f"({full.get('html_url', '')})")
+    line = (f"release evidence for {args.sha}: every required job passed in candidate pull request run "
+            f"{build['id']} ({build.get('html_url', '')})")
     print(line)
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary:

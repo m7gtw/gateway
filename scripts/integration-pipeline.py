@@ -348,6 +348,7 @@ def run(context, steps=None, directory=None, start=None, only=None):
     steps = STEPS if steps is None else steps
     directory = directory or records_dir()
     state = load(context["commit"], directory)
+    state.setdefault("started_at", now())
     context.update(state.get("context", {}))
     names = [name for name in ORDER if name in steps]
     for chosen in (start, only):
@@ -383,7 +384,9 @@ def run(context, steps=None, directory=None, start=None, only=None):
         save(state, directory)
         print(f"pipeline: {name} done in {state['steps'][name]['seconds']} s", flush=True)
     if only is None:
-        print(f"pipeline: done; {context['commit'][:12]} is integrated")
+        finished = datetime.datetime.now().astimezone()
+        elapsed = (finished - datetime.datetime.fromisoformat(state["started_at"])).total_seconds()
+        print(f"pipeline: {context['commit'][:12]} integrated in {elapsed:.0f}s since the first invocation")
     return 0
 
 

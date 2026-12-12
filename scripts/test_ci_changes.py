@@ -21,14 +21,14 @@ def select(*paths):
 
 
 class Selection(unittest.TestCase):
-    def test_a_docs_change_builds_the_site_and_nothing_else(self):
+    def test_docs_run_the_go_consumers_and_build_the_site(self):
         outputs, unknown = select("docs/quickstart.md", "CHANGELOG.md")
         self.assertEqual(unknown, [])
-        self.assertEqual(outputs, {"go": False, "console": False, "site": True, "build": False,
+        self.assertEqual(outputs, {"go": True, "console": False, "site": True, "build": False,
                                    "race": [], "race_packages": [], "fuzz": False})
 
     def test_a_guide_change_selects_nothing(self):
-        outputs, _ = select("AGENTS.md", "internal/gateway/AGENTS.md", "skills/release/SKILL.md", "README.md")
+        outputs, _ = select("AGENTS.md", "internal/gateway/AGENTS.md", "skills/release/SKILL.md")
         self.assertFalse(any(outputs[area] for area in ci_changes.AREAS))
         self.assertEqual(outputs["race"], [])
 
@@ -77,6 +77,21 @@ class Selection(unittest.TestCase):
         self.assertTrue(select("release/next-version")[0]["build"])
         self.assertFalse(select("release/notes/v0.1.5.md")[0]["build"])
 
+    def test_candidate_and_editorial_boundaries(self):
+        self.assertEqual(select("release/next-version")[0], ci_changes.everything())
+        article = "site/landing/src/content/blog/en/a-post.md"
+        self.assertTrue(ci_changes.editorial_only([article]))
+        for paths in ([], [article, "scripts/build-site.sh"], [article + "x"], ["docs/hosted-platforms.md"]):
+            self.assertFalse(ci_changes.editorial_only(paths))
+        for path in ("README.md", "RELEASED.md", ".do/deploy.template.yaml", "kustomization.yaml"):
+            self.assertTrue(select(path)[0]["go"], path)
+
+    def test_race_includes_transitive_and_test_importers(self):
+        graph = ["a", "b a", "c b", "d x"]
+        self.assertEqual(ci_changes.race_dependents(graph, ["a"]), ["a", "b", "c"])
+        with self.assertRaises(ValueError):
+            ci_changes.race_dependents(graph, ["removed"])
+
     def test_a_star_stays_inside_one_directory(self):
         self.assertTrue(ci_changes.matches("web/*.go", "web/ui.go"))
         self.assertFalse(ci_changes.matches("web/*.go", "web/src/x.go"))
@@ -108,7 +123,7 @@ class Output(unittest.TestCase):
         result = subprocess.run([sys.executable, "-I", str(ROOT / "scripts/ci-changes.py"), "--all"],
                                 capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout, ci_changes.render(ci_changes.everything()))
+        self.assertEqual(result.stdout, ci_changes.render(ci_changes.everything()) + "editorial=false\ncandidate=false\n")
 
     def test_one_of_all_or_base_is_required(self):
         for arguments in ([], ["--all", "--base", "HEAD"]):

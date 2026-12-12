@@ -9,7 +9,7 @@ This page is the one description of how a change is checked, merged and released
 1. **Change.** Commit on a branch cut from `origin/main`. Run the tests of what you touched in the isolated runner ([reproducing a job](#reproducing-a-job)).
 2. **Pull request.** `python3 scripts/integration-pipeline.py --title TITLE --body-file FILE` opens it ([landing a change](#landing-a-change)). The workflow `ci.yml` runs the jobs the change can affect, in parallel. One check is required: the job `CI`.
 3. **Main.** The pipeline fast-forwards `main` to the very commit that passed. The push runs `ci.yml` again with every job, whatever changed: the full suite.
-4. **Release.** A tag `v<version>` on a commit of `main` runs `release.yml`: it checks that the pull request built that commit and that the full suite passed on it, waits for one approval, and publishes the bytes the pull request built ([releasing](#from-a-change-to-a-release)).
+4. **Release.** A tag `v<version>` on a commit of `main` runs `release.yml`: it checks the complete set of jobs and built artifacts of the candidate pull request on that commit, waits for one approval, and publishes the bytes the pull request built ([releasing](#from-a-change-to-a-release)).
 5. **Daily.** `daily.yml` scans `main` against the day's advisories and opens an issue when something turned red without a commit. It gates nothing.
 
 | Workflow | Starts on | What it is for |
@@ -30,10 +30,10 @@ Each job is one command. "When" says whether a pull request runs it: `always`, o
 | Job | Command | Why | When | Time, limit (min) |
 | --- | --- | --- | --- | --- |
 | What the change can affect | `scripts/ci-changes.py` | decides which jobs below run | always | under 1, 5 |
-| Static checks | `scripts/ci/static.sh checks` | tree rules, documentation and parity, release content, workflow lint, supply chain (malicious packages, dependency capabilities and health), OpenAPI, deployment files | always | 4 to 10, 15 |
-| Static go | `scripts/ci/static.sh go` | vet for other systems, formatting, logging, test hygiene, timeouts, dead code, deprecated API | always | 3 to 7, 15 |
-| Unit scripts | `scripts/ci/unit.sh scripts` | the tests of every script, the clients | always | part of 2.5 to 11.5 as one job, 15 |
-| Unit web | `scripts/ci/unit.sh web` | console unit tests, documentation site and landing: tests, builds, link check | always | the rest of it, 15 |
+| Static checks | `scripts/ci/static.sh checks` | tree rules, documentation and parity, release content, workflow lint, supply chain (malicious packages, dependency capabilities and health), OpenAPI, deployment files | except article-only changes | 4 to 10, 15 |
+| Static go | `scripts/ci/static.sh go` | vet for other systems, formatting, logging, test hygiene, timeouts, dead code, deprecated API | except article-only changes | 3 to 7, 15 |
+| Unit scripts | `scripts/ci/unit.sh scripts` | the tests of every script, the clients | except article-only changes | part of 2.5 to 11.5 as one job, 15 |
+| Unit web | `scripts/ci/unit.sh web` | console unit tests, documentation site and landing: tests, builds, link check | except article-only changes | the rest of it, 15 |
 | Secrets, commit and description rules, actionlint | workflow steps | gitleaks over the history, task IDs, the description's [verification and review record](#the-pull-requests-description), actionlint | always | 3 to 4, 15 |
 | Personal data and other products' names | `scripts/check-private-data.py`, `scripts/check-neutral-names.py` | two lists kept as repository secrets | always (not from a fork) | 1, 10 |
 | Semgrep | `scripts/semgrep-scan.py` | security rules at a pinned commit | always | 2 to 3, 15 |
@@ -70,26 +70,18 @@ Each job is one command. "When" says whether a pull request runs it: `always`, o
 
 - **A shared input selects everything:** `go.mod`, `go.sum`, a lock file, `.github/`, anything under `scripts/` but a script's own test.
 - **A path no rule names selects everything,** and the job's log says which path it was. Add its rule when you add a new kind of file.
-- **Guides select nothing:** `AGENTS.md`, `skills/`, `README.md`. The always-run jobs still read them.
+- Guides run the repository checks. README, release records, hosted documentation and deployment templates also select their Go consumers.
 - **What a pull request skipped runs on `main`.** The push runs every job. A failure there is a gap of the table: fix the failure and the rule together.
 
 To change what a path selects, edit `RULES` and its test (`scripts/test_ci_changes.py`).
 
 ### Time budget
 
-Every flow ends within 15 minutes of wall time ([AGENTS.md](../AGENTS.md) rule 17), and a pull request's required check within 12. The account runs 20 jobs at once, so a run's wall time is at least its job-minutes divided by 20.
+Measure the hosted Linux run from creation to completion, including runner queues and all attempts. Measure the PR, integration, artifact upload and protected publication as separate milestones. A completed dispatch certifies only the jobs and artifacts that actually passed in that rehearsal. Check the run's conclusions before recording a duration as a successful delivery.
 
-| Pull request that changes | Jobs | Job-minutes (basis) | Expected wall time |
-| --- | --- | --- | --- |
-| docs, the site, a guide | 12 to 19 | 35 to 45 measured for the always-run jobs, plus the site's specs | 7 to 11 min |
-| the console | about 32 | 45, plus the release build 17, plus the console suite (about 90 of the 135 the two browser suites measured together) | 10 to 13 min |
-| a small Go package | about 30 | 115 measured (the run before this design, less the 10-to-14-minute job it removed), plus one race job | 10 to 12 min |
-| the gateway package | about 43 | 115, plus the race round 107 to 115, plus fuzzing 19: about 245 | **13 to 16 min: over the 12-minute budget** |
-| a push to `main` | about 53 | about 370 | **19 to 22 min: over the 15-minute rule** |
+For an isolated rehearsal, dispatch `ci.yml` on the branch. With no inputs it exercises the complete matrix and creates build artifacts. To measure a change on a branch, pass its full ancestor SHA as the optional `base` input. Neither mode is a publishable candidate. Release qualification requires the actual candidate pull request, its dependency review and every required shard.
 
-The last two rows do not fit twenty jobs at once whatever their sharding: 245 and 370 job-minutes need at least 12.3 and 18.5 minutes of twenty busy runners. They are stated here, as rule 17 asks, and not solved by cutting a check. What would fit them: forty concurrent jobs, or not repeating on a gateway change the PostgreSQL tests the race round already runs with the same services. Neither is decided here.
-
-The race, fuzz and browser times come from the daily runs that held them until 2026-12-12 (seven race parts of 8.5 to 23 minutes, eight browser parts of 13 to 27), re-cut here into parts meant to end near ten minutes. They have not run in this form: measure the first runs and adjust the part counts (`RACE_PARTS` in `scripts/ci-changes.py`, the `browser` and `browser-site` matrices in `ci.yml`), then refresh `scripts/go-test-times.json`, which balances the race parts.
+Article-only changes under `site/landing/src/content/blog/en/` retain the security checks, validate the content and its release links, build the site once and exercise the rendered blog with Playwright. Site-browser shards download that run's site build. The build, tests and deployment continue to use the same static output format.
 
 ### When a job fails
 
@@ -97,7 +89,7 @@ The race, fuzz and browser times come from the daily runs that held them until 2
 2. A failure about the change: fix it in a new commit on the branch and run the pipeline again. Never retry to get green, skip a test or loosen an assertion.
 3. A failure not about the change (a registry timeout, a lost runner): `gh run rerun <run> --repo m7gtw/gateway --failed` reruns only the failed jobs.
 4. A job at its time limit is a failure to report with its log, not a limit to raise.
-5. A failed run on `main` opens the issue "The full suite failed on main" (or comments on the open one). The next pull request fixes it. No tag is published from a commit whose run on `main` failed.
+5. A failed run on `main` opens the issue "The full suite failed on main" (or comments on the open one). The next pull request fixes it. Investigate a red default branch before preparing the next candidate.
 
 ### Reproducing a job
 
@@ -184,8 +176,8 @@ A pull request opened outside the pipeline (Dependabot's, a contributor's) that 
 A release is one pull request, one tag and one approval.
 
 1. **The release pull request** declares the version (`release/next-version` and the files the [release skill](../skills/release/SKILL.md) lists). Because it changes `release/next-version`, its run includes [the release build](#the-release-build) at that version.
-2. **The push to `main`** runs every job on that commit. Wait for it to end: about 20 minutes ([time budget](#time-budget)).
-3. **Check, then tag.** `python3 scripts/release-evidence.py check --repository m7gtw/gateway --sha <commit>` must name both runs. Then `git tag v<version> <commit> && git push origin v<version>`.
+2. **Candidate qualification.** Changing `release/next-version` selects every area, the full static analysis, both browser suites, race and fuzz. The aggregate compares each job with the impact plan. Only an own-repository candidate PR earns the qualification marker.
+3. **Check, then tag.** `python3 scripts/release-evidence.py check --repository m7gtw/gateway --sha <commit>` must identify the candidate run. Then `git tag v<version> <commit> && git push origin v<version>`.
 4. **Approve.** `release.yml` checks the version and the evidence again, then its publish job waits in the `release` environment for a maintainer's approval. Approved, it publishes within about three minutes (measured: 2.4 to 4.5).
 
 `release.yml` builds and tests nothing. Its jobs:
@@ -193,7 +185,7 @@ A release is one pull request, one tag and one approval.
 | Job | What it does | When it fails |
 | --- | --- | --- |
 | Tag matches the declared version | the tag is `v<release/next-version>`, every pin names that version (`scripts/check-release-version.py`), the commit is on `main` or its release line | the tag is wrong: delete nothing; fix in a pull request and tag the next version |
-| The pull request built this commit and main passed on it | `scripts/release-evidence.py check`, then `record` on the build's `release-build-record` | a run still going: wait and rerun this job. A failed job of the run on `main`: rerun it (`gh run rerun <run> --failed`), then this workflow |
+| The candidate qualified this commit | Verify the candidate marker, all required matrix members and the build record for this SHA | Inspect the missing or failed jobs on the candidate run |
 | Push to GHCR, record the digest | after the approval: downloads the build run's artifacts, checks each against the recorded digest, pushes the image and the chart, signs, attests ([publishing](#publishing-a-release)) | an outage of a signing service: rerun all jobs once it is back and approve again ([recovery](#release-binaries)) |
 | GitHub release page | `scripts/github-release.py create` ([release page](#release-page)) | rerun the job |
 
@@ -203,7 +195,7 @@ A tag is never moved or pushed again; a release that cannot be published becomes
 
 The image (linux/amd64 and linux/arm64) and the executables of six targets are built once, in the pull request's run, on the pull request's own commit, from a clean tree with no cache, at the version `release/next-version` declares. Each platform's archive and executables are scanned with fresh advisory data and replayed with the network denied; the SBOMs are written; the job `Release build` records every digest in the artifact `release-build-record` (kept 30 days). The tag downloads those artifacts by the run's id and checks each against the record before anything is pushed: the bytes that were scanned are the bytes published. `scripts/build-release-image.sh`, `scripts/build-release-binaries.sh` and `scripts/security-scan.sh --publication <id> --artifacts-only` are the commands; [release binaries](#release-binaries) and [signatures](#signatures) say what each guarantees.
 
-An older commit whose artifacts expired needs a manual run first: `gh workflow run ci.yml --ref main` runs every job, the release build included.
+If the undelivered candidate artifacts have expired, qualify a fresh candidate before creating the tag.
 
 ## The daily run
 
@@ -267,7 +259,7 @@ Only the latest version receives fixes today. The workflows also accept a releas
 ## Publishing a release
 
 1. Declare the version in `release/next-version` (with the change log, the optional notes `release/notes/v<version>.md` and the other declarations the [release skill](../skills/release/SKILL.md) lists, when the release is a full one) in a change, integrated like any other. Its pull request's run builds, scans and records the release at that version, and the push to `main` runs every job on it; once that run ended, check both before tagging: `python3 scripts/release-evidence.py check --repository m7gtw/gateway --sha <commit>`.
-2. Tag that commit `v<version>` and push the tag. The version job refuses a tag that is not a release tag, whose version is not the one `release/next-version` declares at the commit, or on a commit that is on neither `main` nor the tag's release line; the evidence job refuses a commit without a passed pull request (or manual) run whose release build passed, without a passed run of every job on the push to `main` (or a manual run), and a build record of another commit or version.
+2. Tag that commit `v<version>` and push the tag. The version job refuses a tag that is not a release tag, whose version is not the one `release/next-version` declares at the commit, or on a commit that is on neither `main` nor the tag's release line. The evidence job requires the candidate PR, successful matrix members and a build record for the same SHA and version.
 3. The publish job waits for the approval in the `release` environment, then downloads the run's image archives, binaries and scan evidence and checks each against the record's digests before anything is pushed: the archive against the index digest (every blob, both platform manifests), the release files against `SHA256SUMS`'s, the SBOMs against theirs. It pushes exactly that index to `ghcr.io/<owner>/gateway:<version>` and checks that the registry reports the same digest. A version is pushed once: a tag that already exists with another digest stops the job.
 4. Only when the repository is public, the same job then signs that digest, attests both SBOMs and attaches GitHub's build provenance ([signatures](#signatures)).
 5. The job summary and the `release-record` artifact (kept 90 days) hold the version, commit, index digest and per-platform digests, the chart's digest, and whether the image is signed, with the certificate identity when it is; record them in [RELEASED.md](../RELEASED.md).

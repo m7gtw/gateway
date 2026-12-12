@@ -57,6 +57,7 @@ PACKAGE_ROOTS = ("internal/", "cmd/", "ee/", "api/", "config/")
 # (glob, areas). "*" stays inside one directory, "**" crosses them.
 RULES = (
     # Shared inputs: a change here can break anything.
+    ("release/next-version", ALL),
     ("go.mod", ALL),
     ("go.sum", ALL),
     ("**/package-lock.json", ALL),
@@ -68,12 +69,12 @@ RULES = (
     ("**/AGENTS.md", ()),
     ("AGENTS.md", ()),
     ("skills/**", ()),
-    ("README.md", ()),
+    ("README.md", ("go",)),
     ("CODE_OF_CONDUCT.md", ()),
     ("CLA.md", ()),
     ("SECURITY.md", ()),
-    ("RELEASED.md", ()),
-    ("CHANGELOG.md", ("site",)),
+    ("RELEASED.md", ("go",)),
+    ("CHANGELOG.md", ("go", "site")),
     ("LICENSE", ("build",)),
     # The console. Its Go package files are Go; the site's specs run against
     # the built site; the m7 engine and the layout audit serve both suites.
@@ -98,7 +99,7 @@ RULES = (
     # a gateway in the guards.
     ("clients/**", ("go",)),
     # Documentation and the site.
-    ("docs/**", ("site",)),
+    ("docs/**", ("go", "site")),
     ("docs-site/**", ("site",)),
     ("site/**", ("site",)),
     ("scripts/build-site.sh", ("site",)),
@@ -106,8 +107,8 @@ RULES = (
     # Deployment files: the dynamic scan and the packages read them.
     ("deploy/terraform/local/**", ("go", "site")),
     ("deploy/**", ("go", "build")),
-    (".do/**", ()),
-    ("kustomization.yaml", ()),
+    (".do/**", ("go", "build")),
+    ("kustomization.yaml", ("go", "build")),
     ("Dockerfile", ("build",)),
     (".dockerignore", ("build",)),
     ("release/notes/**", ()),
@@ -155,6 +156,11 @@ def package_of(path, is_dir=None):
     return directory if directory and is_dir(directory) else None
 
 
+def editorial_only(paths):
+    """Only article sources qualify. A mixed change follows its full plan."""
+    return bool(paths) and all(re.fullmatch(r"site/landing/src/content/blog/en/[a-z0-9-]+\.md", path) for path in paths)
+
+
 def select(paths, is_dir=None):
     """The outputs for a pull request that changed these paths."""
     areas, unknown, packages, whole_round = set(), [], set(), False
@@ -191,6 +197,21 @@ def everything():
     return outputs
 
 
+def race_dependents(lines, changed):
+    graph = {}
+    for line in lines:
+        package, *imports = line.split()
+        graph[package] = set(imports)
+    affected = set(changed)
+    if not affected or not affected.issubset(graph):
+        raise ValueError("changed packages missing from the Go race inventory")
+    while True:
+        users = {package for package, imports in graph.items() if imports & affected}
+        if users.issubset(affected):
+            return sorted(affected)
+        affected.update(users)
+
+
 def render(outputs):
     lines = []
     for name, value in outputs.items():
@@ -216,10 +237,17 @@ def changed_paths(base, head):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("--race-graph", type=Path, help="Go packages and their imports under -race")
+    parser.add_argument("--packages", nargs="+", help="packages changed in the diff")
     parser.add_argument("--all", action="store_true", help="select everything (a push to main, a manual run)")
     parser.add_argument("--base", help="the pull request's base commit")
     parser.add_argument("--head", default="HEAD")
     args = parser.parse_args(argv)
+    if args.race_graph or args.packages:
+        if not (args.race_graph and args.packages) or args.all or args.base:
+            parser.error("the race graph requires --packages alone")
+        print(json.dumps({"go_unit": race_dependents(args.race_graph.read_text().splitlines(), args.packages)}))
+        return 0
     if args.all == bool(args.base):
         parser.error("give --all or --base SHA")
     if args.all:
@@ -231,7 +259,11 @@ def main(argv=None):
         print(f"ci-changes: {len(paths)} changed path(s)", file=sys.stderr)
         for path in unknown:
             print(f"ci-changes: {path} matches no rule of scripts/ci-changes.py: everything runs", file=sys.stderr)
+    candidate = not args.all and "release/next-version" in paths
+    editorial = not args.all and editorial_only(paths)
     sys.stdout.write(render(outputs))
+    print("editorial=" + str(editorial).lower())
+    print("candidate=" + str(candidate).lower())
     return 0
 
 
