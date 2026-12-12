@@ -25,7 +25,7 @@ There is no local gate: the job scripts refuse to run on a development machine, 
 
 ## The jobs of `ci.yml`
 
-Each job is one command. "When" says whether a pull request runs it: `always`, or the area of [what a pull request runs](#what-a-pull-request-runs) that selects it. A push checks affected delivery surfaces. The scheduled run checks every surface using the extended profile. Manual runs default to delivery and accept the optional `extended` input. "Time" is the job's measured duration on recent pull requests (2026-12-12, hosted 4-vCPU runners), then its limit; a job that reaches its limit is cancelled and fails.
+Each job is one command. "When" says whether a pull request runs it: `always`, or the area of [what a pull request runs](#what-a-pull-request-runs) that selects it. Each push has its own workflow run and checks affected delivery surfaces. The scheduled run checks every surface using the extended profile. Manual runs default to delivery and accept the optional `extended` input. "Time" is the job's measured duration on recent pull requests (2026-12-12, hosted 4-vCPU runners), then its limit; a job that reaches its limit is cancelled and fails.
 
 | Job | Command | Why | When | Time, limit (min) |
 | --- | --- | --- | --- | --- |
@@ -92,13 +92,13 @@ For an isolated rehearsal, dispatch `ci.yml` on the branch. With no inputs it ex
 | Console | Console unit tests and critical browser journeys for login/MFA, keys, provider auth, routing, guardrails, quotas and request logs. Edited console specs also run. Console code is embedded, so its changes qualify the product build. |
 | Multiple surfaces and release candidates | Union of selected surfaces. Candidates run every delivery surface and verify the SHA and digests of both image architectures, six executables and SBOMs. |
 
-The hosted delivery check reports elapsed seconds from workflow creation and rejects a qualification exceeding 900 seconds. The delivery site browser covers headers, redirects, blog, analytics, privacy, and mobile interaction in its supported engines, along with each edited site spec. The nightly profile runs the exhaustive site and console suites, every Go package under the race detector and time-boxed fuzz campaigns. The ordinary Go tests still execute the regression seed corpus before delivery. Public prose continues through the checks that read content. Source, dependency and image scans run for code-bearing changes.
+The hosted delivery check reports elapsed seconds from workflow creation and rejects a qualification exceeding 900 seconds. The delivery site browser covers headers, redirects, blog, analytics, privacy, and mobile interaction in its supported engines, along with each edited site spec. The nightly profile runs the exhaustive site and console suites, every Go package under the race detector and time-boxed fuzz campaigns. The daily scheduler also dispatches extended regression on each changed maintenance branch head once. The ordinary Go tests still execute the regression seed corpus before delivery. Public prose continues through the checks that read content. Source, dependency and image scans run for code-bearing changes.
 
 ### When a job fails
 
 1. Open the run; the job `CI` lists each job's result. Read the failed job's log: every job script prints the command that failed, and `static.sh` lists every failed check of the job, not only the first.
 2. A failure about the change: fix it in a new commit on the branch and run the pipeline again. Never retry to get green, skip a test or loosen an assertion.
-3. A failure not about the change (a registry timeout, a lost runner): `gh run rerun <run> --repo m7gtw/gateway --failed` reruns only the failed jobs. If a required artifact has expired (the verified scanners, race compilation, checked site and intermediate binaries are kept for one day), start a new full run to regenerate its inputs.
+3. A failure not about the change (a registry timeout, a lost runner): `gh run rerun <run> --repo m7gtw/gateway --failed` reruns only the failed jobs. A retry keeps the original start time. Once the 900-second budget expires, start a fresh qualification after fixing its cause. If a required artifact has expired (the verified scanners, race compilation, checked site and intermediate binaries are kept for one day), start a new full run to regenerate its inputs.
 4. A job at its time limit is a failure to report with its log, not a limit to raise.
 5. A failed run on `main` opens the issue "The full suite failed on main" (or comments on the open one). The next pull request fixes it. Investigate a red default branch before preparing the next candidate.
 
