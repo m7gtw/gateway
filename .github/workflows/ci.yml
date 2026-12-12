@@ -130,7 +130,7 @@ jobs:
       - uses: ./.github/actions/seed
         with:
           go-cache: ${{ matrix.part == 'go' && 'static' || '' }}
-          shared: ${{ matrix.part == 'go' }}
+          shared: ${{ matrix.part == 'checks' }}
 
   unit:
     name: Unit ${{ matrix.part }}
