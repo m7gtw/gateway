@@ -36,7 +36,7 @@ checks)
   try python3 scripts/check-config-parity.py
   try python3 scripts/check-feature-flags.py
   try python3 scripts/run-quickstart.py check
-  try python3 scripts/check-security-proofs.py
+  try go run ./scripts/check-security-proofs
   # The change log links its docs pages and posts; the declared version's
   # section and posts are complete (a tag publishes this commit).
   try python3 scripts/check-release-content.py --release-gate

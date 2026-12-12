@@ -84,7 +84,7 @@ scripts)
   python3 -m unittest discover -s deploy/pii-detector -p 'test_*.py'
   # Security tooling, with the real pinned tools and the network denial: a
   # missing tool is a failure here, never a skipped case.
-  python3 scripts/test_check_security_proofs.py
+  go test ./scripts/check-security-proofs
   python3 scripts/test_check_malicious_packages.py
   python3 scripts/test_check_go_capabilities.py
   python3 scripts/test_check_dependency_health.py
