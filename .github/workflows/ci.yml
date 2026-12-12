@@ -267,9 +267,49 @@ jobs:
         with:
           go-cache: ${{ matrix.shard == '1/2' && 'postgres' || '' }}
 
+  race-prepare:
+    name: Prepare Go race compilation
+    needs: changes
+    if: needs.changes.outputs.race != '[]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      contents: read
+    outputs:
+      id: ${{ steps.upload.outputs.artifact-id }}
+      sha256: ${{ steps.build.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        if: needs.changes.outputs.race_packages == ''
+      - id: build
+        name: Compile the race instrumented gateway and its dependencies once
+        if: needs.changes.outputs.race_packages == ''
+        run: |
+          npm --prefix web run build
+          export GOCACHE="$RUNNER_TEMP/compiled"
+          go test -race -c -o "$RUNNER_TEMP/gateway.test" ./internal/gateway
+          tar -C "$GOCACHE" -cf - . | zstd -T2 -1 -o "$RUNNER_TEMP/race.tar.zst"
+          echo "sha256=$(sha256sum "$RUNNER_TEMP/race.tar.zst" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: needs.changes.outputs.race_packages == ''
+        with:
+          name: compiled-race-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/race.tar.zst
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 1
+      - name: Selected packages compile in their single test job
+        if: needs.changes.outputs.race_packages != ''
+        run: echo "One consumer, no shared compilation required"
+
   race:
     name: Race ${{ matrix.part }}
-    needs: changes
+    needs: [changes, race-prepare]
     if: needs.changes.outputs.race != '[]'
     strategy:
       fail-fast: false
@@ -287,8 +327,25 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           tools: helm kubectl
-          go-cache: race
+          go-cache: ${{ matrix.part == 'changed' && 'race' || '' }}
           services: "true"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: matrix.part != 'changed'
+        with:
+          artifact-ids: ${{ needs.race-prepare.outputs.id }}
+          path: ${{ runner.temp }}/race-objects
+          merge-multiple: true
+      - name: Restore this commit's race compilation
+        if: matrix.part != 'changed'
+        env:
+          SUM: ${{ needs.race-prepare.outputs.sha256 }}
+        run: |
+          [[ "$SUM" =~ ^[0-9a-f]{64}$ ]]
+          cd "$RUNNER_TEMP/race-objects"
+          printf '%s  race.tar.zst\n' "$SUM" | sha256sum --check --status
+          dir=$(go env GOCACHE)
+          mkdir -p "$dir"
+          tar --zstd -xf race.tar.zst -C "$dir"
       - name: scripts/ci/go.sh race
         env:
           PART: ${{ matrix.part }}
@@ -1126,6 +1183,7 @@ jobs:
       - go
       - postgres
       - race
+      - race-prepare
       - fuzz
       - guards
       - dynamic-scan
@@ -1147,7 +1205,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
-      actions: read
+      actions: read # verify the individual jobs of this run before reporting CI
       issues: write # the one issue that tracks a failing main
     steps:
       - name: Every job passed or was not selected
@@ -1177,7 +1235,7 @@ jobs:
           if flag("go"):
               expected.update(("go", "postgres", "guards", "dynamic-scan", "dynamic-scan-judge"))
           if json.loads(plan["race"]):
-              expected.add("race")
+              expected.update(("race", "race-prepare"))
           if flag("fuzz"):
               expected.add("fuzz")
           if flag("console"):

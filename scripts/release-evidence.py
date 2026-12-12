@@ -38,7 +38,7 @@ class EvidenceError(Exception):
 
 CANDIDATE_STEP = "Confirm the full release candidate"
 QUALIFICATION_JOBS = {
-    "CI", BUILD, "Verified scanner tools", "What the change can affect", "Static checks", "Static go", "Static deprecated",
+    "CI", BUILD, "Verified scanner tools", "Prepare Go race compilation", "What the change can affect", "Static checks", "Static go", "Static deprecated",
     "Unit scripts", "Unit web", "Go tests", "Dynamic scan floors", "Site build",
     "Secrets, commit and description rules, actionlint",
     "Personal data and other products' names (private lists)", "Semgrep", "Dependency review",
