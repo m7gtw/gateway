@@ -24,7 +24,7 @@ checks)
   try go run ./scripts/check-release-version
   # Documentation: every parameter and flag documented, YAML, API and console
   # in parity, generated pages current.
-  try python3 scripts/verify-docs.py
+  try go run ./scripts/verify-docs
   try go run ./scripts/check-paragraph-length
   try python3 scripts/design-tokens.py check
   try python3 scripts/render-performance.py --check

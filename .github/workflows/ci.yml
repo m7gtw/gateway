@@ -787,7 +787,7 @@ jobs:
           python3 scripts/check-product-name.py
           go run ./scripts/check-paragraph-length
           python3 scripts/check-release-content.py --release-gate
-          python3 scripts/verify-docs.py
+          go run ./scripts/verify-docs
           python3 scripts/check-docs-coverage.py
           node --test docs-site/test/*.test.mjs
           npm --prefix site/landing test

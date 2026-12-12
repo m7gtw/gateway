@@ -19,7 +19,7 @@ Read this with the [contributor guide](../AGENTS.md) before changing `docs/`: th
 
 ## Where pages go
 
-- A new reader page enters `docs-site/navigation.mjs`; contributor contracts and internal records stay off the site. No redirect pages: fix the links when a page moves. A versioned page never links to an ignored internal record; `scripts/verify-docs.py` refuses it, with a missing stamp, title or link target.
+- A new reader page enters `docs-site/navigation.mjs`; contributor contracts and internal records stay off the site. No redirect pages: fix the links when a page moves. A versioned page never links to an ignored internal record; `go run ./scripts/verify-docs` refuses it, with a missing stamp, title or link target.
 - Comparative benchmarks live only under `docs/benchmarks/`, local load results only under `docs/performance/`; neither goes under the operate section, and a performance file name never says "benchmark". Published tables are generated from the recorded JSON, never edited by hand.
 - Other gateways and reference tools are named only under `docs/benchmarks/` and the reviewed paths of `scripts/neutral-names-allowed-paths.txt`; run `scripts/check-neutral-names.py` before committing.
 - `docs/offline-bundle.md` is the one page the public repository ships (the offline bundle carries it as its instructions): write it public-clean.
