@@ -37,7 +37,16 @@ install_tool "node-$node_version" "https://nodejs.org/dist/v$node_version/node-v
   5c063e46bab0fbc1c17cc445d7ff129cbdcd0471be6ed83b6ab864f8143bc864 1
 install_tool "python-$python_version" "https://github.com/actions/python-versions/releases/download/3.14.7-31064857500/python-3.14.7-linux-24.04-x64.tar.gz" \
   76d5ddab6d2dd89a39c06220f6efeda486a48ed481eae97bfc596c74ac3623db 0
-# setup-python's relocatable installation needs its library on the loader path.
+# The hosted Python was linked for /opt/hostedtoolcache. Tests and subprocesses
+# may start with a clean environment. Keep the loader relative to this private
+# installation so they resolve the same library without LD_LIBRARY_PATH.
+py="$root/python-$python_version/bin/python3"
+if ! env -u LD_LIBRARY_PATH "$py" -V >/dev/null 2>&1; then
+  command -v patchelf >/dev/null || { echo "Install the Ubuntu patchelf package in the guest." >&2; exit 1; }
+  patchelf --set-rpath '$ORIGIN/../lib' "$(readlink -f "$py")"
+fi
+env -u LD_LIBRARY_PATH "$py" -c 'import bz2, sqlite3, ssl'
+
 cat > "$tmp/env" <<ENV
 export PATH="\$HOME/.local/share/m7gtw-ci/go-$go_version/bin:\$HOME/.local/share/m7gtw-ci/node-$node_version/bin:\$HOME/.local/share/m7gtw-ci/python-$python_version/bin:\$PATH"
 export LD_LIBRARY_PATH="\$HOME/.local/share/m7gtw-ci/python-$python_version/lib\${LD_LIBRARY_PATH:+:\$LD_LIBRARY_PATH}"

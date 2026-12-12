@@ -239,7 +239,7 @@ def changed_paths(base, head):
 
 
 def delivery_plan(outputs, paths, extended):
-    """Keep time-boxed fuzzing and the exhaustive browser/race matrices on push.
+    """Keep time-boxed fuzzing and the exhaustive browser/race matrices in the extended profile.
     A standalone technical document can still feed Go tests and generated docs.
     All regular code changes continue through the live security scanners."""
     prose = bool(paths) and outputs["site"] and all(re.fullmatch(
@@ -275,7 +275,7 @@ def main(argv=None):
     parser.add_argument("--race-graph", type=Path, help="Go packages and their imports under -race")
     parser.add_argument("--packages", nargs="+", help="packages changed in the diff")
     parser.add_argument("--profile", choices=("delivery", "extended"))
-    parser.add_argument("--all", action="store_true", help="select everything (a push to main, a manual run)")
+    parser.add_argument("--all", action="store_true", help="select every surface (nightly, manual, or no comparable base)")
     parser.add_argument("--base", help="the pull request's base commit")
     parser.add_argument("--head", default="HEAD")
     args = parser.parse_args(argv)
