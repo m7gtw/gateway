@@ -242,7 +242,7 @@ def delivery_plan(outputs, paths, extended):
     """Keep time-boxed fuzzing and the exhaustive browser/race matrices on push.
     A standalone technical document can still feed Go tests and generated docs.
     All regular code changes continue through the live security scanners."""
-    prose = bool(paths) and all(re.fullmatch(
+    prose = bool(paths) and outputs["site"] and all(re.fullmatch(
         r"(?:site/landing/src/content/blog/en/|docs-site/src/content/docs/(?:[^/]+/)*|docs/(?:[^/]+/)*)[A-Za-z0-9_.-]+\.md", path)
         for path in paths)
     full = extended or not paths or any(areas_of(path)[0] == set(ALL) for path in paths)
@@ -251,12 +251,12 @@ def delivery_plan(outputs, paths, extended):
         outputs["race_packages"] = []
     if not extended:
         outputs["fuzz"] = False
-    static = [] if prose else ["checks"]
+    static = [] if prose and not any(p.startswith("docs/") for p in paths) else ["checks"]
     if not prose and (outputs["go"] or full):
         static += ["go", "deprecated"]
     unit = []
     if not prose:
-        if full or not outputs["console"] or any(p.startswith(("clients/", "scripts/")) for p in paths):
+        if full or outputs["go"] or not outputs["console"] or any(p.startswith(("clients/", "scripts/")) for p in paths):
             unit.append("scripts")
         if full or outputs["site"]:
             unit.append("web")
@@ -264,7 +264,7 @@ def delivery_plan(outputs, paths, extended):
             unit.append("console")
     specs = sorted({p for p in paths if p.startswith("web/tests/browser/") and p.endswith(".spec.mjs")
                     and (ROOT / p).is_file()})
-    return {"prose": prose, "extended": extended, "static_parts": static, "unit_parts": unit,
+    return {"prose": prose, "has_blog": any(editorial_only([p]) for p in paths), "extended": extended, "static_parts": static, "unit_parts": unit,
             "browser_count": 12 if extended else 3, "changed_specs": specs}
 
 
