@@ -4,6 +4,8 @@
 # Installs the security scanners and the dead code checks of the gate
 # at pinned versions into SECURITY_TOOLS (default
 # ~/.cache/m7gtw-tooling/bin), outside the repository.
+# The hosted cache key includes this installer. Changing it forces the next
+# qualification to build the toolkit, even when the tool versions match.
 #
 # Every input is pinned in scripts/security-inputs.lock.json: each Go
 # tool's module checksum must equal the lock's h1: value before it is built,
