@@ -15,7 +15,7 @@ and this command never reads, prints or passes a key itself.
 
 Then, with no network for the provider calls, it replays the same tests from
 the new recordings, scans the recordings for secrets (the pinned gitleaks
-with .gitleaks.toml) and for private data (scripts/check-private-data.py
+with .gitleaks.toml) and for private data (go run ./scripts/check-private-data
 with the private list required), and prints what the task's ledger charged.
 Any failure exits non-zero, and a recording that a scan refuses must not be
 committed.
@@ -107,7 +107,7 @@ def main(argv=None):
         if subprocess.run(scan, cwd=ROOT).returncode:
             print(f"gitleaks refused {recordings}", file=sys.stderr)
             return 1
-        private = [sys.executable, str(ROOT / "scripts" / "check-private-data.py"), "--require-list", "--root", str(recordings)]
+        private = ["go", "run", "./scripts/check-private-data", "--require-list", "--root", str(recordings), "--policy-root", str(ROOT)]
         if subprocess.run(private, cwd=ROOT, env=scan_env).returncode:
             print(f"private data found in {recordings}", file=sys.stderr)
             return 1

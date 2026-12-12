@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/m7gtw/gateway/scripts/internal/privacy"
 	"github.com/m7gtw/gateway/scripts/internal/publicfiles"
 )
 
@@ -86,7 +87,7 @@ func TestPrivatePatternSyntaxAndBudget(t *testing.T) {
 		t.Fatal(err)
 	}
 	for text, want := range map[string]bool{"É_é": true, "è_é": false, "É_é\n": false} {
-		got, err := match(p.names, text)
+		got, err := privacy.Match(p.names, text)
 		if err != nil || got != want {
 			t.Fatal(text, got, err)
 		}
@@ -96,7 +97,7 @@ func TestPrivatePatternSyntaxAndBudget(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if yes, err := match(p.names, strings.Repeat("a", 64)+"!"); yes || err == nil {
+	if yes, err := privacy.Match(p.names, strings.Repeat("a", 64)+"!"); yes || err == nil {
 		t.Fatal(yes, err)
 	}
 }
@@ -104,7 +105,7 @@ func TestPrivatePatternSyntaxAndBudget(t *testing.T) {
 var requirePrivate = flag.Bool("require-private-list", false, "require the real policy for its private contract test")
 
 func TestProtectedListContract(t *testing.T) {
-	list, source, err := readList(os.Getenv)
+	list, source, err := privacy.ReadList(os.Getenv, "NEUTRAL_NAMES_FILE", "NEUTRAL_NAMES_LIST")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -120,13 +121,13 @@ func TestProtectedListContract(t *testing.T) {
 	}
 	plain := []string{"A single API run per target.", "One API run per target, at one dataset instant.", "Use one API key per team.", "one API for every app", "the new API surface"}
 	for i, s := range plain {
-		if yes, err := match(p.names, s); err != nil || yes {
+		if yes, err := privacy.Match(p.names, s); err != nil || yes {
 			t.Fatalf("plain-language example %d failed", i+1)
 		}
 	}
 	one, newName := "One"+" API", "new"+"-api"
 	for i, s := range []string{one + " / " + newName, one + " (" + newName + ")", "one" + "-api", "One" + "API", newName} {
-		if yes, err := match(p.names, s); err != nil || !yes {
+		if yes, err := privacy.Match(p.names, s); err != nil || !yes {
 			t.Fatalf("product spelling %d was missed", i+1)
 		}
 	}

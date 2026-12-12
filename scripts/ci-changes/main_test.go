@@ -25,7 +25,7 @@ func TestSelections(t *testing.T) {
 		{"internal/gateway/chat.go", areaGo | areaBuild, "whole", false}, {"internal/config/config.go", areaGo | areaBuild, "changed", false},
 		{"internal/config/testdata/x/sample.yaml", areaGo | areaBuild, "changed", false}, {"web/ui.go", areaGo | areaBuild, "whole", false},
 		{"extensions/sample/main.go", areaGo | areaBuild, "whole", false}, {"web/src/pages/Keys.tsx", areaConsole | areaBuild, "", false},
-		{"web/src/x.go", areaConsole | areaBuild, "", false}, {"scripts/test_check_private_data.py", 0, "", false},
+		{"web/src/x.go", areaConsole | areaBuild, "", false}, {"scripts/check-private-data/main_test.go", 0, "", false},
 		{"scripts/ci/go.sh", all, "whole", false}, {"release/next-version", all, "whole", false}, {"go.mod", all, "whole", false},
 		{"web/package-lock.json", all, "whole", false}, {".github/workflows/ci.yml", all, "whole", false}, {"a-new-top-level-file", all, "whole", true},
 		{"config/gateway.yaml", areaGo | areaBuild, "whole", false}, {"internal/config/feature_integrity_audit.json", areaGo | areaBuild, "whole", false}, {"api/openapi.yaml", areaGo | areaBuild | areaSite, "whole", false},

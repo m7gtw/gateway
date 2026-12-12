@@ -75,7 +75,7 @@ web/scripts/console-load-vitals.mjs missing-path
 # Recordings of real provider calls carry the provider's opaque payloads
 # (base64 audio, thought signatures), where a "T" and three digits occur by
 # chance; credentials and private data are refused there by gitleaks and
-# scripts/check-private-data.py.
+# go run ./scripts/check-private-data.
 internal/*/testdata/recordings/*.json task-id
 
 # Keep a Changelog keeps an empty [Unreleased] section above the latest

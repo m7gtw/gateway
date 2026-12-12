@@ -46,7 +46,7 @@ scripts)
   python3 scripts/test_inspect_image.py
   python3 scripts/test_check_release_content.py
   # Repository checks.
-  python3 scripts/test_check_private_data.py
+  go test ./scripts/check-private-data
   go test ./scripts/check-public-tree
   go test ./scripts/check-product-name
   go test ./scripts/check-engine-names ./scripts/check-neutral-names

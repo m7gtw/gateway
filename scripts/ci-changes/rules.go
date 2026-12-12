@@ -70,5 +70,6 @@ var rules = []rule{
 	// A script's own test always runs (unit); the scripts themselves drive
 	// the jobs, so any other change under scripts/ selects everything.
 	{"scripts/test_*.py", 0},
+	{"scripts/check-private-data/*_test.go", 0},
 	{"scripts/**", all},
 }

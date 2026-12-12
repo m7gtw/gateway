@@ -870,9 +870,15 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          python-version: "3.14.7"
+          go-version-file: go.mod
+          cache: false
+      - name: Build the private data and neutral name checks
+        run: |
+          go build -o "$RUNNER_TEMP/check-private-data" ./scripts/check-private-data
+          go build -o "$RUNNER_TEMP/check-neutral-names" ./scripts/check-neutral-names
+          go test -c -o "$RUNNER_TEMP/check-neutral-names.test" ./scripts/check-neutral-names
       - name: Personal data in the tree and in the pushed commits
         env:
           PRIVATE_DATA_VALUES: ${{ secrets.PRIVATE_DATA_VALUES }}
@@ -890,15 +896,7 @@ jobs:
           elif [ -n "$BEFORE" ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
             range="$BEFORE..$HEAD"
           fi
-          python3 scripts/check-private-data.py --require-list --commits "$range"
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-          cache: false
-      - name: Build the neutral name checker and its protected list test
-        run: |
-          go build -o "$RUNNER_TEMP/check-neutral-names" ./scripts/check-neutral-names
-          go test -c -o "$RUNNER_TEMP/check-neutral-names.test" ./scripts/check-neutral-names
+          "$RUNNER_TEMP/check-private-data" --require-list --commits "$range"
       - name: Other products' names
         env:
           NEUTRAL_NAMES_LIST: ${{ secrets.NEUTRAL_NAMES_LIST }}
