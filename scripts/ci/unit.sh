@@ -63,7 +63,7 @@ scripts)
   python3 scripts/test_bootstrap_local_secrets.py
   go test ./scripts/check-tracked-artifacts
   python3 scripts/test_check_pinned_deps.py
-  python3 scripts/test_check_sleep_budget_growth.py
+  go test ./scripts/check-sleep-budget-growth
   python3 scripts/test_dead_code.py
   python3 scripts/test_deprecated_api.py
   # Documentation and deployment tooling.

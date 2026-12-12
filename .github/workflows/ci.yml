@@ -196,7 +196,7 @@ jobs:
           # A pull request leaves the deprecated-API check's extra builds to main.
           ALL_BUILDS: ${{ (github.event_name != 'pull_request' || needs.changes.outputs.candidate == 'true') && '--all-builds' || '' }}
           # The base the ratchets compare with (scripts/check-config-parity.py,
-          # scripts/check-sleep-budget-growth.py); empty on a push or a manual
+          # scripts/check-sleep-budget-growth); empty on a push or a manual
           # run, where they derive it from the history.
           GATEWAY_PARITY_BASE_REF: ${{ github.event.pull_request.base.sha }}
         run: |
