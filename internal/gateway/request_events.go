@@ -275,6 +275,9 @@ type requestEvent struct {
 type requestEventCache struct {
 	Hit  bool    `json:"hit"`
 	Kind *string `json:"kind"`
+	// Saved is what a chat answer cache hit saved (cache_hit_savings), as
+	// its usage event records it; absent when unknown or the flag is off.
+	Saved *store.CacheSaving `json:"saved,omitempty"`
 }
 
 type requestEventTokens struct {
@@ -499,7 +502,7 @@ func (s *Server) offerRequestEvent(r *http.Request, c *config.Config, usage *usa
 		}
 	}
 	ev.Truncated = usage.streamCut != ""
-	ev.Cache = requestEventCache{Hit: e.CacheKind != "", Kind: optionalString(e.CacheKind)}
+	ev.Cache = requestEventCache{Hit: e.CacheKind != "", Kind: optionalString(e.CacheKind), Saved: e.CacheSaving}
 	ev.Tokens = requestEventTokens{Input: e.InputTokens, Output: e.OutputTokens, CacheRead: e.CachedInputTokens, CacheWrite: usage.cacheWriteTokens, Reasoning: usage.reasoningTokens}
 	if e.OwnerKind != "" && e.OwnerID != "" {
 		ev.Owner = &requestEventPair{Kind: e.OwnerKind, ID: e.OwnerID}

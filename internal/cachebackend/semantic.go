@@ -50,6 +50,9 @@ const (
 	semanticRescoreMax  = 8 // entries read to re-score one lookup
 	semanticTokenSize   = 32
 	semanticProviderMax = 128
+	// SemanticOriginMax bounds what an entry keeps about the call that
+	// produced its answer.
+	SemanticOriginMax = 1024
 	// semanticWireLimit bounds every reply read back: one entry (at most
 	// ~295 KB) or one bucket list. The list budget leaves room for the
 	// per-element RESP framing.
@@ -141,15 +144,21 @@ type SemanticEntry struct {
 	Vector           []float32 // nil for exact-only policies
 	Body             []byte
 	Provider         string
-	TTL              time.Duration
+	// Origin is what the caller keeps about the provider call that produced
+	// the answer (its usage, cost and latency), opaque here and sealed with
+	// the answer; empty when the caller keeps none.
+	Origin []byte
+	TTL    time.Duration
 }
 
 // SemanticHit is a stored answer that matched.
 type SemanticHit struct {
 	Body     []byte
 	Provider string
-	Score    float64
-	Exact    bool
+	// Origin is the entry's Origin; nil for an entry stored without one.
+	Origin []byte
+	Score  float64
+	Exact  bool
 }
 
 func digest(key []byte, parts ...[]byte) [32]byte {
@@ -364,9 +373,23 @@ func (s *Semantic) Validate(ctx context.Context) error {
 
 // --- entries ---
 
+// An entry is written in one of two layouts, named by its first byte. Layout
+// 1 ends with the answer; layout 2 puts the length-prefixed origin before
+// it. An entry without an origin is still written as layout 1, byte for
+// byte what earlier releases wrote and still read, so only entries that
+// carry an origin are a miss for a replica that does not know layout 2.
+const (
+	entryLayoutPlain  = 1
+	entryLayoutOrigin = 2
+)
+
 func encodeEntry(e SemanticEntry, expires int64) []byte {
-	out := make([]byte, 0, 1+64+8+2+len(e.Provider)+2+4*len(e.Vector)+len(e.Body))
-	out = append(out, 1)
+	out := make([]byte, 0, 1+64+8+2+len(e.Provider)+2+4*len(e.Vector)+2+len(e.Origin)+len(e.Body))
+	if len(e.Origin) > 0 {
+		out = append(out, entryLayoutOrigin)
+	} else {
+		out = append(out, entryLayoutPlain)
+	}
 	out = append(out, e.Bucket[:]...)
 	out = append(out, e.TextHash[:]...)
 	out = binary.BigEndian.AppendUint64(out, uint64(expires))         // #nosec G115 -- a future Unix time in nanoseconds
@@ -376,6 +399,10 @@ func encodeEntry(e SemanticEntry, expires int64) []byte {
 	for _, v := range e.Vector {
 		out = binary.LittleEndian.AppendUint32(out, math.Float32bits(v))
 	}
+	if len(e.Origin) > 0 {
+		out = binary.BigEndian.AppendUint16(out, uint16(len(e.Origin))) // #nosec G115 -- Store refuses origins over SemanticOriginMax
+		out = append(out, e.Origin...)
+	}
 	return append(out, e.Body...)
 }
 
@@ -384,14 +411,16 @@ type decodedEntry struct {
 	expires          int64
 	provider         string
 	vector           []float32
+	origin           []byte
 	body             []byte
 }
 
 func decodeEntry(p []byte) (decodedEntry, bool) {
 	var d decodedEntry
-	if len(p) < 1+64+8+2 || p[0] != 1 {
+	if len(p) < 1+64+8+2 || p[0] != entryLayoutPlain && p[0] != entryLayoutOrigin {
 		return d, false
 	}
+	layout := p[0]
 	copy(d.bucket[:], p[1:33])
 	copy(d.textHash[:], p[33:65])
 	d.expires = int64(binary.BigEndian.Uint64(p[65:73])) // #nosec G115 -- written by Store; an overflow only reads as expired
@@ -415,6 +444,18 @@ func decodeEntry(p []byte) (decodedEntry, bool) {
 		}
 	}
 	p = p[4*dims:]
+	if layout == entryLayoutOrigin {
+		if len(p) < 2 {
+			return d, false
+		}
+		n := int(binary.BigEndian.Uint16(p))
+		p = p[2:]
+		if n == 0 || n > SemanticOriginMax || len(p) < n {
+			return d, false
+		}
+		d.origin = p[:n]
+		p = p[n:]
+	}
 	if len(p) > SemanticMaxBody {
 		return d, false
 	}
@@ -451,7 +492,7 @@ func (s *Semantic) Exact(ctx context.Context, g SemanticGeneration, bucket, text
 	if !ok {
 		return SemanticHit{}, false, nil
 	}
-	return SemanticHit{Body: d.body, Provider: d.provider, Score: 1, Exact: true}, true, nil
+	return SemanticHit{Body: d.body, Provider: d.provider, Origin: d.origin, Score: 1, Exact: true}, true, nil
 }
 
 // Nearest returns the most similar live answer whose cosine similarity with
@@ -527,7 +568,7 @@ func (s *Semantic) Nearest(ctx context.Context, g SemanticGeneration, bucket [32
 			score += float64(v) * float64(vector[j])
 		}
 		if score >= threshold && score > bestScore {
-			best, bestScore = SemanticHit{Body: d.body, Provider: d.provider, Score: score}, score
+			best, bestScore = SemanticHit{Body: d.body, Provider: d.provider, Origin: d.origin, Score: score}, score
 		}
 	}
 	return best, bestScore >= threshold, nil
@@ -614,7 +655,7 @@ func listKeep(dims int) int {
 // The list keeps its newest records; an older question leaves it but stays
 // reachable by an exact lookup until its TTL.
 func (s *Semantic) Store(ctx context.Context, g SemanticGeneration, e SemanticEntry) error {
-	if len(e.Body) > SemanticMaxBody || len(e.Provider) > semanticProviderMax || len(e.Vector) > SemanticMaxDims || e.TTL <= 0 || e.TTL > SemanticMaxTTL || g.global == "" || g.alias == "" {
+	if len(e.Body) > SemanticMaxBody || len(e.Provider) > semanticProviderMax || len(e.Origin) > SemanticOriginMax || len(e.Vector) > SemanticMaxDims || e.TTL <= 0 || e.TTL > SemanticMaxTTL || g.global == "" || g.alias == "" {
 		return ErrSemanticBounds
 	}
 	expires := s.now().Add(e.TTL).UnixNano()

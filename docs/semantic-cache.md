@@ -15,6 +15,7 @@ A chat question that was already answered can come back from the cache, without 
 | `chat_cache_cross_tenant` | Honors `share` past the team | [Exact chat cache rules](#exact-chat-cache-rules) |
 | `cache_only_requests` | Requests and keys that are answered from the cache or refused, never sent to a provider | [Cache-only requests](#cache-only-requests) |
 | `cache_groups` | Named groups that store and replay their answers apart from everything else | [Cache groups](#cache-groups) |
+| `cache_hit_savings` | Records what each hit saved: the cost, tokens and latency of the call that produced the stored answer | [Savings of a hit](#savings-of-a-hit) |
 | `distributed_semantic_cache` | Keeps the cache in Redis instead of PostgreSQL | [Shared across replicas on Redis](#shared-across-replicas-on-redis) |
 
 ### `semantic_cache` flag
@@ -154,6 +155,7 @@ With `distributed_semantic_cache`, see [Shared across replicas on Redis](#shared
 ### Status, metric and purge
 
 - **Routes.** `GET /api/v1/admin/semantic-cache` (`providers:read`) and `DELETE /api/v1/admin/semantic-cache?model=` (`providers:manage`). With `cache_groups`, `DELETE /api/v1/admin/semantic-cache?team=&group=` [purges one group](#purge-a-group).
+- **Savings metrics.** With `cache_hit_savings`, three more counters add [what hits saved](#counters).
 - **Metric.** `gateway_semantic_cache_total{model,result}`, with `result` = `exact_hit`, `semantic_hit`, `miss`, `bypass`, `store`, `dropped`, `error`, `only_if_cached_miss` (a [cache-only request](#cache-only-requests) that found nothing, counted instead of `miss` or `bypass`) or, on Redis only, `skipped` (lookup not attempted while the breaker below is open).
 
 `?model=` takes any name a configured model serves. Answers are stored under the served name: the model, the canonical model of an `alias_of` name, or the concrete name a wildcard alias resolved (`openai/gpt-4o` through `openai/*`).
@@ -283,6 +285,7 @@ Streams on an alias with an output guardrail are not stored.
 
 - **Usage event.** It has the cache kind (`cache_kind`, the `cache_kind` analytics dimension, the request journey), no tokens, and a **known valuation of zero** with reason `cache_hit`. Without the flag a hit is `unknown/cache_hit`.
 - **RPM.** A hit still counts toward RPM, since admission runs before the lookup.
+- **Savings.** What the hit saved is recorded apart from this valuation, with [`cache_hit_savings`](#savings-of-a-hit).
 - **Log.** The gateway logs `chat_cache_hit` with the request ID, alias, kind, provider and whether it was a stream (never the question or the answer).
 
 ## Cache-only requests
@@ -588,6 +591,139 @@ curl -sS -X DELETE "http://localhost:8080/api/v1/admin/semantic-cache?team=platf
 - An alias without a `semantic_cache` policy has no cache, so a group changes nothing there; the name is still checked.
 - With `chat_cache_cross_tenant` and `share`, a group stays per team: answers stored in a group are replayed only for requests of the same team in the same group.
 
+## Savings of a hit
+
+A hit calls no provider, so it has no cost of its own. With `cache_hit_savings`, the gateway also records what the hit saved: the cost, the tokens and the latency of the provider call that produced the stored answer.
+
+The number is a measurement, not an estimate. The call's usage and cost are kept with its answer when the answer is stored. A hit copies them into its own usage event. Nothing is priced when the hit is served.
+
+### `cache_hit_savings` flag
+
+| Field | Value |
+| --- | --- |
+| What it does | Stores each chat answer with the tokens, the valued cost and the latency of the call that produced it, and records them on every hit as what the hit saved, apart from spend |
+| Edition | [Community](editions.md) |
+| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| When on | A stored answer carries up to 1 KiB more, sealed with it. A hit's usage event records the saved cost, tokens and latency; the usage query, the request journey, request events and three counters show them. A hit still spends nothing. No extra provider call |
+| When off | Answers are stored without the record, hits record no saving, and the saving metrics of the usage query answer `400 feature_disabled`. Savings recorded earlier stay in the database |
+| Requires | `semantic_cache`. A saved cost also needs [`usage_valuation`](usage-valuation.md#usage_valuation-flag) and a price for the model when the answer is stored; without them the saved cost is unknown |
+| Change it | YAML; at run time from the console (**Settings & sources**) or `PUT /api/v1/admin/features/cache_hit_savings` when `feature_management` is on |
+
+```yaml
+features:
+  semantic_cache: true
+  usage_valuation: true      # needed for a saved cost
+  cache_hit_savings: true
+```
+
+The flag is an operator control and applies at run time. Turning it on needs no restart, and it applies on PostgreSQL and on the Redis backend alike.
+
+### What is kept with an answer
+
+When a provider answers and the answer is stored, the gateway stores this record with it:
+
+| Kept | Taken from |
+| --- | --- |
+| Input and output tokens | The call's usage, as its usage event records it |
+| Cached input and reasoning tokens | The same usage, when the provider reported them |
+| Cost in USD | The request's [valuation](usage-valuation.md) when the request ends, only when its state is `known`: the amount written to its usage event |
+| Price source and time | The source of the rate that priced the call, and when it was valued |
+| Latency | The call's time to complete, and its time to the first byte with `request_timing` |
+
+With [`attempt_charge_lines`](usage-valuation.md#charge-lines-per-provider-send), the cost of a retried or fallen-back request includes its earlier sends: that is what producing the answer cost.
+
+The record also names the organization the call was made in. The record is sealed with the answer, with the same key. In PostgreSQL it is inside the encrypted `sealed` column of `gateway_semantic_cache`; in Redis it is inside the sealed entry. It holds no question, answer, key or team.
+
+To store the record, the answer is written once the request's usage has been valued, a moment later than without the flag. The write still runs after the response, off the request path.
+
+### What a hit records
+
+A hit's usage event keeps the valuation it has today: no tokens, and a cost that is unknown with reason `cache_hit`, or a known zero with [`exact_chat_cache`](#a-hit-costs-nothing-and-is-visible). The saving is recorded beside it, in fields of its own:
+
+| Field | Meaning |
+| --- | --- |
+| `avoided_input_tokens`, `avoided_output_tokens` | The stored call's input and output tokens |
+| `cache_saving.cost_usd` | The stored call's cost, exactly as it was valued when it ran |
+| `cache_saving.currency` | `USD`, set with the cost |
+| `cache_saving.priced_at`, `cache_saving.price_source` | When the stored call was valued, and the source of its price |
+| `cache_saving.cached_input_tokens`, `cache_saving.reasoning_tokens` | The stored call's provider prompt-cache reads and reasoning tokens, when reported |
+| `cache_saving.latency_ms` | The stored call's time to complete minus the hit's own, never below zero |
+| `cache_saving.ttfb_ms` | The same for the time to the first byte, when both were measured |
+
+Every hit on the same answer records the same cost: each one avoided that call.
+
+:::note[Savings are not spend]
+A saving is never added to a cost, a budget, a quota, an allowance or a charge. Spend reports and `gateway_cost_usd_total` do not include it. It only says what the cache avoided.
+:::
+
+A hit by meaning still pays for the embedding of its question. That embedding is a request of its own, with its own usage event and cost. The saving is the stored call's whole cost; the embedding is not subtracted from it.
+
+### When the saving is unknown
+
+An unknown saving is recorded as empty, never as zero and never as an estimate.
+
+| Case | Saved cost | Saved tokens | Saved latency |
+| --- | --- | --- | --- |
+| Answer stored before the flag was on, or by an earlier release | Unknown | From the stored answer's own usage block, when it has one | Unknown |
+| The stored call was not valued: `usage_valuation` off, no price for its model, a request covered by a person's plan, or a retried request with an unanswered send | Unknown | Recorded | Recorded |
+| A stream whose usage was not read (`stream_usage` off) | Unknown | From the stored answer's own usage block, when it has one | Recorded |
+| An answer shared from another organization ([`chat_cache_cross_tenant`](#chat_cache_cross_tenant-flag) with `share: all`) | Unknown | From the stored answer's own usage block, when it has one | Unknown |
+
+What a call cost one organization is not shown to another. A hit on an answer that another organization's call produced records no saving from that call.
+
+A price that changes later does not change a saving. A hit on an answer stored at the old price records the old cost, because that is what the call cost. An answer stored after the change records the new cost.
+
+### Read the savings
+
+Savings are read with the [structured usage query](ask-ai.md#the-structured-usage-query), `GET /api/v1/admin/analytics/query`, by any of its dimensions and time buckets. Group by `model` for the alias, by `team`, by `key_id` or by `organization`:
+
+```bash
+curl -s -b "$COOKIE_FILE" \
+  "http://localhost:8080/api/v1/admin/analytics/query?group_by=model&bucket=day&metrics=cache_hits,saved_cost_usd,saved_cost_hits,saved_input_tokens,saved_output_tokens,saved_latency_ms"
+```
+
+| Metric | Meaning |
+| --- | --- |
+| `cache_hits` | Requests answered by a gateway cache |
+| `saved_cost_usd` | Sum of the saved costs the hits recorded, as an exact decimal |
+| `saved_cost_hits` | Hits behind that sum. `cache_hits` minus `saved_cost_hits` hits saved an unknown cost |
+| `saved_input_tokens`, `saved_output_tokens` | Sums of the hits' avoided tokens |
+| `saved_latency_ms` | Sum of the saved latency the hits recorded |
+| `saved_latency_hits` | Hits behind that sum |
+
+A sum is `null`, never `0`, when no hit of the group recorded that value.
+
+The answer carries `currency: "USD"` and a `savings_note`. The query filters by the reader's teams and organization like every other usage query, so one organization never sees another's savings. Each metric needs the flag; without it the query answers `400 feature_disabled`.
+
+`cache_hits` also counts hits of the [exact cache](exact-cache.md) for embeddings and moderations. Those record no saved cost, so they count as hits with an unknown saving. Add `operation=chat` to read the chat answer cache alone, as the console does.
+
+The other places a saving appears:
+
+- **Console.** The **Usage** view has a **What did cache hits save?** table of chat requests, by alias, team or key, for the selected range and filters. A group whose hits recorded no saved cost reads **Unknown**.
+- **Request journey.** The hit's record is the `cache_saving` object of its event.
+- **Request events.** A hit's line has `cache.saved`, the same object. See [request events](request-events.md).
+- **Dashboards.** The saving metrics can be added to a [dashboard](dashboards.md) widget.
+
+### Counters
+
+| Metric | Counts |
+| --- | --- |
+| `gateway_semantic_cache_saved_tokens_total{model,type}` | The stored calls' tokens, per hit; `type` is `input` or `output` |
+| `gateway_semantic_cache_saved_cost_usd_total{model}` | The stored calls' cost, per hit with a known saved cost |
+| `gateway_semantic_cache_saved_latency_seconds_total{model}` | The latency the hits saved |
+
+The three families appear once a hit has recorded a saving. `model` is the alias, as on `gateway_semantic_cache_total`. Keys, teams and cache groups are never labels. A hit with an unknown saving adds nothing to the cost counter, so the counter is a lower bound when some hits are unknown.
+
+### How this differs from the estimates
+
+The [cost optimization panel](optimization-insights.md#cost-optimization-panel) and [optimization insights](optimization-insights.md) also show a figure for the gateway cache. They multiply the avoided tokens by a price: today's catalog price, or an approved rate. That answers "what would these tokens cost now". `cache_hit_savings` answers "what did the avoided calls cost", from the record of each call.
+
+### Upgrade
+
+The flag adds three nullable columns to the usage events table (`saved_cost_usd`, `saved_latency_ms`, `cache_saving`), in schema step 447. Existing rows are not rewritten and read as unknown. The chat answer cache table is unchanged: the record lives inside the sealed answer.
+
+During a rolling upgrade on Redis, a replica of the earlier release does not read an answer stored with a record: it sees a miss and calls the provider. Answers stored without a record are written as before and are read by both releases. Turn the flag on after every replica runs the new release to avoid those misses.
+
 ## Shared across replicas on Redis
 
 PostgreSQL already shares the cache between replicas that use the same database and `admin.session_key_env`.
@@ -629,7 +765,7 @@ Redis has no similarity search without a module (the stock `redis:7` image answe
 
 | Key | Content | TTL |
 |---|---|---|
-| `<namespace>:sc:e:<hmac>` | one answer: AES-GCM sealed body (up to 256 KiB), provider, expiry and the question's float32 vector | the alias TTL |
+| `<namespace>:sc:e:<hmac>` | one answer: AES-GCM sealed body (up to 256 KiB), provider, expiry, the question's float32 vector and, with `cache_hit_savings`, the [record of its call](#what-is-kept-with-an-answer) (up to 1 KiB) | the alias TTL |
 | `<namespace>:sc:i:<hmac>` | per bucket and vector size, a list with one sealed record per question: hash, expiry and an int8 copy of the vector with its rounding-error norm | extended to the longest TTL in it |
 | `<namespace>:sc:epoch`, `<namespace>:sc:alias:<hmac>` | random generations; a purge replaces one | none |
 

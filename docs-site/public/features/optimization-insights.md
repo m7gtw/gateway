@@ -97,6 +97,8 @@ Requests are aggregated in SQL by model, route, reported tier, the side of each 
 | `prompt_compression` | `not_measured` | The removed bytes are not recorded per request; no effect is claimed |
 | `reasoning_control` | `not_measured` | Avoided reasoning tokens are not observable; no effect is claimed |
 
+The `gateway_cache` effect is an estimate: avoided tokens at an approved rate. For what the avoided calls cost when they ran, read the [savings each hit recorded](/docs/features/semantic-cache/#savings-of-a-hit).
+
 Each request belongs to one class: a cache hit is never also a prompt-cache or routing saving, and a served routed request splits exactly into its routing difference plus its net prompt-cache difference, so the effects add up without double counting.
 
 `unpriced_requests` counts the following, which are excluded from `estimated_usd`:

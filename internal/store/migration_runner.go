@@ -329,6 +329,7 @@ func schemaMigrations() []schemaMigration {
 		// Holds 445 to 449.
 		{445, migrateKeyCacheOnly},
 		{446, migrateCacheGroups},
+		{447, migrateCacheHitSavings},
 	}
 }
 

@@ -85,32 +85,37 @@ func (s *Server) semanticAEAD() cipher.AEAD {
 
 // sealedEntry is what the store keeps, sealed with the bucket as associated
 // data: a row moved to another bucket does not open.
+//
+// Origin is what the entry keeps about the provider call that produced the
+// answer (cache_hit_savings); an entry stored without one, by an earlier
+// release or with the flag off, has none and opens as before.
 type sealedEntry struct {
-	Body []byte `json:"b"`
+	Body   []byte          `json:"b"`
+	Origin json.RawMessage `json:"o,omitempty"`
 }
 
-func (s *Server) sealSemantic(bucket [32]byte, body []byte) []byte {
+func (s *Server) sealSemantic(bucket [32]byte, body, origin []byte) []byte {
 	aead := s.semanticAEAD()
 	if aead == nil {
 		return nil
 	}
 	nonce := make([]byte, aead.NonceSize())
 	_, _ = rand.Read(nonce)
-	plain, _ := json.Marshal(sealedEntry{Body: body})
+	plain, _ := json.Marshal(sealedEntry{Body: body, Origin: origin})
 	return aead.Seal(nonce, nonce, plain, bucket[:])
 }
 
-func (s *Server) openSemantic(bucket [32]byte, sealed []byte) ([]byte, bool) {
+func (s *Server) openSemantic(bucket [32]byte, sealed []byte) (body, origin []byte, ok bool) {
 	aead := s.semanticAEAD()
 	if aead == nil || len(sealed) <= aead.NonceSize() {
-		return nil, false
+		return nil, nil, false
 	}
 	plain, err := aead.Open(nil, sealed[:aead.NonceSize()], sealed[aead.NonceSize():], bucket[:])
 	var e sealedEntry
 	if err != nil || json.Unmarshal(plain, &e) != nil {
-		return nil, false
+		return nil, nil, false
 	}
-	return e.Body, true
+	return e.Body, e.Origin, true
 }
 
 // storeLessSemanticCache is the chat cache of an in-process server built
@@ -135,8 +140,11 @@ type semanticMemoryEntry struct {
 	bucket, textHash [32]byte
 	vector           []float32
 	body             []byte
-	provider         string
-	expires          time.Time
+	// origin is the record of the call that produced the answer, nil
+	// without cache_hit_savings.
+	origin   []byte
+	provider string
+	expires  time.Time
 }
 
 // --- request path ---
@@ -148,9 +156,12 @@ type semanticSession struct {
 	vector           []float32
 	noStore          bool
 	hit              []byte
-	hitProvider      string
-	score            float64
-	exact            bool
+	// hitOrigin is the hit entry's record of the call that produced it,
+	// nil for an entry stored without one.
+	hitOrigin   []byte
+	hitProvider string
+	score       float64
+	exact       bool
 	// shared is the Redis chat cache and gen the generations this
 	// lookup read; the answer is stored under the same ones.
 	shared *cachebackend.Semantic
@@ -167,6 +178,12 @@ type semanticSession struct {
 	// group tags the request's cache group (cache_groups), nil outside
 	// one: the answer is stored with it, so a purge by group finds it.
 	group *[32]byte
+	// savings records cache_hit_savings at lookup time and usage is the
+	// request's usage state: with the flag on, the answer is stored once
+	// the request's usage is valued, together with that valuation, and a
+	// hit records what its entry kept.
+	savings bool
+	usage   *usageState
 }
 
 type semanticControls struct {
@@ -440,6 +457,9 @@ func (s *Server) prepareSemanticCache(r *http.Request, k *config.Key, alias stri
 	if c.Features["exact_chat_cache"] {
 		sess.ttl = controls.ttl
 	}
+	if c.Features[cacheHitSavingsFlag] {
+		sess.savings, sess.usage = true, usageFor(r)
+	}
 	// The cache step runs before the provider is called: its own 5 s, or
 	// admission_timeout when that is larger. It fails open (a miss), and
 	// the shared backend and the question's embedding share its budget, so
@@ -633,7 +653,7 @@ func (s *Server) semanticLookup(ctx context.Context, sess *semanticSession, vect
 		if !found || !validChatCompletion(hit.Body) {
 			return false
 		}
-		sess.hit, sess.hitProvider, sess.score, sess.exact = hit.Body, hit.Provider, hit.Score, hit.Exact
+		sess.hit, sess.hitOrigin, sess.hitProvider, sess.score, sess.exact = hit.Body, hit.Origin, hit.Provider, hit.Score, hit.Exact
 		return true
 	}
 	if s.store == nil {
@@ -644,7 +664,7 @@ func (s *Server) semanticLookup(ctx context.Context, sess *semanticSession, vect
 		if e == nil {
 			return false
 		}
-		sess.hit, sess.hitProvider, sess.score, sess.exact = e.body, e.provider, score, e.textHash == sess.textHash
+		sess.hit, sess.hitOrigin, sess.hitProvider, sess.score, sess.exact = e.body, e.origin, e.provider, score, e.textHash == sess.textHash
 		return true
 	}
 	var hit store.SemanticCacheHit
@@ -663,11 +683,11 @@ func (s *Server) semanticLookup(ctx context.Context, sess *semanticSession, vect
 	if !found {
 		return false
 	}
-	body, ok := s.openSemantic(sess.bucket, hit.Sealed)
+	body, origin, ok := s.openSemantic(sess.bucket, hit.Sealed)
 	if !ok || !validChatCompletion(body) {
 		return false
 	}
-	sess.hit, sess.hitProvider, sess.score, sess.exact = body, hit.Provider, hit.Score, hit.Exact
+	sess.hit, sess.hitOrigin, sess.hitProvider, sess.score, sess.exact = body, origin, hit.Provider, hit.Score, hit.Exact
 	return true
 }
 
@@ -681,13 +701,26 @@ func validChatCompletion(body []byte) bool {
 	return len(body) <= semanticCacheMaxBody && json.Unmarshal(body, &v) == nil && v.Error == nil && len(v.Choices) > 0
 }
 
-// complete stores a successful non-stream answer. It runs after the
-// response was written, off the request path.
+// completeSemanticCache stores a successful answer. It runs after the
+// response was written, off the request path. With cache_hit_savings the
+// answer waits for the request's usage to be valued, so that it is stored
+// together with what the call that produced it measured and cost
+// (settleCacheSavings); otherwise it is stored at once, as before.
 func (s *Server) completeSemanticCache(sess *semanticSession, provider string, body []byte) {
 	if sess == nil || sess.hit != nil || sess.noStore || sess.unavailable || !validChatCompletion(body) {
 		return
 	}
 	body = append([]byte(nil), body...)
+	if sess.savings && sess.usage != nil {
+		sess.usage.savingState().store = func(origin []byte) { s.storeSemanticAnswer(sess, provider, body, origin) }
+		return
+	}
+	s.storeSemanticAnswer(sess, provider, body, nil)
+}
+
+// storeSemanticAnswer writes a validated answer to the request's backend,
+// with origin, the record of the call that produced it, when there is one.
+func (s *Server) storeSemanticAnswer(sess *semanticSession, provider string, body, origin []byte) {
 	if sess.sharedOn && sess.shared == nil {
 		// The flag selected Redis for this request: an answer is never
 		// written to PostgreSQL instead.
@@ -698,7 +731,7 @@ func (s *Server) completeSemanticCache(sess *semanticSession, provider string, b
 			// timeout-policy:outbound the shared semantic cache backend (Redis), written off the request path
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
-			err := sess.shared.Store(ctx, sess.gen, cachebackend.SemanticEntry{Bucket: sess.bucket, TextHash: sess.textHash, Vector: sess.vector, Body: body, Provider: provider, TTL: sess.cacheTTL()})
+			err := sess.shared.Store(ctx, sess.gen, cachebackend.SemanticEntry{Bucket: sess.bucket, TextHash: sess.textHash, Vector: sess.vector, Body: body, Provider: provider, Origin: origin, TTL: sess.cacheTTL()})
 			switch {
 			case errors.Is(err, cachebackend.ErrSemanticBounds):
 				// An answer the shared cache does not hold (a vector or
@@ -719,7 +752,7 @@ func (s *Server) completeSemanticCache(sess *semanticSession, provider string, b
 	expires := time.Now().Add(sess.cacheTTL())
 	if s.store == nil {
 		if s.semanticMem != nil {
-			s.semanticMem.store(&semanticMemoryEntry{model: sess.alias, group: sess.group, bucket: sess.bucket, textHash: sess.textHash, vector: sess.vector, body: body, provider: provider, expires: expires})
+			s.semanticMem.store(&semanticMemoryEntry{model: sess.alias, group: sess.group, bucket: sess.bucket, textHash: sess.textHash, vector: sess.vector, body: body, origin: origin, provider: provider, expires: expires})
 			s.metrics.SemanticCache(sess.alias, "store")
 		}
 		return
@@ -731,7 +764,7 @@ func (s *Server) completeSemanticCache(sess *semanticSession, provider string, b
 	started := s.semanticWrites.goWrite(func() {
 		ctx, cancel := s.backgroundStoreContext(context.Background(), 5*time.Second)
 		defer cancel()
-		err := s.store.StoreSemanticCache(ctx, store.SemanticCacheEntry{Model: sess.alias, Group: group, Bucket: sess.bucket[:], TextHash: sess.textHash[:], Vector: sess.vector, Sealed: s.sealSemantic(sess.bucket, body), Provider: provider, Expires: expires})
+		err := s.store.StoreSemanticCache(ctx, store.SemanticCacheEntry{Model: sess.alias, Group: group, Bucket: sess.bucket[:], TextHash: sess.textHash[:], Vector: sess.vector, Sealed: s.sealSemantic(sess.bucket, body, origin), Provider: provider, Expires: expires})
 		if err != nil {
 			s.metrics.SemanticCache(sess.alias, "error")
 			s.log.Warn("semantic_cache_store_failed", "model", sess.alias, "error", err.Error())
@@ -851,6 +884,9 @@ func (s *Server) serveSemanticHit(w http.ResponseWriter, r *http.Request, sess *
 		if s.current(r).Features["exact_chat_cache"] {
 			// No provider was called: a known zero.
 			u.valuation.reason = cacheHitZeroCost
+		}
+		if sess.savings {
+			u.noteCacheHit(sess.alias, sess.hitOrigin)
 		}
 	}
 	if s.current(r).Features["exact_chat_cache"] {

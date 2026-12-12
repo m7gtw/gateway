@@ -1,8 +1,10 @@
 package cachebackend
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"math"
@@ -543,6 +545,23 @@ func TestSemanticRedisIntegration(t *testing.T) {
 	if _, found, err := s.Exact(ctx, g, bucket, hashOf(3)); err != nil || found {
 		t.Fatalf("oversized foreign value: %v %v", err, found)
 	}
+	// An entry's origin (the record of the call that produced the answer)
+	// comes back from the real Redis as it was stored, by an exact lookup
+	// and by meaning, beside an entry stored without one.
+	origin := []byte(`{"at":"2026-12-01T00:00:00Z","cost":"0.000005","ms":12}`)
+	withOrigin := [32]byte{8}
+	if err := s.Store(ctx, g, SemanticEntry{Bucket: withOrigin, TextHash: hashOf(1), Vector: vectors[1], Body: body(1), Provider: "p", Origin: origin, TTL: 90 * time.Second}); err != nil {
+		t.Fatal(err)
+	}
+	if hit, found, err := s.Exact(ctx, g, withOrigin, hashOf(1)); err != nil || !found || string(hit.Origin) != string(origin) || string(hit.Body) != string(body(1)) {
+		t.Fatalf("origin by an exact lookup: %v %v %q", err, found, hit.Origin)
+	}
+	if hit, found, err := s.Nearest(ctx, g, withOrigin, vectors[1], 0.99); err != nil || !found || string(hit.Origin) != string(origin) {
+		t.Fatalf("origin by meaning: %v %v %q", err, found, hit.Origin)
+	}
+	if hit, found, err := s.Exact(ctx, g, bucket, hashOf(499)); err != nil || !found || hit.Origin != nil {
+		t.Fatalf("an entry stored without an origin: %v %v %q", err, found, hit.Origin)
+	}
 	if err := s.Purge(ctx, "chat"); err != nil {
 		t.Fatal(err)
 	}
@@ -584,5 +603,73 @@ func TestSemanticRedisIntegration(t *testing.T) {
 	}
 	if n, _ := raw.Exists(ctx, s.aliasKey("chat")).Result(); n != 1 {
 		t.Fatal("generation missing")
+	}
+}
+
+// An entry keeps the record of the call that produced its answer (origin),
+// sealed with it. The oracle for the earlier layout is the byte sequence
+// itself, written here by hand as the previous release wrote it: such an
+// entry still opens, with no origin, and an entry stored without an origin
+// is still written as exactly those bytes, so a replica of the previous
+// release keeps reading it.
+func TestSemanticEntryOriginAndEarlierLayout(t *testing.T) {
+	kv := newMemorySemanticKV()
+	s := testSemantic(t, kv, kv.clock)
+	ctx := context.Background()
+	g, _ := s.Begin(ctx, "chat")
+	bucket := [32]byte{3}
+	v := []float32{1, 0, 0}
+	origin := []byte(`{"at":"2026-12-01T00:00:00Z","in":3,"out":1,"cost":"0.000005","ms":12}`)
+	if err := s.Store(ctx, g, SemanticEntry{Bucket: bucket, TextHash: hashOf(1), Vector: v, Body: body(1), Provider: "p", Origin: origin, TTL: time.Minute}); err != nil {
+		t.Fatal(err)
+	}
+	if hit, found, err := s.Exact(ctx, g, bucket, hashOf(1)); err != nil || !found || !bytes.Equal(hit.Origin, origin) || !bytes.Equal(hit.Body, body(1)) || hit.Provider != "p" {
+		t.Fatalf("exact: %v %v origin %q body %q", err, found, hit.Origin, hit.Body)
+	}
+	if hit, found, err := s.Nearest(ctx, g, bucket, v, 0.9); err != nil || !found || !bytes.Equal(hit.Origin, origin) || !bytes.Equal(hit.Body, body(1)) {
+		t.Fatalf("nearest: %v %v origin %q body %q", err, found, hit.Origin, hit.Body)
+	}
+	// The earlier layout, by hand.
+	expires := kv.clock().Add(time.Minute).UnixNano()
+	old := []byte{1}
+	old = append(old, bucket[:]...)
+	question := hashOf(2)
+	old = append(old, question[:]...)
+	old = binary.BigEndian.AppendUint64(old, uint64(expires))
+	old = binary.BigEndian.AppendUint16(old, 1)
+	old = append(old, 'p')
+	old = binary.BigEndian.AppendUint16(old, 0)
+	old = append(old, body(2)...)
+	key := s.entryKey(g, bucket, question)
+	sealed, err := s.seal(key, old)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := kv.Set(ctx, key, sealed, time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	if hit, found, err := s.Exact(ctx, g, bucket, question); err != nil || !found || hit.Origin != nil || !bytes.Equal(hit.Body, body(2)) || hit.Provider != "p" {
+		t.Fatalf("an entry of the earlier layout: %v %v origin %q body %q", err, found, hit.Origin, hit.Body)
+	}
+	if now := encodeEntry(SemanticEntry{Bucket: bucket, TextHash: question, Body: body(2), Provider: "p"}, expires); !bytes.Equal(now, old) {
+		t.Fatalf("an entry without an origin is no longer written in the earlier layout:\n%x\n%x", now, old)
+	}
+	// The origin is bounded, and a layout that names an origin it does not
+	// hold is no entry.
+	if err := s.Store(ctx, g, SemanticEntry{Bucket: bucket, TextHash: hashOf(3), Body: body(3), Provider: "p", Origin: bytes.Repeat([]byte("x"), SemanticOriginMax+1), TTL: time.Minute}); !errors.Is(err, ErrSemanticBounds) {
+		t.Fatalf("an origin past its bound: %v", err)
+	}
+	if err := s.Store(ctx, g, SemanticEntry{Bucket: bucket, TextHash: hashOf(3), Body: body(3), Provider: "p", Origin: bytes.Repeat([]byte("x"), SemanticOriginMax), TTL: time.Minute}); err != nil {
+		t.Fatalf("an origin at its bound: %v", err)
+	}
+	empty := append([]byte{2}, old[1:len(old)-len(body(2))]...)
+	empty = binary.BigEndian.AppendUint16(empty, 0)
+	short := append([]byte{2}, old[1:len(old)-len(body(2))]...)
+	short = binary.BigEndian.AppendUint16(short, 9)
+	short = append(short, "four"...)
+	for name, plain := range map[string][]byte{"an empty origin": append(empty, body(2)...), "a truncated origin": short, "an unknown layout": append([]byte{3}, old[1:]...)} {
+		if _, ok := decodeEntry(plain); ok {
+			t.Fatalf("%s decoded", name)
+		}
 	}
 }

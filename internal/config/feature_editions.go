@@ -145,6 +145,7 @@ var featureEditions = map[string]string{
 	"exact_chat_cache":                  "community",
 	"cache_only_requests":               "community",
 	"cache_groups":                      "community",
+	"cache_hit_savings":                 "community",
 	"experiment_summaries":              "enterprise",
 	"experiment_traces":                 "enterprise",
 	"extension_guardrails":              "community",

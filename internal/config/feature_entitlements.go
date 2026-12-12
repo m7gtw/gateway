@@ -251,6 +251,7 @@ var featurePlanScopes = map[string]string{
 	"exact_chat_cache":                  "operator",
 	"cache_only_requests":               "operator",
 	"cache_groups":                      "operator",
+	"cache_hit_savings":                 "operator",
 	"chat_cache_cross_tenant":           "operator",
 	"cache_backend_management":          "operator",
 	"exact_cache":                       "model_policy",

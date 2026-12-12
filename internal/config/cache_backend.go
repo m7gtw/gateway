@@ -125,6 +125,9 @@ func (c *Config) ValidateCacheBackend() error {
 	if c.Features["cache_groups"] && !c.Features["semantic_cache"] {
 		return errors.New("cache_groups requires semantic_cache")
 	}
+	if c.Features["cache_hit_savings"] && !c.Features["semantic_cache"] {
+		return errors.New("cache_hit_savings requires semantic_cache")
+	}
 	if c.Features["chat_cache_cross_tenant"] && !c.Features["exact_chat_cache"] {
 		return errors.New("chat_cache_cross_tenant requires exact_chat_cache")
 	}

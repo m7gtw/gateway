@@ -129,6 +129,11 @@ type UsageEvent struct {
 	CachedInputTokens   *int64 `json:"cached_input_tokens,omitempty"`
 	AutoRoute           string `json:"auto_route,omitempty"`
 	AutoRouteBaseline   string `json:"auto_route_baseline,omitempty"`
+	// CacheSaving is what a chat answer cache hit saved, as measured on the
+	// call that produced the stored answer (cache_hit_savings). Nil when the
+	// flag is off, the request is not a hit or the stored answer carries no
+	// record of its call; omitted then, so older fingerprints stay stable.
+	CacheSaving *CacheSaving `json:"cache_saving,omitempty"`
 	// AutoRouteChoice is the route or tier the router served (or default),
 	// AutoRouteReason why, and AutoRouteTransition what the turn did to the
 	// provider's prompt cache within its session: first, kept, switched or
@@ -200,4 +205,32 @@ type AuditEvent struct {
 	Actor     string    `json:"actor"`
 	RequestID string    `json:"request_id"`
 	Version   *int64    `json:"version,omitempty"`
+}
+
+// CacheSaving is what one chat answer cache hit saved. Every field is a
+// measurement of the provider call that produced the stored answer, kept
+// with the answer, or the difference between that call and the hit; none
+// is priced or estimated when the hit is served. A nil field is unknown,
+// never zero. It is not spend: no budget, quota, allowance or charge reads
+// it.
+type CacheSaving struct {
+	// CostUSD is the provider cost of the original call as it was valued
+	// when it ran: nil when that valuation was not a known amount.
+	CostUSD *string `json:"cost_usd,omitempty"`
+	// Currency is the currency of CostUSD, set with it.
+	Currency string `json:"currency,omitempty"`
+	// PricedAt is when the original call was valued and PriceSource the
+	// price source of the rate that valued it; both set with CostUSD.
+	PricedAt    *time.Time `json:"priced_at,omitempty"`
+	PriceSource string     `json:"price_source,omitempty"`
+	// CachedInputTokens and ReasoningTokens are the original call's
+	// provider prompt-cache reads and reasoning tokens, when it reported
+	// them. Its input and output tokens are the event's avoided tokens.
+	CachedInputTokens *int64 `json:"cached_input_tokens,omitempty"`
+	ReasoningTokens   *int64 `json:"reasoning_tokens,omitempty"`
+	// LatencyMS is the original call's time to complete minus the hit's
+	// own, and TTFBMS the same for the time to the first byte; neither is
+	// negative, and TTFBMS is nil when either side did not measure it.
+	LatencyMS *int64 `json:"latency_ms,omitempty"`
+	TTFBMS    *int64 `json:"ttfb_ms,omitempty"`
 }

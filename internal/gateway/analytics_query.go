@@ -84,6 +84,15 @@ var usageQueryMetricFlags = map[string]string{
 	"p99_cost_usd": "cost_request_insights",
 	"max_cost_usd": "cost_request_insights",
 	"avg_cost_usd": "cost_request_insights",
+	// What the chat answer cache saved: recorded on a hit only with
+	// cache_hit_savings on.
+	"cache_hits":          cacheHitSavingsFlag,
+	"saved_input_tokens":  cacheHitSavingsFlag,
+	"saved_output_tokens": cacheHitSavingsFlag,
+	"saved_cost_usd":      cacheHitSavingsFlag,
+	"saved_cost_hits":     cacheHitSavingsFlag,
+	"saved_latency_ms":    cacheHitSavingsFlag,
+	"saved_latency_hits":  cacheHitSavingsFlag,
 }
 
 // timeZoneName accepts UTC and Area/Location names. POSIX-style names
@@ -175,6 +184,12 @@ func (s *Server) analyticsQuery(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 		}
+	}
+	if slices.ContainsFunc(req.query.Metrics, store.UsageQuerySavingMetric) {
+		// Savings are what the cache hits recorded, never spend and never
+		// priced by the query.
+		out["currency"] = "USD"
+		out["savings_note"] = "saved_cost_usd adds the provider cost each chat cache hit recorded from the call that produced its stored answer, as that call was valued when it ran; it is not spend and no budget counts it. cache_hits minus saved_cost_hits hits have an unknown saved cost and are not counted as zero"
 	}
 	if previous != nil {
 		span := req.query.To.Sub(req.query.From)

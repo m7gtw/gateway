@@ -8,12 +8,17 @@
 // Measured 2026-11-29: JavaScript 3,308 KB, CSS 616 KB (117 KB of it the
 // three embedded fonts), the page 3,924 KB, 1,035 KB with gzip and 815 KB
 // with Brotli. A budget change is a deliberate commit that says why.
+// 2026-12-12: JavaScript raised from 3,500 KB to 3,600 KB. The bundle had
+// grown from the 3,308 KB above to 3,499.96 KB, 0.04 KB under its budget, so
+// the cache savings table of the Usage view (cache_hit_savings) had no room.
+// The other budgets are unchanged. The raise is temporary: slimming the
+// bundle back under 3,500 KB is planned work, and this line goes with it.
 import { readFileSync, existsSync } from "node:fs";
 import { gzipSync, brotliCompressSync, constants } from "node:zlib";
 
 const KB = 1000;
 const budget = {
-  javascript: 3500 * KB,
+  javascript: 3600 * KB,
   css: 680 * KB,
   page: 4200 * KB,
   gzip: 1100 * KB,

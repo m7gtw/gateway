@@ -67,6 +67,8 @@ MONEY_TESTS = (
     "TestQuotaBackfillOffPeriodPostgres",
     "TestCustomerCeilingsConcurrentPostgres",
     "TestUsageRecordRetryIsIdempotentPostgres",
+    # A cache saving is written beside the spend, once, and summed apart.
+    "TestCacheHitSavingsMigrationPostgres",
     # The deferred writer retries execution audit records as it does usage.
     "TestExtensionExecutionRecordRetryIsIdempotentPostgres",
     "TestUsageWriteWideProducerAndNonfinitePostgres",

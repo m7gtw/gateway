@@ -62,6 +62,7 @@ func (s *Server) requestJourney(w http.ResponseWriter, r *http.Request) {
 		Owner:          c.Features["identity_ownership"],
 		RequestedModel: c.FeatureOn("model_aliases"),
 		Savings:        c.Features["cost_optimization"],
+		CacheSaving:    c.Features[cacheHitSavingsFlag],
 		Sends:          sends,
 		TagSources:     c.Features["usage_tag_provenance"],
 	}
@@ -132,6 +133,8 @@ type journeyVisibility struct {
 	Tags, Session, Valuation       bool
 	EndUser, Owner, RequestedModel bool
 	Savings                        bool
+	// CacheSaving shows what a chat cache hit saved (cache_hit_savings).
+	CacheSaving bool
 	// TagSources shows which layer set each tag (usage_tag_provenance).
 	TagSources bool
 	// Sends shows each provider send of a retried or fallen-back request
@@ -300,6 +303,9 @@ func buildRequestJourney(id string, records store.RequestJourneyRecords, show jo
 		// the model_aliases flag says.
 		if !show.RequestedModel && events[i].ErrorCode != "model_forbidden" {
 			events[i].RequestedModel = ""
+		}
+		if !show.CacheSaving {
+			events[i].CacheSaving = nil
 		}
 		if !show.Savings {
 			events[i].AvoidedInputTokens, events[i].AvoidedOutputTokens, events[i].CachedInputTokens, events[i].AutoRouteBaseline, events[i].AutoRouteTransition = nil, nil, nil, "", ""

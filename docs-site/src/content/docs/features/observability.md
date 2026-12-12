@@ -229,6 +229,7 @@ features:
 | Owner | `identity_ownership` |
 | Requested model | `model_aliases` |
 | Savings fields (avoided and cached tokens, auto-route baseline) | `cost_optimization` |
+| `cache_saving`: what a [chat cache hit saved](/docs/features/semantic-cache/#what-a-hit-records) | `cache_hit_savings` |
 | Cost | `usage_valuation` plus `analytics:read` |
 
 The API is `GET /api/v1/admin/requests/{id}/journey`, answered with `Cache-Control: private, no-store`:
