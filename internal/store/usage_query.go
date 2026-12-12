@@ -143,6 +143,31 @@ var UsageQueryMetrics = map[string]string{
 	"p95_latency_ms":    "round(coalesce(percentile_cont(0.95) WITHIN GROUP (ORDER BY e.duration_ms) FILTER (WHERE " + countedRequest("e.") + "),0)::numeric,1)::float8",
 	"p99_latency_ms":    "round(coalesce(percentile_cont(0.99) WITHIN GROUP (ORDER BY e.duration_ms) FILTER (WHERE " + countedRequest("e.") + "),0)::numeric,1)::float8",
 	"avg_ttfb_ms":       "round(avg(e.ttfb_ms) FILTER (WHERE " + countedRequest("e.") + ")::numeric,1)::float8",
+	// What the chat answer cache saved (cache_hit_savings): the hits, the
+	// tokens their stored answers measured, and the cost and latency
+	// recorded on each hit from the call that produced its answer. Nothing
+	// here is spend, and nothing is priced by the query. Each sum adds what
+	// the hits recorded and is NULL when none recorded it, never zero, and
+	// saved_cost_hits and saved_latency_hits count the hits behind the cost
+	// and the latency, so a hit with an unknown saving is counted apart.
+	"cache_hits":          "count(*) FILTER (WHERE e.cache_kind IS NOT NULL)",
+	"saved_input_tokens":  "(sum(e.avoided_input_tokens) FILTER (WHERE e.cache_kind IS NOT NULL))::bigint",
+	"saved_output_tokens": "(sum(e.avoided_output_tokens) FILTER (WHERE e.cache_kind IS NOT NULL))::bigint",
+	"saved_cost_usd":      "sum(e.saved_cost_usd) FILTER (WHERE e.cache_kind IS NOT NULL)",
+	"saved_cost_hits":     "count(*) FILTER (WHERE e.cache_kind IS NOT NULL AND e.saved_cost_usd IS NOT NULL)",
+	"saved_latency_ms":    "(sum(e.saved_latency_ms) FILTER (WHERE e.cache_kind IS NOT NULL))::bigint",
+	"saved_latency_hits":  "count(*) FILTER (WHERE e.cache_kind IS NOT NULL AND e.saved_latency_ms IS NOT NULL)",
+}
+
+// UsageQuerySavingMetric reports a metric of what the chat answer cache
+// saved. saved_cost_usd is an exact USD amount, as a money metric is, but
+// it reads the usage event alone: it is not spend and joins no valuation.
+func UsageQuerySavingMetric(m string) bool {
+	switch m {
+	case "cache_hits", "saved_input_tokens", "saved_output_tokens", "saved_cost_usd", "saved_cost_hits", "saved_latency_ms", "saved_latency_hits":
+		return true
+	}
+	return false
 }
 
 // UsageQueryBuckets are the date_trunc units a query may bucket by.
@@ -326,7 +351,7 @@ func (s *Store) UsageQuery(ctx context.Context, q UsageQuery) (UsageQueryResult,
 	for _, m := range metrics {
 		expr := UsageQueryMetrics[m]
 		orderBy[m] = expr
-		if UsageQueryMoneyMetric(m) {
+		if UsageQueryMoneyMetric(m) || m == "saved_cost_usd" {
 			// Exact decimal text for the answer; the numeric value orders.
 			expr = "trim_scale(" + expr + ")::text"
 		}

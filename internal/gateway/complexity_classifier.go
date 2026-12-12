@@ -152,7 +152,9 @@ func (s *Server) classifyTier(ctx context.Context, k *config.Key, model *config.
 	// A provider that is down or slow is skipped for a while. A 4xx (one
 	// key's rate limit or permissions) or an unreadable answer must not
 	// switch the classifier off for every other key.
-	breaker.record(probe, cause == "timeout" || rec.Code >= 500, time.Now())
+	// Nor must a cache-only request, whose classifier call is refused
+	// inside the gateway and says nothing about the provider.
+	breaker.record(probe, cause == "timeout" || failedStatus(rec.Code, problemCodeOf(rec.Body.Bytes())), time.Now())
 	if cause != "" {
 		return "", errors.New(cause)
 	}

@@ -123,6 +123,21 @@ func (m *semanticMemory) purge(model string) int64 {
 	return n
 }
 
+func (m *semanticMemory) purgeGroup(group [32]byte) int64 {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var n int64
+	for el := m.lru.Front(); el != nil; {
+		next := el.Next()
+		if stored := el.Value.(*semanticMemoryRecord).group; stored != nil && *stored == group {
+			m.removeLocked(el)
+			n++
+		}
+		el = next
+	}
+	return n
+}
+
 func (m *semanticMemory) counts(now time.Time) map[string]int64 {
 	m.mu.Lock()
 	defer m.mu.Unlock()

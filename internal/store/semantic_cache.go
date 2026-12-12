@@ -23,6 +23,11 @@ type SemanticCacheEntry struct {
 	Sealed   []byte
 	Provider string
 	Expires  time.Time
+	// Group tags an answer stored in a cache group (cache_groups): a keyed
+	// digest of the organization, team and group name, so a purge finds
+	// the group's rows without the database seeing a name. Nil outside a
+	// group.
+	Group []byte
 }
 
 type SemanticCacheHit struct {
@@ -98,7 +103,7 @@ func (s *Store) StoreSemanticCache(ctx context.Context, e SemanticCacheEntry) er
 	if len(e.Vector) > 0 {
 		vector = e.Vector
 	}
-	if _, err = tx.Exec(ctx, `INSERT INTO gateway_semantic_cache(model,bucket,text_hash,embedding,sealed,provider,expires_at) VALUES($1,$2,$3,$4,$5,$6,$7)`, e.Model, e.Bucket, e.TextHash, vector, e.Sealed, e.Provider, e.Expires); err != nil {
+	if _, err = tx.Exec(ctx, `INSERT INTO gateway_semantic_cache(model,bucket,text_hash,embedding,sealed,provider,expires_at,cache_group) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`, e.Model, e.Bucket, e.TextHash, vector, e.Sealed, e.Provider, e.Expires, e.Group); err != nil {
 		return err
 	}
 	if _, err = tx.Exec(ctx, semanticCacheTrimSQL, e.Bucket, semanticCacheBucketRows-1); err != nil {
@@ -121,6 +126,19 @@ func (s *Store) PurgeSemanticCache(ctx context.Context, model string) (int64, er
 		return tag.RowsAffected(), err
 	}
 	tag, err := s.pool.Exec(ctx, `DELETE FROM gateway_semantic_cache WHERE $1='' OR model=$1`, model)
+	return tag.RowsAffected(), err
+}
+
+// PurgeSemanticCacheGroup deletes the entries of one cache group, on every
+// alias. The tag is derived from the organization, team and group name, so
+// it reaches that team's group and nothing else. The column has no index:
+// a purge is an occasional administrative action and reads the tag column
+// of a table whose rows expire within a day.
+func (s *Store) PurgeSemanticCacheGroup(ctx context.Context, group []byte) (int64, error) {
+	if len(group) == 0 {
+		return 0, errors.New("cache group tag required")
+	}
+	tag, err := s.pool.Exec(ctx, `DELETE FROM gateway_semantic_cache WHERE cache_group=$1`, group)
 	return tag.RowsAffected(), err
 }
 

@@ -25,6 +25,26 @@ type SemanticCachePolicy struct {
 	Share string `yaml:"share,omitempty" json:"share,omitempty"`
 }
 
+// CacheGroupRule is the rule a cache group name follows, as the gateway
+// words it wherever it refuses one.
+const CacheGroupRule = "1 to 100 characters of letters, digits, '.', '_', '/' and '-'"
+
+// ValidCacheGroup reports whether name is a cache group name (cache_groups).
+// The set is small on purpose: a name is sent in a header, kept on a key
+// and written in a purge URL, and must mean the same in all three.
+func ValidCacheGroup(name string) bool {
+	if len(name) < 1 || len(name) > 100 {
+		return false
+	}
+	for i := 0; i < len(name); i++ {
+		c := name[i]
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '.' || c == '_' || c == '/' || c == '-') {
+			return false
+		}
+	}
+	return true
+}
+
 func (p SemanticCachePolicy) Duration() time.Duration { return cacheDuration(semanticTTLPolicy, p.TTL) }
 
 func (p SemanticCachePolicy) EffectiveScope() string {

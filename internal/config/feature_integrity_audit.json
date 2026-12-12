@@ -247,6 +247,18 @@
   "class": "free",
   "evidence": "integrity audit, shipped: same data; budget: same data"
  },
+ "cache_groups": {
+  "class": "free",
+  "evidence": "PostgreSQL gateway tests of cache groups: off, the header, the body field and the key setting are not read, the request records what it did before and no stored answer carries a group tag; on, a hit in a group records as any hit, a miss as any miss, and a refused name records status 400 with its code. A group changes which stored answer is replayed, never what a request records. scripts/flag-integrity-audit.py was not run: it starts its own PostgreSQL with docker run and reads it with docker exec psql, and the isolated runner has neither a Docker daemon nor psql"
+ },
+ "cache_hit_savings": {
+  "class": "free",
+  "evidence": "PostgreSQL gateway tests of cache hit savings: off, a stored answer keeps no record of its call, a hit writes none of the saving columns and its valuation is what it was (unknown cache_hit, or a known zero with exact_chat_cache); on, a hit records the cost its stored call's usage event was valued at, to the digit, and that call's tokens, and its own valuation, tokens and budget charge are unchanged; an answer stored without the record, or whose call had no known valuation, leaves the saved cost NULL, never zero. scripts/flag-integrity-audit.py was not run: it starts its own PostgreSQL with docker run and reads it with docker exec psql, and the isolated runner has neither a Docker daemon nor psql"
+ },
+ "cache_only_requests": {
+  "class": "free",
+  "evidence": "PostgreSQL gateway tests of cache-only requests: off, the directive and the key setting are ignored and the request records what it did before; on, a hit records as any hit and a miss records status 504, cache_miss_only_if_cached, no provider and no tokens. A miss on a budgeted customer releases its reservation and counts no units, directly and through the allowance fallback. scripts/flag-integrity-audit.py was not run: it starts its own PostgreSQL with docker run and reads it with docker exec psql, and the isolated runner has neither a Docker daemon nor psql"
+ },
  "calendar_budget_periods": {
   "class": "free",
   "evidence": "integrity audit, shipped: same data; budget: same data"

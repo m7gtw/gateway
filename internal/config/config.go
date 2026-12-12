@@ -318,6 +318,17 @@ type Key struct {
 	// inherit (default, also empty), on or off. Read only while
 	// stream_settle_overrides is on.
 	StreamSettleOnDisconnect string `yaml:"stream_settle_on_disconnect,omitempty" json:"stream_settle_on_disconnect,omitempty"`
+	// CacheOnly makes every inference request of this key cache-only:
+	// answered from the chat answer cache or refused with 504, never sent
+	// to a provider, whatever Cache-Control the client sends. Read only
+	// while cache_only_requests is on.
+	CacheOnly bool `yaml:"cache_only,omitempty" json:"cache_only,omitempty"`
+	// CacheGroup is the cache group of every chat request of this key: its
+	// answers are stored and replayed in that group alone, inside the
+	// key's organization and team, and a request naming another group is
+	// refused. Empty: the request chooses. Read only while cache_groups is
+	// on.
+	CacheGroup string `yaml:"cache_group,omitempty" json:"cache_group,omitempty"`
 	// TeamRequire is the stored requirement of the key's console team, read
 	// with the key on each lookup. Never configured or serialized.
 	TeamRequire AttributionRequirement `yaml:"-" json:"-"`
@@ -878,6 +889,9 @@ var FeatureCatalog = []struct{ ID, Group, Description string }{
 	{"exact_cache", "Resilience", "Explicit private exact cache for bounded embeddings and moderations"},
 	{"semantic_cache", "Resilience", "Per-alias chat answer cache: exact, or by meaning of the last user message through an embeddings alias; scoped to the key or team, shared through PostgreSQL, or through the Redis cache backend with distributed_semantic_cache"},
 	{"exact_chat_cache", "Resilience", "Exact chat answer cache rules on the chat answer cache (semantic_cache): the key begins with the organization and team and covers the whole normalized request (every parameter and message, key order and whitespace normalized); a client may ask a shorter lifetime (X-Gateway-Cache-TTL or cache.ttl), capped by the alias ttl; a hit is valued as known at zero provider cost and logged"},
+	{"cache_only_requests", "Resilience", "Cache-only requests on the chat answer cache (semantic_cache): Cache-Control: only-if-cached on a request, or cache_only on a key (keys[].cache_only, managed keys), answers from the cache or with 504 cache_miss_only_if_cached and never calls a provider; without the flag the directive and the key setting are ignored"},
+	{"cache_groups", "Resilience", "Cache groups on the chat answer cache (semantic_cache): X-Gateway-Cache-Group on a request (or the body field cache.group), or cache_group on a key (keys[].cache_group, managed keys), stores and replays answers in a separate group inside the organization and team; a group never reads the default space or another group, and DELETE /api/v1/admin/semantic-cache?team=&group= purges one; without the flag the header, the body field and the key setting are ignored"},
+	{"cache_hit_savings", "Resilience", "Savings of a chat answer cache hit (semantic_cache): an answer is stored with the tokens, the valued provider cost and the latency of the call that produced it, and a hit records them in its usage event as what it saved (saved cost with its price date and source, saved latency), apart from spend; the usage query sums them by alias, team, key and organization, and gateway_semantic_cache_saved_* count them; an answer stored without that record saves an unknown amount, never an estimate; without the flag nothing is kept or recorded"},
 	{"chat_cache_cross_tenant", "Security", "Lets a chat answer cache policy share answers past the team (semantic_cache.share: organization or all); without it share is ignored and every key begins with the organization and team; requires exact_chat_cache"},
 	{"distributed_semantic_cache", "Infrastructure", "Keep the chat answer cache in the configured Redis cache backend instead of PostgreSQL, shared by every replica on the same namespace"},
 	{"mcp_execution", "MCP", "Execute explicitly authorized tools over pinned Streamable HTTP trust"},
@@ -2692,6 +2706,9 @@ func (c *Config) validateRules(installCredentials bool) error {
 		return err
 	}
 	for _, k := range c.Keys {
+		if k.CacheGroup != "" && !ValidCacheGroup(k.CacheGroup) {
+			return fmt.Errorf("key %q: cache_group must be %s", k.ID, CacheGroupRule)
+		}
 		if err := validateKeyStreamSettle(k); err != nil {
 			return err
 		}

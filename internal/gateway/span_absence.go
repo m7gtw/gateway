@@ -63,7 +63,7 @@ func (s *Server) spanAbsence(c *config.Config, anchor store.RequestAnchor, now t
 	// A request a keep_always rule keeps was not sampled out: its spans
 	// were dropped (and counted) or never collected.
 	// (A retried request had a failed attempt: the error rule keeps it.)
-	if p.Keeps(config.SpanKeepError) && (anchor.Status >= 500 || anchor.Attempts > 1) || p.Keeps(config.SpanKeepFallback) && anchor.Attempts > 1 ||
+	if p.Keeps(config.SpanKeepError) && (failedStatus(anchor.Status, anchor.ErrorCode) || anchor.Attempts > 1) || p.Keeps(config.SpanKeepFallback) && anchor.Attempts > 1 ||
 		p.Keeps(config.SpanKeepGuardrailFlagged) && anchor.GuardrailBlocked {
 		return spanStateNotStored
 	}

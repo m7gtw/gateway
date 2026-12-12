@@ -21,6 +21,7 @@ import { AnalyticsChart } from "./AnalyticsChart";
 import { AnalyticsFilterForm } from "./AnalyticsFilterForm";
 import { AnalyticsBreakdown } from "./AnalyticsBreakdown";
 import { AnalyticsOwners } from "./AnalyticsOwners";
+import { CacheSavings } from "./CacheSavings";
 import {
   allTeams,
   analyticsQuery,
@@ -635,6 +636,13 @@ export function AnalyticsPage({
                           ))}
                         </div>
                       </section>
+                    )}
+                    {featureAvailable(config, "cache_hit_savings") && (
+                      <CacheSavings
+                        filters={applied}
+                        from={report.from}
+                        to={report.to}
+                      />
                     )}
                   </>
                 )}

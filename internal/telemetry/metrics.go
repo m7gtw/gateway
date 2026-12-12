@@ -50,6 +50,13 @@ type Metrics struct {
 	topicFits  map[string]uint64
 	// semanticCache is labeled by configured alias and a fixed result.
 	semanticCache map[string]uint64
+	// semanticSavedTokens (alias and token type), semanticSavedCost and
+	// semanticSavedMS (alias) add what chat cache hits saved. The latency
+	// is kept in whole milliseconds, as the hits record it, so the series
+	// is exactly their sum.
+	semanticSavedTokens map[string]uint64
+	semanticSavedCost   map[string]float64
+	semanticSavedMS     map[string]uint64
 	// The exact cache's lookups and stores by fixed result and
 	// reason, and the shared cache backend's calls by fixed operation and
 	// result. No alias, key or backend address label.
@@ -103,7 +110,7 @@ func NewMetrics() *Metrics {
 			deferredDrops[record+"\x00"+reason] = 0
 		}
 	}
-	return &Metrics{deferredDrops: deferredDrops, requests: map[string]*requestSeries{}, attempts: map[string]uint64{}, guardrails: map[string]uint64{}, alerts: map[string]uint64{}, mcpHealth: map[string]uint64{}, mcpProtocol: map[string]uint64{}, mcpScheduled: map[string]uint64{}, alertRules: map[string]uint64{}, alertScans: map[string]uint64{}, topicUnits: map[string]uint64{}, wouldLimit: map[string]uint64{}, topicFits: map[string]uint64{}, semanticCache: map[string]uint64{}, exactLookups: map[string]uint64{}, exactStores: map[string]uint64{}, cacheBackendOp: map[string]*cacheOpSeries{}, adminBearer: map[string]uint64{}, consoleLogin: map[string]uint64{}, tokens: map[string]uint64{}, costUSD: map[string]float64{}, inference: map[string]*requestSeries{}, pricingCoverage: map[string]uint64{}, firstToken: map[string]*requestSeries{}, providerLatency: map[string]*requestSeries{}, fallbacks: map[string]uint64{}, providerErrors: map[string]uint64{}}
+	return &Metrics{deferredDrops: deferredDrops, requests: map[string]*requestSeries{}, attempts: map[string]uint64{}, guardrails: map[string]uint64{}, alerts: map[string]uint64{}, mcpHealth: map[string]uint64{}, mcpProtocol: map[string]uint64{}, mcpScheduled: map[string]uint64{}, alertRules: map[string]uint64{}, alertScans: map[string]uint64{}, topicUnits: map[string]uint64{}, wouldLimit: map[string]uint64{}, topicFits: map[string]uint64{}, semanticCache: map[string]uint64{}, semanticSavedTokens: map[string]uint64{}, semanticSavedCost: map[string]float64{}, semanticSavedMS: map[string]uint64{}, exactLookups: map[string]uint64{}, exactStores: map[string]uint64{}, cacheBackendOp: map[string]*cacheOpSeries{}, adminBearer: map[string]uint64{}, consoleLogin: map[string]uint64{}, tokens: map[string]uint64{}, costUSD: map[string]float64{}, inference: map[string]*requestSeries{}, pricingCoverage: map[string]uint64{}, firstToken: map[string]*requestSeries{}, providerLatency: map[string]*requestSeries{}, fallbacks: map[string]uint64{}, providerErrors: map[string]uint64{}}
 }
 
 // MaxSeriesPerFamily caps the label sets of each family. Past it, a new
@@ -308,6 +315,28 @@ func (m *Metrics) SemanticCache(model, result string) {
 	m.mu.Lock()
 	m.semanticCache[model+"\x00"+result]++
 	m.mu.Unlock()
+}
+
+// SemanticCacheSaved adds what one chat cache hit saved, by alias: the
+// tokens, provider cost and time of the call that produced the stored
+// answer, as recorded with it (cache_hit_savings). A nil value is unknown
+// and adds nothing, not even a zero; none of it is spend, so
+// gateway_cost_usd_total never includes it.
+func (m *Metrics) SemanticCacheSaved(model string, inputTokens, outputTokens *int64, costUSD *float64, latencyMS *int64) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if inputTokens != nil && *inputTokens >= 0 {
+		m.semanticSavedTokens[model+"\x00input"] += uint64(*inputTokens)
+	}
+	if outputTokens != nil && *outputTokens >= 0 {
+		m.semanticSavedTokens[model+"\x00output"] += uint64(*outputTokens)
+	}
+	if costUSD != nil && *costUSD >= 0 {
+		m.semanticSavedCost[model] += *costUSD
+	}
+	if latencyMS != nil && *latencyMS >= 0 {
+		m.semanticSavedMS[model] += uint64(*latencyMS)
+	}
 }
 
 // cacheOpBuckets are the upper bounds, in seconds, of the cache backend
@@ -804,6 +833,30 @@ func (m *Metrics) Write(w io.Writer) {
 	for _, key := range sortedKeys(m.semanticCache) {
 		p := strings.Split(key, "\x00")
 		fmt.Fprintf(w, "gateway_semantic_cache_total{model=%q,result=%q} %d\n", p[0], p[1], m.semanticCache[key])
+	}
+	// The saving families appear with their first series: without
+	// cache_hit_savings the exposition is what it was.
+	if len(m.semanticSavedTokens) > 0 {
+		fmt.Fprintln(w, "# HELP gateway_semantic_cache_saved_tokens_total Tokens of the calls whose stored answers chat cache hits replayed, by alias and type (input, output).")
+		fmt.Fprintln(w, "# TYPE gateway_semantic_cache_saved_tokens_total counter")
+		for _, key := range sortedKeys(m.semanticSavedTokens) {
+			p := strings.Split(key, "\x00")
+			fmt.Fprintf(w, "gateway_semantic_cache_saved_tokens_total{model=%q,type=%q} %d\n", p[0], p[1], m.semanticSavedTokens[key])
+		}
+	}
+	if len(m.semanticSavedCost) > 0 {
+		fmt.Fprintln(w, "# HELP gateway_semantic_cache_saved_cost_usd_total Provider cost, as valued when they ran, of the calls whose stored answers chat cache hits replayed, by alias; hits with an unknown saving add nothing.")
+		fmt.Fprintln(w, "# TYPE gateway_semantic_cache_saved_cost_usd_total counter")
+		for _, key := range sortedKeys(m.semanticSavedCost) {
+			fmt.Fprintf(w, "gateway_semantic_cache_saved_cost_usd_total{model=%q} %s\n", key, strconv.FormatFloat(m.semanticSavedCost[key], 'g', -1, 64))
+		}
+	}
+	if len(m.semanticSavedMS) > 0 {
+		fmt.Fprintln(w, "# HELP gateway_semantic_cache_saved_latency_seconds_total Time chat cache hits spared, by alias: the stored call's time to complete minus the hit's own.")
+		fmt.Fprintln(w, "# TYPE gateway_semantic_cache_saved_latency_seconds_total counter")
+		for _, key := range sortedKeys(m.semanticSavedMS) {
+			fmt.Fprintf(w, "gateway_semantic_cache_saved_latency_seconds_total{model=%q} %s\n", key, strconv.FormatFloat(float64(m.semanticSavedMS[key])/1000, 'g', -1, 64))
+		}
 	}
 	fmt.Fprintln(w, "# HELP gateway_exact_cache_lookups_total Exact-cache lookups of embeddings and moderations requests by result (hit, miss, bypass) and reason.")
 	fmt.Fprintln(w, "# TYPE gateway_exact_cache_lookups_total counter")

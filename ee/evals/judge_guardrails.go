@@ -480,6 +480,20 @@ func (s *module) refuseGuardingEvaluator(w http.ResponseWriter, c *config.Config
 	return false
 }
 
+// refuseUnguardablePublish answers 409 evaluator_in_use when the version
+// being published is one a judge guardrail could not run (JavaScript, a
+// decision model without its flag, a score with no pass criteria) while an
+// enabled guardrail depends on the evaluator: that guardrail would fail
+// every check from the publish on. It reports whether it answered. Every
+// publish path asks here (the console's and, through the hook, the public
+// API's), so the two cannot drift.
+func (s *module) refuseUnguardablePublish(w http.ResponseWriter, c *config.Config, evaluator string, def store.EvalEvaluator, out evaltypes.EvaluatorOutput) bool {
+	if isJSEvaluator(def) || s.decisionJudge(def.JudgeModel) && !c.Features[judgeGuardrailDecisionsFlag] || out.Pass == nil && out.DataType != "boolean" {
+		return s.refuseGuardingEvaluator(w, c, evaluator, "publish this version of")
+	}
+	return false
+}
+
 // judgeGuardMisconfigured counts and logs, at most once a minute per
 // guardrail and reason, a judge guardrail that cannot reach a decision
 // for a reason of configuration (the flag, the plan, the evaluator):

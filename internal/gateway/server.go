@@ -695,8 +695,13 @@ type usageState struct {
 	mediaUnits *string
 	// Savings: an answer served by the gateway cache, the tokens
 	// it avoided, the provider's prompt-cache reads and the routed alias.
-	cacheKind                    string
-	avoidedInput, avoidedOutput  *int64
+	cacheKind                   string
+	avoidedInput, avoidedOutput *int64
+	// savings is the chat answer cache's work for cache_hit_savings: the
+	// answer waiting to be stored once its usage is valued, and the hit that
+	// served the request. Nil without the flag; one pointer, because this
+	// struct is allocated on every request and sits just under a size class.
+	savings                      *cacheSavingState
 	cachedInput                  *int64
 	autoRoute, autoRouteBaseline string
 	// routeFacts explains the auto-routing decision.
@@ -1136,6 +1141,11 @@ func (s *Server) Handler() http.Handler {
 					// The provider's batch API served it.
 					event.ServiceTier = config.BatchServiceTier
 				}
+				if usage.savings != nil {
+					// By value and only when there is work: taking the event's
+					// address here would move it to the heap on every request.
+					event.CacheSaving = s.settleCacheSavings(s.current(r), event, usage, status)
+				}
 				applyAttribution(&event, usage)
 				applyOriginLinks(&event, s.current(r), r, usage)
 				s.applyAutoRoute(&event, s.current(r), usage)
@@ -1299,7 +1309,7 @@ func (s *Server) Handler() http.Handler {
 					seconds := rec.firstWrite.Sub(started).Seconds()
 					firstChunk = &seconds
 				}
-				s.tracer.Record(telemetry.Span{Context: span, Name: serverSpanName(r.Method, route), Kind: 2, Started: started, Ended: time.Now(), StatusCode: status, StreamCut: usage.streamCut, RequestID: id, TimeoutKind: usage.timeoutKind, ClientAddress: clientIP, GenAI: s.serverGenAI(s.current(r), usage, status, firstChunk), Links: usage.callerLinks(), Attributes: serverSpanAttributes(usage)})
+				s.tracer.Record(telemetry.Span{Context: span, Name: serverSpanName(r.Method, route), Kind: 2, Started: started, Ended: time.Now(), StatusCode: status, ExpectedStatus: outcomeErrorCode(rec, usage) == cacheOnlyMissCode, StreamCut: usage.streamCut, RequestID: id, TimeoutKind: usage.timeoutKind, ClientAddress: clientIP, GenAI: s.serverGenAI(s.current(r), usage, status, firstChunk), Links: usage.callerLinks(), Attributes: serverSpanAttributes(usage)})
 			}
 		}()
 		defer func() {

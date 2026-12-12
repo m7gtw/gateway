@@ -57,7 +57,7 @@ func TestSessionRotationSignedIDsEphemeralAndColdSemanticCache(t *testing.T) {
 	claims := ephemeralClaims{Digest: strings.Repeat("a", 64), Model: "chat", Exp: now.Add(time.Minute).Unix()}
 	token := old.mintEphemeral(claims)
 	bucket := semanticDigestWith(old.semanticKey(), []byte("same-tenant-scope"))
-	sealed := old.sealSemantic(bucket, []byte(`{"choices":[{"message":{"content":"hello"}}]}`))
+	sealed := old.sealSemantic(bucket, []byte(`{"choices":[{"message":{"content":"hello"}}]}`), nil)
 	c := gatewaytest.RotatedSessionConfig(t, old, old.base, "2099-01-01T00:00:00Z")
 	next := New(c, nil)
 	defer next.CloseIdleConnections()
@@ -88,7 +88,7 @@ func TestSessionRotationSignedIDsEphemeralAndColdSemanticCache(t *testing.T) {
 	if bytes.Equal(next.semanticKey(), old.semanticKey()) || semanticDigestWith(next.semanticKey(), []byte("same-tenant-scope")) == bucket {
 		t.Fatal("semantic namespace did not go cold")
 	}
-	if _, ok := next.openSemantic(bucket, sealed); ok {
+	if _, _, ok := next.openSemantic(bucket, sealed); ok {
 		t.Fatal("semantic cache tried historical session key")
 	}
 	newToken := next.mintEphemeral(claims)

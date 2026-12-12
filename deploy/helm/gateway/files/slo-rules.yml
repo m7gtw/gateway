@@ -4,7 +4,9 @@
 # inference requests (the generation, embedding, moderation, rerank, media,
 # OCR and decision routes, and Gemini /v1beta/models) answered without a
 # 5xx, summed over every replica; catalogs, files, MCP and admin routes are
-# left out so cheap reads cannot dilute it. The objective is 99.5% (error
+# left out so cheap reads cannot dilute it. The 504 of a cache-only miss
+# (cache_only_requests) is the answer the client asked for, not a failure:
+# its counter is subtracted from the 5xx rate, never below zero. The objective is 99.5% (error
 # budget 0.005); to change it, replace 0.005 in the two alerts. See https://m7gtw.com/docs/features/observability/#slo-rules.
 # Validate after editing:
 #   promtool check rules slo-rules.yml
@@ -19,19 +21,19 @@ groups:
       - record: gateway:inference_requests:rate5m
         expr: sum(rate(gateway_http_requests_total{route=~"(\\S+ )?(/v1/(chat/completions|completions|responses|messages|embeddings|moderations|rerank|images/[a-z]+|audio/[a-z]+|videos/generations|ocr|decisions|systemone)|/v1beta/models/.*)"}[5m]))
       - record: gateway:inference_errors:rate5m
-        expr: sum(rate(gateway_http_requests_total{route=~"(\\S+ )?(/v1/(chat/completions|completions|responses|messages|embeddings|moderations|rerank|images/[a-z]+|audio/[a-z]+|videos/generations|ocr|decisions|systemone)|/v1beta/models/.*)",status=~"5.."}[5m])) or vector(0)
+        expr: clamp_min((sum(rate(gateway_http_requests_total{route=~"(\\S+ )?(/v1/(chat/completions|completions|responses|messages|embeddings|moderations|rerank|images/[a-z]+|audio/[a-z]+|videos/generations|ocr|decisions|systemone)|/v1beta/models/.*)",status=~"5.."}[5m])) or vector(0)) - (sum(rate(gateway_semantic_cache_total{result="only_if_cached_miss"}[5m])) or vector(0)), 0)
       - record: gateway:inference_requests:rate30m
         expr: sum(rate(gateway_http_requests_total{route=~"(\\S+ )?(/v1/(chat/completions|completions|responses|messages|embeddings|moderations|rerank|images/[a-z]+|audio/[a-z]+|videos/generations|ocr|decisions|systemone)|/v1beta/models/.*)"}[30m]))
       - record: gateway:inference_errors:rate30m
-        expr: sum(rate(gateway_http_requests_total{route=~"(\\S+ )?(/v1/(chat/completions|completions|responses|messages|embeddings|moderations|rerank|images/[a-z]+|audio/[a-z]+|videos/generations|ocr|decisions|systemone)|/v1beta/models/.*)",status=~"5.."}[30m])) or vector(0)
+        expr: clamp_min((sum(rate(gateway_http_requests_total{route=~"(\\S+ )?(/v1/(chat/completions|completions|responses|messages|embeddings|moderations|rerank|images/[a-z]+|audio/[a-z]+|videos/generations|ocr|decisions|systemone)|/v1beta/models/.*)",status=~"5.."}[30m])) or vector(0)) - (sum(rate(gateway_semantic_cache_total{result="only_if_cached_miss"}[30m])) or vector(0)), 0)
       - record: gateway:inference_requests:rate1h
         expr: sum(rate(gateway_http_requests_total{route=~"(\\S+ )?(/v1/(chat/completions|completions|responses|messages|embeddings|moderations|rerank|images/[a-z]+|audio/[a-z]+|videos/generations|ocr|decisions|systemone)|/v1beta/models/.*)"}[1h]))
       - record: gateway:inference_errors:rate1h
-        expr: sum(rate(gateway_http_requests_total{route=~"(\\S+ )?(/v1/(chat/completions|completions|responses|messages|embeddings|moderations|rerank|images/[a-z]+|audio/[a-z]+|videos/generations|ocr|decisions|systemone)|/v1beta/models/.*)",status=~"5.."}[1h])) or vector(0)
+        expr: clamp_min((sum(rate(gateway_http_requests_total{route=~"(\\S+ )?(/v1/(chat/completions|completions|responses|messages|embeddings|moderations|rerank|images/[a-z]+|audio/[a-z]+|videos/generations|ocr|decisions|systemone)|/v1beta/models/.*)",status=~"5.."}[1h])) or vector(0)) - (sum(rate(gateway_semantic_cache_total{result="only_if_cached_miss"}[1h])) or vector(0)), 0)
       - record: gateway:inference_requests:rate6h
         expr: sum(rate(gateway_http_requests_total{route=~"(\\S+ )?(/v1/(chat/completions|completions|responses|messages|embeddings|moderations|rerank|images/[a-z]+|audio/[a-z]+|videos/generations|ocr|decisions|systemone)|/v1beta/models/.*)"}[6h]))
       - record: gateway:inference_errors:rate6h
-        expr: sum(rate(gateway_http_requests_total{route=~"(\\S+ )?(/v1/(chat/completions|completions|responses|messages|embeddings|moderations|rerank|images/[a-z]+|audio/[a-z]+|videos/generations|ocr|decisions|systemone)|/v1beta/models/.*)",status=~"5.."}[6h])) or vector(0)
+        expr: clamp_min((sum(rate(gateway_http_requests_total{route=~"(\\S+ )?(/v1/(chat/completions|completions|responses|messages|embeddings|moderations|rerank|images/[a-z]+|audio/[a-z]+|videos/generations|ocr|decisions|systemone)|/v1beta/models/.*)",status=~"5.."}[6h])) or vector(0)) - (sum(rate(gateway_semantic_cache_total{result="only_if_cached_miss"}[6h])) or vector(0)), 0)
       # Error ratios. With no traffic the ratio has no value, so an idle
       # gateway neither fires nor counts as healthy.
       - record: gateway:inference_error_ratio:rate5m

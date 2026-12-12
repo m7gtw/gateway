@@ -69,3 +69,36 @@ func TestSemanticCacheRegistryFiniteYAMLAndConditionalPresence(t *testing.T) {
 		t.Fatal("defaults/presets confused")
 	}
 }
+
+// A cache group name (cache_groups) follows one rule wherever it is
+// written: a declared key's cache_group is checked at load, whatever the
+// flag says, so turning the flag on never activates a name that was never
+// valid; and the flag needs the cache it adds groups to.
+func TestCacheGroupNamesAndFlag(t *testing.T) {
+	for name, want := range map[string]bool{
+		"a": true, "ci/nightly-2.suite_1": true, strings.Repeat("a", 100): true, "A.Z/0-9_": true,
+		"": false, strings.Repeat("a", 101): false, "two words": false, "suite:a": false, "s\u00fcite": false, "a\tb": false, "a\\b": false, "a?b": false, "a,b": false,
+	} {
+		if got := ValidCacheGroup(name); got != want {
+			t.Fatalf("ValidCacheGroup(%q) = %v", name, got)
+		}
+	}
+	declared := func(group string) error {
+		raw := strings.Replace(string(cachePolicyYAML("0.955", "", true)), "   kind: virtual\n", "   kind: virtual\n   cache_group: \""+group+"\"\n", 1)
+		c, err := LoadRaw([]byte(raw))
+		if err == nil && c.Keys[0].CacheGroup != group {
+			t.Fatalf("declared cache_group %q read as %q", group, c.Keys[0].CacheGroup)
+		}
+		return err
+	}
+	if err := declared("ci/nightly"); err != nil {
+		t.Fatal(err)
+	}
+	if err := declared("two words"); err == nil || !strings.Contains(err.Error(), "cache_group") {
+		t.Fatalf("an invalid declared cache_group: %v", err)
+	}
+	c := &Config{Features: map[string]bool{"cache_groups": true}}
+	if err := c.ValidateCacheBackend(); err == nil || !strings.Contains(err.Error(), "cache_groups requires semantic_cache") {
+		t.Fatalf("cache_groups without semantic_cache: %v", err)
+	}
+}

@@ -50,6 +50,9 @@ const (
 	semanticRescoreMax  = 8 // entries read to re-score one lookup
 	semanticTokenSize   = 32
 	semanticProviderMax = 128
+	// SemanticOriginMax bounds what an entry keeps about the call that
+	// produced its answer.
+	SemanticOriginMax = 1024
 	// semanticWireLimit bounds every reply read back: one entry (at most
 	// ~295 KB) or one bucket list. The list budget leaves room for the
 	// per-element RESP framing.
@@ -76,6 +79,8 @@ var (
 type SemanticKV interface {
 	// Generations returns the value of each key, first setting a missing
 	// key to its candidate, in one atomic step. ttl 0 keeps them forever.
+	// An empty candidate only reads: a missing key stays missing and is
+	// returned as "".
 	Generations(ctx context.Context, keys, candidates []string, ttl time.Duration) ([]string, error)
 	// Rotate replaces a generation.
 	Rotate(ctx context.Context, key, value string) error
@@ -126,11 +131,12 @@ func NewSemantic(kv SemanticKV, namespace string, contentKey []byte, now func() 
 // computed by two replicas would never match.
 func (s *Semantic) DigestKey() []byte { return append([]byte(nil), s.digestKey...) }
 
-// SemanticGeneration is the pair of generations a lookup captured. Entries
-// are named under it, so a purge (a new generation) makes every older entry
+// SemanticGeneration is the generations a lookup captured. Entries are
+// named under it, so a purge (a new generation) makes every older entry
 // unreachable, and a write that started before the purge lands where no
-// later lookup reads.
-type SemanticGeneration struct{ global, alias string }
+// later lookup reads. group is the generation of the request's cache group:
+// empty outside a group and for a group that was never purged.
+type SemanticGeneration struct{ global, alias, group string }
 
 // SemanticEntry is one answer to store.
 type SemanticEntry struct {
@@ -138,15 +144,21 @@ type SemanticEntry struct {
 	Vector           []float32 // nil for exact-only policies
 	Body             []byte
 	Provider         string
-	TTL              time.Duration
+	// Origin is what the caller keeps about the provider call that produced
+	// the answer (its usage, cost and latency), opaque here and sealed with
+	// the answer; empty when the caller keeps none.
+	Origin []byte
+	TTL    time.Duration
 }
 
 // SemanticHit is a stored answer that matched.
 type SemanticHit struct {
 	Body     []byte
 	Provider string
-	Score    float64
-	Exact    bool
+	// Origin is the entry's Origin; nil for an entry stored without one.
+	Origin []byte
+	Score  float64
+	Exact  bool
 }
 
 func digest(key []byte, parts ...[]byte) [32]byte {
@@ -171,8 +183,23 @@ func (s *Semantic) globalKey() string { return s.namespace + ":sc:epoch" }
 func (s *Semantic) aliasKey(alias string) string {
 	return s.name("alias", []byte(alias))
 }
+func (s *Semantic) groupKey(group [32]byte) string {
+	return s.name("group", group[:])
+}
+
+// generations are the name parts a generation contributes. A group's is
+// added only once that group was purged, so every other entry keeps the
+// name it has without groups.
+func (g SemanticGeneration) generations() [][]byte {
+	parts := [][]byte{[]byte(g.global), []byte(g.alias)}
+	if g.group != "" {
+		parts = append(parts, []byte(g.group))
+	}
+	return parts
+}
+
 func (s *Semantic) entryKey(g SemanticGeneration, bucket, textHash [32]byte) string {
-	return s.name("e", []byte(g.global), []byte(g.alias), bucket[:], textHash[:])
+	return s.name("e", append(g.generations(), bucket[:], textHash[:])...)
 }
 
 // indexKey names the list of one bucket for vectors of dims dimensions. An
@@ -180,7 +207,7 @@ func (s *Semantic) entryKey(g SemanticGeneration, bucket, textHash [32]byte) str
 // for one bucket; each size gets its own list, so the trim computed for it
 // always holds and a list never outgrows one read.
 func (s *Semantic) indexKey(g SemanticGeneration, bucket [32]byte, dims int) string {
-	return s.name("i", []byte(g.global), []byte(g.alias), bucket[:], []byte(strconv.Itoa(dims)))
+	return s.name("i", append(g.generations(), bucket[:], []byte(strconv.Itoa(dims)))...)
 }
 
 // aead seals the values of one key name under a subkey of that name, so
@@ -236,6 +263,18 @@ func newToken() (string, error) {
 // first operation of every lookup: when it fails, the caller skips the
 // cache for this request without spending an embedding.
 func (s *Semantic) Begin(ctx context.Context, alias string) (SemanticGeneration, error) {
+	return s.begin(ctx, alias, nil)
+}
+
+// BeginGroup is Begin for a request in a cache group, named by its digest.
+// The group's generation is read in the same round trip and never created:
+// it exists only after PurgeGroup, so the names a client chooses leave no
+// key behind.
+func (s *Semantic) BeginGroup(ctx context.Context, alias string, group [32]byte) (SemanticGeneration, error) {
+	return s.begin(ctx, alias, &group)
+}
+
+func (s *Semantic) begin(ctx context.Context, alias string, group *[32]byte) (SemanticGeneration, error) {
 	a, err := newToken()
 	if err != nil {
 		return SemanticGeneration{}, err
@@ -244,14 +283,37 @@ func (s *Semantic) Begin(ctx context.Context, alias string) (SemanticGeneration,
 	if err != nil {
 		return SemanticGeneration{}, err
 	}
-	values, err := s.kv.Generations(ctx, []string{s.globalKey(), s.aliasKey(alias)}, []string{a, b}, 0)
+	keys, candidates := []string{s.globalKey(), s.aliasKey(alias)}, []string{a, b}
+	if group != nil {
+		keys, candidates = append(keys, s.groupKey(*group)), append(candidates, "")
+	}
+	values, err := s.kv.Generations(ctx, keys, candidates, 0)
 	if err != nil {
 		return SemanticGeneration{}, err
 	}
-	if len(values) != 2 || values[0] == "" || values[1] == "" || len(values[0]) > 64 || len(values[1]) > 64 {
+	if len(values) != len(keys) || values[0] == "" || values[1] == "" || len(values[0]) > 64 || len(values[1]) > 64 {
 		return SemanticGeneration{}, fmt.Errorf("%w: invalid semantic cache generation", ErrUnavailable)
 	}
-	return SemanticGeneration{global: values[0], alias: values[1]}, nil
+	g := SemanticGeneration{global: values[0], alias: values[1]}
+	if group != nil {
+		if len(values[2]) > 64 {
+			return SemanticGeneration{}, fmt.Errorf("%w: invalid semantic cache generation", ErrUnavailable)
+		}
+		g.group = values[2]
+	}
+	return g, nil
+}
+
+// PurgeGroup starts a new generation for one cache group, on every alias.
+// As with Purge, old entries are not deleted: nothing can name them any
+// more and they expire with their TTL. The generation is kept, one small
+// key per group an administrator purged.
+func (s *Semantic) PurgeGroup(ctx context.Context, group [32]byte) error {
+	token, err := newToken()
+	if err != nil {
+		return err
+	}
+	return s.kv.Rotate(ctx, s.groupKey(group), token)
 }
 
 // Purge starts a new generation for one alias, or for every alias when
@@ -311,9 +373,23 @@ func (s *Semantic) Validate(ctx context.Context) error {
 
 // --- entries ---
 
+// An entry is written in one of two layouts, named by its first byte. Layout
+// 1 ends with the answer; layout 2 puts the length-prefixed origin before
+// it. An entry without an origin is still written as layout 1, byte for
+// byte what earlier releases wrote and still read, so only entries that
+// carry an origin are a miss for a replica that does not know layout 2.
+const (
+	entryLayoutPlain  = 1
+	entryLayoutOrigin = 2
+)
+
 func encodeEntry(e SemanticEntry, expires int64) []byte {
-	out := make([]byte, 0, 1+64+8+2+len(e.Provider)+2+4*len(e.Vector)+len(e.Body))
-	out = append(out, 1)
+	out := make([]byte, 0, 1+64+8+2+len(e.Provider)+2+4*len(e.Vector)+2+len(e.Origin)+len(e.Body))
+	if len(e.Origin) > 0 {
+		out = append(out, entryLayoutOrigin)
+	} else {
+		out = append(out, entryLayoutPlain)
+	}
 	out = append(out, e.Bucket[:]...)
 	out = append(out, e.TextHash[:]...)
 	out = binary.BigEndian.AppendUint64(out, uint64(expires))         // #nosec G115 -- a future Unix time in nanoseconds
@@ -323,6 +399,10 @@ func encodeEntry(e SemanticEntry, expires int64) []byte {
 	for _, v := range e.Vector {
 		out = binary.LittleEndian.AppendUint32(out, math.Float32bits(v))
 	}
+	if len(e.Origin) > 0 {
+		out = binary.BigEndian.AppendUint16(out, uint16(len(e.Origin))) // #nosec G115 -- Store refuses origins over SemanticOriginMax
+		out = append(out, e.Origin...)
+	}
 	return append(out, e.Body...)
 }
 
@@ -331,14 +411,16 @@ type decodedEntry struct {
 	expires          int64
 	provider         string
 	vector           []float32
+	origin           []byte
 	body             []byte
 }
 
 func decodeEntry(p []byte) (decodedEntry, bool) {
 	var d decodedEntry
-	if len(p) < 1+64+8+2 || p[0] != 1 {
+	if len(p) < 1+64+8+2 || p[0] != entryLayoutPlain && p[0] != entryLayoutOrigin {
 		return d, false
 	}
+	layout := p[0]
 	copy(d.bucket[:], p[1:33])
 	copy(d.textHash[:], p[33:65])
 	d.expires = int64(binary.BigEndian.Uint64(p[65:73])) // #nosec G115 -- written by Store; an overflow only reads as expired
@@ -362,6 +444,18 @@ func decodeEntry(p []byte) (decodedEntry, bool) {
 		}
 	}
 	p = p[4*dims:]
+	if layout == entryLayoutOrigin {
+		if len(p) < 2 {
+			return d, false
+		}
+		n := int(binary.BigEndian.Uint16(p))
+		p = p[2:]
+		if n == 0 || n > SemanticOriginMax || len(p) < n {
+			return d, false
+		}
+		d.origin = p[:n]
+		p = p[n:]
+	}
 	if len(p) > SemanticMaxBody {
 		return d, false
 	}
@@ -398,7 +492,7 @@ func (s *Semantic) Exact(ctx context.Context, g SemanticGeneration, bucket, text
 	if !ok {
 		return SemanticHit{}, false, nil
 	}
-	return SemanticHit{Body: d.body, Provider: d.provider, Score: 1, Exact: true}, true, nil
+	return SemanticHit{Body: d.body, Provider: d.provider, Origin: d.origin, Score: 1, Exact: true}, true, nil
 }
 
 // Nearest returns the most similar live answer whose cosine similarity with
@@ -474,7 +568,7 @@ func (s *Semantic) Nearest(ctx context.Context, g SemanticGeneration, bucket [32
 			score += float64(v) * float64(vector[j])
 		}
 		if score >= threshold && score > bestScore {
-			best, bestScore = SemanticHit{Body: d.body, Provider: d.provider, Score: score}, score
+			best, bestScore = SemanticHit{Body: d.body, Provider: d.provider, Origin: d.origin, Score: score}, score
 		}
 	}
 	return best, bestScore >= threshold, nil
@@ -561,7 +655,7 @@ func listKeep(dims int) int {
 // The list keeps its newest records; an older question leaves it but stays
 // reachable by an exact lookup until its TTL.
 func (s *Semantic) Store(ctx context.Context, g SemanticGeneration, e SemanticEntry) error {
-	if len(e.Body) > SemanticMaxBody || len(e.Provider) > semanticProviderMax || len(e.Vector) > SemanticMaxDims || e.TTL <= 0 || e.TTL > SemanticMaxTTL || g.global == "" || g.alias == "" {
+	if len(e.Body) > SemanticMaxBody || len(e.Provider) > semanticProviderMax || len(e.Origin) > SemanticOriginMax || len(e.Vector) > SemanticMaxDims || e.TTL <= 0 || e.TTL > SemanticMaxTTL || g.global == "" || g.alias == "" {
 		return ErrSemanticBounds
 	}
 	expires := s.now().Add(e.TTL).UnixNano()

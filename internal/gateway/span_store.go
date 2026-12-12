@@ -864,7 +864,7 @@ func (w *spanWriter) keep(rec *spanRecorder, p config.SpanStorePolicy) bool {
 		return true
 	}
 	f := &rec.req
-	if p.Keeps(config.SpanKeepError) && (f.status >= 500 || f.streamCut != "" || anyFailedAttempt(rec)) {
+	if p.Keeps(config.SpanKeepError) && (failedStatus(f.status, f.errorCode) || f.streamCut != "" || anyFailedAttempt(rec)) {
 		return true
 	}
 	if p.Keeps(config.SpanKeepFallback) && f.fellBack {
@@ -932,7 +932,7 @@ func buildSpanRows(rec *spanRecorder, p config.SpanStorePolicy) []store.SpanRow 
 	// of the request, like a 5xx or a cut stream. The exported OTLP server
 	// span keeps the HTTP convention (4xx unset) and carries error.type.
 	refused := f.status >= 400 && f.status < 500 && f.status != 499 && f.errorCode != ""
-	reqRow.Status = corekit.SpanStatus(f.status >= 500 || f.streamCut != "" || refused)
+	reqRow.Status = corekit.SpanStatus(failedStatus(f.status, f.errorCode) || f.streamCut != "" || refused)
 	reqRow.HTTPStatus = intPtr(f.status)
 	reqRow.ErrorCode = corekit.BoundText(f.errorCode, 64)
 	if reqRow.ErrorCode == "" && f.status >= 400 && relayedStatus(rec, f.status) {

@@ -1,6 +1,6 @@
 {
- "version": "0.1.5",
- "commit": "8998dcbaf19b8b8950473011db388ecacb0a6b93",
+ "version": "0.1.6",
+ "commit": "3f41bcd8874ec124522ac13f6cd3b4ff203cb582",
  "flags": [
   "a2a_agents",
   "access_group_management",
@@ -65,6 +65,9 @@
   "budget_fallbacks",
   "budget_limits",
   "cache_backend_management",
+  "cache_groups",
+  "cache_hit_savings",
+  "cache_only_requests",
   "calendar_budget_periods",
   "canary_auto_rollback",
   "canary_routing",

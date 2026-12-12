@@ -50,6 +50,7 @@ const (
 var dashboardCountMetrics = map[string]bool{
 	"requests": true, "calls": true, "success": true, "errors": true, "input_tokens": true, "output_tokens": true, "total_tokens": true,
 	"cached_input_tokens": true, "token_reports": true, "prompt_tokens": true, "cache_read_tokens": true, "cache_write_tokens": true, "prompt_token_reports": true, "priced_requests": true, "unpriced_requests": true,
+	"cache_hits": true, "saved_cost_hits": true, "saved_latency_hits": true,
 	"evaluations": true, "evaluation_pass": true, "evaluation_fail": true, "feedback_count": true, "evaluation_errors": true, "evaluation_skipped": true,
 }
 

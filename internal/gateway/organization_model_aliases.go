@@ -30,12 +30,35 @@ type teamOrganizationAliasReader interface {
 	TeamOrganizationCeilingAliases(ctx context.Context, teamID string) (string, []string, bool, []config.OrganizationModelAlias, error)
 }
 
+// organizationRead reports whether a request of the team's keys reads an
+// organization at all: with organizations on, for a key that has a team.
+func organizationRead(c *config.Config, team string) bool {
+	return c.Features["organizations"] && team != ""
+}
+
+// stampedOrganization is the organization a request of the team's keys is
+// stamped with (usageState.organization), read as readKeyOrganization reads
+// it, for a caller outside the request path that must derive what the
+// request path derived: the purge of a cache group.
+func (s *Server) stampedOrganization(ctx context.Context, c *config.Config, team string) (string, error) {
+	if !organizationRead(c, team) {
+		return "", nil
+	}
+	reader, ok := s.identityRepository().(teamOrganizationReader)
+	if !ok {
+		// Another adapter names no organization on the request path either.
+		return "", nil
+	}
+	organization, _, _, err := reader.TeamOrganizationCeiling(ctx, team)
+	return organization, err
+}
+
 // readKeyOrganization reads the organization of the key's team and, with
 // organization_model_aliases on, binds the request to the configuration
 // that holds its aliases.
 func (s *Server) readKeyOrganization(w http.ResponseWriter, r *http.Request, k *config.Key) (keyOrganization, bool) {
 	c := s.current(r)
-	if !c.Features["organizations"] || k.Team == "" {
+	if !organizationRead(c, k.Team) {
 		return keyOrganization{}, true
 	}
 	if s.identityRepository() == nil {

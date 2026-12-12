@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: m7gtw API
-  version: 0.1.5
+  version: 0.1.6
   description: |
     Model operations are explicit capability-gated passthroughs to
     compatible upstream paths. The gateway replaces the public model alias and preserves
@@ -7490,7 +7490,7 @@ paths:
         - {name: group_by, in: query, description: 'Comma-separated, up to 5 distinct: team, organization, model, requested_model, provider, key_id, principal, operation, status, status_class (2xx/4xx/5xx), error_code, guardrail, timeout_kind, cache_kind, service_tier, auto_route, pricing_status (complete, partial, inconsistent, unavailable, covered; empty for a call that was not answered; with pricing_coverage; not a dimension of evaluation results), end_user, client (ai_tool_budgets; the coding agent or IDE assistant agent_recognition named for the request, a rule name or user-agent:<product>; empty for a request that named none or was recorded with the flag off; over evaluation results it is the client of the judged request, and answers 400 when the results are stored in the analytics store), session_id, owner (kind:id), customer_org, customer_team (org/team) and customer_member (org/member), the customer a trusted key named (customer_portal; over evaluation results stored in the analytics store customer_team answers 400), owner_kind (user, workload or empty), origin (evaluation_tracing; app for a row without one), helper_kind (evaluation_tracing; empty on every row but a helper call), prompt_id, prompt_revision and prompt_source (rendered, declared, system; prompt_tracking; empty for a request that recorded no prompt; also dimensions of the judged request over evaluation results), prompt_label (prompt_labels; the label a request rendered by label resolved), tag:<name>. With evaluation_metrics, also the dimensions of evaluation results: evaluation, evaluator_id, assessment (pass, fail, none), evaluation_value (the label of a boolean or categorical result), evaluation_source, evaluator_version, evaluation_scope, metric_type, experiment_run (the run of an experiment result, empty for live traffic; naming it keeps experiment results in the query); naming one, or an evaluation metric, makes the query read evaluation results, where every other dimension is the judged request''s and origin is the result''s own (app or experiment). Omitted: one total row.', schema: {type: string}}
         - {name: bucket, in: query, schema: {type: string, enum: [minute, hour, day, week, month]}, description: 'minute covers at most 48 hours'}
         - {name: timezone, in: query, schema: {type: string, maxLength: 64, default: UTC}, description: 'UTC or an IANA Area/Location zone for the buckets, such as America/Sao_Paulo; POSIX-style names (UTC+3, EST5EDT, Etc/GMT+3) are refused because PostgreSQL inverts their sign; 400 invalid_timezone when refused or unknown'}
-        - {name: metrics, in: query, description: 'Comma-separated: requests, calls (every row, helper calls and fallback attempts included; requests, success, errors, error_rate and latency count client requests only), success, errors, error_rate, input_tokens, output_tokens, total_tokens, cached_input_tokens (the provider''s own count; input_tokens leaves it out on native Messages and keeps it in elsewhere), token_reports (the calls that reported a token counter, counted over every row: its coverage is token_reports / calls, never / requests), prompt_tokens (the whole prompt, cache reads and writes included, the same on every route), cache_read_tokens, cache_write_tokens (five-minute and one-hour), prompt_token_reports (the requests those three cover: a proven measurement split; the others are left out, never counted as zero), cost_usd, priced_requests, unpriced_requests, p50_cost_usd, p95_cost_usd, p99_cost_usd, max_cost_usd, avg_cost_usd (the known cost of one request as exact USD decimals, each percentile the cost of an actual request; cost_request_insights, 400 feature_disabled without it), avg_latency_ms, p50_latency_ms, p95_latency_ms, p99_latency_ms, avg_ttfb_ms. Default: requests, errors, input_tokens, output_tokens, p95_latency_ms, plus cost_usd with usage_valuation. Over evaluation results (evaluation_metrics): evaluations, evaluation_pass, evaluation_fail, pass_rate (pass / (pass + fail), null without either), mean_score, feedback_count, judge_cost_usd, evaluation_errors, evaluation_skipped; default evaluations, pass_rate; evaluations is always returned beside a rate or a mean; they cannot be mixed with the usage metrics (400).', schema: {type: string}}
+        - {name: metrics, in: query, description: 'Comma-separated: requests, calls (every row, helper calls and fallback attempts included; requests, success, errors, error_rate and latency count client requests only), success, errors, error_rate, input_tokens, output_tokens, total_tokens, cached_input_tokens (the provider''s own count; input_tokens leaves it out on native Messages and keeps it in elsewhere), token_reports (the calls that reported a token counter, counted over every row: its coverage is token_reports / calls, never / requests), prompt_tokens (the whole prompt, cache reads and writes included, the same on every route), cache_read_tokens, cache_write_tokens (five-minute and one-hour), prompt_token_reports (the requests those three cover: a proven measurement split; the others are left out, never counted as zero), cost_usd, priced_requests, unpriced_requests, p50_cost_usd, p95_cost_usd, p99_cost_usd, max_cost_usd, avg_cost_usd (the known cost of one request as exact USD decimals, each percentile the cost of an actual request; cost_request_insights, 400 feature_disabled without it), avg_latency_ms, p50_latency_ms, p95_latency_ms, p99_latency_ms, avg_ttfb_ms, cache_hits (requests a gateway cache answered), saved_cost_usd (the exact USD sum of what chat cache hits saved: the cost, as valued when it ran, of the call that produced each stored answer, recorded on the hit; never spend and never priced by the query), saved_cost_hits (the hits behind saved_cost_usd; cache_hits minus saved_cost_hits saved an unknown cost, never counted as zero), saved_input_tokens, saved_output_tokens, saved_latency_ms (the stored call''s time to complete minus the hit''s own, summed), saved_latency_hits; each saved sum is null, never 0, when no hit of the group recorded it (cache_hit_savings for these seven, 400 feature_disabled without it). Default: requests, errors, input_tokens, output_tokens, p95_latency_ms, plus cost_usd with usage_valuation. Over evaluation results (evaluation_metrics): evaluations, evaluation_pass, evaluation_fail, pass_rate (pass / (pass + fail), null without either), mean_score, feedback_count, judge_cost_usd, evaluation_errors, evaluation_skipped; default evaluations, pass_rate; evaluations is always returned beside a rate or a mean; they cannot be mixed with the usage metrics (400).', schema: {type: string}}
         - {name: order_by, in: query, description: 'bucket, a grouped dimension or a requested metric. Default: bucket ascending with a bucket, else the first metric descending; order without order_by ranks by the first metric.', schema: {type: string}}
         - {name: non_empty, in: query, description: 'Comma-separated dimensions that must be set (not the empty value), such as guardrail or timeout_kind', schema: {type: string}}
         - {name: order, in: query, schema: {type: string, enum: [asc, desc], default: desc}}
@@ -7518,6 +7518,7 @@ paths:
                   judge_cost_incomplete: {type: integer, description: "With judge_cost_usd: runs whose cost is partial or unknown, not counted as zero."}
                   currency: {type: string, enum: [USD]}
                   cost_note: {type: string}
+                  savings_note: {type: string, description: 'Present with a saving metric (cache_hits, saved_*): what saved_cost_usd adds and that it is not spend; currency is then USD'}
                   previous:
                     type: object
                     description: "compare=previous (quality_kpi_cards): the same query over [from - (to - from), from)."
@@ -15328,6 +15329,108 @@ paths:
         '409': {description: Stale version or YAML-owned key}
         '413': {description: Request body exceeds 4 KiB}
         '503': {description: Storage unavailable; reload before retrying an uncertain write}
+  /api/v1/admin/keys/{id}/cache-only:
+    get:
+      tags: [Keys]
+      operationId: getAPIKeyCacheOnly
+      security: [{adminSession: []}]
+      description: Read a key's cache-only setting and its version. enabled says whether the setting is read (cache_only_requests on). Requires identity_management and keys:read with current team scope; YAML keys are read-only. No query parameters accepted.
+      parameters:
+        - {in: path, name: id, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: Private no-store setting
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/KeyCacheOnly'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {description: Key not visible or identity management disabled}
+        '503': {description: Storage unavailable}
+    put:
+      tags: [Keys]
+      operationId: setAPIKeyCacheOnly
+      security: [{adminSession: []}]
+      description: Set a managed key's cache-only setting with its current version. With cache_only true and cache_only_requests on, every inference request of the key is answered from the chat answer cache or refused with 504 cache_miss_only_if_cached; no provider is called and no Cache-Control directive of the client weakens it. Global administrator, or team_admin for keys of the teams they administer (other keys answer 404). Versioned and audited (key.cache_only); may be stored while cache_only_requests is off. YAML keys return 409. No query parameters accepted.
+      parameters:
+        - {in: path, name: id, required: true, schema: {type: string}}
+        - {$ref: '#/components/parameters/CSRFToken'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [version, cache_only]
+              properties:
+                version: {type: integer, format: int64, minimum: 0}
+                cache_only: {type: boolean}
+      responses:
+        '200':
+          description: Updated setting
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/KeyCacheOnly'}
+        '400': {description: "invalid_cache_only: missing or unknown fields, or a value other than true or false"}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {description: Managed key not visible or identity management disabled}
+        '409': {description: Stale version or YAML-owned key}
+        '413': {description: Request body exceeds 4 KiB}
+        '503': {description: Storage unavailable; reload before retrying an uncertain write}
+  /api/v1/admin/keys/{id}/cache-group:
+    get:
+      tags: [Keys]
+      operationId: getAPIKeyCacheGroup
+      security: [{adminSession: []}]
+      description: Read a key's cache group and its version; cache_group is empty when the key has none. enabled says whether the setting is read (cache_groups on). Requires identity_management and keys:read with current team scope; YAML keys are read-only. No query parameters accepted.
+      parameters:
+        - {in: path, name: id, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: Private no-store setting
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/KeyCacheGroup'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {description: Key not visible or identity management disabled}
+        '503': {description: Storage unavailable}
+    put:
+      tags: [Keys]
+      operationId: setAPIKeyCacheGroup
+      security: [{adminSession: []}]
+      description: Set or remove (empty string) a managed key's cache group with its current version. With a group and cache_groups on, every chat request of the key reads and writes the chat answer cache in that group alone, inside the key's organization and team; a request naming another group answers 400 cache_group_mismatch. Global administrator, or team_admin for keys of the teams they administer (other keys answer 404). Versioned and audited (key.cache_group); may be stored while cache_groups is off. YAML keys return 409. No query parameters accepted.
+      parameters:
+        - {in: path, name: id, required: true, schema: {type: string}}
+        - {$ref: '#/components/parameters/CSRFToken'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [version, cache_group]
+              properties:
+                version: {type: integer, format: int64, minimum: 0}
+                cache_group: {type: string, maxLength: 100, pattern: '^[A-Za-z0-9._/-]*$', description: "1 to 100 characters of letters, digits, '.', '_', '/' and '-'; empty removes the key's group"}
+      responses:
+        '200':
+          description: Updated setting
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/KeyCacheGroup'}
+        '400': {description: "invalid_cache_group: missing or unknown fields, or a name outside the rule"}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {description: Managed key not visible or identity management disabled}
+        '409': {description: Stale version or YAML-owned key}
+        '413': {description: Request body exceeds 4 KiB}
+        '503': {description: Storage unavailable; reload before retrying an uncertain write}
   /api/v1/admin/keys/{id}/require:
     put:
       tags: [Keys]
@@ -18160,6 +18263,8 @@ paths:
       tags: [Text generation]
       operationId: createChatCompletion
       parameters:
+        - {$ref: '#/components/parameters/CacheControlRequest'}
+        - {$ref: '#/components/parameters/CacheGroupRequest'}
         - {$ref: '#/components/parameters/GatewayTimeout'}
         - {$ref: '#/components/parameters/UsageTagsHeader'}
         - {$ref: '#/components/parameters/AddGuardrailsHeader'}
@@ -18230,6 +18335,7 @@ paths:
         '422': {description: Protected request profile or approved exact rate is unsupported}
         '502': {$ref: '#/components/responses/UpstreamError'}
         '503': {description: Local admission unavailable or shared quota storage/base unavailable before provider call}
+        '504': {description: "request_timeout, or cache_miss_only_if_cached: with cache_only_requests, a cache-only request (Cache-Control: only-if-cached, or a key with cache_only) found no cached answer; X-Gateway-Cache is miss and no provider was called. Sent before any byte of a stream."}
         default: {$ref: '#/components/responses/OperationResponse'}
   /v1/responses:
     post:
@@ -20588,7 +20694,7 @@ paths:
       tags: [Traces]
       operationId: publishPublicEvaluator
       security: [{bearerAuth: []}]
-      description: "Publishes a version (body {version}, default the latest) of the team's evaluator: live traffic runs it from the next span. The checks of the console's publish (a filter for a judge that calls a model, a priced route for a daily ceiling, no template placeholder). Key scope evaluators:write; audited with key:<id> as the actor."
+      description: "Publishes a version (body {version}, default the latest) of the team's evaluator: live traffic runs it from the next span. The checks of the console's publish (a filter for a judge that calls a model, a priced route for a daily ceiling, no template placeholder, a version that an enabled judge guardrail running the evaluator can run). Key scope evaluators:write; audited with key:<id> as the actor."
       requestBody: {required: false, content: {application/json: {schema: {type: object, additionalProperties: false, properties: {version: {type: integer, minimum: 1}}}}}}
       responses:
         '200': {description: "Published", content: {application/json: {schema: {type: object, additionalProperties: true}}}}
@@ -20596,7 +20702,7 @@ paths:
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {description: "scope_forbidden, team_required or entitlement_forbidden"}
         '404': {description: "evaluator_not_found, version not found or feature_disabled"}
-        '409': {description: "The evaluator is declared in the YAML"}
+        '409': {description: "managed_by_configuration: the evaluator is declared in the YAML; evaluator_in_use: a version a judge guardrail could not run (a decision model, JavaScript, no pass criteria) while one depends on the evaluator"}
         '422': {description: "filter_required, ceiling_needs_price or placeholder_unfilled"}
         '429': {description: rate_limit_exceeded}
   /v1/review-queues:
@@ -23425,9 +23531,11 @@ paths:
       operationId: purgeSemanticCache
       security:
       - adminSession: []
-      description: "Requires global providers:manage plus CSRF. Deletes every entry, or only those of one alias with ?model= (any name a configured model serves: an alias_of name purges its canonical model; a concrete wildcard name such as openai/gpt-4o purges that name, and the declared openai/* purges every name under the prefix; on Redis both rotate the generation of the declared entry). With PostgreSQL the purge reaches every replica. With distributed_semantic_cache it starts a new Redis generation for the alias (or for every alias): every replica stops reading the old entries on its next lookup, they expire with their TTL, and purged is -1; a Redis failure answers 503."
+      description: "Requires global providers:manage plus CSRF. Deletes every entry, or only those of one alias with ?model= (any name a configured model serves: an alias_of name purges its canonical model; a concrete wildcard name such as openai/gpt-4o purges that name, and the declared openai/* purges every name under the prefix; on Redis both rotate the generation of the declared entry), or, with cache_groups, only those one team stored in one cache group with ?team= and ?group= (on every alias; model is not accepted with them, and with cache_groups off the pair answers 404 so it is never read as a purge of everything). With PostgreSQL the purge reaches every replica. With distributed_semantic_cache it starts a new Redis generation for the alias (or for every alias): every replica stops reading the old entries on its next lookup, they expire with their TTL, and purged is -1; a Redis failure answers 503."
       parameters:
       - {name: model, in: query, required: false, schema: {type: string}, description: "Alias whose entries are deleted; empty deletes all"}
+      - {name: team, in: query, required: false, schema: {type: string}, description: "With group: the team whose cache group is purged"}
+      - {name: group, in: query, required: false, schema: {type: string, minLength: 1, maxLength: 100, pattern: '^[A-Za-z0-9._/-]+$'}, description: "With team: the cache group whose entries are deleted (cache_groups)"}
       responses:
         '200':
           description: Status after the purge, with the number of deleted entries
@@ -23436,7 +23544,8 @@ paths:
               schema: {$ref: '#/components/schemas/SemanticCacheStatus'}
         '401': {description: Authentication required}
         '403': {description: Role or resource forbidden}
-        '404': {description: "Feature disabled, or model_not_found: no configured model serves ?model=, so the purge would invalidate nothing"}
+        '400': {description: "invalid_cache_group: ?group= is outside the name rule; invalid_request: ?team= is missing or malformed, or ?model= was sent with a group"}
+        '404': {description: "Feature disabled (semantic_cache, or cache_groups for a purge by group), or model_not_found: no configured model serves ?model=, so the purge would invalidate nothing"}
         '503': {description: Purge could not be confirmed}
   /api/v1/admin/jwt-bindings:
     get:
@@ -26559,6 +26668,16 @@ components:
       in: query
       schema: {type: string, maxLength: 128}
       description: "Only the changes to this target ID."
+    CacheControlRequest:
+      name: Cache-Control
+      in: header
+      schema: {type: string}
+      description: "Chat answer cache directives (semantic_cache): no-cache skips the lookup and stores the new answer; no-store looks up and does not store; with cache_only_requests, only-if-cached answers from the cache or with 504 cache_miss_only_if_cached and never calls a provider (with no-cache it always answers 504)."
+    CacheGroupRequest:
+      name: X-Gateway-Cache-Group
+      in: header
+      schema: {type: string, minLength: 1, maxLength: 100, pattern: '^[A-Za-z0-9._/-]+$'}
+      description: "Cache group of the request (cache_groups): the chat answer cache is read and written in that group alone, inside the key's organization and team; a request in a group never reads the default space or another group. The body field cache.group is read when the header is absent. A name outside the rule, or a repeated header, answers 400 invalid_cache_group; a group other than the key's cache_group answers 400 cache_group_mismatch. The answer echoes the group in X-Gateway-Cache-Group. Ignored while cache_groups is off."
     GatewayTimeout:
       name: X-Gateway-Timeout-Ms
       in: header
@@ -36218,6 +36337,26 @@ components:
         version: {type: integer, format: int64, minimum: 0}
         enabled: {type: boolean, description: "stream_settle_overrides and stream_usage are on, so the override is read"}
         global: {type: boolean, description: "The global stream_settle_on_disconnect flag that inherit follows"}
+    KeyCacheOnly:
+      type: object
+      additionalProperties: false
+      required: [id, source, cache_only, version, enabled]
+      properties:
+        id: {type: string}
+        source: {type: string, enum: [yaml, console]}
+        cache_only: {type: boolean, description: "Every inference request of the key is answered from the chat answer cache or refused with 504"}
+        version: {type: integer, format: int64, minimum: 0}
+        enabled: {type: boolean, description: "cache_only_requests is on, so the setting is read"}
+    KeyCacheGroup:
+      type: object
+      additionalProperties: false
+      required: [id, source, cache_group, version, enabled]
+      properties:
+        id: {type: string}
+        source: {type: string, enum: [yaml, console]}
+        cache_group: {type: string, maxLength: 100, description: "The cache group of every chat request of the key; empty when the request chooses"}
+        version: {type: integer, format: int64, minimum: 0}
+        enabled: {type: boolean, description: "cache_groups is on, so the setting is read"}
     KeySourceCIDRPolicy:
       type: object
       additionalProperties: false
@@ -41655,6 +41794,8 @@ components:
               scopes: {type: array, items: {type: string}}
               allowed_source_cidrs: {$ref: '#/components/schemas/SourceCIDRList'}
               source_cidr_version: {type: integer, const: 0, description: 'YAML source policy is read-only.'}
+              cache_only: {type: boolean, description: 'keys[].cache_only: with cache_only_requests, every inference request of the key is answered from the chat answer cache or refused with 504.'}
+              cache_group: {type: string, description: 'keys[].cache_group: with cache_groups, the cache group of every chat request of the key; empty when the request chooses.'}
         providers:
           type: array
           items:
@@ -41871,6 +42012,18 @@ components:
               amount_usd: {type: string}
               input_tokens: {type: integer, format: int64}
               output_tokens: {type: integer, format: int64}
+    CacheSaving:
+      type: object
+      description: "What one chat answer cache hit saved (cache_hit_savings). Every value was measured on the provider call that produced the stored answer and kept with it, or is the difference between that call and the hit; nothing is priced or estimated when the hit is served. An absent member is unknown, never zero. It is not spend: no cost, budget, quota, allowance or charge includes it. Present only while cache_hit_savings is on, on a hit whose stored answer carries the record of a call made in the same organization."
+      properties:
+        cost_usd: {type: string, description: "The provider cost of the stored call as its usage event was valued when it ran, an exact decimal; absent when that valuation was not a known amount"}
+        currency: {type: string, enum: [USD], description: "The currency of cost_usd, present with it"}
+        priced_at: {type: string, format: date-time, description: "When the stored call was valued; present with cost_usd"}
+        price_source: {type: string, description: "The source of the rate that valued the stored call; present with cost_usd"}
+        cached_input_tokens: {type: integer, format: int64, minimum: 0, description: "The stored call's provider prompt-cache reads, when it reported them"}
+        reasoning_tokens: {type: integer, format: int64, minimum: 0, description: "The stored call's reasoning tokens, when it reported them"}
+        latency_ms: {type: integer, format: int64, minimum: 0, description: "The stored call's time to complete minus the hit's own, never negative"}
+        ttfb_ms: {type: integer, format: int64, minimum: 0, description: "The stored call's time to the first byte minus the hit's own, never negative; absent when either was not measured"}
     RequestJourneyEvent:
       allOf:
         - {$ref: '#/components/schemas/UsageEvent'}
@@ -41879,6 +42032,7 @@ components:
             cache_kind: {type: string}
             avoided_input_tokens: {type: integer}
             avoided_output_tokens: {type: integer}
+            cache_saving: {$ref: '#/components/schemas/CacheSaving'}
             cached_input_tokens: {type: integer}
             auto_route: {type: string}
             auto_route_baseline: {type: string}

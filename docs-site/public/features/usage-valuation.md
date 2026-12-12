@@ -187,6 +187,14 @@ These stay `unknown`, with the reason:
 
 There is no token estimate with a local tokenizer: the number comes from the provider.
 
+### Savings of a cache hit
+
+A request answered by the [chat answer cache](/docs/features/semantic-cache/) calls no provider. Its valuation stays what it is without this feature: `unknown` with reason `cache_hit`, or `known` at zero with `exact_chat_cache`. What the hit saved is recorded apart, with [`cache_hit_savings`](/docs/features/semantic-cache/#savings-of-a-hit).
+
+The saved cost is the valuation of the call that produced the stored answer, kept with the answer: the amount written to that call's usage event when it ended. It is copied to the hit, not computed again, so it does not follow a later price change. When that call had no `known` valuation, the saved cost is unknown.
+
+A saving is never part of `cost_usd`, of a spend report or of a [budget](/docs/features/budgets-and-tpm/). Read it with the `saved_cost_usd` metric of the [usage query](/docs/features/semantic-cache/#read-the-savings).
+
 ### Large answers
 
 The length of a non-streamed answer does not decide whether it is valued. The gateway reads the usage and checks the answer's shape on a reduced copy it builds while the bytes pass to the client, which still receives every byte:
@@ -558,6 +566,7 @@ Every route below needs a console session or an admin Bearer token, the role's p
 ## See also
 
 - [Automatic pricing](/docs/features/automatic-pricing/).
+- [Savings of a cache hit](/docs/features/semantic-cache/#savings-of-a-hit).
 - [Analytics experience](/docs/features/analytics-experience/).
 - References: [usage accounting](https://openrouter.ai/docs/use-cases/usage-accounting) and [prompt caching](https://openrouter.ai/docs/guides/best-practices/prompt-caching) on OpenRouter.
 

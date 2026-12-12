@@ -1667,6 +1667,9 @@ type RequestAnchor struct {
 	// Status and Attempts say whether a keep_always rule would have kept
 	// the request (an error, a fallback) whatever the sample.
 	Status, Attempts int
+	// ErrorCode is the gateway's own problem code, which tells a 5xx that
+	// is not a failure (a cache-only miss) from one that is.
+	ErrorCode string
 	// GuardrailBlocked: a guardrail blocked the request.
 	GuardrailBlocked bool
 }
@@ -1675,7 +1678,7 @@ type RequestAnchor struct {
 // authorized teams (nil teams: unscoped, empty: nothing).
 func (s *Store) RequestAnchorOf(ctx context.Context, requestID string, teams []string) (RequestAnchor, error) {
 	a := RequestAnchor{RequestID: requestID}
-	err := s.pool.QueryRow(ctx, `SELECT coalesce(trace_id,''),occurred_at,status,coalesce(attempts,0),guardrail_blocked IS NOT NULL FROM gateway_usage_events WHERE request_id=$1 AND `+teamScopeRows("team", "organization_id", "$2")+` ORDER BY occurred_at DESC LIMIT 1`, requestID, teams).Scan(&a.TraceID, &a.OccurredAt, &a.Status, &a.Attempts, &a.GuardrailBlocked)
+	err := s.pool.QueryRow(ctx, `SELECT coalesce(trace_id,''),occurred_at,status,coalesce(attempts,0),guardrail_blocked IS NOT NULL,coalesce(error_code,'') FROM gateway_usage_events WHERE request_id=$1 AND `+teamScopeRows("team", "organization_id", "$2")+` ORDER BY occurred_at DESC LIMIT 1`, requestID, teams).Scan(&a.TraceID, &a.OccurredAt, &a.Status, &a.Attempts, &a.GuardrailBlocked, &a.ErrorCode)
 	return a, err
 }
 
@@ -1683,7 +1686,7 @@ func (s *Store) RequestAnchorOf(ctx context.Context, requestID string, teams []s
 // authorized teams.
 func (s *Store) TraceAnchorOf(ctx context.Context, traceID string, teams []string) (RequestAnchor, error) {
 	a := RequestAnchor{TraceID: traceID}
-	err := s.pool.QueryRow(ctx, `SELECT coalesce(request_id,''),occurred_at,status,coalesce(attempts,0),guardrail_blocked IS NOT NULL FROM gateway_usage_events WHERE trace_id=$1 AND `+teamScopeRows("team", "organization_id", "$2")+` ORDER BY occurred_at DESC LIMIT 1`, traceID, teams).Scan(&a.RequestID, &a.OccurredAt, &a.Status, &a.Attempts, &a.GuardrailBlocked)
+	err := s.pool.QueryRow(ctx, `SELECT coalesce(request_id,''),occurred_at,status,coalesce(attempts,0),guardrail_blocked IS NOT NULL,coalesce(error_code,'') FROM gateway_usage_events WHERE trace_id=$1 AND `+teamScopeRows("team", "organization_id", "$2")+` ORDER BY occurred_at DESC LIMIT 1`, traceID, teams).Scan(&a.RequestID, &a.OccurredAt, &a.Status, &a.Attempts, &a.GuardrailBlocked, &a.ErrorCode)
 	return a, err
 }
 

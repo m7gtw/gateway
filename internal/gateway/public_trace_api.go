@@ -835,6 +835,9 @@ func (s *Server) publicPublishEvaluator(w http.ResponseWriter, r *http.Request) 
 	if !s.codeEvaluatorAllowed(w, r, def) {
 		return
 	}
+	if s.publishRefusedByGuardrail(w, c, ev.ID, def, defOut) {
+		return
+	}
 	if field := s.placeholderField(def, defOut); field != "" {
 		problem(w, 422, "placeholder_unfilled", "Replace the template's <<FILL: ...>> placeholder in the "+field+" before publishing")
 		return

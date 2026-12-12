@@ -51,7 +51,7 @@ identity-key store/migration_base.go:migrateBase4 ade2329ec857 1 secret_sha256 i
 identity-key store/monitors.go:ClaimMonitor 74cb4053a08b 1 monitor IDs are assigned by the gateway (console) or by the operator's configuration, never chosen by a tenant
 identity-key store/monitors.go:MuteMonitor af8334dea22b 1 monitor IDs are assigned by the gateway (console) or by the operator's configuration, never chosen by a tenant
 identity-key store/monitors.go:migrateMonitors 5e346b23ce5c 1 monitor IDs are assigned by the gateway (console) or by the operator's configuration, never chosen by a tenant
-identity-key store/postgres.go:Record 595c791e73e7 1 internal_event_id is a 128-bit ID the gateway generates for each request
+identity-key store/postgres.go:Record 782a7fc28255 1 internal_event_id is a 128-bit ID the gateway generates for each request
 identity-key store/prompt_tracking.go:ReconcileYAMLPrompts 4fe83bedea9c 1 YAML prompts are the operator's configuration, one ID each gateway-wide
 identity-key store/prompt_tracking.go:migratePromptTracking 53892f7b0d37 1 YAML prompts are the operator's configuration, one ID each gateway-wide
 identity-key store/provider_batches.go:migrateProviderBatches 98ff8bdf0467 1 provider_batch_id is issued by the provider for one shared provider connection, which is global infrastructure
@@ -66,7 +66,7 @@ identity-key store/quota_video_schema.go:migrateQuotaVideo c278903d23c5 1 provid
 identity-key store/scim_groups.go:migrateSCIMGroups 89476bf24645 1 the SCIM directory is one per gateway, provisioned by the identity provider with the gateway-wide SCIM token
 identity-key store/scim_groups.go:migrateSCIMGroups c8cafda06513 1 the SCIM directory is one per gateway, provisioned by the identity provider with the gateway-wide SCIM token
 identity-key store/spans.go:migrateSpanStore d2311e55b787 1 seq is the position in the gateway-wide erasure queue of the span copy
-identity-key store/valuation.go:RecordValuedUsage f2f67c1eeafc 1 internal_event_id is a 128-bit ID the gateway generates for each request
+identity-key store/valuation.go:RecordValuedUsage 98da75c51306 1 internal_event_id is a 128-bit ID the gateway generates for each request
 identity-key store/valuation_schema.go:migrateUsageValuation 574f9e1d5016 1 internal_event_id is a 128-bit ID the gateway generates for each request
 tenant-filter clickhousestore/alert_scan.go:AlertScan 9c380b4e7e68 1 the statement comes from the alert scan dialect (store/alert_scan.go), whose WHERE carries the rule's team scope (teamScope)
 tenant-filter clickhousestore/alert_scan.go:AlertScanSamples 9c380b4e7e68 1 the statement comes from the alert scan dialect (store/alert_scan.go), whose WHERE carries the rule's team scope (teamScope)
@@ -159,7 +159,7 @@ tenant-filter store/organization_model_aliases.go:TeamOrganizationCeilingAliases
 tenant-filter store/organizations.go:ListOrganizations bf42b20b259c 1 the organization list is global administration (organizations:read)
 tenant-filter store/otlp_ingest.go:KeptResults 0a95d6795a44 1 retention worker: traces annotated or retained in any organization are kept
 tenant-filter store/otlp_ingest.go:RunResultRetention 4fc85dda785b 1 retention worker over every organization's evaluation runs
-tenant-filter store/ownership.go:Workload acabdcf60190 1 workloads:read, which only global roles hold
+tenant-filter store/ownership.go:Workload 027f0f1190f7 1 workloads:read, which only global roles hold
 tenant-filter store/prompts_read.go:PromptInventory c7630621f65a 1 the whole prompt inventory is the global administrator's view; scoped sessions read scopedPromptEntries
 tenant-filter store/prompts_write.go:promptCapacity ee355066b092 1 gateway-wide capacity bound on stored prompts; only the limit is reported
 tenant-filter store/prompts_write.go:promptCapacity c60c8b580c97 1 gateway-wide capacity bound on stored and declared prompts, each counted once by its team and ID; only the limit is reported

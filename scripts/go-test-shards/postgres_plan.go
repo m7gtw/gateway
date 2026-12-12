@@ -35,6 +35,7 @@ var moneyTests = []string{
 	"TestQuotaBackfillOffPeriodPostgres",
 	"TestCustomerCeilingsConcurrentPostgres",
 	"TestUsageRecordRetryIsIdempotentPostgres",
+	"TestCacheHitSavingsMigrationPostgres",
 	"TestExtensionExecutionRecordRetryIsIdempotentPostgres",
 	"TestUsageWriteWideProducerAndNonfinitePostgres",
 	"TestTokenCoverageNeverAboveAllCallsPostgres",

@@ -206,6 +206,11 @@ type EvalsHooks struct {
 	CheckPromptPaths func(c *config.Config, e store.EvalEvaluator) error
 	PlaceholderField func(e store.EvalEvaluator, out evaltypes.EvaluatorOutput) string
 	TeamResultsOn    func(h EvalsHost, ctx context.Context, team string) (bool, error)
+	// PublishRefusedByGuardrail answers 409 evaluator_in_use, and reports
+	// that it did, when the version being published is one a judge
+	// guardrail could not run while an enabled one depends on the
+	// evaluator. Every publish path asks it.
+	PublishRefusedByGuardrail func(h EvalsHost, w http.ResponseWriter, c *config.Config, evaluator string, def store.EvalEvaluator, out evaltypes.EvaluatorOutput) bool
 }
 
 // Evals is set by ee/evals.

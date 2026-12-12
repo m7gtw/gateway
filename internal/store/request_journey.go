@@ -91,7 +91,7 @@ func (s *Store) RequestJourney(ctx context.Context, requestID string, teams []st
 	defer tx.Rollback(ctx)
 	rows, err := tx.Query(ctx, `SELECT e.occurred_at,e.request_id,e.trace_id,e.principal,e.key_id,e.team,e.operation,e.model,e.provider,e.status,e.duration_ms,e.input_tokens,e.output_tokens,e.tags,coalesce(e.owner_kind,''),coalesce(e.owner_id,''),coalesce(e.end_user,''),e.ttfb_ms,coalesce(e.session_id,''),e.attempts,coalesce(e.timeout_kind,''),coalesce(e.requested_model,''),coalesce(e.service_tier,''),coalesce(e.error_code,''),coalesce(e.guardrail_blocked,''),coalesce(e.origin,''),coalesce(e.helper_kind,''),coalesce(e.parent_request_id,''),coalesce(e.batch_id,''),
 		coalesce(e.cache_kind,''),e.avoided_input_tokens,e.avoided_output_tokens,e.cached_input_tokens,coalesce(e.auto_route,''),coalesce(e.auto_route_baseline,''),coalesce(e.auto_route_choice,''),coalesce(e.auto_route_reason,''),coalesce(e.auto_route_transition,''),
-		coalesce(v.state,''),coalesce(v.reason,''),v.amount_usd::text,e.id,e.tag_sources
+		coalesce(v.state,''),coalesce(v.reason,''),v.amount_usd::text,e.id,e.tag_sources,e.cache_saving
 		FROM gateway_usage_events e LEFT JOIN gateway_usage_valuations v ON v.usage_id=e.id
 		WHERE e.request_id=$1 AND `+journeyTeamScope+`
 		ORDER BY e.occurred_at DESC,e.id DESC LIMIT $3`, requestID, teams, JourneyEventLimit+1)
@@ -103,7 +103,7 @@ func (s *Store) RequestJourney(ctx context.Context, requestID string, teams []st
 		e := &j.UsageEvent
 		if err := rows.Scan(&e.At, &e.RequestID, &e.TraceID, &e.Principal, &e.KeyID, &e.Team, &e.Operation, &e.Model, &e.Provider, &e.Status, &e.DurationMS, &e.InputTokens, &e.OutputTokens, &e.Tags, &e.OwnerKind, &e.OwnerID, &e.EndUser, &e.TTFBMS, &e.SessionID, &e.Attempts, &e.TimeoutKind, &e.RequestedModel, &e.ServiceTier, &e.ErrorCode, &e.GuardrailBlocked, &e.Origin, &e.HelperKind, &e.ParentRequestID, &e.BatchID,
 			&e.CacheKind, &e.AvoidedInputTokens, &e.AvoidedOutputTokens, &e.CachedInputTokens, &e.AutoRoute, &e.AutoRouteBaseline, &e.AutoRouteChoice, &e.AutoRouteReason, &e.AutoRouteTransition,
-			&j.ValuationState, &j.ValuationReason, &j.AmountUSD, &j.usageID, &j.tagSourcesRaw); err != nil {
+			&j.ValuationState, &j.ValuationReason, &j.AmountUSD, &j.usageID, &j.tagSourcesRaw, &e.CacheSaving); err != nil {
 			rows.Close()
 			return out, err
 		}

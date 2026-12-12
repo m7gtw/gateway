@@ -107,6 +107,9 @@ func init() {
 		PendingEvaluationsOf: func(h eehooks.EvalsHost, r *http.Request, session consolesession.Session, teams []string, traceID string, sessionID string) []store.PendingEvaluation {
 			return (&module{h}).pendingEvaluationsOf(r, session, teams, traceID, sessionID)
 		},
+		PublishRefusedByGuardrail: func(h eehooks.EvalsHost, w http.ResponseWriter, c *config.Config, evaluator string, def store.EvalEvaluator, out evaltypes.EvaluatorOutput) bool {
+			return (&module{h}).refuseUnguardablePublish(w, c, evaluator, def, out)
+		},
 		QueueTopicEvaluators: func(h eehooks.EvalsHost, ctx context.Context, m store.TopicMap, team string, unitID string) {
 			(&module{h}).queueTopicEvaluators(ctx, m, team, unitID)
 		},
