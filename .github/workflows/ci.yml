@@ -264,7 +264,7 @@ jobs:
         run: sh scripts/ci/go.sh unit --coverage "$RUNNER_TEMP/go-coverage"
       - name: Coverage (informational; no floor)
         run: |
-          python3 scripts/go-coverage.py "$RUNNER_TEMP/go-coverage" --merged "$RUNNER_TEMP/coverage.out" --markdown "$RUNNER_TEMP/coverage.md"
+          go run ./scripts/go-coverage "$RUNNER_TEMP/go-coverage" --merged "$RUNNER_TEMP/coverage.out" --markdown "$RUNNER_TEMP/coverage.md"
           cat "$RUNNER_TEMP/coverage.md" >> "$GITHUB_STEP_SUMMARY"
       - uses: ./.github/actions/seed
         with:

@@ -180,7 +180,7 @@ def select_shard(inventory, shard, weights=None):
 
 
 def run_groups(inventory, flags, coverage=None, wrapper=None):
-    # Each invocation writes its own profile; scripts/go-coverage.py merges
+    # Each invocation writes its own profile; scripts/go-coverage merges
     # the gateway groups back into one package (a group's profile only
     # covers that group's tests).
     def profile(name):

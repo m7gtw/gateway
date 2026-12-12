@@ -17,7 +17,7 @@ checks)
   try python3 scripts/check-public-tree.py
   try python3 scripts/check-product-name.py
   try python3 scripts/check-engine-names.py
-  try python3 scripts/check-tracked-artifacts.py
+  try go run ./scripts/check-tracked-artifacts
   try python3 scripts/check-pinned-deps.py
   try python3 scripts/check-security-inputs.py
   try python3 scripts/check-no-local-gate.py

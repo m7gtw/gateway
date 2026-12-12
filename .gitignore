@@ -48,7 +48,7 @@ docs/internal/
 *.tsbuildinfo
 
 # A `go build ./cmd/gateway` at the root writes this binary;
-# scripts/check-tracked-artifacts.py also refuses any tracked executable.
+# scripts/check-tracked-artifacts also refuses any tracked executable.
 /gateway
 
 # Documentation site, generated too: the API reference pages and their

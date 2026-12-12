@@ -23,7 +23,7 @@ scripts)
   python3 scripts/test_sandbox.py
   python3 scripts/test_gate_fix.py
   python3 scripts/test_normalize_mtimes.py
-  python3 scripts/test_go_coverage.py
+  go test ./scripts/go-coverage
   go test ./scripts/go-test-times
   python3 -m unittest discover -s scripts -p test_test_services.py
   python3 -m unittest discover -s scripts -p test_go_test_shards.py
@@ -60,7 +60,7 @@ scripts)
   python3 scripts/test_check_product_name.py
   python3 scripts/test_check_engine_names.py
   python3 scripts/test_bootstrap_local_secrets.py
-  python3 scripts/test_check_tracked_artifacts.py
+  go test ./scripts/check-tracked-artifacts
   python3 scripts/test_check_pinned_deps.py
   python3 scripts/test_check_sleep_budget_growth.py
   python3 scripts/test_dead_code.py
