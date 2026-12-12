@@ -93,7 +93,7 @@ jobs:
           # content check with the last release's commit.
           fetch-depth: 0
           persist-credentials: false
-      - uses: ./.github/actions/setup
+      - uses: $/.github/actions/setup
         with:
           go-cache: static
           tools: helm kubectl
@@ -111,7 +111,7 @@ jobs:
         run: |
           # shellcheck disable=SC2086 # empty or one flag
           sh scripts/ci/static.sh "$PART" $ALL_BUILDS
-      - uses: ./.github/actions/seed
+      - uses: $/.github/actions/seed
         with:
           go-cache: ${{ matrix.part == 'go' && 'static' || '' }}
           shared: ${{ matrix.part == 'go' }}
@@ -132,7 +132,7 @@ jobs:
           # The release content tests read the last release's commit.
           fetch-depth: 0
           persist-credentials: false
-      - uses: ./.github/actions/setup
+      - uses: $/.github/actions/setup
         with:
           tools: helm kubectl
           openapi: ${{ matrix.part == 'scripts' }}
@@ -155,7 +155,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/setup
+      - uses: $/.github/actions/setup
         with:
           go-cache: go
       - name: scripts/ci/go.sh unit
@@ -164,7 +164,7 @@ jobs:
         run: sh scripts/ci/go.sh unit --coverage "$RUNNER_TEMP/go-coverage"
       - name: Coverage (informational; no floor)
         run: python3 scripts/go-coverage.py "$RUNNER_TEMP/go-coverage" --markdown "$RUNNER_TEMP/coverage.md" && cat "$RUNNER_TEMP/coverage.md" >> "$GITHUB_STEP_SUMMARY"
-      - uses: ./.github/actions/seed
+      - uses: $/.github/actions/seed
         with:
           go-cache: go
 
@@ -184,7 +184,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/setup
+      - uses: $/.github/actions/setup
         with:
           go-cache: postgres
           services: "true"
@@ -193,7 +193,7 @@ jobs:
           SHARD: ${{ matrix.shard }}
           GATEWAY_CONTENT_MTIMES: "1"
         run: sh scripts/ci/go.sh postgres "$SHARD"
-      - uses: ./.github/actions/seed
+      - uses: $/.github/actions/seed
         with:
           go-cache: ${{ matrix.shard == '1/2' && 'postgres' || '' }}
 
@@ -213,7 +213,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/setup
+      - uses: $/.github/actions/setup
         with:
           go-cache: race
           services: "true"
@@ -228,7 +228,7 @@ jobs:
           else
             sh scripts/ci/go.sh race "$PART"
           fi
-      - uses: ./.github/actions/seed
+      - uses: $/.github/actions/seed
         with:
           go-cache: ${{ matrix.part == '1/12' && 'race' || '' }}
 
@@ -248,7 +248,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/setup
+      - uses: $/.github/actions/setup
         with:
           services: "true"
       - name: scripts/ci/go.sh fuzz
@@ -272,7 +272,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/setup
+      - uses: $/.github/actions/setup
         with:
           tools: helm kubectl
           sdk: ${{ matrix.part == '1' }}
@@ -298,7 +298,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/setup
+      - uses: $/.github/actions/setup
         with:
           tools: helm kubectl
           services: "true"
@@ -351,7 +351,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/setup
+      - uses: $/.github/actions/setup
         with:
           services: "true"
       - name: scripts/ci/browser.sh console
@@ -385,7 +385,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/setup
+      - uses: $/.github/actions/setup
         with:
           site: "true"
           webkit: "true"
@@ -468,7 +468,7 @@ jobs:
           REPOSITORY: ${{ github.repository }}
           NUMBER: ${{ github.event.pull_request.number }}
         run: gh api "repos/$REPOSITORY/pulls/$NUMBER" --jq '.body // ""' > "$RUNNER_TEMP/pull-request-body.md"
-      - name: Verification section, and the review record of a sensitive path
+      - name: Sensitive paths carry their review record
         if: github.event_name == 'pull_request'
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
@@ -568,7 +568,7 @@ jobs:
           # gitleaks reads the complete history.
           fetch-depth: 0
           persist-credentials: false
-      - uses: ./.github/actions/setup
+      - uses: $/.github/actions/setup
         with:
           go-cache: static
           tools: helm
@@ -578,7 +578,7 @@ jobs:
       - name: scripts/security-scan.sh (live advisory data)
         env:
           SECURITY_SCAN_PART: ${{ matrix.part }}
-        run: scripts/security-scan.sh
+        run: PATH="$HOME/.cache/m7gtw-tooling/ci-bin:$PATH" scripts/security-scan.sh
 
   dependency-review:
     name: Dependency review

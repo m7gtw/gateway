@@ -326,7 +326,7 @@ Windows containers and Kubernetes Secret volumes on Windows nodes publish keys a
 
 #### The launcher regression
 
-The deterministic launcher regression runs in every quality-gate mode. It verifies all five target-name mappings and missing/unsupported inverses, exact arguments/configuration and child exit codes.
+The deterministic launcher regression runs in CI's static job. It verifies all five target-name mappings and missing/unsupported inverses, exact arguments/configuration and child exit codes.
 
 On a pseudo-terminal, with a stand-in gateway that handles only SIGINT and SIGTERM, it also checks that the gateway leads a process group of its own and receives each stop exactly once:
 

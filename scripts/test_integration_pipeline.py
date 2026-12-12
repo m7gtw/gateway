@@ -219,25 +219,20 @@ class Checks(unittest.TestCase):
             pipeline.step_checks({"branch": "b"}, sleep=slept.append, clock=lambda: 0)
         return slept
 
-    def test_the_required_checks_are_the_ruleset_s(self):
-        self.assertEqual(len(self.REQUIRED), 9)
-        self.assertNotIn("Browser suite", self.REQUIRED)
-        for name in ("Semgrep CE security rules", "Security scan", "Dependency review",
-                     "Release gate (every group passed)", "Release build",
-                     "Site build (when the change touches it)"):
-            self.assertIn(name, self.REQUIRED)
+    def test_the_required_check_is_the_ruleset_s(self):
+        self.assertEqual(self.REQUIRED, ["CI"])
 
     def test_it_waits_until_every_required_check_passed(self):
         passed = {name: "pass" for name in self.REQUIRED}
         partial = {**passed, self.REQUIRED[0]: "pending"}
-        # No report yet, then one still pending, then all four (a check
-        # that is not required may stay pending).
+        # No report yet, then still pending, then passed (a check that is
+        # not required may stay pending).
         slept = self.wait([{}, partial, {**passed, "CodeQL": "pending"}])
         self.assertEqual(len(slept), 2)
 
     def test_a_failed_required_check_stops_with_main_untouched(self):
         failing = {name: "pass" for name in self.REQUIRED}
-        failing[self.REQUIRED[1]] = "fail"
+        failing[self.REQUIRED[0]] = "fail"
         with self.assertRaisesRegex(pipeline.PipelineError, "main was not moved"):
             self.wait([failing])
 

@@ -14,13 +14,13 @@ inputs:
     description: Name of the Go build cache to restore (the job kind); empty for none.
     default: ""
   tools:
-    description: Pinned tools to put on PATH (scripts/install-ci-tools.py), space separated.
+    description: Pinned tools to install (scripts/install-ci-tools.py), space separated.
     default: ""
   openapi:
-    description: "'true' installs the locked OpenAPI validator and exports OPENAPI_PYTHON."
+    description: "'true' installs the locked OpenAPI validator."
     default: "false"
   sdk:
-    description: "'true' installs the locked official SDKs and exports SDK_PYTHON."
+    description: "'true' installs the locked official SDKs."
     default: "false"
   security-tools:
     description: "'true' restores or installs the pinned security tools."
@@ -89,24 +89,24 @@ runs:
       shell: bash
       env:
         TOOLS: ${{ inputs.tools }}
+      # Into the directory scripts/ci/lib.sh puts on PATH, the one the
+      # isolated runner's image has them in. No step writes GITHUB_PATH or
+      # GITHUB_ENV: the job scripts find everything by this convention.
       run: |
         # shellcheck disable=SC2086 # a space-separated list of tool names
-        python3 scripts/install-ci-tools.py --dir "$RUNNER_TEMP/bin" $TOOLS
-        echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+        python3 scripts/install-ci-tools.py --dir "$HOME/.cache/m7gtw-tooling/ci-bin" $TOOLS
     - name: Locked Python environment (OpenAPI semantics)
       if: inputs.openapi == 'true'
       shell: bash
       run: |
-        python3 -m venv "$RUNNER_TEMP/openapi"
-        "$RUNNER_TEMP/openapi/bin/python" -m pip install --quiet --require-hashes --only-binary=:all: -r scripts/openapi-validation-requirements.lock
-        echo "OPENAPI_PYTHON=$RUNNER_TEMP/openapi/bin/python" >> "$GITHUB_ENV"
+        python3 -m venv "$HOME/.cache/m7gtw-tooling/openapi"
+        "$HOME/.cache/m7gtw-tooling/openapi/bin/python" -m pip install --quiet --require-hashes --only-binary=:all: -r scripts/openapi-validation-requirements.lock
     - name: Locked Python environment (official SDKs)
       if: inputs.sdk == 'true'
       shell: bash
       run: |
-        python3 -m venv "$RUNNER_TEMP/sdk"
-        "$RUNNER_TEMP/sdk/bin/python" -m pip install --quiet --require-hashes --only-binary=:all: -r scripts/sdk-compat-requirements.lock
-        echo "SDK_PYTHON=$RUNNER_TEMP/sdk/bin/python" >> "$GITHUB_ENV"
+        python3 -m venv "$HOME/.cache/m7gtw-tooling/sdk"
+        "$HOME/.cache/m7gtw-tooling/sdk/bin/python" -m pip install --quiet --require-hashes --only-binary=:all: -r scripts/sdk-compat-requirements.lock
     - id: security-tools
       name: Pinned security tools (cache)
       # Restored on every event by the exact key of their lock and installer:

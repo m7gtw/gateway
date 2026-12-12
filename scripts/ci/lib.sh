@@ -12,11 +12,20 @@ if [ "$(/usr/bin/uname -s)" = Darwin ] || { [ "${GITHUB_ACTIONS:-}" != true ] \
   echo "$0: refused on this machine: a CI job runs on GitHub Actions or in the isolated runner (scripts/sandbox.py run -- sh $0)" >&2
   exit 2
 fi
-tools="${SECURITY_TOOLS:-$HOME/.cache/m7gtw-tooling/bin}"
-# The locked OpenAPI environment's conventional home (the isolated runner's
-# image has it there; the workflow exports the variable).
-if [ -z "${OPENAPI_PYTHON:-}" ] && [ -x "$HOME/.cache/m7gtw-tooling/openapi/bin/python" ]; then
-  OPENAPI_PYTHON="$HOME/.cache/m7gtw-tooling/openapi/bin/python"
+# Where the pinned tools live, on a hosted runner (.github/actions/setup
+# installs them there) and in the isolated runner's image alike: the
+# security tools, helm and kubectl, and the two locked Python environments
+# (the OpenAPI validator, the official SDKs). A job that needs one that is
+# missing fails; none is downloaded here.
+tooling="$HOME/.cache/m7gtw-tooling"
+tools="${SECURITY_TOOLS:-$tooling/bin}"
+PATH="$tooling/ci-bin:$PATH"
+export PATH
+if [ -z "${OPENAPI_PYTHON:-}" ] && [ -x "$tooling/openapi/bin/python" ]; then
+  OPENAPI_PYTHON="$tooling/openapi/bin/python"
+fi
+if [ -z "${SDK_PYTHON:-}" ] && [ -x "$tooling/sdk/bin/python" ]; then
+  SDK_PYTHON="$tooling/sdk/bin/python"
 fi
 # The security analyses run with GOTOOLCHAIN=local, so they see the standard
 # library of the Go on PATH: an older one than go.mod's toolchain would report

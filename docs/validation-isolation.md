@@ -8,7 +8,7 @@ Each integration gate owns its PostgreSQL, Redis, Memcached and ClickHouse fixtu
 
 ## Run a gate or an integration command
 
-The gate modes run in CI only (`fast`, `full` and `release`, and the public repository's `public` and `public-release`); on a workstation `scripts/quality-gate.sh` refuses every mode and names the one path: a branch, `python3 scripts/integration-pipeline.py`, the pull request's CI. An integration command runs in the isolated runner with the owned services:
+The checks run in CI only, one job script of `scripts/ci/` each ([continuous integration](ci.md)); on a workstation a job script refuses. The one path is a branch, `python3 scripts/integration-pipeline.py`, the pull request's CI. An integration command runs in the isolated runner with the owned services:
 
 ```sh
 python3 -I -S "$(sed -n 1p ~/.config/m7gtw-sandbox/harness)/scripts/sandbox.py" run --postgres -- go test -count=1 ./internal/store ./internal/gateway
@@ -46,9 +46,9 @@ Unset `GATEWAY_TEST_DATABASE_URL`, `GATEWAY_TEST_REDIS_URL`, `GATEWAY_TEST_MEMCA
 
 ## Go test groups
 
-Within the owned fixture, the gateway package runs in deterministic sequential groups of at most 64 top-level entries. The test runner inventories tests, examples and fuzz seed entries, verifies coverage without duplicates, and preserves the normal per-invocation timeout and failure status. It does not run database groups concurrently, retry a failed group or omit one. Other packages are tested separately; release keeps uncached execution and full/release retain race coverage. A cumulative timeout in a growing package is not a passing result or a reason to weaken its test assertions.
+Within the owned fixture, the gateway package runs in deterministic sequential groups of at most 64 top-level entries. The test runner inventories tests, examples and fuzz seed entries, verifies coverage without duplicates, and preserves the normal per-invocation timeout and failure status. It does not run database groups concurrently, retry a failed group or omit one. Other packages are tested separately; the race round runs uncached, with every service. A cumulative timeout in a growing package is not a passing result or a reason to weaken its test assertions.
 
-An internal `scripts/quality-gate-checks.sh` retains the check sequence and is not an independent supported entry point. CI calls `quality-gate.sh`; no Git hook runs a gate.
+The job scripts of `scripts/ci/` hold the check sequence; CI calls them, and no Git hook runs a check.
 
 ## Defaults and controls
 
@@ -83,7 +83,7 @@ The child receives fresh `GATEWAY_TEST_DATABASE_URL`, `GATEWAY_TEST_REDIS_URL`, 
 
 Each run has its own database, cache data, network, labelled volumes and dynamically allocated host ports. Inside it, the PostgreSQL tests of `internal/gateway` and `internal/store` do not migrate per test: each test process migrates one template database once (`gw_tpl_<unix>_<random>`, within `testdatabase.FromScratchBudget`, 3 minutes) and every test gets its own clone (`CREATE DATABASE gw_t_<random> TEMPLATE …`), dropped when the test ends (each clone is set to `synchronous_commit = off`: a clone writes some 9 MB of WAL and a drop forces a checkpoint, so with parallel suites on one machine a commit waited seconds for the disk; a committed row is still visible to every session at once, and the writes the gateway makes synchronous itself, such as the durable receipt, still set it on for their transaction); the package's `TestMain` drops the template, and a template older than six hours, left by a killed process, is dropped by the next one (`internal/testdatabase`). The test role needs `CREATEDB` (the owned runner's role is the database owner); without it each test falls back to a fresh schema migrated from version 0 within the same budget. Tests that exercise the migrations themselves still start from an empty schema, with that explicit budget. Concurrent runs cannot share migration markers just because two branches use the same default test database name.
 
-Gates also take an exclusive `.quality-gate.lock` within their checkout, because site/UI/package generation writes local artifacts. A second gate in the same checkout is refused; use another worktree for a concurrent full validator. Direct integration commands with independent fixtures can run concurrently when they do not write the same build outputs. The lock inode is retained; kernel ownership is released when the runner exits.
+A job that runs under the owned runner also takes an exclusive `.test-services.lock` within its checkout, because site/UI/package generation writes local artifacts. A second one in the same checkout is refused; use another worktree for a concurrent full validator. Direct integration commands with independent fixtures can run concurrently when they do not write the same build outputs. The lock inode is retained; kernel ownership is released when the runner exits.
 
 The runner supervises its child and Docker CLI process groups. Signals record cancellation rather than interrupting process-handle assignment. Startup failure, command failure, deadline and SIGINT/SIGTERM all reach bounded cleanup; the child failure/signal status remains a failure. Descendants cannot outlive a normally reaped leader by merely ignoring TERM. This is supervision of owned POSIX groups, not confinement of hostile code that deliberately detaches itself.
 

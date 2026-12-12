@@ -1,244 +1,142 @@
-# Continuous integration
+# Continuous integration and release
 
 [Secure development](secure-development.md) · [Releases](../RELEASED.md)
 
-The repository runs three GitHub Actions workflows for this project, all at the repository root because the repository holds other projects too:
+This page is the one description of how a change is checked, merged and released. Read it top to bottom once; after that each section stands alone. Everything named here is a file of this repository.
 
-- `.github/workflows/ci.yml` on every pull request (every check, the release gate and the release build) and every push to `main` (which only seeds the caches);
-- `.github/workflows/daily.yml`, the race round, the fuzzing and the console's browser suite, once a day on `main`; a red run opens an issue for the next pull request and is a warning on the next tag;
-- `.github/workflows/release.yml` on every `v*` tag: it publishes what the pull request run of that commit built.
+## The pipeline in one minute
 
-The public repository has five more, kept in the development repository's export and placed under `.github/workflows/` by it, so they never run here and spend none of this plan's minutes; each job also names `m7gtw/gateway` in its condition:
+1. **Change.** Commit on a branch cut from `origin/main`. Run the tests of what you touched in the isolated runner ([reproducing a job](#reproducing-a-job)).
+2. **Pull request.** `python3 scripts/integration-pipeline.py --title TITLE --body-file FILE` opens it ([landing a change](#landing-a-change)). The workflow `ci.yml` runs the jobs the change can affect, in parallel. One check is required: the job `CI`.
+3. **Main.** The pipeline fast-forwards `main` to the very commit that passed. The push runs `ci.yml` again with every job, whatever changed: the full suite.
+4. **Release.** A tag `v<version>` on a commit of `main` runs `release.yml`: it checks that the pull request built that commit and that the full suite passed on it, waits for one approval, and publishes the bytes the pull request built ([releasing](#from-a-change-to-a-release)).
+5. **Daily.** `daily.yml` scans `main` against the day's advisories and opens an issue when something turned red without a commit. It gates nothing.
 
-- `codeql.yml`: CodeQL code scanning of Go and JavaScript/TypeScript on every push to `main`, every pull request and weekly;
-- `scorecard.yml`: the OpenSSF Scorecard, weekly and on every push to `main`, published for the README badge and uploaded to code scanning;
-- `dependency-review.yml`: every pull request, against new vulnerable dependencies and licenses outside the policy;
-- `github-release.yml`: manual, re-creates the GitHub release page of an existing tag ([release page](#release-page));
-- `rerun-infrastructure-failures.yml`: every fifteen minutes, reruns a failed run whose failure is not about its commit ([rerunning a failure](#failures-that-are-not-about-the-commit)).
+| Workflow | Starts on | What it is for |
+| --- | --- | --- |
+| `.github/workflows/ci.yml` | pull request, push to `main`, manual | every check of a change |
+| `.github/workflows/release.yml` | a `v*` tag | publishes what the pull request built |
+| `.github/workflows/daily.yml` | 04:23 UTC, manual | detects drift, opens an issue |
+| `.github/workflows/deploy-site.yml` | push to `main` that touches the site, manual | [deploys m7gtw.com](#deploying-the-site) |
+| `.github/workflows/github-release.yml` | manual | re-creates a [release page](#release-page) |
+| `.github/workflows/codeql.yml`, `scorecard.yml` | GitHub's own schedule and events | code scanning and the OpenSSF Scorecard; neither is required |
 
-What each control guards is in [repository security controls](secure-development.md#repository-security-controls).
+There is no local gate: the job scripts refuse to run on a development machine, and the pull request's run is the one full check ([AGENTS.md](../AGENTS.md) rules 15 and 16).
 
-Dependabot (`.github/dependabot.yml`) opens weekly update pull requests on the public repository: minor and patch updates grouped per ecosystem, each major apart, and nothing younger than 7 days (30 for a major Go module or npm package). They enter through the development repository and its checks, and the next export closes them ([dependency updates](secure-development.md#dependency-updates)). There is no local gate: `scripts/quality-gate.sh` refuses to run outside CI, and the pull request's run is the one full check.
+## The jobs of `ci.yml`
 
-## From a change to a release
+Each job is one command. "When" says whether a pull request runs it: `always`, or the area of [what a pull request runs](#what-a-pull-request-runs) that selects it. A push to `main` and a manual run run every job. "Time" is the job's measured duration on recent pull requests (2026-12-12, hosted 4-vCPU runners), then its limit; a job that reaches its limit is cancelled and fails.
 
-A change reaches a published version in one pull request run and one tag ([AGENTS.md](../AGENTS.md) rule 17: within 15 minutes, the approval aside):
+| Job | Command | Why | When | Time, limit (min) |
+| --- | --- | --- | --- | --- |
+| What the change can affect | `scripts/ci-changes.py` | decides which jobs below run | always | under 1, 5 |
+| Static checks | `scripts/ci/static.sh checks` | tree rules, documentation and parity, release content, workflow lint, supply chain (malicious packages, dependency capabilities and health), OpenAPI, deployment files | always | 4 to 10, 15 |
+| Static go | `scripts/ci/static.sh go` | vet for other systems, formatting, logging, test hygiene, timeouts, dead code, deprecated API | always | 3 to 7, 15 |
+| Unit scripts | `scripts/ci/unit.sh scripts` | the tests of every script, the clients | always | part of 2.5 to 11.5 as one job, 15 |
+| Unit web | `scripts/ci/unit.sh web` | console unit tests, documentation site and landing: tests, builds, link check | always | the rest of it, 15 |
+| Secrets, commit and description rules, actionlint | workflow steps | gitleaks over the history, task IDs, the description's [verification and review record](#the-pull-requests-description), actionlint | always | 3 to 4, 15 |
+| Personal data and other products' names | `scripts/check-private-data.py`, `scripts/check-neutral-names.py` | two lists kept as repository secrets | always (not from a fork) | 1, 10 |
+| Semgrep | `scripts/semgrep-scan.py` | security rules at a pinned commit | always | 2 to 3, 15 |
+| Security scan 1/2, 2/2 | `scripts/security-scan.sh` | govulncheck, gosec, npm audit, Trivy, licences, with live advisory data | always | 4 to 6 each, 15 |
+| Dependency review | `actions/dependency-review-action` | a new dependency with a known vulnerability or a licence outside the policy | always (pull request only) | under 1, 10 |
+| Go tests | `scripts/ci/go.sh unit` | every Go package, no database | `go` | 3 to 11, 20 |
+| PostgreSQL tests 1/2, 2/2 | `scripts/ci/go.sh postgres K/2` | the gateway, the money path and the analytics store against real services | `go` | 6 to 11.5 each, 20 |
+| Race | `scripts/ci/go.sh race K/12` or `race-changed` | the tests under the race detector, with every service | `race` | not yet measured in this form ([budget](#time-budget)), 20 |
+| Fuzz 1/2, 2/2 | `scripts/ci/go.sh fuzz K/2` | every fuzz target for 20 seconds | `fuzz` | 8.5 to 11, 20 |
+| Guards 1, 2 | `scripts/ci/go.sh guards N` | go vet, allocation guards, official SDKs; load profile, packages | `go` | 4.5 to 8.5 each, 15 |
+| Dynamic scan 1 to 3 | `scripts/ci/dast.sh N` | OWASP ZAP against a running gateway, one pass each | `go` | 7 to 11 each, 15 |
+| Dynamic scan floors | `scripts/ci/dast.sh judge` | each profile's floors over its two passes | `go` | under 1, 5 |
+| Browser console 1 to 12 | `scripts/ci/browser.sh console K/12` | the console in a real browser | `console` | not yet measured in this form, 20 |
+| Browser site 1 to 6 | `scripts/ci/browser.sh site K/6` | m7gtw.com as built, in Chromium and WebKit | `site` | not yet measured in this form, 20 |
+| Site build | `scripts/build-site.sh` | the build the deploy runs | `site` | 1, 15 |
+| Release image, executables, pack, scan | `scripts/build-release-*.sh`, `scripts/security-scan.sh --artifacts-only` | [the release build](#the-release-build) | `build` (never on a push) | 1.5 to 6 each, 15 |
+| Release build | workflow step | every build job passed; writes the record of every digest | `build` | under 1, 5 |
+| **CI** | workflow step | passes only when no job failed or was cancelled; **the required check** | always | under 1, 5 |
 
-1. `scripts/integration-pipeline.py` opens the pull request. Its run does everything once, in parallel, on the pull request's own commit: the public gate (static in two jobs, unit, Go, PostgreSQL in two), the Security scan (two jobs), the secret scan and hygiene, the private lists, Semgrep, the release gate (the dynamic scan in three jobs: both inference passes, then each admin pass alone; the security group; the package group in two) and the release build (the image, the executables in three jobs, one per system, packed by a fourth, at the version `release/next-version` declares, each platform's fresh security publication and offline replay, the SBOMs, and `release-build-record`, every digest). Its required checks are the nine of `.github/ruleset.json`; every job ends within about eleven minutes.
-2. The pipeline fast-forwards `main` to that very commit. The push to `main` only seeds the caches the next pull requests restore.
-3. A tag `v<release/next-version>` on that commit publishes that run's artifacts: `scripts/release-evidence.py` finds the run (a pull request of this repository, or a manual run, that passed every job on the commit), checks its record (commit, version, digests), and, after the approval in the `release` environment, the publish job downloads the image, binaries and SBOMs by the run's id, checks each against the record, pushes, signs and writes the release page. Nothing is built or checked again.
+`scripts/test_ci_jobs.py` fails when a job script is run by no workflow, when a `scripts/test_*.py` is run by no job, when the job `CI` does not need every other job, or when a job has no time limit.
 
-The race round, the fuzzing and the browser suite run once a day on `main` (`daily.yml`: seven, two and eight jobs), not on the pull request: together they are about 240 job-minutes, which the account's 20 jobs at once cannot run beside the rest within 15 minutes (measured on the first pull request that ran them all: 48 jobs, 369 job-minutes, 26 minutes of wall time). A red run opens an issue (or comments on the open one), and the next pull request fixes it. The tag's evidence job writes the latest completed daily run's state to the release summary (`scripts/release-evidence.py daily --advisory`), a warning when it is red, and does not refuse the tag: waiting on a daily run, about 30 minutes plus a fix and another run after each failure, took a release past six hours on 2026-12-12. After a release, the next change to be released declares the next version in `release/next-version`.
+### What a pull request runs
 
-**Every flow ends within 15 minutes.** A pull request's checks, a push to `main`, a manual run, the release gate, the release from tag to publication (the approval wait aside), the security scans, the site deploy and anything run locally finish within 15 minutes of wall time, from the first job's start to the last job's end, without dropping what they check: speed comes from caching, sharding, parallel jobs and not running one check twice. A flow that cannot fit is reported with its measurements before any check is removed.
+`scripts/ci-changes.py` matches every changed path against its `RULES` table, first match wins, and prints the areas:
 
-## What runs when
+| Area | Selected by a change under | Jobs |
+| --- | --- | --- |
+| `go` | `internal/`, `cmd/`, `ee/`, `api/`, `config/`, `extensions/`, `deploy/`, `clients/`, `web/*.go` | Go tests, PostgreSQL tests, Guards, Dynamic scan |
+| `race` | a Go file: of the gateway package, or of more than five packages, the whole round in twelve parts; else only the changed packages | Race |
+| `fuzz` | whatever selects the whole race round (the fuzz targets live in the gateway package) | Fuzz |
+| `console` | `web/` (not its Go files or the site's specs), `design-tokens/` | Browser console |
+| `site` | `docs/`, `docs-site/`, `site/`, `api/`, `design-tokens/`, `CHANGELOG.md`, the site's specs and build scripts | Site build, Browser site |
+| `build` | what the image and the executables are built from: the Go and console sources, `config/`, `api/`, `deploy/`, `Dockerfile`, `release/` (so `release/next-version`), `LICENSE` | the release build |
 
-| Trigger | Job | What it runs | Limit |
+- **A shared input selects everything:** `go.mod`, `go.sum`, a lock file, `.github/`, anything under `scripts/` but a script's own test.
+- **A path no rule names selects everything,** and the job's log says which path it was. Add its rule when you add a new kind of file.
+- **Guides select nothing:** `AGENTS.md`, `skills/`, `README.md`. The always-run jobs still read them.
+- **What a pull request skipped runs on `main`.** The push runs every job. A failure there is a gap of the table: fix the failure and the rule together.
+
+To change what a path selects, edit `RULES` and its test (`scripts/test_ci_changes.py`).
+
+### Time budget
+
+Every flow ends within 15 minutes of wall time ([AGENTS.md](../AGENTS.md) rule 17), and a pull request's required check within 12. The account runs 20 jobs at once, so a run's wall time is at least its job-minutes divided by 20.
+
+| Pull request that changes | Jobs | Job-minutes (basis) | Expected wall time |
 | --- | --- | --- | --- |
-| Push to `main`, pull request, manual | Fast quality gate and Go coverage | `scripts/quality-gate.sh public` (the fast gate's public profile), with `GATEWAY_GO_COVERAGE_DIR` set so every `go test` of the gate writes a coverage profile (the gate includes the workflow security lint, `scripts/check-workflows.py`, and every documentation, site and release-content section: [one profile, every section](#one-profile-every-section)); then `scripts/go-coverage.py`. A push reads no cache ([caches](#caches)) | 90 min |
-| same | Secret scan, tracked build outputs, workflow lint | `scripts/security_secrets.py` with the pinned gitleaks (complete history, index and working tree), `scripts/check-tracked-artifacts.py`, `actionlint` on this project's workflows and the public repository's own (`scripts/public-export/*.yml`) | 20 min |
-| Pull request, manual | Semgrep CE security rules, Security scan (two parts), private lists | `scripts/semgrep-scan.py` (below); `scripts/security-scan.sh` with `SECURITY_SCAN_PART` 1/2 and 2/2; the private lists | 30 min |
-| Pull request, manual | Release gate plan, release gate groups, `Release gate (every group passed)` | `scripts/quality-gate.sh public-release` by group and shard; the race round and the fuzzing only for the affected Go packages ([release gate in the public CI](#release-gate-in-the-public-ci)) | 30 min per job |
-| Pull request (this repository's), manual | Release image, release binaries, release scan (per platform), `Release build` | `scripts/build-release-image.sh` and `scripts/build-release-binaries.sh` at `release/next-version`'s version, from a clean tree with no cache; the fresh security publication and offline replay of each platform's archive and binaries; the SBOMs; the `release-build-record` of every digest (artifacts kept 30 days) | 30 min per job |
-| Daily on `main`, manual | Daily race and fuzzing | the whole race round in seven shards and the whole fuzzing in two; an issue when a job fails; seeds the race and fuzzing build caches | 45 min per job |
-| Tag `v*` | The tag's version | `scripts/release-image.py version` (a final `v1.2.3` or a candidate `v1.2.3-rc.N`) equal to `scripts/release-image.py next` (what `release/next-version` declares at the commit), on a commit of `main` or of the tag's release line | 10 min |
-| same, after it | The pull request run passed and built this commit | `scripts/release-evidence.py check`, then `record` on the run's `release-build-record`: the run's id and every digest as outputs | 10 min |
-| same, after the approval | Push to GHCR (private), record the digest | the run's artifacts downloaded by its id and checked against those digests; `scripts/publish-release-image.sh`, the Helm chart (`scripts/publish-release-chart.sh`); only when the repository is public, `scripts/sign-release-image.sh`, GitHub's build provenance and the signed release files ([signatures](#signatures)); the `release-record` artifact | 20 min |
-| same, after the push | GitHub release page | `scripts/github-release.py create`: the release of the tag, written with `GITHUB_TOKEN` from `release/notes/<tag>.md` (or the change log) with the recorded digests appended and the release files attached, checked first against the digests the publish job stated ([release page](#release-page)) | 20 min |
+| docs, the site, a guide | 12 to 19 | 35 to 45 measured for the always-run jobs, plus the site's specs | 7 to 11 min |
+| the console | about 32 | 45, plus the release build 17, plus the console suite (about 90 of the 135 the two browser suites measured together) | 10 to 13 min |
+| a small Go package | about 30 | 115 measured (the run before this design, less the 10-to-14-minute job it removed), plus one race job | 10 to 12 min |
+| the gateway package | about 43 | 115, plus the race round 107 to 115, plus fuzzing 19: about 245 | **13 to 16 min: over the 12-minute budget** |
+| a push to `main` | about 53 | about 370 | **19 to 22 min: over the 15-minute rule** |
 
-Every `v*` tag in the repository is a release. A newer push to the same pull request cancels its running check (`concurrency`); pushes to `main` queue, so every commit on `main` gets a result; full-suite and tag runs are never cancelled.
+The last two rows do not fit twenty jobs at once whatever their sharding: 245 and 370 job-minutes need at least 12.3 and 18.5 minutes of twenty busy runners. They are stated here, as rule 17 asks, and not solved by cutting a check. What would fit them: forty concurrent jobs, or not repeating on a gateway change the PostgreSQL tests the race round already runs with the same services. Both are the owner's decisions.
 
-**Parity ratchet base.** The fast-gate checkout takes the whole history and the tags (`fetch-depth: 0`, `fetch-tags: true`, still without persisted credentials; a blob-less partial clone would need them to read an old file). Before the gate, a step sets `GATEWAY_PARITY_BASE_REF`: the pull request's base commit, or, on a push or a manual run, the latest release tag (`v…`) behind `HEAD` (the one before it when `HEAD` is tagged), so a failing push followed by a passing one cannot grow the parity baseline. The full suite sets nothing: on `main` the gate itself takes the same latest tag. When the base predates `scripts/config-parity-baseline.json`, the gate compares from the commit that introduced the file instead, so a push before the first tag that holds it still compares. Every line of the baseline must be present at the base or added last by a commit carrying a `Parity-Baseline-Growth: <reason>` trailer: a trailer covers only the lines its own commit adds, so a line removed and later re-added needs it again. Under GitHub Actions the gate also fails when no base resolves, when an explicit base is `HEAD`, or when git cannot read the base tree.
+The race, fuzz and browser times come from the daily runs that held them until 2026-12-12 (seven race parts of 8.5 to 23 minutes, eight browser parts of 13 to 27), re-cut here into parts meant to end near ten minutes. They have not run in this form: measure the first runs and adjust the part counts (`RACE_PARTS` in `scripts/ci-changes.py`, the `browser` and `browser-site` matrices in `ci.yml`), then refresh `scripts/go-test-times.json`, which balances the race parts.
 
-The fast-gate job installs the locked OpenAPI validator (`scripts/openapi-validation-requirements.lock`, by hash) and exports `OPENAPI_PYTHON` before the gate, so every push and pull request runs the [OpenAPI 3.1 semantic validation](contract-validation.md) and its inverse tests (about 50 seconds); without the interpreter the gate would skip them.
+### When a job fails
 
-The fast gate's Go round has no database: `scripts/with-test-services.py` refuses shared test endpoints and the fast mode starts none, so the tests that need PostgreSQL skip there. The gate then runs the gateway package, and the Enterprise module packages whose tests drive a whole gateway (`ee/sso`), and the store package's money-path invariants (`MONEY_TESTS`), once more against an owned PostgreSQL of its own (`scripts/gateway-postgres-tests.py`), so the fast job pulls the pinned test service images first, as the full-suite jobs do; the other PostgreSQL tests of the other packages still run only in the full suite. The same step runs the analytics store's tests against an owned ClickHouse: the gateway package's `…ClickHouse` tests and `internal/clickhousestore`. Each full-suite job creates and removes its own PostgreSQL, Redis, Memcached and ClickHouse fixtures, as on a developer machine. The image-pull step of both workflows reads every pinned image of the test Compose file, so the ClickHouse image (about 1 GB) is pulled with no workflow change.
+1. Open the run; the job `CI` lists each job's result. Read the failed job's log: every job script prints the command that failed, and `static.sh` lists every failed check of the job, not only the first.
+2. A failure about the change: fix it in a new commit on the branch and run the pipeline again. Never retry to get green, skip a test or loosen an assertion.
+3. A failure not about the change (a registry timeout, a lost runner): `gh run rerun <run> --repo m7gtw/gateway --failed` reruns only the failed jobs.
+4. A job at its time limit is a failure to report with its log, not a limit to raise.
+5. A failed run on `main` opens the issue "The full suite failed on main" (or comments on the open one). The next pull request fixes it. No tag is published from a commit whose run on `main` failed.
 
-The fast gate's dead code check needs the pinned `deadcode` and `staticcheck`. The fast job restores the security tools from the cache the full suite uses (key: the lock, the installer and `go.mod`), and runs `scripts/install-security-tools.sh` only when the cache misses. The gate itself never downloads them.
+### Reproducing a job
 
-## Executable Quickstart
+A job is its script, so the same command runs in the isolated runner, a container with no credentials and no network while tests run (`scripts/sandbox.py`, always the main checkout's copy):
 
-The [Quickstart](quickstart.md) is the guide's first page, so a script runs it as written. `scripts/run-quickstart.py` reads `docs/quickstart.md`, where the line right above every `bash` fence is an HTML comment, invisible on the site:
+```sh
+python3 -I -S "$(sed -n 1p ~/.config/m7gtw-sandbox/harness)/scripts/sandbox.py" --tree "$PWD" run -- sh scripts/ci/static.sh checks
+python3 -I -S "$(sed -n 1p ~/.config/m7gtw-sandbox/harness)/scripts/sandbox.py" --tree "$PWD" run --postgres -- sh scripts/ci/go.sh postgres 1/2
+```
 
-- `<!-- run: <id> -->`: the block runs, in document order, in one bash session from the repository root (what a block exports, the next one sees);
-- `<!-- no-run: <reason> -->`: the block is only shown, and the reason says why (a placeholder, a private image, a newer version).
+`--postgres` starts the test services for the command; `--writes GLOB` brings back the files a fixer changed (`python3 scripts/gate_fix.py` applies every deterministic fix: formatters and generated pages). One runner run at a time.
 
-`scripts/run-quickstart.py check`, in the fast gate, fails on an unmarked shell block, a marker with no shell block under it, a repeated id, or a checked step missing or out of order; `scripts/test_run_quickstart.py` proves each case fails. `run` executes the runnable blocks and checks each known step: the image it built reports this commit; the three services run and the gateway is healthy; `/health/ready` and `/health/live` answer 200; the first call returns a chat completion from a simulated provider (the only provider it ever calls); the console, Swagger and the contract answer 200; the administrator token signs in and a key created for the `platform` team through the console's API answers 200; `validate`, the logs and the `pg_dump` backup work; `down` keeps the volume and `down -v` removes it. The commands run unchanged: the script sets only Compose variables of the documented interface (`COMPOSE_PROJECT_NAME`, `GATEWAY_CONFIG_FILE` with a copy of `config/gateway.yaml` whose `openai` provider points at the simulated one, and `OPENAI_API_KEY` with a key only that one accepts). The simulated provider runs in the Dockerfile's pinned node image (the copy already on the machine, else the same digest from `mirror.gcr.io`, which has no anonymous pull limit, else Docker Hub), in the gateway container's network namespace, because the gateway allows plain HTTP only to a local endpoint. It refuses to start when the files the page writes (or a symlink at one of their paths), its Compose project, its provider container or the port already exist, and then removes nothing. Once that check passed it removes exactly what it created and checks that none is left: a file only when it appeared while the block that writes it ran (`secrets` for the `.env.local` files, `backup` for `gateway-backup.sql`) and is still that file (same device, inode, modification time and size), so a file that appears at any other moment stops the run and stays; its project's containers, volumes and network; and the containers that carry its own random run label, found by label and removed by id. Each block runs in its own process group, which a timeout or an interruption ends as a whole; SIGTERM, SIGHUP and SIGINT still run the cleanup and exit with 128 plus the signal, and a second signal during the cleanup is ignored. A stalled pull from the mirror falls back to Docker Hub. Its work directory is `0711` and the saved shell state (`export -p` of each block) `0600`; only the configuration copy the gateway container mounts is readable by others. `scripts/test_run_quickstart.py` proves, with a recording fake `docker`, that a refused run (existing files, a dangling symlink, the project or the port) calls no `rm`, `down` or `logs` and leaves them untouched; that a run without Docker fails without a traceback; that a run failing after the check removes the file it wrote and brings down only its own project; that a file the reader creates during the run, or edits after the run wrote it, stays; that SIGTERM ends the block's process group, cleans up and exits 143; that a failed `docker run` removes only the container with its label; and that a stalled mirror pull falls back to Docker Hub.
+### Setup and caches
 
-No workflow runs the page itself: the fast gate's `check` keeps its markers complete and in order, and a maintainer runs it in the isolated runner when the page or what it starts changes.
+`.github/actions/setup` gives a job its toolchain: Node at the `Dockerfile`'s version, Go at `go.mod`'s, Python 3.14.7, then what the job asks for (pinned tools, the locked Python environments, the security tools, the site's dependencies, the test service images, WebKit). Tools land in `~/.cache/m7gtw-tooling`, where `scripts/ci/lib.sh` finds them and where the isolated runner's image has them; no step writes `GITHUB_ENV` or `GITHUB_PATH`.
 
-Locally, with Docker: `python3 scripts/run-quickstart.py run`, with `--port` when 8080 is taken (it rewrites `localhost:8080` and sets `GATEWAY_PORT`), `--image` to build under another tag than `gateway:local` (use it whenever the machine already has an `gateway:local` to keep: the build moves that tag and leaves the old image untagged), `--project` for another Compose project, and `--file` to try a draft of the page. Both rewrites are refused when their text is missing from the runnable blocks.
+- **Who writes a cache:** only a job that passed on a push to `main` (`.github/actions/seed`): the Go build caches (`static`, `go`, `postgres`, `race`), the Go module and npm caches, the pinned security tools.
+- **Who reads one:** a pull request and a push to `main`. A manual run and a tag read none.
+- **The release build reads no cache at all** but the pinned security tools, restored by the exact key of their lock and checked against it before any scan.
 
-## Secrets and permissions
+## Landing a change
 
-There is no secret: the only credential is the `GITHUB_TOKEN` that Actions issues per run. The workflows default to no permission and each job asks for what it needs:
+`main` moves only through a pull request whose job `CI` passed, as one commit by the project's neutral identity whose message is the pull request's title. `.github/ruleset.json` holds the rule (no deletion, no force push, the one required check, no bypass actor, administrators included); `.github/apply-ruleset.sh --apply` applies it, and without `--apply` prints what it would send.
 
-| Job | Permissions |
-| --- | --- |
-| Every push, pull-request and full-suite job; the image and scan jobs of a tag | `contents: read` |
-| Version (tag) | `contents: read`, `actions: read` (this commit's pull request run, its jobs and build record, and the latest daily run) |
-| Publish (tag) | `contents: read`, `packages: write` (push to GHCR); when the repository is public, `id-token: write` and `attestations: write` (keyless signing, provenance) |
-| Release page (tag), and `github-release.yml` | `contents: write` (creates the release), after the approved publish job or in the `release` environment |
-| CodeQL (public) | `contents: read`, `security-events: write` |
-| Scorecard (public) | `contents: read`, `actions: read`, `security-events: write`, `id-token: write` (signs the results it publishes) |
-| Dependency review (public) | `contents: read` |
-| Rerun of infrastructure failures (public) | `contents: read`, `actions: write` (reruns a run's failed jobs; reads runs, jobs and logs), `checks: read` (a job's annotations), `issues: write` (the issue when it gives up) |
-| Hygiene job, on a pull request | also `pull-requests: read` (the description's review record, as it is now) |
+`python3 scripts/integration-pipeline.py --title TITLE --body-file FILE`, from the branch, runs five resumable steps (`--status` shows them):
 
-The jobs that run the project's code and its dependencies (tests, builds, scanners) never hold a write token; the publish job runs only pinned tools and this repository's scripts. Only the publish job and the public Scorecard job hold `id-token: write`. Values from the event (the tag name, the actor) reach a shell only through environment variables, never by expression substitution inside a script. Every checkout sets `persist-credentials: false`. Pull requests from Dependabot run with a read-only token and no secrets, as GitHub does for them.
-
-## Pins
-
-| Input | Where it is pinned | Updated by |
+| Step | What it does | When it fails |
 | --- | --- | --- |
-| Actions (`checkout` 7.0.1, `setup-go` 7.1.0, `setup-node` 7.1.0, `setup-python` 7.1.0, `cache` 6.1.0, `upload-artifact` 7.0.2, `download-artifact` 8.0.2, `attest-build-provenance` 4.2.2; in the public workflows `github/codeql-action` 4.39.5 (`init`, `analyze`, `upload-sarif`), `ossf/scorecard-action` 2.6.0 and `dependency-review-action` 5.0.1) | full commit SHA in the workflow, the tag in a comment; each SHA was checked against the upstream tag (an annotated tag dereferenced to its commit), and each action's license is recorded in `scripts/check-licenses.py` | Dependabot |
-| Go | `toolchain go1.27.5` in `go.mod` (read by `setup-go`) | by hand, with the image's Go stage |
-| Node | the `node:<version>-alpine` image of the `Dockerfile`, read by the workflow | Dependabot (Docker) |
-| Python | 3.14.7, the interpreter the gate's scripts are qualified on | by hand |
-| gitleaks, zizmor 1.33.1 and the release-gate scanners | `scripts/security-inputs.lock.json` (module checksums, archive SHA-256) | by hand ([pinned gate inputs](secure-development.md#pinned-gate-inputs)) |
-| actionlint 1.7.12, cosign 3.1.4 (linux/amd64, and darwin/arm64 for the local rehearsal), crane 0.22.1, helm 4.2.4, kubectl 1.36.4, the Semgrep image 1.183.0 and BuildKit 0.34.2 (by digest), the Semgrep rules commit | `scripts/ci-tools.lock.json`, installed by `scripts/install-ci-tools.py`, which checks each Go module checksum or file SHA-256 before installing | by hand |
+| `tests` | the tests of the changed Go packages, scripts and test files, in the isolated runner | fix the test; run the command again |
+| `pull-request` | squashes the branch into one commit by the neutral identity, pushes it, opens or updates the pull request | check `gh auth status`; run again |
+| `checks` | waits up to 30 minutes for the job `CI` | [when a job fails](#when-a-job-fails); run again |
+| `merge` | fast-forwards `main` to that very commit and deletes the branch | `main` moved meanwhile: rebase the branch, run again |
+| `site` | when the commit touches the site, waits for `Deploy the site` | read that run's log |
 
-`scripts/check-pinned-deps.py` checks this project's root workflow files and the public ones the export writes too (every `uses:` by commit SHA with its tag, every image by digest), so a moving reference fails the fast gate. The public repository also refuses to run an action that is not pinned by SHA.
-
-## Caches
-
-A tag publishes what a pull request's run built, so the build reads no cache that an earlier run could have poisoned, and a push to `main` only seeds caches. setup-node and setup-go cache nothing. The one exception is the pinned security tools, which every event restores by the exact key of their lock, installer and `go.mod` (no fallback): only a push to `main` whose job passed saves that key, GitHub keeps a pull request's caches to that pull request, and the tools inside were built and checked by `scripts/install-security-tools.sh` from the same pins (module checksums, archive digests); `scripts/check-security-inputs.py --tools` checks the restored set against the lock before any scan. A miss installs them, about four minutes per job. A pull request keeps its caches, which GitHub scopes to that pull request. The tag workflow and code scanning read no cache at all. The workflow security lint enforces it ([secure development](secure-development.md#workflow-security-lint)); its one accepted entry is this pull-request-only condition, which the tool cannot evaluate.
-
-**The public workflow: caches seeded by main.** Every export reaches the public repository as a pull request on a new branch (`export/<commit>`), and a pull request reads only its own caches and those of `main`; while only pull requests saved caches, every export started cold (PR #7: static 11m36s, unit 17m10s, PostgreSQL 14m21s, about 20 minutes of wall time). Now:
-
-- **A push to `main` starts from `main`'s own latest caches and seeds everything.** It gates nothing, so it restores what the previous push to `main` saved (never a pull request's) and ends within minutes instead of holding a dozen runners for 13 while the next pull request waits; it runs every gate section (`gates_a_release()` in `scripts/gate_records.py`). Once a job passed, it saves what it built: the Go build and test cache with staticcheck's cache (one entry per job kind: `static`, `unit`, `go-1` to `go-3`, and one for the four PostgreSQL shards, which compile the same test binaries), the module cache, the npm cache, the pinned helm, kubectl and OpenAPI environment, the pinned security tools (and the hygiene job's gitleaks and actionlint), and the records of the gate sections that passed. Keys follow the practice of the reference Go gateway with the fastest pull requests (its `go-cache` action): `go.sum` plus the commit, with fallback prefixes; the tools are keyed exactly by their locks, installers and Python, with no fallback.
-- **The release build reads nothing but the pinned security tools and seeds nothing**: the image, the binaries and their scan are built from a clean tree with no cache in the pull request's run, and a tag publishes exactly them. The release gate's jobs restore main's latest Go build caches like the gate jobs (the security group the static one, for its deprecated-API analysis; the race and fuzzing jobs the ones `daily.yml` seeds).
-- **A pull request restores them.** The Go cache's exact key is the pull request's base commit (the run of `main` that seeded it), then the latest of the same `go.sum`, then any; the gate records come from the pull request's own earlier run, else from `main`'s latest. It saves only its own gate records, scoped to it. `setup-go` and `setup-node` cache nothing: their own caches are keyed by the lock alone, so they are never refreshed once saved.
-- **Go's test-result cache hits after a fresh checkout.** `go test` reuses a result only when every file the test opened has the same size and modification time, and a checkout gives every file a new time. The gate jobs set `GATEWAY_GATE_CONTENT_MTIMES=1`, and right after the console build the gate gives every file of the checkout (tracked, and untracked outside `node_modules`, the build included) a time derived from its content (`scripts/normalize-mtimes.py`); what the run generated stays later than every tracked file and in its own order, because a check may compare them (the console preview refuses a `web/dist` older than its sources, which content times alone broke in the first clean-Linux run). Measured on this Mac with every package but the gateway's, from a fresh clone at the same path and the cache of an earlier run: 62 of 65 packages served from the cache in 1 s, against 49 of 65 in 28 to 30 s without the times set (the three left read files other tests write while they run); On Linux, in the clean container, a second run of the three Go shards from fresh clones took 17, 23 and 23 s (62 of 65 packages and all 45 gateway groups from the cache) against 46, 107 and 60 s. `scripts/test_normalize_mtimes.py` proves the hit, the miss without it and the miss after a change of the same size with the real `go` command.
-- **The gate in parallel jobs.** `static`, `unit` (the tooling, console and client tests), the Go round in three shards (`GATEWAY_GATE_STAGES=go` with `GATEWAY_GATE_SHARD=1/3` to `3/3`: shard 1 every package but the gateway, 2 and 3 the gateway's groups, `scripts/go-test-shards.py`) and the PostgreSQL step in four (`gateway-postgres-tests.py --shard`: every fourth gateway test and every fourth other package, each shard with its own services). The `static` job runs every static section and lists every failure before it fails; the other jobs stop at their first. Each Go shard uploads its merged coverage profile; `Public quality gate and Go coverage` fails unless every job succeeded (a failed, skipped or cancelled one fails it) and then merges the coverage. The four required check names are unchanged.
-- **Cache budget.** A public repository has 10 GB of cache; a `main` run writes about a dozen entries (the Go build caches are the large ones: 2.2 GB uncompressed for every package but the gateway's on this Mac), and GitHub evicts the least recently used. Check with `gh cache list --repo m7gtw/gateway --sort size_in_bytes`.
-
-**Expected times of an export pull request**, estimated from PR #7's measured steps, not yet run: static about 3.5 to 4.5 min (tools restored instead of 3m13s installed, deprecated API about 4 s warm instead of 184 s, dead code and timeout policy warm, unchanged sections reused from `main`'s records); unit 3 to 5.5 min (no Go round; the Python tooling, console and client tests, reused where their inputs did not change); `go-1` 2 to 3 min (other packages, mostly from the test cache), `go-2` and `go-3` 4 to 5 min each when the gateway package changed (its test binary recompiled, half of its groups each), about 1.5 min when it did not; each PostgreSQL shard 5.5 to 6.5 min (images 45 s, a quarter of the 9 minutes of tests, test binaries from the seeded build cache). Wall time about 6.5 to 8 min with the required job; the first push to `main` with this workflow seeds the caches and takes about as long as its slowest cold job (static, about 12 min).
-
-**How to measure it (a maintainer, once this is on public `main`):**
-
-1. The export pull request that brings this workflow runs cold (nothing seeded yet): record its jobs' times as the sharding-only baseline: `gh run view <run> --repo m7gtw/gateway --json jobs --jq '.jobs[] | [.name, .startedAt, .completedAt] | @tsv'`.
-2. After `main` is fast-forwarded, its push run seeds the caches. Confirm when it passed: `gh cache list --repo m7gtw/gateway --ref refs/heads/main` lists `go-build-…-<sha>` for `static`, `unit`, `go-1` to `go-3` and `postgres`, `go-mod-…`, `npm-…`, `ci-tools-…`, `security-tools-…` and `gate-records-…-main-<sha>` for `static` and `unit`.
-3. The next export pull request is the measurement. Per job, the same `gh run view` line; the wall time from the run's `createdAt` to the required job's `completedAt`. In each job's log, `Cache restored from key:` for every restore step; in the Go shards, `gh run view <run> --log --job <id> | grep -c '(cached)'` against the packages run; in `static` and `unit`, the line `gate records: N of M sections have a pass on identical inputs`.
-4. Report the numbers against the estimates above before step 2 of the plan starts. A job far over its estimate: its log's section times (`gate: <section> passed in Ns`) say where.
-
-**Rerunning a failure.** Rerun only the failed job with `gh run rerun <run> --failed`; a failure with an infrastructure cause is rerun by itself ([below](#failures-that-are-not-about-the-commit)). To reproduce it on this machine, `scripts/ci-local.sh --job <job>` runs that job of the workflow on a clone of the commit in the isolated runner. Nothing runs it before a push: the pull request's CI is the one full Linux run.
-
-### Failures that are not about the commit
-
-**A failure caused by a service or a machine is rerun without waiting for a person.** A transparency log answering 5xx, a registry timing out or a runner lost mid-job fails a run that the same commit passes minutes later. `rerun-infrastructure-failures.yml` runs `scripts/rerun-infrastructure-failures.py` every fifteen minutes (and on a manual dispatch). One pass:
-
-1. reads the runs that failed in the last 24 hours, the newest of each workflow, branch and event only; a run created before that is never read, whatever the API returns, so an old failure never comes back;
-2. reads each failed job's log, the 40 lines before its last error line, for a known cause, and its annotations for a lost runner (which leaves no log);
-3. reruns the run's failed jobs only when every failed job shows one, or failed only because a job it needs did;
-4. opens one issue when a run has failed three times that way, and writes nothing on later passes;
-5. never reruns a run of `release.yml`: it opens an issue for it instead (below).
-
-| Cause | What the log or the annotation shows |
-| --- | --- |
-| Transparency log unavailable | Rekor, Fulcio or Sigstore's TUF mirror answering 5xx, timing out or closing the connection |
-| Registry or download timeout | a request to a container registry, the Go module proxy, the npm or Python registry or GitHub's own downloads that answered 429 or 5xx, timed out or was reset; a registry's pull rate limit |
-| Runner lost | the runner received a shutdown signal or lost communication with the server |
-| Action download failed | an action that could not be downloaded |
-
-**What it never does.**
-
-- **It never reruns a failure about the commit.** A failed test, a scanner's finding, a missing artifact or a service of the change's own that refused a connection matches no cause, and a cancelled job or one over its time limit has none. One such job keeps the whole run as it is: the fix is a commit. Only the job's last error is read, so an outage met by a step that was allowed to fail, before the error that failed the job, does not count.
-- **It never reruns the release workflow.** No job of `release.yml` is rerun from here, the publish job that waits in the `release` environment least of all: when a release is tried again is the maintainer's call. A failed release run with an infrastructure cause gets one issue per tag, `The release of <tag> failed on infrastructure: rerun it by hand`, naming the tag, the run and its attempt, the failed job and the matched cause (a Rekor 5xx, for example), and the command to run once the service is back: `gh run rerun <run> --repo m7gtw/gateway --failed`. The maintainer reruns, then approves once. A later attempt that fails the same way adds a comment to the open issue; an attempt already written in an issue of that tag, open or closed, is never written again, so closing the issue settles it. A run of a tag older than the newest published release (a final one, not a draft or a candidate) is superseded and gets no issue: a version that was abandoned for the next one does not ask to be rerun. CI, the daily run and the site deploy keep the automatic rerun.
-- **It never approves anything.** The workflow holds no permission over deployments, and the script's only writes are the rerun of a run outside `release.yml`, the issue and its comment (`scripts/test_rerun_infrastructure_failures.py` holds them).
-- **It never competes with a pull request.** One rerun per pass, and none while two other runs are queued or running, so it stays inside the account's twenty jobs at once. A rerun is one more attempt of a flow that already fits its fifteen minutes; the pass itself takes seconds and is limited to five minutes.
-
-A maintainer can still rerun by hand at once (`gh run rerun <run> --repo m7gtw/gateway --failed`); the pass then finds the run in progress and leaves it. `python3 scripts/rerun-infrastructure-failures.py --repository m7gtw/gateway --dry-run` prints what a pass would do and writes nothing.
-
-## Reading the results
-
-**Coverage.** The fast-gate job's summary has a table of statement coverage per Go package, and the `go-coverage` artifact (kept 14 days) holds the merged profile (`coverage.out`, readable by `go tool cover -html`), the table and its JSON. The gateway package runs in groups of tests, each with its own profile; `scripts/go-coverage.py` merges them, so a statement counts as covered when any group covered it. The figure is informational: there is no floor, and code that needs PostgreSQL counts as uncovered because the fast gate runs without a database (the store package shows a few percent for that reason).
-
-**Semgrep.** The Semgrep job's summary says whether the scan passed and lists every finding that is neither fixed nor accepted, with the rule, the file and the line; the `semgrep` artifact holds the full JSON. The rules are every rule with `category: security` (audit rules included) for Go, JavaScript, TypeScript and Python in the public rules repository at the pinned commit; the registry is never contacted and the engine runs with no network. `.semgrepignore` names what is not scanned (dependencies, build output, test code, benchmark tooling). A finding passes only when `.semgrep-exceptions.yaml` names its rule and its exact file, with the number of findings read in that file and a statement of why they are accepted; one entry per rule, exact paths, never a pattern. One more finding of that rule in a listed file fails (all of them are shown, since nothing tells the new one apart), and an entry that accepts more findings than exist fails as stale. Inline `nosemgrep` comments are ignored (`--disable-nosem`), no per-rule timeout cuts a rule short, and an engine error other than partial parsing of a file fails the scan. One limit no option lifts: the engine gives the taint analysis of each function a fixed time budget, and on a loaded machine more functions run out of it (239 to 341 of them in the repository's scans, against one for the same file scanned alone), so a taint finding can come and go between runs. The summary counts those functions, and an entry of a taint rule whose file had one and now shows fewer findings than it accepts is listed as not judged instead of stale; other rules' entries stay exact, a new finding still fails, and a scan that read no file fails. A rule entry can hold more than one `statement:` line, read as one text, so a private-only block that adds files also adds their reasons and the export removes both. When Semgrep reports something:
-
-1. Read it. If it is a real problem, fix the code (the first scan fixed three: an Object-prototype key in the site's chart placeholders, a first-occurrence-only replacement, and a judge-variable path that could reach `__proto__`).
-2. Only when it is not, add the file (or raise its count) in the rule's entry, or a new entry, and say why in its statement.
-
-The scan runs in this job only, on every pull request and manual run; the gate does not repeat it. There is one tree to scan since the code moved to one repository, so the gate's second scan over the exported tree was removed with its script. Run it alone with Docker: `python3 scripts/semgrep-scan.py --rules <checkout> [--source <tree>]`, with the rules at the commit `scripts/ci-tools.lock.json` pins.
-
-**Secret scan and tracked outputs.** These print one line on success and a source-free failure otherwise, like the gate; see [secret scanner inputs](secure-development.md#secret-scanner-inputs).
-
-## Release gate in the public CI
-
-The release gate (`scripts/quality-gate.sh public-release`) runs in the public repository's CI on every pull request and manual run (`gh workflow run ci.yml --ref main`), beside the same run's other jobs, on the pull request's own commit; never on a push to `main` or on a development machine. A tag runs no gate: it publishes what that run built.
-
-- **The release jobs.** `release` runs the groups every pull request runs: `dynamic-scan` in three shards (1/3 the self-test and both profiles' inference passes, 2/3 the shipped profile's admin pass, 3/3 the all-flags one; `Release gate dynamic-scan floors over both passes` then judges each profile's floors, the stale accepted alerts included, over its two passes, `dast-scan.py --judge`), `security`, and `package` in two (1/2 the module checksums, go vet, the hot-path guards and the SDK compatibility, 2/2 the load profile and the packages). A pull request's run stays within the account's 20 jobs at once, CodeQL's two and the dependency review included. `Release gate (every group passed)` passes only when every one of them did. The `go-race` and `fuzz` groups and the `browser` group (the console's browser suite and the site's browser specs) run daily on `main` (`daily.yml`); a red daily run opens an issue for the next pull request.
-- **Nothing runs twice in a run.** The same run's other jobs run the rest of the release gate, so the release jobs leave it out: the `checks` group (the fast gate's static and unit jobs), the `go` group (the fast gate's Go and PostgreSQL jobs, and `go-race` under the race detector), and of the `security` group what the fast gate runs and the publication's full scan (the Security scan jobs, live advisory data). `scripts/test_public_gate.py` fails when the release jobs leave out a command no other job runs.
-- **The tag needs them.** The release's evidence job runs `python3 scripts/release-evidence.py check --repository <repository> --sha <commit>`: it reads the commit's own `ci.yml` and `scripts/quality-gate-checks.sh` and fails closed unless every group of `public_release_groups` has its jobs (fixed or planned) and a completed, successful run on that exact commit, from a pull request of this repository or a manual run, reports every expected job (the fixed groups and shards, the plan, the two aggregates) as passed at its latest attempt. A fork's run is never evidence. It never waits: a run still going refuses the tag at once. Before it, `release-evidence.py daily --advisory` writes the latest completed daily run's state to the summary, a warning when it is red; it never refuses the tag.
-- **Proof.** `scripts/test_gate_groups.py` and `scripts/test_public_gate.py` prove the jobs cover the gate and the aggregates' verdicts; `scripts/test_release_evidence.py` the evidence check, the daily verdict and the build record.
-
-**The release build's scan jobs** (`Release scan and SBOM`, per platform, in the pull request's run) capture fresh advisory data and replay, with the network denied, what the release ships (`scripts/security-scan.sh --publication <id> --artifacts-only`). What each check became, by whether the same check already passed in the same run:
-
-| Check | In the scan job | Why |
-| --- | --- | --- |
-| Capture of advisory data, bundle integrity, network-denial proof, `go mod verify` | kept | the verdict below depends on them |
-| Trivy and Syft over the platform's image archive | kept | only the release build has the image |
-| Build settings, Trivy and Syft over the three executables of the architecture | kept | only the release build has the executables |
-| Syft source SBOM and its licence policy | kept | the release attaches that SBOM; its SHA-256 is in the build record |
-| Image SBOM by Syft | kept | the publish job attests it (its SHA-256 is in the build record) |
-| govulncheck, gosec and golangci's gosec, each for Linux and the Windows and macOS targets | removed | the Security scan jobs ran the same pinned tools and rules on the commit |
-| deadcode, staticcheck U1000 | removed | the fast gate's static job and the Security scan jobs |
-| npm audit (console, docs site), gitleaks, Trivy over the lockfiles, Trivy config and the rendered Helm chart, the Compose rules, zizmor | removed | the Security scan jobs; gitleaks and zizmor also in the hygiene and static jobs |
-
-**A failed job reruns alone:** `gh run rerun <run> --repo m7gtw/gateway --failed`. The evidence check reads every attempt's jobs and keeps each job's latest. The build's artifacts are kept 30 days: an older commit needs a manual run on `main` before its tag.
-
-**Twenty jobs at once.** The account runs at most 20 jobs at once; a pull request's run has about 25, most of them a few minutes long. A push to `main` seeds the caches with about eleven jobs for up to 13 minutes, so a pull request opened right after a merge queues behind them.
-
-## One profile, every section
-
-The gate has two profiles, and the workflows run one: `scripts/quality-gate.sh public` and `public-release`. A section or a block kept to the other profile runs in no job while CI stays green. About twenty did for some days after the code moved to one repository: the documentation checks, the release content, the security proofs, the dependency health, the site's tests and builds and several tooling tests.
-
-So the profile decides only which job runs a section, never whether one runs. `scripts/test_public_gate.py` reads the profiles from the workflows' own `scripts/quality-gate.sh` lines and fails on any command that only a profile no workflow runs would run. Where each of those sections runs now:
-
-| Section | Job |
-| --- | --- |
-| Documentation checks (`verify-docs.py`, paragraph length, design tokens, the rendered pages, docs coverage, configuration parity, feature flags, the Quickstart markers), release content | `Gate static-1` |
-| Security proofs, dependency health | `Gate static-1`; dependency health again in `Release gate security`, which also requires a recent snapshot |
-| The sleep budget's growth | `Gate static-2` |
-| The gate's, the runner's and the repository checks' own tests; the release content, design token, documentation and Terraform tooling tests | `Gate unit` |
-| The site's tests, the documentation site (build, tests, link check), the benchmark page, the landing and blog | `Gate unit` |
-| The site's browser specs | `Daily browser K/8` (`daily.yml`), with the console's browser suite |
-| Personal data and other products' names, and the test of the names check | `Personal data and other products' names (private lists)`: the lists are secrets, which the test requires under CI too, so the gate runs none of the three |
-| The Quickstart as written (`scripts/run-quickstart.py run`) | no job ([Executable Quickstart](#executable-quickstart)); the gate checks its markers only |
-| Semgrep | `Semgrep CE security rules`; the gate's own scan over a second, exported tree was removed |
-
-The static jobs check out the complete history: the parity and sleep-budget ratchets compare with the pull request's base (`GATEWAY_PARITY_BASE_REF`), and the release content with the last release's commit. The unit job installs the documentation site's and the landing's locked dependencies before the gate, which never downloads.
-
-## Release gate groups and shards
-
-`GATEWAY_GATE_GROUP` splits `scripts/quality-gate.sh release` into groups that together run exactly its steps, each once; unset (or `all`), the gate runs every step in order, and a group is refused outside the release mode. The public CI runs the groups of `public_release_groups` on every pull request and the whole race round and fuzzing daily ([release gate in the public CI](#release-gate-in-the-public-ci)); no other workflow of this repository runs them.
-
-`GATEWAY_GATE_SHARD=K/N` splits the `browser`, `go`, `go-race` and `dynamic-scan` groups further: the browser group passes `--shard=K/N` to Playwright, which splits the tests evenly; the Go groups pass `--shard K/N` to `scripts/go-test-shards.py`, which deals the packages other than the gateway and the gateway's groups, longest first by the times recorded in `scripts/go-test-times.json`, to the shard with the least time so far (each group keeps its number in the whole plan, so logs name the same group as an unsharded run; a unit the record lacks weighs its kind's median, and only the balance depends on the record); the dynamic scan takes `1/2` (the self-test and the shipped profile) or `2/2` (every flag on). Every other step of the group runs in each shard. A shard is refused on any other group, and a Go shard with nothing to run fails. The Go jobs restore a build cache per group (one shard saves it); the gate still runs every test with `-count=1`, so only compiling is saved. The security job restores the pinned scanners the installer built in an earlier run, keyed by the lock, the installer and `go.mod`, so any pin change builds them anew; the job still proves the installed tools are the pinned ones, and the advisory data is captured fresh every run.
-
-The gate's own aggregate budget stops a release run at 240 minutes, inside each job. `scripts/test_gate_groups.py` (in every gate) runs a copy of the script with logging stubs, whole and per group, and fails when the groups miss a step, run one twice, or run one only in split mode; it also checks that the workflow runs each group through the real gate, that each sharded group lists every `K/N` of one `N` exactly once, and that a shard changes only the sharded test command. `scripts/test_go_test_shards.py` proves that the Go shards together run the whole plan, each unit once.
-
-## Branch protection
-
-### The public repository's main advances only on green
-
-**Applied 2026-12-07.** Every change reaches `main` as a pull request, and `main` moves only to a commit whose required checks passed. The two pieces:
-
-1. **The integration**, `scripts/integration-pipeline.py --title TITLE --body-file FILE` from the change's branch (one resumable pipeline; `--status` shows its steps): the description's [verification section](#the-pull-requests-description) and, for a sensitive path, its [review record](#sensitive-paths-and-the-review-record), the tests of what the change touches in the isolated runner (`go test` on the changed Go packages, the test script of each changed script, each changed test file), the squash of the branch into one commit on `origin/main` by the neutral identity with the title as its message, the push of that commit to the branch and the pull request, the wait for the required checks, the fast-forward of `main` to the very commit the checks passed on, and, when the commit changes the site's inputs, the wait for `Deploy the site`. The pull request is never merged with a button: GitHub's merge, squash or rebase writes a commit by the account that presses it, and every commit of this repository is the neutral identity's. Pushing the checked commit keeps its hash and closes the pull request as merged. A failed check stops before `main` is touched; the same command resumes at the step that failed.
-2. **The rule**, `.github/ruleset.json`, applied by `.github/apply-ruleset.sh --apply` (without `--apply` it prints what it would send): on the default branch, no deletion, no force push, and nine required status checks reported by GitHub Actions only: `Public quality gate and Go coverage`, `Secret scan, public tree rules, tracked build outputs, workflow lint`, `Personal data and other products' names (private lists)`, `Semgrep CE security rules`, `Security scan` (`scripts/security-scan.sh` with live advisory data in two jobs: govulncheck, gosec, dead code, npm audit, gitleaks, Trivy, the Compose rules, zizmor, the SBOM and licence policy), `Dependency review` (what the pull request adds), `Release gate (every group passed)`, `Release build` and `Site build (when the change touches it)`. `bypass_actors` is empty: administrators are held to it too. `scripts/test_ci_local.py` fails when the names drift from the workflow's jobs.
-
-**The order it was applied in**, by a maintainer with an administrator's GitHub CLI session:
-
-1. Open one pull request while the rule does not exist yet, and confirm the four checks report on the pull request under exactly those names (the private-lists job runs there because the branch is in the repository).
-2. `.github/apply-ruleset.sh` to read what would be created, then `--apply`. A second run answers "nothing to change".
-3. Confirm with a direct push of an unchecked commit to a scratch clone's `main`: GitHub must refuse it, with no "Bypassed" line.
-4. From then on `scripts/integration-pipeline.py` is the integration.
-
-To verify at step 1, because it cannot be tested without the repository: that the fast-forward push of a commit whose required checks already passed is accepted under the rule (GitHub documents that a commit must pass its checks on another branch before it is pushed to the protected one).
+The pull request is never merged with a button: GitHub's merge, squash or rebase writes a commit by the account that presses it, and the private-lists job reads each commit's author and committer. Pushing the checked commit keeps its hash and GitHub shows the pull request as merged.
 
 ### The pull request's description
 
-**Every pull request says what was verified.** The pipeline is the only way a pull request is opened, and it starts no step until the description (`--body-file FILE`) holds this section, with each item filled in:
+**Every pull request says what was verified.** The pipeline is how a pull request is opened, and it starts no step until the description (`--body-file FILE`) holds this section, with each item filled in:
 
 ```markdown
 ## Verification
@@ -279,7 +177,82 @@ When a pull request changes, adds, removes or renames a file on the list, its de
 
 A pull request opened outside the pipeline (Dependabot's, a contributor's) that touches a listed path fails the hygiene job until a maintainer lands it through the pipeline with the record. `scripts/test_pull_request_body.py` proves each refusal and each area's paths.
 
-**Pull requests are squash-merged.** A pull request becomes one commit on `main` whose message is the pull request's title (the pipeline's squash, above), so the title describes the change as a commit message would. The hygiene job (`Secret scan, public tree rules, tracked build outputs, workflow lint`) fails a pull request whose commits, head branch or title carry a task ID (`scripts/check-task-ids.py --commits BASE..HEAD --branch BRANCH --title TITLE`, with the public tree rules' pattern, lowercase included); the public tree rules fail a file that does.
+**Pull requests are squash-merged.** A pull request becomes one commit on `main` whose message is the pull request's title (the pipeline's squash, above), so the title describes the change as a commit message would. The hygiene job (`Secrets, commit and description rules, actionlint`) fails a pull request whose commits, head branch or title carry a task ID (`scripts/check-task-ids.py --commits BASE..HEAD --branch BRANCH --title TITLE`, with the public tree rules' pattern, lowercase included); the public tree rules fail a file that does.
+
+## From a change to a release
+
+A release is one pull request, one tag and one approval.
+
+1. **The release pull request** declares the version (`release/next-version` and the files the [release skill](../skills/release/SKILL.md) lists). Because it changes `release/next-version`, its run includes [the release build](#the-release-build) at that version.
+2. **The push to `main`** runs every job on that commit. Wait for it to end: about 20 minutes ([time budget](#time-budget)).
+3. **Check, then tag.** `python3 scripts/release-evidence.py check --repository m7gtw/gateway --sha <commit>` must name both runs. Then `git tag v<version> <commit> && git push origin v<version>`.
+4. **Approve.** `release.yml` checks the version and the evidence again, then its publish job waits in the `release` environment for a maintainer's approval. Approved, it publishes within about three minutes (measured: 2.4 to 4.5).
+
+`release.yml` builds and tests nothing. Its jobs:
+
+| Job | What it does | When it fails |
+| --- | --- | --- |
+| Tag matches the declared version | the tag is `v<release/next-version>`, every pin names that version (`scripts/check-release-version.py`), the commit is on `main` or its release line | the tag is wrong: delete nothing; fix in a pull request and tag the next version |
+| The pull request built this commit and main passed on it | `scripts/release-evidence.py check`, then `record` on the build's `release-build-record` | a run still going: wait and rerun this job. A failed job of the run on `main`: rerun it (`gh run rerun <run> --failed`), then this workflow |
+| Push to GHCR, record the digest | after the approval: downloads the build run's artifacts, checks each against the recorded digest, pushes the image and the chart, signs, attests ([publishing](#publishing-a-release)) | an outage of a signing service: rerun all jobs once it is back and approve again ([recovery](#release-binaries)) |
+| GitHub release page | `scripts/github-release.py create` ([release page](#release-page)) | rerun the job |
+
+A tag is never moved or pushed again; a release that cannot be published becomes the next version.
+
+### The release build
+
+The image (linux/amd64 and linux/arm64) and the executables of six targets are built once, in the pull request's run, on the pull request's own commit, from a clean tree with no cache, at the version `release/next-version` declares. Each platform's archive and executables are scanned with fresh advisory data and replayed with the network denied; the SBOMs are written; the job `Release build` records every digest in the artifact `release-build-record` (kept 30 days). The tag downloads those artifacts by the run's id and checks each against the record before anything is pushed: the bytes that were scanned are the bytes published. `scripts/build-release-image.sh`, `scripts/build-release-binaries.sh` and `scripts/security-scan.sh --publication <id> --artifacts-only` are the commands; [release binaries](#release-binaries) and [signatures](#signatures) say what each guarantees.
+
+An older commit whose artifacts expired needs a manual run first: `gh workflow run ci.yml --ref main` runs every job, the release build included.
+
+## The daily run
+
+`daily.yml` runs `scripts/security-scan.sh` on `main` with the day's advisory data (two jobs, 4 to 6 minutes each) and `scripts/check-release-version.py --recorded`, which fails while a tagged version has no `RELEASED.md` section or published release post. A failed job opens the issue "The daily run failed", or comments on the open one. Nothing reads this run: it blocks no merge and no tag.
+
+When it fails: a new advisory is fixed by updating the dependency in a pull request, or accepted with its reason in the scanner's exceptions file; a missing release record by the last steps of the [release skill](../skills/release/SKILL.md).
+
+## Reading the results
+
+**Coverage.** The Go tests job's summary has a table of statement coverage per Go package. It is informational: there is no floor, and code that needs PostgreSQL counts as uncovered because that job runs without a database.
+
+**Semgrep.** The Semgrep job's summary says whether the scan passed and lists every finding that is neither fixed nor accepted, with the rule, the file and the line; the `semgrep` artifact holds the full JSON. The rules are every rule with `category: security` (audit rules included) for Go, JavaScript, TypeScript and Python in the public rules repository at the pinned commit; the registry is never contacted and the engine runs with no network. `.semgrepignore` names what is not scanned (dependencies, build output, test code, benchmark tooling). A finding passes only when `.semgrep-exceptions.yaml` names its rule and its exact file, with the number of findings read in that file and a statement of why they are accepted; one entry per rule, exact paths, never a pattern. One more finding of that rule in a listed file fails (all of them are shown, since nothing tells the new one apart), and an entry that accepts more findings than exist fails as stale. Inline `nosemgrep` comments are ignored (`--disable-nosem`), no per-rule timeout cuts a rule short, and an engine error other than partial parsing of a file fails the scan. One limit no option lifts: the engine gives the taint analysis of each function a fixed time budget, and on a loaded machine more functions run out of it (239 to 341 of them in the repository's scans, against one for the same file scanned alone), so a taint finding can come and go between runs. The summary counts those functions, and an entry of a taint rule whose file had one and now shows fewer findings than it accepts is listed as not judged instead of stale; other rules' entries stay exact, a new finding still fails, and a scan that read no file fails. A rule entry can hold more than one `statement:` line, read as one text, so a private-only block that adds files also adds their reasons and the export removes both. When Semgrep reports something:
+
+1. Read it. If it is a real problem, fix the code (the first scan fixed three: an Object-prototype key in the site's chart placeholders, a first-occurrence-only replacement, and a judge-variable path that could reach `__proto__`).
+2. Only when it is not, add the file (or raise its count) in the rule's entry, or a new entry, and say why in its statement.
+
+The scan runs in this job only. Run it alone with Docker: `python3 scripts/semgrep-scan.py --rules <checkout> [--source <tree>]`, with the rules at the commit `scripts/ci-tools.lock.json` pins.
+
+**Secret scan.** It prints one line on success and a source-free failure otherwise; see [secret scanner inputs](secure-development.md#secret-scanner-inputs).
+
+## Secrets and permissions
+
+The workflows default to no permission and each job asks for what it needs. The only credential of `ci.yml` is the `GITHUB_TOKEN` Actions issues per run, read-only, plus two repository secrets read by the private-lists job alone (`PRIVATE_DATA_VALUES`, `NEUTRAL_NAMES_LIST`). The site's deploy job reads two secrets of the `site` environment.
+
+| Job | Permissions |
+| --- | --- |
+| Every job of `ci.yml` and `daily.yml` but those below | `contents: read` |
+| Hygiene, on a pull request | also `pull-requests: read` (the description as it is now) |
+| `CI` and the daily report | `issues: write` (the one issue each opens) |
+| Version and evidence (tag) | `contents: read`, `actions: read` |
+| Publish (tag) | `contents: read`, `packages: write`; when the repository is public, `id-token: write` and `attestations: write` |
+| Release page (tag), and `github-release.yml` | `contents: write`, after the approved publish job or in the `release` environment |
+| CodeQL | `contents: read`, `security-events: write` |
+| Scorecard | `contents: read`, `actions: read`, `security-events: write`, `id-token: write` |
+
+The jobs that run the project's code and its dependencies never hold a write token. Values from the event (a title, a branch name) reach a shell only through environment variables. Every checkout sets `persist-credentials: false`.
+
+## Pins
+
+| Input | Where it is pinned | Updated by |
+| --- | --- | --- |
+| Actions (`checkout` 7.0.1, `setup-go` 7.1.0, `setup-node` 7.1.0, `setup-python` 7.1.0, `cache` 6.1.0, `upload-artifact` 7.0.2, `download-artifact` 8.0.2, `attest-build-provenance` 4.2.2, `github/codeql-action` 4.39.5 (`init`, `analyze`, `upload-sarif`), `ossf/scorecard-action` 2.6.0 and `dependency-review-action` 5.0.1) | full commit SHA in the workflow, the tag in a comment; each SHA was checked against the upstream tag (an annotated tag dereferenced to its commit), and each action's license is recorded in `scripts/check-licenses.py` | Dependabot |
+| Go | `toolchain go1.27.5` in `go.mod` (read by `setup-go`) | by hand, with the image's Go stage |
+| Node | the `node:<version>-alpine` image of the `Dockerfile`, read by the workflow | Dependabot (Docker) |
+| Python | 3.14.7, the interpreter the gate's scripts are qualified on | by hand |
+| gitleaks, zizmor 1.33.1 and the release-gate scanners | `scripts/security-inputs.lock.json` (module checksums, archive SHA-256) | by hand ([pinned gate inputs](secure-development.md#pinned-gate-inputs)) |
+| actionlint 1.7.12, cosign 3.1.4 (linux/amd64, and darwin/arm64 for the local rehearsal), crane 0.22.1, helm 4.2.4, kubectl 1.36.4, the Semgrep image 1.183.0 and BuildKit 0.34.2 (by digest), the Semgrep rules commit | `scripts/ci-tools.lock.json`, installed by `scripts/install-ci-tools.py`, which checks each Go module checksum or file SHA-256 before installing | by hand |
+
+`scripts/check-pinned-deps.py` checks every workflow and local action (every `uses:` by commit SHA with its tag, every image by digest), so a moving reference fails the static job. The repository also refuses to run an action that is not pinned by SHA.
 
 ## Versions: release candidates and the final release
 
@@ -293,14 +266,12 @@ Only the latest version receives fixes today. The workflows also accept a releas
 
 ## Publishing a release
 
-1. Declare the version in `release/next-version` (with the change log, the optional notes `release/notes/v<version>.md` and the other declarations the [release skill](../skills/release/SKILL.md) lists, when the release is a full one) in a change, integrated like any other. Its pull request's run builds, scans and records the release at that version; check it before tagging: `python3 scripts/release-evidence.py check --repository m7gtw/gateway --sha <commit>`.
-2. Tag that commit `v<version>` and push the tag. The version job refuses a tag that is not a release tag, whose version is not the one `release/next-version` declares at the commit, or on a commit that is on neither `main` nor the tag's release line; the evidence job refuses a commit without a pull request (or manual) run that passed every job of its own matrix, and a build record of another commit or version.
+1. Declare the version in `release/next-version` (with the change log, the optional notes `release/notes/v<version>.md` and the other declarations the [release skill](../skills/release/SKILL.md) lists, when the release is a full one) in a change, integrated like any other. Its pull request's run builds, scans and records the release at that version, and the push to `main` runs every job on it; once that run ended, check both before tagging: `python3 scripts/release-evidence.py check --repository m7gtw/gateway --sha <commit>`.
+2. Tag that commit `v<version>` and push the tag. The version job refuses a tag that is not a release tag, whose version is not the one `release/next-version` declares at the commit, or on a commit that is on neither `main` nor the tag's release line; the evidence job refuses a commit without a passed pull request (or manual) run whose release build passed, without a passed run of every job on the push to `main` (or a manual run), and a build record of another commit or version.
 3. The publish job waits for the approval in the `release` environment, then downloads the run's image archives, binaries and scan evidence and checks each against the record's digests before anything is pushed: the archive against the index digest (every blob, both platform manifests), the release files against `SHA256SUMS`'s, the SBOMs against theirs. It pushes exactly that index to `ghcr.io/<owner>/gateway:<version>` and checks that the registry reports the same digest. A version is pushed once: a tag that already exists with another digest stops the job.
 4. Only when the repository is public, the same job then signs that digest, attests both SBOMs and attaches GitHub's build provenance ([signatures](#signatures)).
 5. The job summary and the `release-record` artifact (kept 90 days) hold the version, commit, index digest and per-platform digests, the chart's digest, and whether the image is signed, with the certificate identity when it is; record them in [RELEASED.md](../RELEASED.md).
 6. The release-page job checks the record and the files against the digests the publish job stated, then creates the GitHub release ([release page](#release-page)) with the release's files attached ([release binaries](#release-binaries)). The pull request run's `release-scan-linux-amd64` and `release-scan-linux-arm64` artifacts hold each replay report, its advisory manifest digest and the image SBOM.
-
-The image is not bit-for-bit the one of the local qualification: that was a single-platform build on another host. Its digest is the one this workflow records.
 
 ### The package stays private
 
@@ -340,7 +311,7 @@ Two builds of one commit from empty Go caches, on one machine, gave byte-identic
 
 **Recovery.** The `release-assets` artifact is kept 90 days, like the record, so a page that failed is created again by re-running the release-page job. When a build, scan or publish job failed, re-run all jobs, not only the failed ones: a partial re-run may lose the digests an earlier leg stated, and publish then stops at its digest check. A re-run of publish pushes nothing again but signs again (a new runner has no bundles), so the image and the files get new signatures and new transparency-log entries. That job's limit (20 minutes) is above the 15 minutes the script gives `gh` for the upload: a slow upload is ended by the script, never by the runner in the middle of it, which would leave a draft to delete by hand.
 
-**Cost (rule 4), measured on a 12-core Apple Silicon machine (empty Go build cache):** console 21 s, each target 18 to 22 s (118 s for the six), packing and the stamp check 37 s, 176 s in all; the scan of three executables 4 to 5 s per job; in the rehearsal, the SBOM, two signing passes of seven files with a local key and every check together took 23 s. On a 4-vCPU hosted runner expect the build job to take 6 to 10 minutes; it runs beside the image job, and the scan jobs, the longest of the run, start when both are done. The files add about 135 MB to the release, to a one-day artifact (`release-binaries`) and to a 90-day one (`release-assets`).
+**Cost, measured on a 12-core Apple Silicon machine (empty Go build cache):** console 21 s, each target 18 to 22 s (118 s for the six), packing and the stamp check 37 s, 176 s in all; the scan of three executables 4 to 5 s per job; in the rehearsal, the SBOM, two signing passes of seven files with a local key and every check together took 23 s. On a 4-vCPU hosted runner expect the build job to take 6 to 10 minutes; it runs beside the image job, and the scan jobs, the longest of the run, start when both are done. The files add about 135 MB to the release, to a one-day artifact (`release-binaries`) and to a 90-day one (`release-assets`).
 
 **Rehearsal.** `scripts/rehearse-release-binaries.sh` builds the six archives, checks every executable's format, architecture and build settings, runs this machine's, adds an SBOM, signs with a throw-away key and no transparency log, proves that a changed file, another key and another file's signature do not verify, renders the page's download section, and runs the workflow lint; about two and a half minutes. `scripts/test_release_assets.py`, `scripts/test_github_release.py` and the `ReleaseBinaries` cases of `scripts/test_security_replay.py` cover the refusals with stand-in tools.
 
@@ -352,11 +323,7 @@ Two builds of one commit from empty Go caches, on one machine, gave byte-identic
 
 **Only a public repository signs.** Keyless signing (cosign with the workflow's OIDC identity) records the signing certificate in Sigstore's public, permanent transparency log (Rekor), and that certificate names the repository, the workflow, the tag, the commit and the repository's visibility next to the image digest. While the repository is private that would make its release public, so release candidates stay unsigned and signing starts with the first public release, `v0.0.1`. What identifies an unsigned image is its digest, recorded by the workflow and in RELEASED; pull by digest.
 
-**The site on the pull request.** The job `Site build (when the change touches it)` runs `scripts/build-site.sh`, as the deploy runs it, when the pull request touches one of the paths that deploy the site; `scripts/site-paths.py` reads them from `deploy-site.yml`, so the two lists cannot drift. A change outside them passes the job in seconds. It is a required check: a page, a post or a schema that breaks the build is refused before the merge, where before it was found by the deploy on `main` (PR #53).
-
-**No job runs only on `main`.** The site case is one of a class: a job that first runs after the merge finds its failure on `main`. `scripts/check-main-only-jobs.py`, in the hygiene job, reads every workflow a push to `main` starts and, for each job a push runs and each `run:` step only a push runs, asks for one of three things: the same job on the pull request (the workflow also starts on `pull_request`, and the job's condition admits one); a pull-request job with the same inputs, listed in `scripts/main-only-jobs.txt` with the command both run (when the push is filtered by paths, that job reads the same paths through `scripts/site-paths.py`); or, in the same file, the reason the job cannot fail on the change's content. Today the list has three entries: the deploy's build (its pull-request job is the site build above), the deploy's upload and the Scorecard publication. A new workflow or job on `main` fails the pull request that adds it until it has one of the three, and an entry no job needs any more fails as stale. A condition the check cannot decide (one that reads `github.ref` or the event's payload, negated or not) counts as "not on a pull request", and so does a `pull_request` trigger limited to other branches or to event types. Tag, schedule and manual workflows are out of its scope: a tag publishes what the pull request built, and the daily run is the exception [above](#from-a-change-to-a-release). `scripts/test_check_main_only_jobs.py` proves each case, the site built only by the deploy among them.
-
-**One release version everywhere.** `scripts/check-release-version.py` holds the npx package, the executable's default, the OpenAPI document and the chart to `release/next-version`, and every pin of a released image, chart or executable in the README, the docs and the deploy files (image tags, chart versions, Terraform defaults, the example version) to the same version. The pull request's CI runs it, and the tag's first job runs it again, so a release cannot leave the repository pointing at an older one: 0.1.1, 0.1.2 and 0.1.4 were tagged from `release/next-version` alone, and the hosted-platform templates kept deploying 0.1.0. Once `v<release/next-version>` is tagged, the daily run's record job (`--recorded`) needs its RELEASED.md section and its published release post; until they are merged the daily run is red and its issue stays open.
+**One release version everywhere.** `scripts/check-release-version.py` holds the npx package, the executable's default, the OpenAPI document and the chart to `release/next-version`, and every pin of a released image, chart or executable in the README, the docs and the deploy files (image tags, chart versions, Terraform defaults, the example version) to the same version. The static job runs it on every pull request, and the tag's first job runs it again, so a release cannot leave the repository pointing at an older one: 0.1.1, 0.1.2 and 0.1.4 were tagged from `release/next-version` alone, and the hosted-platform templates kept deploying 0.1.0. Once `v<release/next-version>` is tagged, the daily run's record job (`--recorded`) needs its RELEASED.md section and its published release post; until they are merged the daily run is red and its issue stays open.
 
 **Rekor v2, and retries.** The signatures and SBOM attestations go to Sigstore's Rekor v2 log (`cosign signing-config create --with-default-rekor-v2`, in `scripts/release-signing.sh`), not to the original log Sigstore's default configuration still names: on 2026-12-11 uploads to the original log failed for hours and stopped the 0.1.3 publication at the signature. Rekor v2's key is in Sigstore's trusted root, so cosign 3.0.1 or 2.6.0 and later verify with no extra setting. Every cosign write is retried up to six times, ten seconds apart and doubling (`SIGN_ATTEMPTS`, `SIGN_RETRY_DELAY`), about five minutes at most. GitHub's build provenance (`actions/attest-build-provenance`) still logs to the original log, since its client does not write to Rekor v2 yet; each provenance step runs up to three times, 30 and 90 seconds apart, and the third failure fails the job.
 
@@ -373,7 +340,7 @@ The identity is `https://github.com/m7gtw/gateway/.github/workflows/release.yml@
 
 Cost: Sigstore's public services and GitHub's attestations are free for a public repository; the steps add about one to three runner minutes to a release.
 
-**Rehearsal.** Keyless signing needs a GitHub Actions job's OIDC token, so it cannot run on a developer machine. `scripts/rehearse-release-signing.sh` runs the same publish and sign scripts against a throw-away local registry with a throw-away key pair and no transparency log (a signing configuration with no service, so cosign keeps the bundle format the release writes), then checks that the signature, the annotations and both SBOM attestations verify, that the attested predicate is the scan's SBOM, and that an unsigned image, another key, a wrong commit annotation and a tag moved onto another signed version all fail; it removes the registry, the key and the images on exit and fails if anything is left. `scripts/test_sign_release_image.py` (fast gate) checks the keyless path's exact cosign calls and that only the publish job may request the token and only behind the switch.
+**Rehearsal.** Keyless signing needs a GitHub Actions job's OIDC token, so it cannot run on a developer machine. `scripts/rehearse-release-signing.sh` runs the same publish and sign scripts against a throw-away local registry with a throw-away key pair and no transparency log (a signing configuration with no service, so cosign keeps the bundle format the release writes), then checks that the signature, the annotations and both SBOM attestations verify, that the attested predicate is the scan's SBOM, and that an unsigned image, another key, a wrong commit annotation and a tag moved onto another signed version all fail; it removes the registry, the key and the images on exit and fails if anything is left. `scripts/test_sign_release_image.py` (the unit job) checks the keyless path's exact cosign calls and that only the publish job may request the token and only behind the switch.
 
 **Still to prove at the first public release:** a real keyless signature verified end to end (`cosign verify`, `cosign verify-attestation --type cyclonedx` and `gh attestation verify` pass with the documented identity and fail with a fork's identity and a wrong version), and the chart's Kyverno policy admitting the signed digest and refusing an unsigned image in a local cluster.
 
@@ -381,44 +348,22 @@ Cost: Sigstore's public services and GitHub's attestations are free for a public
 
 The workflow file that runs is the one in the tagged commit, so anyone who can push to the repository can tag a commit whose workflow drops these checks and still get `packages: write`. Without branch protection or tag rules on this plan, write access to the repository is the trust boundary: the checks catch mistakes, not a hostile collaborator. A scan job also runs `npm ci` (with install scripts, as the gate does) before its verdict; a compromised dependency could tamper with that job's verdict, though not with the digest that is pushed.
 
-## Runner minutes
+## Executable Quickstart
 
-The repository is private on GitHub Free: US$12 of included Actions compute per month, which is 2,000 minutes of the standard Linux runner (2 vCPU, 8 GB, US$0.006 per minute), 500 MB of storage shared by artifacts and packages, and 10 GB of cache. GHCR storage and transfer are currently free. The billing API is not readable with the local token, so these figures come from GitHub's published plan, not from the account.
+The [Quickstart](quickstart.md) is the guide's first page, so a script runs it as written. `scripts/run-quickstart.py` reads `docs/quickstart.md`, where the line right above every `bash` fence is an HTML comment, invisible on the site:
 
-Timings were measured on the development machine (12 Apple cores) and scaled to a 2-vCPU runner: the same cold Go work ran 1.7 to 2.5 times slower on 2 CPUs than on 12 in a Linux container, and a runner vCPU is assumed 1.5 to 2 times slower than a host core, so a runner takes about 3 to 4.5 times the local time.
+- `<!-- run: <id> -->`: the block runs, in document order, in one bash session from the repository root (what a block exports, the next one sees);
+- `<!-- no-run: <reason> -->`: the block is only shown, and the reason says why (a placeholder, a private image, a newer version).
 
-| Run | Local measurement | Estimate on the runner |
-| --- | --- | --- |
-| Push or pull request | fast gate 331 s with coverage (cold Go round 195 s on 2 CPUs), secret scan 11 s, Semgrep 35–53 s; a push also installs the pinned scanners without a cache ([caches](#caches)): 68 s cold on the development machine | about 35 minutes billed for a pull request (three parallel jobs, about 25 minutes of wall time); a push about 4 to 5 more for the scanner install |
-| Tag | tools 80 s, multi-arch build 50 s, capture and replay with the image 118 s (amd64) and 110 s (arm64) | about 45 minutes billed; about 20 to 25 minutes of wall time (version 1, image about 5, scans about 15 in parallel, publish about 2) |
-| Full suite | 16 parallel jobs: the slowest shard 21.5–23 minutes (go-race 1/5); before the shards, go-race alone took 94 minutes | about 260 minutes billed (each shard repeats its setup); about 22 to 23 minutes of wall time |
+`scripts/run-quickstart.py check`, in the static job, fails on an unmarked shell block, a marker with no shell block under it, a repeated id, or a checked step missing or out of order; `scripts/test_run_quickstart.py` proves each case fails. `run` executes the runnable blocks and checks each known step: the image it built reports this commit; the three services run and the gateway is healthy; `/health/ready` and `/health/live` answer 200; the first call returns a chat completion from a simulated provider (the only provider it ever calls); the console, Swagger and the contract answer 200; the administrator token signs in and a key created for the `platform` team through the console's API answers 200; `validate`, the logs and the `pg_dump` backup work; `down` keeps the volume and `down -v` removes it. The commands run unchanged: the script sets only Compose variables of the documented interface (`COMPOSE_PROJECT_NAME`, `GATEWAY_CONFIG_FILE` with a copy of `config/gateway.yaml` whose `openai` provider points at the simulated one, and `OPENAI_API_KEY` with a key only that one accepts). The simulated provider runs in the Dockerfile's pinned node image (the copy already on the machine, else the same digest from `mirror.gcr.io`, which has no anonymous pull limit, else Docker Hub), in the gateway container's network namespace, because the gateway allows plain HTTP only to a local endpoint. It refuses to start when the files the page writes (or a symlink at one of their paths), its Compose project, its provider container or the port already exist, and then removes nothing. Once that check passed it removes exactly what it created and checks that none is left: a file only when it appeared while the block that writes it ran (`secrets` for the `.env.local` files, `backup` for `gateway-backup.sql`) and is still that file (same device, inode, modification time and size), so a file that appears at any other moment stops the run and stays; its project's containers, volumes and network; and the containers that carry its own random run label, found by label and removed by id. Each block runs in its own process group, which a timeout or an interruption ends as a whole; SIGTERM, SIGHUP and SIGINT still run the cleanup and exit with 128 plus the signal, and a second signal during the cleanup is ignored. A stalled pull from the mirror falls back to Docker Hub. Its work directory is `0711` and the saved shell state (`export -p` of each block) `0600`; only the configuration copy the gateway container mounts is readable by others. `scripts/test_run_quickstart.py` proves, with a recording fake `docker`, that a refused run (existing files, a dangling symlink, the project or the port) calls no `rm`, `down` or `logs` and leaves them untouched; that a run without Docker fails without a traceback; that a run failing after the check removes the file it wrote and brings down only its own project; that a file the reader creates during the run, or edits after the run wrote it, stays; that SIGTERM ends the block's process group, cleans up and exits 143; that a failed `docker run` removes only the container with its label; and that a stalled mirror pull falls back to Docker Hub.
 
-The tag run measured above predates the release gate on `main` and the artifacts-only scan: then most of a scan job was the complete offline replay of the source checks, which the push's Security scan job now runs on the same commit ([release gate](#release-gate-in-the-public-ci)).
+No workflow runs the page itself: the static job's `check` keeps its markers complete and in order, and a maintainer runs it in the isolated runner when the page or what it starts changes.
 
-Per month, with about 30 pushes (1,050 minutes) and one release (45 minutes), 900 minutes remain: three full-suite runs of about 260 minutes fit (on demand before a version, and the scheduled one), a weekly schedule (four or five runs, 1,040 to 1,300 minutes) does not. Hence the monthly schedule. In a month with more pushes or a second release, cancel the scheduled run when it starts (Actions → the run → Cancel workflow) rather than skip the one before a version. Keep the artifacts' retention short (14 days for push results, 1 day for the image archives between jobs, 30 days for the full suite's security evidence, 90 days for release records) so they stay well inside the 500 MB.
-
-## First runs
-
-- Docker Hub's anonymous pull limit applies to the Semgrep and BuildKit images, and to the Quickstart's build stages (node, golang) and Compose PostgreSQL; a rate-limit error there is transient. The Quickstart's simulated provider comes from `mirror.gcr.io` by digest instead.
-- The offline replay needs unprivileged user namespaces for its network denial (and Chrome uses them for its sandbox); the jobs turn them on (`kernel.apparmor_restrict_unprivileged_userns=0`) because Ubuntu 24.04 refuses them by default.
-- The first push to GHCR creates the package. The publish script pushes only when the registry answers the existence check with its own "unknown" code (`MANIFEST_UNKNOWN` or `NAME_UNKNOWN`); a denial (for example a package created by hand without Actions access for this repository) stops it rather than guess. Grant the repository access in the package settings, or delete the empty package, and rerun.
-- The evidence job, which runs beside the image and binaries builds (only the publish job waits for both), reads this commit's CI runs with the Actions API and waits up to 90 minutes for the tag's own run (or takes a manual run that already passed); a run that failed refuses the tag: fix it and cut the next version, or rerun the failed shard and rerun the tag workflow once it is green.
-- The first full suite (run 44711144077) found what a developer machine hides; each is fixed, and the timing and path ones were reproduced and measured in a 2-CPU, 8 GB Linux container:
-  - the test-service images must be on the runner before the fixture inspects them (the workflow pulls the three pinned digests);
-  - the JavaScript sandbox memory cases lost to their own 2-second deadline on 2 cores (they now run with 10 seconds on their own engine);
-  - Go's default 10-minute bound per test binary cut the store package's PostgreSQL tests (9.4 minutes in that container, 13 with `-race`): the full and release rounds pass `--timeout=60m`;
-  - the browser suite outlived the console preview's 1800-second command limit (24.6 minutes in that container): `npm run test:browser` passes 7200 seconds;
-  - eleven browser specs wrote evidence screenshots to `/private/tmp`, a macOS path a non-root Linux user cannot create; they now write to Playwright's per-test output directory;
-  - a failing browser group now uploads the Playwright HTML report and `web/test-results` (kept 7 days).
-- The first push run of the release gate in the public CI (run 47952088285) failed five jobs; each cause is fixed and was reproduced, then shown fixed, in the isolated runner (`scripts/sandbox.py`, 4 CPUs, the timing ones under eight CPU-bound processes):
-  - `security`: the capability check needs the console build, absent on a clean checkout (it now builds it first); and, on the next push, the dependency capability check inherited `GOARCH`, so a record written on an `arm64` workstation missed two modules' `amd64` assembly (`go-webauthn/x`, `segmentio/asm`): `scripts/check-go-capabilities.py` now analyses `amd64` and `arm64` and records the union, and both capabilities were reviewed and accepted with their reasons;
-  - `package`, fuzzing: the first target spent its whole 200 s compiling the fuzz-instrumented gateway package on the cold cache a push run has, and ran 0 executions; `scripts/fuzz-targets.py` now builds each package's instrumented test binary once, under its own bound (`--build-timeout`, 1200 s), before its targets, and a build stopped at that bound stops the compiler and linker `go` started with it (the build runs in its own process group);
-  - `go-race`: the Memcached boot and health checks wrote a one-second probe that Memcached's whole-second clock could expire before the read-back (a product defect, fixed in the transport, with a test that waits for the server's own clock to tick); the quota boot test gave a race-instrumented child 12 s to become ready (it now waits until ready or exited, within two minutes); the JavaScript sandbox's output-limit case lost to the 500 ms deadline (it now runs on the 10 s engine with the memory cases);
-  - `browser`: a link followed while the console was signing in was overwritten by the page-to-address sync (a product defect); twenty specs asserted a captured request right after the click that sends it, without waiting, and eighteen more read an element, a search or the count of one there (`writes[1].body`, `calls.find(...)`, `writesOf(...)[0]`); `web/tests/browserSpecWaits.test.mjs` refuses such a read right after an action. A review then found thirty-one more it let through: thirty read the capture into a variable first and asserted the variable (`const put = calls.find(...)`, `const created = sent(asked, ...)`, and `put = calls.findLast(...)` after a second save, which could read the first save's request), and one proved an absence from the last request by position (`requests.at(-1).get("search")` being null). The check now also refuses an assignment from the capture right after an action (a capture is an array the spec pushes into, so fixtures and imported data are left alone), and leaves alone only a check that nothing was sent: a zero count or one equal to a count taken before the action, an empty array, `some(...)` or `includes(...)` false, an absent element, or a negated matcher, none of them reading an element by position. The deep-link regression test lands its link while React's commit puts the signed-in shell into the document, between the render that decided the page and that render's effects, on any machine, and asserts the console had written no address by then.
+Locally, with Docker: `python3 scripts/run-quickstart.py run`, with `--port` when 8080 is taken (it rewrites `localhost:8080` and sets `GATEWAY_PORT`), `--image` to build under another tag than `gateway:local` (use it whenever the machine already has an `gateway:local` to keep: the build moves that tag and leaves the old image untagged), `--project` for another Compose project, and `--file` to try a draft of the page. Both rewrites are refused when their text is missing from the runnable blocks.
 
 ## Terraform local install
 
-The [local Kubernetes with Terraform](quickstart.md#local-kubernetes-with-terraform) path is proven by `scripts/check-terraform-local.py`. It needs Docker, k3d, Terraform, kubectl, Helm and Node, pulls public images and takes two to four minutes, so it runs on a developer machine before a change of the module, the chart or the zip is offered, never in the fast gate or a workflow. It:
+The [local Kubernetes with Terraform](quickstart.md#local-kubernetes-with-terraform) path is proven by `scripts/check-terraform-local.py`. It needs Docker, k3d, Terraform, kubectl, Helm and Node, pulls public images and takes two to four minutes, so it runs on a developer machine before a change of the module, the chart or the zip is offered, never in a workflow. It:
 
 1. builds the zip the docs site publishes twice, checks the two are byte-identical, and unpacks it outside the checkout;
 2. starts a throwaway registry container standing in for `ghcr.io` and an ephemeral k3d cluster that pulls from it, created with the Quickstart's port mappings for `expose = "nodeport"` and `"loadbalancer"`;
@@ -430,28 +375,16 @@ The [local Kubernetes with Terraform](quickstart.md#local-kubernetes-with-terraf
 8. `expose = "nodeport"`, then `"loadbalancer"`: the printed URLs answer through the k3d mappings and the admin token signs in; then `destroy` again;
 9. removes the cluster, the registry and its volume, the network, the builder, the images it pulled or built (by ID, only those absent when it started), any process of its work directory and the directory itself, and audits that none is left and `~/.kube/config` is unchanged. No token or password may appear in the output of any Terraform command.
 
-`--prerelease` proves the Quickstart's pre-release steps instead (`k3d image import` and the checkout's chart folder, no registry); `--image TAG` reuses a local image; `--report FILE` writes the steps, timings and results as JSON. The fast gate runs `scripts/test_terraform_local.py`: the zip's reproducibility and exact contents, the Secret keys, a default and description for every variable, sensitive token outputs, exact provider pins with five platform checksums, the life cycle of `port-forward.sh` with a stand-in kubectl (under `sh` and, when installed, `dash`), and `terraform fmt -check` when `terraform` is on the PATH (an explicit SKIP otherwise, as on the CI runners).
+`--prerelease` proves the Quickstart's pre-release steps instead (`k3d image import` and the checkout's chart folder, no registry); `--image TAG` reuses a local image; `--report FILE` writes the steps, timings and results as JSON. The unit job runs `scripts/test_terraform_local.py`: the zip's reproducibility and exact contents, the Secret keys, a default and description for every variable, sensitive token outputs, exact provider pins with five platform checksums, the life cycle of `port-forward.sh` with a stand-in kubectl (under `sh` and, when installed, `dash`), and `terraform fmt -check` when `terraform` is on the PATH (an explicit SKIP otherwise, as on the CI runners).
 
-## Local rehearsal
+## Deploying the site
 
-There is no local gate: `scripts/quality-gate.sh` refuses every mode on a workstation, and a change reaches CI through `python3 scripts/integration-pipeline.py` (AGENTS.md rules 15 and 16). What still runs here, in the isolated runner, without pushing anything:
-
-- `scripts/ci-local.sh --job <job>`: one job of the public workflow, on a commit's clone, as CI runs it.
-- `python3 scripts/check-workflows.py` with the pinned zizmor of `scripts/install-security-tools.sh`: the workflow security lint the gate runs.
-- `python3 scripts/install-ci-tools.py --dir <bin> gitleaks actionlint crane`, then `python3 scripts/security_secrets.py --tool <bin>/gitleaks` and `python3 scripts/check-tracked-artifacts.py`.
-- `python3 scripts/semgrep-scan.py --rules <rules checkout>` (this tree, as the CI job).
-- `python3 scripts/check-terraform-local.py`, with Docker and k3d: the [Terraform local install](#terraform-local-install) end to end.
-- `PATH=<bin>:$PATH scripts/rehearse-release-signing.sh` after `install-ci-tools.py --dir <bin> cosign crane`, with Docker and the security profile's Syft: the signature rehearsal above (`REHEARSAL_PORT`, `REHEARSAL_REGISTRY_NAME`).
-- With a `docker-container` buildx builder: `BUILDX_BUILDER=<builder> scripts/build-release-image.sh <out>` (it refuses a modified tree; `RELEASE_IMAGE_ALLOW_MODIFIED=1` builds one for a rehearsal and the image says so), then `scripts/security-scan.sh --publication <id> --image-archive <out>/linux-amd64.oci.tar --image-sha256 <its SHA-256 from image.json>` (and the same for linux-arm64), then `scripts/publish-release-image.sh <out> localhost:<port>/<name> <version> <index digest>` against a disposable local registry (a ghcr.io name also needs `REPOSITORY_VISIBILITY=private` or `public`; `scripts/test_publish_release_image.py` checks both modes with stand-ins).
-
-## Deploying the site from CI
-
-The site (docs, landing page and blog) deploys from the public repository's CI: `.github/workflows/deploy-site.yml` (in the development repository, the export's `deploy-site.yml`, written there by the export). The workflow is the only deploy of the site; there is no deploy from a person's machine.
+The site (docs, landing page and blog) deploys from the public repository's CI: `.github/workflows/deploy-site.yml`. The workflow is the only deploy of the site; there is no deploy from a person's machine.
 
 - **Trigger:** `push` to `main`, with `paths` limited to what the site is built from (`docs/**`, `docs-site/**`, `site/**`, `api/openapi.yaml`, `deploy/terraform/local/**`, `web/src/m7/**`, `design-tokens/**`, `CHANGELOG.md`, `scripts/build-site.sh`, `scripts/build-hosted-docs.sh` and the workflow itself), and `workflow_dispatch`. Runs never overlap and are never cancelled midway (one concurrency group).
 - **Two jobs.** `Build the site` runs `scripts/build-site.sh` with `contents: read`, no environment and no secret, and passes `site/dist` and `site/build` on as an artifact kept one day. `Deploy to Cloudflare Pages` runs in the environment `site`, with `contents: read`. The npm packages of the build never run in a job that can read the token.
 - **The deploy steps.** The deploy job runs, in order: the build's outputs through the runner's filter (`extract_outputs` of `scripts/sandbox.py`), the wrangler that `docs-site/package-lock.json` pins installed alone without install scripts (`wrangler_alone`), the Pages project created on first use, the pending D1 migrations, the m7 ai index sections whose hash changed (`site/scripts/kb-diff.mjs`), and the deploy of `site/dist` with `site/functions`.
-- **No cache for the record.** A runner starts with no deploy record, so each run deploys in full and says so; Pages still uploads only the files whose hash it does not hold, so the upload stays incremental, and a restored cache could only make a deploy skip wrongly (a push run reads no cache, see the workflow security lint).
+- **No cache for the record.** A runner starts with no deploy record, so each run deploys in full and says so; Pages still uploads only the files whose hash it does not hold, so the upload stays incremental, and a restored cache could only make a deploy skip wrongly (the deploy reads no cache).
 - **The Cloudflare IDs.** `site/wrangler.toml` holds the D1 database ID and the Email Sending account ID as they are: they are identifiers, not credentials. The only secrets are the deploy token and the account ID it authenticates with.
 - **Cost:** about 4 minutes a run (npm installs about 2, the build under 1, the deploy about 1), so about 120 minutes for 30 site-changing pushes a month.
 - **Failing closed:** the job fails on a failed build, list or deploy, and the push's checks show it red.
@@ -464,8 +397,4 @@ The site (docs, landing page and blog) deploys from the public repository's CI: 
 
 **First run:** start it by hand (Actions, Deploy the site, Run workflow, on `main`). The run's summary names the commit and the `pages.dev` address it deployed; the site must be identical to the one the development machine last deployed.
 
-**Left slow, on purpose:** the npm installs of the build read no cache, because a push run reads none (above), and every run uploads through wrangler even when nothing changed, because a runner keeps no deploy record; Pages still uploads only new files.
-
-## Release content in the tag's version job
-
-The pull request's run holds the release's content: the static job runs `scripts/check-release-content.py --release-gate` on every pull request, which checks the declared version's sections, their docs pages and their feature posts (nothing more than the plain check while the declared version is the last recorded release). The tag's version job checks only the version and the commit; it reads no notes. By the [release skill](../skills/release/SKILL.md), a final version's notes link the release post `https://m7gtw.com/blog/m7gtw-<x-y-z>/` (dots as hyphens), which `scripts/publish-release-posts.py` writes once the release is out; a release candidate needs no post. After the release, every gate fails until its posts are published and linked.
+**Left slow, on purpose:** the npm installs of the build read no cache, because the deploy reads none, and every run uploads through wrangler even when nothing changed, because a runner keeps no deploy record; Pages still uploads only new files.

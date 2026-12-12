@@ -49,7 +49,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: ./.github/actions/setup
+      - uses: $/.github/actions/setup
         with:
           tools: helm
           security-tools: "true"
@@ -58,7 +58,7 @@ jobs:
       - name: scripts/security-scan.sh (live advisory data)
         env:
           SECURITY_SCAN_PART: ${{ matrix.part }}
-        run: scripts/security-scan.sh
+        run: PATH="$HOME/.cache/m7gtw-tooling/ci-bin:$PATH" scripts/security-scan.sh
 
   record:
     name: Daily release record
