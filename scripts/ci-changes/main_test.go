@@ -215,3 +215,30 @@ func TestCommand(t *testing.T) {
 		t.Fatal(diag.String())
 	}
 }
+
+func TestPublishedMeasurementsAndTwins(t *testing.T) {
+	realPaths := []string{"docs/performance/trajectory-routing.md", "docs-site/public/performance/trajectory-routing.md", "docs-site/src/content/docs/performance/trajectory-routing.md"}
+	s, unknown := selectPaths(realPaths, exists)
+	p := s.plan(realPaths, false, exists)
+	if len(unknown) != 0 || s.areas != areaSite || !p.Prose || !p.PerformanceTables || len(p.StaticParts) != 0 || len(p.UnitParts) != 0 {
+		t.Fatal(s, p, unknown)
+	}
+	for _, other := range []string{"go.mod", "docs/AGENTS.md", "docs/performance/trajectory-routing.json", "docs-site/public/performance/worker.mjs", "docs-site/public/extra/note.md", "docs-site/public/performance/X\nY/page.md"} {
+		paths := append(slices.Clone(realPaths), other)
+		s, _ := selectPaths(paths, exists)
+		if s.plan(paths, false, exists).Prose {
+			t.Fatal("mixed or invalid change selected prose:", other)
+		}
+	}
+}
+
+func TestOmittedMeasurementTwinStillRequiresVerification(t *testing.T) {
+	for _, name := range []string{"docs/performance/trajectory-routing.md", "docs-site/public/performance/judge-guardrails.md", "docs-site/src/content/docs/performance/guardrail-latency.md"} {
+		paths := []string{name}
+		s, _ := selectPaths(paths, exists)
+		p := s.plan(paths, false, exists)
+		if !p.Prose || !p.PerformanceTables {
+			t.Fatal("missing twin verification", name, p)
+		}
+	}
+}

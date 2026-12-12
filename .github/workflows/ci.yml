@@ -686,12 +686,20 @@ jobs:
         run: sh scripts/build-site.sh
       - name: Confirm edited generated pages survive the site build
         env:
+          TABLES: ${{ fromJSON(needs.changes.outputs.policy).performance_tables }}
           BASE: ${{ github.event.pull_request.base.sha || inputs.base || github.event.before }}
         run: |
           if [[ -n "$BASE" ]] && git merge-base --is-ancestor "$BASE" HEAD 2>/dev/null; then
-            git diff --no-renames --name-only -z "$BASE" HEAD -- docs-site/src/content/docs > "$RUNNER_TEMP/changed-pages"
+            git diff --no-renames --name-only -z "$BASE" HEAD -- docs-site/src/content/docs docs-site/public > "$RUNNER_TEMP/changed-pages"
           else
-            git ls-files -z -- docs-site/src/content/docs > "$RUNNER_TEMP/changed-pages"
+            git ls-files -z -- docs-site/src/content/docs docs-site/public > "$RUNNER_TEMP/changed-pages"
+          fi
+          if [[ "$TABLES" == true ]]; then
+            for name in guardrail-latency judge-guardrails trajectory-routing; do
+              for dir in docs-site/public/performance docs-site/src/content/docs/performance; do
+                printf '%s\0' "$dir/$name.md" >> "$RUNNER_TEMP/changed-pages"
+              done
+            done
           fi
           while IFS= read -r -d '' page; do
             if [[ -n "$(git status --porcelain --untracked-files=all -- "$page")" ]]; then
@@ -699,6 +707,14 @@ jobs:
               exit 1
             fi
           done < "$RUNNER_TEMP/changed-pages"
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        if: fromJSON(needs.changes.outputs.policy).prose && fromJSON(needs.changes.outputs.policy).performance_tables
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Check published figures against the recorded measurements
+        if: fromJSON(needs.changes.outputs.policy).prose && fromJSON(needs.changes.outputs.policy).performance_tables
+        run: go run ./scripts/render-performance-table --check guardrail-latency judge-guardrails trajectory-routing
       - name: Verify documents and release links
         if: fromJSON(needs.changes.outputs.policy).prose
         run: |

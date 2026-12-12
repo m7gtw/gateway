@@ -120,18 +120,31 @@ func selectPaths(paths []string, isDir func(string) bool) (selection, []string) 
 }
 
 var article = regexp.MustCompile(`^site/landing/src/content/blog/en/[a-z0-9-]+\.md$`)
-var doc = regexp.MustCompile(`^(site/landing/src/content/blog/en/|docs-site/src/content/docs/([^/]+/)*|docs/([^/]+/)*)[A-Za-z0-9_.-]+\.md$`)
+var doc = regexp.MustCompile(`^(site/landing/src/content/blog/en/|(docs-site/src/content/docs/|docs/)([A-Za-z0-9_.-]+/)*)[A-Za-z0-9_.-]+\.md$`)
+
+func measuredPage(name string) bool {
+	for _, prefix := range []string{"docs/performance/", "docs-site/public/performance/", "docs-site/src/content/docs/performance/"} {
+		if page, ok := strings.CutPrefix(name, prefix); ok {
+			switch page {
+			case "guardrail-latency.md", "judge-guardrails.md", "trajectory-routing.md":
+				return true
+			}
+		}
+	}
+	return false
+}
 
 type policy struct {
-	Prose        bool     `json:"prose"`
-	HasBlog      bool     `json:"has_blog"`
-	Extended     bool     `json:"extended"`
-	StaticParts  []string `json:"static_parts"`
-	UnitParts    []string `json:"unit_parts"`
-	Contracts    bool     `json:"contracts"`
-	BrowserCount int      `json:"browser_count"`
-	ChangedSpecs []string `json:"changed_specs"`
-	SiteSpecs    []string `json:"site_specs"`
+	PerformanceTables bool     `json:"performance_tables"`
+	Prose             bool     `json:"prose"`
+	HasBlog           bool     `json:"has_blog"`
+	Extended          bool     `json:"extended"`
+	StaticParts       []string `json:"static_parts"`
+	UnitParts         []string `json:"unit_parts"`
+	Contracts         bool     `json:"contracts"`
+	BrowserCount      int      `json:"browser_count"`
+	ChangedSpecs      []string `json:"changed_specs"`
+	SiteSpecs         []string `json:"site_specs"`
 }
 
 func (s *selection) plan(paths []string, extended bool, isFile func(string) bool) policy {
@@ -141,9 +154,10 @@ func (s *selection) plan(paths []string, extended bool, isFile func(string) bool
 	for _, name := range paths {
 		a, known := areas(name)
 		full = full || a == all
-		p.Prose = p.Prose && known && doc.MatchString(name)
+		p.Prose = p.Prose && known && a&areaSite != 0 && (doc.MatchString(name) || measuredPage(name))
+		p.PerformanceTables = p.PerformanceTables || measuredPage(name)
 		p.HasBlog = p.HasBlog || article.MatchString(name)
-		docs = docs || strings.HasPrefix(name, "docs/")
+		docs = docs || (strings.HasPrefix(name, "docs/") && !measuredPage(name))
 		scripts = scripts || anyPrefix(name, "clients/", "scripts/")
 		p.Contracts = p.Contracts || strings.HasPrefix(name, "design-tokens/")
 		if strings.HasSuffix(name, ".spec.mjs") && isFile(name) {

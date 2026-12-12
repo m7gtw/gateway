@@ -45,6 +45,9 @@ var rules = []rule{
 	// a gateway in the guards.
 	{"clients/**", areaGo},
 	// Documentation and the site.
+	{"docs/performance/guardrail-latency.md", areaSite},
+	{"docs/performance/judge-guardrails.md", areaSite},
+	{"docs/performance/trajectory-routing.md", areaSite},
 	{"docs/**", areaGo | areaSite},
 	{"docs-site/**", areaSite},
 	{"site/**", areaSite},
