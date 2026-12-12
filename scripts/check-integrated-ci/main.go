@@ -32,6 +32,7 @@ type result struct{ Status, Conclusion string }
 func (r result) passed() bool { return r.Status == "completed" && r.Conclusion == "success" }
 
 type run struct {
+	Attempt     int `json:"run_attempt"`
 	ID          int64
 	Event, Path string
 	Branch      string `json:"head_branch"`
@@ -42,8 +43,10 @@ type run struct {
 	result
 }
 type job struct {
-	Name  string
-	RunID int64 `json:"run_id"`
+	ID      int64
+	Attempt int `json:"run_attempt"`
+	Name    string
+	RunID   int64 `json:"run_id"`
 	result
 }
 type query func(string, any) error
@@ -138,6 +141,7 @@ func verifyEligible(api query, repo, sha, branches string, out io.Writer) error 
 
 func execute(ctx context.Context, args []string, out io.Writer) error {
 	f := flag.NewFlagSet("check-integrated-ci", flag.ContinueOnError)
+	base := f.String("candidate-base", "", "verify full PR qualification against this pre-push base")
 	repo := f.String("repository", "", "GitHub owner/repository")
 	sha := f.String("sha", "", "tagged commit")
 	branches := f.String("branches", "", "eligible integration branches from Git ancestry")
@@ -146,6 +150,14 @@ func execute(ctx context.Context, args []string, out io.Writer) error {
 	}
 	if f.NArg() != 0 {
 		return errors.New("unexpected arguments")
+	}
+	if *base != "" {
+		id, err := qualifiedPR(github(ctx), *repo, *base, *sha, *branches)
+		if err != nil {
+			return err
+		}
+		_, err = fmt.Fprintln(out, id)
+		return err
 	}
 	return verifyEligible(github(ctx), *repo, *sha, *branches, out)
 }

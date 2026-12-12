@@ -58,23 +58,82 @@ env:
   PYTHONDONTWRITEBYTECODE: "1"
 
 jobs:
+  qualified-push:
+    name: Look for complete qualification on the pre-push base
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.ref_protected && github.event.before != '0000000000000000000000000000000000000000'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    outputs:
+      run: ${{ steps.reuse.outputs.run }}
+      policy: ${{ steps.reuse.outputs.policy }}
+      off: ${{ steps.reuse.outputs.off }}
+      race: ${{ steps.reuse.outputs.race }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.before }}
+          fetch-depth: 0
+          persist-credentials: false
+      - id: range
+        name: Confirm exact single-parent integration against the trusted checkout
+        env:
+          BASE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == "$BASE" && "$(git show -s --format=%P "$GITHUB_SHA")" == "$BASE" ]] || exit 0
+          [[ -f scripts/check-integrated-ci/candidate.go ]] || exit 0
+          if ! git diff --quiet "$BASE" "$GITHUB_SHA" -- .github scripts go.mod go.sum go.work go.work.sum; then exit 0; fi
+          if git diff --quiet "$BASE" "$GITHUB_SHA" -- release/next-version; then exit 0; fi
+          echo "eligible=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        if: steps.range.outputs.eligible == 'true'
+        with:
+          go-version-file: go.mod
+          cache: false
+      - id: reuse
+        name: Verify the complete PR qualification of this range
+        if: steps.range.outputs.eligible == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BASE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          if run=$(GOWORK=off GOTOOLCHAIN=local go run -mod=readonly ./scripts/check-integrated-ci \
+              --candidate-base "$BASE" --repository "$REPO" --sha "$GITHUB_SHA" --branches main) && [[ "$run" =~ ^[1-9][0-9]*$ ]]; then
+            # These tests already passed in the full PR. The push always runs
+            # its own history, privacy and Semgrep checks on the integrated SHA.
+            echo "run=$run" >> "$GITHUB_OUTPUT"
+            echo 'off=false' >> "$GITHUB_OUTPUT"
+            echo 'race=[]' >> "$GITHUB_OUTPUT"
+            echo 'policy={"extended":false,"prose":false,"contracts":false,"static_parts":[],"unit_parts":[],"browser_count":0}' >> "$GITHUB_OUTPUT"
+            echo "Full candidate qualification for this commit: https://github.com/$REPO/actions/runs/$run" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
   changes:
     name: What the change can affect
+    needs: qualified-push
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: read
     outputs:
-      policy: ${{ steps.select.outputs.policy }}
+      reused: ${{ needs.qualified-push.outputs.run }}
+      policy: ${{ needs.qualified-push.outputs.policy || steps.select.outputs.policy }}
       editorial: ${{ steps.select.outputs.editorial }}
       candidate: ${{ steps.select.outputs.candidate }}
-      go: ${{ steps.select.outputs.go }}
-      console: ${{ steps.select.outputs.console }}
-      site: ${{ steps.select.outputs.site }}
+      go: ${{ needs.qualified-push.outputs.off || steps.select.outputs.go }}
+      console: ${{ needs.qualified-push.outputs.off || steps.select.outputs.console }}
+      site: ${{ needs.qualified-push.outputs.off || steps.select.outputs.site }}
       build: ${{ steps.select.outputs.build }}
-      race: ${{ steps.select.outputs.race }}
+      race: ${{ needs.qualified-push.outputs.race || steps.select.outputs.race }}
       race_packages: ${{ steps.select.outputs.race_packages }}
-      fuzz: ${{ steps.select.outputs.fuzz }}
+      fuzz: ${{ needs.qualified-push.outputs.off || steps.select.outputs.fuzz }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -864,7 +923,7 @@ jobs:
   security-scan:
     name: Security scan ${{ matrix.part }}
     needs: [changes, scanner-tools]
-    if: ${{ !fromJSON(needs.changes.outputs.policy).prose }}
+    if: ${{ !needs.changes.outputs.reused && !fromJSON(needs.changes.outputs.policy).prose }}
     strategy:
       fail-fast: false
       matrix:
@@ -1331,6 +1390,7 @@ jobs:
     name: CI
     if: ${{ always() }}
     needs:
+      - qualified-push
       - changes
       - static
       - static-deprecated
@@ -1369,6 +1429,7 @@ jobs:
         env:
           RESULTS: ${{ toJSON(needs) }}
           EVENT: ${{ github.event_name }}
+          PROTECTED_PUSH: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.ref_protected && github.event.before != '0000000000000000000000000000000000000000' }}
           OWN_PR: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
           BOT_PR: ${{ github.event.pull_request.user.login == 'dependabot[bot]' }}
         run: |
@@ -1388,7 +1449,14 @@ jobs:
           build = flag("build") and (os.environ["EVENT"] == "workflow_dispatch" or (pr and own))
           policy = json.loads(plan["policy"])
           expected = {"changes", "hygiene", "semgrep"}
-          if not policy["prose"]:
+          if os.environ.get("PROTECTED_PUSH") == "true":
+              expected.add("qualified-push")
+          receipt = plan.get("reused", "")
+          if receipt != needs.get("qualified-push", {}).get("outputs", {}).get("run", ""):
+              sys.exit("The selection differs from the independent push receipt")
+          if receipt and (os.environ.get("PROTECTED_PUSH") != "true" or not receipt.isascii() or not receipt.isdecimal() or not flag("candidate")):
+              sys.exit("Invalid integrated candidate receipt")
+          if not policy["prose"] and not receipt:
               expected.add("security-scan")
           static = policy["static_parts"]
           if static not in ([], ["checks"], ["checks", "go", "deprecated"]):
@@ -1501,6 +1569,9 @@ jobs:
           test "$BUILD_RESULT" = success
           test "$FULL_CONSOLE" = true && test "$FULL_SITE" = true
           python3 -I -c 'import json, os; assert json.loads(os.environ["FULL_RACE"]) == ["critical"]'
+      - name: Qualified changes for PR ${{ github.event.pull_request.number }} on ${{ github.event.pull_request.base.sha }} at ${{ github.event.pull_request.head.sha }}
+        if: github.event_name == 'pull_request' && needs.changes.outputs.candidate == 'true' && github.event.pull_request.head.repo.full_name == github.repository
+        run: echo "The complete candidate passed on its recorded base."
       - name: Open an issue when main fails
         if: ${{ failure() && (github.event_name == 'push' || github.event_name == 'schedule') && github.ref == 'refs/heads/main' }}
         env:

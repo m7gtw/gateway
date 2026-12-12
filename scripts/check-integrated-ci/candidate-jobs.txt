@@ -1,0 +1,43 @@
+Browser console 1/3
+Browser console 2/3
+Browser console 3/3
+Browser site 1/2
+Browser site 2/2
+CI
+Dependency review
+Dynamic scan 1
+Dynamic scan 2
+Dynamic scan 3
+Dynamic scan floors
+Go tests 1/3
+Go tests 2/3
+Go tests 3/3
+Guards 1
+Guards 2
+Personal data and other products' names (private lists)
+PostgreSQL tests 1/3
+PostgreSQL tests 2/3
+PostgreSQL tests 3/3
+Prepare Go race compilation
+Race critical
+Release binaries for six targets (nothing attached)
+Release build
+Release executables (darwin)
+Release executables (linux)
+Release executables (windows)
+Release image (nothing pushed)
+Release scan and SBOM (linux/amd64)
+Release scan and SBOM (linux/arm64)
+Secrets, commit and description rules, actionlint
+Security scan 1/2
+Security scan 2/2
+Semgrep
+Site build
+Static checks
+Static deprecated
+Static go
+Unit contracts
+Unit scripts
+Unit web
+Verified scanner tools
+What the change can affect
