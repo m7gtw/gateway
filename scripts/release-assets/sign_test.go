@@ -130,7 +130,7 @@ func TestKeylessSigningAndIdempotence(t *testing.T) {
 			t.Fatal(c)
 		}
 	}
-	rows, err := record(s.scope(t), sample)
+	rows, err := record(s.scope(t), sample, "")
 	must(t, err)
 	if len(rows) != 16 {
 		t.Fatal(rows)

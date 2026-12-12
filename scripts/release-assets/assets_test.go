@@ -310,7 +310,7 @@ func TestFinalizeAndRecord(t *testing.T) {
 	r := f.scope(t)
 	data := get(t, f.sbom)
 	stated := checksum(data)
-	_, err := record(r, sample)
+	_, err := record(r, sample, "")
 	hasErr(t, err, "does not list the SBOM")
 	for _, bad := range [][]byte{[]byte("{}"), []byte(`{"bomFormat":"CycloneDX","components":[]}`), []byte(`{"bomFormat":"SPDX","components":[{}]}`), []byte(`{"bomformat":"CycloneDX","components":[{}]}`)} {
 		put(t, f.sbom, bad)
@@ -338,7 +338,7 @@ func TestFinalizeAndRecord(t *testing.T) {
 	put(t, f.sbom, other)
 	_, _, err = finalize(r, sample, f.sums, f.sbom, checksum(other))
 	hasErr(t, err, "another SBOM")
-	rows, err := record(r, sample)
+	rows, err := record(r, sample, "")
 	must(t, err)
 	if len(rows) != 9 {
 		t.Fatal(rows)
@@ -354,18 +354,18 @@ func TestFinalizeAndRecord(t *testing.T) {
 		t.Fatal(signed)
 	}
 	put(t, filepath.Join(f.out, signed[0]+".sigstore.json"), []byte("{}"))
-	_, err = record(r, sample)
+	_, err = record(r, sample, "")
 	hasErr(t, err, "signatures are incomplete")
 	for _, name := range signed {
 		put(t, filepath.Join(f.out, name+".sigstore.json"), []byte("{}"))
 	}
-	rows, err = record(r, sample)
+	rows, err = record(r, sample, "")
 	must(t, err)
 	if len(rows) != 16 {
 		t.Fatal(rows)
 	}
 	put(t, filepath.Join(f.out, openAPI(sample)+".sigstore.json"), []byte("{}"))
-	_, err = record(r, sample)
+	_, err = record(r, sample, "")
 	hasErr(t, err, "exactly the listed files")
 }
 func TestDigestBeforeArchiveAndOrphanRecovery(t *testing.T) {
@@ -421,7 +421,11 @@ func TestCLIAndReplayInputs(t *testing.T) {
 	if again != final || !strings.Contains(diag, "0 added, 0 changed, 0 removed") {
 		t.Fatal(again, diag)
 	}
-	text, _, err := call("record", "--assets", f.out, "--version", sample)
+	for _, refused := range []string{"", f.sums, strings.Repeat("0", 64)} {
+		_, _, err := call("record", "--assets", f.out, "--version", sample, "--sums-sha256", refused)
+		hasErr(t, err, "differs from the digest")
+	}
+	text, _, err := call("record", "--assets", f.out, "--version", sample, "--sums-sha256", strings.TrimSpace(final))
 	must(t, err)
 	var rows []evidence
 	must(t, json.Unmarshal([]byte(text), &rows))

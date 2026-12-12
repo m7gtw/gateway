@@ -1,6 +1,9 @@
 package main
 
 import (
+	"os"
+	"os/exec"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -29,7 +32,10 @@ func TestImageSigningWorkflow(t *testing.T) {
 		t.Fatal(gate, push, record)
 	}
 	contains(t, steps[gate], `[ "$EVENT_VISIBILITY" = public ] && [ "$live" = public ]`)
-	step(t, steps[:push], "pattern: release-scan-*")
+	download := step(t, steps[:push], "pattern: '{release-image,release-binaries,release-scan-linux-amd64,release-scan-linux-arm64}'")
+	contains(t, steps[download], "run-id: ${{ needs.evidence.outputs.run-id }}", "merge-multiple: false")
+	selectArtifacts := step(t, steps[:push], "name: Select the candidate artifacts")
+	contains(t, steps[selectArtifacts], "mv -T candidate/release-image image", "mv -T candidate/release-binaries assets", "candidate/release-scan-linux-amd64/sbom-source.cdx.json")
 	for _, s := range steps[:push+1] {
 		if _, run, ok := strings.Cut(s, "run:"); ok && strings.Contains(run, "cosign") {
 			t.Fatal("unswitched cosign command")
@@ -67,5 +73,40 @@ func TestImageSigningWorkflow(t *testing.T) {
 		contains(t, scan, key+": ${{ steps.scan.outputs."+key+" }}")
 		contains(t, sign, prefix+"needs.evidence.outputs."+key+" }}")
 		contains(t, ci["release-build"], prefix+"needs.release-scan.outputs."+key+" }}")
+	}
+}
+
+func TestCombinedSigningWaitsForBothChildren(t *testing.T) {
+	steps := strings.Split(jobs(t, "release")["publish"], "\n      - ")[1:]
+	block := steps[step(t, steps, "name: Sign the verified image and release files")]
+	_, command, ok := strings.Cut(block, "run: |")
+	if !ok {
+		t.Fatal("missing signing command")
+	}
+	for _, fault := range []string{"neither", "image", "assets"} {
+		t.Run(fault, func(t *testing.T) {
+			root := t.TempDir()
+			dir := filepath.Join(root, "scripts")
+			must(t, os.Mkdir(dir, 0700))
+			for _, signer := range []string{"image", "assets"} {
+				body := "#!/bin/sh\n[ \"$FAULT\" != " + signer + " ] || exit 9\ntouch \"$RUNNER_TEMP/" + signer + "-finished\"\n"
+				must(t, os.WriteFile(filepath.Join(dir, "sign-release-"+signer+".sh"), []byte(body), 0700))
+			}
+			goBin, err := exec.LookPath("go")
+			must(t, err)
+			c := exec.CommandContext(t.Context(), "bash", "-eu", "-o", "pipefail", "-c", command)
+			c.Dir = root
+			c.Env = []string{"HOME=" + root, "PATH=" + filepath.Dir(goBin) + ":/usr/bin:/bin", "RUNNER_TEMP=" + root, "FAULT=" + fault, "REPOSITORY=example", "VERSION=1.2.3", "GITHUB_SHA=sha", "FINAL_SUMS_SHA256=sums", "GOTOOLCHAIN=local"}
+			out, err := c.CombinedOutput()
+			if (err == nil) != (fault == "neither") {
+				t.Fatal(err, string(out))
+			}
+			for _, signer := range []string{"image", "assets"} {
+				_, err := os.Stat(filepath.Join(root, signer+"-finished"))
+				if (err == nil) != (signer != fault) {
+					t.Fatal(signer, err, string(out))
+				}
+			}
+		})
 	}
 }

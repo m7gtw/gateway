@@ -32,7 +32,7 @@ func TestImageSigning(t *testing.T) {
 	fixture := makeImage(t, "amd64", "arm64")
 	imageIDs := []string{fixture.index, fixture.manifests["amd64"], fixture.manifests["arm64"]}
 	rev := strings.Repeat("a", 40)
-	for _, name := range []string{"keyless", "local", "local-bad-sbom", "no-identity", "branch", "other-tag", "wrong-workflow", "foreign-repo", "private-key", "other-registry", "short-sha", "bad-version", "missing-key", "missing-dir", "amd-hash", "arm-hash", "no-hash", "malformed-hash", "bad-index", "bad-arm-manifest", "swapped-manifests", "wrong-index", "missing-approved-index", "external-predicate", "retry", "exhaust", "bad-attempts-zero", "bad-attempts-text", "bad-attempts-negative", "verify-fails", "attest-verify-fails"} {
+	for _, name := range []string{"keyless", "local", "local-bad-sbom", "no-identity", "branch", "other-tag", "wrong-workflow", "foreign-repo", "private-key", "other-registry", "short-sha", "bad-version", "missing-key", "missing-dir", "amd-hash", "arm-hash", "no-hash", "malformed-hash", "bad-index", "bad-arm-manifest", "swapped-manifests", "wrong-index", "missing-approved-index", "external-predicate", "retry", "exhaust", "bad-attempts-zero", "bad-attempts-text", "bad-attempts-negative", "verify-fails", "attest-verify-fails", "amd64-verify-fails", "arm64-verify-fails"} {
 		t.Run(name, func(t *testing.T) {
 			work := t.TempDir()
 			bin := filepath.Join(work, "bin")
@@ -45,7 +45,7 @@ func TestImageSigning(t *testing.T) {
 			put(t, filepath.Join(bin, "go"), []byte("#!/bin/sh\n[ \"$1\" = run ] && [ \"$2\" = ./scripts/release-image ] || exit 81\nshift 2\nexec \"$TEST_IMAGE_TOOL\" -test.run=^TestPublishVerifierProcess$ -- \"$@\"\n"))
 			must(t, os.Chmod(filepath.Join(bin, "go"), 0700))
 			put(t, filepath.Join(bin, "cosign"), []byte(`#!/bin/sh
-printf '%s\037' "$@" >> "$COSIGN_LOG"; printf '\n' >> "$COSIGN_LOG"
+args=$(printf '%s\037' "$@"); printf '%s\n' "$args" >> "$COSIGN_LOG"
 case "$1" in
  sign)
    if [ "$MODE" = keyless ]; then printf tampered > "$WORK/sbom/sbom-linux-amd64.cdx.json"; fi
@@ -55,7 +55,12 @@ case "$1" in
    while [ "$1" != --predicate ]; do shift; done
    cp "$2" "$WORK/$(basename "$2").snapshot";;
  verify) [ "$MODE" != verify-fails ] || exit 1;;
- verify-attestation) [ "$MODE" != attest-verify-fails ] || exit 1;;
+ verify-attestation)
+   [ "$MODE" != attest-verify-fails ] || exit 1
+   if [ -n "${FAULT:-}" ]; then
+     case "$4" in *"@$FAULT") exit 9;; esac
+     printf '%s' "$4" > "$WORK/verified-sibling"
+   fi;;
 esac
 exit 0
 `))
@@ -99,6 +104,10 @@ exit 0
 					env["SBOM_ARM64_SHA256"] = "x"
 					want = "differs"
 				}
+			case "amd64-verify-fails":
+				env["FAULT"] = amd
+			case "arm64-verify-fails":
+				env["FAULT"] = arm
 			case "no-identity":
 				delete(env, "CERTIFICATE_IDENTITY")
 				want = "CERTIFICATE_IDENTITY"
@@ -199,10 +208,19 @@ exit 0
 			}
 			if strings.HasSuffix(name, "verify-fails") {
 				last := "verify"
-				if name == "attest-verify-fails" {
+				if name != "verify-fails" {
 					last = "verify-attestation"
 				}
-				if err == nil || len(verbs) == 0 || verbs[len(verbs)-1] != last {
+				if fault := env["FAULT"]; fault != "" {
+					sibling := amd
+					if fault == amd {
+						sibling = arm
+					}
+					if string(get(t, filepath.Join(work, "verified-sibling"))) != repository+"@"+sibling {
+						t.Fatal("sibling verification did not complete")
+					}
+				}
+				if err == nil || !slices.Contains(verbs, last) {
 					t.Fatal(verbs, err)
 				}
 				return
@@ -252,9 +270,20 @@ exit 0
 			for _, id := range imageIDs[1:] {
 				predicted = append(predicted, append([]string{"verify-attestation", "--type", "cyclonedx", repository + "@" + id}, verifying...))
 			}
+			// Sign the index recursively before any attest or verify. The
+			// two independent platforms may finish in either order.
 			for i, want := range predicted {
-				if !slices.Equal(calls[i], want) {
-					t.Fatalf("call %d: got %q; wanted %q", i, calls[i], want)
+				pos := slices.IndexFunc(calls, func(call []string) bool { return slices.Equal(call, want) })
+				if pos < 0 || (i < 2 && pos != i) || (i >= 2 && pos < 2) {
+					t.Fatalf("misplaced or absent call %q in %q", want, calls)
+				}
+			}
+			for _, id := range imageIDs[1:] {
+				find := func(verb string) int {
+					return slices.IndexFunc(calls, func(call []string) bool { return call[0] == verb && slices.Contains(call, repository+"@"+id) })
+				}
+				if find("attest") >= find("verify-attestation") {
+					t.Fatal("verified before attesting", id)
 				}
 			}
 			if _, err := os.Stat(filepath.Dir(config)); !os.IsNotExist(err) {

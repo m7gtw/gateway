@@ -131,8 +131,8 @@ type evidence struct {
 	Size int64  `json:"size"`
 }
 
-func record(root *os.Root, v string) ([]evidence, error) {
-	listed, sums, err := verify(root, v, "", true, "")
+func record(root *os.Root, v, want string) ([]evidence, error) {
+	listed, sums, err := verify(root, v, want, true, "")
 	if err != nil {
 		return nil, err
 	}

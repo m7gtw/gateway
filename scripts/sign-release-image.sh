@@ -82,9 +82,6 @@ fi
 if [ -n "${INDEX_DIGEST:-}" ] && [ "$index" != "$INDEX_DIGEST" ]; then
   echo "image index differs from the approved INDEX_DIGEST" >&2; exit 1
 fi
-platform_digest() {
-  case "$1" in amd64) printf '%s\n' "$amd64";; arm64) printf '%s\n' "$arm64";; *) return 2;; esac
-}
 # By digest, never by tag: the tag can move, the digest cannot. --recursive
 # also signs each platform manifest, for clients and admission policies that
 # resolve a platform digest. The annotations bind the version and the commit
@@ -99,18 +96,25 @@ with_retries cosign sign "$@" --recursive \
   -a "org.opencontainers.image.version=$version" \
   -a "org.opencontainers.image.revision=$revision" \
   "$repository@$index"
-for arch in amd64 arm64; do
-  with_retries cosign attest "$@" --type cyclonedx --predicate "$private_inputs/sbom-linux-$arch.cdx.json" \
-    "$repository@$(platform_digest "$arch")"
-done
-# Verified as an operator verifies it (https://m7gtw.com/docs/operate/operations/, "Verifying a
-# release image"): the index and each platform manifest carry the version
-# and commit annotations, and each platform has its CycloneDX attestation.
-for ref in "$repository@$index" "$repository@$amd64" "$repository@$arm64"; do
+# Each platform has its own immutable registry subject. Keep signing the index
+# and children first, then attest and verify the two platforms independently.
+platform() {
+  arch=$1
+  ref="$repository@$2"
+  shift 2
+  with_retries cosign attest "$@" --type cyclonedx --predicate "$private_inputs/sbom-linux-$arch.cdx.json" "$ref" || return 1
   verify_with verify -a "org.opencontainers.image.version=$version" \
-    -a "org.opencontainers.image.revision=$revision" "$ref" >/dev/null
-done
-for arch in amd64 arm64; do
-  verify_with verify-attestation --type cyclonedx "$repository@$(platform_digest "$arch")" >/dev/null
-done
+    -a "org.opencontainers.image.revision=$revision" "$ref" >/dev/null || return 1
+  verify_with verify-attestation --type cyclonedx "$ref" >/dev/null
+}
+platform amd64 "$amd64" "$@" &
+amd_pid=$!
+platform arm64 "$arm64" "$@" &
+arm_pid=$!
+status=0
+verify_with verify -a "org.opencontainers.image.version=$version" \
+  -a "org.opencontainers.image.revision=$revision" "$repository@$index" >/dev/null || status=1
+wait "$amd_pid" || status=1
+wait "$arm_pid" || status=1
+[ "$status" -eq 0 ] || exit 1
 echo "signed $repository@$index ($version, $revision) and attested both platform SBOMs"

@@ -115,7 +115,7 @@ func TestPromotionAndReleasePageWorkflow(t *testing.T) {
 	release := jobs(t, "release")
 	publish, page := release["publish"], release["release-page"]
 	contains(t, publish, "needs: [version, evidence]", "environment: release", "SUMS_SHA256: ${{ needs.evidence.outputs.sums-sha256 }}", "final-sums-sha256: ${{ steps.assets.outputs.sums-sha256 }}", "record-sha256: ${{ steps.stated.outputs.record-sha256 }}")
-	if strings.Count(publish, "run-id: ${{ needs.evidence.outputs.run-id }}") != 3 || strings.Contains(publish, "go build") {
+	if strings.Count(publish, "run-id: ${{ needs.evidence.outputs.run-id }}") != 1 || strings.Contains(publish, "go build") {
 		t.Fatal("artifact provenance or unexpected rebuild")
 	}
 	steps := strings.Split(publish, "\n      - ")[1:]
@@ -126,7 +126,7 @@ func TestPromotionAndReleasePageWorkflow(t *testing.T) {
 	attest := step(t, steps, "subject-checksums:")
 	record := step(t, steps, "release-assets record")
 	upload := step(t, steps, "name: release-assets")
-	if !(final < push && push < chart && chart < sign && sign < attest && attest < record && record < upload) {
+	if !(final < push && push < sign && sign < chart && chart < attest && attest < record && record < upload) {
 		t.Fatal("release steps reordered")
 	}
 	contains(t, steps[final], `--sums-sha256 "$SUMS_SHA256"`, `--sbom "$RUNNER_TEMP/evidence/sbom-source.cdx.json" --sbom-sha256 "$SBOM_SHA256"`, "SBOM_SHA256: ${{ needs.evidence.outputs.sbom-source-sha256 }}")
@@ -135,7 +135,7 @@ func TestPromotionAndReleasePageWorkflow(t *testing.T) {
 	}
 	contains(t, steps[sign], "CERTIFICATE_IDENTITY: ${{ github.server_url }}/${{ github.workflow_ref }}", `scripts/sign-release-assets.sh keyless "$RUNNER_TEMP/assets" "$VERSION" "$FINAL_SUMS_SHA256"`, "FINAL_SUMS_SHA256: ${{ steps.assets.outputs.sums-sha256 }}")
 	contains(t, steps[attest], "actions/attest-build-provenance@", "subject-checksums: ${{ runner.temp }}/assets/SHA256SUMS")
-	contains(t, steps[record], `--sums-sha256 "$FINAL_SUMS_SHA256" --final`, "FINAL_SUMS_SHA256: ${{ steps.assets.outputs.sums-sha256 }}")
+	contains(t, steps[record], `--sums-sha256 "$FINAL_SUMS_SHA256" > "$RUNNER_TEMP/assets.json"`, "FINAL_SUMS_SHA256: ${{ steps.assets.outputs.sums-sha256 }}")
 	before, _, _ := strings.Cut(steps[record], "run:")
 	if strings.Contains(before, "if:") {
 		t.Fatal("conditional release record")
@@ -162,8 +162,8 @@ func TestPromotionAndReleasePageWorkflow(t *testing.T) {
 			t.Fatal("unexpected release write permission", name)
 		}
 	}
-	contains(t, page, "needs: [version, publish]", "name: release-assets", `--assets "$RUNNER_TEMP/assets"`, "RECORD_SHA256: ${{ needs.publish.outputs.record-sha256 }}", "FINAL_SUMS_SHA256: ${{ needs.publish.outputs.final-sums-sha256 }}", "VERSION: ${{ needs.version.outputs.version }}", `--record "$RUNNER_TEMP/record/release.json" --record-sha256 "$RECORD_SHA256"`)
-	verify := strings.Index(page, "release-assets verify --assets \"$RUNNER_TEMP/assets\" --version \"$VERSION\" \\\n            --sums-sha256 \"$FINAL_SUMS_SHA256\" --final")
+	contains(t, page, "needs: [version, publish]", "pattern: '{release-assets,release-record}'", `--assets "$RUNNER_TEMP/published/release-assets"`, "RECORD_SHA256: ${{ needs.publish.outputs.record-sha256 }}", "FINAL_SUMS_SHA256: ${{ needs.publish.outputs.final-sums-sha256 }}", "VERSION: ${{ needs.version.outputs.version }}", `--record "$RUNNER_TEMP/published/release-record/release.json" --record-sha256 "$RECORD_SHA256"`)
+	verify := strings.Index(page, "release-assets verify --assets \"$RUNNER_TEMP/published/release-assets\" --version \"$VERSION\" \\\n            --sums-sha256 \"$FINAL_SUMS_SHA256\" --final")
 	create := strings.Index(page, "go run ./scripts/github-release create")
 	if verify < 0 || create < 0 || verify >= create {
 		t.Fatal("release page uses unverified assets")

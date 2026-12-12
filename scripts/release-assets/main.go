@@ -87,7 +87,7 @@ func run(args []string, out, diag io.Writer) error {
 		dir := fs.String("assets", "", "assets directory")
 		var want, sbom, stated string
 		var final bool
-		if cmd == "verify" || cmd == "finalize" {
+		if cmd == "verify" || cmd == "finalize" || cmd == "record" {
 			fs.StringVar(&want, "sums-sha256", "", "trusted SHA256SUMS digest")
 		}
 		if cmd == "verify" {
@@ -103,6 +103,15 @@ func run(args []string, out, diag io.Writer) error {
 		if fs.NArg() != 0 || *dir == "" {
 			return errors.New("--assets is required")
 		}
+		bad := false
+		fs.Visit(func(f *flag.Flag) {
+			if f.Name == "sums-sha256" && want == "" {
+				bad = true
+			}
+		})
+		if bad {
+			return errors.New("SHA256SUMS differs from the digest the build job recorded")
+		}
 		path, err := filepath.Abs(*dir)
 		if err != nil {
 			return err
@@ -114,15 +123,6 @@ func run(args []string, out, diag io.Writer) error {
 		defer root.Close()
 		switch cmd {
 		case "verify":
-			bad := false
-			fs.Visit(func(f *flag.Flag) {
-				if f.Name == "sums-sha256" && want == "" {
-					bad = true
-				}
-			})
-			if bad {
-				return errors.New("SHA256SUMS differs from the digest the build job recorded")
-			}
 			listed, digest, err := verify(root, *v, want, final, "")
 			if err != nil {
 				return err
@@ -147,7 +147,7 @@ func run(args []string, out, diag io.Writer) error {
 			_, err = fmt.Fprintln(out, digest)
 			return err
 		case "record":
-			entries, err := record(root, *v)
+			entries, err := record(root, *v, want)
 			if err != nil {
 				return err
 			}
