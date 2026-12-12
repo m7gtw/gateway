@@ -16,7 +16,7 @@ checks)
   # against lists that are secrets, in the private-lists job.
   try go run ./scripts/check-public-tree
   try go run ./scripts/check-product-name
-  try python3 scripts/check-engine-names.py
+  try go run ./scripts/check-engine-names
   try go run ./scripts/check-tracked-artifacts
   try python3 scripts/check-pinned-deps.py
   try python3 scripts/check-security-inputs.py

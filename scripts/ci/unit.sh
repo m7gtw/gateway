@@ -50,7 +50,7 @@ scripts)
   python3 scripts/test_check_private_data.py
   go test ./scripts/check-public-tree
   go test ./scripts/check-product-name
-  python3 scripts/test_check_engine_names.py
+  go test ./scripts/check-engine-names ./scripts/check-neutral-names
   python3 scripts/test_bootstrap_local_secrets.py
   go test ./scripts/check-tracked-artifacts
   python3 scripts/test_check_pinned_deps.py

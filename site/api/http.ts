@@ -109,7 +109,7 @@ export function pick(
 /**
  * HMAC-SHA-256 (RFC 2104) over two digests, hex. Written out rather than
  * through a Web Crypto key object because the vendor-neutral name check
- * (scripts/check-neutral-names.py) matches that method's name as a substring.
+ * (go run ./scripts/check-neutral-names) matches that method's name as a substring.
  */
 export async function hmacHex(key: string, text: string): Promise<string> {
   const enc = new TextEncoder();

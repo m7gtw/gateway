@@ -891,12 +891,20 @@ jobs:
             range="$BEFORE..$HEAD"
           fi
           python3 scripts/check-private-data.py --require-list --commits "$range"
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Build the neutral name checker and its protected list test
+        run: |
+          go build -o "$RUNNER_TEMP/check-neutral-names" ./scripts/check-neutral-names
+          go test -c -o "$RUNNER_TEMP/check-neutral-names.test" ./scripts/check-neutral-names
       - name: Other products' names
         env:
           NEUTRAL_NAMES_LIST: ${{ secrets.NEUTRAL_NAMES_LIST }}
         run: |
-          python3 scripts/check-neutral-names.py --require-list
-          python3 scripts/test_check_neutral_names.py
+          "$RUNNER_TEMP/check-neutral-names" --require-list
+          "$RUNNER_TEMP/check-neutral-names.test" -test.run=^TestProtectedListContract$ -require-private-list
 
   semgrep:
     name: Semgrep

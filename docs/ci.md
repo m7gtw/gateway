@@ -39,7 +39,7 @@ Each job is one command. "When" says whether a pull request runs it: `always`, o
 | Unit web | `scripts/ci/unit.sh web` | console and site unit tests, builds and link check | site or shared changes | the rest of it, 15 |
 | Unit console | `scripts/ci/unit.sh console` | console unit tests | isolated console changes | 15 minute limit |
 | Secrets, commit and description rules, actionlint | workflow steps | gitleaks over the history, task IDs, the description's [verification and review record](#the-pull-requests-description), actionlint | always | 3 to 4, 15 |
-| Personal data and other products' names | `scripts/check-private-data.py`, `scripts/check-neutral-names.py` | two lists kept as repository secrets | always (not from a fork) | 1, 10 |
+| Personal data and other products' names | `scripts/check-private-data.py`, `go run ./scripts/check-neutral-names` | two lists kept as repository secrets | always (not from a fork) | 1, 10 |
 | Semgrep | `scripts/semgrep-scan.py` | security rules at a pinned commit | every PR and push, with exact candidate reuse on protected main | 2 to 3, 15 |
 | Security scan 1/2, 2/2 | `scripts/security-scan.sh` | govulncheck, gosec, npm audit, Trivy, licences, with live advisory data | code-bearing changes | 4 to 6 each, 15 |
 | Dependency review | `actions/dependency-review-action` | a new dependency with a known vulnerability or a licence outside the policy | always (pull request only) | under 1, 10 |

@@ -7,6 +7,8 @@ import (
 	"maps"
 	"os"
 	"slices"
+
+	"github.com/m7gtw/gateway/scripts/internal/featurecatalog"
 )
 
 // catalogIDs reads a supplied source tree while the caller runs the command
@@ -23,7 +25,7 @@ func catalogIDs(args []string, out, diag io.Writer) int {
 		return 1
 	}
 	defer root.Close()
-	flags, _, err := flagsFrom(root.FS(), 1)
+	flags, _, err := featurecatalog.Read(root.FS(), 1)
 	if err == nil {
 		err = json.NewEncoder(out).Encode(slices.Sorted(maps.Keys(flags)))
 	}

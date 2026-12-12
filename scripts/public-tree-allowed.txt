@@ -61,7 +61,6 @@ internal/gateway/testdata/prompt_compression/code_review.json process-name
 # defaults and console build the packaging reads; a copy of the contract the scanner treats as generated; commands run
 # from the console's folder; the maintainers' flag-reference step.
 .gitignore missing-path
-scripts/check-neutral-names.py missing-path
 scripts/check-public-tree/rules.go missing-path
 scripts/offline_bundle.py missing-path
 scripts/prepare-offline-bundle.py missing-path

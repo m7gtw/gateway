@@ -1,0 +1,540 @@
+{
+  "files": {
+    "internal/config/config.go": "package config\n\nvar FeatureCatalog = []FeatureDefinition{\n__GENERATED_FLAGS__\n\t{\"analytics_store_usage\", \"Observability\", \"Usage reads the analytics store\"},\n\t{\"metrics_endpoint\", \"Observability\", \"GET /metrics\"},\n}\n",
+    "internal/config/storage.go": "package config\n\ntype Storage struct {\n\tDatabase DatabaseConfig `yaml:\"database\"`\n\t// postgres in a comment is prose\n}\n\nconst engine = \"postgres\"\n\nvar engines = map[DatabaseEngine]int{DatabaseEnginePostgres: 1}\n\nconst env = \"GATEWAY_DATABASE_AUTO_MIGRATE\"\n",
+    "internal/gateway/cache.go": "package gateway\n\ntype view struct {\n\tEndpoint string `json:\"endpoint,omitempty\"`\n\tURL string `json:\"url_configured\"`\n}\n\nvar body = map[string]any{\"database_settings\": 1, \"source\": \"clickhouse\"}\n",
+    "internal/config/storage_test.go": "package config\n\nconst testEnv = \"GATEWAY_TEST_CLICKHOUSE_ADDRESS\"\n",
+    "internal/clickhousestore/store.go": "package clickhousestore\n\ntype Settings struct {\n\tX int `json:\"clickhouse_x\"`\n}\n",
+    "internal/gateway/kind.go": "package gateway\n\nfunc kind(b string) int {\n\tswitch b {\n\tcase \"redis\":\n\t\treturn 1\n\t}\n\tslog.String(\"postgres_error\", \"x\")\n\treturn 0\n}\n",
+    "cmd/tool/main.go": "package main\n\nvar url = flag.String(\"database-url\", \"\", \"the database\")\nvar quiet = flag.BoolVar(&q, \"quiet\", false, \"\")\n",
+    "cmd/gateway/migrate.go": "package main\n\nfunc parse(arg string) bool { return arg == \"--plan\" || strings.HasPrefix(arg, \"--file=\") }\n",
+    "deploy/helm/gateway/templates/gateway.yaml": "{{/* GATEWAY_POSTGRES_PASSWORD in a template comment is prose */}}\nenv:\n  - {name: GATEWAY_ANALYTICS_STORE_USER, value: gateway}\n  - name: POSTGRES_PASSWORD # the engine image's own variable\n    valueFrom:\n      secretKeyRef: {name: gateway-secrets, key: GATEWAY_DATABASE_PASSWORD}\n",
+    "deploy/docker/compose.yaml": "services:\n  gateway:\n    environment:\n      GATEWAY_ANALYTICS_STORE_USER: ${GATEWAY_ANALYTICS_STORE_USER:-gateway}\n  clickhouse:\n    profiles: [analytics-store]\n    environment:\n      CLICKHOUSE_PASSWORD: ${GATEWAY_ANALYTICS_STORE_PASSWORD:-}\n",
+    "deploy/validation/test-services/compose.yaml": "x: ${GATEWAY_TEST_POSTGRES_IMAGE}\n",
+    "config/gateway.yaml": "storage:\n  database_url_env: GATEWAY_DATABASE_URL # not GATEWAY_POSTGRES_URL\nanalytics_store:\n  engine: clickhouse\n  username_env: ANALYTICS_STORE_USER\n",
+    "web/src/parameterCatalog.generated.json": "{\"version\": 1, \"parameters\": [{\"key\": \"storage.database.max_connections\", \"group\": \"database\"}]}",
+    "deploy/helm/gateway/values.schema.json": "{\"type\": \"object\", \"properties\": {\"database\": {\"type\": \"object\", \"properties\": {\"engine\": {\"type\": \"string\", \"enum\": [\"postgres\"]}}}, \"analyticsStore\": {\"type\": \"object\", \"properties\": {\"bundled\": {\"type\": \"object\", \"properties\": {\"enabled\": {\"type\": \"boolean\"}}}}}}}",
+    "api/openapi.yaml": "openapi: 3.1.0\npaths:\n  /api/v1/admin/cache-backend:\n    get:\n      parameters:\n        - {name: from, in: query, schema: {type: string}}\n      description: 'reads redis_url: never'\n      responses:\n        '200':\n          description: |\n            postgres: prose in a block scalar\ncomponents:\n  schemas:\n    CacheBackendView:\n      properties:\n        url: {type: string, description: 'redis:// URL'}\n        source: {type: string, enum: [clickhouse, postgresql]}\n"
+  },
+  "cases": [
+    {
+      "case": "a_reintroduced_engine_name_fails_in_every_source",
+      "changes": [
+        {
+          "file": "internal/config/storage.go",
+          "before": "\tDatabase DatabaseConfig `yaml:\"database\"`\n",
+          "after": "\tDatabase DatabaseConfig `yaml:\"postgres\"`\n"
+        }
+      ],
+      "violations": [
+        "internal/config/storage.go: go-tag name 'postgres' carries the engine name 'postgres'"
+      ]
+    },
+    {
+      "case": "a_reintroduced_engine_name_fails_in_every_source",
+      "changes": [
+        {
+          "file": "internal/config/storage.go",
+          "before": "\tDatabase DatabaseConfig `yaml:\"database\"`\n",
+          "after": "\tDatabase DatabaseConfig `yaml:\"clickhouse\"`\n"
+        }
+      ],
+      "violations": [
+        "internal/config/storage.go: go-tag name 'clickhouse' carries the engine name 'clickhouse'"
+      ]
+    },
+    {
+      "case": "a_reintroduced_engine_name_fails_in_every_source",
+      "changes": [
+        {
+          "file": "internal/gateway/cache.go",
+          "before": "\tURL string `json:\"url_configured\"`\n",
+          "after": "\tURL string `json:\"redis_url_configured\"`\n"
+        }
+      ],
+      "violations": [
+        "internal/gateway/cache.go: go-tag name 'redis_url_configured' carries the engine name 'redis'"
+      ]
+    },
+    {
+      "case": "a_reintroduced_engine_name_fails_in_every_source",
+      "changes": [
+        {
+          "file": "internal/gateway/cache.go",
+          "before": "var body = map[string]any{\"database_settings\": 1, \"source\": \"clickhouse\"}\n",
+          "after": "var body = map[string]any{\"postgres_settings\": 1, \"source\": \"clickhouse\"}\n"
+        }
+      ],
+      "violations": [
+        "internal/gateway/cache.go: go-key name 'postgres_settings' carries the engine name 'postgres'"
+      ]
+    },
+    {
+      "case": "a_reintroduced_engine_name_fails_in_every_source",
+      "changes": [
+        {
+          "file": "internal/config/storage.go",
+          "before": "const env = \"GATEWAY_DATABASE_AUTO_MIGRATE\"\n",
+          "after": "const env = \"GATEWAY_MYSQL_AUTO_MIGRATE\"\n"
+        }
+      ],
+      "violations": [
+        "internal/config/storage.go: env name 'GATEWAY_MYSQL_AUTO_MIGRATE' carries the engine name 'mysql'"
+      ]
+    },
+    {
+      "case": "a_reintroduced_engine_name_fails_in_every_source",
+      "changes": [
+        {
+          "file": "internal/config/config.go",
+          "before": "\t{\"metrics_endpoint\", \"Observability\", \"GET /metrics\"},\n",
+          "after": "\t{\"prometheus_metrics\", \"Observability\", \"GET /metrics\"},\n"
+        }
+      ],
+      "violations": [
+        "internal/config/config.go: feature name 'prometheus_metrics' carries the engine name 'prometheus'"
+      ]
+    },
+    {
+      "case": "a_reintroduced_engine_name_fails_in_every_source",
+      "changes": [
+        {
+          "file": "web/src/parameterCatalog.generated.json",
+          "before": "{\"version\": 1, \"parameters\": [{\"key\": \"storage.database.max_connections\", \"group\": \"database\"}]}",
+          "after": "{\"version\": 1, \"parameters\": [{\"key\": \"storage.pg.max_connections\", \"group\": \"database\"}]}"
+        }
+      ],
+      "violations": [
+        "web/src/parameterCatalog.generated.json: registry name 'storage.pg.max_connections' carries the engine name 'pg'"
+      ]
+    },
+    {
+      "case": "a_reintroduced_engine_name_fails_in_every_source",
+      "changes": [
+        {
+          "file": "web/src/parameterCatalog.generated.json",
+          "before": "{\"version\": 1, \"parameters\": [{\"key\": \"storage.database.max_connections\", \"group\": \"database\"}]}",
+          "after": "{\"version\": 1, \"parameters\": [{\"key\": \"storage.database.max_connections\", \"group\": \"duckdb\"}]}"
+        }
+      ],
+      "violations": [
+        "web/src/parameterCatalog.generated.json: registry name 'duckdb' carries the engine name 'duckdb'"
+      ]
+    },
+    {
+      "case": "a_reintroduced_engine_name_fails_in_every_source",
+      "changes": [
+        {
+          "file": "deploy/helm/gateway/values.schema.json",
+          "before": "{\"type\": \"object\", \"properties\": {\"database\": {\"type\": \"object\", \"properties\": {\"engine\": {\"type\": \"string\", \"enum\": [\"postgres\"]}}}, \"analyticsStore\": {\"type\": \"object\", \"properties\": {\"bundled\": {\"type\": \"object\", \"properties\": {\"enabled\": {\"type\": \"boolean\"}}}}}}}",
+          "after": "{\"type\": \"object\", \"properties\": {\"database\": {\"type\": \"object\", \"properties\": {\"engine\": {\"type\": \"string\", \"enum\": [\"postgres\"]}}}, \"clickhouse\": {\"type\": \"object\", \"properties\": {\"bundled\": {\"type\": \"object\", \"properties\": {\"enabled\": {\"type\": \"boolean\"}}}}}}}"
+        }
+      ],
+      "violations": [
+        "deploy/helm/gateway/values.schema.json: helm name 'clickhouse' carries the engine name 'clickhouse'"
+      ]
+    },
+    {
+      "case": "a_reintroduced_engine_name_fails_in_every_source",
+      "changes": [
+        {
+          "file": "deploy/helm/gateway/values.schema.json",
+          "before": "{\"type\": \"object\", \"properties\": {\"database\": {\"type\": \"object\", \"properties\": {\"engine\": {\"type\": \"string\", \"enum\": [\"postgres\"]}}}, \"analyticsStore\": {\"type\": \"object\", \"properties\": {\"bundled\": {\"type\": \"object\", \"properties\": {\"enabled\": {\"type\": \"boolean\"}}}}}}}",
+          "after": "{\"type\": \"object\", \"properties\": {\"database\": {\"type\": \"object\", \"properties\": {\"engine\": {\"type\": \"string\", \"enum\": [\"postgres\"]}}}, \"analyticsStore\": {\"type\": \"object\", \"properties\": {\"bundled\": {\"type\": \"object\", \"properties\": {\"redisEnabled\": {\"type\": \"boolean\"}}}}}}}"
+        }
+      ],
+      "violations": [
+        "deploy/helm/gateway/values.schema.json: helm name 'analyticsStore.bundled.redisEnabled' carries the engine name 'redis'"
+      ]
+    },
+    {
+      "case": "a_reintroduced_engine_name_fails_in_every_source",
+      "changes": [
+        {
+          "file": "api/openapi.yaml",
+          "before": "        url: {type: string, description: 'redis:// URL'}\n",
+          "after": "        redis_url: {type: string, description: 'redis:// URL'}\n"
+        }
+      ],
+      "violations": [
+        "api/openapi.yaml: openapi name 'components.schemas.CacheBackendView.properties.redis_url' carries the engine name 'redis'"
+      ]
+    },
+    {
+      "case": "a_reintroduced_engine_name_fails_in_every_source",
+      "changes": [
+        {
+          "file": "api/openapi.yaml",
+          "before": "        source: {type: string, enum: [clickhouse, postgresql]}\n",
+          "after": "        source: {type: string, valkey_mode: x, enum: [clickhouse, postgresql]}\n"
+        }
+      ],
+      "violations": [
+        "api/openapi.yaml: openapi name 'components.schemas.CacheBackendView.properties.source.valkey_mode' carries the engine name 'valkey'"
+      ]
+    },
+    {
+      "case": "a_reintroduced_engine_name_fails_in_every_source",
+      "changes": [
+        {
+          "file": "api/openapi.yaml",
+          "before": "    CacheBackendView:\n",
+          "after": "    RedisCacheView:\n"
+        }
+      ],
+      "violations": [
+        "api/openapi.yaml: openapi name 'components.schemas.RedisCacheView' carries the engine name 'redis'"
+      ]
+    },
+    {
+      "case": "a_reintroduced_engine_name_fails_in_every_source",
+      "changes": [
+        {
+          "file": "api/openapi.yaml",
+          "before": "        - {name: from, in: query, schema: {type: string}}\n",
+          "after": "        - {name: kafka_topic, in: query, schema: {type: string}}\n"
+        }
+      ],
+      "violations": [
+        "api/openapi.yaml: openapi name 'paths.get.parameters[].name=kafka_topic' carries the engine name 'kafka'"
+      ]
+    },
+    {
+      "case": "a_reintroduced_engine_name_fails_in_every_source",
+      "changes": [
+        {
+          "file": "deploy/helm/gateway/templates/gateway.yaml",
+          "before": "      secretKeyRef: {name: gateway-secrets, key: GATEWAY_DATABASE_PASSWORD}\n",
+          "after": "      secretKeyRef: {name: gateway-secrets, key: GATEWAY_POSTGRES_PASSWORD}\n"
+        }
+      ],
+      "violations": [
+        "deploy/helm/gateway/templates/gateway.yaml: deploy name 'GATEWAY_POSTGRES_PASSWORD' carries the engine name 'postgres'"
+      ]
+    },
+    {
+      "case": "a_reintroduced_engine_name_fails_in_every_source",
+      "changes": [
+        {
+          "file": "deploy/helm/gateway/templates/gateway.yaml",
+          "before": "  - {name: GATEWAY_ANALYTICS_STORE_USER, value: gateway}\n",
+          "after": "  - {name: GATEWAY_CLICKHOUSE_USER, value: gateway}\n"
+        }
+      ],
+      "violations": [
+        "deploy/helm/gateway/templates/gateway.yaml: deploy name 'GATEWAY_CLICKHOUSE_USER' carries the engine name 'clickhouse'"
+      ]
+    },
+    {
+      "case": "a_reintroduced_engine_name_fails_in_every_source",
+      "changes": [
+        {
+          "file": "deploy/docker/compose.yaml",
+          "before": "    profiles: [analytics-store]\n",
+          "after": "    profiles: [clickhouse]\n"
+        }
+      ],
+      "violations": [
+        "deploy/docker/compose.yaml: deploy name 'profile clickhouse' carries the engine name 'clickhouse'"
+      ]
+    },
+    {
+      "case": "a_reintroduced_engine_name_fails_in_every_source",
+      "changes": [
+        {
+          "file": "deploy/docker/compose.yaml",
+          "before": "      GATEWAY_ANALYTICS_STORE_USER: ${GATEWAY_ANALYTICS_STORE_USER:-gateway}\n",
+          "after": "      GATEWAY_REDIS_URL: x\n"
+        }
+      ],
+      "violations": [
+        "deploy/docker/compose.yaml: deploy name 'GATEWAY_REDIS_URL' carries the engine name 'redis'"
+      ]
+    },
+    {
+      "case": "a_reintroduced_engine_name_fails_in_every_source",
+      "changes": [
+        {
+          "file": "config/gateway.yaml",
+          "before": "  username_env: ANALYTICS_STORE_USER\n",
+          "after": "  username_env: CLICKHOUSE_USER\n"
+        }
+      ],
+      "violations": [
+        "config/gateway.yaml: deploy name 'CLICKHOUSE_USER' carries the engine name 'clickhouse'"
+      ]
+    },
+    {
+      "case": "a_reintroduced_engine_name_fails_in_every_source",
+      "changes": [
+        {
+          "file": "cmd/tool/main.go",
+          "before": "var url = flag.String(\"database-url\", \"\", \"the database\")\n",
+          "after": "var url = flag.String(\"postgres-url\", \"\", \"the database\")\n"
+        }
+      ],
+      "violations": [
+        "cmd/tool/main.go: flag name 'postgres-url' carries the engine name 'postgres'"
+      ]
+    },
+    {
+      "case": "a_reintroduced_engine_name_fails_in_every_source",
+      "changes": [
+        {
+          "file": "cmd/tool/main.go",
+          "before": "var quiet = flag.BoolVar(&q, \"quiet\", false, \"\")\n",
+          "after": "var quiet = flag.BoolVar(&q, \"redis-quiet\", false, \"\")\n"
+        }
+      ],
+      "violations": [
+        "cmd/tool/main.go: flag name 'redis-quiet' carries the engine name 'redis'"
+      ]
+    },
+    {
+      "case": "a_reintroduced_engine_name_fails_in_every_source",
+      "changes": [
+        {
+          "file": "cmd/gateway/migrate.go",
+          "before": "func parse(arg string) bool { return arg == \"--plan\" || strings.HasPrefix(arg, \"--file=\") }\n",
+          "after": "func parse(arg string) bool { return arg == \"--postgres-plan\" || strings.HasPrefix(arg, \"--file=\") }\n"
+        }
+      ],
+      "violations": [
+        "cmd/gateway/migrate.go: flag name 'postgres-plan' carries the engine name 'postgres'"
+      ]
+    },
+    {
+      "case": "a_test_support_package_keeps_its_test_variable_names",
+      "changes": [
+        {
+          "file": "scripts/test-support-packages.txt",
+          "before": "",
+          "after": "# comment\ninternal/testservices\n"
+        },
+        {
+          "file": "internal/testservices/testservices.go",
+          "before": "",
+          "after": "package testservices\n\nconst address = \"GATEWAY_TEST_CLICKHOUSE_ADDRESS\"\n"
+        }
+      ]
+    },
+    {
+      "case": "a_test_support_package_keeps_its_test_variable_names",
+      "changes": [
+        {
+          "file": "scripts/test-support-packages.txt",
+          "before": "",
+          "after": "# comment\ninternal/testservices\n"
+        },
+        {
+          "file": "internal/testservices/testservices.go",
+          "before": "",
+          "after": "package testservices\n\nconst address = \"GATEWAY_TEST_CLICKHOUSE_ADDRESS\"\n"
+        },
+        {
+          "file": "internal/other/other.go",
+          "before": "",
+          "after": "package testservices\n\nconst address = \"GATEWAY_TEST_CLICKHOUSE_ADDRESS\"\n"
+        }
+      ],
+      "violations": [
+        "internal/other/other.go: env name 'GATEWAY_TEST_CLICKHOUSE_ADDRESS' carries the engine name 'clickhouse'"
+      ]
+    },
+    {
+      "case": "a_test_support_package_keeps_its_test_variable_names",
+      "changes": [
+        {
+          "file": "scripts/test-support-packages.txt",
+          "before": "",
+          "after": "# comment\ninternal/testservices\n"
+        },
+        {
+          "file": "internal/testservices/testservices.go",
+          "before": "",
+          "after": "package testservices\n\nconst address = \"GATEWAY_TEST_CLICKHOUSE_ADDRESS\"\n"
+        },
+        {
+          "file": "internal/testservices/sub/sub.go",
+          "before": "",
+          "after": "package testservices\n\nconst address = \"GATEWAY_TEST_CLICKHOUSE_ADDRESS\"\n"
+        }
+      ],
+      "violations": [
+        "internal/testservices/sub/sub.go: env name 'GATEWAY_TEST_CLICKHOUSE_ADDRESS' carries the engine name 'clickhouse'"
+      ]
+    },
+    {
+      "case": "allowlist_entries_need_a_match_in_their_files",
+      "changes": [
+        {
+          "file": "internal/config/storage.go",
+          "before": "const env = \"GATEWAY_DATABASE_AUTO_MIGRATE\"\n",
+          "after": "const env = \"GATEWAY_POSTGRES_AUTO_MIGRATE\"\n"
+        }
+      ],
+      "stale": [
+        "helm 'memcached' in '.*' (stale)"
+      ],
+      "exceptions": [
+        [
+          "env",
+          "GATEWAY_POSTGRES_AUTO_MIGRATE",
+          "internal/config/storage\\.go",
+          "retired"
+        ],
+        [
+          "helm",
+          "memcached",
+          ".*",
+          "stale"
+        ]
+      ]
+    },
+    {
+      "case": "allowlist_entries_need_a_match_in_their_files",
+      "changes": [
+        {
+          "file": "internal/config/storage.go",
+          "before": "const env = \"GATEWAY_DATABASE_AUTO_MIGRATE\"\n",
+          "after": "const env = \"GATEWAY_POSTGRES_AUTO_MIGRATE\"\n"
+        },
+        {
+          "file": "internal/gateway/cache.go",
+          "before": "",
+          "after": "const other = \"GATEWAY_POSTGRES_AUTO_MIGRATE\"\n"
+        }
+      ],
+      "violations": [
+        "internal/gateway/cache.go: env name 'GATEWAY_POSTGRES_AUTO_MIGRATE' carries the engine name 'postgres'"
+      ],
+      "stale": [
+        "helm 'memcached' in '.*' (stale)"
+      ],
+      "exceptions": [
+        [
+          "env",
+          "GATEWAY_POSTGRES_AUTO_MIGRATE",
+          "internal/config/storage\\.go",
+          "retired"
+        ],
+        [
+          "helm",
+          "memcached",
+          ".*",
+          "stale"
+        ]
+      ]
+    },
+    {
+      "case": "evidence_directories_are_skipped_and_scripts_are_read",
+      "changes": [
+        {
+          "file": "deploy/validation/engine-evidence/run.log.json",
+          "before": "",
+          "after": "{\"env\": \"GATEWAY_POSTGRES_URL\"}"
+        }
+      ]
+    },
+    {
+      "case": "evidence_directories_are_skipped_and_scripts_are_read",
+      "changes": [
+        {
+          "file": "deploy/validation/probe/run.sh",
+          "before": "",
+          "after": "# GATEWAY_REDIS_URL in a comment\nexport GATEWAY_REDIS_URL=x\n"
+        }
+      ],
+      "violations": [
+        "deploy/validation/probe/run.sh: deploy name 'GATEWAY_REDIS_URL' carries the engine name 'redis'"
+      ]
+    },
+    {
+      "case": "function_names_and_typed_values_pass"
+    },
+    {
+      "case": "regressions_fail_with_the_real_allowlist",
+      "use_repository_exceptions": true
+    },
+    {
+      "case": "regressions_fail_with_the_real_allowlist",
+      "changes": [
+        {
+          "file": "deploy/helm/gateway/templates/gateway.yaml",
+          "before": "      secretKeyRef: {name: gateway-secrets, key: GATEWAY_DATABASE_PASSWORD}\n",
+          "after": "      secretKeyRef: {name: gateway-secrets, key: GATEWAY_POSTGRES_PASSWORD}\n"
+        }
+      ],
+      "violations": [
+        "deploy/helm/gateway/templates/gateway.yaml: deploy name 'GATEWAY_POSTGRES_PASSWORD' carries the engine name 'postgres'"
+      ],
+      "use_repository_exceptions": true
+    },
+    {
+      "case": "regressions_fail_with_the_real_allowlist",
+      "changes": [
+        {
+          "file": "internal/gateway/cache.go",
+          "before": "",
+          "after": "var p = os.Getenv(\"GATEWAY_CLICKHOUSE_PASSWORD\")\n"
+        }
+      ],
+      "violations": [
+        "internal/gateway/cache.go: env name 'GATEWAY_CLICKHOUSE_PASSWORD' carries the engine name 'clickhouse'"
+      ],
+      "use_repository_exceptions": true
+    },
+    {
+      "case": "regressions_fail_with_the_real_allowlist",
+      "changes": [
+        {
+          "file": "internal/gateway/cache.go",
+          "before": "var body = map[string]any{\"database_settings\": 1, \"source\": \"clickhouse\"}\n",
+          "after": "var body = map[string]any{\"prometheus_metrics\": 1, \"source\": \"clickhouse\"}\n"
+        }
+      ],
+      "violations": [
+        "internal/gateway/cache.go: go-key name 'prometheus_metrics' carries the engine name 'prometheus'"
+      ],
+      "use_repository_exceptions": true
+    },
+    {
+      "case": "regressions_fail_with_the_real_allowlist",
+      "changes": [
+        {
+          "file": "deploy/docker/compose.yaml",
+          "before": "      GATEWAY_ANALYTICS_STORE_USER: ${GATEWAY_ANALYTICS_STORE_USER:-gateway}\n",
+          "after": "      GATEWAY_CLICKHOUSE_USER: x\n"
+        }
+      ],
+      "violations": [
+        "deploy/docker/compose.yaml: deploy name 'GATEWAY_CLICKHOUSE_USER' carries the engine name 'clickhouse'"
+      ],
+      "use_repository_exceptions": true
+    },
+    {
+      "case": "regressions_fail_with_the_real_allowlist",
+      "changes": [
+        {
+          "file": "deploy/base/secret.yaml",
+          "before": "",
+          "after": "stringData:\n  GATEWAY_POSTGRES_PASSWORD: x\n"
+        }
+      ],
+      "violations": [
+        "deploy/base/secret.yaml: deploy name 'GATEWAY_POSTGRES_PASSWORD' carries the engine name 'postgres'"
+      ],
+      "use_repository_exceptions": true
+    },
+    {
+      "case": "tests_and_engine_packages_are_out_of_scope",
+      "changes": [
+        {
+          "file": "internal/config/storage_test.go",
+          "before": "",
+          "after": "type T struct{ A int `yaml:\"postgres\"` }\n"
+        }
+      ]
+    }
+  ]
+}
