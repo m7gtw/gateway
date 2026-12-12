@@ -91,7 +91,7 @@ For an isolated rehearsal, dispatch `ci.yml` on the branch. With no inputs it ex
 | Console | Console unit tests and critical browser journeys for login/MFA, keys, provider auth, routing, guardrails, quotas and request logs. Edited console specs also run. Console code is embedded, so its changes qualify the product build. |
 | Multiple surfaces and release candidates | Union of selected surfaces. Candidates run every delivery surface and verify the SHA and digests of both image architectures, six executables and SBOMs. |
 
-The push profile runs the exhaustive console suite, every Go package under the race detector and time-boxed fuzz campaigns. The ordinary Go tests still execute the regression seed corpus before delivery. Public prose continues through the checks that read content. Source, dependency and image scans run for code-bearing changes.
+The hosted delivery check reports elapsed seconds from workflow creation and rejects a qualification exceeding 900 seconds. The delivery site browser covers headers, redirects, blog, analytics, privacy, and mobile interaction in its supported engines, along with each edited site spec. The push profile runs the exhaustive site and console suites, every Go package under the race detector and time-boxed fuzz campaigns. The ordinary Go tests still execute the regression seed corpus before delivery. Public prose continues through the checks that read content. Source, dependency and image scans run for code-bearing changes.
 
 ### When a job fails
 

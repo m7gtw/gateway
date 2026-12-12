@@ -10,8 +10,25 @@ import { defineConfig, devices } from "@playwright/test";
 // needs only the static server.
 const port = Number(process.env.DOCS_HOSTED_PORT || 4392);
 
+// Playwright matches the project, filename and full test title. Delivery
+// covers site contracts, privacy and a mobile interaction on both WebKit
+// devices. An edited spec runs in full in every project that owns it.
+const policy = process.env.CI_SITE_POLICY
+  ? JSON.parse(process.env.CI_SITE_POLICY)
+  : undefined;
+const deliveryChecks = [
+  "blog\\.spec\\.mjs", "analytics\\.spec\\.mjs", "Pages headers",
+  "redirect to the English pages", "under Global Privacy Control",
+  "steps fold on a phone",
+];
+for (const path of policy?.site_specs ?? []) {
+  const name = path.split("/").at(-1);
+  deliveryChecks.push(name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+}
+
 export default defineConfig({
   testDir: "./tests/docs-site",
+  ...(policy && !policy.extended && !policy.prose && { grep: new RegExp(deliveryChecks.join("|")) }),
   fullyParallel: true,
   // One worker: these specs measure the page with the CPU the browser gets,
   // a browser is several processes and the CI runners have two to four CPUs.

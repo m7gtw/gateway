@@ -49,7 +49,7 @@ QUALIFICATION_JOBS = {
     *(f"Guards {part}" for part in (1, 2)), *(f"Dynamic scan {part}" for part in (1, 2, 3)),
     "Race critical",
     *(f"Browser console {part}/3" for part in range(1, 4)),
-    *(f"Browser site {part}/6" for part in range(1, 7)),
+    *(f"Browser site {part}/2" for part in range(1, 3)),
 }
 
 
