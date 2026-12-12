@@ -83,23 +83,15 @@ var nonSpaceMembers = sync.OnceValue(func() string {
 	return complement(func(r rune) bool { return unicode.IsSpace(r) || r >= 0x1c && r <= 0x1f })
 })
 
-// The matcher's debug flag can write pattern and input diagnostics directly
-// to stdout. Python policy files do not have this inline option.
-func debugOption(group string) bool {
-	for _, r := range group {
-		switch r {
-		case 'd', 'D':
-			return true
-		case '+', '-', 'i', 'I', 'm', 'M', 'n', 'N', 's', 'S', 'x', 'X', 'u', 'U', 'r', 'R', 'e', 'E', 'c', 'C':
-			continue
-		default:
-			return false
-		}
-	}
-	return false
-}
+// Check the original source before interpreting escapes, comments or character
+// classes. A policy that intentionally contains the literal option text can
+// escape its punctuation. Private policy evaluation never writes debug output.
+var debugOption = regexp.MustCompile(`(?i)\(\?[imnsxurec+\-]*d`)
 
 func pythonPattern(pattern string) (string, error) {
+	if debugOption.MatchString(pattern) {
+		return "", errors.New("private regex diagnostics are disabled")
+	}
 	var b strings.Builder
 	inside := false
 	firstClassByte := -1
@@ -133,8 +125,6 @@ func pythonPattern(pattern string) (string, error) {
 				b.WriteString(pattern[i : i+2])
 			}
 			i += 2
-		case !inside && strings.HasPrefix(pattern[i:], "(?") && debugOption(pattern[i+2:]):
-			return "", errors.New("private regex diagnostics are disabled")
 		case !inside && strings.HasPrefix(pattern[i:], "(?P<"):
 			b.WriteString("(?<")
 			i += 4
