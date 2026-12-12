@@ -1,7 +1,7 @@
 # The API contract of the last public release: the lines
 # TestAPIContractAgainstRelease (api/release_contract_test.go) compares.
 # Refreshed when a release is published (RELEASED.md).
-# release: 0.1.5
+# release: 0.1.6
 DELETE /api/v1/admin/access-groups/{id}
 DELETE /api/v1/admin/access-groups/{id} parameter header:X-CSRF-Token
 DELETE /api/v1/admin/access-groups/{id} parameter path:id
@@ -487,7 +487,9 @@ DELETE /api/v1/admin/security/managed-key-cache response 400 -> Error
 DELETE /api/v1/admin/security/managed-key-cache response 401 -> Error
 DELETE /api/v1/admin/security/managed-key-cache response 403 -> Error
 DELETE /api/v1/admin/semantic-cache
+DELETE /api/v1/admin/semantic-cache parameter query:group
 DELETE /api/v1/admin/semantic-cache parameter query:model
+DELETE /api/v1/admin/semantic-cache parameter query:team
 DELETE /api/v1/admin/semantic-cache response 200 -> SemanticCacheStatus
 DELETE /api/v1/admin/skills/{id}
 DELETE /api/v1/admin/skills/{id} parameter header:X-CSRF-Token
@@ -935,6 +937,7 @@ GET /api/v1/admin/analytics/query response 200 .previous.truncated
 GET /api/v1/admin/analytics/query response 200 .query
 GET /api/v1/admin/analytics/query response 200 .read_store
 GET /api/v1/admin/analytics/query response 200 .rows
+GET /api/v1/admin/analytics/query response 200 .savings_note
 GET /api/v1/admin/analytics/query response 200 .source
 GET /api/v1/admin/analytics/query response 200 .source = "evaluation_results"
 GET /api/v1/admin/analytics/query response 200 .source = "usage_events"
@@ -2184,6 +2187,18 @@ GET /api/v1/admin/keys/{id}/auto-route-usage
 GET /api/v1/admin/keys/{id}/auto-route-usage parameter path:id
 GET /api/v1/admin/keys/{id}/auto-route-usage parameter query:from
 GET /api/v1/admin/keys/{id}/auto-route-usage parameter query:to
+GET /api/v1/admin/keys/{id}/cache-group
+GET /api/v1/admin/keys/{id}/cache-group parameter path:id
+GET /api/v1/admin/keys/{id}/cache-group response 200 -> KeyCacheGroup
+GET /api/v1/admin/keys/{id}/cache-group response 400 -> Error
+GET /api/v1/admin/keys/{id}/cache-group response 401 -> Error
+GET /api/v1/admin/keys/{id}/cache-group response 403 -> Error
+GET /api/v1/admin/keys/{id}/cache-only
+GET /api/v1/admin/keys/{id}/cache-only parameter path:id
+GET /api/v1/admin/keys/{id}/cache-only response 200 -> KeyCacheOnly
+GET /api/v1/admin/keys/{id}/cache-only response 400 -> Error
+GET /api/v1/admin/keys/{id}/cache-only response 401 -> Error
+GET /api/v1/admin/keys/{id}/cache-only response 403 -> Error
 GET /api/v1/admin/keys/{id}/credentials
 GET /api/v1/admin/keys/{id}/credentials parameter path:id
 GET /api/v1/admin/keys/{id}/credentials parameter query:before_version
@@ -6710,8 +6725,10 @@ POST /v1/batches request .metadata
 POST /v1/batches/{id}/cancel
 POST /v1/batches/{id}/cancel parameter path:id
 POST /v1/chat/completions
+POST /v1/chat/completions parameter header:Cache-Control
 POST /v1/chat/completions parameter header:X-Gateway-Add-Guardrails
 POST /v1/chat/completions parameter header:X-Gateway-Agent-Id
+POST /v1/chat/completions parameter header:X-Gateway-Cache-Group
 POST /v1/chat/completions parameter header:X-Gateway-End-User
 POST /v1/chat/completions parameter header:X-Gateway-Feedback-Key
 POST /v1/chat/completions parameter header:X-Gateway-Parent-Session-Id
@@ -7935,6 +7952,22 @@ PUT /api/v1/admin/jwt-bindings request .key_id
 PUT /api/v1/admin/jwt-bindings request .subject
 PUT /api/v1/admin/jwt-bindings request .trust_fingerprint
 PUT /api/v1/admin/jwt-bindings request .version
+PUT /api/v1/admin/keys/{id}/cache-group
+PUT /api/v1/admin/keys/{id}/cache-group parameter header:X-CSRF-Token
+PUT /api/v1/admin/keys/{id}/cache-group parameter path:id
+PUT /api/v1/admin/keys/{id}/cache-group request .cache_group
+PUT /api/v1/admin/keys/{id}/cache-group request .version
+PUT /api/v1/admin/keys/{id}/cache-group response 200 -> KeyCacheGroup
+PUT /api/v1/admin/keys/{id}/cache-group response 401 -> Error
+PUT /api/v1/admin/keys/{id}/cache-group response 403 -> Error
+PUT /api/v1/admin/keys/{id}/cache-only
+PUT /api/v1/admin/keys/{id}/cache-only parameter header:X-CSRF-Token
+PUT /api/v1/admin/keys/{id}/cache-only parameter path:id
+PUT /api/v1/admin/keys/{id}/cache-only request .cache_only
+PUT /api/v1/admin/keys/{id}/cache-only request .version
+PUT /api/v1/admin/keys/{id}/cache-only response 200 -> KeyCacheOnly
+PUT /api/v1/admin/keys/{id}/cache-only response 401 -> Error
+PUT /api/v1/admin/keys/{id}/cache-only response 403 -> Error
 PUT /api/v1/admin/keys/{id}/owner
 PUT /api/v1/admin/keys/{id}/owner parameter header:X-CSRF-Token
 PUT /api/v1/admin/keys/{id}/owner parameter path:id
@@ -8626,6 +8659,8 @@ schema AdminConfig .keys
 schema AdminConfig .keys[].allowed_models
 schema AdminConfig .keys[].allowed_source_cidrs
 schema AdminConfig .keys[].allowed_source_cidrs -> SourceCIDRList
+schema AdminConfig .keys[].cache_group
+schema AdminConfig .keys[].cache_only
 schema AdminConfig .keys[].expires_at
 schema AdminConfig .keys[].id
 schema AdminConfig .keys[].kind
@@ -10697,6 +10732,16 @@ schema CachePolicySetting .source = "default"
 schema CachePolicySetting .source = "yaml"
 schema CachePolicySetting .source = null
 schema CachePolicySetting .value
+schema CacheSaving
+schema CacheSaving .cached_input_tokens
+schema CacheSaving .cost_usd
+schema CacheSaving .currency
+schema CacheSaving .currency = "USD"
+schema CacheSaving .latency_ms
+schema CacheSaving .price_source
+schema CacheSaving .priced_at
+schema CacheSaving .reasoning_tokens
+schema CacheSaving .ttfb_ms
 schema CacheSettingsSummary
 schema CacheSettingsSummary .configured
 schema CacheSettingsSummary .configured -> CacheConfiguredSettings
@@ -14077,6 +14122,22 @@ schema KeyApplicablePolicy
 schema KeyApplicablePolicy .enabled
 schema KeyApplicablePolicy .policy
 schema KeyApplicablePolicy .policy -> ManagedKeyPolicy
+schema KeyCacheGroup
+schema KeyCacheGroup .cache_group
+schema KeyCacheGroup .enabled
+schema KeyCacheGroup .id
+schema KeyCacheGroup .source
+schema KeyCacheGroup .source = "console"
+schema KeyCacheGroup .source = "yaml"
+schema KeyCacheGroup .version
+schema KeyCacheOnly
+schema KeyCacheOnly .cache_only
+schema KeyCacheOnly .enabled
+schema KeyCacheOnly .id
+schema KeyCacheOnly .source
+schema KeyCacheOnly .source = "console"
+schema KeyCacheOnly .source = "yaml"
+schema KeyCacheOnly .version
 schema KeyCredential
 schema KeyCredential .created_at
 schema KeyCredential .expires_at
@@ -21078,6 +21139,8 @@ schema RequestJourneyEvent .auto_route_transition = "switched"
 schema RequestJourneyEvent .avoided_input_tokens
 schema RequestJourneyEvent .avoided_output_tokens
 schema RequestJourneyEvent .cache_kind
+schema RequestJourneyEvent .cache_saving
+schema RequestJourneyEvent .cache_saving -> CacheSaving
 schema RequestJourneyEvent .cached_input_tokens
 schema RequestJourneyEvent .tag_sources
 schema RequestJourneyEvent .tag_sources{} = "header"

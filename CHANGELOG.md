@@ -4,6 +4,8 @@ Every notable change to m7gtw, in the [Keep a Changelog](https://keepachangelog.
 
 ## [Unreleased]
 
+## [0.1.6] - 2026-12-12
+
 ### Added
 
 - **A chat cache hit records what it saved, from the call it replaced (off by default).** The new Community flag `cache_hit_savings` (operator control, requires `semantic_cache`) stores each chat answer with the tokens, the valued provider cost (with its price source and time) and the latency of the call that produced it, sealed with the answer in PostgreSQL and in the Redis backend. A hit copies that record into its usage event as `cache_saving` (`cost_usd`, `currency`, `priced_at`, `price_source`, `cached_input_tokens`, `reasoning_tokens`, `latency_ms`, `ttfb_ms`), beside its avoided tokens. Nothing is priced when the hit is served, so a later price change does not move a saving. An answer stored without the record, whose call had no known cost, or shared from another organization, saves an unknown amount: empty, never zero and never an estimate. A saving is not spend: the hit's valuation is unchanged, and no budget, quota, allowance or charge reads it. `GET /api/v1/admin/analytics/query` gains the metrics `cache_hits`, `saved_cost_usd`, `saved_cost_hits`, `saved_input_tokens`, `saved_output_tokens`, `saved_latency_ms` and `saved_latency_hits`, by alias, team, key, organization and time bucket, filtered by the reader's teams and organization; the request journey and request events show the record, **Usage** in the console shows the savings, and the counters `gateway_semantic_cache_saved_tokens_total`, `gateway_semantic_cache_saved_cost_usd_total` and `gateway_semantic_cache_saved_latency_seconds_total` export them by alias. Upgrade: migration 447 adds three nullable columns to the usage events table without rewriting it; a rollback restores the backup taken before the upgrade. On Redis, a replica of the earlier release reads an answer stored with a record as a miss, so turn the flag on after every replica is upgraded. ([docs](https://m7gtw.com/docs/features/semantic-cache/#savings-of-a-hit), [post](https://m7gtw.com/blog/cache-hit-savings-what-the-avoided-call-cost/))
@@ -162,7 +164,8 @@ Every notable change to m7gtw, in the [Keep a Changelog](https://keepachangelog.
 - Community Edition under the Apache License 2.0; the Enterprise Edition (the code under `ee/`) under the m7gtw Enterprise License, with a licence key in production ([editions](https://m7gtw.com/docs/operate/editions/)).
 - A multi-platform container image (linux/amd64 and linux/arm64), signed keyless with its SBOM and build provenance attested, and the Helm chart at the same version ([verifying a release image](https://m7gtw.com/docs/operate/operations/#verifying-a-release-image)).
 
-[Unreleased]: https://github.com/m7gtw/gateway/compare/v0.1.5...HEAD
+[Unreleased]: https://github.com/m7gtw/gateway/compare/v0.1.6...HEAD
+[0.1.6]: https://github.com/m7gtw/gateway/compare/v0.1.5...v0.1.6
 [0.1.5]: https://github.com/m7gtw/gateway/compare/v0.1.4...v0.1.5
 [0.1.4]: https://github.com/m7gtw/gateway/compare/v0.1.0...v0.1.4
 [0.1.0]: https://github.com/m7gtw/gateway/compare/v0.0.1...v0.1.0
