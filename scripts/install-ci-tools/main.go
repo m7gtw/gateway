@@ -61,11 +61,13 @@ func pins() (map[string]pin, error) {
 	if err != nil {
 		return nil, err
 	}
-	gitleaks, ok := security["gitleaks"]
-	if !ok {
-		return nil, errors.New("security lock lacks gitleaks")
+	for _, name := range []string{"gitleaks", "staticcheck"} {
+		p, ok := security[name]
+		if !ok {
+			return nil, fmt.Errorf("security lock lacks %s", name)
+		}
+		tools[name] = p
 	}
-	tools["gitleaks"] = gitleaks
 	return tools, nil
 }
 

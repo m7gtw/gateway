@@ -33,7 +33,7 @@ Each job is one command. "When" says whether a pull request runs it: `always`, o
 | Verified scanner tools | `scripts/install-security-tools.sh` | verify the pinned tools once per run and pass the same bytes by artifact ID and digest to every scanner | always | 10 minute limit |
 | Static checks | `scripts/ci/static.sh checks` | tree rules, documentation and parity, release content, workflow lint, supply chain (malicious packages, dependency capabilities and health), OpenAPI, deployment files | except article-only changes | 4 to 10, 15 |
 | Static go | `scripts/ci/static.sh go` | vet for other systems, formatting, logging, test hygiene, timeouts, dead code | except article-only changes | 15 minute limit |
-| Static deprecated | `scripts/ci/static.sh deprecated` | SA1019 on the native build and applicable cross-builds | except article-only changes | 15 minute limit |
+| Static deprecated | `scripts/ci/static.sh deprecated` | installs the pinned staticcheck directly and runs SA1019 on native and applicable cross-builds | except article-only changes | 15 minute limit |
 | Unit scripts | `scripts/ci/unit.sh scripts` | the tests of repository scripts and clients | policy selects scripts | part of 2.5 to 11.5 as one job, 15 |
 | Unit contracts | `scripts/ci/unit.sh contracts` | design token regressions and OpenAPI validation | repository tooling or shared design inputs | 10 minute timeout |
 | Unit web | `scripts/ci/unit.sh web` | console and site unit tests, builds and link check | site or shared changes | the rest of it, 15 |

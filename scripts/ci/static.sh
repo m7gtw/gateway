@@ -86,8 +86,9 @@ go)
   try scripts/dead-code.sh
   ;;
 deprecated)
+  # Stop before executing a binary whose embedded identity did not verify.
+  python3 scripts/check-security-inputs.py --tools "$tools" --only staticcheck
   ci_console
-  try python3 scripts/check-security-inputs.py --tools "$tools" --only staticcheck
   if [ "${2:-}" = --all-builds ]; then
     try python3 scripts/deprecated-api.py
   else

@@ -123,6 +123,8 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
+      - name: Validate the policy digests before building scanners
+        run: python3 -I scripts/check-security-inputs.py
       - id: compatible
         name: Find the exact main cache for unchanged scanner inputs
         run: |
@@ -173,6 +175,8 @@ jobs:
       fail-fast: false
       matrix:
         part: ${{ fromJSON(needs.changes.outputs.policy).static_parts }}
+        exclude:
+          - part: deprecated
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -197,19 +201,41 @@ jobs:
       - name: scripts/ci/static.sh
         env:
           PART: ${{ matrix.part }}
-          # A pull request leaves the deprecated-API check's extra builds to main.
-          ALL_BUILDS: ${{ (github.event_name != 'pull_request' || needs.changes.outputs.candidate == 'true') && '--all-builds' || '' }}
           # The base the ratchets compare with (scripts/check-config-parity.py,
           # scripts/check-sleep-budget-growth); empty on a push or a manual
           # run, where they derive it from the history.
           GATEWAY_PARITY_BASE_REF: ${{ github.event.pull_request.base.sha }}
-        run: |
-          # shellcheck disable=SC2086 # empty or one flag
-          sh scripts/ci/static.sh "$PART" $ALL_BUILDS
+        run: sh scripts/ci/static.sh "$PART"
       - uses: ./.github/actions/seed
         with:
           go-cache: ${{ matrix.part == 'go' && 'static' || '' }}
           shared: ${{ matrix.part == 'checks' }}
+
+  static-deprecated:
+    name: Static deprecated
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.policy).static_parts, 'deprecated')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          go-cache: static
+          tools: staticcheck
+      - name: Check deprecated Go APIs
+        env:
+          FULL: ${{ github.event_name != 'pull_request' || needs.changes.outputs.candidate == 'true' }}
+        run: |
+          export SECURITY_TOOLS="$HOME/.cache/m7gtw-tooling/ci-bin"
+          args=(deprecated)
+          if [[ "$FULL" == true ]]; then args+=(--all-builds); fi
+          sh scripts/ci/static.sh "${args[@]}"
 
   unit:
     name: Unit scripts
@@ -1283,6 +1309,7 @@ jobs:
     needs:
       - changes
       - static
+      - static-deprecated
       - unit
       - unit-frontend
       - unit-contracts
@@ -1339,8 +1366,13 @@ jobs:
           expected = {"changes", "hygiene", "semgrep"}
           if not policy["prose"]:
               expected.add("security-scan")
-          if policy["static_parts"]:
+          static = policy["static_parts"]
+          if static not in ([], ["checks"], ["checks", "go", "deprecated"]):
+              sys.exit("Invalid static test selection")
+          if static:
               expected.update(("static", "scanner-tools"))
+          if "deprecated" in static:
+              expected.add("static-deprecated")
           parts = policy["unit_parts"]
           if not isinstance(parts, list) or any(part not in ("scripts", "console", "web") for part in parts):
               sys.exit("Invalid unit test selection")
@@ -1397,7 +1429,7 @@ jobs:
               return [f"{n}/{count}" for n in range(1, count + 1)]
           policy = json.loads(plan["policy"])
           groups = {
-              "static": ["Static " + p for p in policy["static_parts"]],
+              "static": ["Static " + p for p in policy["static_parts"] if p != "deprecated"],
               "postgres": ["PostgreSQL tests " + s for s in shards(2)],
               "race": ["Race " + s for s in json.loads(plan["race"])],
               "fuzz": ["Fuzz " + s for s in shards(2)],
