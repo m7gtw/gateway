@@ -25,7 +25,7 @@ checks)
   # Documentation: every parameter and flag documented, YAML, API and console
   # in parity, generated pages current.
   try python3 scripts/verify-docs.py
-  try python3 scripts/check-paragraph-length.py
+  try go run ./scripts/check-paragraph-length
   try python3 scripts/design-tokens.py check
   try python3 scripts/render-performance.py --check
   try go run ./scripts/render-performance-table --check guardrail-latency judge-guardrails trajectory-routing

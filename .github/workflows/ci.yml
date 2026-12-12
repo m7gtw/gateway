@@ -708,7 +708,7 @@ jobs:
             fi
           done < "$RUNNER_TEMP/changed-pages"
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        if: fromJSON(needs.changes.outputs.policy).prose && fromJSON(needs.changes.outputs.policy).performance_tables
+        if: fromJSON(needs.changes.outputs.policy).prose
         with:
           go-version-file: go.mod
           cache: false
@@ -720,7 +720,7 @@ jobs:
         run: |
           python3 scripts/check-public-tree.py
           python3 scripts/check-product-name.py
-          python3 scripts/check-paragraph-length.py
+          go run ./scripts/check-paragraph-length
           python3 scripts/check-release-content.py --release-gate
           python3 scripts/verify-docs.py
           python3 scripts/check-docs-coverage.py

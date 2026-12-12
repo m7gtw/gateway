@@ -65,7 +65,7 @@ scripts)
   python3 scripts/test_deprecated_api.py
   # Documentation and deployment tooling.
   python3 scripts/test_verify_docs.py
-  python3 scripts/test_check_paragraph_length.py
+  go test ./scripts/check-paragraph-length
   python3 scripts/test_import_bench_snapshot.py
   python3 scripts/test_check_benchmark_site.py
   python3 scripts/test_parameter_sources.py

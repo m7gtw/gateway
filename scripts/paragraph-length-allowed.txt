@@ -1,5 +1,5 @@
 # Prose blocks over 90 words that may stay whole on a published docs page
-# (scripts/check-paragraph-length.py). One entry per line:
+# (scripts/check-paragraph-length). One entry per line:
 #   docs/<page>.md | the block's opening words | why it cannot be split
 # Every entry is reviewed; one that matches no long block fails the check.
 # Empty on 2026-11-28: every published page fits the bound.
