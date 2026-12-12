@@ -6,6 +6,11 @@ on:
         description: Reviewed branch commit to validate
         required: true
         type: string
+      audit_binary:
+        description: Build the gateway test executable for a matching isolated Ubuntu guest
+        required: false
+        type: boolean
+        default: false
       race_run:
         description: Optional measured run for refreshing race weights
         required: false
@@ -87,11 +92,36 @@ jobs:
             [[ "$job" =~ ^[0-9]+$ && "$result" = success ]]
             gh api --allow-escape-sequences "repos/$REPOSITORY/actions/jobs/$job/logs" > "$RUNNER_TEMP/race-logs/$job.log"
           done < "$RUNNER_TEMP/race-logs/jobs"
-          go run ./scripts/go-test-times "$RUNNER_TEMP"/race-logs/*.log > "$RUNNER_TEMP/go-test-times.json"
+          (cd "$RUNNER_TEMP/race-logs" && printf "%s\n" *.log) > "$RUNNER_TEMP/log-names"
+          mapfile -t logs < "$RUNNER_TEMP/log-names"
+          go run ./scripts/go-test-times --logs-dir="$RUNNER_TEMP/race-logs" "${logs[@]}" > "$RUNNER_TEMP/go-test-times.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: inputs.race_run != ''
         with:
           name: hosted-race-weights
           path: ${{ runner.temp }}/go-test-times.json
+          if-no-files-found: error
+          retention-days: 1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        if: inputs.audit_binary
+        with:
+          node-version: "26.13.1"
+          package-manager-cache: false
+      - name: Package the exact Linux test executable for the guest
+        if: inputs.audit_binary
+        run: |
+          npm --prefix web ci --no-audit --no-fund
+          npm --prefix web run build
+          mkdir "$RUNNER_TEMP/audit"
+          go test -c -o "$RUNNER_TEMP/audit/gateway.test" ./internal/gateway
+          git rev-parse HEAD > "$RUNNER_TEMP/audit/revision"
+          cd "$RUNNER_TEMP/audit"
+          sha256sum gateway.test revision | tee SHA256SUMS
+          tar -czf ../audit.tar.gz gateway.test revision SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: inputs.audit_binary
+        with:
+          name: isolated-audit-test
+          path: ${{ runner.temp }}/audit.tar.gz
           if-no-files-found: error
           retention-days: 1
