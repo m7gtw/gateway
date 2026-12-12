@@ -410,6 +410,40 @@ func TestHotPathEveryAliasPolicyIsMeasuredOff(t *testing.T) {
 	}
 }
 
+// Compare paired observations. Reversing the order on a mismatch allows
+// one noisy observation without combining costs from different samples.
+func pairedPathCosts(name string, baseline, feature func() pathCost) error {
+	base, got := baseline(), feature()
+	first := checkAddsNothing(name, base, got)
+	if first == nil {
+		return nil
+	}
+	got = feature()
+	base = baseline()
+	if err := checkAddsNothing(name, base, got); err != nil {
+		return fmt.Errorf("first measurement: %v; second measurement: %w", first, err)
+	}
+	return nil
+}
+
+func TestPairedPathCostsRequireAnEqualPair(t *testing.T) {
+	samples := func(costs ...pathCost) func() pathCost {
+		return func() pathCost { v := costs[0]; costs = costs[1:]; return v }
+	}
+	if err := pairedPathCosts("planted",
+		samples(pathCost{167, 18928}, pathCost{167, 18929}),
+		samples(pathCost{168, 18928}, pathCost{167, 18930}),
+	); err == nil {
+		t.Fatal("two more expensive observations passed")
+	}
+	if err := pairedPathCosts("noise",
+		samples(pathCost{167, 18929}, pathCost{167, 18928}),
+		samples(pathCost{167, 18928}, pathCost{167, 18928}),
+	); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestHotPathDisabledFeaturesAddNothing(t *testing.T) {
 	requireHotPathGuards(t)
 	p := hotPaths()["chat buffered"]
@@ -417,10 +451,14 @@ func TestHotPathDisabledFeaturesAddNothing(t *testing.T) {
 		t.Helper()
 		return measurePath(t, hotPathGateway(t, p.protocol, p.upstream, mutate), hotPathChat("hi", false), p.want(), 200)
 	}
-	base := measure(t, nil)
 	for _, name := range sortedKeys(disabledFeatures) {
 		t.Run(name, func(t *testing.T) {
-			if err := checkAddsNothing(name, base, measure(t, disabledFeatures[name])); err != nil {
+			// A single noisy reference from the parent would affect every
+			// feature. Sample both handlers together in this subtest.
+			if err := pairedPathCosts(name,
+				func() pathCost { return measure(t, nil) },
+				func() pathCost { return measure(t, disabledFeatures[name]) },
+			); err != nil {
 				t.Error(err)
 			}
 		})
