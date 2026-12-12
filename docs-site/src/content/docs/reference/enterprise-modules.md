@@ -22,7 +22,7 @@ How to build a feature of the Enterprise edition so it lives under `ee/`, and ho
 ## Start a module
 
 ```bash
-python3 scripts/new-ee-module.py costforecast --flag cost_forecast
+sh scripts/new-ee-module.sh costforecast --flag cost_forecast
 ```
 
 It creates `ee/costforecast` with one admin route registered in `init()` and guarded by the flag, a unit test, and the links in `cmd/gateway/main.go` and both `ee_wiring_test.go` files. It prints the flag's other registration points; the tests name any that is missing.

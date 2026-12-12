@@ -72,7 +72,6 @@ scripts/package-npx.sh missing-path
 scripts/security_capture.py missing-path
 scripts/console_preview.py missing-path
 web/scripts/console-load-vitals.mjs missing-path
-scripts/new-ee-module.py missing-path
 
 # Recordings of real provider calls carry the provider's opaque payloads
 # (base64 audio, thought signatures), where a "T" and three digits occur by

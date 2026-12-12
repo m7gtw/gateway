@@ -1,0 +1,19 @@
+package {{.Name}}
+
+import (
+	"testing"
+
+	"{{.Module}}/internal/eehooks"
+)
+
+// The module registers its routes when it is linked in. Unit tests of its
+// logic use gatewaytest.BareHost(gateway.New) or a small fake host (see
+// ee/promptdelegations); end-to-end tests drive the linked routes.
+func TestRoutesRegistered(t *testing.T) {
+	for _, r := range eehooks.AdminRoutes {
+		if r.Pattern == "GET /api/admin/{{.Route}}" {
+			return
+		}
+	}
+	t.Fatal("the {{.Name}} module did not register its route")
+}

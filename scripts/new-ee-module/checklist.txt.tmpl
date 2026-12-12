@@ -1,0 +1,12 @@
+
+Created ee/{{.Name}}. Linked into {{.Wired}}.
+
+What a new Enterprise flag still needs (the tests name each one that is missing):
+  - internal/config/config.go: the flag's line in the feature catalog
+  - internal/config/feature_editions.go: "{{.Flag}}": "enterprise"
+  - internal/config/feature_entitlements.go, edition.go (requires), feature_integrity_audit.json
+  - config/gateway.yaml and deploy/helm/gateway/files/gateway.yaml: the default line
+  - docs: the flag block with "| Edition | [Enterprise](editions.md) |", then
+    python3 scripts/render-feature-flags.py
+  - api/openapi.yaml for the routes, and the console if the feature has a screen
+The core keeps only the call site: "if hook != nil { hook(...) }" where the feature acts.

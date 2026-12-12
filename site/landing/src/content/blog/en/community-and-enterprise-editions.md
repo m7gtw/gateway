@@ -36,7 +36,7 @@ Every Enterprise feature lives in a package under `ee/`, covered by `ee/LICENSE`
 Community code never imports `ee/`. A test refuses such an import, and another builds the gateway with no Enterprise module linked to prove the Community Edition serves without them. A new module starts with one command, described in [Enterprise modules](https://m7gtw.com/docs/reference/enterprise-modules/):
 
 ```sh
-python3 scripts/new-ee-module.py costforecast --flag cost_forecast
+sh scripts/new-ee-module.sh costforecast --flag cost_forecast
 ```
 
 ## What the licence key does

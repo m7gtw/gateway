@@ -1,0 +1,36 @@
+// Package {{.Name}} is the Enterprise {{.Flag}} feature, under the m7gtw
+// Enterprise License. The core reaches it only through
+// internal/eehooks; a build without this package leaves the feature off.
+package {{.Name}}
+
+import (
+	"net/http"
+
+	"{{.Module}}/internal/eehooks"
+)
+
+// flag is the feature flag that turns the module on; its edition is
+// "enterprise" in internal/config/feature_editions.go.
+const flag = "{{.Flag}}"
+
+type module struct{ h eehooks.Host }
+
+func init() {
+	eehooks.AdminRoutes = append(eehooks.AdminRoutes, eehooks.AdminRoute{
+		Pattern: "GET /api/admin/{{.Route}}",
+		Handler: func(h eehooks.Host) http.HandlerFunc { return (&module{h: h}).status },
+	})
+}
+
+// status answers whether the feature is on. Replace it with the feature's
+// own routes, jobs (eehooks.BackgroundJobs) and hooks.
+func (m *module) status(w http.ResponseWriter, r *http.Request) {
+	if !m.h.RequireSession(w, r, false) {
+		return
+	}
+	if !m.h.Config(r).Features[flag] {
+		m.h.Problem(w, http.StatusNotFound, "feature_disabled", "{{.Title}} is disabled")
+		return
+	}
+	m.h.JSON(w, http.StatusOK, map[string]any{"enabled": true})
+}
