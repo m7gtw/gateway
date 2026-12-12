@@ -82,7 +82,9 @@ To change what a path selects, edit `scripts/ci-changes/rules.go` and its test (
 
 ### Time budget
 
-Measure the hosted Linux run from creation to completion, including runner queues and all attempts. Measure the PR, integration, artifact upload and protected publication as separate milestones. A completed dispatch certifies only the jobs and artifacts that actually passed in that rehearsal. Check the run's conclusions before recording a duration as a successful delivery.
+The end-to-end delivery budget is 900 seconds. Start a monotonic clock immediately before the first edit to the candidate checkout and keep its UTC timestamp. Stop when the changed content or runtime has been verified at its destination and all required checks for the integrated changes have finished. A release also includes approval, signing, publication, verification of the published files, and integration of the release record.
+
+Keep the original start across queues, retries and replacement PRs. Record PR and merge SHAs, Actions run IDs, approval and publication timestamps, deployed digests and the final HTTP receipt. Record any earlier development or fixture qualification separately. The CI job reports its own elapsed time from workflow creation. The delivery result requires all applicable milestones within the same 900 seconds.
 
 For an isolated rehearsal, dispatch `ci.yml` on the branch. With no inputs it exercises every delivery surface and creates build artifacts. Set `extended=true` to measure the exhaustive regression matrix. To measure a change on a branch, pass its full ancestor SHA as the optional `base` input. Neither mode is a publishable candidate. Release qualification requires the actual candidate pull request, its dependency review and every required shard.
 
