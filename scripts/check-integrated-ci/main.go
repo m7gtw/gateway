@@ -19,6 +19,8 @@ import (
 
 var errNoPush = errors.New("no push CI")
 
+const privateJob = "Personal data and other products' names (private lists)"
+
 const workflowPath = ".github/workflows/ci.yml"
 
 var (
@@ -102,7 +104,7 @@ func verify(api query, repository, sha, branch string) (int64, error) {
 	if err := api(prefix+"runs/"+strconv.FormatInt(latest.ID, 10)+"/jobs?filter=latest&per_page=100", &jobs); err != nil {
 		return 0, err
 	}
-	required := map[string]int{"CI": 0, "Personal data and other products' names (private lists)": 0}
+	required := map[string]int{"CI": 0, privateJob: 0}
 	for _, p := range jobs {
 		for _, j := range p.Jobs {
 			if _, needed := required[j.Name]; needed {

@@ -7,7 +7,6 @@ import (
 	"testing"
 )
 
-const privateJob = "Personal data and other products' names (private lists)"
 const sha = "0000000000000000000000000000000000000001"
 
 func completedRun() run {
