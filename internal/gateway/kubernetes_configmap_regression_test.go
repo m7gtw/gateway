@@ -62,14 +62,14 @@ func reviewKubernetesConfigMaps(rendered string) error {
 }
 
 func TestKubernetesConfigMapReviewPortableRendersAreSmallAndServerSide(t *testing.T) {
-	for _, command := range []string{"kubectl", "helm", "python3"} {
+	for _, command := range []string{"kubectl", "helm", "go"} {
 		if _, err := exec.LookPath(command); err != nil {
 			t.Skipf("%s required for deploy render review", command)
 		}
 	}
 	for _, command := range [][]string{
 		{"kubectl", "kustomize", "."},
-		{"python3", "scripts/render-quota-development.py"},
+		{"go", "run", "./scripts/render-quota-development"},
 		{"helm", "template", "gateway", "deploy/helm/gateway", "--namespace", "m7gtw"},
 	} {
 		t.Run(strings.Join(command[:2], "_"), func(t *testing.T) {

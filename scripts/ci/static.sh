@@ -56,7 +56,7 @@ checks)
   # the interpreter this fails; it never skips.
   try "${OPENAPI_PYTHON:?the locked environment of scripts/openapi-validation-requirements.lock}" scripts/verify-openapi.py api/openapi.yaml
   # Deployment files.
-  try python3 scripts/render-quota-development.py --check
+  try go run ./scripts/render-quota-development --check
   try python3 -m json.tool deploy/observability/gateway.json
   try kubectl kustomize .
   try kubectl kustomize deploy/observability

@@ -76,7 +76,7 @@ scripts)
   python3 scripts/test_render_feature_flags.py
   python3 scripts/test_run_quickstart.py
   python3 scripts/test_terraform_local.py
-  python3 scripts/test_render_quota_development.py
+  go test -count=1 ./scripts/render-quota-development
   python3 scripts/test_offline_bundle.py
   python3 scripts/test_offline_bundle_regression.py
   python3 scripts/test_offline_bundle_v2.py

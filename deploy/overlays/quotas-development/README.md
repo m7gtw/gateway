@@ -5,7 +5,7 @@
 The profile is rendered from the portable base, with nine quota flags explicitly enabled. The renderer copies only known public entries to temporary staging and lets Kustomize compute the ConfigMap names and references. It does not copy local credentials or change the base file. It accepts regular files of up to 1 MiB and a total of 4 MiB; before running, it refuses symlinks on files/directories, FIFOs, remote references, unexpected generators and a divergent Kustomization structure. Flags must be declared once and turned off. The command accepts only `--check`, with no Kubernetes connection parameters. This avoids a second, divergent full configuration. `--check` renders without printing; it does not access the cluster API.
 
 ```sh
-python3 scripts/render-quota-development.py > /tmp/gateway-quota-development.yaml
+go run ./scripts/render-quota-development > /tmp/gateway-quota-development.yaml
 # Review the Kubernetes context, namespace, image, resources and Secret references.
 kubectl apply --server-side --field-manager=m7gtw -f /tmp/gateway-quota-development.yaml
 kubectl -n m7gtw rollout status deployment/m7gtw --timeout=180s
