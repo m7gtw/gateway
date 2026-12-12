@@ -6,7 +6,12 @@ on:
         description: Reviewed branch commit to validate
         required: true
         type: string
+      race_run:
+        description: Optional measured run for refreshing race weights
+        required: false
+        type: string
 permissions:
+  actions: read
   contents: read
 jobs:
   verify:
@@ -49,3 +54,28 @@ jobs:
           subprocess.run(["tar", "-xzf", str(archive), "-C", str(out), "zizmor"], check=True)
           PY
           python3 scripts/check-workflows.py
+      - name: Collect a complete successful race round on Linux
+        if: inputs.race_run != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          RACE_RUN: ${{ inputs.race_run }}
+        run: |
+          set -euo pipefail
+          [[ "$RACE_RUN" =~ ^[0-9]+$ ]]
+          mkdir "$RUNNER_TEMP/race-logs"
+          gh api --paginate "repos/$REPOSITORY/actions/runs/$RACE_RUN/jobs?per_page=100" \
+            --jq '.jobs[] | select(.name|test("^Race [0-9]+/12$")) | [.id,.conclusion] | @tsv' > "$RUNNER_TEMP/race-logs/jobs"
+          test "$(wc -l < "$RUNNER_TEMP/race-logs/jobs")" -eq 12
+          while read -r job result; do
+            [[ "$job" =~ ^[0-9]+$ && "$result" = success ]]
+            gh api --allow-escape-sequences "repos/$REPOSITORY/actions/jobs/$job/logs" > "$RUNNER_TEMP/race-logs/$job.log"
+          done < "$RUNNER_TEMP/race-logs/jobs"
+          python3 scripts/go-test-times.py "$RUNNER_TEMP"/race-logs/*.log > "$RUNNER_TEMP/go-test-times.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: inputs.race_run != ''
+        with:
+          name: hosted-race-weights
+          path: ${{ runner.temp }}/go-test-times.json
+          if-no-files-found: error
+          retention-days: 1
