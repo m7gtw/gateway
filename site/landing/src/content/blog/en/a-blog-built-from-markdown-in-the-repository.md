@@ -1,6 +1,6 @@
 ---
 title: "A blog built from Markdown in the repository"
-description: "The m7gtw blog is Markdown files in the repository, checked by the build: strict front matter, drafts that never ship, feeds and a Markdown twin per post."
+description: "The m7gtw blog uses Markdown files. The build checks front matter, excludes drafts and generates feeds and a Markdown copy of each published post."
 date: 2026-12-04
 author: team
 category: article
