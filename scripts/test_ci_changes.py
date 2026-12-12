@@ -109,9 +109,11 @@ class DeliveryPolicy(unittest.TestCase):
     def test_surface_boundaries_and_mixed_changes(self):
         cases = [
             (["docs-site/src/content/docs/start/gateway.md"], True, [], []),
-            (["docs/hosted-platforms.md"], True, [], []),
+            (["docs/hosted-platforms.md"], True, ["checks"], []),
             (["web/src/pages/Keys.tsx"], False, ["checks"], ["console"]),
             (["internal/gateway/chat.go"], False, ["checks", "go", "deprecated"], ["scripts"]),
+            (["docs/AGENTS.md"], False, ["checks"], ["scripts"]),
+            (["internal/gateway/chat.go", "web/src/pages/Keys.tsx"], False, ["checks", "go", "deprecated"], ["scripts", "console"]),
             (["docs/quickstart.md", "go.mod"], False, ["checks", "go", "deprecated"], ["scripts", "web"]),
         ]
         for paths, prose, static, unit in cases:

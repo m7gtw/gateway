@@ -96,7 +96,7 @@ jobs:
   scanner-tools:
     name: Verified scanner tools
     needs: changes
-    if: ${{ !fromJSON(needs.changes.outputs.policy).prose }}
+    if: fromJSON(needs.changes.outputs.policy).static_parts[0] != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -139,7 +139,7 @@ jobs:
   static:
     name: Static ${{ matrix.part }}
     needs: [changes, scanner-tools]
-    if: ${{ !fromJSON(needs.changes.outputs.policy).prose }}
+    if: fromJSON(needs.changes.outputs.policy).static_parts[0] != ''
     strategy:
       fail-fast: false
       matrix:
@@ -185,7 +185,7 @@ jobs:
   unit:
     name: Unit ${{ matrix.part }}
     needs: [changes, scanner-tools]
-    if: ${{ !fromJSON(needs.changes.outputs.policy).prose }}
+    if: fromJSON(needs.changes.outputs.policy).unit_parts[0] != ''
     strategy:
       fail-fast: false
       matrix:
@@ -336,7 +336,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           tools: helm kubectl
-          go-cache: ${{ matrix.part == 'changed' && 'race' || '' }}
+          go-cache: ${{ !contains(matrix.part, '/12') && 'race' || '' }}
           services: "true"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: contains(matrix.part, '/12')
@@ -533,7 +533,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           site: "true"
-          webkit: ${{ needs.changes.outputs.editorial == 'false' }}
+          webkit: ${{ !fromJSON(needs.changes.outputs.policy).prose }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: checked-site
@@ -544,6 +544,7 @@ jobs:
           PLAYWRIGHT_CHANNEL: chrome
           SITE_PREBUILT: "1"
           EDITORIAL: ${{ needs.changes.outputs.editorial }}
+          HAS_BLOG: ${{ fromJSON(needs.changes.outputs.policy).has_blog }}
           PROSE: ${{ fromJSON(needs.changes.outputs.policy).prose }}
         run: sh scripts/ci/browser.sh site "$SHARD"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -582,6 +583,18 @@ jobs:
           package-manager-cache: false
       - name: scripts/build-site.sh, as the deploy runs it
         run: sh scripts/build-site.sh
+      - name: Confirm edited generated pages survive the site build
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || inputs.base }}
+        if: github.event_name == 'pull_request' || inputs.base != ''
+        run: |
+          git diff --no-renames --name-only -z "$BASE" HEAD -- docs-site/src/content/docs > "$RUNNER_TEMP/changed-pages"
+          while IFS= read -r -d '' page; do
+            if [[ -n "$(git status --porcelain --untracked-files=all -- "$page")" ]]; then
+              echo "::error::The site generator overwrote $page. Edit its source under docs/."
+              exit 1
+            fi
+          done < "$RUNNER_TEMP/changed-pages"
       - name: Verify documents and release links
         if: fromJSON(needs.changes.outputs.policy).prose
         run: |
@@ -726,7 +739,8 @@ jobs:
 
   security-scan:
     name: Security scan ${{ matrix.part }}
-    needs: scanner-tools
+    needs: [changes, scanner-tools]
+    if: ${{ !fromJSON(needs.changes.outputs.policy).prose }}
     strategy:
       fail-fast: false
       matrix:
@@ -1248,9 +1262,11 @@ jobs:
           policy = json.loads(plan["policy"])
           expected = {"changes", "hygiene", "semgrep"}
           if not policy["prose"]:
-              expected.update(("security-scan", "scanner-tools"))
-          if not policy["prose"]:
-              expected.update(("static", "unit"))
+              expected.add("security-scan")
+          if policy["static_parts"]:
+              expected.update(("static", "scanner-tools"))
+          if policy["unit_parts"]:
+              expected.add("unit")
           if flag("go"):
               expected.add("go")
               if not policy["prose"]:

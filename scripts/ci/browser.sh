@@ -20,7 +20,7 @@ console)
   npm --prefix web run test:browser -- --shard="$shard"
   ;;
 site)
-  if [ "${EDITORIAL:-false}" = true ]; then
+  if [ "${PROSE:-false}" = true ]; then
     node web/scripts/check-browser.mjs chromium
   else
     node web/scripts/check-browser.mjs chromium webkit
@@ -37,6 +37,9 @@ site)
   if [ "${EDITORIAL:-false}" = true ]; then
     set -- "$@" blog.spec.mjs
   elif [ "${PROSE:-false}" = true ]; then
+    if [ "${HAS_BLOG:-false}" = true ]; then
+      npm --prefix web run test:docs-hosted -- --project=chromium blog.spec.mjs
+    fi
     set -- "$@" hosted.spec.mjs --grep "Pages headers"
   fi
   npm --prefix web run test:docs-hosted -- "$@"
