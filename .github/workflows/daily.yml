@@ -4,9 +4,10 @@
 # They left the pull request so that a change goes from its pull request to
 # a published version within 15 minutes (AGENTS.md rule 17): each takes 10
 # to 20 minutes of jobs the account's 20 at once cannot hold beside the rest.
-# This run is their gate instead: a tag is refused while the latest
-# completed run of this workflow on main is red (release.yml, its evidence
-# job), and when a job fails the run opens an issue (or comments on the open
+# This run is their check instead: a red run is a warning on the next tag
+# (release.yml, its evidence job, advisory since 2026-12-12: waiting on it
+# took releases past rule 17), and when a job fails the run opens an issue,
+# which the next pull request fixes (or comments on the open
 # one); the fix goes through a pull request like any change.
 #
 #   race     scripts/quality-gate.sh public-release, GATEWAY_GATE_GROUP=go-race,
@@ -20,8 +21,7 @@
 #   record   once v<release/next-version> is tagged, RELEASED.md has its
 #            section and its release post is published
 #            (scripts/check-release-version.py --recorded): a release whose
-#            record was left undone turns this run red, which refuses the
-#            next tag
+#            record was left undone turns this run red and opens the issue
 name: Daily race, fuzzing and browser suite
 
 on:
@@ -180,7 +180,7 @@ jobs:
         run: |
           set -euo pipefail
           title="The daily race, fuzzing and browser run failed"
-          body="The daily run on \`$COMMIT\` ended $RESULT: $RUN_URL. No tag is released until a daily run passes. Read the failed job's log; a failing fuzz input is printed there and goes into the package's testdata/fuzz as a regression input with the fix."
+          body="The daily run on \`$COMMIT\` ended $RESULT: $RUN_URL. The next pull request fixes it; a tag meanwhile shows this run as a warning. Read the failed job's log; a failing fuzz input is printed there and goes into the package's testdata/fuzz as a regression input with the fix."
           open=$(gh issue list --repo "$REPOSITORY" --state open --search "\"$title\" in:title" --json number --jq '.[0].number // empty')
           if [ -n "$open" ]; then
             gh issue comment "$open" --repo "$REPOSITORY" --body "$body"

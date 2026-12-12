@@ -26,10 +26,10 @@ Each command takes no further argument, except `migrate --check`, the exact `ree
 
 ```bash
 gateway version
-# {"product":"m7gtw","version":"0.1.4","revision":"589d521a…","modified":false,"go":"go1.27.5","platform":"linux/arm64"}
+# {"product":"m7gtw","version":"0.1.5","revision":"589d521a…","modified":false,"go":"go1.27.5","platform":"linux/arm64"}
 ```
 
-The version is the one in `deploy/npx/package.json` (`0.1.4`; the executable's built-in default says the same, which a test enforces): `scripts/build-gateway.sh` and `scripts/package-npx.sh` link it in, so the executable and the NPX package report the same version. A release build can set both values at link time:
+The version is the one in `deploy/npx/package.json` (`0.1.5`; the executable's built-in default says the same, which a test enforces): `scripts/build-gateway.sh` and `scripts/package-npx.sh` link it in, so the executable and the NPX package report the same version. A release build can set both values at link time:
 
 ```sh
 go build -ldflags "-X main.version=1.2.3 -X main.revision=$(git rev-parse HEAD)" ./cmd/gateway

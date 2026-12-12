@@ -15,6 +15,9 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
+import contextlib
+import io
 
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = ROOT / "scripts/release-evidence.py"
@@ -294,7 +297,7 @@ class Record(unittest.TestCase):
 
 class Daily(unittest.TestCase):
     """A red daily run on main (the race round, the fuzzing, the browser
-    suite) refuses the next tag at once."""
+    suite) fails the check; the tag runs it with --advisory, a warning."""
 
     def daily(self, id_, conclusion, status="completed", branch="main", when="2026-12-10T04:23:00Z"):
         return {"id": id_, "status": status, "conclusion": conclusion, "head_branch": branch, "created_at": when,
@@ -314,6 +317,32 @@ class Daily(unittest.TestCase):
         # A cancelled run is not a pass; another branch's run does not count.
         self.assertFalse(evidence.daily_verdict([self.daily(5, "cancelled")])[0])
         self.assertTrue(evidence.daily_verdict([green, self.daily(6, "failure", branch="other")])[0])
+
+    def test_advisory_reports_a_red_run_and_lets_the_tag_through(self):
+        # The tag runs it with --advisory (AGENTS.md rule 17): a red daily run
+        # is a warning in the release summary, not a refusal.
+        red = [self.daily(2, "failure")]
+        for advisory, code in ((False, 1), (True, 0)):
+            out, err = io.StringIO(), io.StringIO()
+            with mock.patch.object(evidence, "gh_lines", return_value=red), \
+                    contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                argv = ["daily", "--repository", "o/r"] + (["--advisory"] if advisory else [])
+                self.assertEqual(evidence.main(argv), code)
+            if advisory:
+                self.assertIn("::warning::", err.getvalue())
+                self.assertNotIn("::warning::", out.getvalue())
+                self.assertIn("ended failure", out.getvalue())
+            else:
+                self.assertIn("ended failure", err.getvalue())
+
+    def test_advisory_never_refuses_when_the_runs_cannot_be_read(self):
+        failing = mock.patch.object(evidence, "gh_lines", side_effect=evidence.EvidenceError("api down"))
+        for advisory, code in ((False, 1), (True, 0)):
+            out, err = io.StringIO(), io.StringIO()
+            with failing, contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                argv = ["daily", "--repository", "o/r"] + (["--advisory"] if advisory else [])
+                self.assertEqual(evidence.main(argv), code)
+            self.assertIn("api down", err.getvalue())
 
     def test_no_run_yet_is_said_and_accepted(self):
         ok, message = evidence.daily_verdict([])

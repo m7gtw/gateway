@@ -51,7 +51,7 @@ Some subscriptions, mostly new or free ones, cannot create PostgreSQL in every r
 | `subscription_id` | none, required | The subscription that receives the resource group |
 | `location` | `eastus2` | The Azure region |
 | `name` | `m7gtw` | The resource group's name and the prefix of every resource. The database server's name is global to Azure: change it when the name is taken |
-| `gateway_version` | `0.1.4` | The released version to run; change it to upgrade |
+| `gateway_version` | `0.1.5` | The released version to run; change it to upgrade |
 | `platform_env_file` | `m7gtw-secrets/platform.env` | The file `generate-secrets.sh` wrote |
 | `openai_api_key` | `unset` | Your OpenAI key (`export TF_VAR_openai_api_key=sk-...`); with the default, add providers in the console |
 | `database_sku` | `B_Standard_B1ms` | The database machine. The default is burstable: choose a General Purpose SKU for real use |

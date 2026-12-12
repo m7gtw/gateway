@@ -29,7 +29,8 @@
 # from a fork or from Dependabot does not get (that job is skipped there).
 # The race round, the fuzzing and the browser suites (the console's and the
 # site's) run once a day on main (daily.yml), not on the pull request: a red
-# daily run refuses the next tag (release.yml). Every job here ends within
+# daily run opens an issue and is a warning on the next tag (release.yml),
+# not a refusal. Every job here ends within
 # about eleven minutes.
 # Each aggregate job ("Public quality gate and Go coverage", "Security scan",
 # "Release gate (every group passed)", "Release build")

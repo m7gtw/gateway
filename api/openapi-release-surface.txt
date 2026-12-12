@@ -1,7 +1,7 @@
 # The API contract of the last public release: the lines
 # TestAPIContractAgainstRelease (api/release_contract_test.go) compares.
 # Refreshed when a release is published (RELEASED.md).
-# release: 0.1.4
+# release: 0.1.5
 DELETE /api/v1/admin/access-groups/{id}
 DELETE /api/v1/admin/access-groups/{id} parameter header:X-CSRF-Token
 DELETE /api/v1/admin/access-groups/{id} parameter path:id
@@ -2503,10 +2503,12 @@ GET /api/v1/admin/mcp/managed-servers/{id}/snapshots/diff response 200 .changes[
 GET /api/v1/admin/mcp/managed-servers/{id}/snapshots/diff response 200 .changes[].change
 GET /api/v1/admin/mcp/managed-servers/{id}/snapshots/diff response 200 .changes[].change = "added"
 GET /api/v1/admin/mcp/managed-servers/{id}/snapshots/diff response 200 .changes[].change = "description_changed"
+GET /api/v1/admin/mcp/managed-servers/{id}/snapshots/diff response 200 .changes[].change = "findings_changed"
 GET /api/v1/admin/mcp/managed-servers/{id}/snapshots/diff response 200 .changes[].change = "removed"
 GET /api/v1/admin/mcp/managed-servers/{id}/snapshots/diff response 200 .changes[].change = "schema_changed"
 GET /api/v1/admin/mcp/managed-servers/{id}/snapshots/diff response 200 .changes[].change = "support_changed"
 GET /api/v1/admin/mcp/managed-servers/{id}/snapshots/diff response 200 .changes[].description_changed
+GET /api/v1/admin/mcp/managed-servers/{id}/snapshots/diff response 200 .changes[].findings
 GET /api/v1/admin/mcp/managed-servers/{id}/snapshots/diff response 200 .changes[].name
 GET /api/v1/admin/mcp/managed-servers/{id}/snapshots/diff response 200 .from
 GET /api/v1/admin/mcp/managed-servers/{id}/snapshots/diff response 200 .to
@@ -5075,6 +5077,7 @@ POST /api/v1/admin/auto-routes/test request .position = "complex"
 POST /api/v1/admin/auto-routes/test request .position = "medium"
 POST /api/v1/admin/auto-routes/test request .position = "reasoning"
 POST /api/v1/admin/auto-routes/test request .position = "simple"
+POST /api/v1/admin/auto-routes/test request .session_hold
 POST /api/v1/admin/auto-routes/test request .team
 POST /api/v1/admin/auto-routes/test request .text
 POST /api/v1/admin/auto-routes/test response 200 .classifier
@@ -5151,6 +5154,7 @@ POST /api/v1/admin/auto-routes/test response 200 .reason = "modality_unsupported
 POST /api/v1/admin/auto-routes/test response 200 .reason = "no_text"
 POST /api/v1/admin/auto-routes/test response 200 .reason = "override"
 POST /api/v1/admin/auto-routes/test response 200 .reason = "repeat"
+POST /api/v1/admin/auto-routes/test response 200 .reason = "session_hold"
 POST /api/v1/admin/auto-routes/test response 200 .reason = "signals"
 POST /api/v1/admin/auto-routes/test response 200 .reason = "tier_not_permitted"
 POST /api/v1/admin/auto-routes/test response 200 .route
@@ -5161,6 +5165,13 @@ POST /api/v1/admin/auto-routes/test response 200 .scores[].route
 POST /api/v1/admin/auto-routes/test response 200 .scores[].score
 POST /api/v1/admin/auto-routes/test response 200 .scores[].target
 POST /api/v1/admin/auto-routes/test response 200 .scores[].threshold
+POST /api/v1/admin/auto-routes/test response 200 .session_hold
+POST /api/v1/admin/auto-routes/test response 200 .session_hold.applied
+POST /api/v1/admin/auto-routes/test response 200 .session_hold.held
+POST /api/v1/admin/auto-routes/test response 200 .session_hold.mode
+POST /api/v1/admin/auto-routes/test response 200 .session_hold.mode = "hold_highest"
+POST /api/v1/admin/auto-routes/test response 200 .session_hold.mode = "pin_first"
+POST /api/v1/admin/auto-routes/test response 200 .session_hold.stateless
 POST /api/v1/admin/auto-routes/test response 200 .signals
 POST /api/v1/admin/auto-routes/test response 200 .stateless
 POST /api/v1/admin/auto-routes/test response 200 .strategy
@@ -5175,6 +5186,94 @@ POST /api/v1/admin/auto-routes/test response 200 .transition = "switched"
 POST /api/v1/admin/auto-routes/test response 200 .window_results
 POST /api/v1/admin/auto-routes/test response 400 -> Error
 POST /api/v1/admin/auto-routes/test response 401 -> Error
+POST /api/v1/admin/auto-routes/tuning/replay
+POST /api/v1/admin/auto-routes/tuning/replay parameter header:X-CSRF-Token
+POST /api/v1/admin/auto-routes/tuning/replay request .draft
+POST /api/v1/admin/auto-routes/tuning/replay request .from
+POST /api/v1/admin/auto-routes/tuning/replay request .limit
+POST /api/v1/admin/auto-routes/tuning/replay request .model
+POST /api/v1/admin/auto-routes/tuning/replay request .to
+POST /api/v1/admin/auto-routes/tuning/replay response 200 .agrees_with_log
+POST /api/v1/admin/auto-routes/tuning/replay response 200 .cost
+POST /api/v1/admin/auto-routes/tuning/replay response 200 .cost.after_usd
+POST /api/v1/admin/auto-routes/tuning/replay response 200 .cost.before_usd
+POST /api/v1/admin/auto-routes/tuning/replay response 200 .cost.delta_usd
+POST /api/v1/admin/auto-routes/tuning/replay response 200 .cost.priced_requests
+POST /api/v1/admin/auto-routes/tuning/replay response 200 .cost.unpriced_requests
+POST /api/v1/admin/auto-routes/tuning/replay response 200 .model
+POST /api/v1/admin/auto-routes/tuning/replay response 200 .moved
+POST /api/v1/admin/auto-routes/tuning/replay response 200 .moves
+POST /api/v1/admin/auto-routes/tuning/replay response 200 .moves[].cost_after_usd
+POST /api/v1/admin/auto-routes/tuning/replay response 200 .moves[].cost_before_usd
+POST /api/v1/admin/auto-routes/tuning/replay response 200 .moves[].from_route
+POST /api/v1/admin/auto-routes/tuning/replay response 200 .moves[].from_target
+POST /api/v1/admin/auto-routes/tuning/replay response 200 .moves[].priced_requests
+POST /api/v1/admin/auto-routes/tuning/replay response 200 .moves[].request_ids
+POST /api/v1/admin/auto-routes/tuning/replay response 200 .moves[].requests
+POST /api/v1/admin/auto-routes/tuning/replay response 200 .moves[].to_route
+POST /api/v1/admin/auto-routes/tuning/replay response 200 .moves[].to_target
+POST /api/v1/admin/auto-routes/tuning/replay response 200 .notes
+POST /api/v1/admin/auto-routes/tuning/replay response 200 .notes.classifier_not_called
+POST /api/v1/admin/auto-routes/tuning/replay response 200 .notes.prices_unavailable
+POST /api/v1/admin/auto-routes/tuning/replay response 200 .notes.prompts_not_embedded
+POST /api/v1/admin/auto-routes/tuning/replay response 200 .notes.utterances_not_embedded
+POST /api/v1/admin/auto-routes/tuning/replay response 200 .replayed
+POST /api/v1/admin/auto-routes/tuning/replay response 200 .sample
+POST /api/v1/admin/auto-routes/tuning/replay response 200 .sample.from
+POST /api/v1/admin/auto-routes/tuning/replay response 200 .sample.limit
+POST /api/v1/admin/auto-routes/tuning/replay response 200 .sample.read
+POST /api/v1/admin/auto-routes/tuning/replay response 200 .sample.records
+POST /api/v1/admin/auto-routes/tuning/replay response 200 .sample.to
+POST /api/v1/admin/auto-routes/tuning/replay response 200 .sample.truncated
+POST /api/v1/admin/auto-routes/tuning/replay response 200 .sample.unreadable
+POST /api/v1/admin/auto-routes/tuning/replay response 200 .strategy
+POST /api/v1/admin/auto-routes/tuning/replay response 200 .strategy = "complexity"
+POST /api/v1/admin/auto-routes/tuning/replay response 200 .strategy = "semantic"
+POST /api/v1/admin/auto-routes/tuning/replay response 400 -> Error
+POST /api/v1/admin/auto-routes/tuning/replay response 401 -> Error
+POST /api/v1/admin/auto-routes/tuning/suggest
+POST /api/v1/admin/auto-routes/tuning/suggest parameter header:X-CSRF-Token
+POST /api/v1/admin/auto-routes/tuning/suggest request .from
+POST /api/v1/admin/auto-routes/tuning/suggest request .limit
+POST /api/v1/admin/auto-routes/tuning/suggest request .margin
+POST /api/v1/admin/auto-routes/tuning/suggest request .min_support
+POST /api/v1/admin/auto-routes/tuning/suggest request .model
+POST /api/v1/admin/auto-routes/tuning/suggest request .team
+POST /api/v1/admin/auto-routes/tuning/suggest request .to
+POST /api/v1/admin/auto-routes/tuning/suggest response 200 .model
+POST /api/v1/admin/auto-routes/tuning/suggest response 200 .sample
+POST /api/v1/admin/auto-routes/tuning/suggest response 200 .sample.from
+POST /api/v1/admin/auto-routes/tuning/suggest response 200 .sample.limit
+POST /api/v1/admin/auto-routes/tuning/suggest response 200 .sample.read
+POST /api/v1/admin/auto-routes/tuning/suggest response 200 .sample.records
+POST /api/v1/admin/auto-routes/tuning/suggest response 200 .sample.to
+POST /api/v1/admin/auto-routes/tuning/suggest response 200 .sample.truncated
+POST /api/v1/admin/auto-routes/tuning/suggest response 200 .sample.unreadable
+POST /api/v1/admin/auto-routes/tuning/suggest response 200 .strategy
+POST /api/v1/admin/auto-routes/tuning/suggest response 200 .strategy = "complexity"
+POST /api/v1/admin/auto-routes/tuning/suggest response 200 .strategy = "semantic"
+POST /api/v1/admin/auto-routes/tuning/suggest response 200 .suggestions
+POST /api/v1/admin/auto-routes/tuning/suggest response 200 .suggestions[].keyword
+POST /api/v1/admin/auto-routes/tuning/suggest response 200 .suggestions[].kind
+POST /api/v1/admin/auto-routes/tuning/suggest response 200 .suggestions[].kind = "keyword_rule"
+POST /api/v1/admin/auto-routes/tuning/suggest response 200 .suggestions[].kind = "utterance"
+POST /api/v1/admin/auto-routes/tuning/suggest response 200 .suggestions[].precision
+POST /api/v1/admin/auto-routes/tuning/suggest response 200 .suggestions[].reason
+POST /api/v1/admin/auto-routes/tuning/suggest response 200 .suggestions[].reason = "different_tier"
+POST /api/v1/admin/auto-routes/tuning/suggest response 200 .suggestions[].reason = "weak_match"
+POST /api/v1/admin/auto-routes/tuning/suggest response 200 .suggestions[].requests
+POST /api/v1/admin/auto-routes/tuning/suggest response 200 .suggestions[].route
+POST /api/v1/admin/auto-routes/tuning/suggest response 200 .suggestions[].score
+POST /api/v1/admin/auto-routes/tuning/suggest response 200 .suggestions[].text
+POST /api/v1/admin/auto-routes/tuning/suggest response 200 .suggestions[].threshold
+POST /api/v1/admin/auto-routes/tuning/suggest response 200 .suggestions[].tier
+POST /api/v1/admin/auto-routes/tuning/suggest response 200 .suggestions[].tier = "complex"
+POST /api/v1/admin/auto-routes/tuning/suggest response 200 .suggestions[].tier = "medium"
+POST /api/v1/admin/auto-routes/tuning/suggest response 200 .suggestions[].tier = "reasoning"
+POST /api/v1/admin/auto-routes/tuning/suggest response 200 .suggestions[].tier = "simple"
+POST /api/v1/admin/auto-routes/tuning/suggest response 200 .summary
+POST /api/v1/admin/auto-routes/tuning/suggest response 400 -> Error
+POST /api/v1/admin/auto-routes/tuning/suggest response 401 -> Error
 POST /api/v1/admin/automations
 POST /api/v1/admin/automations parameter header:X-CSRF-Token
 POST /api/v1/admin/automations/{id}/pause
@@ -5685,8 +5784,11 @@ POST /api/v1/admin/guardrail-policies/templates/{id}/apply
 POST /api/v1/admin/guardrail-policies/templates/{id}/apply parameter header:X-CSRF-Token
 POST /api/v1/admin/guardrail-policies/templates/{id}/apply parameter path:id
 POST /api/v1/admin/guardrail-policies/templates/{id}/apply parameter path:id = "content-safety"
+POST /api/v1/admin/guardrail-policies/templates/{id}/apply parameter path:id = "gdpr-preset"
+POST /api/v1/admin/guardrail-policies/templates/{id}/apply parameter path:id = "hipaa-preset"
 POST /api/v1/admin/guardrail-policies/templates/{id}/apply parameter path:id = "injection-secrets"
 POST /api/v1/admin/guardrail-policies/templates/{id}/apply parameter path:id = "lgpd-pii"
+POST /api/v1/admin/guardrail-policies/templates/{id}/apply parameter path:id = "pci-preset"
 POST /api/v1/admin/guardrail-policies/templates/{id}/apply parameter path:id = "regulated"
 POST /api/v1/admin/guardrail-policies/templates/{id}/apply request .keys
 POST /api/v1/admin/guardrail-policies/templates/{id}/apply request .models
@@ -8730,6 +8832,13 @@ schema AdminModel .auto_route.routes[].name
 schema AdminModel .auto_route.routes[].target
 schema AdminModel .auto_route.routes[].threshold
 schema AdminModel .auto_route.routes[].utterances
+schema AdminModel .auto_route.session
+schema AdminModel .auto_route.session.header
+schema AdminModel .auto_route.session.max_entries
+schema AdminModel .auto_route.session.mode
+schema AdminModel .auto_route.session.mode = "hold_highest"
+schema AdminModel .auto_route.session.mode = "pin_first"
+schema AdminModel .auto_route.session.ttl
 schema AdminModel .auto_route.stall_escalation
 schema AdminModel .auto_route.stall_escalation.repeat_threshold
 schema AdminModel .auto_route.stall_escalation.window
@@ -12175,6 +12284,7 @@ schema EntitlementCatalog .rights[] = "anthropic_messages"
 schema EntitlementCatalog .rights[] = "asset_discovery"
 schema EntitlementCatalog .rights[] = "audio_speech"
 schema EntitlementCatalog .rights[] = "audio_transcriptions"
+schema EntitlementCatalog .rights[] = "auto_route_session_hold"
 schema EntitlementCatalog .rights[] = "auto_routing"
 schema EntitlementCatalog .rights[] = "batches"
 schema EntitlementCatalog .rights[] = "canary_routing"
@@ -12290,6 +12400,7 @@ schema EntitlementPlan .rights[] = "anthropic_messages"
 schema EntitlementPlan .rights[] = "asset_discovery"
 schema EntitlementPlan .rights[] = "audio_speech"
 schema EntitlementPlan .rights[] = "audio_transcriptions"
+schema EntitlementPlan .rights[] = "auto_route_session_hold"
 schema EntitlementPlan .rights[] = "auto_routing"
 schema EntitlementPlan .rights[] = "batches"
 schema EntitlementPlan .rights[] = "canary_routing"
@@ -12403,6 +12514,7 @@ schema EntitlementPlanView .rights[] = "anthropic_messages"
 schema EntitlementPlanView .rights[] = "asset_discovery"
 schema EntitlementPlanView .rights[] = "audio_speech"
 schema EntitlementPlanView .rights[] = "audio_transcriptions"
+schema EntitlementPlanView .rights[] = "auto_route_session_hold"
 schema EntitlementPlanView .rights[] = "auto_routing"
 schema EntitlementPlanView .rights[] = "batches"
 schema EntitlementPlanView .rights[] = "canary_routing"
@@ -13266,16 +13378,34 @@ schema Guardrail
 schema Guardrail .declared
 schema Guardrail .default_on
 schema Guardrail .detectors
+schema Guardrail .detectors[] = "ai_provider_key"
+schema Guardrail .detectors[] = "aws_access_key"
+schema Guardrail .detectors[] = "azure_storage_key"
 schema Guardrail .detectors[] = "cnpj"
+schema Guardrail .detectors[] = "cns"
 schema Guardrail .detectors[] = "cpf"
+schema Guardrail .detectors[] = "credential_url"
 schema Guardrail .detectors[] = "credit_card"
+schema Guardrail .detectors[] = "dni_nie"
 schema Guardrail .detectors[] = "email"
+schema Guardrail .detectors[] = "generic_secret"
+schema Guardrail .detectors[] = "github_token"
+schema Guardrail .detectors[] = "gitlab_token"
+schema Guardrail .detectors[] = "google_api_key"
+schema Guardrail .detectors[] = "google_oauth_token"
+schema Guardrail .detectors[] = "huggingface_token"
+schema Guardrail .detectors[] = "iban"
 schema Guardrail .detectors[] = "ipv4"
+schema Guardrail .detectors[] = "ipv6"
+schema Guardrail .detectors[] = "jwt"
 schema Guardrail .detectors[] = "phone"
 schema Guardrail .detectors[] = "private_key"
 schema Guardrail .detectors[] = "prompt_injection"
 schema Guardrail .detectors[] = "secret_key"
+schema Guardrail .detectors[] = "slack_token"
+schema Guardrail .detectors[] = "stripe_key"
 schema Guardrail .detectors[] = "system_prompt_leak"
+schema Guardrail .detectors[] = "us_ssn"
 schema Guardrail .disabled
 schema Guardrail .id
 schema Guardrail .mode
@@ -13324,6 +13454,7 @@ schema Guardrail .provider.type = "lakera_guard"
 schema Guardrail .provider.type = "moderation"
 schema Guardrail .provider.type = "presidio"
 schema Guardrail .refusal
+schema Guardrail .reversible
 schema Guardrail .sample_percent
 schema Guardrail .selectable_teams
 schema Guardrail .source
@@ -14568,6 +14699,10 @@ schema LoggingSnapshot .write_mode.restart_required = true
 schema LoggingSnapshot .write_mode.source
 schema LoggingSnapshot .write_mode.source = "default"
 schema LoggingSnapshot .write_mode.source = "yaml"
+schema MCPArgumentCondition
+schema MCPArgumentCondition .allowed_values
+schema MCPArgumentCondition .max
+schema MCPArgumentCondition .name
 schema MCPAuditConfig
 schema MCPAuditConfig .require_record
 schema MCPAuditConfig .retention_days
@@ -14864,6 +14999,14 @@ schema MCPServer .transport = "streamable_http"
 schema MCPServer .url
 schema MCPSnapshotTool
 schema MCPSnapshotTool .description
+schema MCPSnapshotTool .findings
+schema MCPSnapshotTool .findings[] = "hidden_characters"
+schema MCPSnapshotTool .findings[] = "hidden_instruction"
+schema MCPSnapshotTool .findings[] = "private_key"
+schema MCPSnapshotTool .findings[] = "prompt_injection"
+schema MCPSnapshotTool .findings[] = "secret_key"
+schema MCPSnapshotTool .findings[] = "sensitive_path"
+schema MCPSnapshotTool .findings[] = "tool_redirection"
 schema MCPSnapshotTool .name
 schema MCPSnapshotTool .schema_sha256
 schema MCPSnapshotTool .unsupported
@@ -14873,6 +15016,8 @@ schema MCPTool .inputSchema
 schema MCPTool .name
 schema MCPToolApproval
 schema MCPToolApproval .allowed_team_ids
+schema MCPToolApproval .arguments
+schema MCPToolApproval .arguments[] -> MCPArgumentCondition
 schema MCPToolApproval .name
 schema MCPToolApproval .schema_sha256
 schema MCPToolList
@@ -21416,6 +21561,7 @@ schema RoutingStatus .aliases[].targets[].model_id
 schema RoutingStatus .aliases[].targets[].provider_id
 schema RoutingStatus .aliases[].targets[].selected
 schema RoutingStatus .aliases[].targets[].weight
+schema RoutingStatus .auto_route_session_hold
 schema RoutingStatus .canary
 schema RoutingStatus .canary[] -> CanaryAliasStatus
 schema RoutingStatus .canary_routing
@@ -21457,6 +21603,8 @@ schema RoutingStatus .routing_affinity
 schema RoutingStatus .routing_strategies
 schema RoutingStatus .scope
 schema RoutingStatus .scope = "process"
+schema RoutingStatus .session_holds
+schema RoutingStatus .session_holds[] -> SessionHoldAliasStatus
 schema RoutingStatus .shared_routing_state
 schema RoutingStatus .shared_state
 schema RoutingStatus .shared_state -> SharedRoutingStateStatus
@@ -21823,6 +21971,21 @@ schema ServiceTierPrice .source = "cost_map"
 schema ServiceTierPrice .source = "manual"
 schema ServiceTierPrice .source_url
 schema ServiceTierPrice .stale
+schema SessionHoldAliasStatus
+schema SessionHoldAliasStatus .alias
+schema SessionHoldAliasStatus .evictions
+schema SessionHoldAliasStatus .expired
+schema SessionHoldAliasStatus .header
+schema SessionHoldAliasStatus .max_entries
+schema SessionHoldAliasStatus .mode
+schema SessionHoldAliasStatus .mode = "hold_highest"
+schema SessionHoldAliasStatus .mode = "pin_first"
+schema SessionHoldAliasStatus .sessions
+schema SessionHoldAliasStatus .stateless_requests
+schema SessionHoldAliasStatus .strategy
+schema SessionHoldAliasStatus .strategy = "complexity"
+schema SessionHoldAliasStatus .strategy = "semantic"
+schema SessionHoldAliasStatus .ttl_seconds
 schema SessionListItem
 schema SessionListItem .agents
 schema SessionListItem .content
@@ -22358,6 +22521,12 @@ schema TargetPromptCache .ttl = "1h"
 schema TargetPromptCache .ttl = "5m"
 schema TargetWhen
 schema TargetWhen .key_ids
+schema TargetWhen .request
+schema TargetWhen .request.images
+schema TargetWhen .request.max_tokens_above
+schema TargetWhen .request.max_tokens_up_to
+schema TargetWhen .request.stream
+schema TargetWhen .request.tools
 schema TargetWhen .tags
 schema TargetWhen .team_ids
 schema TargetWhenParameterDefinition

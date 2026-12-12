@@ -117,8 +117,8 @@ fi
 # release build, on the same commit, which main is fast-forwarded to; a tag
 # publishes what that run built (scripts/release-evidence.py accepts a commit
 # only when that whole run passed). The race round and the fuzzing run once a
-# day on main (.github/workflows/daily.yml) instead; a red daily run refuses
-# the next tag. What they already run is not run twice:
+# day on main (.github/workflows/daily.yml) instead; a red daily run opens an
+# issue for the next pull request. What they already run is not run twice:
 #   checks  every section of the group runs in the public fast gate with the
 #           same commands (its static and unit jobs)
 #   go      the Go round without the race detector: the fast gate's Go jobs
@@ -135,7 +135,7 @@ fi
 public_release_groups="go-race package fuzz security dynamic-scan"
 # The console's browser suite, the race round and the fuzzing run once a
 # day on main (.github/workflows/daily.yml, by group and shard), not on the
-# pull request: a red daily run refuses the next tag. The browser suite is no
+# pull request: a red daily run opens an issue for the next pull request. The browser suite is no
 # public release group the pull request runs; the daily run names it.
 public_pull_request_groups="browser"
 if [ "$profile" = public ] && [ "$mode" = release ] && [ "$group" != all ]; then

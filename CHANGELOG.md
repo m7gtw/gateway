@@ -4,6 +4,8 @@ Every notable change to m7gtw, in the [Keep a Changelog](https://keepachangelog.
 
 ## [Unreleased]
 
+## [0.1.5] - 2026-12-12
+
 ### Added
 
 - **A mask can be reversible: the provider reads placeholders and the client gets its values back (off by default).** The new Community flag `guardrail_reversible_masking` (operator control, requires `guardrails` and `guardrail_tool_calls`) lets a `mode: mask` guardrail at the input stage, local or Presidio, set `reversible: true`. Each finding of a Chat Completions, Messages or Responses request then leaves as a numbered placeholder (`[EMAIL_1]`, `[PERSON_2]`; one value, one placeholder, the same numbers on every turn) instead of `[REDACTED:<name>]`, and the gateway puts the value back in the answer the client receives: in its visible text and in tool-call arguments, which stay valid JSON, streamed or not. A placeholder split across stream chunks is rejoined without adding or dropping an event. The values are kept in memory for that one request and never stored, logged, traced, cached or captured; content capture, the semantic cache and output guardrails read the placeholder. A placeholder the model changed or invented, one the stream cannot rejoin, and reasoning keep the placeholder. On other routes, for a conversation the provider keeps (`previous_response_id`, `conversation`, `background`) and for the gateway's own calls the mask stays irreversible. YAML, the guardrails API and the console's guardrail editor set it. ([docs](https://m7gtw.com/docs/features/guardrails/#reversible-masking), [post](https://m7gtw.com/blog/reversible-masking-gives-agents-their-values-back/))
@@ -25,6 +27,7 @@ Every notable change to m7gtw, in the [Keep a Changelog](https://keepachangelog.
 
 ### Changed
 
+- **A red daily run no longer refuses a release tag** (contributors): the tag's evidence job writes the latest daily run's state to the release summary as a warning, and the issue the daily run opens is fixed by the next pull request. Waiting on the daily run before each tag took releases past the 15 minutes the flow allows. ([CI](https://github.com/m7gtw/gateway/blob/main/docs/ci.md))
 - **The conditional routing page says why m7gtw has no policy language.** A new section gives the reasons every policy is a typed, bounded list and not an expression: a condition can only narrow, its cost and bounds are fixed, a mistake is refused at save time, a reviewer reads the same rule the author wrote, and there is one source of truth. No behaviour changes. ([docs](https://m7gtw.com/docs/features/conditional-routing/#why-there-is-no-policy-language))
 - The `credit_card` guardrail detector no longer takes a run of one repeated digit (`0000 0000 0000 0000`) for a card, as the redaction of stored content already did not. ([docs](https://m7gtw.com/docs/features/guardrails/#local-detectors))
 - **Breaking:** the `secret_key` guardrail detector is wider: beside the `sk-` keys, AWS `AKIA` key IDs, GitHub `ghp_` tokens and Slack tokens it already found, it now finds AWS temporary key IDs, Google API keys and OAuth tokens, Azure storage keys, the other GitHub token kinds, GitLab, Stripe, Groq, xAI, Replicate, NVIDIA and Hugging Face credentials, signed JWTs and URLs that carry a password. A `block` guardrail that lists it refuses requests it used to pass, for example one whose prompt holds a JWT. To keep a narrower set, list the secret rules by name instead of `secret_key`. Counts and masks keep the name `secret_key`. ([docs](https://m7gtw.com/docs/features/guardrails/#secret-rules))
@@ -149,7 +152,8 @@ Every notable change to m7gtw, in the [Keep a Changelog](https://keepachangelog.
 - Community Edition under the Apache License 2.0; the Enterprise Edition (the code under `ee/`) under the m7gtw Enterprise License, with a licence key in production ([editions](https://m7gtw.com/docs/operate/editions/)).
 - A multi-platform container image (linux/amd64 and linux/arm64), signed keyless with its SBOM and build provenance attested, and the Helm chart at the same version ([verifying a release image](https://m7gtw.com/docs/operate/operations/#verifying-a-release-image)).
 
-[Unreleased]: https://github.com/m7gtw/gateway/compare/v0.1.4...HEAD
+[Unreleased]: https://github.com/m7gtw/gateway/compare/v0.1.5...HEAD
+[0.1.5]: https://github.com/m7gtw/gateway/compare/v0.1.4...v0.1.5
 [0.1.4]: https://github.com/m7gtw/gateway/compare/v0.1.0...v0.1.4
 [0.1.0]: https://github.com/m7gtw/gateway/compare/v0.0.1...v0.1.0
 [0.0.1]: https://github.com/m7gtw/gateway/releases/tag/v0.0.1

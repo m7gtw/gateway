@@ -51,7 +51,7 @@ The gateway creates its database schema at the first start and gives itself one 
 | `project` | none, required | The project ID that receives every resource |
 | `region` | `us-central1` | The region of the service, the database and the image repository |
 | `name` | `m7gtw` | The prefix of every resource name |
-| `gateway_version` | `0.1.4` | The released version to run; change it to upgrade |
+| `gateway_version` | `0.1.5` | The released version to run; change it to upgrade |
 | `platform_env_file` | `m7gtw-secrets/platform.env` | The file `generate-secrets.sh` wrote |
 | `openai_api_key` | `unset` | Your OpenAI key (`export TF_VAR_openai_api_key=sk-...`); with the default, add providers in the console |
 | `database_tier` | `db-f1-micro` | The Cloud SQL machine. The default is a shared core without an availability SLA: choose a larger tier for real use |

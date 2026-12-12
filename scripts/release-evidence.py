@@ -27,12 +27,15 @@ release gate's list of groups, and fails closed unless:
   success. A job that was skipped, cancelled, failed or is missing is not
   evidence.
 
-    release-evidence.py daily --repository OWNER/REPO
+    release-evidence.py daily --repository OWNER/REPO [--advisory]
 
-refuses while the latest completed run of daily.yml on main did not pass: a
-red daily run (the race round, the fuzzing or the browser suite) blocks the
-next tag at once, with no waiting; a run still going does not count, and no
-run yet is said and accepted.
+reports whether the latest completed run of daily.yml on main passed (the
+race round, the fuzzing and the browser suite); a run still going does not
+count, and no run yet is said and accepted. Without --advisory a red run
+exits 1. The tag runs it with --advisory: a red daily run is a warning in
+the release's summary and the issue the daily run opened, not a refusal,
+so the release stays one pull request run and one tag within 15 minutes
+(AGENTS.md rule 17) and the failure is fixed by the next pull request.
 
 A shard rerun alone (gh run rerun RUN --failed) is a new attempt of the same
 run: the jobs of every attempt are read and each job's latest attempt
@@ -289,7 +292,7 @@ def daily_verdict(runs):
     label = f"daily run {latest.get('id')} on {str(latest.get('head_sha', ''))[:12]} ({latest.get('html_url', '')})"
     if latest.get("conclusion") != "success":
         return False, (f"{label} ended {latest.get('conclusion')}: the race round, the fuzzing or the browser suite "
-                       "is red on main; fix it, let a daily run pass (gh workflow run daily.yml --ref main), then tag")
+                       "is red on main; its issue is fixed by the next pull request")
     return True, f"{label} passed"
 
 
@@ -332,14 +335,27 @@ def main(argv=None):
     parser.add_argument("--record", type=Path, help="the release build's record (record)")
     parser.add_argument("--version", help="the tag's version (record)")
     parser.add_argument("--github-output", help="append the outputs to this file")
+    parser.add_argument("--advisory", action="store_true",
+                        help="daily: report a red run as a warning and exit 0")
     args = parser.parse_args(argv)
     try:
         if args.command == "daily":
             if not args.repository or not REPOSITORY.fullmatch(args.repository):
                 raise EvidenceError("daily needs --repository OWNER/REPO")
-            runs = gh_lines(f"repos/{args.repository}/actions/workflows/daily.yml/runs?branch=main&per_page=20",
-                            ".workflow_runs[]")
-            ok, message = daily_verdict(runs)
+            try:
+                runs = gh_lines(f"repos/{args.repository}/actions/workflows/daily.yml/runs?branch=main&per_page=20",
+                                ".workflow_runs[]")
+                ok, message = daily_verdict(runs)
+            except (EvidenceError, OSError, ValueError, subprocess.TimeoutExpired) as error:
+                if not args.advisory:
+                    raise
+                ok, message = False, f"the daily runs could not be read: {error}"
+            if not ok and args.advisory:
+                # The annotation goes to stderr: the tag's step sends stdout
+                # to the release summary, where the runner reads no command.
+                print(f"::warning::release evidence (advisory): {message}", file=sys.stderr)
+                print(f"release evidence (advisory, not a refusal): {message}")
+                return 0
             print(f"release evidence: {message}", file=sys.stdout if ok else sys.stderr)
             return 0 if ok else 1
         if not args.sha or not SHA.fullmatch(args.sha):

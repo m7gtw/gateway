@@ -89,7 +89,7 @@ Use cosign 3.0.1 or later (or 2.6.0 or later). The release writes Sigstore bundl
 Always pin the **exact** identity, at the tag of the version you deploy, and the version annotation; a loose pattern such as `--certificate-identity-regexp '.*m7gtw.*'` also accepts a fork's signatures. Take the digests from RELEASED:
 
 ```sh
-VERSION=0.1.4
+VERSION=0.1.5
 IDENTITY="https://github.com/m7gtw/gateway/.github/workflows/release.yml@refs/tags/v$VERSION"
 ISSUER=https://token.actions.githubusercontent.com
 

@@ -24,12 +24,12 @@ m7gtw is written in Go and runs on your own infrastructure. Your apps and agents
 
 ## Quickstart
 
-This runs the published `0.1.4` image and PostgreSQL on one machine with Docker Compose. You need Docker with the Compose plugin, Git and Python 3. The OpenAI key is for the example model; without it, everything but the call to OpenAI works.
+This runs the published `0.1.5` image and PostgreSQL on one machine with Docker Compose. You need Docker with the Compose plugin, Git and Python 3. The OpenAI key is for the example model; without it, everything but the call to OpenAI works.
 
 ```sh
 git clone https://github.com/m7gtw/gateway.git m7gtw && cd m7gtw
-git checkout v0.1.4
-export GATEWAY_IMAGE=ghcr.io/m7gtw/gateway:0.1.4
+git checkout v0.1.5
+export GATEWAY_IMAGE=ghcr.io/m7gtw/gateway:0.1.5
 export OPENAI_API_KEY=sk-...
 python3 scripts/bootstrap-local-secrets.py --target docker
 docker compose --env-file deploy/docker/.env.local \

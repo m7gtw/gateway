@@ -1,6 +1,6 @@
 {
   "name": "m7gtw",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "private": true,
   "description": "Local binary wrapper for m7gtw; release packaging is not published yet",
   "homepage": "https://m7gtw.com",

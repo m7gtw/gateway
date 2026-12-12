@@ -6,7 +6,7 @@ kill_signal = "SIGTERM"
 kill_timeout = "180s"
 
 [build]
-  image = "ghcr.io/m7gtw/gateway:0.1.4"
+  image = "ghcr.io/m7gtw/gateway:0.1.5"
 
 # force_https below: console cookies always carry Secure.
 [env]

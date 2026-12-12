@@ -40,7 +40,7 @@ variable "image_repository" {
 variable "image_tag" {
   description = "Gateway image tag: the release version, without a leading v."
   type        = string
-  default     = "0.1.4"
+  default     = "0.1.5"
 }
 
 variable "image_digest" {
@@ -64,7 +64,7 @@ variable "chart" {
 variable "chart_version" {
   description = "Chart version in chart_repository. Ignored for a local chart path."
   type        = string
-  default     = "0.1.4"
+  default     = "0.1.5"
 }
 
 variable "secret_name" {

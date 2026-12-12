@@ -42,7 +42,7 @@ Pick the archive of your system, and download it with `SHA256SUMS` and its signa
 On Linux and macOS (`uname -m` prints `x86_64` for amd64, `arm64` or `aarch64` for arm64):
 
 ```sh
-VERSION=0.1.4            # the release you install, without the v
+VERSION=0.1.5            # the release you install, without the v
 TARGET=linux-amd64       # linux-arm64, darwin-amd64 or darwin-arm64
 BASE="https://github.com/m7gtw/gateway/releases/download/v$VERSION"
 curl -fsSLO "$BASE/m7gtw-$VERSION-$TARGET.tar.gz"
@@ -135,7 +135,7 @@ Set-Location "m7gtw-$Version-$Target"
 **You should see:** one JSON line with the version you downloaded, the source commit, `"modified":false` and your platform:
 
 ```json
-{"product":"m7gtw","version":"0.1.4","revision":"<the commit>","modified":false,"go":"go1.x","platform":"linux/amd64"}
+{"product":"m7gtw","version":"0.1.5","revision":"<the commit>","modified":false,"go":"go1.x","platform":"linux/amd64"}
 ```
 
 **If it fails:**

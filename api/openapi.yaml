@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: m7gtw API
-  version: 0.1.4
+  version: 0.1.5
   description: |
     Model operations are explicit capability-gated passthroughs to
     compatible upstream paths. The gateway replaces the public model alias and preserves
