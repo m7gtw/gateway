@@ -27,6 +27,8 @@ import (
 	"net"
 	"net/url"
 	"os"
+	"path/filepath"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -44,7 +46,39 @@ const (
 )
 
 func main() {
-	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
+	args := os.Args[1:]
+	if len(args) > 0 {
+		switch args[0] {
+		case "-from-fd":
+			if runtime.GOOS != "linux" {
+				fmt.Fprintln(os.Stderr, "denynet: descriptor launch requires Linux")
+				os.Exit(1)
+			}
+			inherited := os.NewFile(3, "denynet executable")
+			named, err := os.Stat("/proc/self/exe")
+			opened, statErr := inherited.Stat()
+			if err != nil || statErr != nil || !os.SameFile(named, opened) {
+				fmt.Fprintln(os.Stderr, "denynet: inherited descriptor does not identify this executable")
+				os.Exit(1)
+			}
+			if err := inherited.Close(); err != nil {
+				fmt.Fprintln(os.Stderr, "denynet:", err)
+				os.Exit(1)
+			}
+			args = args[1:]
+		case "-workdir":
+			if len(args) < 3 || !filepath.IsAbs(args[1]) {
+				fmt.Fprintln(os.Stderr, "denynet: expected an absolute working directory and command")
+				os.Exit(2)
+			}
+			if err := os.Chdir(args[1]); err != nil {
+				fmt.Fprintln(os.Stderr, "denynet:", err)
+				os.Exit(1)
+			}
+			args = args[2:]
+		}
+	}
+	os.Exit(run(args, os.Stdout, os.Stderr))
 }
 
 func run(args []string, stdout, stderr io.Writer) int {
@@ -214,7 +248,7 @@ func classify(address string) dialResult {
 
 // prove runs the probe through this wrapper and checks what it saw.
 func prove(stdout, stderr io.Writer) int {
-	self, err := os.Executable()
+	self, err := ownExecutable()
 	if err != nil {
 		fmt.Fprintln(stderr, "denynet: cannot prove network denial:", err)
 		return 1

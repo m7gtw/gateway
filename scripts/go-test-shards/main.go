@@ -73,29 +73,30 @@ func checkGOFLAGS(value string) error {
 }
 
 type runner struct {
-	dir, wrapper   string
+	dir            string
+	wrapper        *builtWrapper
 	stdout, stderr io.Writer
 }
 
 func (r runner) command(args ...string) *exec.Cmd {
 	var cmd *exec.Cmd
-	if r.wrapper == "" {
+	if r.wrapper == nil {
 		cmd = exec.Command("go", args...) // #nosec G204 -- fixed go subcommands and flags, package and function names validated in discover.
+		cmd.Dir = r.dir
 	} else {
 		wrapped := []string{"go", args[0]}
 		if args[0] == "test" {
 			wrapped = append(wrapped, deniedFlag)
 		}
-		cmd = exec.Command(r.wrapper, append(wrapped, args[1:]...)...) // #nosec G204 -- private binary built and proven below.
+		cmd = r.wrapper.command(context.Background(), r.dir, append(wrapped, args[1:]...)...)
 		cmd.Env = append(os.Environ(), "GOPROXY=off", "GOTOOLCHAIN=local")
 	}
-	cmd.Dir = r.dir
 	cmd.Stderr = r.stderr
 	return cmd
 }
 func (r runner) output(args ...string) ([]byte, error) { return r.command(args...).Output() }
 
-func (r *runner) prove(ctx context.Context, directory string) error {
+func (r *runner) prove(ctx context.Context, directory string) (err error) {
 	binary := filepath.Join(directory, "denynet")
 	build := exec.CommandContext(ctx, "go", "build", "-o", binary, "./cmd/denynet") // #nosec G204 -- fixed target in a private temporary directory.
 	build.Dir = r.dir
@@ -104,8 +105,16 @@ func (r *runner) prove(ctx context.Context, directory string) error {
 	if err := runQualification(ctx, build); err != nil {
 		return fmt.Errorf("build network denial: %w", err)
 	}
-	proof := exec.CommandContext(ctx, binary, "-prove") // #nosec G204 -- binary just built from the fixed package.
-	proof.Dir = r.dir
+	wrapper, err := openWrapper(directory)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if err != nil {
+			err = errors.Join(err, wrapper.file.Close())
+		}
+	}()
+	proof := wrapper.command(ctx, r.dir, "-prove")
 	proof.Stderr = r.stderr
 	var data bytes.Buffer
 	proof.Stdout = &data
@@ -115,11 +124,11 @@ func (r *runner) prove(ctx context.Context, directory string) error {
 	if !bytes.HasPrefix(data.Bytes(), []byte("network denial proven")) {
 		return errors.New("missing network denial proof")
 	}
-	_, err := r.stdout.Write(data.Bytes())
+	_, err = r.stdout.Write(data.Bytes())
 	if err != nil {
 		return err
 	}
-	r.wrapper = binary
+	r.wrapper = wrapper
 	return nil
 }
 
@@ -269,6 +278,7 @@ func execute(args []string, root string, out, diag io.Writer) int {
 		if err = r.prove(context.Background(), scratch); err != nil {
 			return fail(err)
 		}
+		defer r.wrapper.file.Close()
 	}
 	var flags []string
 	if *race {

@@ -43,3 +43,5 @@ func inner(_ []string, stderr io.Writer) int {
 // namespace is empty: macOS has no network namespaces, and prove relies
 // on the unwrapped control instead.
 func namespace() string { return "" }
+
+func ownExecutable() (string, error) { return os.Executable() }

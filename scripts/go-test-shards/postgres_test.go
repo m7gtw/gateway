@@ -19,6 +19,7 @@ const postgresStub = `#!/bin/sh
 if [ "$1" = build ]; then
 cat > "$3" <<'WRAP'
 #!/bin/sh
+if [ "$1" = -from-fd ]; then shift; elif [ "$1" = -workdir ]; then cd "$2" || exit 1; shift 2; fi
 if [ "$1" = -prove ]; then
   [ -n "$STUB_UNPROVEN" ] && { echo 'denynet: network denial not proven: stub' >&2; exit 1; }
   echo 'network denial proven: stub'; exit 0
@@ -233,8 +234,8 @@ func TestDatabaseConcurrentShardsCoverEntireSuite(t *testing.T) {
 				parts = make([][]string, 2)
 				for j, n := range names {
 					if j%count == k {
-						lane := (j / count) % 2
-						parts[lane] = append(parts[lane], n)
+						partIndex := (j / count) % 2
+						parts[partIndex] = append(parts[partIndex], n)
 					}
 				}
 			}

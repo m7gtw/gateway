@@ -41,15 +41,14 @@ type postgresRunner struct {
 // Only the private, proven wrapper and fixed Go commands or test binaries
 // built here can be started. The command never goes through a shell.
 func (r *postgresRunner) child(dir, binary string, args ...string) *exec.Cmd {
-	if r.wrapper != "" {
-		args = append([]string{binary}, args...)
-		binary = r.wrapper
-	}
-	cmd := exec.CommandContext(r.ctx, binary, args...) // #nosec G204 -- fixed go tool or a test binary built into the private scratch directory, optional proven wrapper.
-	cmd.Dir = filepath.Join(r.dir, dir)
-	if r.wrapper != "" {
+	workdir := filepath.Join(r.dir, dir)
+	if r.wrapper != nil {
+		cmd := r.wrapper.command(r.ctx, workdir, append([]string{binary}, args...)...)
 		cmd.Env = append(os.Environ(), "GOPROXY=off", "GOTOOLCHAIN=local")
+		return cmd
 	}
+	cmd := exec.CommandContext(r.ctx, binary, args...) // #nosec G204 -- fixed go compiler or a test executable built in this runner's private directory.
+	cmd.Dir = workdir
 	return cmd
 }
 
@@ -287,6 +286,7 @@ func postgresExecute(ctx context.Context, args []string, root string, out, diag 
 		if err := r.prove(ctx, dir); err != nil {
 			return fail(err)
 		}
+		defer r.wrapper.file.Close()
 	}
 	parts, err := r.prepare()
 	if err != nil {

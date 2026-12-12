@@ -108,13 +108,27 @@ func TestSelectorsAndArguments(t *testing.T) {
 	}
 }
 func TestGoCommand(t *testing.T) {
-	r := runner{dir: t.TempDir(), wrapper: "/private-wrapper"}
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "denynet"), []byte("fixture"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	wrapper, err := openWrapper(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer wrapper.file.Close()
+	r := runner{dir: dir, wrapper: wrapper}
 	cmd := r.command("test", "-race", other)
-	want := []string{r.wrapper, "go", "test", deniedFlag, "-race", other}
-	if !reflect.DeepEqual(cmd.Args, want) || !slices.Contains(cmd.Env, "GOPROXY=off") || !slices.Contains(cmd.Env, "GOTOOLCHAIN=local") {
+	want := []string{"go", "test", deniedFlag, "-race", other}
+	args := cmd.Args
+	if len(args) < len(want) {
+		t.Fatal(args)
+	}
+	args = args[len(args)-len(want):]
+	if !reflect.DeepEqual(args, want) || !slices.Contains(cmd.Env, "GOPROXY=off") || !slices.Contains(cmd.Env, "GOTOOLCHAIN=local") {
 		t.Fatal(cmd.Args)
 	}
-	r.wrapper = ""
+	r.wrapper = nil
 	if cmd := r.command("test", other); !slices.Equal(cmd.Args, []string{"go", "test", other}) || cmd.Env != nil {
 		t.Fatal(cmd.Args)
 	}
@@ -134,6 +148,7 @@ echo "$*" >> "$CALLS"
 if [ "$1" = build ]; then
  cat > "$3" <<'WRAPPER'
 #!/bin/sh
+if [ "$1" = -from-fd ]; then shift; elif [ "$1" = -workdir ]; then cd "$2" || exit 1; shift 2; fi
 if [ "$1" = -prove ]; then echo "${PROOF-network denial proven}"; exit 0; fi
 test "$GOPROXY" = off && test "$GOTOOLCHAIN" = local || exit 44
 exec "$@"

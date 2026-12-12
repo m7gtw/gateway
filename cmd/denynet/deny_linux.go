@@ -41,7 +41,7 @@ func deny(argv []string, ports []int, stderr io.Writer) int {
 		go relay(listener, "tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
 		args = append(args, strconv.Itoa(port))
 	}
-	self, err := os.Executable()
+	self, err := ownExecutable()
 	if err != nil {
 		fmt.Fprintln(stderr, "denynet:", err)
 		return 1
@@ -217,3 +217,6 @@ func forwardSignals(process *os.Process) (stop func()) {
 		close(done)
 	}
 }
+
+// A nested stage runs the current inode, including when the build name was replaced.
+func ownExecutable() (string, error) { return "/proc/self/exe", nil }
