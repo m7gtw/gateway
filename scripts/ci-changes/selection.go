@@ -42,6 +42,9 @@ func areas(name string) (area, bool) {
 	if !utf8.ValidString(name) || strings.ContainsAny(name, "\r\n") {
 		return all, false
 	}
+	if measuredPage(name) {
+		return areaSite, true
+	}
 	for i, re := range matchers {
 		if re.MatchString(name) {
 			return rules[i].areas, true
@@ -122,11 +125,15 @@ func selectPaths(paths []string, isDir func(string) bool) (selection, []string) 
 var article = regexp.MustCompile(`^site/landing/src/content/blog/en/[a-z0-9-]+\.md$`)
 var doc = regexp.MustCompile(`^(site/landing/src/content/blog/en/|(docs-site/src/content/docs/|docs/)([A-Za-z0-9_.-]+/)*)[A-Za-z0-9_.-]+\.md$`)
 
+// Only these generated Markdown pages and their two published copies are
+// eligible for the measurement-table prose path. Their JSON stays on full CI.
 func measuredPage(name string) bool {
-	for _, prefix := range []string{"docs/performance/", "docs-site/public/performance/", "docs-site/src/content/docs/performance/"} {
+	for _, prefix := range []string{"docs/", "docs-site/public/", "docs-site/src/content/docs/"} {
 		if page, ok := strings.CutPrefix(name, prefix); ok {
 			switch page {
-			case "guardrail-latency.md", "judge-guardrails.md", "trajectory-routing.md":
+			case "performance/guardrail-latency.md", "performance/judge-guardrails.md", "performance/trajectory-routing.md",
+				"performance/trace-explorer.md", "performance/query-language.md", "performance/topics.md", "performance/prompt-traffic.md",
+				"performance/sessions-and-users.md", "performance/otlp-ingest.md", "benchmarks/span-store-engines.md":
 				return true
 			}
 		}

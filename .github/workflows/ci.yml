@@ -754,9 +754,9 @@ jobs:
             git ls-files -z -- docs-site/src/content/docs docs-site/public > "$RUNNER_TEMP/changed-pages"
           fi
           if [[ "$TABLES" == true ]]; then
-            for name in guardrail-latency judge-guardrails trajectory-routing; do
-              for dir in docs-site/public/performance docs-site/src/content/docs/performance; do
-                printf '%s\0' "$dir/$name.md" >> "$RUNNER_TEMP/changed-pages"
+            for page in performance/{guardrail-latency,judge-guardrails,trajectory-routing,trace-explorer,query-language,topics,prompt-traffic,sessions-and-users,otlp-ingest} benchmarks/span-store-engines; do
+              for dir in docs-site/public docs-site/src/content/docs; do
+                printf '%s\0' "$dir/$page.md" >> "$RUNNER_TEMP/changed-pages"
               done
             done
           fi
@@ -773,7 +773,7 @@ jobs:
           cache: false
       - name: Check published figures against the recorded measurements
         if: fromJSON(needs.changes.outputs.policy).prose && fromJSON(needs.changes.outputs.policy).performance_tables
-        run: go run ./scripts/render-performance-table --check guardrail-latency judge-guardrails trajectory-routing
+        run: go run ./scripts/render-performance-table --check guardrail-latency judge-guardrails trajectory-routing trace-explorer query-language topics prompt-traffic sessions-and-users otlp-ingest span-store-engines
       - name: Verify documents and release links
         if: fromJSON(needs.changes.outputs.policy).prose
         run: |

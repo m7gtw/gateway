@@ -242,3 +242,24 @@ func TestOmittedMeasurementTwinStillRequiresVerification(t *testing.T) {
 		}
 	}
 }
+
+func TestExplorerAndSpanMeasurementsStayOnTheirPublishedPaths(t *testing.T) {
+	for _, page := range []string{"performance/trace-explorer", "performance/query-language", "performance/topics", "performance/prompt-traffic", "performance/sessions-and-users", "performance/otlp-ingest", "benchmarks/span-store-engines"} {
+		paths := []string{"docs/" + page + ".md", "docs-site/public/" + page + ".md", "docs-site/src/content/docs/" + page + ".md"}
+		for _, changed := range [][]string{paths, paths[:1], paths[1:2], paths[2:]} {
+			s, unknown := selectPaths(changed, exists)
+			p := s.plan(changed, false, exists)
+			g, j := codeQL(changed)
+			if len(unknown) > 0 || s.areas != areaSite || !p.Prose || !p.PerformanceTables || g || j {
+				t.Fatal(changed, s, p, g, j)
+			}
+		}
+		for _, extra := range []string{"docs/" + page + ".json", "scripts/render-performance-table/explorer.go", "docs-site/public/benchmarks/other.md"} {
+			changed := append(slices.Clone(paths), extra)
+			s, _ := selectPaths(changed, exists)
+			if s.plan(changed, false, exists).Prose {
+				t.Fatal("mixed change selected prose", changed)
+			}
+		}
+	}
+}

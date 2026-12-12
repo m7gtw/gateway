@@ -28,7 +28,7 @@ checks)
   try go run ./scripts/check-paragraph-length
   try python3 scripts/design-tokens.py check
   try python3 scripts/render-performance.py --check
-  try go run ./scripts/render-performance-table --check guardrail-latency judge-guardrails trajectory-routing
+  try go run ./scripts/render-performance-table --check guardrail-latency judge-guardrails trajectory-routing trace-explorer query-language topics prompt-traffic sessions-and-users otlp-ingest span-store-engines
   try python3 scripts/render-feature-flags.py --check
   try python3 scripts/bench-analytics-store.py render docs/benchmarks/analytics-store.json --page docs/benchmarks/analytics-store.md --check
   try python3 scripts/bench-gateway-store.py render docs/benchmarks/gateway-store.json --page docs/benchmarks/analytics-store.md --check
