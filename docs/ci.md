@@ -181,7 +181,7 @@ When a pull request changes, adds, removes or renames a file on the list, its de
 
 A pull request opened outside the pipeline (Dependabot's, a contributor's) that touches a listed path fails the hygiene job until a maintainer lands it through the pipeline with the record. `scripts/test_pull_request_body.py` proves each refusal and each area's paths.
 
-**Pull requests are squash-merged.** A pull request becomes one commit on `main` whose message is the pull request's title (the pipeline's squash, above), so the title describes the change as a commit message would. The hygiene job (`Secrets, commit and description rules, actionlint`) fails a pull request whose commits, head branch or title carry a task ID (`scripts/check-task-ids.py --commits BASE..HEAD --branch BRANCH --title TITLE`, with the public tree rules' pattern, lowercase included); the public tree rules fail a file that does.
+**Pull requests are squash-merged.** A pull request becomes one commit on `main` whose message is the pull request's title (the pipeline's squash, above), so the title describes the change as a commit message would. The hygiene job (`Secrets, commit and description rules, actionlint`) fails a pull request whose commits, head branch or title carry a task ID (`go run ./scripts/check-task-ids --commits BASE..HEAD --branch BRANCH --title TITLE`, with the public tree rules' pattern, lowercase included); the public tree rules fail a file that does.
 
 ## From a change to a release
 

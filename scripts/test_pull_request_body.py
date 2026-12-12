@@ -126,7 +126,7 @@ class SensitivePaths(unittest.TestCase):
         self.assertEqual(self.areas("internal/store/quota_schema.go"), ["money", "migrations"])
         self.assertEqual(self.areas("Dockerfile", "docs/ci.md", "internal/gateway/auth.go"), ["authentication", "release"])
         for path in ("docs/ci.md", "internal/gateway/server.go", "web/src/App.tsx", "internal/store/agents.go",
-                     "scripts/check-task-ids.py", "deploy/Dockerfile", "internal/gateway/sub/auth.go",
+                     "scripts/check-task-ids/main.go", "deploy/Dockerfile", "internal/gateway/sub/auth.go",
                      "x/.github/workflows/ci.yml", "release/next-version"):
             with self.subTest(path=path):
                 self.assertEqual(self.areas(path), [])

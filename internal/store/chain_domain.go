@@ -41,7 +41,7 @@ import (
 const (
 	chainDomain = "m7gtw."
 	// legacyChainDomain is the earlier short product name, kept only to verify
-	// entries sealed before the cutover. scripts/check-product-name.py allows
+	// entries sealed before the cutover. scripts/check-product-name/main.go allows
 	// it in this file and in its test, nowhere else.
 	legacyChainDomain = "aigw."
 	// chainDomainVersion is the newest domain_version this code can hash.

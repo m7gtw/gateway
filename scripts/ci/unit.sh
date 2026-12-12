@@ -17,7 +17,7 @@ scripts)
   go test ./scripts/ci-changes
   python3 scripts/test_check_workflows.py
   go test ./scripts/check-no-local-gate ./scripts/render-performance-table
-  python3 scripts/test_check_task_ids.py
+  go test ./scripts/check-task-ids
   python3 scripts/test_pull_request_body.py
   python3 scripts/test_integration_pipeline.py
   python3 scripts/test_host_isolation.py
@@ -49,8 +49,8 @@ scripts)
   python3 scripts/test_check_release_content.py
   # Repository checks.
   python3 scripts/test_check_private_data.py
-  python3 scripts/test_check_public_tree.py
-  python3 scripts/test_check_product_name.py
+  go test ./scripts/check-public-tree
+  go test ./scripts/check-product-name
   python3 scripts/test_check_engine_names.py
   python3 scripts/test_bootstrap_local_secrets.py
   go test ./scripts/check-tracked-artifacts

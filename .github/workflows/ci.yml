@@ -783,8 +783,8 @@ jobs:
       - name: Verify documents and release links
         if: fromJSON(needs.changes.outputs.policy).prose
         run: |
-          python3 scripts/check-public-tree.py
-          python3 scripts/check-product-name.py
+          go run ./scripts/check-public-tree
+          go run ./scripts/check-product-name
           go run ./scripts/check-paragraph-length
           python3 scripts/check-release-content.py --release-gate
           go run ./scripts/verify-docs
@@ -832,7 +832,9 @@ jobs:
           HEAD: ${{ github.event.pull_request.head.sha }}
           BRANCH: ${{ github.head_ref }}
           TITLE: ${{ github.event.pull_request.title }}
-        run: python3 scripts/check-task-ids.py --commits "$BASE..$HEAD" --branch "$BRANCH" --title "$TITLE"
+        run: |
+          go build -o "$RUNNER_TEMP/check-task-ids" ./scripts/check-task-ids
+          "$RUNNER_TEMP/check-task-ids" --commits "$BASE..$HEAD" --branch "$BRANCH" --title "$TITLE"
       - name: The pull request's description, as it is now
         if: github.event_name == 'pull_request'
         env:

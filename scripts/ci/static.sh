@@ -14,8 +14,8 @@ case "$part" in
 checks)
   # The tree's rules. Personal data and other products' names are checked
   # against lists that are secrets, in the private-lists job.
-  try python3 scripts/check-public-tree.py
-  try python3 scripts/check-product-name.py
+  try go run ./scripts/check-public-tree
+  try go run ./scripts/check-product-name
   try python3 scripts/check-engine-names.py
   try go run ./scripts/check-tracked-artifacts
   try python3 scripts/check-pinned-deps.py

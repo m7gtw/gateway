@@ -1,4 +1,4 @@
-# Reviewed exceptions of scripts/check-public-tree.py: "<glob> <rule>".
+# Reviewed exceptions of scripts/check-public-tree/main.go: "<glob> <rule>".
 # "*" in a glob matches across directories. The reason sits above each group.
 
 # The ignore file names the private notes folder so a checkout never
@@ -11,14 +11,14 @@
 
 # The rules that refuse task IDs, design-record numbers, process words,
 # machine names and local time stamps name the shapes they look for.
-scripts/check-public-tree.py task-id
-scripts/check-public-tree.py adr-ref
-scripts/check-public-tree.py process-word
-scripts/test_check_public_tree.py task-id
-scripts/test_check_public_tree.py adr-ref
-scripts/test_check_public_tree.py process-word
-scripts/test_check_public_tree.py machine-name
-scripts/test_check_public_tree.py local-time
+scripts/check-public-tree/rules.go task-id
+scripts/check-public-tree/rules.go adr-ref
+scripts/check-public-tree/rules.go process-word
+scripts/check-public-tree/contract_test.go task-id
+scripts/check-public-tree/contract_test.go adr-ref
+scripts/check-public-tree/contract_test.go process-word
+scripts/check-public-tree/contract_test.go machine-name
+scripts/check-public-tree/contract_test.go local-time
 
 # "Lane" is product vocabulary here: the swim lanes of the trace view and the
 # rollup lanes of the analytics store.
@@ -62,7 +62,7 @@ internal/gateway/testdata/prompt_compression/code_review.json process-name
 # from the console's folder; the maintainers' flag-reference step.
 .gitignore missing-path
 scripts/check-neutral-names.py missing-path
-scripts/check-public-tree.py missing-path
+scripts/check-public-tree/rules.go missing-path
 scripts/offline_bundle.py missing-path
 scripts/prepare-offline-bundle.py missing-path
 docs/offline-bundle.md missing-path
