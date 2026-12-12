@@ -122,3 +122,5 @@ release | scripts/ci-tools.lock.json
 release | scripts/security-inputs.lock.json
 release | release/licensing/**
 release | Dockerfile
+workflows | scripts/dast-exceptions.yaml
+workflows | scripts/check-dast-reports/**

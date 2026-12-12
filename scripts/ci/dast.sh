@@ -19,8 +19,7 @@ case "${1:?usage: dast.sh 1|2|3|judge DIR}" in
 3) ci_console; python3 scripts/dast-scan.py --profile all-flags --pass admin --report test-results/dast/all-flags-admin ;;
 judge)
   reports=${2:?dast.sh judge DIR}
-  python3 scripts/dast-scan.py --judge "$reports/shipped-inference" "$reports/shipped-admin"
-  python3 scripts/dast-scan.py --judge "$reports/all-flags-inference" "$reports/all-flags-admin"
+  go run ./scripts/check-dast-reports "$reports"
   ;;
 *) echo 'usage: dast.sh 1|2|3|judge DIR' >&2; exit 2 ;;
 esac
