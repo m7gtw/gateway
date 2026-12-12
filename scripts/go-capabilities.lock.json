@@ -1,7 +1,7 @@
 {
  "schema": 1,
  "comment": "Capabilities of each Go dependency module's own code (capslock, the union of the linux/amd64 and linux/arm64 builds), for scripts/check-go-capabilities.py. Written by its --update, never by hand.",
- "inputs_sha256": "32cb634ca0ca174d6383966c7e4540787082028c9afda023fe3aaba92b70548f",
+ "inputs_sha256": "c9bcc974043a6962242abfc9b4e5a65d5f1c62f6eb09ef23c0b0027122bd6c01",
  "modules": {
   "cloud.google.com/go/compute/metadata": {
    "version": "v0.10.0",
@@ -73,6 +73,15 @@
     "FILES",
     "NETWORK",
     "REFLECT",
+    "UNANALYZED"
+   ]
+  },
+  "github.com/dlclark/regexp2": {
+   "version": "v1.11.0",
+   "capabilities": [
+    "FILES",
+    "NETWORK",
+    "RUNTIME",
     "UNANALYZED"
    ]
   },
@@ -353,6 +362,12 @@
   "golang.org/x/crypto": {
    "version": "v0.58.0",
    "capabilities": []
+  },
+  "golang.org/x/net": {
+   "version": "v0.62.0",
+   "capabilities": [
+    "UNANALYZED"
+   ]
   },
   "golang.org/x/oauth2": {
    "version": "v0.38.0",
