@@ -59,7 +59,7 @@ scripts)
   go test ./scripts/check-tracked-artifacts
   python3 scripts/test_check_pinned_deps.py
   go test ./scripts/check-sleep-budget-growth
-  python3 scripts/test_dead_code.py
+  go test -count=1 ./scripts/dead-code
   python3 scripts/test_deprecated_api.py
   # Documentation and deployment tooling.
   go test ./scripts/verify-docs
