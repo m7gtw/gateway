@@ -1147,7 +1147,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
-      actions: read
+      actions: read # verify the individual jobs of this run before reporting CI
       issues: write # the one issue that tracks a failing main
     steps:
       - name: Every job passed or was not selected
