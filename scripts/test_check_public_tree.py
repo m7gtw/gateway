@@ -91,6 +91,15 @@ class GeneratedPaths(unittest.TestCase):
         result = run(root)
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_template_path_includes_the_final_extension(self):
+        target = "scripts/readme.txt.tmpl"
+        root = self.git_tree({"README.md": f"See {target}.\n", target: "template\n"})
+        self.assertEqual(run(root).returncode, 0)
+        (root / target).unlink()
+        result = run(root)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("missing-path " + target, result.stderr)
+
     def test_absent_path_that_is_not_ignored_fails(self):
         root = self.git_tree({".gitignore": "web/report.json\n",
                               "README.md": "See web/other.json.\n"})

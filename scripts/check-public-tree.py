@@ -166,7 +166,7 @@ PROCESS_NAME = re.compile("|".join([
     r"independent[_-]?review", r"[_-]review(?=[_.-])", r"[a-z]Review\.(?:test|fixture)",
     r"\.review\.", r"confront", r"(?:^|[/_.-])[sr]\d{1,3}(?=[_.-])",
 ]), re.I)
-REPO_PATH = re.compile(r"(?<![\w./-])((?:docs|scripts|internal|deploy|web|cmd|ee|api|clients|skills|site|media|extensions|config|release|docs-site)/[\w./-]*\.(?:md|py|sh|go|json|ya?ml|mjs|ts|tsx|txt|toml|tf|css|html))\b")
+REPO_PATH = re.compile(r"(?<![\w./-])((?:docs|scripts|internal|deploy|web|cmd|ee|api|clients|skills|site|media|extensions|config|release|docs-site)/[\w./-]*\.(?:md|py|sh|go|json|ya?ml|mjs|ts|tsx|txt|toml|tf|css|html|tmpl))\b")
 TEST_FILE = re.compile(r"(?:_test\.go|(?:^|/)test_[^/]*\.py|\.test\.mjs|\.spec\.mjs)$|(?:^|/)(?:testdata|tests)/")
 HISTORY_FILES = {"CHANGELOG.md", "RELEASED.md"}
 PRIVATE_HISTORY = re.compile(r"US\$|\bmac ?mini\b|\bM\d Pro\b|\bMacBook\b|\bhome-?lab\b", re.I)
