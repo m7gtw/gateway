@@ -108,10 +108,17 @@ class RequiredCheck(unittest.TestCase):
         # that did not run.
         self.assertIn('wanted = "success" if job in expected else "skipped"', ci)
 
+    def test_qualification_job_runs_on_pr_without_checking_out_code(self):
+        header, steps = jobs_of(WORKFLOW)["qualified-push"].split("    steps:\n", 1)
+        self.assertNotIn("\n    if:", header)
+        self.assertIn("github.event_name == 'push'", steps.split("      - uses:", 1)[0])
+        self.assertRegex(steps, r"uses: actions/checkout@[^\n]+\n        if: steps.event.outputs.protected == 'true'")
+        self.assertIn("- id: range\n        if: steps.event.outputs.protected == 'true'", steps)
+
     def test_editorial_verdict_refuses_a_skipped_or_missing_selected_job(self):
         text = jobs_of(WORKFLOW)["ci"]
         rule = textwrap.dedent(text.split("python3 -I - <<'PY'\n", 1)[1].split("\n          PY", 1)[0])
-        selected = {"changes", "hygiene", "semgrep", "dependency-review", "private-lists",
+        selected = {"qualified-push", "changes", "hygiene", "semgrep", "dependency-review", "private-lists",
                     "site", "browser-site"}
         base = {name: {"result": "success" if name in selected else "skipped"}
                 for name in jobs_of(WORKFLOW) if name != "ci"}

@@ -60,7 +60,6 @@ env:
 jobs:
   qualified-push:
     name: Look for complete qualification on the pre-push base
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.ref_protected && github.event.before != '0000000000000000000000000000000000000000'
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     permissions:
@@ -73,12 +72,19 @@ jobs:
       off: ${{ steps.reuse.outputs.off }}
       race: ${{ steps.reuse.outputs.race }}
     steps:
+      - id: event
+        name: Identify an eligible protected push
+        env:
+          PROTECTED: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.ref_protected && github.event.before != '0000000000000000000000000000000000000000' }}
+        run: echo "protected=$PROTECTED" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.event.outputs.protected == 'true'
         with:
           ref: ${{ github.event.before }}
           fetch-depth: 0
           persist-credentials: false
       - id: range
+        if: steps.event.outputs.protected == 'true'
         name: Confirm exact single-parent integration against the trusted checkout
         env:
           BASE: ${{ github.event.before }}
@@ -1448,9 +1454,7 @@ jobs:
           own = os.environ["OWN_PR"] == "true"
           build = flag("build") and (os.environ["EVENT"] == "workflow_dispatch" or (pr and own))
           policy = json.loads(plan["policy"])
-          expected = {"changes", "hygiene", "semgrep"}
-          if os.environ.get("PROTECTED_PUSH") == "true":
-              expected.add("qualified-push")
+          expected = {"qualified-push", "changes", "hygiene", "semgrep"}
           receipt = plan.get("reused", "")
           if receipt != needs.get("qualified-push", {}).get("outputs", {}).get("run", ""):
               sys.exit("The selection differs from the independent push receipt")
