@@ -326,7 +326,7 @@ class PublicWorkflows(unittest.TestCase):
         self.assertIn("steps.ancestry.outputs.branches", publish)
         self.assertLess(publish.index("*check-tag-ancestry"), publish.index("go run ./scripts/check-integrated-ci"))
 
-        self.assertIn("github-release create --tag", release["release-page"])
+        self.assertIn('go run ./scripts/github-release create --resume-verified --tag "$TAG" --commit "$GITHUB_SHA"', release["release-page"])
 
     def test_dependency_review_mirrors_the_license_policy(self):
         licenses = load("check_licenses", "check-licenses.py")
