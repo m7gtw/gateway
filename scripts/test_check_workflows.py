@@ -307,6 +307,15 @@ class PublicWorkflows(unittest.TestCase):
         self.assertEqual(writers, ["release-page"])
         self.assertIn("needs: [version, publish]", release["release-page"])
         self.assertIn("release-image.py version --tag", release["version"])
+        version, evidence = release["version"], release["evidence"]
+        self.assertNotIn("needs: version", evidence)
+        for job in (version, evidence):
+            self.assertIn("github.repository == 'm7gtw/gateway'", job)
+            self.assertIn("fetch-depth: 0", job)
+        self.assertLess(version.index("&check-tag-ancestry"), version.index("actions/setup-go"))
+        self.assertLess(evidence.index("*check-tag-ancestry"), evidence.index("release-evidence.py check"))
+        self.assertIn('git merge-base --is-ancestor HEAD refs/remotes/origin/main', version)
+        self.assertIn('"${TAG#v}"', evidence)
         self.assertIn("github-release.py create --tag", release["release-page"])
 
     def test_dependency_review_mirrors_the_license_policy(self):

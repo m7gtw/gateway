@@ -190,7 +190,7 @@ A release is one pull request, one tag and one approval.
 1. **The release pull request** declares the version (`release/next-version` and the files the [release skill](../skills/release/SKILL.md) lists). Because it changes `release/next-version`, its run includes [the release build](#the-release-build) at that version.
 2. **Candidate qualification.** Changing `release/next-version` selects every area, the full static analysis, both browser suites and the critical race invariants. The nightly regression profile adds the complete race and fuzz rounds. The aggregate compares each job with the impact plan. Only an own-repository candidate PR earns the qualification marker.
 3. **Check, then tag.** `python3 scripts/release-evidence.py check --repository m7gtw/gateway --sha <commit>` must identify the candidate run. Then `git tag v<version> <commit> && git push origin v<version>`.
-4. **Approve.** `release.yml` checks the version and the evidence again, then its publish job waits in the `release` environment for a maintainer's approval. Approved, it publishes within about three minutes (measured: 2.4 to 4.5).
+4. **Approve.** `release.yml` checks the version and the candidate evidence in parallel on separate read-only runners. Both verify the tagged commit’s ancestry before running project code. Its publish job waits in the `release` environment for a maintainer's approval. Approved, it publishes within about three minutes (measured: 2.4 to 4.5).
 
 `release.yml` builds and tests nothing. Its jobs:
 
