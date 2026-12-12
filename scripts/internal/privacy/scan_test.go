@@ -25,3 +25,19 @@ func TestCompoundWordAndWhitespaceClasses(t *testing.T) {
 		}
 	}
 }
+
+func TestPrivatePoliciesCannotRequestDebugOutput(t *testing.T) {
+	for _, p := range []string{"(?d)x", "(?iD:x)", "(?ims-d:x)"} {
+		if _, err := pythonPattern(p); err == nil {
+			t.Fatal("unexpected diagnostic option")
+		}
+	}
+	if _, err := Compile("x", regexp2.Debug, time.Second); err == nil {
+		t.Fatal("debug mode enabled")
+	}
+	for _, p := range []string{`\(\?d\)`, `[(?d)]`, `(?P<d>value)`} {
+		if _, err := pythonPattern(p); err != nil {
+			t.Fatal(err)
+		}
+	}
+}

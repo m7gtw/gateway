@@ -25,6 +25,9 @@ var printable = regexp.MustCompile("[ -~]{8,}")
 const MatchLimit = 250 * time.Millisecond
 
 func Compile(source string, opts regexp2.RegexOptions, limit time.Duration) (*regexp2.Regexp, error) {
+	if opts&regexp2.Debug != 0 {
+		return nil, errors.New("private regex diagnostics are disabled")
+	}
 	pattern, err := pythonPattern(source)
 	if err != nil {
 		return nil, err
@@ -80,6 +83,22 @@ var nonSpaceMembers = sync.OnceValue(func() string {
 	return complement(func(r rune) bool { return unicode.IsSpace(r) || r >= 0x1c && r <= 0x1f })
 })
 
+// The matcher's debug flag can write pattern and input diagnostics directly
+// to stdout. Python policy files do not have this inline option.
+func debugOption(group string) bool {
+	for _, r := range group {
+		switch r {
+		case 'd', 'D':
+			return true
+		case '+', '-', 'i', 'I', 'm', 'M', 'n', 'N', 's', 'S', 'x', 'X', 'u', 'U', 'r', 'R', 'e', 'E', 'c', 'C':
+			continue
+		default:
+			return false
+		}
+	}
+	return false
+}
+
 func pythonPattern(pattern string) (string, error) {
 	var b strings.Builder
 	inside := false
@@ -114,6 +133,8 @@ func pythonPattern(pattern string) (string, error) {
 				b.WriteString(pattern[i : i+2])
 			}
 			i += 2
+		case !inside && strings.HasPrefix(pattern[i:], "(?") && debugOption(pattern[i+2:]):
+			return "", errors.New("private regex diagnostics are disabled")
 		case !inside && strings.HasPrefix(pattern[i:], "(?P<"):
 			b.WriteString("(?<")
 			i += 4
