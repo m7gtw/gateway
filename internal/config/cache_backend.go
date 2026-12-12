@@ -119,6 +119,9 @@ func (c *Config) ValidateCacheBackend() error {
 	if c.Features["exact_chat_cache"] && !c.Features["semantic_cache"] {
 		return errors.New("exact_chat_cache requires semantic_cache")
 	}
+	if c.Features["cache_only_requests"] && !c.Features["semantic_cache"] {
+		return errors.New("cache_only_requests requires semantic_cache")
+	}
 	if c.Features["chat_cache_cross_tenant"] && !c.Features["exact_chat_cache"] {
 		return errors.New("chat_cache_cross_tenant requires exact_chat_cache")
 	}

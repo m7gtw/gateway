@@ -414,6 +414,10 @@ func requestResult(status int, timeoutKind, errorCode string) string {
 		return "client_closed"
 	case errorCode == "guardrail_blocked" || errorCode == "guardrail_blocked_output":
 		return "blocked"
+	case errorCode == cacheOnlyMissCode:
+		// 504 by RFC 9111, but neither a deadline nor a failure: the client
+		// asked for a stored answer only and there is none.
+		return "client_error"
 	case timeoutKind != "" || status == http.StatusGatewayTimeout:
 		return "timeout"
 	case status == http.StatusTooManyRequests:

@@ -1299,7 +1299,7 @@ func (s *Server) Handler() http.Handler {
 					seconds := rec.firstWrite.Sub(started).Seconds()
 					firstChunk = &seconds
 				}
-				s.tracer.Record(telemetry.Span{Context: span, Name: serverSpanName(r.Method, route), Kind: 2, Started: started, Ended: time.Now(), StatusCode: status, StreamCut: usage.streamCut, RequestID: id, TimeoutKind: usage.timeoutKind, ClientAddress: clientIP, GenAI: s.serverGenAI(s.current(r), usage, status, firstChunk), Links: usage.callerLinks(), Attributes: serverSpanAttributes(usage)})
+				s.tracer.Record(telemetry.Span{Context: span, Name: serverSpanName(r.Method, route), Kind: 2, Started: started, Ended: time.Now(), StatusCode: status, ExpectedStatus: outcomeErrorCode(rec, usage) == cacheOnlyMissCode, StreamCut: usage.streamCut, RequestID: id, TimeoutKind: usage.timeoutKind, ClientAddress: clientIP, GenAI: s.serverGenAI(s.current(r), usage, status, firstChunk), Links: usage.callerLinks(), Attributes: serverSpanAttributes(usage)})
 			}
 		}()
 		defer func() {

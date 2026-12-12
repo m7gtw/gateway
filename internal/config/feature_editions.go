@@ -143,6 +143,7 @@ var featureEditions = map[string]string{
 	"evaluators":                        "enterprise",
 	"exact_cache":                       "community",
 	"exact_chat_cache":                  "community",
+	"cache_only_requests":               "community",
 	"experiment_summaries":              "enterprise",
 	"experiment_traces":                 "enterprise",
 	"extension_guardrails":              "community",

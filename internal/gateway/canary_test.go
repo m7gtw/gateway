@@ -285,7 +285,7 @@ func TestCanaryShadowExemptions(t *testing.T) {
 	if session, _ := s.prepareExactCache(r, &cfg.Models[0], "chat", []byte(`{}`)); session != nil {
 		t.Fatal("exact cache for a shadow copy")
 	}
-	if s.prepareSemanticCache(r, &cfg.Keys[0], "public", &cfg.Models[0], nil, nil) != nil {
+	if s.prepareSemanticCache(r, &cfg.Keys[0], "public", &cfg.Models[0], nil, nil, false) != nil {
 		t.Fatal("semantic cache for a shadow copy")
 	}
 	cfg.Models[0].Affinity = &config.RoutingAffinityPolicy{Mode: "key"}

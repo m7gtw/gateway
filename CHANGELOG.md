@@ -4,6 +4,10 @@ Every notable change to m7gtw, in the [Keep a Changelog](https://keepachangelog.
 
 ## [Unreleased]
 
+### Added
+
+- **A request or a key can be cache-only: answered from the chat answer cache or refused, never sent to a provider (off by default).** The new Community flag `cache_only_requests` (operator control, requires `semantic_cache`) honors `Cache-Control: only-if-cached` on a request and `cache_only` on a key (`keys[].cache_only` in YAML, `GET` and `PUT /api/v1/admin/keys/{id}/cache-only` and **Virtual keys → Manage → Cache-only** for a console key, versioned and audited as `key.cache_only`). A stored answer is served as any hit, JSON or replayed stream; a miss answers `504 cache_miss_only_if_cached` with `X-Gateway-Cache: miss`, before any byte of a stream, and no other target, retry, fallback or helper call reaches a provider. `only-if-cached, no-cache` always answers `504`; with `cache_only` on a key the client cannot opt out. Rate limits, concurrency, quota admission and input guardrails still apply. A miss is counted as `gateway_semantic_cache_total{result="only_if_cached_miss"}` and logged as `chat_cache_only_miss`; it is a `client_error` in request events, not an error span, and the SLO rules subtract it from the 5xx rate, so replay misses burn no availability budget. Upgrade: migration 445 adds two columns with constant defaults to the managed keys table, without rewriting it; a rollback restores the backup taken before the upgrade. ([docs](https://m7gtw.com/docs/features/semantic-cache/#cache-only-requests), [post](https://m7gtw.com/blog/cache-only-requests-replay-and-never-spend/))
+
 ### Fixed
 
 - `POST /v1/evaluators/{name}/publish` refuses, with `409 evaluator_in_use`, a version that an enabled judge guardrail running the evaluator could not run (JavaScript, no pass criteria, a decision model while `judge_guardrail_decision_models` is off), as the console's publish already did. A key could publish such a version, and the guardrail then failed every check, leaving `on_error` to decide each request. ([docs](https://m7gtw.com/docs/features/judge-guardrails/#keeping-it-working))

@@ -326,6 +326,8 @@ func schemaMigrations() []schemaMigration {
 		{435, migrateConsoleSetup},
 		// Holds 440 to 444.
 		{440, migrateMCPArgumentConditions},
+		// Holds 445 to 449.
+		{445, migrateKeyCacheOnly},
 	}
 }
 

@@ -38,6 +38,7 @@ import { ListToolbar } from "./ListToolbar";
 import { matchesSearch, credentialStatus } from "./listFilters";
 import { KeySourceCIDRPanel, SourceCIDRField } from "./KeySourceCIDRPanel";
 import { KeyStreamSettlePanel } from "./KeyStreamSettlePanel";
+import { KeyCacheOnlyPanel } from "./KeyCacheOnlyPanel";
 import { RequestCeilingPanel } from "./RequestCeilingPanel";
 import { parseSourceCIDRDraft } from "./keySourcePolicy";
 import { KeyRotationPanel } from "./KeyRotationPanel";
@@ -113,6 +114,7 @@ export function KeysPage({
   const [ceilingKey, setCeilingKey] = useState<ManagedKey | null>(null);
   // The key whose settle-on-disconnect override is open.
   const [settleKey, setSettleKey] = useState<ManagedKey | null>(null);
+  const [cacheOnlyKey, setCacheOnlyKey] = useState<ManagedKey | null>(null);
   const [sourceDraft, setSourceDraft] = useState("");
   const [tagsDraft, setTagsDraft] = useState("");
   const [tagsTarget, setTagsTarget] = useState<ManagedKey | null>(null);
@@ -745,6 +747,19 @@ export function KeysPage({
             ["admin", "team_admin"].includes(config.admin_role)
           }
           onClose={() => setSettleKey(null)}
+        />
+      )}
+      {cacheOnlyKey && config?.features.identity_management && (
+        <KeyCacheOnlyPanel
+          key={cacheOnlyKey.id}
+          keyID={cacheOnlyKey.id}
+          title={cacheOnlyKey.alias || cacheOnlyKey.id}
+          csrf={csrf}
+          canEdit={
+            can(config, "keys:manage") &&
+            ["admin", "team_admin"].includes(config.admin_role)
+          }
+          onClose={() => setCacheOnlyKey(null)}
         />
       )}
       {sourceTarget &&
@@ -1483,6 +1498,20 @@ export function KeysPage({
                             Settle on disconnect
                           </button>
                         )}
+                      {!k.deleted_at &&
+                        config?.features.identity_management &&
+                        config.features.semantic_cache && (
+                          <button
+                            className="identity-link"
+                            aria-label={`Cache-only of ${k.alias || k.id}`}
+                            onClick={() => {
+                              setSecret("");
+                              setCacheOnlyKey(k);
+                            }}
+                          >
+                            Cache-only
+                          </button>
+                        )}
                       {config?.key_policy_view &&
                         k.source === "console" &&
                         !k.deleted_at && (
@@ -1628,6 +1657,7 @@ export function KeysPage({
                         <strong>{key.id}</strong>
                         <small>
                           {key.principal} · {key.kind}
+                          {key.cache_only && " · cache-only"}
                         </small>
                       </div>
                       <span>

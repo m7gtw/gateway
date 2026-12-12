@@ -206,6 +206,7 @@ features:
   alert_rules: false # Operator control: alert rules over the request log and stored spans, matched as traffic arrives or by scheduled scans (cron), the Alerts screen, a 24-hour backtest and built-in rules (daily spikes, deprecated models); delivery needs alert_channels; see https://m7gtw.com/docs/features/alert-rules/
   distributed_exact_cache: false # Runtime; requires an effective Redis/Memcached backend from YAML or the console.
   exact_chat_cache: false # Chat cache keys begin with organization and team, cover the normalized request; client TTL capped by the alias; hits valued at zero; requires semantic_cache
+  cache_only_requests: false # Cache-Control: only-if-cached on a request, or cache_only on a key, answers from the chat answer cache or with 504 and never calls a provider; requires semantic_cache
   chat_cache_cross_tenant: false # Honors semantic_cache.share (organization or all); requires exact_chat_cache
   distributed_semantic_cache: false # Runtime; keeps the chat answer cache in the Redis backend instead of PostgreSQL; requires semantic_cache.
   cache_backend_management: false # Switch the cache backend from the API/console with a live connection check.

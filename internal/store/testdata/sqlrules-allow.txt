@@ -159,7 +159,7 @@ tenant-filter store/organization_model_aliases.go:TeamOrganizationCeilingAliases
 tenant-filter store/organizations.go:ListOrganizations bf42b20b259c 1 the organization list is global administration (organizations:read)
 tenant-filter store/otlp_ingest.go:KeptResults 0a95d6795a44 1 retention worker: traces annotated or retained in any organization are kept
 tenant-filter store/otlp_ingest.go:RunResultRetention 4fc85dda785b 1 retention worker over every organization's evaluation runs
-tenant-filter store/ownership.go:Workload acabdcf60190 1 workloads:read, which only global roles hold
+tenant-filter store/ownership.go:Workload b1f08c2b9b7d 1 workloads:read, which only global roles hold
 tenant-filter store/prompts_read.go:PromptInventory c7630621f65a 1 the whole prompt inventory is the global administrator's view; scoped sessions read scopedPromptEntries
 tenant-filter store/prompts_write.go:promptCapacity ee355066b092 1 gateway-wide capacity bound on stored prompts; only the limit is reported
 tenant-filter store/prompts_write.go:promptCapacity c60c8b580c97 1 gateway-wide capacity bound on stored and declared prompts, each counted once by its team and ID; only the limit is reported

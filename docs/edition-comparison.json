@@ -1,8 +1,8 @@
 {
  "generated_by": "scripts/render-feature-flags.py from the flag catalog, docs/edition-capabilities.json and docs/edition-plans.json; do not edit",
- "intro": "Both editions are the same binary. Of its 483 feature flags, 401 are in both and 82 are Enterprise only, turned on by a licence key. Grouped into 61 capabilities: 38 in both, 4 with Enterprise options, 19 Enterprise only.",
- "features": 483,
- "community": 401,
+ "intro": "Both editions are the same binary. Of its 484 feature flags, 402 are in both and 82 are Enterprise only, turned on by a licence key. Grouped into 61 capabilities: 38 in both, 4 with Enterprise options, 19 Enterprise only.",
+ "features": 484,
+ "community": 402,
  "enterprise_only": 82,
  "plans": {
   "community": {
@@ -290,7 +290,7 @@
      "label": "Exact and semantic cache",
      "href": "semantic-cache.md",
      "edition": "core",
-     "flags": 8,
+     "flags": 9,
      "enterprise_flags": [
       "chat_cache_cross_tenant"
      ]

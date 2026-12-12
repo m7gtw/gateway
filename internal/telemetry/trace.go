@@ -115,6 +115,10 @@ type Span struct {
 	Started       time.Time
 	Ended         time.Time
 	StatusCode    int
+	// ExpectedStatus marks a 5xx that is not a failure of the request (the
+	// 504 of a cache-only miss): the span keeps its status code and is not
+	// an error.
+	ExpectedStatus bool
 	// StreamCut is how an answer that had started ended early (provider,
 	// client or gateway), exported as gateway.stream_cut; the span is then
 	// an error whatever its HTTP status.
@@ -249,7 +253,7 @@ func spanAttributes(s Span) []attribute {
 // model call that ended in an error type (a provider 4xx included, as on
 // HTTP client spans).
 func spanFailed(s Span) bool {
-	return s.StatusCode >= 500 || s.StreamCut != "" || s.GenAI != nil && s.GenAI.ErrorType != "" && s.Kind == 3
+	return s.StatusCode >= 500 && !s.ExpectedStatus || s.StreamCut != "" || s.GenAI != nil && s.GenAI.ErrorType != "" && s.Kind == 3
 }
 
 // Tracer exports bounded OTLP/HTTP batches, binary protobuf or JSON. Telemetry

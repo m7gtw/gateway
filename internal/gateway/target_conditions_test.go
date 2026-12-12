@@ -89,11 +89,11 @@ func TestTargetConditionsSemanticDeclaredBypassAndHelperNamespace(t *testing.T) 
 	r = r.WithContext(context.WithValue(r.Context(), usageContextKey{}, &usageState{keyID: "test"}))
 	body := map[string]json.RawMessage{"messages": json.RawMessage(`[{"role":"user","content":"hello"}]`)}
 	messages := []json.RawMessage{json.RawMessage(`{"role":"user","content":"hello"}`)}
-	if sess := s.prepareSemanticCache(r, &c.Keys[0], "public", filtered, body, messages); sess != nil {
+	if sess := s.prepareSemanticCache(r, &c.Keys[0], "public", filtered, body, messages, false); sess != nil {
 		t.Fatal("filtered-out When bypassed declared semantic guard")
 	}
 	model.Targets[0].When = nil
-	if sess := s.prepareSemanticCache(r, &c.Keys[0], "public", model, body, messages); sess == nil {
+	if sess := s.prepareSemanticCache(r, &c.Keys[0], "public", model, body, messages, false); sess == nil {
 		t.Fatal("unconditional control did not exercise semantic cache")
 	}
 	embedding := config.Model{ID: "embed", Targets: []config.Target{{Provider: "a", Model: "embed", When: &config.TargetWhen{TeamIDs: []string{"one"}}}}}

@@ -2,7 +2,7 @@
 
 Every feature flag of m7gtw (the switches of the `features:` block) on one page: what it does, its default, whether a change needs a restart, and what it requires. Each flag links to its full description, with the effect on and off, the requirements and an example.
 
-m7gtw has **483 feature flags**. 92 are on in the configuration that ships with the gateway (`config/gateway.yaml`); the rest are off until you turn them on. 448 can change while the gateway runs; 35 take effect only at startup.
+m7gtw has **484 feature flags**. 92 are on in the configuration that ships with the gateway (`config/gateway.yaml`); the rest are off until you turn them on. 449 can change while the gateway runs; 35 take effect only at startup.
 
 ## How to read and change them
 
@@ -27,7 +27,7 @@ To list them from the command line, with the code's defaults: `go run ./cmd/edit
 | [Governance](#governance) | 73 |
 | [Inference](#inference) | 54 |
 | [Catalog](#catalog) | 42 |
-| [Resilience](#resilience) | 38 |
+| [Resilience](#resilience) | 39 |
 | [Developer](#developer) | 30 |
 | [Control plane](#control-plane) | 25 |
 | [MCP](#mcp) | 25 |
@@ -410,6 +410,7 @@ To list them from the command line, with the code's defaults: `go run ./cmd/edit
 | <a id="flag-auto_route_session_hold"></a>[`auto_route_session_hold`](auto-routing.md#auto_route_session_hold-flag) | Lets a semantic or complexity auto route hold a session on the tier or route that served it (`auto_route.session`), so it never routes down while the hold lives | Community | `false` / `false` | Run time | [`auto_routing`](#flag-auto_routing) |
 | <a id="flag-auto_route_tuning"></a>[`auto_route_tuning`](auto-routing.md#auto_route_tuning-flag) | Suggestions for a semantic or complexity auto route from its logged prompts, and a replay of the same sample under a draft that calls no provider | Community | `false` / `false` | Run time | [`auto_routing`](#flag-auto_routing), [`content_capture`](#flag-content_capture) |
 | <a id="flag-auto_routing"></a>[`auto_routing`](auto-routing.md#auto_routing-flag) | Lets an alias with `auto_route` choose the model per request: semantic matching or complexity tiers, with an optional caller-authorized classifier and bounded stall escalation | Community | `false` / `true` | Run time | — |
+| <a id="flag-cache_only_requests"></a>[`cache_only_requests`](semantic-cache.md#cache_only_requests-flag) | Honors `Cache-Control: only-if-cached` on a request and `cache_only` on a key: the answer comes from the chat answer cache or is a `504` | Community | `false` / `false` | Run time | [`semantic_cache`](#flag-semantic_cache) |
 | <a id="flag-canary_auto_rollback"></a>[`canary_auto_rollback`](canary-routing.md#canary_auto_rollback-flag) | Sets the canary percent to 0 when the canary target's error rate or mean latency in the window passes its threshold | Community | `false` / `false` | Run time | [`canary_routing`](#flag-canary_routing) |
 | <a id="flag-canary_routing"></a>[`canary_routing`](canary-routing.md#canary_routing-flag) | Applies an alias's `canary` policy: a keyed digest of the key or session draws its side once, the stable side never reaches the canary or shadow target and the canary side tries the canary target first | Community | `false` / `false` | Run time | — |
 | <a id="flag-canary_shadow"></a>[`canary_shadow`](canary-routing.md#canary_shadow-flag) | Copies a sample of stateless requests in the background to `canary.shadow.target`, as the same key and charged to it, with the answer discarded | Community | `false` / `false` | Run time | [`canary_routing`](#flag-canary_routing) |

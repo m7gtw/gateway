@@ -115,7 +115,7 @@ func TestSystemPromptPristineFallbackOwnershipAndSemanticBypass(t *testing.T) {
 	if _, ok := pristineFallbackMessages(child); ok {
 		t.Fatal("child inherited applied marker")
 	}
-	if s.prepareSemanticCache(r, &c.Keys[0], m.ID, m, map[string]json.RawMessage{}, nil) != nil {
+	if s.prepareSemanticCache(r, &c.Keys[0], m.ID, m, map[string]json.RawMessage{}, nil, false) != nil {
 		t.Fatal("required publication used semantic cache")
 	}
 }

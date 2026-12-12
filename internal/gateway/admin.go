@@ -237,6 +237,8 @@ func (s *Server) adminRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/admin/keys/{id}/source-cidrs", s.putKeySourceCIDRs)
 	mux.HandleFunc("GET /api/admin/keys/{id}/stream-settle", s.getKeyStreamSettle)
 	mux.HandleFunc("PUT /api/admin/keys/{id}/stream-settle", s.putKeyStreamSettle)
+	mux.HandleFunc("GET /api/admin/keys/{id}/cache-only", s.getKeyCacheOnly)
+	mux.HandleFunc("PUT /api/admin/keys/{id}/cache-only", s.putKeyCacheOnly)
 	mux.HandleFunc("GET /api/admin/keys/page", s.keyInventory)
 	mux.HandleFunc("GET /api/admin/keys/{id}/detail", s.keyDetail)
 	mux.HandleFunc("GET /api/admin/keys/{id}/savings", s.keySavings)
@@ -1113,7 +1115,7 @@ func (s *Server) adminConfig(w http.ResponseWriter, r *http.Request) {
 	keys := make([]map[string]any, 0, len(c.Keys))
 	if c.Features["api_access_catalog"] {
 		for _, k := range c.Keys {
-			key := map[string]any{"id": k.ID, "principal": k.Principal, "team": k.Team, "kind": k.Kind, "allowed_models": k.AllowedModels, "scopes": k.Scopes, "allowed_source_cidrs": append([]string{}, k.AllowedSourceCIDRs...), "source_cidr_version": int64(0), "stream_settle_on_disconnect": k.StreamSettleOnDisconnect}
+			key := map[string]any{"id": k.ID, "principal": k.Principal, "team": k.Team, "kind": k.Kind, "allowed_models": k.AllowedModels, "scopes": k.Scopes, "allowed_source_cidrs": append([]string{}, k.AllowedSourceCIDRs...), "source_cidr_version": int64(0), "stream_settle_on_disconnect": k.StreamSettleOnDisconnect, "cache_only": k.CacheOnly}
 			if k.ExpiresAt != nil {
 				key["expires_at"] = k.ExpiresAt
 			}

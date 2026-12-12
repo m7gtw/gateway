@@ -336,7 +336,12 @@ func targetConnections(c *config.Config, m *config.Model) []byte {
 // prepareSemanticCache looks the request up. It returns nil when the cache
 // does not apply; a session without hit records what to store on success.
 // No failure here fails the request: the call proceeds uncached.
-func (s *Server) prepareSemanticCache(r *http.Request, k *config.Key, alias string, model *config.Model, body map[string]json.RawMessage, messages []json.RawMessage) *semanticSession {
+//
+// cacheOnly is a cache-only request (cache_only_requests): it is matched
+// exactly, never by meaning, because the question's embedding is a provider
+// call, and its misses are counted by the caller as only_if_cached_miss
+// instead of here.
+func (s *Server) prepareSemanticCache(r *http.Request, k *config.Key, alias string, model *config.Model, body map[string]json.RawMessage, messages []json.RawMessage, cacheOnly bool) *semanticSession {
 	// A shadow copy neither reads nor writes a cache.
 	if shadowCall(r) || providerBatchPass(r) {
 		return nil
@@ -376,13 +381,18 @@ func (s *Server) prepareSemanticCache(r *http.Request, k *config.Key, alias stri
 	if !p.Enabled {
 		return nil
 	}
+	count := func(result string) {
+		if !cacheOnly {
+			s.metrics.SemanticCache(alias, result)
+		}
+	}
 	if controls.noCache && controls.noStore {
-		s.metrics.SemanticCache(alias, "bypass")
+		count("bypass")
 		return nil
 	}
 	text, ok := finalUserText(messages)
 	if !ok {
-		s.metrics.SemanticCache(alias, "bypass")
+		count("bypass")
 		return nil
 	}
 	var shared *cachebackend.Semantic
@@ -411,9 +421,9 @@ func (s *Server) prepareSemanticCache(r *http.Request, k *config.Key, alias stri
 	defer cancel()
 	finish := func() *semanticSession {
 		if controls.noCache {
-			s.metrics.SemanticCache(alias, "bypass")
+			count("bypass")
 		} else {
-			s.metrics.SemanticCache(alias, "miss")
+			count("miss")
 		}
 		return sess
 	}
@@ -457,7 +467,7 @@ func (s *Server) prepareSemanticCache(r *http.Request, k *config.Key, alias stri
 	}
 	// Long questions stay exact: a truncated embedding would let two of
 	// them match on a shared prefix.
-	if p.EmbeddingModel != "" && utf8.RuneCountInString(text) <= p.EffectiveMaxInputChars() {
+	if !cacheOnly && p.EmbeddingModel != "" && utf8.RuneCountInString(text) <= p.EffectiveMaxInputChars() {
 		vectors, err := s.embedAs(withCountedParent(asHelper(ctx, helperCacheEmbedding, requestIDOf(r)), r), k, p.EmbeddingModel, []string{text}, requestIDOf(r)+".cache")
 		if err != nil {
 			s.metrics.SemanticCache(alias, "error")

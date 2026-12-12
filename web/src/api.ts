@@ -399,6 +399,8 @@ export type Config = {
     expires_at?: string;
     allowed_source_cidrs?: string[];
     source_cidr_version?: number;
+    // keys[].cache_only of a declared key (cache_only_requests).
+    cache_only?: boolean;
     id: string;
     principal: string;
     team: string;

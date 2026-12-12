@@ -89,6 +89,11 @@ func TestSpanOfCutAnswerIsAnError(t *testing.T) {
 	if !spanFailed(cut) || spanFailed(Span{Kind: 2, StatusCode: 200}) {
 		t.Fatal("span status of a cut answer")
 	}
+	// A 5xx is an error unless it is the expected answer (the 504 of a
+	// cache-only miss), which a cut still overrides.
+	if !spanFailed(Span{Kind: 2, StatusCode: 504}) || spanFailed(Span{Kind: 2, StatusCode: 504, ExpectedStatus: true}) || !spanFailed(Span{Kind: 2, StatusCode: 504, ExpectedStatus: true, StreamCut: "client"}) {
+		t.Fatal("span status of an expected 5xx")
+	}
 	found := false
 	for _, a := range spanAttributes(cut) {
 		found = found || a.Key == "gateway.stream_cut" && a.Value.StringValue == "provider"

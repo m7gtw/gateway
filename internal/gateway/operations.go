@@ -271,6 +271,8 @@ func (s *Server) operation(declared operation) http.HandlerFunc {
 		if !s.requireModelFeatures(w, r, k, model, op.capability) {
 			return
 		}
+		// Before the router can call a model on this request's behalf.
+		r, cacheOnly := s.markCacheOnly(r, k)
 		if model.AutoRoute != nil {
 			// The router picks the alias that serves; everything below
 			// applies to that alias.
@@ -576,6 +578,12 @@ func (s *Server) operation(declared operation) http.HandlerFunc {
 				s.serveExactCacheHit(w, r, cacheSession)
 				return
 			}
+		}
+		if cacheOnly != "" {
+			// A cache-only request on a route served natively: admitted
+			// like any other, and with nothing to replay it ends here.
+			s.refuseCacheOnlyMiss(w, r, alias, cacheOnly, isStream(body))
+			return
 		}
 		streams := op.capability == "messages" || op.capability == "responses" || op.capability == "interactions"
 		// wireStream: the provider is asked for a stream. A guarded

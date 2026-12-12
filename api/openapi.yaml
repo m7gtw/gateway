@@ -15328,6 +15328,57 @@ paths:
         '409': {description: Stale version or YAML-owned key}
         '413': {description: Request body exceeds 4 KiB}
         '503': {description: Storage unavailable; reload before retrying an uncertain write}
+  /api/v1/admin/keys/{id}/cache-only:
+    get:
+      tags: [Keys]
+      operationId: getAPIKeyCacheOnly
+      security: [{adminSession: []}]
+      description: Read a key's cache-only setting and its version. enabled says whether the setting is read (cache_only_requests on). Requires identity_management and keys:read with current team scope; YAML keys are read-only. No query parameters accepted.
+      parameters:
+        - {in: path, name: id, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: Private no-store setting
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/KeyCacheOnly'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {description: Key not visible or identity management disabled}
+        '503': {description: Storage unavailable}
+    put:
+      tags: [Keys]
+      operationId: setAPIKeyCacheOnly
+      security: [{adminSession: []}]
+      description: Set a managed key's cache-only setting with its current version. With cache_only true and cache_only_requests on, every inference request of the key is answered from the chat answer cache or refused with 504 cache_miss_only_if_cached; no provider is called and no Cache-Control directive of the client weakens it. Global administrator, or team_admin for keys of the teams they administer (other keys answer 404). Versioned and audited (key.cache_only); may be stored while cache_only_requests is off. YAML keys return 409. No query parameters accepted.
+      parameters:
+        - {in: path, name: id, required: true, schema: {type: string}}
+        - {$ref: '#/components/parameters/CSRFToken'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [version, cache_only]
+              properties:
+                version: {type: integer, format: int64, minimum: 0}
+                cache_only: {type: boolean}
+      responses:
+        '200':
+          description: Updated setting
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/KeyCacheOnly'}
+        '400': {description: "invalid_cache_only: missing or unknown fields, or a value other than true or false"}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {description: Managed key not visible or identity management disabled}
+        '409': {description: Stale version or YAML-owned key}
+        '413': {description: Request body exceeds 4 KiB}
+        '503': {description: Storage unavailable; reload before retrying an uncertain write}
   /api/v1/admin/keys/{id}/require:
     put:
       tags: [Keys]
@@ -18160,6 +18211,7 @@ paths:
       tags: [Text generation]
       operationId: createChatCompletion
       parameters:
+        - {$ref: '#/components/parameters/CacheControlRequest'}
         - {$ref: '#/components/parameters/GatewayTimeout'}
         - {$ref: '#/components/parameters/UsageTagsHeader'}
         - {$ref: '#/components/parameters/AddGuardrailsHeader'}
@@ -18230,6 +18282,7 @@ paths:
         '422': {description: Protected request profile or approved exact rate is unsupported}
         '502': {$ref: '#/components/responses/UpstreamError'}
         '503': {description: Local admission unavailable or shared quota storage/base unavailable before provider call}
+        '504': {description: "request_timeout, or cache_miss_only_if_cached: with cache_only_requests, a cache-only request (Cache-Control: only-if-cached, or a key with cache_only) found no cached answer; X-Gateway-Cache is miss and no provider was called. Sent before any byte of a stream."}
         default: {$ref: '#/components/responses/OperationResponse'}
   /v1/responses:
     post:
@@ -26559,6 +26612,11 @@ components:
       in: query
       schema: {type: string, maxLength: 128}
       description: "Only the changes to this target ID."
+    CacheControlRequest:
+      name: Cache-Control
+      in: header
+      schema: {type: string}
+      description: "Chat answer cache directives (semantic_cache): no-cache skips the lookup and stores the new answer; no-store looks up and does not store; with cache_only_requests, only-if-cached answers from the cache or with 504 cache_miss_only_if_cached and never calls a provider (with no-cache it always answers 504)."
     GatewayTimeout:
       name: X-Gateway-Timeout-Ms
       in: header
@@ -36218,6 +36276,16 @@ components:
         version: {type: integer, format: int64, minimum: 0}
         enabled: {type: boolean, description: "stream_settle_overrides and stream_usage are on, so the override is read"}
         global: {type: boolean, description: "The global stream_settle_on_disconnect flag that inherit follows"}
+    KeyCacheOnly:
+      type: object
+      additionalProperties: false
+      required: [id, source, cache_only, version, enabled]
+      properties:
+        id: {type: string}
+        source: {type: string, enum: [yaml, console]}
+        cache_only: {type: boolean, description: "Every inference request of the key is answered from the chat answer cache or refused with 504"}
+        version: {type: integer, format: int64, minimum: 0}
+        enabled: {type: boolean, description: "cache_only_requests is on, so the setting is read"}
     KeySourceCIDRPolicy:
       type: object
       additionalProperties: false
@@ -41655,6 +41723,7 @@ components:
               scopes: {type: array, items: {type: string}}
               allowed_source_cidrs: {$ref: '#/components/schemas/SourceCIDRList'}
               source_cidr_version: {type: integer, const: 0, description: 'YAML source policy is read-only.'}
+              cache_only: {type: boolean, description: 'keys[].cache_only: with cache_only_requests, every inference request of the key is answered from the chat answer cache or refused with 504.'}
         providers:
           type: array
           items:

@@ -517,6 +517,11 @@ func TestRequestEventsAndLogsDoNotInterleave(t *testing.T) {
 }
 
 func TestRequestEventHelpers(t *testing.T) {
+	// A 5xx is a failure of the request, except the 504 a cache-only
+	// client asked for.
+	if !failedStatus(504, "request_timeout") || !failedStatus(502, "") || failedStatus(504, cacheOnlyMissCode) || failedStatus(404, "model_not_found") {
+		t.Error("failedStatus")
+	}
 	for _, tc := range []struct {
 		status        int
 		timeout, code string
@@ -525,6 +530,8 @@ func TestRequestEventHelpers(t *testing.T) {
 		{200, "", "", "success"}, {200, "idle", "", "timeout"}, {504, "", "request_timeout", "timeout"},
 		{499, "", "", "client_closed"}, {429, "", "rate_limited", "rate_limited"}, {400, "", "guardrail_blocked", "blocked"},
 		{502, "", "guardrail_blocked_output", "blocked"}, {404, "", "model_not_found", "client_error"}, {503, "", "circuit_open", "server_error"},
+		// A cache-only miss is a 504 the client's own condition caused.
+		{504, "", "cache_miss_only_if_cached", "client_error"},
 	} {
 		if got := requestResult(tc.status, tc.timeout, tc.code); got != tc.want {
 			t.Errorf("%d/%s/%s = %s", tc.status, tc.timeout, tc.code, got)

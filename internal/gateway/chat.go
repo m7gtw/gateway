@@ -116,6 +116,9 @@ func (s *Server) chat(w http.ResponseWriter, r *http.Request) {
 	if !s.admitModelRate(w, r, k, alias) {
 		return
 	}
+	// Before a routing helper can call a model on this request's behalf:
+	// the helper's own call inherits the cache-only mode.
+	r, _ = s.markCacheOnly(r, k)
 	if model.AutoRoute != nil {
 		// Customer trust is checked before a routing helper can
 		// call a provider for this request.
@@ -229,6 +232,9 @@ func (c chatCall) clientFields(message string) string {
 // serveChat runs the chat pipeline from the guardrails on: quota, cache,
 // target order, the per-protocol encoder and the answer.
 func (s *Server) serveChat(w http.ResponseWriter, r *http.Request, k *config.Key, call chatCall) {
+	// Decided before any step that calls the gateway on this request's
+	// behalf (a summary, an allowance fallback), which inherit it.
+	r, cacheOnly := s.markCacheOnly(r, k)
 	// Preserve ambiguity checks on the client bytes before replacing messages.
 	if config.ModelHasSystemPrompt(call.model) {
 		raw := call.quotaPayload
@@ -345,7 +351,7 @@ func (s *Server) serveChat(w http.ResponseWriter, r *http.Request, k *config.Key
 		return
 	}
 	cacheStarted := spanNow(r)
-	cached := s.prepareSemanticCache(r, k, alias, model, body, messages)
+	cached := s.prepareSemanticCache(r, k, alias, model, body, messages, cacheOnly != "")
 	if cached != nil && !cacheStarted.IsZero() {
 		kind := "semantic"
 		if cached.hit != nil && cached.exact {
@@ -364,6 +370,12 @@ func (s *Server) serveChat(w http.ResponseWriter, r *http.Request, k *config.Key
 			defer cancel()
 		}
 		s.serveSemanticHit(w, r, cached, stream, includeUsageOf(body))
+		return
+	}
+	if cacheOnly != "" {
+		// Nothing to replay, with or without a cache policy on the alias:
+		// the request ends here, before any target, retry or fallback.
+		s.refuseCacheOnlyMiss(w, r, alias, cacheOnly, stream)
 		return
 	}
 	if cached != nil {

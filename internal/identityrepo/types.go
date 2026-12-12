@@ -345,6 +345,10 @@ type ManagedKey struct {
 	// edits.
 	StreamSettleOnDisconnect string `json:"stream_settle_on_disconnect"`
 	StreamSettleVersion      int64  `json:"stream_settle_version"`
+	// CacheOnly makes every inference request of the key cache-only
+	// (cache_only_requests); CacheOnlyVersion guards its edits.
+	CacheOnly        bool  `json:"cache_only"`
+	CacheOnlyVersion int64 `json:"cache_only_version"`
 }
 
 // KeyTags is static administrative metadata; it never populates request tags.

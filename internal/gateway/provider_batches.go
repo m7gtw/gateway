@@ -400,6 +400,11 @@ func (s *Server) stageLine(ctx context.Context, b store.Batch, caller *config.Ke
 	if rec.Header().Get("X-Gateway-Quota-Policy") != "" || rec.Code == http.StatusTooManyRequests || rec.Code == http.StatusPaymentRequired {
 		return "the file's worst case does not fit the remaining budget or token limits; nothing was sent (line " + strconv.Itoa(it.Line) + ": " + evaltypes.ProblemCode(rec.Body.Bytes()) + ")", nil
 	}
+	if problemCodeOf(rec.Body.Bytes()) == cacheOnlyMissCode {
+		// A cache-only key or request never reaches a provider, a provider
+		// batch included: retrying the line later would refuse it again.
+		return "line " + strconv.Itoa(it.Line) + " is cache-only and cannot be sent to a provider batch; nothing was sent", nil
+	}
 	if rec.Code >= 500 {
 		// Storage or admission unavailable: the batch stays resumable and
 		// staging goes on later from this line.

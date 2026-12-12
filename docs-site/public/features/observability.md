@@ -1419,6 +1419,7 @@ serviceMonitor:
   - Inference routes are Chat and text completions, Responses, Messages, embeddings, moderations, rerank, images, audio, video generations, OCR, Decisions, System One and Gemini `/v1beta/models/...`.
   - Catalogs, files, batches, vector stores, MCP and administrative routes are left out, so cheap reads cannot dilute the ratio.
   - A `429` or another 4xx counts as a request, not an error: it is the gateway applying a limit, not failing.
+  - The `504` of a [cache-only miss](/docs/features/semantic-cache/#a-miss-does-not-count-against-availability) counts as a request, not an error: `gateway_semantic_cache_total{result="only_if_cached_miss"}` is subtracted from the 5xx rate, never below zero.
 - **Objective:** 99.5% (error budget 0.005). To change it, replace `0.005` in the two alerts; the recording rules do not depend on it.
 - **Recording rules:** `gateway:inference_requests:rate<w>`, `gateway:inference_errors:rate<w>` and `gateway:inference_error_ratio:rate<w>` for the windows 5m, 30m, 1h and 6h. With no traffic in a window the ratio has no value, so an idle gateway neither fires nor counts as healthy.
 

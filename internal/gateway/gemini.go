@@ -187,6 +187,11 @@ func (s *Server) geminiContent(w http.ResponseWriter, r *http.Request) {
 	if !s.beginDurableUsage(w, r) {
 		return
 	}
+	if source := s.cacheOnlySource(r, k); source != "" {
+		// Native generateContent has no answer cache to replay from.
+		s.refuseCacheOnlyMiss(w, r, alias, source, stream)
+		return
+	}
 	r, ctx, cancel, ok := s.attemptContext(w, r, model, stream)
 	if !ok {
 		return

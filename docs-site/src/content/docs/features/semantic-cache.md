@@ -16,6 +16,7 @@ A chat question that was already answered can come back from the cache, without 
 | `semantic_cache` | The chat answer cache itself | [`semantic_cache` flag](#semantic_cache-flag) |
 | `exact_chat_cache` | Stricter key, per-request lifetime and zero-cost hits | [Exact chat cache rules](#exact-chat-cache-rules) |
 | `chat_cache_cross_tenant` | Honors `share` past the team | [Exact chat cache rules](#exact-chat-cache-rules) |
+| `cache_only_requests` | Requests and keys that are answered from the cache or refused, never sent to a provider | [Cache-only requests](#cache-only-requests) |
 | `distributed_semantic_cache` | Keeps the cache in Redis instead of PostgreSQL | [Shared across replicas on Redis](#shared-across-replicas-on-redis) |
 
 ### `semantic_cache` flag
@@ -98,7 +99,7 @@ Input guardrails, quota and usage recording run before the lookup. A blocked pro
 
 | Header | Value |
 |---|---|
-| `X-Gateway-Cache` | `hit` or `miss` (absent when the policy does not apply) |
+| `X-Gateway-Cache` | `hit` or `miss` (absent when the policy does not apply, except on the `504` of a [cache-only request](#cache-only-requests), which always says `miss`) |
 | `X-Gateway-Cache-Kind` | `exact` or `semantic` |
 | `X-Gateway-Cache-Similarity` | similarity of the semantic hit, to 4 decimal places |
 | `X-Gateway-Provider` | provider that generated the stored answer |
@@ -126,6 +127,7 @@ Aliases with an output guardrail do not store streams: the stream does not go th
 | `Cache-Control: no-cache` | does not look up, but stores the new answer |
 | `Cache-Control: no-store` | looks up, but does not store |
 | `X-Gateway-Cache: bypass` | neither looks up nor stores |
+| `Cache-Control: only-if-cached` | with `cache_only_requests`: answers from the cache or with `504`, never calls a provider ([cache-only requests](#cache-only-requests)) |
 | body `"cache": {"no-cache": true}` or `{"no-store": true}` | the field is removed before the provider |
 
 ## Storage
@@ -152,7 +154,7 @@ With `distributed_semantic_cache`, see [Shared across replicas on Redis](#shared
 ### Status, metric and purge
 
 - **Routes.** `GET /api/v1/admin/semantic-cache` (`providers:read`) and `DELETE /api/v1/admin/semantic-cache?model=` (`providers:manage`).
-- **Metric.** `gateway_semantic_cache_total{model,result}`, with `result` = `exact_hit`, `semantic_hit`, `miss`, `bypass`, `store`, `dropped`, `error` or, on Redis only, `skipped` (lookup not attempted while the breaker below is open).
+- **Metric.** `gateway_semantic_cache_total{model,result}`, with `result` = `exact_hit`, `semantic_hit`, `miss`, `bypass`, `store`, `dropped`, `error`, `only_if_cached_miss` (a [cache-only request](#cache-only-requests) that found nothing, counted instead of `miss` or `bypass`) or, on Redis only, `skipped` (lookup not attempted while the breaker below is open).
 
 `?model=` takes any name a configured model serves. Answers are stored under the served name: the model, the canonical model of an `alias_of` name, or the concrete name a wildcard alias resolved (`openai/gpt-4o` through `openai/*`).
 
@@ -282,6 +284,160 @@ Streams on an alias with an output guardrail are not stored.
 - **Usage event.** It has the cache kind (`cache_kind`, the `cache_kind` analytics dimension, the request journey), no tokens, and a **known valuation of zero** with reason `cache_hit`. Without the flag a hit is `unknown/cache_hit`.
 - **RPM.** A hit still counts toward RPM, since admission runs before the lookup.
 - **Log.** The gateway logs `chat_cache_hit` with the request ID, alias, kind, provider and whether it was a stream (never the question or the answer).
+
+## Cache-only requests
+
+A cache-only request is answered from the chat answer cache or refused. It never reaches a provider, so it never spends. Use it to replay recorded answers in CI: record once with an ordinary key, then run the suite with a key that can only replay.
+
+There are two ways to make a request cache-only, both behind the operator flag `cache_only_requests` (off by default, requires `semantic_cache`):
+
+| Way | Who decides | How |
+| --- | --- | --- |
+| Per request | The client | Send `Cache-Control: only-if-cached` ([RFC 9111, section 5.2.1.7](https://www.rfc-editor.org/rfc/rfc9111.html#section-5.2.1.7)) |
+| Per key | An administrator | Set `cache_only` on the key; the client cannot opt out |
+
+### `cache_only_requests` flag
+
+| Field | Value |
+| --- | --- |
+| What it does | Honors `Cache-Control: only-if-cached` on a request and `cache_only` on a key: the answer comes from the chat answer cache or is a `504` |
+| Edition | [Community](/docs/operate/editions/) |
+| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| When on | A cache-only request that finds an answer gets it as any hit; one that finds none gets `504 cache_miss_only_if_cached` and no provider is called, so it has no provider cost; rate limits, concurrency, quota admission and input guardrails still apply |
+| When off | `only-if-cached` is ignored and the request is served as any other; a key's stored `cache_only` is kept but not read |
+| Requires | `semantic_cache`; to get hits, a `semantic_cache` policy on the alias |
+| Change it | YAML; at run time from the console (**Settings & sources**) or `PUT /api/v1/admin/features/cache_only_requests` when `feature_management` is on |
+
+```yaml
+features:
+  semantic_cache: true
+  cache_only_requests: true
+```
+
+### Record once, replay in CI
+
+1. Turn the flags on and give the alias a cache policy with `scope: team`, so one key of the team can replay what another recorded:
+
+   ```yaml
+   features:
+     semantic_cache: true
+     exact_chat_cache: true      # keys begin with organization and team
+     cache_only_requests: true
+   models:
+     - id: gpt
+       targets: [{provider: openai, model: gpt-4o-mini}]
+       semantic_cache: {enabled: true, ttl: 24h, scope: team}
+   ```
+
+2. Run the suite once with an ordinary key of the team. Each answer is stored (`X-Gateway-Cache: miss`).
+3. Run it again cache-only, with the same requests:
+
+   ```sh
+   curl -sS http://localhost:8080/v1/chat/completions \
+     -H "Authorization: Bearer $GATEWAY_KEY" \
+     -H "Cache-Control: only-if-cached" \
+     -H "Content-Type: application/json" \
+     -d '{"model":"gpt","messages":[{"role":"user","content":"hello"}]}'
+   ```
+
+   A recorded request answers `200` with `X-Gateway-Cache: hit`. Anything else answers `504`.
+
+For a CI key that cannot spend even by mistake, set `cache_only` on the key instead of sending the header, and give it only the route scopes it needs (`scopes: [route:chat]`).
+
+### A miss answers 504
+
+```json
+{"error": {"code": "cache_miss_only_if_cached", "message": "No cached answer for model \"gpt\" and the request sent Cache-Control: only-if-cached; no provider was called"}}
+```
+
+- **Status.** `504`, as RFC 9111 asks. The code `cache_miss_only_if_cached` tells a replay miss from a real upstream timeout (`request_timeout`).
+- **Headers.** `X-Gateway-Cache: miss`, always, and `Cache-Control: private, no-store`.
+- **Streams.** A `stream: true` request gets the same JSON `504` before any byte; a hit is replayed as chunks, as for any request.
+- **No other way to an answer.** The alias's other targets and its retries are not tried, and a request moved to a fallback alias is cache-only there too.
+
+### Directives together
+
+| Request | Result |
+| --- | --- |
+| `only-if-cached` and an answer is stored | The stored answer (`200`, JSON or replayed stream) |
+| `only-if-cached` and the entry expired, by the alias `ttl` or by the shorter lifetime its recording asked for (`X-Gateway-Cache-TTL`) | `504` |
+| `only-if-cached, no-cache` | Always `504`: `no-cache` forbids the stored answer and the gateway does not revalidate |
+| `only-if-cached, no-store` | A lookup only (a cache-only request never stores anyway) |
+| `only-if-cached` with `X-Gateway-Cache: bypass` | Always `504` |
+
+`max-age` on a request is not read: an answer's lifetime is fixed when it is stored.
+
+### The key setting
+
+| Parameter | Default | Values | Effect | Where to set it |
+| --- | --- | --- | --- | --- |
+| `keys[].cache_only` | `false` | `true`, `false` | Every inference request of the key is cache-only, whatever the client sends | YAML for a declared key; for a console key, `PUT /api/v1/admin/keys/{id}/cache-only` or **Virtual keys → Manage → Cache-only** |
+
+```yaml
+keys:
+  - id: ci-replay
+    principal: ci
+    team: platform
+    kind: service_account
+    sha256_env: CI_REPLAY_KEY_SHA256
+    allowed_models: [gpt]
+    scopes: [route:chat]
+    cache_only: true
+```
+
+The server decides: with `cache_only` on, a client `Cache-Control: no-cache`, `X-Gateway-Cache: bypass` or body `"cache": {"no-cache": true}` yields `504`, not a provider call. The setting is read only while `cache_only_requests` is on; it can be stored with the flag off and starts to apply when the flag is turned on.
+
+**A console key.** `GET /api/v1/admin/keys/{id}/cache-only` returns `cache_only`, its `version` and `enabled` (the flag is on). `PUT` takes `{"cache_only": true, "version": 0}` with the current version; a stale version answers `409 version_conflict`, a declared key `409 yaml_owned`. The change is audited (`key.cache_only`) and applies to the key's next request; other replicas follow within the managed-key cache's lifetime.
+
+**Who may change it.** The key's other policies' rule applies: `keys:read` to read, `keys:manage` to write, as a global administrator or a team administrator of the key's team. Another team's key answers `404`.
+
+### What still runs, and what never does
+
+- **Still runs, before the lookup.** Authentication, the key's and team's model rights, rate limits (RPM), concurrency, quota admission and input guardrails. A cache-only request counts in each of them like any other: one over its RPM answers `429`, not `504`.
+- **Never runs.** The provider call, and any model call the gateway would make for the request: the question's embedding (so a cache-only request matches **exactly**, never by meaning), a context-overflow summary, an auto-route decision that needs a model. Each of those is refused inside the gateway instead.
+- **Exception.** A moderation guardrail that calls a model runs as for any request, because input guardrails are not skipped.
+
+### When there is nothing to replay from
+
+A cache-only request must not reach a provider even where no cache exists, so each of these answers the same `504`:
+
+- the alias has no `semantic_cache` policy, or the policy is disabled;
+- the cache does not apply to the alias or request (a mandatory system prompt, target conditions, a credential pool, a conversation that ends in a tool result or an image);
+- the route has no chat answer cache: Messages, Responses, generateContent, embeddings, moderations, images, audio, rerank, OCR and the other JSON inference routes.
+
+An embeddings or moderations request that hits the [exact cache](/docs/features/exact-cache/) is still served from it.
+
+:::caution[Routes it does not cover]
+Realtime sessions, passthrough aliases, subscription passthrough and quota-reserved video jobs do not read `cache_only` or `only-if-cached`. Give a key that must never spend only the route scopes it needs.
+:::
+
+### Tenant isolation
+
+A cache-only request reads the same keys as any request: with `exact_chat_cache` they begin with the organization and team, so one organization's recording never answers another's, nor another team's unless the policy shares it ([the key begins with the organization and team](#the-key-begins-with-the-organization-and-team)).
+
+### What is recorded
+
+- **Usage event.** Status `504`, error code `cache_miss_only_if_cached`, no provider, no tokens and no provider cost. In [request events](/docs/features/request-events/) its `result` is `client_error`, not `timeout` or `server_error`: the client asked for a stored answer only.
+- **Metric.** `gateway_semantic_cache_total{result="only_if_cached_miss"}`, counted instead of `miss` or `bypass`, so replay misses are visible on their own.
+- **Log.** `chat_cache_only_miss` with the request ID, alias, `source` (`request` for the header, `key` for the key setting) and whether it was a stream; never the question.
+- **Spans.** The request span keeps HTTP status `504` and is not an error, in the stored trace and over OTLP, and the "keep errors" sampling rule does not keep it for that status.
+
+### A miss does not count against availability
+
+A suite that replays recordings will miss now and then, and that is not the gateway failing. The `504` of a cache-only miss:
+
+- is subtracted from the 5xx rate of the [SLO rules](/docs/features/observability/#slo-rules) (`deploy/observability/slo-rules.yml`), so it burns no error budget and fires neither burn-rate alert;
+- is not a provider error: no provider was called, so `gateway_provider_errors_total`, the operational alerts, circuit breakers and adaptive routing see nothing;
+- does not open the breaker of an auto route's classifier, whose call the gateway refuses for a cache-only request.
+
+`gateway_http_requests_total` still counts it under `status="504"`, because that is the status the client received. A dashboard or rule of your own that reads `status=~"5.."` should subtract `gateway_semantic_cache_total{result="only_if_cached_miss"}` the same way.
+
+### Evaluators are not covered
+
+Cache-only stops the calls made to answer the request. It does not stop what you configured to judge requests afterwards:
+
+- Live evaluation capture samples a provider's answer, so a cache hit is never captured and no judge runs for it.
+- An evaluator, experiment or monitor that reads stored traces or the request log can still pick a replayed request and call its judge model. That spend follows the evaluator's own configuration and budget, not the key's `cache_only`.
 
 ## Shared across replicas on Redis
 
@@ -458,6 +614,8 @@ Every route below needs a console session or an admin Bearer token, the role's p
 | Route | What it does |
 | --- | --- |
 | `DELETE /api/v1/admin/semantic-cache` | Deletes every chat cache entry, or one alias's with `?model=` |
+| `GET /api/v1/admin/keys/{id}/cache-only` | Reads a key's [cache-only setting](#the-key-setting) and its version |
+| `PUT /api/v1/admin/keys/{id}/cache-only` | Sets a console key's cache-only setting with its current version |
 
 ## See also
 

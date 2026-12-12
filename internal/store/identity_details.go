@@ -144,7 +144,7 @@ func (s *Store) IdentityDetail(ctx context.Context, f IdentityDetailRead) (Ident
 	}
 	if f.Audit && f.TeamIDs == nil {
 		actions := map[string][]string{
-			"keys":  {"key.create", "key.revoke", "key.delete", "key.rotate", "key.owner", "key.source_cidrs", "key.stream_settle"},
+			"keys":  {"key.create", "key.revoke", "key.delete", "key.rotate", "key.owner", "key.source_cidrs", "key.stream_settle", "key.cache_only"},
 			"teams": {"team.create", "team.update", "team.delete", "team_policy.upsert", "team_policy.revert"},
 			"users": {"console_user.create", "console_user.update", "console_user.disable"},
 		}[f.Kind]

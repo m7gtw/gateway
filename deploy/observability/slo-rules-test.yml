@@ -73,3 +73,30 @@ tests:
       - eval_time: 90m
         alertname: GatewayInferenceErrorBudgetSlowBurn
         exp_alerts: []
+  # A CI suite replays recordings with cache_only_requests and half of its
+  # requests miss: each miss is a 504 the client asked for, counted by the
+  # chat cache, so it burns no budget. The real 5xx next to them still does.
+  - interval: 1m
+    input_series:
+      - series: 'gateway_http_requests_total{method="POST",route="POST /v1/chat/completions",status="200",instance="a"}'
+        values: '0+50x120'
+      - series: 'gateway_http_requests_total{method="POST",route="POST /v1/chat/completions",status="504",instance="a"}'
+        values: '0+49x120'
+      - series: 'gateway_http_requests_total{method="POST",route="POST /v1/chat/completions",status="502",instance="a"}'
+        values: '0+1x120'
+      - series: 'gateway_semantic_cache_total{model="gpt",result="only_if_cached_miss",instance="a"}'
+        values: '0+49x120'
+    promql_expr_test:
+      # Rounded: the subtraction leaves a float a few ulps above 1%.
+      - expr: round(gateway:inference_error_ratio:rate5m, 0.0001)
+        eval_time: 30m
+        exp_samples:
+          - labels: '{}'
+            value: 0.01
+    alert_rule_test:
+      - eval_time: 90m
+        alertname: GatewayInferenceErrorBudgetFastBurn
+        exp_alerts: []
+      - eval_time: 90m
+        alertname: GatewayInferenceErrorBudgetSlowBurn
+        exp_alerts: []
