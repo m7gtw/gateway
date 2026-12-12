@@ -582,7 +582,7 @@ class Workflow(unittest.TestCase):
 
     def test_each_architecture_is_scanned_from_the_digest_the_build_job_stated(self):
         job = self.build["release-scan"]
-        self.assertIn("needs: [release-image, release-pack]", job)
+        self.assertIn("needs: [release-image, release-pack, scanner-tools]", job)
         self.assertIn("SUMS_SHA256: ${{ needs.release-pack.outputs.sums-sha256 }}", job)
         self.assertIn('--release-assets "$RUNNER_TEMP/assets" --release-assets-sha256 "$SUMS_SHA256" '
                       '--release-arch "${ARCHIVE#linux-}"', job)

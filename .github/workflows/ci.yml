@@ -3,7 +3,7 @@
 #   pull request   the jobs its changed paths can affect (job "changes",
 #                  scripts/ci-changes.py) plus the jobs that always run; the
 #                  job "CI" is the one required check (.github/ruleset.json)
-#   push to main   every job, whatever changed: the full suite on the commit
+#   push to main   the delivery jobs affected by the integrated diff on the commit
 #                  the pull request was fast-forwarded to. It also saves the
 #                  caches pull requests restore, and opens an issue when it
 #                  fails. A tag is published only from a commit whose run
@@ -26,10 +26,12 @@ on:
   push:
     branches: [main, "release/*"]
   pull_request:
+  schedule:
+    - cron: "47 2 * * *"
   workflow_dispatch:
     inputs:
       extended:
-        description: Run exhaustive regression coverage used on push
+        description: Run the exhaustive nightly regression coverage
         required: false
         type: boolean
         default: false
@@ -41,9 +43,9 @@ on:
 permissions: {}
 
 # A newer push to a pull request cancels its running checks. Pushes to main
-# queue and are never cancelled: every commit of main gets its full run.
+# queue and are never cancelled: the scheduled suite uses its own group.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.ref }}-${{ (github.event_name == 'schedule' || inputs.extended) && 'extended' || 'delivery' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 defaults:
@@ -81,10 +83,12 @@ jobs:
       - id: select
         name: scripts/ci-changes.py
         env:
-          PROFILE: ${{ (github.event_name == 'push' || inputs.extended) && 'extended' || 'delivery' }}
+          PROFILE: ${{ (github.event_name == 'schedule' || inputs.extended) && 'extended' || 'delivery' }}
           EVENT: ${{ github.event_name }}
-          BASE: ${{ github.event.pull_request.base.sha || inputs.base }}
+          BASE: ${{ github.event.pull_request.base.sha || inputs.base || github.event.before }}
         run: |
+          # Branch creation and rewritten push history have no comparable base.
+          if [ "$EVENT" = push ] && ! git merge-base --is-ancestor "$BASE" HEAD 2>/dev/null; then BASE=; fi
           if [ "$EVENT" = pull_request ] || [ -n "$BASE" ]; then
             [[ "$BASE" =~ ^[0-9a-f]{40}$ ]] || { echo "Expected a full base SHA"; exit 1; }
             git merge-base --is-ancestor "$BASE" HEAD || { echo "Rebase this change before qualifying it"; exit 1; }
@@ -586,7 +590,7 @@ jobs:
         run: sh scripts/build-site.sh
       - name: Confirm edited generated pages survive the site build
         env:
-          BASE: ${{ github.event.pull_request.base.sha || inputs.base }}
+          BASE: ${{ github.event.pull_request.base.sha || inputs.base || github.event.before }}
         if: github.event_name == 'pull_request' || inputs.base != ''
         run: |
           git diff --no-renames --name-only -z "$BASE" HEAD -- docs-site/src/content/docs > "$RUNNER_TEMP/changed-pages"
@@ -695,6 +699,8 @@ jobs:
         run: |
           set -euo pipefail
           range="$HEAD"
+          # Branch creation and rewritten push history have no comparable base.
+          if [ "$EVENT" = push ] && ! git merge-base --is-ancestor "$BASE" HEAD 2>/dev/null; then BASE=; fi
           if [ "$EVENT" = pull_request ]; then
             range="$BASE..$HEAD"
           elif [ -n "$BEFORE" ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
@@ -1362,7 +1368,7 @@ jobs:
           test "$FULL_CONSOLE" = true && test "$FULL_SITE" = true
           python3 -I -c 'import json, os; assert json.loads(os.environ["FULL_RACE"]) == ["critical"]'
       - name: Open an issue when main fails
-        if: ${{ failure() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+        if: ${{ failure() && (github.event_name == 'push' || github.event_name == 'schedule') && github.ref == 'refs/heads/main' }}
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
@@ -1371,7 +1377,7 @@ jobs:
         run: |
           set -euo pipefail
           title="The full suite failed on main"
-          body="The run of every job on \`$COMMIT\` failed: $RUN_URL. The next pull request fixes it; inspect the candidate evidence before any publication (docs/ci.md, When a job fails)."
+          body="The CI run on \`$COMMIT\` failed: $RUN_URL. The next pull request fixes it; inspect the candidate evidence before any publication (docs/ci.md, When a job fails)."
           open=$(gh issue list --repo "$REPOSITORY" --state open --search "\"$title\" in:title" --json number --jq '.[0].number // empty')
           if [ -n "$open" ]; then
             gh issue comment "$open" --repo "$REPOSITORY" --body "$body"

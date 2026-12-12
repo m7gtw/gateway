@@ -14,7 +14,7 @@ runs:
   using: composite
   steps:
     - name: Go build cache (seed)
-      if: inputs.go-cache != '' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+      if: inputs.go-cache != '' && (github.event_name == 'push' || github.event_name == 'schedule') && github.ref == 'refs/heads/main'
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |
@@ -22,7 +22,7 @@ runs:
           ~/.cache/staticcheck
         key: go-build-${{ runner.os }}-${{ runner.arch }}-${{ inputs.go-cache }}-${{ hashFiles('go.sum') }}-${{ github.sha }}
     - name: Go modules and npm cache (seed)
-      if: inputs.shared == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+      if: inputs.shared == 'true' && (github.event_name == 'push' || github.event_name == 'schedule') && github.ref == 'refs/heads/main'
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |
@@ -30,7 +30,7 @@ runs:
           ~/.npm
         key: modules-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.sum', 'web/package-lock.json') }}
     - name: Pinned security tools (seed)
-      if: inputs.shared == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+      if: inputs.shared == 'true' && (github.event_name == 'push' || github.event_name == 'schedule') && github.ref == 'refs/heads/main'
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.cache/m7gtw-tooling/bin

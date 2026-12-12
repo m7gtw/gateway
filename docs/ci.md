@@ -8,13 +8,13 @@ This page is the one description of how a change is checked, merged and released
 
 1. **Change.** Commit on a branch cut from `origin/main`. Run the tests of what you touched in the isolated runner ([reproducing a job](#reproducing-a-job)).
 2. **Pull request.** `python3 scripts/integration-pipeline.py --title TITLE --body-file FILE` opens it ([landing a change](#landing-a-change)). The workflow `ci.yml` runs the jobs the change can affect, in parallel. One check is required: the job `CI`.
-3. **Main.** The pipeline fast-forwards `main` to the very commit that passed. The push runs `ci.yml` again with every job, whatever changed: the full suite.
+3. **Main.** The pipeline fast-forwards `main` to the very commit that passed. The push checks the integrated diff. A new or rewritten branch with no comparable ancestor checks every delivery surface.
 4. **Release.** A tag `v<version>` on a commit of `main` runs `release.yml`: it checks the complete set of jobs and built artifacts of the candidate pull request on that commit, waits for one approval, and publishes the bytes the pull request built ([releasing](#from-a-change-to-a-release)).
 5. **Daily.** `daily.yml` scans `main` against the day's advisories and opens an issue when something turned red without a commit. It gates nothing.
 
 | Workflow | Starts on | What it is for |
 | --- | --- | --- |
-| `.github/workflows/ci.yml` | pull request, push to `main`, manual | every check of a change |
+| `.github/workflows/ci.yml` | pull request, push to `main` or a release branch, manual, 02:47 UTC | impact-based delivery and nightly regression |
 | `.github/workflows/release.yml` | a `v*` tag | publishes what the pull request built |
 | `.github/workflows/daily.yml` | 04:23 UTC, manual | detects drift, opens an issue |
 | `.github/workflows/deploy-site.yml` | push to `main` that touches the site, manual | [deploys m7gtw.com](#deploying-the-site) |
@@ -25,7 +25,7 @@ There is no local gate: the job scripts refuse to run on a development machine, 
 
 ## The jobs of `ci.yml`
 
-Each job is one command. "When" says whether a pull request runs it: `always`, or the area of [what a pull request runs](#what-a-pull-request-runs) that selects it. A push runs the extended regression profile. Manual runs default to delivery and accept the optional `extended` input. "Time" is the job's measured duration on recent pull requests (2026-12-12, hosted 4-vCPU runners), then its limit; a job that reaches its limit is cancelled and fails.
+Each job is one command. "When" says whether a pull request runs it: `always`, or the area of [what a pull request runs](#what-a-pull-request-runs) that selects it. A push checks affected delivery surfaces. The scheduled run checks every surface using the extended profile. Manual runs default to delivery and accept the optional `extended` input. "Time" is the job's measured duration on recent pull requests (2026-12-12, hosted 4-vCPU runners), then its limit; a job that reaches its limit is cancelled and fails.
 
 | Job | Command | Why | When | Time, limit (min) |
 | --- | --- | --- | --- | --- |
@@ -91,7 +91,7 @@ For an isolated rehearsal, dispatch `ci.yml` on the branch. With no inputs it ex
 | Console | Console unit tests and critical browser journeys for login/MFA, keys, provider auth, routing, guardrails, quotas and request logs. Edited console specs also run. Console code is embedded, so its changes qualify the product build. |
 | Multiple surfaces and release candidates | Union of selected surfaces. Candidates run every delivery surface and verify the SHA and digests of both image architectures, six executables and SBOMs. |
 
-The hosted delivery check reports elapsed seconds from workflow creation and rejects a qualification exceeding 900 seconds. The delivery site browser covers headers, redirects, blog, analytics, privacy, and mobile interaction in its supported engines, along with each edited site spec. The push profile runs the exhaustive site and console suites, every Go package under the race detector and time-boxed fuzz campaigns. The ordinary Go tests still execute the regression seed corpus before delivery. Public prose continues through the checks that read content. Source, dependency and image scans run for code-bearing changes.
+The hosted delivery check reports elapsed seconds from workflow creation and rejects a qualification exceeding 900 seconds. The delivery site browser covers headers, redirects, blog, analytics, privacy, and mobile interaction in its supported engines, along with each edited site spec. The nightly profile runs the exhaustive site and console suites, every Go package under the race detector and time-boxed fuzz campaigns. The ordinary Go tests still execute the regression seed corpus before delivery. Public prose continues through the checks that read content. Source, dependency and image scans run for code-bearing changes.
 
 ### When a job fails
 
@@ -116,8 +116,8 @@ python3 -I -S "$(sed -n 1p ~/.config/m7gtw-sandbox/harness)/scripts/sandbox.py" 
 
 `.github/actions/setup` gives a job its toolchain: Node at the `Dockerfile`'s version, Go at `go.mod`'s, Python 3.14.7, then what the job asks for (pinned tools, the locked Python environments, the security tools, the site's dependencies, the test service images, WebKit). Tools land in `~/.cache/m7gtw-tooling`, where `scripts/ci/lib.sh` finds them and where the isolated runner's image has them; no step writes `GITHUB_ENV` or `GITHUB_PATH`.
 
-- **Who writes a cache:** only a job that passed on a push to `main` (`.github/actions/seed`): the Go build caches (`static`, `go`, `postgres`, `race`), the Go module and npm caches, the pinned security tools.
-- **Who reads one:** a pull request and a push to `main`. A manual run and a tag read none.
+- **Who writes a cache:** only a job that passed on a push to `main` or its scheduled run (`.github/actions/seed`): the Go build caches (`static`, `go`, `postgres`, `race`), the Go module and npm caches, the pinned security tools.
+- **Who reads one:** a pull request, a push to `main` and its scheduled run. A manual run and a tag read none.
 - **The release build reads no cache at all** but the pinned security tools, restored by the exact key of their lock and checked against it before any scan.
 
 ## Landing a change
@@ -186,7 +186,7 @@ A pull request opened outside the pipeline (Dependabot's, a contributor's) that 
 A release is one pull request, one tag and one approval.
 
 1. **The release pull request** declares the version (`release/next-version` and the files the [release skill](../skills/release/SKILL.md) lists). Because it changes `release/next-version`, its run includes [the release build](#the-release-build) at that version.
-2. **Candidate qualification.** Changing `release/next-version` selects every area, the full static analysis, both browser suites and the critical race invariants. The extended push profile adds the complete race and fuzz rounds. The aggregate compares each job with the impact plan. Only an own-repository candidate PR earns the qualification marker.
+2. **Candidate qualification.** Changing `release/next-version` selects every area, the full static analysis, both browser suites and the critical race invariants. The nightly regression profile adds the complete race and fuzz rounds. The aggregate compares each job with the impact plan. Only an own-repository candidate PR earns the qualification marker.
 3. **Check, then tag.** `python3 scripts/release-evidence.py check --repository m7gtw/gateway --sha <commit>` must identify the candidate run. Then `git tag v<version> <commit> && git push origin v<version>`.
 4. **Approve.** `release.yml` checks the version and the evidence again, then its publish job waits in the `release` environment for a maintainer's approval. Approved, it publishes within about three minutes (measured: 2.4 to 4.5).
 

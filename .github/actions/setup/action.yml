@@ -64,7 +64,7 @@ runs:
       # refuses them. The runner VM is discarded after the job.
       run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
     - name: Go build cache (restore)
-      if: inputs.go-cache != '' && (github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main'))
+      if: inputs.go-cache != '' && (github.event_name == 'pull_request' || ((github.event_name == 'push' || github.event_name == 'schedule') && github.ref == 'refs/heads/main'))
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |
@@ -75,7 +75,7 @@ runs:
           go-build-${{ runner.os }}-${{ runner.arch }}-${{ inputs.go-cache }}-${{ hashFiles('go.sum') }}-
           go-build-${{ runner.os }}-${{ runner.arch }}-${{ inputs.go-cache }}-
     - name: Go modules and npm cache (restore)
-      if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+      if: github.event_name == 'pull_request' || ((github.event_name == 'push' || github.event_name == 'schedule') && github.ref == 'refs/heads/main')
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |
