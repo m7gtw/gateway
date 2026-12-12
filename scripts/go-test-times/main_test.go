@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -27,13 +28,15 @@ func TestCompleteRound(t *testing.T) {
 		{"extra result", []string{first, second + "ok  \t" + gateway + "\t1.0s\n"}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			var paths []string
-			for _, content := range tc.logs {
-				file := filepath.Join(t.TempDir(), "job.log")
+			dir := t.TempDir()
+			paths := []string{"--logs-dir=" + dir}
+			for n, content := range tc.logs {
+				name := strconv.Itoa(n) + ".log"
+				file := filepath.Join(dir, name)
 				if err := os.WriteFile(file, []byte(content), 0600); err != nil {
 					t.Fatal(err)
 				}
-				paths = append(paths, file)
+				paths = append(paths, name)
 			}
 			var stdout strings.Builder
 			err := run(paths, &stdout)

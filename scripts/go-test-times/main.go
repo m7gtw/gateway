@@ -1,5 +1,6 @@
 // Command go-test-times refreshes the race shard weights from one complete
-// GitHub Actions race round. Run it from the repository root.
+// GitHub Actions race round. Run from the repository root, with log names
+// relative to --logs-dir=DIR (default: current directory).
 package main
 
 import (
@@ -106,10 +107,15 @@ func (r *round) readLog(reader io.Reader) error {
 	return nil
 }
 
-func collect(logs []string) (record, error) {
+func collect(dir string, logs []string) (record, error) {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return record{}, err
+	}
+	defer root.Close()
 	r := round{record: record{source, map[string]float64{}, map[string]float64{}}, shards: map[int]bool{}}
 	for _, name := range logs {
-		f, err := os.Open(name)
+		f, err := root.Open(name)
 		if err != nil {
 			return record{}, err
 		}
@@ -127,9 +133,12 @@ func collect(logs []string) (record, error) {
 
 func run(args []string, stdout io.Writer) error {
 	var logs []string
+	dir := "."
 	write := false
 	for _, arg := range args {
 		switch {
+		case strings.HasPrefix(arg, "--logs-dir="):
+			dir = strings.TrimPrefix(arg, "--logs-dir=")
 		case arg == "--write":
 			write = true
 		case strings.HasPrefix(arg, "-"):
@@ -138,7 +147,7 @@ func run(args []string, stdout io.Writer) error {
 			logs = append(logs, arg)
 		}
 	}
-	rec, err := collect(logs)
+	rec, err := collect(dir, logs)
 	if err != nil {
 		return err
 	}
