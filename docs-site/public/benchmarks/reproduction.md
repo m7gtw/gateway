@@ -1511,7 +1511,7 @@ Each entrant was admitted to this page only after `scripts/import-bench-snapshot
 - each throughput reading backed by a failure-free window under its bound;
 - all memory phases present.
 
-After the site is built, `scripts/check-benchmark-site.py` compares every number in these tables with the raw snapshots.
+After the site is built, `scripts/check-benchmark-site` compares every number in these tables with the raw snapshots.
 
 | Gateway | Snapshot | sha256 | Run (UTC) | Box teardown |
 |---|---|---|---|---|
@@ -1564,7 +1564,7 @@ python3 scripts/import-bench-snapshot.py <result_<entrant>_<time>.json> \
   --teardown <teardown audit>.txt
 python3 scripts/render-performance.py
 npm --prefix docs-site run build
-python3 scripts/check-benchmark-site.py --snapshots <directory with the snapshots>
+go run ./scripts/check-benchmark-site --snapshots <directory with the snapshots>
 ```
 
 The options:

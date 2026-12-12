@@ -6,7 +6,7 @@ placeholder (<div data-bench-chart="...">) that the documentation site fills
 from the same JSON at build time (docs-site/src/bench-charts.mjs). Every
 chart has the table right under it, so no number lives only in a chart.
 
-The column headers here are a contract with scripts/check-benchmark-site.py,
+The column headers here are a contract with scripts/check-benchmark-site,
 which reads the built HTML and compares each number with the raw snapshots.
 """
 import re
@@ -345,7 +345,7 @@ def audit_section(block):
            "- no null, non-finite or impossible negative metric without a published reason;",
            "- each throughput reading backed by a failure-free window under its bound;",
            "- all memory phases present.", "",
-           "After the site is built, `scripts/check-benchmark-site.py` compares every number in these tables with the raw snapshots.", ""]
+           "After the site is built, `scripts/check-benchmark-site` compares every number in these tables with the raw snapshots.", ""]
     out += table(["Gateway", "Snapshot", "sha256", "Run (UTC)", "Box teardown"], rows)
     if sums:
         out += ["Full digests, in `sha256sum -c` format:", "", "```text"] + sums + ["```", ""]
@@ -408,7 +408,7 @@ def render_page(block):
             "  --teardown <teardown audit>.txt",
             "python3 scripts/render-performance.py",
             "npm --prefix docs-site run build",
-            "python3 scripts/check-benchmark-site.py --snapshots <directory with the snapshots>",
+            "go run ./scripts/check-benchmark-site --snapshots <directory with the snapshots>",
             "```",
             "",
             "The options:",

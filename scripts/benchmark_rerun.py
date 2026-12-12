@@ -5,7 +5,7 @@ second: 06a6477 against a later build).
 The data is the "reruns" list of docs/benchmarks/reproduction.json, newest first, written only by
 `scripts/import-bench-snapshot.py --rerun`, which audits every raw snapshot first. A campaign
 names its own section title ("section"); the first campaign's block has none and keeps SECTION. The column
-headers here are a contract with scripts/check-benchmark-site.py: "<metric> · <version>" holds a
+headers here are a contract with scripts/check-benchmark-site: "<metric> · <version>" holds a
 build's value and "<metric> · Δ" the change from the first build to the second.
 """
 import statistics

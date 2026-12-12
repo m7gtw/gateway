@@ -60,7 +60,7 @@ scripts)
   go test ./scripts/verify-docs
   go test ./scripts/check-paragraph-length
   python3 scripts/test_import_bench_snapshot.py
-  python3 scripts/test_check_benchmark_site.py
+  go test ./scripts/check-benchmark-site
   go test ./scripts/check-docs-coverage ./scripts/internal/parameters ./scripts/internal/consolefields
   go test ./scripts/render-feature-flags ./scripts/render-feature-table ./scripts/internal/flagdocs
   python3 scripts/test_run_quickstart.py
@@ -110,7 +110,7 @@ web)
   npm --prefix docs-site run build
   node --test docs-site/test/*.test.mjs
   npm --prefix docs-site run check
-  python3 scripts/check-benchmark-site.py
+  go run ./scripts/check-benchmark-site
   # The landing and the blog.
   [ -d site/landing/node_modules ] || npm --prefix site/landing ci --offline --ignore-scripts --no-audit --no-fund
   npm --prefix site/landing test
