@@ -623,6 +623,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup
         with:
+          go-cache: go
           tools: helm kubectl
           sdk: ${{ matrix.part == '1' }}
           services: "true"

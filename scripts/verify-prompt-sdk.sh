@@ -11,7 +11,11 @@ trap 'rm -rf "$stage"' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 trap 'exit 129' HUP
-CGO_ENABLED=0 GOPROXY=off GOSUMDB=off GOTOOLCHAIN=local go build -o "$stage/gateway" ./cmd/gateway
+# Exercise the native release build that the npx guard just compiled. Identical
+# compiler options also let Go reuse that work when both checks share a runner.
+version=$(node -p 'require("./deploy/npx/package.json").version')
+CGO_ENABLED=0 GOPROXY=off GOSUMDB=off GOTOOLCHAIN=local go build -trimpath \
+  -ldflags "-s -w -X main.version=$version" -o "$stage/gateway" ./cmd/gateway
 # The TypeScript and Go clients run against the same gateway.
 (cd clients/go && CGO_ENABLED=0 GOPROXY=off GOSUMDB=off GOTOOLCHAIN=local go build -o "$stage/prompt-driver" ./internal/driver)
 python3 scripts/certify-prompt-sdk.py --binary "$stage/gateway" --client-path "$client_path" --typescript-client "$PWD/clients/typescript" --go-driver "$stage/prompt-driver"
