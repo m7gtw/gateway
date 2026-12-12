@@ -38,6 +38,7 @@ type report struct {
 	gaps   map[key]detail
 	counts map[string]int
 	stale  []string
+	note   string
 }
 
 var variable = regexp.MustCompile(`\{[^}]+\}`)
@@ -198,6 +199,7 @@ type gate struct {
 	name, advice string
 	surfaces     []string
 	collect      func(fs.FS) (*report, error)
+	after        func(fs.FS, *report) error
 }
 
 var docsGate = gate{
@@ -228,6 +230,11 @@ func (g gate) check(tree fs.FS, minimum map[string]int, except []exception) (*re
 				r.stale = append(r.stale, fmt.Sprintf("%s '%s' is not a gap (covered, renamed or gone): remove it from the exceptions (%s)", e.surface, name, e.reason))
 			}
 			delete(r.gaps, k)
+		}
+	}
+	if g.after != nil {
+		if err := g.after(tree, r); err != nil {
+			return nil, err
 		}
 	}
 	return r, nil
@@ -274,7 +281,7 @@ func (r *report) format(g gate, w io.Writer, summary, measure bool) {
 	case summary:
 		fmt.Fprintf(w, "%s (report only): %d gap(s): %s; %d other problem(s)\n", g.name, len(r.gaps), strings.Join(counts, ", "), len(r.stale))
 	case !measure && len(r.gaps)+len(r.stale) == 0:
-		fmt.Fprintf(w, "%s: no gap (%s checked)\n", g.name, strings.Join(counts, ", "))
+		fmt.Fprintf(w, "%s: no gap (%s checked)%s\n", g.name, strings.Join(counts, ", "), r.note)
 	default:
 		for _, s := range r.stale {
 			fmt.Fprintln(w, "problem:", s)
@@ -331,7 +338,20 @@ func main() {
 	}
 	args := os.Args[1:]
 	selected, minimum, except := docsGate, floors, exceptions
-	if len(args) > 0 && args[0] == "feature-flags" {
+	if len(args) > 0 && args[0] == "catalog-ids" {
+		code := catalogIDs(args[1:], os.Stdout, os.Stderr)
+		_ = root.Close()
+		os.Exit(code)
+	}
+	if len(args) > 0 && args[0] == "config-parity" {
+		selected, minimum = configGate(root.Name(), os.Getenv), map[string]int{"api": 900, "console": 900}
+		except, err = parityExceptions()
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		args = args[1:]
+	} else if len(args) > 0 && args[0] == "feature-flags" {
 		selected, minimum, except = featureGate, featureFloors, bootExceptions
 		args = args[1:]
 	}

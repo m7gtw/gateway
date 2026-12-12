@@ -33,7 +33,7 @@ checks)
   try python3 scripts/bench-analytics-store.py render docs/benchmarks/analytics-store.json --page docs/benchmarks/analytics-store.md --check
   try python3 scripts/bench-gateway-store.py render docs/benchmarks/gateway-store.json --page docs/benchmarks/analytics-store.md --check
   try go run ./scripts/check-docs-coverage
-  try python3 scripts/check-config-parity.py
+  try go run ./scripts/check-docs-coverage config-parity
   try go run ./scripts/check-docs-coverage feature-flags
   try python3 scripts/run-quickstart.py check
   try go run ./scripts/check-security-proofs

@@ -139,7 +139,6 @@ docs-site/src/content/docs/*edition-defaults.md missing-path
 docs-site/public/*edition-defaults.md missing-path
 docs-site/scripts/check-hosted.mjs missing-path
 site/scripts/assemble.mjs missing-path
-scripts/parameter_gate_fixture.py missing-path
 
 # The ignore files keep the development repository's private folders (its
 # records and design records) out of every checkout and image build; they

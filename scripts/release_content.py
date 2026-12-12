@@ -211,9 +211,13 @@ def declared_version(root):
 
 
 def catalog_flags(root):
-    import parameter_sources as ps  # the gate's reader of FeatureCatalog
-
-    return sorted(f[0] for f in ps.feature_catalog(root)[0])
+    result = subprocess.run(
+        ["go", "run", "./scripts/check-docs-coverage", "catalog-ids", str(Path(root).resolve())],
+        cwd=ROOT, capture_output=True, text=True, check=False,
+    )
+    if result.returncode != 0:
+        raise SystemExit(f"release content: cannot read FeatureCatalog: {result.stderr.strip()}")
+    return json.loads(result.stdout)
 
 
 def changed_since(root, commit, rel):

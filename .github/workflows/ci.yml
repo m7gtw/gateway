@@ -266,7 +266,7 @@ jobs:
       - name: scripts/ci/static.sh
         env:
           PART: ${{ matrix.part }}
-          # The base the ratchets compare with (scripts/check-config-parity.py,
+          # The base the ratchets compare with (go run ./scripts/check-docs-coverage config-parity,
           # scripts/check-sleep-budget-growth); empty on a push or a manual
           # run, where they derive it from the history.
           GATEWAY_PARITY_BASE_REF: ${{ github.event.pull_request.base.sha }}

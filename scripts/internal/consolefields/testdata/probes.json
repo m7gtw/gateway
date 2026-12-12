@@ -1,0 +1,332 @@
+[
+  {
+    "label": "help text in a string",
+    "code": "const help = 'set pool_size in cache_backend';",
+    "kind": "field",
+    "want": false
+  },
+  {
+    "label": "a comment",
+    "code": "// c.pool_size is set in YAML\nconst x = 1;",
+    "kind": "field",
+    "want": false
+  },
+  {
+    "label": "a parameter annotation",
+    "code": "function f(pool_size: number) { return 1 }",
+    "kind": "field",
+    "want": false
+  },
+  {
+    "label": "a type alias with an intersection literal",
+    "code": "type A = B & { pool_size: number };\nconst x = 1;",
+    "kind": "field",
+    "want": false
+  },
+  {
+    "label": "an inline intersection literal",
+    "code": "let v: B & { pool_size: number } = y;",
+    "kind": "field",
+    "want": false
+  },
+  {
+    "label": "a union of literals",
+    "code": "let v: { a: 1 } | { pool_size: number } = y;",
+    "kind": "field",
+    "want": false
+  },
+  {
+    "label": "an as literal",
+    "code": "const v = y as { pool_size: number };",
+    "kind": "field",
+    "want": false
+  },
+  {
+    "label": "an inline parameter type",
+    "code": "const f = (c: { pool_size: number }) => c;",
+    "kind": "field",
+    "want": false
+  },
+  {
+    "label": "a ternary's colon",
+    "code": "const v = ok ? a : pool_size;",
+    "kind": "field",
+    "want": false
+  },
+  {
+    "label": "an interface",
+    "code": "interface P { pool_size: number }\nexport const z = 1;",
+    "kind": "field",
+    "want": false
+  },
+  {
+    "label": "a JSX attribute string",
+    "code": "<Input value={count} name='pool_size' />",
+    "kind": "field",
+    "want": false
+  },
+  {
+    "label": "template text",
+    "code": "const s = `set pool_size: 4`;",
+    "kind": "field",
+    "want": false
+  },
+  {
+    "label": "an object value of a ternary",
+    "code": "const v = ok ? { pool_size: 1 } : null;",
+    "kind": "field",
+    "want": true
+  },
+  {
+    "label": "a property read inside ${}",
+    "code": "const s = `${cache_backend.pool_size} items`;",
+    "kind": "field",
+    "want": true
+  },
+  {
+    "label": "a read after a 'src/*' string",
+    "code": "const g = 'src/*'; const v = c.pool_size; // */",
+    "kind": "field",
+    "want": true
+  },
+  {
+    "label": "an object key",
+    "code": "const body = { pool_size: n };",
+    "kind": "field",
+    "want": true
+  },
+  {
+    "label": "a quoted object key",
+    "code": "const body = { 'pool_size': n };",
+    "kind": "field",
+    "want": true
+  },
+  {
+    "label": "a bracket read",
+    "code": "const v = c['pool_size'];",
+    "kind": "field",
+    "want": true
+  },
+  {
+    "label": "a destructured name",
+    "code": "const { pool_size } = c;",
+    "kind": "field",
+    "want": true
+  },
+  {
+    "label": "an optional read",
+    "code": "const v = c?.pool_size;",
+    "kind": "field",
+    "want": true
+  },
+  {
+    "label": "a read after a switch label",
+    "code": "switch (b) { case 'x': return c.pool_size; }",
+    "kind": "field",
+    "want": true
+  },
+  {
+    "label": "a read after an annotated parameter",
+    "code": "const f = (c: Cache) => c.pool_size;",
+    "kind": "field",
+    "want": true
+  },
+  {
+    "label": "a read after a type alias",
+    "code": "type A = { pool_size: number };\nconst v = c.pool_size;",
+    "kind": "field",
+    "want": true
+  },
+  {
+    "label": "JSX text",
+    "code": "const v = <p>Set cache.pool_size under models</p>;",
+    "kind": "field",
+    "want": false
+  },
+  {
+    "label": "nested JSX text",
+    "code": "return (\n  <div>\n    <b>c.pool_size</b> and <i/> more\n  </div>\n);",
+    "kind": "field",
+    "want": false
+  },
+  {
+    "label": "a JSX child expression",
+    "code": "const v = <p>Total {c.pool_size}</p>;",
+    "kind": "field",
+    "want": true
+  },
+  {
+    "label": "a JSX child after a colon in text",
+    "code": "const v = <span>Size: {c.pool_size}</span>;",
+    "kind": "field",
+    "want": true
+  },
+  {
+    "label": "a JSX child after an apostrophe and a URL in text",
+    "code": "const v = <p>Don't use https://x, {c.pool_size}</p>;",
+    "kind": "field",
+    "want": true
+  },
+  {
+    "label": "a JSX attribute expression",
+    "code": "const v = <Input value={c.pool_size} name='x' />;",
+    "kind": "field",
+    "want": true
+  },
+  {
+    "label": "JSX in a JSX attribute",
+    "code": "const v = <A icon={<b>pool_size: x</b>} n={c.pool_size} />;",
+    "kind": "field",
+    "want": true
+  },
+  {
+    "label": "a generic arrow is not JSX",
+    "code": "const set = <K extends keyof D>(key: K) => c.pool_size;",
+    "kind": "field",
+    "want": true
+  },
+  {
+    "label": "a one-element string array",
+    "code": "const cols = [\"pool_size\"];",
+    "kind": "field",
+    "want": false
+  },
+  {
+    "label": "a returned one-element array",
+    "code": "function f() { return [\"pool_size\"]; }",
+    "kind": "field",
+    "want": false
+  },
+  {
+    "label": "a one-element array argument",
+    "code": "pick(row, [\"pool_size\"]);",
+    "kind": "field",
+    "want": false
+  },
+  {
+    "label": "a multi-element string array",
+    "code": "const cols = [\"pool_size\", \"mode\"];",
+    "kind": "field",
+    "want": false
+  },
+  {
+    "label": "an optional bracket read",
+    "code": "const v = c?.[\"pool_size\"];",
+    "kind": "field",
+    "want": true
+  },
+  {
+    "label": "a bracket read on an element",
+    "code": "const v = rows[0][\"pool_size\"];",
+    "kind": "field",
+    "want": true
+  },
+  {
+    "label": "a bracket read after a non-null assertion",
+    "code": "const v = c![\"pool_size\"];",
+    "kind": "field",
+    "want": true
+  },
+  {
+    "label": "a type literal in a generic call",
+    "code": "const [s, set] = useState<{ pool_size: number } | null>(null);",
+    "kind": "field",
+    "want": false
+  },
+  {
+    "label": "a type literal in a generic constructor",
+    "code": "const m = new Map<string, { pool_size: number }>();",
+    "kind": "field",
+    "want": false
+  },
+  {
+    "label": "a comparison is not a type argument",
+    "code": "if (a < b && d > e) { f(c.pool_size); }",
+    "kind": "field",
+    "want": true
+  },
+  {
+    "label": "a loop bound is not a type argument",
+    "code": "for (let i = 0; i < n; i++) { f(c.pool_size); }",
+    "kind": "field",
+    "want": true
+  },
+  {
+    "label": "a read after a regex with //",
+    "code": "const ok = /https?:\\/\\//.test(u) && c.pool_size;",
+    "kind": "field",
+    "want": true
+  },
+  {
+    "label": "a read after a regex with a quote",
+    "code": "const r = /'/; const v = c.pool_size; const q = 'x';",
+    "kind": "field",
+    "want": true
+  },
+  {
+    "label": "a name inside a regex",
+    "code": "const r = /c.pool_size/;",
+    "kind": "field",
+    "want": false
+  },
+  {
+    "label": "a read between divisions",
+    "code": "const v = a / b / c.pool_size;",
+    "kind": "field",
+    "want": true
+  },
+  {
+    "label": "const s = `${cache_backend.pool_size}`;",
+    "code": "const s = `${cache_backend.pool_size}`;",
+    "kind": "identifier",
+    "want": true
+  },
+  {
+    "label": "const s = 'cache_backend';",
+    "code": "const s = 'cache_backend';",
+    "kind": "identifier",
+    "want": false
+  },
+  {
+    "label": "// cache_backend\nconst x = 1;",
+    "code": "// cache_backend\nconst x = 1;",
+    "kind": "identifier",
+    "want": false
+  },
+  {
+    "label": "let v: cache_backend = y;",
+    "code": "let v: cache_backend = y;",
+    "kind": "identifier",
+    "want": false
+  },
+  {
+    "label": "const v = cache_backend.mode;",
+    "code": "const v = cache_backend.mode;",
+    "kind": "identifier",
+    "want": true
+  },
+  {
+    "label": "const v = <p>Set cache_backend.mode in YAML</p>;",
+    "code": "const v = <p>Set cache_backend.mode in YAML</p>;",
+    "kind": "identifier",
+    "want": false
+  },
+  {
+    "label": "const v = <p>Mode: {cache_backend.mode}</p>;",
+    "code": "const v = <p>Mode: {cache_backend.mode}</p>;",
+    "kind": "identifier",
+    "want": true
+  },
+  {
+    "label": "const [s] = useState<{ cache_backend: number }>(null);",
+    "code": "const [s] = useState<{ cache_backend: number }>(null);",
+    "kind": "identifier",
+    "want": false
+  },
+  {
+    "label": "const r = /cache_backend/;",
+    "code": "const r = /cache_backend/;",
+    "kind": "identifier",
+    "want": false
+  }
+]

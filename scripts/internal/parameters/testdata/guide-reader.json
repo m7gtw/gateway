@@ -1,0 +1,140 @@
+[
+  {
+    "text": "| `ingress.hosts[].paths[].pathType` | `Prefix` | `Prefix` or `Exact` |\n| `cost.margins.<provider>.percent` | `0` | Margin added after the discount |\n| `<queue>.max_attempts` | `5` | Attempts before the dead letter |",
+    "path": "ingress.hosts.paths.pathType",
+    "tail": 1,
+    "want": true
+  },
+  {
+    "text": "| `ingress.hosts[].paths[].pathType` | `Prefix` | `Prefix` or `Exact` |\n| `cost.margins.<provider>.percent` | `0` | Margin added after the discount |\n| `<queue>.max_attempts` | `5` | Attempts before the dead letter |",
+    "path": "cost.margins{}.percent",
+    "tail": 1,
+    "want": true
+  },
+  {
+    "text": "| `ingress.hosts[].paths[].pathType` | `Prefix` | `Prefix` or `Exact` |\n| `cost.margins.<provider>.percent` | `0` | Margin added after the discount |\n| `<queue>.max_attempts` | `5` | Attempts before the dead letter |",
+    "path": "durable_queues.log_delivery.max_attempts",
+    "tail": 1,
+    "want": true
+  },
+  {
+    "text": "| `ingress.hosts[].paths[].pathType` | `Prefix` | `Prefix` or `Exact` |\n| `cost.margins.<provider>.percent` | `0` | Margin added after the discount |\n| `<queue>.max_attempts` | `5` | Attempts before the dead letter |",
+    "path": "cost.margins{}.fixed_usd",
+    "tail": 1,
+    "want": false
+  },
+  {
+    "text": "| `ingress.hosts[].paths[].pathType` | `Prefix` | `Prefix` or `Exact` |\n| `cost.margins.<provider>.percent` | `0` | Margin added after the discount |\n| `<queue>.max_attempts` | `5` | Attempts before the dead letter |",
+    "path": "ingress.hosts.paths.path",
+    "tail": 1,
+    "want": false
+  },
+  {
+    "text": "## The `cache` block\n\n| `mode` | `on` | How the block behaves |",
+    "path": "cache.mode",
+    "tail": 1,
+    "want": true
+  },
+  {
+    "text": "## Cache\n\n| `cache.size` | `1` | How many entries fit |\n| `mode` | `on` | How the block behaves |",
+    "path": "cache.mode",
+    "tail": 1,
+    "want": true
+  },
+  {
+    "text": "## Cache\n\n```yaml\ncache:\n  mode: on\n```\n\n- `mode` sets how the block behaves.",
+    "path": "cache.mode",
+    "tail": 1,
+    "want": true
+  },
+  {
+    "text": "## Cache\n\nKeys of `cache`:\n\n| `mode` | `on` | How the block behaves |",
+    "path": "cache.mode",
+    "tail": 1,
+    "want": false
+  },
+  {
+    "text": "## The `cache` block\n\n## Other\n\n| `mode` | `on` | How the block behaves |",
+    "path": "cache.mode",
+    "tail": 1,
+    "want": false
+  },
+  {
+    "text": "## The `policies` block\n\n| `mode` | `on` | How the block behaves |",
+    "path": "quotas.policies[].mode",
+    "tail": 2,
+    "want": false
+  },
+  {
+    "text": "| `policies.mode` | `on` | How the block behaves |",
+    "path": "quotas.policies[].mode",
+    "tail": 2,
+    "want": false
+  },
+  {
+    "text": "| `quotas.policies.mode` | `on` | How the block behaves |",
+    "path": "quotas.policies[].mode",
+    "tail": 2,
+    "want": true
+  },
+  {
+    "text": "| `policies.mode` | `on` | How the block behaves |",
+    "path": "content.policies[].mode",
+    "tail": 1,
+    "want": true
+  },
+  {
+    "text": "## The `quotas.policies[]` block\n\n| `mode` | `on` | How the block behaves |",
+    "path": "quotas.policies[].mode",
+    "tail": 2,
+    "want": true
+  },
+  {
+    "text": "## Policies\n\n| `quotas.policies[].tpm` | none | Tokens per minute for the subject |\n| `mode` | `on` | How the block behaves |",
+    "path": "quotas.policies[].mode",
+    "tail": 2,
+    "want": true
+  },
+  {
+    "text": "## Hub\n\n```yaml\npublic_hub:\n  agents:\n    - id: a\n```\n\n| `id` | none | The entry's identifier |",
+    "path": "agents[].id",
+    "tail": 1,
+    "want": false
+  },
+  {
+    "text": "## The `public_hub.agents[]` block\n\n| `id` | none | The entry's identifier |",
+    "path": "agents[].id",
+    "tail": 1,
+    "want": false
+  },
+  {
+    "text": "## The `public_hub.agents[]` block\n\n| `id` | none | The entry's identifier |",
+    "path": "public.agents[].id",
+    "tail": 2,
+    "want": false
+  },
+  {
+    "text": "## The `agents[]` block\n\n| `id` | none | The entry's identifier |",
+    "path": "agents[].id",
+    "tail": 1,
+    "want": true
+  },
+  {
+    "text": "## Agents\n\n```yaml\nagents:\n  - id: a\n```\n\n| `id` | none | The entry's identifier |",
+    "path": "agents[].id",
+    "tail": 1,
+    "want": true
+  },
+  {
+    "text": "## Hub\n\n```yaml\npublic_hub:\n  agents:\n    - id: a\n```\n\n| `id` | none | The entry's identifier |",
+    "path": "public_hub.agents[].id",
+    "tail": 1,
+    "want": true
+  },
+  {
+    "text": "## The `x.models.routing` block\n\n| `mode` | `on` | How the block behaves |",
+    "path": "models[].routing.mode",
+    "tail": 1,
+    "want": true
+  }
+]

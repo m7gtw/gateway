@@ -112,7 +112,7 @@ func classification(expr ast.Expr, boot map[string]bool, guards *int) error {
 	return errors.New("unknown RuntimeMutableFeature predicate")
 }
 
-func flagsFrom(tree fs.FS) (map[string]string, map[string]bool, error) {
+func flagsFrom(tree fs.FS, minimum int) (map[string]string, map[string]bool, error) {
 	const name = "internal/config/config.go"
 	raw, err := fs.ReadFile(tree, name)
 	if err != nil {
@@ -177,7 +177,7 @@ func flagsFrom(tree fs.FS) (map[string]string, map[string]bool, error) {
 	if guards != 1 {
 		return nil, nil, errors.New("RuntimeMutableFeature must guard the catalog with KnownFeature(name)")
 	}
-	if len(flags) < 100 {
+	if len(flags) < minimum {
 		return nil, nil, fmt.Errorf("feature flags: only %d flags read from %s; the FeatureCatalog format changed", len(flags), name)
 	}
 	return flags, boot, nil
@@ -239,7 +239,7 @@ func consoleContract(tree fs.FS) (string, error) {
 }
 
 func collectFlags(tree fs.FS) (*report, error) {
-	flags, boot, err := flagsFrom(tree)
+	flags, boot, err := flagsFrom(tree, 100)
 	if err != nil {
 		return nil, err
 	}

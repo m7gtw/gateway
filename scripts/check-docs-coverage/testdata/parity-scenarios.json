@@ -1,0 +1,527 @@
+[
+  {
+    "Name": "a key in neither side is reported on both",
+    "Edits": [
+      {
+        "Path": "internal/config/config.go",
+        "Before": "\tURLEnv string `yaml:\"url_env\"`\n}\n",
+        "After": "\tURLEnv string `yaml:\"url_env\"`\n\tPoolSize int `yaml:\"pool_size\"`\n}\n"
+      }
+    ],
+    "Gaps": [
+      {
+        "Surface": "api",
+        "Name": "cache_backend.pool_size"
+      },
+      {
+        "Surface": "console",
+        "Name": "cache_backend.pool_size"
+      }
+    ]
+  },
+  {
+    "Name": "a key is found through the struct that embeds it",
+    "Edits": [
+      {
+        "Path": "internal/config/config.go",
+        "Before": "\tBranding string `yaml:\"branding\"`\n}\n",
+        "After": "\tBranding string `yaml:\"branding\"`\n\tPolicy `yaml:\",inline\"`\n}\n\ntype Policy struct {\n\tMotto string `yaml:\"motto\"`\n}\n"
+      },
+      {
+        "Path": "web/src/settings.ts",
+        "Before": "}\n",
+        "After": "}\nexport const motto = (c: any) => c.motto;\n"
+      }
+    ],
+    "Gaps": [
+      {
+        "Surface": "api",
+        "Name": "motto"
+      }
+    ]
+  },
+  {
+    "Name": "a key is found through the struct that embeds it",
+    "Edits": [
+      {
+        "Path": "internal/config/config.go",
+        "Before": "\tBranding string `yaml:\"branding\"`\n}\n",
+        "After": "\tBranding string `yaml:\"branding\"`\n\tPolicy `yaml:\",inline\"`\n}\n\ntype Policy struct {\n\tMotto string `yaml:\"motto\"`\n}\n"
+      },
+      {
+        "Path": "web/src/settings.ts",
+        "Before": "}\n",
+        "After": "}\nexport const motto = (c: any) => c.motto;\n"
+      },
+      {
+        "Path": "api/openapi.yaml",
+        "Before": "        url_env: {type: string}\n",
+        "After": "        url_env: {type: string}\n    InlineView:\n      type: object\n      properties:\n        motto: {type: string}\n"
+      }
+    ],
+    "Gaps": []
+  },
+  {
+    "Name": "a list element key is found through its struct schema",
+    "Edits": [
+      {
+        "Path": "internal/config/config.go",
+        "Before": "\t\tID      string `yaml:\"id\"`\n\t\tRouting struct {\n",
+        "After": "\t\tID      string `yaml:\"id\"`\n\t\tWeight int `yaml:\"weight\"`\n\t\tRouting struct {\n"
+      }
+    ],
+    "Gaps": [
+      {
+        "Surface": "api",
+        "Name": "models[].weight"
+      },
+      {
+        "Surface": "console",
+        "Name": "models[].weight"
+      }
+    ]
+  },
+  {
+    "Name": "a list element key is found through its struct schema",
+    "Edits": [
+      {
+        "Path": "internal/config/config.go",
+        "Before": "\t\tID      string `yaml:\"id\"`\n\t\tRouting struct {\n",
+        "After": "\t\tID      string `yaml:\"id\"`\n\t\tWeight int `yaml:\"weight\"`\n\t\tRouting struct {\n"
+      },
+      {
+        "Path": "api/openapi.yaml",
+        "Before": "        id: {type: string, description: 'The alias: what clients call'}\n        routing:\n",
+        "After": "        id: {type: string, description: 'The alias: what clients call'}\n        weight: {type: integer}\n        routing:\n"
+      }
+    ],
+    "Gaps": [
+      {
+        "Surface": "console",
+        "Name": "models[].weight"
+      }
+    ]
+  },
+  {
+    "Name": "a tree in parity passes",
+    "Edits": [],
+    "Gaps": []
+  },
+  {
+    "Name": "OpenAPI schema named as the Go struct",
+    "Edits": [
+      {
+        "Path": "internal/config/config.go",
+        "Before": "\tURLEnv string `yaml:\"url_env\"`\n}\n",
+        "After": "\tURLEnv string `yaml:\"url_env\"`\n\tPoolSize int `yaml:\"pool_size\"`\n}\n"
+      },
+      {
+        "Path": "api/openapi.yaml",
+        "Before": "        url_env: {type: string}\n",
+        "After": "        url_env: {type: string}\n    CacheConfig:\n      type: object\n      properties:\n        pool_size: {type: integer}\n"
+      }
+    ],
+    "Gaps": [
+      {
+        "Surface": "console",
+        "Name": "cache_backend.pool_size"
+      }
+    ]
+  },
+  {
+    "Name": "OpenAPI schema named as the Go struct with a role, nested",
+    "Edits": [
+      {
+        "Path": "internal/config/config.go",
+        "Before": "\tURLEnv string `yaml:\"url_env\"`\n}\n",
+        "After": "\tURLEnv string `yaml:\"url_env\"`\n\tPoolSize int `yaml:\"pool_size\"`\n}\n"
+      },
+      {
+        "Path": "api/openapi.yaml",
+        "Before": "        url_env: {type: string}\n",
+        "After": "        url_env: {type: string}\n    CacheEnvelope:\n      type: object\n      properties:\n        effective:\n          type: object\n          properties:\n            pool_size: {type: integer}\n"
+      }
+    ],
+    "Gaps": [
+      {
+        "Surface": "console",
+        "Name": "cache_backend.pool_size"
+      }
+    ]
+  },
+  {
+    "Name": "OpenAPI schema whose name only starts with the same letters",
+    "Edits": [
+      {
+        "Path": "internal/config/config.go",
+        "Before": "\tURLEnv string `yaml:\"url_env\"`\n}\n",
+        "After": "\tURLEnv string `yaml:\"url_env\"`\n\tPoolSize int `yaml:\"pool_size\"`\n}\n"
+      },
+      {
+        "Path": "api/openapi.yaml",
+        "Before": "        url_env: {type: string}\n",
+        "After": "        url_env: {type: string}\n    Cachet:\n      type: object\n      properties:\n        pool_size: {type: integer}\n"
+      }
+    ],
+    "Gaps": [
+      {
+        "Surface": "api",
+        "Name": "cache_backend.pool_size"
+      },
+      {
+        "Surface": "console",
+        "Name": "cache_backend.pool_size"
+      }
+    ]
+  },
+  {
+    "Name": "OpenAPI property under the same parent key",
+    "Edits": [
+      {
+        "Path": "internal/config/config.go",
+        "Before": "\tURLEnv string `yaml:\"url_env\"`\n}\n",
+        "After": "\tURLEnv string `yaml:\"url_env\"`\n\tPoolSize int `yaml:\"pool_size\"`\n}\n"
+      },
+      {
+        "Path": "api/openapi.yaml",
+        "Before": "        url_env: {type: string}\n",
+        "After": "        url_env: {type: string}\n        pool_size: {type: integer}\n"
+      }
+    ],
+    "Gaps": [
+      {
+        "Surface": "console",
+        "Name": "cache_backend.pool_size"
+      }
+    ]
+  },
+  {
+    "Name": "console file naming the key and its parent",
+    "Edits": [
+      {
+        "Path": "internal/config/config.go",
+        "Before": "\tURLEnv string `yaml:\"url_env\"`\n}\n",
+        "After": "\tURLEnv string `yaml:\"url_env\"`\n\tPoolSize int `yaml:\"pool_size\"`\n}\n"
+      },
+      {
+        "Path": "web/src/settings.ts",
+        "Before": "}\n",
+        "After": "}\nexport const pool = (s: Settings) => s.cache_backend?.pool_size;\n"
+      }
+    ],
+    "Gaps": [
+      {
+        "Surface": "api",
+        "Name": "cache_backend.pool_size"
+      }
+    ]
+  },
+  {
+    "Name": "typed registry definition (both sides)",
+    "Edits": [
+      {
+        "Path": "internal/config/config.go",
+        "Before": "\tURLEnv string `yaml:\"url_env\"`\n}\n",
+        "After": "\tURLEnv string `yaml:\"url_env\"`\n\tPoolSize int `yaml:\"pool_size\"`\n}\n"
+      },
+      {
+        "Path": "web/src/parameterCatalog.generated.json",
+        "Before": "{\"version\": 1, \"parameters\": [{\"key\": \"server.read_timeout\", \"group\": \"server\"}]}",
+        "After": "{\"version\": 1, \"parameters\": [{\"key\": \"server.read_timeout\", \"group\": \"server\"}, {\"key\": \"cache_backend.pool_size\", \"group\": \"cache\"}]}"
+      }
+    ],
+    "Gaps": []
+  },
+  {
+    "Name": "console key without its parent",
+    "Edits": [
+      {
+        "Path": "internal/config/config.go",
+        "Before": "\tURLEnv string `yaml:\"url_env\"`\n}\n",
+        "After": "\tURLEnv string `yaml:\"url_env\"`\n\tPoolSize int `yaml:\"pool_size\"`\n}\n"
+      },
+      {
+        "Path": "web/src/Other.tsx",
+        "Before": "",
+        "After": "const pool_size = 4;\n"
+      }
+    ],
+    "Gaps": [
+      {
+        "Surface": "api",
+        "Name": "cache_backend.pool_size"
+      },
+      {
+        "Surface": "console",
+        "Name": "cache_backend.pool_size"
+      }
+    ]
+  },
+  {
+    "Name": "console test file",
+    "Edits": [
+      {
+        "Path": "internal/config/config.go",
+        "Before": "\tURLEnv string `yaml:\"url_env\"`\n}\n",
+        "After": "\tURLEnv string `yaml:\"url_env\"`\n\tPoolSize int `yaml:\"pool_size\"`\n}\n"
+      },
+      {
+        "Path": "web/src/settings.test.ts",
+        "Before": "const onlyInATest = { server: { idle_timeout: 1 } };\n",
+        "After": "const onlyInATest = { server: { idle_timeout: 1 } };\nconst x = { cache_backend: { pool_size: 1 } };\n"
+      }
+    ],
+    "Gaps": [
+      {
+        "Surface": "api",
+        "Name": "cache_backend.pool_size"
+      },
+      {
+        "Surface": "console",
+        "Name": "cache_backend.pool_size"
+      }
+    ]
+  },
+  {
+    "Name": "API property under another parent",
+    "Edits": [
+      {
+        "Path": "internal/config/config.go",
+        "Before": "\tURLEnv string `yaml:\"url_env\"`\n}\n",
+        "After": "\tURLEnv string `yaml:\"url_env\"`\n\tPoolSize int `yaml:\"pool_size\"`\n}\n"
+      },
+      {
+        "Path": "api/openapi.yaml",
+        "Before": "            strategy: {type: string, enum: [ordered, weighted]}\n    ConfigView:\n",
+        "After": "            strategy: {type: string, enum: [ordered, weighted]}\n            pool_size: {type: integer}\n    ConfigView:\n"
+      }
+    ],
+    "Gaps": [
+      {
+        "Surface": "api",
+        "Name": "cache_backend.pool_size"
+      },
+      {
+        "Surface": "console",
+        "Name": "cache_backend.pool_size"
+      }
+    ]
+  },
+  {
+    "Name": "a TypeScript type",
+    "Edits": [
+      {
+        "Path": "internal/config/config.go",
+        "Before": "\tURLEnv string `yaml:\"url_env\"`\n}\n",
+        "After": "\tURLEnv string `yaml:\"url_env\"`\n\tPoolSize int `yaml:\"pool_size\"`\n}\n"
+      },
+      {
+        "Path": "web/src/Pool.tsx",
+        "Before": "",
+        "After": "type Pool = { cache_backend: { pool_size: number } };\nexport const cache_backend = 1;\n"
+      }
+    ],
+    "Gaps": [
+      {
+        "Surface": "api",
+        "Name": "cache_backend.pool_size"
+      },
+      {
+        "Surface": "console",
+        "Name": "cache_backend.pool_size"
+      }
+    ]
+  },
+  {
+    "Name": "an interface",
+    "Edits": [
+      {
+        "Path": "internal/config/config.go",
+        "Before": "\tURLEnv string `yaml:\"url_env\"`\n}\n",
+        "After": "\tURLEnv string `yaml:\"url_env\"`\n\tPoolSize int `yaml:\"pool_size\"`\n}\n"
+      },
+      {
+        "Path": "web/src/Pool.tsx",
+        "Before": "",
+        "After": "interface Pool { pool_size: number }\nexport const cache_backend = 1;\n"
+      }
+    ],
+    "Gaps": [
+      {
+        "Surface": "api",
+        "Name": "cache_backend.pool_size"
+      },
+      {
+        "Surface": "console",
+        "Name": "cache_backend.pool_size"
+      }
+    ]
+  },
+  {
+    "Name": "a comment",
+    "Edits": [
+      {
+        "Path": "internal/config/config.go",
+        "Before": "\tURLEnv string `yaml:\"url_env\"`\n}\n",
+        "After": "\tURLEnv string `yaml:\"url_env\"`\n\tPoolSize int `yaml:\"pool_size\"`\n}\n"
+      },
+      {
+        "Path": "web/src/Pool.tsx",
+        "Before": "",
+        "After": "// cache_backend.pool_size is set in YAML\nexport const x = 1;\n"
+      }
+    ],
+    "Gaps": [
+      {
+        "Surface": "api",
+        "Name": "cache_backend.pool_size"
+      },
+      {
+        "Surface": "console",
+        "Name": "cache_backend.pool_size"
+      }
+    ]
+  },
+  {
+    "Name": "a string literal",
+    "Edits": [
+      {
+        "Path": "internal/config/config.go",
+        "Before": "\tURLEnv string `yaml:\"url_env\"`\n}\n",
+        "After": "\tURLEnv string `yaml:\"url_env\"`\n\tPoolSize int `yaml:\"pool_size\"`\n}\n"
+      },
+      {
+        "Path": "web/src/Pool.tsx",
+        "Before": "",
+        "After": "export const help = 'cache_backend: {pool_size: 4}';\n"
+      }
+    ],
+    "Gaps": [
+      {
+        "Surface": "api",
+        "Name": "cache_backend.pool_size"
+      },
+      {
+        "Surface": "console",
+        "Name": "cache_backend.pool_size"
+      }
+    ]
+  },
+  {
+    "Name": "the API types",
+    "Edits": [
+      {
+        "Path": "internal/config/config.go",
+        "Before": "\tURLEnv string `yaml:\"url_env\"`\n}\n",
+        "After": "\tURLEnv string `yaml:\"url_env\"`\n\tPoolSize int `yaml:\"pool_size\"`\n}\n"
+      },
+      {
+        "Path": "web/src/api.ts",
+        "Before": "",
+        "After": "export const read = (c: any) => c.cache_backend.pool_size;\n"
+      }
+    ],
+    "Gaps": [
+      {
+        "Surface": "api",
+        "Name": "cache_backend.pool_size"
+      },
+      {
+        "Surface": "console",
+        "Name": "cache_backend.pool_size"
+      }
+    ]
+  },
+  {
+    "Name": "the endpoint explorer's examples",
+    "Edits": [
+      {
+        "Path": "internal/config/config.go",
+        "Before": "\tURLEnv string `yaml:\"url_env\"`\n}\n",
+        "After": "\tURLEnv string `yaml:\"url_env\"`\n\tPoolSize int `yaml:\"pool_size\"`\n}\n"
+      },
+      {
+        "Path": "web/src/endpointCatalog.ts",
+        "Before": "",
+        "After": "export const ex = (c: any) => c.cache_backend.pool_size;\n"
+      }
+    ],
+    "Gaps": [
+      {
+        "Surface": "api",
+        "Name": "cache_backend.pool_size"
+      },
+      {
+        "Surface": "console",
+        "Name": "cache_backend.pool_size"
+      }
+    ]
+  },
+  {
+    "Name": "a *Types.ts module",
+    "Edits": [
+      {
+        "Path": "internal/config/config.go",
+        "Before": "\tURLEnv string `yaml:\"url_env\"`\n}\n",
+        "After": "\tURLEnv string `yaml:\"url_env\"`\n\tPoolSize int `yaml:\"pool_size\"`\n}\n"
+      },
+      {
+        "Path": "web/src/CacheTypes.ts",
+        "Before": "",
+        "After": "export const ex = (c: any) => c.cache_backend.pool_size;\n"
+      }
+    ],
+    "Gaps": [
+      {
+        "Surface": "api",
+        "Name": "cache_backend.pool_size"
+      },
+      {
+        "Surface": "console",
+        "Name": "cache_backend.pool_size"
+      }
+    ]
+  },
+  {
+    "Name": "a *Types.ts module",
+    "Edits": [
+      {
+        "Path": "internal/config/config.go",
+        "Before": "\tURLEnv string `yaml:\"url_env\"`\n}\n",
+        "After": "\tURLEnv string `yaml:\"url_env\"`\n\tPoolSize int `yaml:\"pool_size\"`\n}\n"
+      },
+      {
+        "Path": "web/src/Pool.tsx",
+        "Before": "",
+        "After": "export const pool = (c: any) => c.cache_backend?.pool_size;\n"
+      }
+    ],
+    "Gaps": [
+      {
+        "Surface": "api",
+        "Name": "cache_backend.pool_size"
+      }
+    ]
+  },
+  {
+    "Name": "a *Types.ts module",
+    "Edits": [
+      {
+        "Path": "internal/config/config.go",
+        "Before": "\tURLEnv string `yaml:\"url_env\"`\n}\n",
+        "After": "\tURLEnv string `yaml:\"url_env\"`\n\tPoolSize int `yaml:\"pool_size\"`\n}\n"
+      },
+      {
+        "Path": "web/src/Pool.tsx",
+        "Before": "",
+        "After": "export const body = (cache_backend: any, n: number) => ({ ...cache_backend, pool_size: n });\n"
+      }
+    ],
+    "Gaps": [
+      {
+        "Surface": "api",
+        "Name": "cache_backend.pool_size"
+      }
+    ]
+  }
+]

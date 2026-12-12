@@ -25,9 +25,12 @@ import (
 type Key struct {
 	Path, Owner, File string
 	Line              int
+	Owners            []string
 }
 
-func ConfigKeys(tree fs.FS) ([]Key, error) {
+func ConfigKeys(tree fs.FS) ([]Key, error) { return configKeys(tree, true) }
+
+func configKeys(tree fs.FS, terminalsOnly bool) ([]Key, error) {
 	files, err := fs.Glob(tree, "internal/config/*.go")
 	if err != nil {
 		return nil, err
@@ -66,17 +69,17 @@ func ConfigKeys(tree fs.FS) ([]Key, error) {
 	var keys []Key
 	parents := map[string]bool{}
 	visiting := map[string]bool{}
-	var walk func(ast.Expr, string, string) error
-	walk = func(expr ast.Expr, prefix, owner string) error {
+	var walk func(ast.Expr, string, string, []string) error
+	walk = func(expr ast.Expr, prefix, owner string, chain []string) error {
 		switch node := expr.(type) {
 		case *ast.ParenExpr:
-			return walk(node.X, prefix, owner)
+			return walk(node.X, prefix, owner, chain)
 		case *ast.StarExpr:
-			return walk(node.X, prefix, owner)
+			return walk(node.X, prefix, owner, chain)
 		case *ast.ArrayType:
-			return walk(node.Elt, prefix+"[]", owner)
+			return walk(node.Elt, prefix+"[]", owner, chain)
 		case *ast.MapType:
-			return walk(node.Value, prefix+"{}", owner)
+			return walk(node.Value, prefix+"{}", owner, chain)
 		case *ast.Ident:
 			if def := types[node.Name]; def != nil {
 				if visiting[node.Name] {
@@ -84,7 +87,7 @@ func ConfigKeys(tree fs.FS) ([]Key, error) {
 				}
 				visiting[node.Name] = true
 				defer delete(visiting, node.Name)
-				return walk(def, prefix, node.Name)
+				return walk(def, prefix, node.Name, append([]string{node.Name}, chain...))
 			}
 		case *ast.StructType:
 			for _, f := range node.Fields.List {
@@ -97,6 +100,7 @@ func ConfigKeys(tree fs.FS) ([]Key, error) {
 				}
 				parts := strings.Split(reflect.StructTag(tag).Get("yaml"), ",")
 				next := prefix
+				childChain := chain
 				switch parts[0] {
 				case "-":
 					continue
@@ -111,19 +115,27 @@ func ConfigKeys(tree fs.FS) ([]Key, error) {
 					}
 					next += parts[0]
 					position := fset.PositionFor(f.Pos(), false)
-					keys = append(keys, Key{next, owner, position.Filename, position.Line})
+					owners := chain
+					if len(owners) == 0 {
+						owners = []string{owner}
+					}
+					keys = append(keys, Key{next, owner, position.Filename, position.Line, owners})
+					childChain = nil
 				}
-				if err := walk(f.Type, next, owner); err != nil {
+				if err := walk(f.Type, next, owner, childChain); err != nil {
 					return err
 				}
 			}
 		}
 		return nil
 	}
-	if err := walk(ast.NewIdent("Config"), "", "Config"); err != nil {
+	if err := walk(ast.NewIdent("Config"), "", "Config", nil); err != nil {
 		return nil, err
 	}
-	return slices.DeleteFunc(keys, func(k Key) bool { return parents[k.Path] }), nil
+	if terminalsOnly {
+		keys = slices.DeleteFunc(keys, func(k Key) bool { return parents[k.Path] })
+	}
+	return keys, nil
 }
 
 var envLiteral = regexp.MustCompile(`^GATEWAY_[A-Z0-9_]*[A-Z0-9]$`)

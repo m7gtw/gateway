@@ -326,7 +326,7 @@ A few YAML keys have no API field and no console row, and that is deliberate: sh
 | `server.healthcheck_url` | The readiness probe target; the API shows only its selection and source. |
 | The `*_env` keys of databases, caches, sessions, signing keys and provider credentials | A secret is never read back; the API shows at most whether it is configured. Agents and the billing and usage connectors show the variable's name (never its value), so an operator can tell which variable is missing. |
 
-The CI parity check (`scripts/check-config-parity.py`) holds each of these with its reason; any other key without an API field or a console row fails the fast gate.
+The CI parity check (`go run ./scripts/check-docs-coverage config-parity`) holds each of these with its reason; any other key without an API field or a console row fails the fast gate.
 
 ## See also
 

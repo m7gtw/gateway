@@ -1,0 +1,7 @@
+{
+  "web/src/parameterCatalog.generated.json": "{\"version\": 1, \"parameters\": [{\"key\": \"server.read_timeout\", \"group\": \"server\"}]}",
+  "web/src/ModelEditor.tsx": "export function ModelEditor({ model }) {\n  return <input value={model.routing.strategy} name={model.id} />;\n}\nconst models = [];\n",
+  "web/src/settings.ts": "export type Settings = { features: Record<string, boolean>; branding?: string; cache_backend?: { url_env: string } };\nexport function parseSettings(raw: Settings) {\n  return { features: raw.features, branding: raw.branding, url: raw.cache_backend?.url_env };\n}\n",
+  "web/src/settings.test.ts": "const onlyInATest = { server: { idle_timeout: 1 } };\n",
+  "web/src/pages.tsx": "export function ConfigurationPage({ config }: { config: Config | null }) {\n  const features = (config?.feature_catalog || []).filter((f) => matches(f));\n  async function changeFeature(id: string, enabled?: boolean) {\n    await api(\n      `/features/${encodeURIComponent(id)}`,\n      { method: enabled === undefined ? \"DELETE\" : \"PUT\" },\n    );\n  }\n  return (\n    <div>\n      {features.map((feature) => (\n        <div key={feature.id}>\n          {feature.runtime_mutable && (\n            <button onClick={() => void changeFeature(feature.id, !feature.enabled)}>Toggle</button>\n          )}\n        </div>\n      ))}\n    </div>\n  );\n}\n"
+}

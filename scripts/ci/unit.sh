@@ -63,10 +63,7 @@ scripts)
   go test ./scripts/check-paragraph-length
   python3 scripts/test_import_bench_snapshot.py
   python3 scripts/test_check_benchmark_site.py
-  python3 scripts/test_parameter_sources.py
-  go test ./scripts/check-docs-coverage
-  python3 scripts/test_check_config_parity.py
-  python3 scripts/test_console_fields.py
+  go test ./scripts/check-docs-coverage ./scripts/internal/parameters ./scripts/internal/consolefields
   go test ./scripts/render-feature-flags ./scripts/render-feature-table ./scripts/internal/flagdocs
   python3 scripts/test_run_quickstart.py
   python3 scripts/test_terraform_local.py
