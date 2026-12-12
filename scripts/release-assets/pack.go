@@ -29,7 +29,7 @@ type entry struct {
 	r    io.Reader
 }
 
-const compression = flate.DefaultCompression
+const compression = 3
 
 func (t target) writeArchive(out io.Writer, files []entry, epoch int64) error {
 	if t.system == "windows" {
@@ -42,13 +42,7 @@ func (t target) writeArchive(out io.Writer, files []entry, epoch int64) error {
 		for _, f := range files {
 			hdr := &zip.FileHeader{Name: f.name, Method: zip.Deflate}
 			hdr.SetMode(f.mode)
-			dosDate := date.Day() | int(date.Month())<<5 | (date.Year()-1980)<<9
-			dosTime := date.Second()/2 | date.Minute()<<5 | date.Hour()<<11
-			if dosDate < 0 || dosDate > 65535 || dosTime < 0 || dosTime > 65535 {
-				return errors.New("invalid DOS timestamp")
-			}
-			hdr.ModifiedDate = uint16(dosDate)
-			hdr.ModifiedTime = uint16(dosTime)
+			hdr.Modified = date
 			dest, err := w.CreateHeader(hdr)
 			if err != nil {
 				return err

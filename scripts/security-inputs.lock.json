@@ -101,7 +101,7 @@
     "scripts/security_replay.py": "d8eddf224658498a59d731cd9c1fe1f096d0a091f0c4cec231126dda7e00b586",
     "scripts/replay-security-inputs.py": "8e5e9e96275061eae22f1ab9c5297f4e41b84b1cfe15e8513feca5ba5fcdedf8",
     "scripts/release-assets/catalog.go": "2dba8b20ff99f66291784450c4700e890ee241638f6ec32807392316bf5f861d",
-    "scripts/release-assets/pack.go": "3c1e3073e8fd18e9a266ea0ea278f2248f3a34de3b23ceec270c162bc0604ae0",
+    "scripts/release-assets/pack.go": "6656709544720f7ccb2ec666dac2bb82bdf559daa6754b173f96e1718db697ec",
     "scripts/release-assets/verify.go": "07ebfdd9ee1ff9ea96199d237cb75180eb23002bc2e1a8dcce72d2aebf9aa3d9",
     "scripts/release-assets/finalize.go": "0db703a63a8123b07f2a174eb0bb2ff132fde59e30486c33811bc3c225687c81",
     "scripts/release-assets/main.go": "ce431a664988c8d659c8a82e533083980479036bc4aaf238d5ed884882e027ea",

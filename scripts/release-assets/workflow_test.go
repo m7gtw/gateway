@@ -61,12 +61,17 @@ func TestBuildAndScanWorkflow(t *testing.T) {
 	build, pack := ci["release-binaries"], ci["release-pack"]
 	contains(t, build, "goos: [linux, darwin, windows]", `RELEASE_BINARIES_GOOS=$GOOS_ONLY RELEASE_TRUST_KEYS=release/licensing/trust-keys.json scripts/build-release-binaries.sh "$RUNNER_TEMP/binaries" "$version"`)
 	contains(t, pack, `RELEASE_BINARIES_FROM="$RUNNER_TEMP/executables" RELEASE_TRUST_KEYS=release/licensing/trust-keys.json scripts/build-release-binaries.sh "$RUNNER_TEMP/assets" "$version"`, `[ "$got" = "$want" ]`)
+	contains(t, build, "package-manager-cache: false")
+	contains(t, pack, "compression-level: 0")
+	if strings.Contains(pack, "actions/setup-node") {
+		t.Fatal("packing the compiled binaries does not use Node")
+	}
 	for _, system := range []string{"linux", "darwin", "windows"} {
 		contains(t, build, fmt.Sprintf("%s-sha256: ${{ steps.build.outputs.%s-sha256 }}", system, system))
 		contains(t, pack, fmt.Sprintf("%s_SHA256: ${{ needs.release-binaries.outputs.%s-sha256 }}", strings.ToUpper(system), system))
 	}
 	for _, job := range []string{build, pack} {
-		contains(t, job, "permissions:\n      contents: read\n    outputs:", "ref: ${{ github.event.pull_request.head.sha || github.sha }}", "version=$(go run ./scripts/release-image next)", "cache: false", "package-manager-cache: false")
+		contains(t, job, "permissions:\n      contents: read\n    outputs:", "ref: ${{ github.event.pull_request.head.sha || github.sha }}", "version=$(go run ./scripts/release-image next)", "cache: false")
 		if strings.Contains(job, "actions/cache") || strings.Contains(job, "environment:") {
 			t.Fatal("release build gained cache or environment")
 		}
