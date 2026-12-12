@@ -5,7 +5,7 @@
 #               a vulnerability published since the last pull request
 #   record      once v<release/next-version> is tagged, RELEASED.md has its
 #               section and its release post is published
-#               (scripts/check-release-version.py --recorded)
+#               (go run ./scripts/check-release-version --recorded)
 #
 # It only detects: a failed job opens one issue (or comments on the open
 # one), which the next pull request fixes. It gates nothing: no merge and no
@@ -98,8 +98,12 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
       - name: The tagged release is recorded (RELEASED.md and its post)
-        run: python3 -I scripts/check-release-version.py --recorded
+        run: go run ./scripts/check-release-version --recorded
 
   report:
     name: Open an issue when the daily run failed

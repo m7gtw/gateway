@@ -43,7 +43,7 @@ scripts)
   python3 scripts/test_certify_prompt_sdk.py
   python3 scripts/test_semgrep_scan.py
   python3 scripts/test_release_image.py
-  python3 scripts/test_check_release_version.py
+  go test ./scripts/check-release-version
   python3 scripts/test_backport.py
   python3 scripts/test_new_ee_module.py
   python3 scripts/test_sign_release_image.py

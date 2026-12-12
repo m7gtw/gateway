@@ -77,6 +77,10 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
       - id: version
         env:
           # Event fields reach the shell only through the environment.
@@ -91,7 +95,7 @@ jobs:
           [ "$declared" = "$version" ] || { echo "$TAG names $version, but release/next-version declares $declared at this commit: a tag publishes what the pull request built" >&2; exit 1; }
           # ...and that the tree pins everywhere: the npx package, the
           # executable, the contract, the chart and every deploy example.
-          python3 -I scripts/check-release-version.py
+          go run ./scripts/check-release-version
           # Only a commit already on main is released, or one on the tag's
           # release line, release/<major>.<minor> (prepared; no line
           # is open today)...

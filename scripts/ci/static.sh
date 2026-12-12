@@ -21,7 +21,7 @@ checks)
   try python3 scripts/check-pinned-deps.py
   try python3 scripts/check-security-inputs.py
   try go run ./scripts/check-no-local-gate
-  try python3 -I scripts/check-release-version.py
+  try go run ./scripts/check-release-version
   # Documentation: every parameter and flag documented, YAML, API and console
   # in parity, generated pages current.
   try python3 scripts/verify-docs.py
