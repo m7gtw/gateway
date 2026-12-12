@@ -174,7 +174,7 @@ func execute(ctx context.Context, args []string, out io.Writer) error {
 		return errors.New("unexpected arguments")
 	}
 	if *scope != "" {
-		if *base == "" || *branches != "main" || (*scope != "docs" && *scope != "landing" && *scope != "console" && *scope != "backend") {
+		if *base == "" || *branches != "main" || (*scope != "docs" && *scope != "landing" && *scope != "console" && *scope != "backend" && *scope != "record") {
 			return errors.New("invalid surface qualification request")
 		}
 		r, err := integratedRange(github(ctx), *repo, *base, *sha, *branches, *scope)

@@ -39,7 +39,7 @@ scripts)
   python3 scripts/test_sdk_compat_harness.py
   python3 scripts/test_certify_prompt_sdk.py
   python3 scripts/test_semgrep_scan.py
-  go test -count=1 ./scripts/github-release ./scripts/release-assets ./scripts/release-image ./scripts/check-release-version ./scripts/check-dast-reports
+  go test -count=1 ./scripts/github-release ./scripts/release-record ./scripts/release-assets ./scripts/release-image ./scripts/check-release-version ./scripts/check-dast-reports
   go test -count=1 ./scripts/new-ee-module
   GATEWAY_TEST_CHART_REGISTRY=1 go test -count=1 ./scripts/publish-release-chart
   python3 scripts/test_edition_build.py

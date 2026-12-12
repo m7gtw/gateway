@@ -75,6 +75,7 @@ func changed(root, base, head string) ([]string, error) {
 func run(root string, args []string, out, diag io.Writer) int {
 	opts := flag.NewFlagSet("ci-changes", flag.ContinueOnError)
 	opts.SetOutput(diag)
+	record := opts.Bool("verified-record", false, "only select site after independent reconstruction of every changed file")
 	languages := opts.Bool("codeql", false, "select CodeQL languages for the changed paths")
 	allFiles := opts.Bool("all", false, "select every surface")
 	base := opts.String("base", "", "base commit")
@@ -153,6 +154,13 @@ func run(root string, args []string, out, diag io.Writer) int {
 		if err != nil {
 			fmt.Fprintln(diag, err)
 			return 1
+		}
+		if *record {
+			if *profile != "delivery" || !recordPaths(paths) {
+				fmt.Fprintln(diag, "invalid verified release-record inventory")
+				return 1
+			}
+			paths = slices.DeleteFunc(paths, func(p string) bool { return p == "RELEASED.md" || p == "scripts/release-content-baseline.json" })
 		}
 		var unknown []string
 		s, unknown = selectPaths(paths, func(p string) bool { info, err := tree.Stat(p); return err == nil && info.IsDir() })

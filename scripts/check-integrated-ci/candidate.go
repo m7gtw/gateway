@@ -88,7 +88,7 @@ func integratedRange(api query, repo, base, head, branches, scope string) (run, 
 		}
 		jobs = []string{"CI", "What the change can affect", privateJob, "Dependency review", "Semgrep", hygieneJob}
 		switch scope {
-		case "docs":
+		case "docs", "record":
 			jobs = append(jobs, "Site build", "Browser site 1/1")
 		case "landing":
 			jobs = append(jobs, "Site build", "Browser site 1/2", "Browser site 2/2", "Unit web", "Security scan 1/2", "Security scan 2/2")
@@ -100,6 +100,9 @@ func integratedRange(api query, repo, base, head, branches, scope string) (run, 
 			return run{}, errors.New("unknown surface")
 		}
 		receipts = []string{"Every job passed or was not selected", "Verify the members of each selected matrix", "Record and enforce the delivery time budget", fmt.Sprintf("Qualified surface for PR %d on %s at %s", pr.Number, base, head)}
+		if scope == "record" {
+			receipts = append(receipts, fmt.Sprintf("Verified signed record for PR %d on %s at %s", pr.Number, base, head))
+		}
 	}
 	return candidateEvidence(api, repo, head, pr.Head.Ref, jobs, receipts)
 }

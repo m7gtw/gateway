@@ -136,3 +136,4 @@ release | Dockerfile
 workflows | scripts/dast-exceptions.yaml
 workflows | scripts/check-dast-reports/**
 release | scripts/check-integrated-ci/**
+release | scripts/release-record/**

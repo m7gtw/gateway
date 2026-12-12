@@ -67,6 +67,7 @@ jobs:
       actions: read # check the workflow run and its jobs
       pull-requests: read # identify the integrated pull request and its protected base
     outputs:
+      closure: ${{ steps.record.outputs.verified }}
       run: ${{ steps.reuse.outputs.run }}
       kind: ${{ steps.reuse.outputs.kind }}
       candidate: ${{ steps.reuse.outputs.candidate }}
@@ -78,22 +79,73 @@ jobs:
         name: Identify an eligible protected push
         env:
           PROTECTED: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.ref_protected && github.event.before != '0000000000000000000000000000000000000000' }}
-        run: echo "protected=$PROTECTED" >> "$GITHUB_OUTPUT"
+          RECORD_PR: ${{ github.repository == 'm7gtw/gateway' && github.event_name == 'pull_request' && github.event.pull_request.base.ref == 'main' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.event.pull_request.head.ref, 'record-published-v') }}
+        run: |
+          echo "protected=$PROTECTED" >> "$GITHUB_OUTPUT"
+          echo "record-pr=$RECORD_PR" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: steps.event.outputs.protected == 'true'
+        if: steps.event.outputs.protected == 'true' || steps.event.outputs.record-pr == 'true'
         with:
-          ref: ${{ github.event.before }}
+          ref: ${{ github.event.pull_request.base.sha || github.event.before }}
           fetch-depth: 0
           persist-credentials: false
+      - id: record-shape
+        if: github.repository == 'm7gtw/gateway' && (steps.event.outputs.protected == 'true' || steps.event.outputs.record-pr == 'true')
+        name: Identify an opt-in record change on the trusted base
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+          RECORD_PR: ${{ steps.event.outputs.record-pr }}
+          PR_BRANCH: ${{ github.event.pull_request.head.ref }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ -f scripts/release-record/shape.sh ]] || exit 0
+          if scripts/release-record/shape.sh "$BASE" "$HEAD"; then
+            version=$(git show "$BASE:release/next-version")
+            branch="record-published-v$version"
+            if [[ "$RECORD_PR" == true ]]; then
+              [[ "$PR_BRANCH" == "$branch" ]]
+            else
+              # Ordinary editorial records retain their original CI profile.
+              prs=$(gh api --method GET "repos/m7gtw/gateway/commits/$HEAD/pulls" -f per_page=100)
+              jq -e --arg source "$HEAD" --arg branch "$branch" '
+                length<100 and ([.[]|select(.merged_at!=null and .base.ref=="main" and .base.repo.full_name=="m7gtw/gateway" and .head.repo.full_name=="m7gtw/gateway" and .head.ref==$branch and .head.sha==$source and .merge_commit_sha==$source)]|length==1)' <<< "$prs" >/dev/null || exit 0
+            fi
+            echo "match=true" >> "$GITHUB_OUTPUT"
+          else
+            [[ "$RECORD_PR" != true ]]
+          fi
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        if: steps.record-shape.outputs.match == 'true'
+        with:
+          go-version-file: go.mod
+          cache: false
+      - id: record
+        if: steps.record-shape.outputs.match == 'true'
+        name: Verify the tag, signed record and published release content
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          scripts/release-record/collect.sh verify "$BASE" "$HEAD" "$RUNNER_TEMP/record-proof"
+          echo "verified=true" >> "$GITHUB_OUTPUT"
       - id: range
         if: steps.event.outputs.protected == 'true'
         name: Confirm exact single-parent integration against the trusted checkout
         env:
           BASE: ${{ github.event.before }}
+          RECORD: ${{ steps.record.outputs.verified }}
         run: |
           set -euo pipefail
           [[ "$(git rev-parse HEAD)" == "$BASE" && "$(git show -s --format=%P "$GITHUB_SHA")" == "$BASE" ]] || exit 0
           [[ -f scripts/check-integrated-ci/candidate.go ]] || exit 0
+          if [[ "$RECORD" == true ]]; then
+            echo 'kind=record' >> "$GITHUB_OUTPUT"
+            echo 'eligible=true' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           if ! git diff --quiet "$BASE" "$GITHUB_SHA" -- .github scripts go.mod go.sum go.work go.work.sum .semgrepignore .semgrep-exceptions.yaml .gitleaks.toml .gitattributes ':(glob)**/.gitattributes' ':(exclude,literal)scripts/go-test-shards/store-money-tests.txt'; then exit 0; fi
           # Only additions to the list of required PostgreSQL test names may reuse a PR.
           manifest=scripts/go-test-shards/store-money-tests.txt
@@ -199,13 +251,16 @@ jobs:
           PROFILE: ${{ (github.event_name == 'schedule' || inputs.extended) && 'extended' || 'delivery' }}
           EVENT: ${{ github.event_name }}
           BASE: ${{ github.event.pull_request.base.sha || inputs.base || github.event.before }}
+          RECORD: ${{ needs.qualified-push.outputs.closure }}
         run: |
           # Branch creation and rewritten push history have no comparable base.
           if [ "$EVENT" = push ] && ! git merge-base --is-ancestor "$BASE" HEAD 2>/dev/null; then BASE=; fi
           if [ "$EVENT" = pull_request ] || [ -n "$BASE" ]; then
             [[ "$BASE" =~ ^[0-9a-f]{40}$ ]] || { echo "Expected a full base SHA"; exit 1; }
             git merge-base --is-ancestor "$BASE" HEAD || { echo "Rebase this change before qualifying it"; exit 1; }
-            go run ./scripts/ci-changes --profile "$PROFILE" --base "$BASE" | tee -a "$GITHUB_OUTPUT"
+            record=()
+            if [[ "$RECORD" == true && "$PROFILE" == delivery ]]; then record=(--verified-record); fi
+            go run ./scripts/ci-changes --profile "$PROFILE" --base "$BASE" "${record[@]}" | tee -a "$GITHUB_OUTPUT"
           else
             go run ./scripts/ci-changes --profile "$PROFILE" --all | tee -a "$GITHUB_OUTPUT"
           fi
@@ -1529,7 +1584,7 @@ jobs:
               sys.exit("The selection differs from the independent push receipt")
           kind = needs.get("qualified-push", {}).get("outputs", {}).get("kind", "")
           if receipt and (os.environ.get("PROTECTED_PUSH") != "true" or not receipt.isascii() or not receipt.isdecimal() or
-                          kind not in ("release", "docs", "landing", "console", "backend") or flag("candidate") != (kind == "release")):
+                          kind not in ("release", "docs", "landing", "console", "backend", "record") or flag("candidate") != (kind == "release")):
               sys.exit("Invalid integrated candidate receipt")
           if not receipt:
               expected.add("semgrep")
@@ -1652,6 +1707,9 @@ jobs:
       - name: Qualified surface for PR ${{ github.event.pull_request.number }} on ${{ github.event.pull_request.base.sha }} at ${{ github.event.pull_request.head.sha }}
         if: github.event_name == 'pull_request' && needs.changes.outputs.candidate == 'false' && github.event.pull_request.head.repo.full_name == github.repository
         run: echo "The selected jobs and matrices passed on this exact PR and base."
+      - name: Verified signed record for PR ${{ github.event.pull_request.number }} on ${{ github.event.pull_request.base.sha }} at ${{ github.event.pull_request.head.sha }}
+        if: github.event_name == 'pull_request' && needs.qualified-push.outputs.closure == 'true'
+        run: echo "The release-content edits match the protected published record."
       - name: Open an issue when main fails
         if: ${{ failure() && (github.event_name == 'push' || github.event_name == 'schedule') && github.ref == 'refs/heads/main' }}
         env:
