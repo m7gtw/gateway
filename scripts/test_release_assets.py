@@ -566,7 +566,7 @@ class Workflow(unittest.TestCase):
         for job in (build, pack):
             self.assertRegex(job, r"permissions:\n      contents: read\n    outputs:")
             self.assertIn("ref: ${{ github.event.pull_request.head.sha || github.sha }}", job)
-            self.assertIn("version=$(python3 scripts/release-image.py next)", job)
+            self.assertIn("version=$(go run ./scripts/release-image next)", job)
             self.assertIn("cache: false", job)
             self.assertIn("package-manager-cache: false", job)
             self.assertNotIn("actions/cache", job)

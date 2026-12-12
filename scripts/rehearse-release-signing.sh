@@ -95,7 +95,7 @@ files = {"oci-layout": b'{"imageLayoutVersion":"1.0.0"}', "index.json": top}
 files.update({"blobs/sha256/" + d.split(":", 1)[1]: data for d, data in blobs.items()})
 open(out, "wb").write(tar_bytes(files))
 PY
-  python3 scripts/release-image.py split "$work/$image.oci.tar" "$work/$image" >/dev/null
+  go run ./scripts/release-image split "$work/$image.oci.tar" "$work/$image" >/dev/null
   cp "$work/$image.oci.tar" "$work/$image/image.oci.tar"
   mkdir "$work/$image/sbom"
   for arch in amd64 arm64; do

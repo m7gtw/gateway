@@ -1036,6 +1036,10 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
           persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
       - name: Pinned BuildKit builder
         run: |
           image=$(python3 -I -c 'import json; print(json.load(open("scripts/ci-tools.lock.json"))["images"]["buildkit"])')
@@ -1048,7 +1052,7 @@ jobs:
         run: |
           # The version the tree declares for its next release, which the
           # image's binary reports; a tag must name it (release.yml).
-          version=$(python3 scripts/release-image.py next)
+          version=$(go run ./scripts/release-image next)
           # The official build carries the vendor's public licence key, so
           # it enforces the editions; source builds keep the empty
           # catalog. Only the public key is in the repository. The script
@@ -1118,7 +1122,7 @@ jobs:
         env:
           GOOS_ONLY: ${{ matrix.goos }}
         run: |
-          version=$(python3 scripts/release-image.py next)
+          version=$(go run ./scripts/release-image next)
           # The official build: the vendor's public licence key is placed for
           # the build, on a clean tree.
           listing=$(RELEASE_BINARIES_GOOS=$GOOS_ONLY RELEASE_TRUST_KEYS=release/licensing/trust-keys.json scripts/build-release-binaries.sh "$RUNNER_TEMP/binaries" "$version")
@@ -1182,7 +1186,7 @@ jobs:
             got=$(cd "$RUNNER_TEMP/executables" && find "./$goos-amd64" "./$goos-arm64" -type f | LC_ALL=C sort | xargs sha256sum | sha256sum | cut -d' ' -f1)
             [ "$got" = "$want" ] || { echo "the $goos executables are not the ones its build job made" >&2; exit 1; }
           done
-          version=$(python3 scripts/release-image.py next)
+          version=$(go run ./scripts/release-image next)
           # The same official build: the licence key placed, a clean tree;
           # the script packs these executables and runs the runner's own,
           # which must report this version and this commit, unmodified.

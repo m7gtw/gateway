@@ -310,7 +310,7 @@ class PublicWorkflows(unittest.TestCase):
         writers = sorted(job for job, block in release.items() if "contents: write" in block)
         self.assertEqual(writers, ["release-page"])
         self.assertIn("needs: [version, publish]", release["release-page"])
-        self.assertIn("release-image.py version --tag", release["version"])
+        self.assertIn("release-image version --tag", release["version"])
         version, evidence = release["version"], release["evidence"]
         self.assertNotIn("needs: version", evidence)
         for job in (version, evidence):

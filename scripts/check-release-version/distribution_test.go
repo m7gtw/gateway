@@ -167,10 +167,15 @@ func TestOfficialImageUsesAndRestoresPublicKey(t *testing.T) {
 	for _, dirty := range []bool{false, true} {
 		root := t.TempDir()
 		put(t, root, "scripts/build-release-image.sh", sourceText(t, "scripts/build-release-image.sh"))
-		put(t, root, "scripts/release-image.py", "") // the archive splitter is tested separately
 		put(t, root, "internal/license/trust-keys.json", `{"version":1,"keys":{}}`)
 		put(t, root, "release/licensing/trust-keys.json", `{"version":1,"keys":{"k1":"official"}}`)
 		dir := t.TempDir()
+		// Exercise the official build, with only the independent splitter stubbed.
+		if err := os.WriteFile(filepath.Join(dir, "go"), []byte(`#!/bin/sh
+[ "$1" = run ] && [ "$2" = ./scripts/release-image ] && [ "$3" = split ] && [ "$#" -eq 5 ]
+`), 0700); err != nil {
+			t.Fatal(err)
+		}
 		seen := filepath.Join(dir, "seen.json")
 		docker := filepath.Join(dir, "docker")
 		if err := os.WriteFile(docker, []byte("#!/bin/sh\ncp internal/license/trust-keys.json \"$SEEN\"\n"), 0700); err != nil {

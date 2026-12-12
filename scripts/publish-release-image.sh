@@ -6,7 +6,7 @@
 #                 image.oci.tar), as the image job scanned it
 #   REPOSITORY    e.g. ghcr.io/<owner>/gateway; a localhost:<port>/<name>
 #                 registry is accepted for a local rehearsal (plain HTTP)
-#   VERSION       the tag without the leading v, checked by release-image.py
+#   VERSION       the tag without the leading v, checked by release-image
 #   INDEX_DIGEST  the index digest the image job reported
 # Needs crane on PATH and registry credentials in the Docker config.
 # REPOSITORY_VISIBILITY (ghcr.io only) is private or public, the repository's
@@ -35,14 +35,10 @@ case "$repository" in
     esac
     ;;
 esac
-field() { python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1]))[sys.argv[2]])' "$dir/image.json" "$1"; }
-sha256() { python3 -I -c 'import hashlib, sys; print(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest())' "$1"; }
 # The archive is the one the image job scanned: same file, same index. The
 # expected digest is the image job's output, not a file of the artifact, and
 # the archive's own index must carry it (every blob checked) before any push.
-if [ "$(field index_digest)" != "$expected" ]; then echo "image.json names another index than the image job" >&2; exit 1; fi
-if [ "$(sha256 "$dir/image.oci.tar")" != "$(field archive_sha256)" ]; then echo "image.oci.tar differs from the scanned archive" >&2; exit 1; fi
-python3 scripts/release-image.py verify "$dir/image.oci.tar" "$expected" --record "$dir/image.json"
+go run ./scripts/release-image verify "$dir/image.oci.tar" "$expected" --record "$dir/image.json" --require-archive-digest
 registry=${repository%%/*}
 path=${repository#*/}
 private_check() {
@@ -52,7 +48,7 @@ private_check() {
   # public too (the owner makes it so with the first public release), so the
   # guard no longer applies.
   if [ "$registry" = ghcr.io ] && [ "$REPOSITORY_VISIBILITY" = private ]; then
-    python3 scripts/release-image.py private --registry "$registry" --repository "$path"
+    go run ./scripts/release-image private --registry "$registry" --repository "$path"
   fi
 }
 private_check

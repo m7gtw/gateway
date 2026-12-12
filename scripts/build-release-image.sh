@@ -52,4 +52,4 @@ set -- --builder "$BUILDX_BUILDER" --platform linux/amd64,linux/arm64 \
 # first push, so the package takes the repository's access list.
 if [ -n "$source_url" ]; then set -- "$@" --label "org.opencontainers.image.source=$source_url"; fi
 docker buildx build "$@" .
-python3 scripts/release-image.py split "$out/image.oci.tar" "$out"
+go run ./scripts/release-image split "$out/image.oci.tar" "$out"

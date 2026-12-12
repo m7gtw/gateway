@@ -106,10 +106,10 @@ jobs:
         run: |
           # The tag's version: the chart is packaged with it, and the release
           # page takes its notes from this commit (scripts/github-release.py).
-          version=$(python3 scripts/release-image.py version --tag "$TAG")
+          version=$(go run ./scripts/release-image version --tag "$TAG")
           # ...that the tree declared for its next release: the pull
           # request's build stamped that version, and this run publishes it.
-          declared=$(python3 scripts/release-image.py next)
+          declared=$(go run ./scripts/release-image next)
           [ "$declared" = "$version" ] || { echo "$TAG names $version, but release/next-version declares $declared at this commit: a tag publishes what the pull request built" >&2; exit 1; }
           # ...and that the tree pins everywhere: the npx package, the
           # executable, the contract, the chart and every deploy example.

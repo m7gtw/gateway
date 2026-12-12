@@ -39,11 +39,9 @@ scripts)
   python3 scripts/test_sdk_compat_harness.py
   python3 scripts/test_certify_prompt_sdk.py
   python3 scripts/test_semgrep_scan.py
-  python3 scripts/test_release_image.py
-  go test -count=1 ./scripts/check-release-version ./scripts/check-dast-reports
+  go test -count=1 ./scripts/release-image ./scripts/check-release-version ./scripts/check-dast-reports
   go test -count=1 ./scripts/new-ee-module
   python3 scripts/test_sign_release_image.py
-  python3 scripts/test_publish_release_image.py
   GATEWAY_TEST_CHART_REGISTRY=1 go test -count=1 ./scripts/publish-release-chart
   python3 scripts/test_github_release.py
   python3 scripts/test_release_assets.py
