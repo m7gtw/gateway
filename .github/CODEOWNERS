@@ -17,7 +17,7 @@
 /scripts/check-release-version/ @m7gtw/maintainers
 /scripts/sign-release-image.sh @m7gtw/maintainers
 /scripts/rehearse-release-signing.sh @m7gtw/maintainers
-/scripts/github-release.py @m7gtw/maintainers
+/scripts/github-release/ @m7gtw/maintainers
 /scripts/backport.sh @m7gtw/maintainers
 
 # Security tooling, its pins and its accepted findings.

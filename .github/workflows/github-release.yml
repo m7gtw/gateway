@@ -2,7 +2,7 @@
 #
 # The release workflow creates the page by itself after it publishes; this
 # one exists to re-create a page (delete it first: the script refuses a tag
-# that already has one). It runs scripts/github-release.py with the
+# that already has one). It runs scripts/github-release with the
 # workflow's GITHUB_TOKEN, so the page's author is the Actions bot, never a
 # person's account, and the body is release/notes/<tag>.md of the branch it
 # is dispatched from, byte for byte.
@@ -48,10 +48,14 @@ jobs:
           # The tag must exist here too, not only on GitHub's side.
           fetch-depth: 0
           fetch-tags: true
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
       - name: Create the release from release/notes/<tag>.md
         env:
           TAG: ${{ inputs.tag }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          git rev-parse --verify -q "refs/tags/$TAG^{commit}" >/dev/null || { echo "no tag $TAG in this repository" >&2; exit 1; }
-          python3 scripts/github-release.py create --final-only --tag "$TAG" >> "$GITHUB_STEP_SUMMARY"
+          commit=$(git rev-parse --verify -q "refs/tags/$TAG^{commit}") || { echo "no tag $TAG in this repository" >&2; exit 1; }
+          go run ./scripts/github-release create --final-only --tag "$TAG" --commit "$commit" >> "$GITHUB_STEP_SUMMARY"

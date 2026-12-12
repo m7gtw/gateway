@@ -120,6 +120,7 @@ release | scripts/*release*.sh
 release | scripts/*release*.py
 release | scripts/release-image/**
 release | scripts/release-assets/**
+release | scripts/github-release/**
 release | scripts/check-release-version/**
 release | scripts/publish-release-chart/**
 release | scripts/backport.sh

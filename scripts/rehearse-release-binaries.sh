@@ -150,31 +150,28 @@ json.dump({"image": f"ghcr.io/m7gtw/gateway:{version}", "index_digest": digest,
                       "certificate_identity": f"https://github.com/m7gtw/gateway/.github/workflows/release.yml@refs/tags/v{version}"}},
           open(out, "w"))
 PY
-python3 -I - "$work/release.json" "$assets" "$version" <<'PY'
-import importlib.util, sys
+go run ./scripts/github-release body --tag "v$version" --repo m7gtw/gateway \
+  --record "$work/release.json" --assets "$assets" > "$work/page.md"
+python3 -I - "$work/assets.json" "$work/page.md" <<'PYTHON'
+import json, sys
 from pathlib import Path
-record, assets, version = sys.argv[1:]
-spec = importlib.util.spec_from_file_location("github_release", "scripts/github-release.py")
-page = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(page)
-listed = page.asset_list(record)
-files = page.check_assets(listed, assets)
-text = page.downloads(listed, "m7gtw/gateway")
-for name, _, _ in listed["files"]:
-    if not name.endswith(".sigstore.json") and f"`{name}`" not in text:
-        sys.exit(f"the page does not list {name}")
+files = json.loads(Path(sys.argv[1]).read_bytes())
+text = Path(sys.argv[2]).read_text(encoding="utf-8")
+for f in files:
+    if not f["name"].endswith(".sigstore.json") and f"`{f['name']}`" not in text:
+        sys.exit("the release page is missing an asset")
 for needle in ("sha256sum --check", "cosign verify-blob --bundle SHA256SUMS.sigstore.json", "gh attestation verify"):
     if needle not in text:
         sys.exit(f"the page lacks: {needle}")
-(Path(assets) / "stray").write_text("x")
-try:
-    page.check_assets(listed, assets)
-except page.Refused:
-    (Path(assets) / "stray").unlink()
-else:
-    sys.exit("the page accepted a file the record does not list")
 print(f"the release page lists and attaches {len(files)} files")
-PY
+PYTHON
+touch "$assets/stray"
+if go run ./scripts/github-release body --tag "v$version" --repo m7gtw/gateway \
+    --record "$work/release.json" --assets "$assets" >/dev/null 2>&1; then
+  echo "the page accepted a file the record does not list" >&2
+  exit 1
+fi
+rm "$assets/stray"
 
 # 6. The workflows.
 python3 scripts/check-workflows.py

@@ -159,11 +159,11 @@ func TestPromotionAndReleasePageWorkflow(t *testing.T) {
 	}
 	contains(t, page, "needs: [version, publish]", "name: release-assets", `--assets "$RUNNER_TEMP/assets"`, "RECORD_SHA256: ${{ needs.publish.outputs.record-sha256 }}", "FINAL_SUMS_SHA256: ${{ needs.publish.outputs.final-sums-sha256 }}", "VERSION: ${{ needs.version.outputs.version }}", `--record "$RUNNER_TEMP/record/release.json" --record-sha256 "$RECORD_SHA256"`)
 	verify := strings.Index(page, "release-assets verify --assets \"$RUNNER_TEMP/assets\" --version \"$VERSION\" \\\n            --sums-sha256 \"$FINAL_SUMS_SHA256\" --final")
-	create := strings.Index(page, "scripts/github-release.py create")
+	create := strings.Index(page, "go run ./scripts/github-release create")
 	if verify < 0 || create < 0 || verify >= create {
 		t.Fatal("release page uses unverified assets")
 	}
-	if number(t, `timeout-minutes: (\d+)`, page)*60 <= 120+number(t, `timeout=(\d+)\)`, string(get(t, "../../scripts/github-release.py"))) {
+	if number(t, `timeout-minutes: (\d+)`, page)*60 <= 120+number(t, `const uploadTimeoutSeconds = (\d+)`, string(get(t, "../../scripts/github-release/publish.go"))) {
 		t.Fatal("runner may interrupt release upload")
 	}
 	// The new native commands run only after the pinned Go setup in each job.

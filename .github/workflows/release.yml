@@ -20,7 +20,7 @@
 #             the GitHub release of the tag, from release/notes/<tag>.md (or
 #             the change log) with the recorded digests and the release files
 #             attached, both checked against the digests the publish job
-#             stated (scripts/github-release.py)
+#             stated (scripts/github-release)
 #
 # The image and the binaries were built from a clean tree with no cache, at
 # release/next-version's version, and each platform's fresh security
@@ -105,7 +105,7 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           # The tag's version: the chart is packaged with it, and the release
-          # page takes its notes from this commit (scripts/github-release.py).
+          # page takes its notes from this commit (scripts/github-release).
           version=$(go run ./scripts/release-image version --tag "$TAG")
           # ...that the tree declared for its next release: the pull
           # request's build stamped that version, and this run publishes it.
@@ -544,7 +544,7 @@ jobs:
     name: GitHub release page
     needs: [version, publish]
     runs-on: ubuntu-24.04
-    # Above the 15 minutes scripts/github-release.py gives gh for the upload:
+    # Above the 15 minutes scripts/github-release gives gh for the upload:
     # the script ends a slow upload itself, never the runner in the middle
     # of it, which would leave a draft to delete by hand.
     timeout-minutes: 20
@@ -588,6 +588,6 @@ jobs:
           # one, then attaches exactly the files the record lists, each
           # checked against its recorded SHA-256, in the call that creates the
           # release: it is published with its files or not at all.
-          python3 scripts/github-release.py create --tag "$TAG" \
+          go run ./scripts/github-release create --resume-verified --tag "$TAG" --commit "$GITHUB_SHA" \
             --record "$RUNNER_TEMP/record/release.json" --record-sha256 "$RECORD_SHA256" \
             --assets "$RUNNER_TEMP/assets" >> "$GITHUB_STEP_SUMMARY"
