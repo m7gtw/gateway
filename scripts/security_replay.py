@@ -39,7 +39,7 @@ Checks, each with a normalized evidence digest so two runs can be compared:
                per-package rules over the packages with platform-specific
                files and cmd/gateway
   syft         CycloneDX source SBOM, non-empty Go and npm inventory, license
-               policy (scripts/check-licenses.py)
+               policy (scripts/check-licenses)
   image        optional: Trivy and Syft over an explicit local image archive
                whose SHA-256 is given; no registry is consulted
   binaries     optional: the release's executables of one architecture
@@ -929,7 +929,13 @@ def check_syft(r, tools, private, root):
     purls = sbom_inventory(out)
     if not any(p.startswith("pkg:golang/") for p in purls) or not any(p.startswith("pkg:npm/") for p in purls):
         raise ReplayError("source SBOM lacks the Go or npm inventory: a required parser was skipped")
-    licenses = r.run([sys.executable, "-I", Path(root) / "scripts/check-licenses.py", out], allowed=(0, 1))
+    # Compile only the manifest-bound Go file and its embedded policy.
+    # A failed build is an unavailable gate, distinct from a rejected license.
+    binary = private / "check-licenses"
+    build_env = {key: value for key, value in r.env.items() if key not in ("GOOS", "GOARCH")}
+    r.run(["go", "build", "-trimpath", "-buildvcs=false", "-o", binary, Path(root) / "scripts/check-licenses/main.go"],
+          env=build_env | {"GO111MODULE": "off", "GOFLAGS": "", "GOWORK": "off", "GOTOOLCHAIN": "local", "GOPROXY": "off"})
+    licenses = r.run([binary, out], allowed=(0, 1))
     return licenses.returncode == 0, {"components": len(purls), "purls_sha256": evidence(purls),
                                       "license_policy": licenses.returncode == 0, "sbom": str(out)}
 

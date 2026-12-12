@@ -15,7 +15,7 @@ spec = importlib.util.spec_from_file_location("check_security_inputs", ROOT / "s
 checker = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(checker)
 FILES = ("scripts/security-inputs.lock.json", "scripts/security-scan.sh", "scripts/install-security-tools.sh",
-         "scripts/security_capture.py", ".gitleaks.toml", ".trivyignore.yaml", "scripts/check-licenses.py",
+         "scripts/security_capture.py", ".gitleaks.toml", ".trivyignore.yaml", "scripts/check-licenses/main.go", "scripts/check-licenses/policy.json",
          "scripts/security_secrets.py", "web/.npmrc",
          "scripts/security_replay.py", "scripts/replay-security-inputs.py",
          "scripts/dead-code.sh", "scripts/dead-code-allow.txt", "scripts/test-support-packages.txt",
@@ -130,8 +130,8 @@ class CheckSecurityInputs(unittest.TestCase):
         text = self.errors()
         self.assertIn("required policy .trivyignore.yaml is not pinned", text)
         self.assertIn("policy scripts/missing.yaml does not exist", text)
-        self.edit("scripts/security_capture.py", '"scripts/check-licenses.py",', "")
-        self.assertIn("INPUTS does not bind policy scripts/check-licenses.py", self.errors())
+        self.edit("scripts/security_capture.py", '"scripts/check-licenses/main.go",', "")
+        self.assertIn("INPUTS does not bind policy scripts/check-licenses/main.go", self.errors())
 
     def test_advisory_sources_must_match_the_capture_and_never_carry_data(self):
         self.edit("scripts/security_capture.py", 'mirror.gcr.io/aquasec/trivy-db:2', 'ghcr.io/aquasecurity/trivy-db:2')

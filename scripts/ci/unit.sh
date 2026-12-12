@@ -82,6 +82,7 @@ scripts)
   SECURITY_REPLAY_REQUIRE_DENIAL=1 python3 -m unittest discover -s scripts -p 'test_security_replay.py'
   python3 scripts/test_check_compose.py
   python3 scripts/test_npm_audit.py
+  go test ./scripts/check-licenses
   SECURITY_INPUTS_REQUIRE_TOOLS=1 python3 scripts/test_check_security_inputs.py
   # The clients.
   python3 -m unittest discover -s clients/python/tests

@@ -22,7 +22,7 @@ TRIVY_DATABASE = "mirror.gcr.io/aquasec/trivy-db:2"
 TRIVY_CHECKS = "mirror.gcr.io/aquasec/trivy-checks:2"
 NPM_REGISTRY = "https://registry.npmjs.org/"
 INPUTS = ("go.mod", "go.sum", "web/package.json", "web/package-lock.json",
-          ".gitleaks.toml", ".trivyignore.yaml", "scripts/check-licenses.py",
+          ".gitleaks.toml", ".trivyignore.yaml", "scripts/check-licenses/main.go", "scripts/check-licenses/policy.json",
           "scripts/security-scan.sh", "scripts/install-security-tools.sh",
           "scripts/security_bundle.py", "scripts/security_capture.py", "scripts/security_go_database.py",
           "scripts/test_process.py", "scripts/security_oci.py", "scripts/security_npm_report.py",

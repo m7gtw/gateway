@@ -249,7 +249,7 @@ The jobs that run the project's code and its dependencies never hold a write tok
 
 | Input | Where it is pinned | Updated by |
 | --- | --- | --- |
-| Actions (`checkout` 7.0.1, `setup-go` 7.1.0, `setup-node` 7.1.0, `setup-python` 7.1.0, `cache` 6.1.0, `upload-artifact` 7.0.2, `download-artifact` 8.0.2, `attest-build-provenance` 4.2.2, `github/codeql-action` 4.39.5 (`init`, `analyze`, `upload-sarif`), `ossf/scorecard-action` 2.6.0 and `dependency-review-action` 5.0.1) | full commit SHA in the workflow, the tag in a comment; each SHA was checked against the upstream tag (an annotated tag dereferenced to its commit), and each action's license is recorded in `scripts/check-licenses.py` | Dependabot |
+| Actions (`checkout` 7.0.1, `setup-go` 7.1.0, `setup-node` 7.1.0, `setup-python` 7.1.0, `cache` 6.1.0, `upload-artifact` 7.0.2, `download-artifact` 8.0.2, `attest-build-provenance` 4.2.2, `github/codeql-action` 4.39.5 (`init`, `analyze`, `upload-sarif`), `ossf/scorecard-action` 2.6.0 and `dependency-review-action` 5.0.1) | full commit SHA in the workflow, the tag in a comment; each SHA was checked against the upstream tag (an annotated tag dereferenced to its commit), and each action's license is recorded in `scripts/check-licenses/policy.json` | Dependabot |
 | Go | `toolchain go1.27.5` in `go.mod` (read by `setup-go`) | by hand, with the image's Go stage |
 | Node | the `node:<version>-alpine` image of the `Dockerfile`, read by the workflow | Dependabot (Docker) |
 | Python | 3.14.7, the interpreter the gate's scripts are qualified on | by hand |

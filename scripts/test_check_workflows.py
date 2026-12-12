@@ -12,7 +12,7 @@ next step requires it too.
 The workflow contracts read the files as text (no PyYAML): the public-only
 workflows refuse to run outside the public repository and start from no
 permission, and the dependency review's license lists mirror
-scripts/check-licenses.py.
+scripts/check-licenses/policy.json.
 """
 import importlib.util
 import json
@@ -265,14 +265,14 @@ def public_build_only_locks(licenses):
     """The lock files of the build-only trees that the public repository
     holds: in the development repository, the ones its export includes; in
     the public one, the ones that exist."""
-    locks = [root.strip("/") + "/package-lock.json" for root in licenses.BUILD_ONLY_ROOTS]
+    locks = [root.strip("/") + "/package-lock.json" for root in licenses["build_only_roots"]]
     manifest = ROOT / "scripts/public-export/manifest.txt"
     if manifest.is_file():
         export = load("export_public", "export-public.py")
         rules, maps = export.parse_manifest(manifest.read_text(encoding="utf-8"))
         missing = [lock for lock in locks if not (ROOT / lock).is_file()]
         if missing:
-            raise AssertionError(f"build-only lock files moved: {missing} (scripts/check-licenses.py, BUILD_ONLY_ROOTS)")
+            raise AssertionError(f"build-only lock files moved: {missing} (scripts/check-licenses/policy.json, BUILD_ONLY_ROOTS)")
         kept = []
         for lock in locks:
             decision = lock in maps
@@ -329,13 +329,13 @@ class PublicWorkflows(unittest.TestCase):
         self.assertIn('go run ./scripts/github-release create --resume-verified --tag "$TAG" --commit "$GITHUB_SHA"', release["release-page"])
 
     def test_dependency_review_mirrors_the_license_policy(self):
-        licenses = load("check_licenses", "check-licenses.py")
+        licenses = json.loads((ROOT / "scripts/check-licenses/policy.json").read_text(encoding="utf-8"))
         text = jobs((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))["dependency-review"]
-        self.assertEqual(sorted(folded(text, "allow-licenses")), sorted(licenses.SHIPPED_OK))
+        self.assertEqual(sorted(folded(text, "allow-licenses")), sorted(licenses["shipped"]))
         # The build-only exceptions: exactly the packages of the build-only
         # trees the public repository holds (the documentation site and the
         # landing) whose license only the build-only policy allows.
-        build_only = licenses.BUILD_ONLY_OK - licenses.SHIPPED_OK
+        build_only = set(licenses["build_only_extra"])
         expected = set()
         for lock in public_build_only_locks(licenses):
             for key, package in json.loads(lock.read_text(encoding="utf-8")).get("packages", {}).items():
@@ -351,15 +351,15 @@ class PublicWorkflows(unittest.TestCase):
 
     def test_every_action_of_the_public_workflows_has_its_license_verified(self):
         # The release's SBOM lists every action of .github/workflows; the
-        # license policy must know each one (scripts/check-licenses.py).
-        licenses = load("check_licenses", "check-licenses.py")
+        # license policy must know each one (scripts/check-licenses/policy.json).
+        licenses = json.loads((ROOT / "scripts/check-licenses/policy.json").read_text(encoding="utf-8"))
         texts = [workflow_text(name) for name in PUBLIC_ONLY]
         texts += [p.read_text(encoding="utf-8") for p in sorted((ROOT / ".github/workflows").glob("*.yml"))]
         texts += [p.read_text(encoding="utf-8") for p in sorted((ROOT / ".github/actions").glob("*/action.yml"))]
         public_ci = ROOT / "scripts/public-export/ci.yml"
         if public_ci.is_file():
             texts.append(public_ci.read_text(encoding="utf-8"))
-        verified = {purl.split("#")[0] for purl in licenses.VERIFIED if purl.startswith("pkg:github/")}
+        verified = {purl.split("#")[0] for purl in licenses["verified"] if purl.startswith("pkg:github/")}
         for text in texts:
             for owner, repo, tag in re.findall(r"uses: ([\w.-]+)/([\w.-]+)(?:/[\w./-]+)?@[0-9a-f]{40} # (v\S+)", text):
                 with self.subTest(action=f"{owner}/{repo}@{tag}"):

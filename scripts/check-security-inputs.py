@@ -59,7 +59,7 @@ GO_SUM = re.compile(r"^h1:[A-Za-z0-9+/]{43}=$")
 SHA256 = re.compile(r"^[a-f0-9]{64}$")
 GO_VERSION = re.compile(r"^v[0-9]+\.[0-9]+\.[0-9]+$")
 RELEASE_VERSION = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+$")
-REQUIRED_POLICIES = (".gitleaks.toml", ".trivyignore.yaml", "scripts/check-licenses.py",
+REQUIRED_POLICIES = (".gitleaks.toml", ".trivyignore.yaml", "scripts/check-licenses/main.go", "scripts/check-licenses/policy.json",
                      "scripts/security-scan.sh", "scripts/security_secrets.py", "web/.npmrc",
                      "scripts/security_replay.py", "scripts/replay-security-inputs.py",
                      # Also part of the binaries verdict: security_replay.py

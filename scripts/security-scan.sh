@@ -22,7 +22,7 @@
 #   compose      the project's own Compose rules (scripts/check-compose.py;
 #                Trivy has no Compose checks), minus .compose-exceptions.yaml
 #   syft         CycloneDX SBOM of the source, in test-results/security/,
-#                and the license policy over it (scripts/check-licenses.py)
+#                and the license policy over it (scripts/check-licenses)
 #   zizmor       GitHub Actions security lint of every workflow
 #                (scripts/check-workflows.py, which every gate mode also runs)
 # Tools come from scripts/install-security-tools.sh. Every scanner, rule set
@@ -197,7 +197,7 @@ SECURITY_TOOLS="$tools" python3 scripts/check-workflows.py --tools "$tools"
 "$tools/syft" scan dir:. --quiet \
   --exclude ./web/node_modules --exclude ./docs-site/node_modules --exclude ./docs-site/dist --exclude ./docs-site/dist-hosted --exclude ./site/landing/node_modules --exclude ./site/landing/dist --exclude ./site/dist --exclude ./site/build --exclude ./test-results \
   -o "cyclonedx-json=$out/sbom-source.cdx.json"
-python3 scripts/check-licenses.py "$out/sbom-source.cdx.json"
+GO111MODULE=off GOWORK=off GOTOOLCHAIN=local GOPROXY=off GOFLAGS= go run scripts/check-licenses/main.go "$out/sbom-source.cdx.json"
 if [ "${1:-}" = image ]; then
   "$tools/trivy" image --quiet --scanners vuln --severity HIGH,CRITICAL --exit-code 1 "$2"
   "$tools/syft" scan "$2" --quiet -o "cyclonedx-json=$out/sbom-image.cdx.json"

@@ -95,9 +95,10 @@
   "policies": {
     ".gitleaks.toml": "5ea05791dd27979dcea24a16aa91dbdbfede03e15e441c8b27cd43c9cd2b6235",
     ".trivyignore.yaml": "0f0a683f2e9ce1526afc866b3890c206dde1e31ebc6e8c3d610087e152b1d023",
-    "scripts/check-licenses.py": "488af519e9edea50d6d9266ce00ab8cdf7124846e2bc0ef29bd7badfec46daa5",
-    "scripts/security-scan.sh": "ff763f0ec69cfe266d100fc64de00b809ca9515d54a4eea06c3fd9746557294c",
-    "scripts/security_replay.py": "3166a00aaf0f51572165f27bc16a6e074e958f3915b0a7d294c79df44290c8ce",
+    "scripts/check-licenses/main.go": "77a73abbc1ed995bd2579ef209f6d45ee171cfddaa958edc8db80e6583452aa2",
+    "scripts/check-licenses/policy.json": "4a34a823ff865ec71b24d5cd137fb19d21dcebe06f6546632f5033652ca49afc",
+    "scripts/security-scan.sh": "6c7cc069190ff639dcff26bb48a4a85dc44dd02dab0eb821fd215dfa3fcafeac",
+    "scripts/security_replay.py": "d8eddf224658498a59d731cd9c1fe1f096d0a091f0c4cec231126dda7e00b586",
     "scripts/replay-security-inputs.py": "8e5e9e96275061eae22f1ab9c5297f4e41b84b1cfe15e8513feca5ba5fcdedf8",
     "scripts/release-assets/catalog.go": "2dba8b20ff99f66291784450c4700e890ee241638f6ec32807392316bf5f861d",
     "scripts/release-assets/pack.go": "3c1e3073e8fd18e9a266ea0ea278f2248f3a34de3b23ceec270c162bc0604ae0",

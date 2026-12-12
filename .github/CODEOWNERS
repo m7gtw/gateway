@@ -31,7 +31,7 @@
 /scripts/refresh-security-inputs.py @m7gtw/maintainers
 /scripts/replay-security-inputs.py @m7gtw/maintainers
 /scripts/check-workflows.py @m7gtw/maintainers
-/scripts/check-licenses.py @m7gtw/maintainers
+/scripts/check-licenses/ @m7gtw/maintainers
 /scripts/check-pinned-deps.py @m7gtw/maintainers
 /scripts/semgrep-scan.py @m7gtw/maintainers
 /scripts/dead-code.sh @m7gtw/maintainers
