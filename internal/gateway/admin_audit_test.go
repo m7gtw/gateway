@@ -12,16 +12,14 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/m7gtw/gateway/internal/store"
-	"github.com/m7gtw/gateway/internal/testservices"
 )
 
 func TestAdministrativeAuditExplorerWithPostgres(t *testing.T) {
-	url := testservices.Database(t)
+	// The fixture enforces its own clone and open deadlines. Start the audit
+	// operation's deadline once its isolated database is ready.
+	db, url := isolatedPostgresStore(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	// A database of its own (internal/testdatabase), not the shared one.
-	db, cloned := isolatedPostgresStore(t)
-	url = cloned
 	conn, err := pgx.Connect(ctx, url)
 	if err != nil {
 		t.Fatal(err)
