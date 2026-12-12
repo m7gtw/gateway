@@ -26,6 +26,22 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
           python-version: "3.14.7"
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Record the hosted browser and run the Go timing tool tests
+        run: |
+          go test -race ./scripts/go-test-times
+          test -z "$(gofmt -l scripts/go-test-times)"
+          cd /opt/google/chrome
+          find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > "$RUNNER_TEMP/chrome.sha256"
+          google-chrome --version
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: hosted-browser-manifest
+          path: ${{ runner.temp }}/chrome.sha256
+          retention-days: 1
       - name: Verify impact, aggregate and candidate regressions
         run: |
           python3 scripts/test_ci_changes.py
@@ -71,7 +87,7 @@ jobs:
             [[ "$job" =~ ^[0-9]+$ && "$result" = success ]]
             gh api --allow-escape-sequences "repos/$REPOSITORY/actions/jobs/$job/logs" > "$RUNNER_TEMP/race-logs/$job.log"
           done < "$RUNNER_TEMP/race-logs/jobs"
-          python3 scripts/go-test-times.py "$RUNNER_TEMP"/race-logs/*.log > "$RUNNER_TEMP/go-test-times.json"
+          go run ./scripts/go-test-times "$RUNNER_TEMP"/race-logs/*.log > "$RUNNER_TEMP/go-test-times.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: inputs.race_run != ''
         with:
