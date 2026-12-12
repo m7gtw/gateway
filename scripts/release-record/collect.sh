@@ -18,12 +18,31 @@ root_oid=$(jq -er '.sha|select(test("^[0-9a-f]{40}$"))' <<<"$ref")
 source_sha=$(git rev-parse "refs/tags/$tag^{commit}")
 [[ "$(git show "$source_sha:release/next-version")" == "$version" ]]
 git merge-base --is-ancestor "$source_sha" "$base"
-# Identify the merged internal candidate PR by its source and protected target,
-# independently of its branch name. The tag's release.yml already enforced
-# its gates. This record links the published page back to that successful CI.
-api "commits/$source_sha/pulls" -f per_page=100 > "$out/prs.json"
-branch=$(jq -er --arg r "$repo" --arg sha "$source_sha" --arg line "release/${version%.*}" '
- select(length<100)|[.[]|select(.state=="closed" and .merged_at!=null and .base.repo.full_name==$r and (.base.ref=="main" or .base.ref==$line) and .head.repo.full_name==$r and .head.sha==$sha)]|select(length==1)|.[0].head.ref|select(type=="string" and length>0)' "$out/prs.json")
+# Reuse the release gate's exact PR, base, run, attempt and matrix contract.
+parent=$(git show -s --format=%P "$source_sha")
+[[ "$parent" =~ ^[a-f0-9]{40}$ ]]
+branches=()
+for target in main "release/${version%.*}"; do
+  if git show-ref --verify --quiet "refs/remotes/origin/$target" && git merge-base --is-ancestor "$source_sha" "refs/remotes/origin/$target"; then branches+=("$target"); fi
+done
+((${#branches[@]} > 0))
+targets=$(IFS=,; echo "${branches[*]}")
+# The verifier runs from the protected base. A newer job inventory cannot
+# retrospectively approve a release governed by a different one.
+git diff --quiet "$source_sha" "$base" -- scripts/check-integrated-ci
+GOWORK=off GOTOOLCHAIN=local go build -mod=readonly -o "$out/candidate-tool" ./scripts/check-integrated-ci
+candidate(){ GITHUB_STEP_SUMMARY= "$out/candidate-tool" candidate --repository "$repo" --sha "$source_sha" --base "$parent" --branches "$targets" "$@" >&2; }
+candidate --github-output "$out/candidate-run"
+ci_receipt=$(sed -n 's/^receipt=//p' "$out/candidate-run")
+[[ "$ci_receipt" =~ ^[1-9][0-9]*/[1-9][0-9]*$ ]]
+ci=${ci_receipt%/*}
+build_record(){
+  api "actions/runs/$ci/artifacts" -f per_page=100 | jq -er --argjson id "$ci" --arg sha "$source_sha" '
+    select(.total_count==(.artifacts|length))|[.artifacts[]|select(.name=="release-build-record")]|select(length==1)|.[0]|
+    select(.expired==false and .size_in_bytes>0 and .workflow_run.id==$id and .workflow_run.head_sha==$sha)|
+    [(.id|select(.>0)),(.digest|select(test("^sha256:[a-f0-9]{64}$"))),(.created_at|sub("\\.[0-9]+Z$";"Z")|fromdateiso8601)]|@tsv'
+}
+IFS=$'\t' read -r build_id build_hash build_time < <(build_record)
 find_run(){
  local workflow=$1 event=$2 line=$3
  api "actions/workflows/$workflow/runs" -f event="$event" -f branch="$line" -f head_sha="$source_sha" -f per_page=100 |
@@ -31,7 +50,6 @@ find_run(){
  select(.total_count==(.workflow_runs|length))|[.workflow_runs[]|select(.repository.full_name==$repo and .head_repository.full_name==$repo and .event==$event and .path==$p and .head_sha==$sha and .head_branch==$branch)]|max_by(.id)|select(.status=="completed" and .conclusion=="success" and .id>0 and .run_attempt>=1 and .run_attempt<=20)|[.id,.run_attempt]|@tsv'
 }
 IFS=$'\t' read -r run attempt < <(find_run release.yml push "$tag")
-IFS=$'\t' read -r ci ci_attempt < <(find_run ci.yml pull_request "$branch")
 api "actions/runs/$run/artifacts" -f per_page=100 > "$out/artifacts.json"
 IFS=$'\t' read -r artifact hash created < <(jq -er --argjson id "$run" --arg sha "$source_sha" '
  select(.total_count==(.artifacts|length))|[.artifacts[]|select(.name=="release-record" and .expired==false)]|select(length==1)|.[0]|
@@ -39,7 +57,7 @@ IFS=$'\t' read -r artifact hash created < <(jq -er --argjson id "$run" --arg sha
  [.id,(.digest|select(test("^sha256:[a-f0-9]{64}$"))),.created_at]|@tsv' "$out/artifacts.json")
 # GitHub's artifacts endpoint covers all attempts. Bind the ZIP to an actual
 # successful protected publish job in its creation window, also on page-only retries.
-owned=0
+owned=0; first_evidence=0
 for ((n=attempt;n>0;n--));do
  jobs="$out/jobs-$n.json"
  api "actions/runs/$run/attempts/$n/jobs" -f per_page=100 > "$jobs"
@@ -47,8 +65,17 @@ for ((n=attempt;n>0;n--));do
  def stamp: sub("\\.[0-9]+Z$";"Z")|fromdateiso8601;
  select(.total_count==(.jobs|length))|[.jobs[]|select(.run_id==$run and .run_attempt==$attempt and .name=="Push to GHCR (private), record the digest" and .status=="completed" and .conclusion=="success" and ((.started_at|stamp)<=($created|stamp)) and ((.completed_at|stamp)>=($created|stamp)))]|length' "$jobs")
  owned=$((owned+count))
+ when=$(jq -er --argjson run "$run" --argjson attempt "$n" '
+   [.jobs[]|select(.run_id==$run and .run_attempt==$attempt and .name=="The candidate qualified this commit" and .status=="completed" and .conclusion=="success")|.started_at|sub("\\.[0-9]+Z$";"Z")|fromdateiso8601]|min//0' "$jobs")
+ if ((when>0 && (first_evidence==0 || when<first_evidence))); then first_evidence=$when; fi
 done
-(( owned == 1 ))
+(( owned == 1 && first_evidence>0 && build_time<first_evidence ))
+# The protected evidence job resolved the newest complete PR attempt and its
+# named immutable artifact. An attempt or replacement published later cannot
+# retroactively become the origin of this release's build.
+qualified_at=$(api "actions/runs/$ci/attempts/${ci_receipt#*/}" | jq -er --argjson id "$ci" --argjson attempt "${ci_receipt#*/}" --arg h "$source_sha" --arg repo "$repo" '
+ select(.id==$id and .run_attempt==$attempt and .event=="pull_request" and .path==".github/workflows/ci.yml" and .head_sha==$h and .repository.full_name==$repo and .head_repository.full_name==$repo and .conclusion=="success" and .status=="completed")|.updated_at|sub("\\.[0-9]+Z$";"Z")|fromdateiso8601')
+(( qualified_at<first_evidence ))
 api "actions/artifacts/$artifact/zip" > "$out/record.zip"
 api "releases/tags/$tag" > "$out/page.json"
 GOWORK=off GOTOOLCHAIN=local go build -mod=readonly -o "$out/record-tool" ./scripts/release-record
@@ -86,6 +113,8 @@ if [[ "$mode" == verify ]];then
    git show "$head:$path" | cmp - "$out/tagged/$path"
  done < "$out/paths"
 fi
-[[ "$(find_run release.yml push "$tag")" == "$run"$'\t'"$attempt" && "$(find_run ci.yml pull_request "$branch")" == "$ci"$'\t'"$ci_attempt" ]]
+[[ "$(find_run release.yml push "$tag")" == "$run"$'\t'"$attempt" ]]
+candidate --expect "$ci_receipt"
+[[ "$(build_record)" == "$build_id"$'\t'"$build_hash"$'\t'"$build_time" ]]
 [[ "$(api "git/ref/tags/$tag" | jq -er .object.sha)" == "$root_oid" ]]
-jq -n --arg tag "$tag" --arg sha "$source_sha" --argjson run "$run" --argjson attempt "$attempt" --argjson ci "$ci" --argjson artifact "$artifact" --arg digest "$hash" '{tag:$tag,source_sha:$sha,release_run_id:$run,release_attempt:$attempt,candidate_ci_id:$ci,record_artifact_id:$artifact,record_artifact_digest:$digest}' > "$out/receipt.json"
+jq -n --arg tag "$tag" --arg sha "$source_sha" --argjson run "$run" --argjson attempt "$attempt" --argjson ci "$ci" --argjson ci_attempt "${ci_receipt#*/}" --argjson build "$build_id" --arg build_hash "$build_hash" --argjson artifact "$artifact" --arg digest "$hash" '{tag:$tag,source_sha:$sha,release_run_id:$run,release_attempt:$attempt,candidate_ci_id:$ci,candidate_attempt:$ci_attempt,build_artifact_id:$build,build_artifact_digest:$build_hash,record_artifact_id:$artifact,record_artifact_digest:$digest}' > "$out/receipt.json"
