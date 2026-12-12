@@ -92,7 +92,7 @@ jobs:
           set -euo pipefail
           [[ "$(git rev-parse HEAD)" == "$BASE" && "$(git show -s --format=%P "$GITHUB_SHA")" == "$BASE" ]] || exit 0
           [[ -f scripts/check-integrated-ci/candidate.go ]] || exit 0
-          if ! git diff --quiet "$BASE" "$GITHUB_SHA" -- .github scripts go.mod go.sum go.work go.work.sum; then exit 0; fi
+          if ! git diff --quiet "$BASE" "$GITHUB_SHA" -- .github scripts go.mod go.sum go.work go.work.sum .semgrepignore .semgrep-exceptions.yaml; then exit 0; fi
           if git diff --quiet "$BASE" "$GITHUB_SHA" -- release/next-version; then exit 0; fi
           echo "eligible=true" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -112,7 +112,7 @@ jobs:
           if run=$(GOWORK=off GOTOOLCHAIN=local go run -mod=readonly ./scripts/check-integrated-ci \
               --candidate-base "$BASE" --repository "$REPO" --sha "$GITHUB_SHA" --branches main) && [[ "$run" =~ ^[1-9][0-9]*$ ]]; then
             # These tests already passed in the full PR. The push always runs
-            # its own history, privacy and Semgrep checks on the integrated SHA.
+            # its own history and privacy checks on the integrated SHA.
             echo "run=$run" >> "$GITHUB_OUTPUT"
             echo 'off=false' >> "$GITHUB_OUTPUT"
             echo 'race=[]' >> "$GITHUB_OUTPUT"
@@ -898,6 +898,8 @@ jobs:
 
   semgrep:
     name: Semgrep
+    needs: qualified-push
+    if: ${{ !cancelled() && (needs.qualified-push.result != 'success' || needs.qualified-push.outputs.run == '') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -1458,12 +1460,14 @@ jobs:
           own = os.environ["OWN_PR"] == "true"
           build = flag("build") and (os.environ["EVENT"] == "workflow_dispatch" or (pr and own))
           policy = json.loads(plan["policy"])
-          expected = {"qualified-push", "changes", "hygiene", "semgrep"}
+          expected = {"qualified-push", "changes", "hygiene"}
           receipt = plan.get("reused", "")
           if receipt != needs.get("qualified-push", {}).get("outputs", {}).get("run", ""):
               sys.exit("The selection differs from the independent push receipt")
           if receipt and (os.environ.get("PROTECTED_PUSH") != "true" or not receipt.isascii() or not receipt.isdecimal() or not flag("candidate")):
               sys.exit("Invalid integrated candidate receipt")
+          if not receipt:
+              expected.add("semgrep")
           if not policy["prose"] and not receipt:
               expected.add("security-scan")
           static = policy["static_parts"]

@@ -115,6 +115,11 @@ class RequiredCheck(unittest.TestCase):
         self.assertRegex(steps, r"uses: actions/checkout@[^\n]+\n        if: steps.event.outputs.protected == 'true'")
         self.assertIn("- id: range\n        if: steps.event.outputs.protected == 'true'", steps)
 
+    def test_semgrep_scans_if_qualification_fails_or_supplies_no_receipt(self):
+        job = jobs_of(WORKFLOW)["semgrep"]
+        self.assertIn("    needs: qualified-push\n", job)
+        self.assertIn("    if: ${{ !cancelled() && (needs.qualified-push.result != 'success' || needs.qualified-push.outputs.run == '') }}\n", job)
+
     def test_editorial_verdict_refuses_a_skipped_or_missing_selected_job(self):
         text = jobs_of(WORKFLOW)["ci"]
         rule = textwrap.dedent(text.split("python3 -I - <<'PY'\n", 1)[1].split("\n          PY", 1)[0])
@@ -124,9 +129,11 @@ class RequiredCheck(unittest.TestCase):
                 for name in jobs_of(WORKFLOW) if name != "ci"}
         base["changes"]["outputs"] = {"editorial": "true", "policy": json.dumps({"prose": True, "static_parts": [], "unit_parts": [], "contracts": False}), "go": "false", "race": "[]", "fuzz": "false",
                                       "console": "false", "site": "true", "build": "false"}
-        for result in ("success", "skipped", "cancelled", "missing"):
+        for result in ("success", "skipped", "cancelled", "missing", "missing scan"):
             reports = dict(base)
-            if result == "missing":
+            if result == "missing scan":
+                reports["semgrep"] = {"result": "skipped"}
+            elif result == "missing":
                 del reports["site"]
             else:
                 reports["site"] = {"result": result}
@@ -149,8 +156,8 @@ class RequiredCheck(unittest.TestCase):
         text = jobs_of(WORKFLOW)["ci"]
         rule = textwrap.dedent(text.split("python3 -I - <<'PY'\n", 1)[1].split("\n          PY", 1)[0])
         policy = {"prose": False, "extended": False, "contracts": False, "static_parts": [], "unit_parts": []}
-        required = {"qualified-push", "changes", "hygiene", "semgrep", "private-lists"}
-        for invalid in (None, "hygiene", "semgrep", "private-lists", "qualified-push", "receipt", "base", "candidate"):
+        required = {"qualified-push", "changes", "hygiene", "private-lists"}
+        for invalid in (None, "hygiene", "private-lists", "qualified-push", "receipt", "base", "candidate"):
             with self.subTest(invalid=invalid):
                 reports = {name: {"result": "success" if name in required else "skipped"}
                            for name in jobs_of(WORKFLOW) if name != "ci"}
