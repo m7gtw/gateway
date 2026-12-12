@@ -65,8 +65,8 @@ jobs:
     timeout-minutes: 3
     permissions:
       contents: read
-      actions: read
-      pull-requests: read
+      actions: read # check the workflow run and its jobs
+      pull-requests: read # identify the integrated pull request and its protected base
     outputs:
       run: ${{ steps.reuse.outputs.run }}
       policy: ${{ steps.reuse.outputs.policy }}

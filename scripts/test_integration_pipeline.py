@@ -123,14 +123,13 @@ class Tests(unittest.TestCase):
 
     def test_the_commands_follow_the_changed_files(self):
         changed = ["internal/gateway/server.go", "internal/gateway/server_test.go", "cmd/gateway/main.go",
-                   "scripts/dast-scan.py", "scripts/test_release_evidence.py", "scripts/release-evidence.py",
+                   "scripts/dast-scan.py", "scripts/check-integrated-ci/evidence_test.go", "scripts/check-integrated-ci/evidence.go",
                    "web/tests/clientConnect.test.mjs", "README.md", "internal/store/testdata/x/x.go",
                    "scripts/no-such-file.py"]
         self.assertEqual(pipeline.test_commands(changed), [
             "npm --prefix web run build >/dev/null",
-            "go test -count=1 ./cmd/gateway ./internal/gateway",
+            "go test -count=1 ./cmd/gateway ./internal/gateway ./scripts/check-integrated-ci",
             "python3 scripts/test_dast_scan.py",
-            "python3 scripts/test_release_evidence.py",
             "node --test web/tests/clientConnect.test.mjs"])
         self.assertEqual(pipeline.test_commands(["README.md", "docs/ci.md"]), [])
 

@@ -131,9 +131,11 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
+      pull-requests: read # identify the merged candidate on its protected base
       actions: read # this commit's CI runs, their jobs and their build record
     outputs:
       run-id: ${{ steps.run.outputs.run-id }}
+      receipt: ${{ steps.run.outputs.receipt }}
       index-digest: ${{ steps.record.outputs.index-digest }}
       amd64-sha256: ${{ steps.record.outputs.amd64-sha256 }}
       arm64-sha256: ${{ steps.record.outputs.arm64-sha256 }}
@@ -147,13 +149,19 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - *check-tag-ancestry
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
       - id: run
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
+          BRANCHES: ${{ steps.ancestry.outputs.branches }}
         run: |
           # All mandatory jobs and the artifacts belong to the same candidate.
-          python3 scripts/release-evidence.py check --repository "$REPOSITORY" --sha "$GITHUB_SHA" \
+          parent=$(git show -s --format=%P "$GITHUB_SHA")
+          go run ./scripts/check-integrated-ci candidate --base "$parent" --branches "$BRANCHES" --repository "$REPOSITORY" --sha "$GITHUB_SHA" \
             --github-output "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -166,7 +174,7 @@ jobs:
         env:
           TAG: ${{ github.ref_name }}
         run: |
-          python3 scripts/release-evidence.py record --record "$RUNNER_TEMP/record/build.json" \
+          go run ./scripts/check-integrated-ci record --record "$RUNNER_TEMP/record/build.json" \
             --sha "$GITHUB_SHA" --version "${TAG#v}" --github-output "$GITHUB_OUTPUT" >> "$GITHUB_STEP_SUMMARY"
 
   publish:
@@ -179,6 +187,7 @@ jobs:
     # stolen write token can push a tag, but not publish without it.
     environment: release
     permissions:
+      pull-requests: read # recheck the same integrated candidate after approval
       contents: read
       packages: write # pushes the image and the chart to GHCR
       # Used only when the repository is public: the job's OIDC token
@@ -290,7 +299,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           BRANCHES: ${{ steps.ancestry.outputs.branches }}
-        run: go run ./scripts/check-integrated-ci --repository "$REPO" --sha "$GITHUB_SHA" --branches "$BRANCHES" >> "$GITHUB_STEP_SUMMARY"
+          RECEIPT: ${{ needs.evidence.outputs.receipt }}
+        run: |
+          set -euo pipefail
+          : "${RECEIPT:?missing qualified candidate receipt}"
+          parent=$(git show -s --format=%P "$GITHUB_SHA")
+          go run ./scripts/check-integrated-ci candidate --base "$parent" --branches "$BRANCHES" --repository "$REPO" --sha "$GITHUB_SHA" --expect "$RECEIPT"
+          go run ./scripts/check-integrated-ci --repository "$REPO" --sha "$GITHUB_SHA" --branches "$BRANCHES" >> "$GITHUB_STEP_SUMMARY"
       - name: Registry login (GITHUB_TOKEN)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

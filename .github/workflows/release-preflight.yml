@@ -1,0 +1,77 @@
+name: Release preflight
+run-name: Release evidence for ${{ inputs.sha }}
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: Full commit SHA proposed for the tag
+        required: true
+        type: string
+concurrency:
+  group: release-preflight-${{ inputs.sha }}
+  cancel-in-progress: false
+permissions: {}
+jobs:
+  verify:
+    name: Verify release evidence
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    permissions:
+      contents: read # check out trusted main and read candidate ancestry
+      actions: read # check the workflow run and its jobs
+      pull-requests: read # inspect the PR integrated on the protected release line
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Start on main to validate ancestry before running code from the candidate.
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - id: range
+        name: Verify candidate ancestry before selecting the release tree
+        env:
+          SHA: ${{ inputs.sha }}
+        run: |
+          set -euo pipefail
+          [[ "$SHA" =~ ^[a-f0-9]{40}$ ]]
+          version=$(git show "$SHA:release/next-version")
+          [[ "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-rc\.[1-9][0-9]*)?$ ]]
+          line="release/${BASH_REMATCH[1]}.${BASH_REMATCH[2]}"
+          branches=()
+          if git merge-base --is-ancestor "$SHA" refs/remotes/origin/main; then branches+=(main); fi
+          if git rev-parse -q --verify "refs/remotes/origin/$line^{commit}" >/dev/null && git merge-base --is-ancestor "$SHA" "refs/remotes/origin/$line"; then branches+=("$line"); fi
+          (( ${#branches[@]} > 0 ))
+          refs=$(IFS=,; echo "${branches[*]}")
+          parent=$(git show -s --format=%P "$SHA")
+          echo "branches=$refs" >> "$GITHUB_OUTPUT"
+          echo "parent=$parent" >> "$GITHUB_OUTPUT"
+          # The tag uses this protected commit's verifier, job inventory and toolchain.
+          git checkout --detach "$SHA"
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Verify candidate and integrated push without publishing
+        env:
+          SHA: ${{ inputs.sha }}
+          REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          TRUSTED_SHA: ${{ github.sha }}
+          PARENT: ${{ steps.range.outputs.parent }}
+          BRANCHES: ${{ steps.range.outputs.branches }}
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == "$SHA" ]]
+          if [[ -f scripts/check-integrated-ci/evidence.go ]]; then
+            go run ./scripts/check-integrated-ci candidate --repository "$REPO" --sha "$SHA" --base "$PARENT" --branches "$BRANCHES"
+          else
+            # A maintenance line created before the Go migration still uses its own verifier.
+            legacy=release-evidence.py
+            python3 -I "scripts/$legacy" check --repository "$REPO" --sha "$SHA"
+          fi
+          if [[ ! -f scripts/check-integrated-ci/main.go ]]; then
+            # Older tags may predate the independent integrated-push check.
+            git checkout --detach "$TRUSTED_SHA"
+          fi
+          go run ./scripts/check-integrated-ci --repository "$REPO" --sha "$SHA" --branches "$BRANCHES" >> "$GITHUB_STEP_SUMMARY"

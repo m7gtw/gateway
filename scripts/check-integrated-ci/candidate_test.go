@@ -10,7 +10,7 @@ func TestCandidateReuse(t *testing.T) {
 	const repo = "org/gateway"
 	base := strings.Repeat("b", 40)
 	type object = map[string]any
-	for _, bad := range []string{"", "fork", "other base ref", "native merge", "open PR", "ambiguous PR", "dispatch", "newer pending", "unrelated workflow", "wrong SHA", "other branch", "missing privacy", "skipped marker", "wrong base", "superseded job", "missing release build", "missing run id", "absent list", "missing matrix member", "run changed", "stale CI"} {
+	for _, bad := range []string{"", "fork", "other base ref", "other base SHA", "native merge", "open PR", "ambiguous PR", "dispatch", "newer pending", "unrelated workflow", "wrong SHA", "other branch", "missing privacy", "skipped marker", "wrong base", "superseded job", "missing release build", "missing run id", "absent list", "missing matrix member", "run changed", "stale CI"} {
 		t.Run(bad, func(t *testing.T) {
 			ref := func(name, commit string) object {
 				return object{"ref": name, "sha": commit, "repo": object{"full_name": repo}}
@@ -33,6 +33,8 @@ func TestCandidateReuse(t *testing.T) {
 				pr["head"].(object)["repo"] = object{"full_name": "fork/gateway"}
 			case "other base ref":
 				pr["base"].(object)["ref"] = "release/1.0"
+			case "other base SHA":
+				pr["base"].(object)["sha"] = sha
 			case "native merge":
 				pr["merge_commit_sha"] = base
 			case "open PR":
@@ -72,18 +74,18 @@ func TestCandidateReuse(t *testing.T) {
 			case "missing run id":
 				delete(jobs[3], "run_id")
 			}
+			reads := 0
 			api := func(endpoint string, dst any) error {
 				var pages any
 				switch endpoint {
 				case "repos/" + repo + "/commits/" + sha + "/pulls?per_page=100":
 					pages = [][]object{prs}
 				case "repos/" + repo + "/actions/workflows/ci.yml/runs?branch=candidate&event=pull_request&head_sha=" + sha + "&per_page=100":
-					pages = []object{{"workflow_runs": runs}}
-				case "repos/" + repo + "/actions/runs/23":
-					if bad == "run changed" {
+					reads++
+					if bad == "run changed" && reads == 2 {
 						r["run_attempt"] = 2
 					}
-					pages = []object{r}
+					pages = []object{{"workflow_runs": runs}}
 				case "repos/" + repo + "/actions/runs/23/jobs?filter=all&per_page=100":
 					pages = []object{{"jobs": jobs[:1]}, {"jobs": jobs[1:]}}
 					if bad == "absent list" {

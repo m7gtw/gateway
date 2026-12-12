@@ -118,7 +118,7 @@ class SensitivePaths(unittest.TestCase):
                            ("internal/store/migration_runner.go", "migrations"), ("internal/store/skills_schema.go", "migrations"),
                            (".github/workflows/ci.yml", "workflows"), (".github/workflows/new.yml", "workflows"),
                            ("scripts/sensitive-paths.txt", "workflows"), (".github/ruleset.json", "workflows"),
-                           ("scripts/publish-release-image.sh", "release"), ("scripts/release-evidence.py", "release"),
+                           ("scripts/publish-release-image.sh", "release"), ("scripts/check-integrated-ci/evidence.go", "release"),
                            ("Dockerfile", "release")):
             with self.subTest(path=path):
                 self.assertEqual(self.areas(path), [area])

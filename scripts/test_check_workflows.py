@@ -317,7 +317,7 @@ class PublicWorkflows(unittest.TestCase):
             self.assertIn("github.repository == 'm7gtw/gateway'", job)
             self.assertIn("fetch-depth: 0", job)
         self.assertLess(version.index("&check-tag-ancestry"), version.index("actions/setup-go"))
-        self.assertLess(evidence.index("*check-tag-ancestry"), evidence.index("release-evidence.py check"))
+        self.assertLess(evidence.index("*check-tag-ancestry"), evidence.index("check-integrated-ci candidate"))
         self.assertIn('git merge-base --is-ancestor HEAD refs/remotes/origin/main', version)
         self.assertIn('"${TAG#v}"', evidence)
         self.assertIn("go run ./scripts/check-integrated-ci", version)

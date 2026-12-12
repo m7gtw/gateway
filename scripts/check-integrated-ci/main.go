@@ -53,8 +53,12 @@ type query func(string, any) error
 
 func github(ctx context.Context) query {
 	return func(endpoint string, dst any) error {
-		// The caller permits only an actions endpoint in the validated repository.
-		cmd := exec.CommandContext(ctx, "gh", "api", "--paginate", "--slurp", endpoint) // #nosec G204 -- fixed read-only API endpoint, validated path segments and encoded query values.
+		// All callers construct repository-relative GET endpoints; API-derived
+		// branch names are query encoded. End option parsing before the endpoint.
+		if !strings.HasPrefix(endpoint, "repos/") || strings.ContainsAny(endpoint, "\r\n\x00") {
+			return errors.New("unexpected GitHub API endpoint")
+		}
+		cmd := exec.CommandContext(ctx, "gh", "api", "--paginate", "--slurp", "--", endpoint) // #nosec G204 G702 -- fixed executable and flags; one repository-relative argument after --, never shell input.
 		raw, err := cmd.Output()
 		if err != nil {
 			return fmt.Errorf("read GitHub Actions metadata: %w", err)
@@ -116,10 +120,22 @@ func verify(api query, repository, sha, branch string) (int64, error) {
 	}
 	return latest.ID, nil
 }
-func verifyEligible(api query, repo, sha, branches string, out io.Writer) error {
+func integrationBranches(branches string) ([]string, error) {
 	names := strings.Split(branches, ",")
 	if len(names) > 2 || (len(names) == 2 && (names[0] != "main" || !strings.HasPrefix(names[1], "release/"))) {
-		return errors.New("unexpected integration branches")
+		return nil, errors.New("unexpected integration branches")
+	}
+	for _, name := range names {
+		if !branchPattern.MatchString(name) {
+			return nil, errors.New("invalid integration branch")
+		}
+	}
+	return names, nil
+}
+func verifyEligible(api query, repo, sha, branches string, out io.Writer) error {
+	names, err := integrationBranches(branches)
+	if err != nil {
+		return err
 	}
 	var receipts []string
 	for _, branch := range names {
@@ -135,11 +151,14 @@ func verifyEligible(api query, repo, sha, branches string, out io.Writer) error 
 	if len(receipts) == 0 {
 		return fmt.Errorf("%w for %s on %s", errNoPush, sha, branches)
 	}
-	_, err := fmt.Fprintln(out, strings.Join(receipts, "\n"))
+	_, err = fmt.Fprintln(out, strings.Join(receipts, "\n"))
 	return err
 }
 
 func execute(ctx context.Context, args []string, out io.Writer) error {
+	if len(args) > 0 && (args[0] == "candidate" || args[0] == "record") {
+		return releaseEvidence(github(ctx), args, out)
+	}
 	f := flag.NewFlagSet("check-integrated-ci", flag.ContinueOnError)
 	base := f.String("candidate-base", "", "verify full PR qualification against this pre-push base")
 	repo := f.String("repository", "", "GitHub owner/repository")

@@ -19,7 +19,6 @@ scripts/sandbox.py                          the recorded main checkout's copy on
 # The steps that need the owner's credentials and run no package code.
 git                                         commits, worktrees, pushes
 gh                                          pull requests, runs, the API
-scripts/release-evidence.py                 reads the commit's CI runs through gh (standard library only)
 scripts/cloudflare-env.sh                   the recorded main checkout's copy only (it refuses any other checkout, before the token is read): reads the Cloudflare token; cf_api is one inline Node fetch with Node's built-ins, holding the token
 scripts/integration-pipeline.py             sequences the change's tests (in the runner), the pull request, its required checks, the fast-forward of main and the site deploy's run (git, gh, standard library only)
 scripts/pull_request_body.py                read by the pipeline: what a pull request's description must state (standard library only; it starts nothing)

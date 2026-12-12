@@ -250,7 +250,7 @@ class HostEntryPoints(unittest.TestCase):
 
     def test_the_python_entry_points_start_only_listed_scripts(self):
         allowed = allowlisted()
-        entry_points = ["scripts/integration-pipeline.py", "scripts/release-evidence.py"]
+        entry_points = ["scripts/integration-pipeline.py"]
         for path in entry_points:
             with self.subTest(path=path):
                 code = "\n".join(l for l in (ROOT / path).read_text(encoding="utf-8").splitlines()

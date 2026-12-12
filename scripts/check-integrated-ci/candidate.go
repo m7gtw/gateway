@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -38,62 +39,69 @@ func qualifiedPR(api query, repo, base, head, branch string) (int64, error) {
 	if !repositoryPattern.MatchString(repo) || !commitPattern.MatchString(head) || !commitPattern.MatchString(base) || head == base || branch != "main" {
 		return 0, errors.New("invalid protected main range")
 	}
+	r, err := integratedCandidate(api, repo, base, head, branch)
+	return r.ID, err
+}
+
+func integratedCandidate(api query, repo, base, head, branches string) (run, error) {
+	if !repositoryPattern.MatchString(repo) || !commitPattern.MatchString(head) || !commitPattern.MatchString(base) || head == base {
+		return run{}, errors.New("invalid candidate range")
+	}
+	names, err := integrationBranches(branches)
+	if err != nil {
+		return run{}, err
+	}
 	prefix := "repos/" + repo + "/"
 	var pages [][]candidatePR
 	if err := api(prefix+"commits/"+head+"/pulls?per_page=100", &pages); err != nil {
-		return 0, err
+		return run{}, err
 	}
 	var pr candidatePR
 	for _, page := range pages {
 		for _, p := range page {
-			if p.Number <= 0 || p.MergedAt == "" || p.Base.Ref != branch || p.Base.Repo.Name != repo || p.Head.Repo.Name != repo || p.Head.Ref == "" || p.Head.SHA != head || p.MergeSHA != head {
+			if p.Number <= 0 || p.MergedAt == "" || !slices.Contains(names, p.Base.Ref) || p.Base.SHA != base || p.Base.Repo.Name != repo || p.Head.Repo.Name != repo || p.Head.Ref == "" || p.Head.SHA != head || p.MergeSHA != head {
 				continue
 			}
 			if pr.Number != 0 {
-				return 0, errors.New("multiple matching integrated pull requests")
+				return run{}, errors.New("multiple matching integrated pull requests")
 			}
 			pr = p
 		}
 	}
 	if pr.Number == 0 {
-		return 0, errors.New("no merged pull request for the exact commit")
-	}
-	values := url.Values{"event": {"pull_request"}, "head_sha": {head}, "branch": {pr.Head.Ref}, "per_page": {"100"}}
-	var runs []struct {
-		Runs []run `json:"workflow_runs"`
-	}
-	if err := api(prefix+"actions/workflows/ci.yml/runs?"+values.Encode(), &runs); err != nil {
-		return 0, err
-	}
-	var latest run
-	for _, page := range runs {
-		if page.Runs == nil {
-			return 0, errors.New("missing candidate run list")
-		}
-		for _, r := range page.Runs {
-			if r.Event == "pull_request" && r.Path == workflowPath && r.Repo.Name == repo && r.SHA == head && r.Branch == pr.Head.Ref && r.ID > latest.ID {
-				latest = r
-			}
-		}
-	}
-	if latest.ID == 0 || latest.Attempt <= 0 || !latest.passed() {
-		return 0, errors.New("latest candidate run did not pass")
+		return run{}, errors.New("no merged pull request for the exact commit")
 	}
 	marker := fmt.Sprintf("Qualified changes for PR %d on %s at %s", pr.Number, base, head)
+	return candidateEvidence(api, repo, head, pr.Head.Ref, marker)
+}
+
+// candidateEvidence selects the newest candidate for this exact source. The
+// branch restriction and base receipt are needed when reusing a PR after merge.
+func candidateEvidence(api query, repo, head, branch, baseReceipt string) (run, error) {
+	if !repositoryPattern.MatchString(repo) || !commitPattern.MatchString(head) {
+		return run{}, errors.New("invalid candidate repository or commit")
+	}
+	prefix := "repos/" + repo + "/"
+	values := url.Values{"event": {"pull_request"}, "head_sha": {head}, "per_page": {"100"}}
+	values.Set("branch", branch)
+	latest, err := latestCandidate(api, prefix+"actions/workflows/ci.yml/runs?"+values.Encode(), repo, head, branch)
+	if err != nil {
+		return run{}, err
+	}
 	var jobs []struct{ Jobs []candidateJob }
 	if err := api(prefix+"actions/runs/"+strconv.FormatInt(latest.ID, 10)+"/jobs?filter=all&per_page=100", &jobs); err != nil {
-		return 0, err
+		return run{}, err
 	}
 	// A completed rerun can inherit jobs from earlier attempts. Only the newest
 	// execution of each named job may supply a verdict.
 	latestJobs := map[string]candidateJob{}
 	for _, page := range jobs {
 		if page.Jobs == nil {
-			return 0, errors.New("missing candidate job list")
+			return run{}, errors.New("missing candidate job list")
 		}
 		for _, j := range page.Jobs {
 			if j.ID <= 0 || j.Attempt <= 0 || j.Attempt > latest.Attempt || j.RunID != latest.ID {
-				return 0, errors.New("inconsistent candidate job")
+				return run{}, errors.New("inconsistent candidate job")
 			}
 			prior := latestJobs[j.Name]
 			if j.Attempt > prior.Attempt || j.Attempt == prior.Attempt && j.ID > prior.ID {
@@ -103,13 +111,13 @@ func qualifiedPR(api query, repo, base, head, branch string) (int64, error) {
 	}
 	for _, name := range strings.Split(strings.TrimSpace(jobInventory), "\n") {
 		if !latestJobs[name].passed() {
-			return 0, fmt.Errorf("missing successful candidate job %q", name)
+			return run{}, fmt.Errorf("missing successful candidate job %q", name)
 		}
 	}
 	if latestJobs["CI"].Attempt != latest.Attempt {
-		return 0, errors.New("aggregate result is from an earlier attempt")
+		return run{}, errors.New("aggregate result is from an earlier attempt")
 	}
-	for _, required := range []string{marker, "Confirm the full release candidate"} {
+	for _, required := range []string{"Confirm the full release candidate", baseReceipt} {
 		matches := 0
 		for _, step := range latestJobs["CI"].Steps {
 			if step.Name == required && step.passed() {
@@ -117,15 +125,39 @@ func qualifiedPR(api query, repo, base, head, branch string) (int64, error) {
 			}
 		}
 		if matches != 1 {
-			return 0, fmt.Errorf("missing candidate receipt %q", required)
+			return run{}, fmt.Errorf("missing candidate receipt %q", required)
 		}
 	}
-	var fresh []run
-	if err := api(prefix+"actions/runs/"+strconv.FormatInt(latest.ID, 10), &fresh); err != nil {
-		return 0, err
+	fresh, err := latestCandidate(api, prefix+"actions/workflows/ci.yml/runs?"+values.Encode(), repo, head, branch)
+	if err != nil {
+		return run{}, err
 	}
-	if len(fresh) != 1 || fresh[0] != latest {
-		return 0, errors.New("candidate run changed while reading its jobs")
+	if fresh != latest {
+		return run{}, errors.New("candidate run changed while reading its jobs")
 	}
-	return latest.ID, nil
+	return latest, nil
+}
+
+func latestCandidate(api query, endpoint, repo, head, branch string) (run, error) {
+	var runs []struct {
+		Runs []run `json:"workflow_runs"`
+	}
+	if err := api(endpoint, &runs); err != nil {
+		return run{}, err
+	}
+	var latest run
+	for _, page := range runs {
+		if page.Runs == nil {
+			return run{}, errors.New("missing candidate run list")
+		}
+		for _, r := range page.Runs {
+			if r.Event == "pull_request" && r.Path == workflowPath && r.Repo.Name == repo && r.SHA == head && r.Branch != "" && r.Branch == branch && r.ID > latest.ID {
+				latest = r
+			}
+		}
+	}
+	if latest.ID == 0 || latest.Attempt <= 0 || !latest.passed() {
+		return run{}, errors.New("latest candidate run did not pass")
+	}
+	return latest, nil
 }

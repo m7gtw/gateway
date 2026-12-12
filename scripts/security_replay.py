@@ -50,7 +50,7 @@ Checks, each with a normalized evidence digest so two runs can be compared:
 The artifacts scope (scope="artifacts") runs only syft, image and binaries:
 the release workflow's verdict on what it ships, beside a CI run on the same
 commit whose Security scan job ran every source check (the public CI runs
-scripts/security-scan.sh on every push, and scripts/release-evidence.py
+scripts/security-scan.sh on every push, and the release evidence check
 accepts a tag only when that whole run passed). The capture, its integrity,
 the network denial and go mod verify are the same in both scopes.
 """
