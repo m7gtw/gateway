@@ -1,6 +1,8 @@
 package main
 
 import (
+	"github.com/m7gtw/gateway/scripts/internal/testsigning"
+
 	"bytes"
 	"context"
 	"fmt"
@@ -87,16 +89,7 @@ func (s signer) sign(t *testing.T, mode, v, sum string, env ...string) (string, 
 }
 func (s signer) calls(t *testing.T) [][]string {
 	t.Helper()
-	b, err := os.ReadFile(s.log)
-	if os.IsNotExist(err) {
-		return nil
-	}
-	must(t, err)
-	var calls [][]string
-	for _, l := range strings.Split(strings.TrimSuffix(string(b), "\n"), "\n") {
-		calls = append(calls, strings.Split(strings.TrimSuffix(l, "\x1f"), "\x1f"))
-	}
-	return calls
+	return testsigning.Calls(t, s.log)
 }
 func times(t *testing.T, dir string) map[string]int64 {
 	t.Helper()

@@ -108,7 +108,7 @@ func regularAt(root *os.Root, name string) (*os.File, error) {
 	if !st.Mode().IsRegular() {
 		return nil, errors.New("expected a regular file")
 	}
-	f, err := root.Open(name)
+	f, err := root.OpenFile(name, os.O_RDONLY|regularReadFlags, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -127,6 +127,9 @@ func readLayout(name, scratch string) (*layout, error) {
 	if err != nil {
 		return nil, err
 	}
+	return readLayoutFile(f, scratch)
+}
+func readLayoutFile(f *os.File, scratch string) (*layout, error) {
 	var success bool
 	defer func() {
 		if !success {

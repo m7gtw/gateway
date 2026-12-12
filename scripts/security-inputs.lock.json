@@ -107,7 +107,7 @@
     "scripts/release-assets/README.txt.tmpl": "3421abebf5d91776178736f8b67fd99c52eabec8280f3e4a45f2ad2e712f1c70",
     "scripts/dead-code.sh": "fc59ac7bb3a0235ebb2b90c5b48358f431a6d545c4bc326facfeaeb85072d3da",
     "scripts/dead-code-allow.txt": "42be06628add4990a7c6cd5f230ee02bebdd14f90bedbcbeb812b4b72a08f7e5",
-    "scripts/test-support-packages.txt": "4e9395214786731fc68f7e6afe7eef81397ad9ef91478def59e753de76a08e68",
+    "scripts/test-support-packages.txt": "60b9cef5e265a7f4f364facce0b664ad51e798090febe7c36041ac91dfa167bc",
     "scripts/security_secrets.py": "624350865ae68d69e6e8de5230b2070ec984dae94ed462ecc2a4613ca8a9dd95",
     "web/.npmrc": "5f1ee59111452caac9a5442f3cb5e67be1014c86fd12f0b0ea0379e6ffb37b88",
     "docs-site/.npmrc": "5f1ee59111452caac9a5442f3cb5e67be1014c86fd12f0b0ea0379e6ffb37b88",

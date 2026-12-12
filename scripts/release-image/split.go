@@ -210,26 +210,18 @@ func (l *layout) verify(want, recordPath string, requireArchive bool) error {
 	if err != nil {
 		return err
 	}
-	var fields map[string]json.RawMessage
-	if err := readJSON(data, &fields); err != nil {
+	ids, archive, err := recordedDigests(data)
+	if err != nil {
 		return err
 	}
-	var indexID, archiveID string
-	if json.Unmarshal(fields["index_digest"], &indexID) != nil || indexID != want {
+	if ids[0] != want {
 		return errors.New("record names another index")
 	}
-	if requireArchive || fields["archive_sha256"] != nil {
-		if json.Unmarshal(fields["archive_sha256"], &archiveID) != nil || archiveID != l.archiveHash {
-			return errors.New("archive differs from scanned file")
-		}
+	if (requireArchive || archive != "") && archive != l.archiveHash {
+		return errors.New("archive differs from scanned file")
 	}
-	var scanned map[string]map[string]json.RawMessage
-	if err := json.Unmarshal(fields["platforms"], &scanned); err != nil || len(scanned) != len(images) {
-		return errors.New("wrong scanned platforms")
-	}
-	for p, img := range images {
-		var d string
-		if json.Unmarshal(scanned[p]["manifest_digest"], &d) != nil || d != img.descriptor.Digest {
+	for i, p := range platforms {
+		if ids[i+1] != images[p].descriptor.Digest {
 			return errors.New("the archive's platform manifests differ from the scanned ones")
 		}
 	}

@@ -41,7 +41,6 @@ scripts)
   python3 scripts/test_semgrep_scan.py
   go test -count=1 ./scripts/github-release ./scripts/release-assets ./scripts/release-image ./scripts/check-release-version ./scripts/check-dast-reports
   go test -count=1 ./scripts/new-ee-module
-  python3 scripts/test_sign_release_image.py
   GATEWAY_TEST_CHART_REGISTRY=1 go test -count=1 ./scripts/publish-release-chart
   python3 scripts/test_edition_build.py
   python3 scripts/test_inspect_image.py

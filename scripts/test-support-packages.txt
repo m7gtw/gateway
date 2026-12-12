@@ -13,3 +13,4 @@ internal/gatewaytest
 internal/testservices
 internal/realcall
 internal/testwait
+scripts/internal/testsigning

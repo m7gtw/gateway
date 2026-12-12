@@ -345,3 +345,17 @@ func TestInvalidUTF8OptionalMetadata(t *testing.T) {
 		t.Fatal("accepted malformed index", err)
 	}
 }
+
+func TestSigningRecordIsUnambiguous(t *testing.T) {
+	d := func(s string) string { return "sha256:" + strings.Repeat(s, 64) }
+	raw := fmt.Sprintf(`{"index_digest":"%s","platforms":{"linux/amd64":{"manifest_digest":"%s"},"linux/arm64":{"manifest_digest":"%s"}}}`, d("0"), d("1"), d("2"))
+	ids, _, err := recordedDigests([]byte(raw))
+	if err != nil || strings.Join(ids, " ") != strings.Join([]string{d("0"), d("1"), d("2")}, " ") {
+		t.Fatal(ids, err)
+	}
+	for _, bad := range []string{strings.Replace(raw, `"index_digest":`, `"index_digest":"wrong","index_digest":`, 1), strings.Replace(raw, `"linux/amd64":`, `"linux/amd64":{},"linux/amd64":`, 1), strings.Replace(raw, `"manifest_digest":`, `"manifest_digest":"wrong","manifest_digest":`, 1), strings.Replace(raw, "index_digest", "INDEX_DIGEST", 1), strings.Replace(raw, d("2"), d("1"), 1), raw + "{}", string([]byte{0xff})} {
+		if _, _, err := recordedDigests([]byte(bad)); err == nil {
+			t.Fatal("accepted ambiguous or invalid record", bad)
+		}
+	}
+}

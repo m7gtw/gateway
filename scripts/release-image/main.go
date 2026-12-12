@@ -83,6 +83,11 @@ func run(args []string, root string, out io.Writer) error {
 		}
 		_, err = fmt.Fprintln(out, v)
 		return err
+	case "signing-inputs":
+		if len(args) != 5 {
+			return errors.New("expected image, SBOM and private directories, and both SBOM digests")
+		}
+		return signingInputs(args[0], args[1], args[2], args[3:], out)
 	case "next":
 		if len(args) != 0 {
 			return errors.New("next takes no arguments")

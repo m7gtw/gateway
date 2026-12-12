@@ -33,11 +33,12 @@ if ! printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-rc\.[1-9][0-9]*
 if ! printf '%s' "$revision" | grep -Eq '^[0-9a-f]{40}$'; then echo "invalid revision: a full commit" >&2; exit 2; fi
 issuer=https://token.actions.githubusercontent.com
 . scripts/release-signing.sh
-signing_config=
+private_inputs=$(mktemp -d)
+signing_config=$private_inputs/signing-config.json
 # The trap keeps the script's own status (see scripts/sign-release-assets.sh).
 cleanup() {
   status=$?
-  if [ -n "$signing_config" ]; then rm -f "$signing_config"; fi
+  rm -rf "$private_inputs"
   exit "$status"
 }
 trap cleanup EXIT
@@ -51,8 +52,10 @@ case "$repository" in
       https://github.com/*/.github/workflows/release.yml@refs/tags/v"$version") ;;
       *) echo "CERTIFICATE_IDENTITY must be the release workflow at refs/tags/v$version" >&2; exit 2 ;;
     esac
+    if [ -n "${GITHUB_REPOSITORY:-}" ] && [ "$CERTIFICATE_IDENTITY" != "https://github.com/$GITHUB_REPOSITORY/.github/workflows/release.yml@refs/tags/v$version" ]; then
+      echo "CERTIFICATE_IDENTITY must identify the release repository" >&2; exit 2
+    fi
     # Written once every input is checked, so a refusal reaches no service.
-    signing_config=$(mktemp)
     keyless=1
     set -- --yes --signing-config "$signing_config"
     verify_with() { cosign "$@" --certificate-identity "$CERTIFICATE_IDENTITY" --certificate-oidc-issuer "$issuer"; }
@@ -63,45 +66,51 @@ case "$repository" in
     # The rehearsal never writes to the public transparency log: a signing
     # configuration with no service at all. It keeps cosign's default
     # format (Sigstore bundles), the one the keyless release writes.
-    signing_config=$(mktemp)
-    cosign signing-config create --out "$signing_config" >/dev/null
     set -- --yes --key "$COSIGN_KEY" --signing-config "$signing_config"
     verify_with() { cosign "$@" --key "$COSIGN_PUBLIC_KEY" --insecure-ignore-tlog=true; }
     ;;
   *) echo "the release image is signed on ghcr.io (or a localhost rehearsal registry)" >&2; exit 2 ;;
 esac
-field() { python3 -I -c 'import json, sys; d = json.load(open(sys.argv[1])); print(d["index_digest"] if sys.argv[2] == "index" else d["platforms"][sys.argv[2]]["manifest_digest"])' "$dir/image.json" "$1"; }
-index=$(field index)
-case "$index" in sha256:*) ;; *) echo "image.json has no index digest" >&2; exit 1 ;; esac
-for arch in amd64 arm64; do
-  [ -s "$sboms/sbom-linux-$arch.cdx.json" ] || { echo "missing $sboms/sbom-linux-$arch.cdx.json" >&2; exit 1; }
-  case "$arch" in amd64) name=SBOM_AMD64_SHA256 stated=${SBOM_AMD64_SHA256:-} ;; *) name=SBOM_ARM64_SHA256 stated=${SBOM_ARM64_SHA256:-} ;; esac
-  if [ -z "$stated" ]; then echo "set $name to the SHA-256 the scan job stated for sbom-linux-$arch.cdx.json" >&2; exit 2; fi
-  found=$(python3 -I -c 'import hashlib, sys; print(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest())' "$sboms/sbom-linux-$arch.cdx.json")
-  if [ "$found" != "$stated" ]; then echo "sbom-linux-$arch.cdx.json differs from the digest its scan job stated" >&2; exit 1; fi
-done
+digests=$(go run ./scripts/release-image signing-inputs "$dir" "$sboms" "$private_inputs" \
+  "${SBOM_AMD64_SHA256:-}" "${SBOM_ARM64_SHA256:-}")
+read -r index amd64 arm64 <<EOF
+$digests
+EOF
+if [ -n "${keyless:-}" ] && [ "${GITHUB_ACTIONS:-}" = true ] && [ -z "${INDEX_DIGEST:-}" ]; then
+  echo "missing approved INDEX_DIGEST" >&2; exit 1
+fi
+if [ -n "${INDEX_DIGEST:-}" ] && [ "$index" != "$INDEX_DIGEST" ]; then
+  echo "image index differs from the approved INDEX_DIGEST" >&2; exit 1
+fi
+platform_digest() {
+  case "$1" in amd64) printf '%s\n' "$amd64";; arm64) printf '%s\n' "$arm64";; *) return 2;; esac
+}
 # By digest, never by tag: the tag can move, the digest cannot. --recursive
 # also signs each platform manifest, for clients and admission policies that
 # resolve a platform digest. The annotations bind the version and the commit
 # into the signed payload, so an older signed image under a moved tag fails a
 # verification that asks for this version.
-if [ -n "${keyless:-}" ]; then keyless_signing_config "$signing_config"; fi
+if [ -n "${keyless:-}" ]; then
+  keyless_signing_config "$signing_config"
+else
+  cosign signing-config create --out "$signing_config" >/dev/null
+fi
 with_retries cosign sign "$@" --recursive \
   -a "org.opencontainers.image.version=$version" \
   -a "org.opencontainers.image.revision=$revision" \
   "$repository@$index"
 for arch in amd64 arm64; do
-  with_retries cosign attest "$@" --type cyclonedx --predicate "$sboms/sbom-linux-$arch.cdx.json" \
-    "$repository@$(field "linux/$arch")"
+  with_retries cosign attest "$@" --type cyclonedx --predicate "$private_inputs/sbom-linux-$arch.cdx.json" \
+    "$repository@$(platform_digest "$arch")"
 done
 # Verified as an operator verifies it (https://m7gtw.com/docs/operate/operations/, "Verifying a
 # release image"): the index and each platform manifest carry the version
 # and commit annotations, and each platform has its CycloneDX attestation.
-for ref in "$repository@$index" "$repository@$(field linux/amd64)" "$repository@$(field linux/arm64)"; do
+for ref in "$repository@$index" "$repository@$amd64" "$repository@$arm64"; do
   verify_with verify -a "org.opencontainers.image.version=$version" \
     -a "org.opencontainers.image.revision=$revision" "$ref" >/dev/null
 done
 for arch in amd64 arm64; do
-  verify_with verify-attestation --type cyclonedx "$repository@$(field "linux/$arch")" >/dev/null
+  verify_with verify-attestation --type cyclonedx "$repository@$(platform_digest "$arch")" >/dev/null
 done
 echo "signed $repository@$index ($version, $revision) and attested both platform SBOMs"
