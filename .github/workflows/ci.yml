@@ -112,16 +112,36 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
           cache: false
+      - id: compatible
+        name: Find the exact main cache for unchanged scanner inputs
+        run: |
+          base=refs/remotes/origin/main
+          lock=scripts/security-inputs.lock.json
+          git rev-parse --verify --quiet "$base^{commit}" >/dev/null || exit 0
+          git diff --quiet "$base" HEAD -- go.mod scripts/install-security-tools.sh \
+            scripts/check-malicious-packages.py scripts/check-security-inputs.py || exit 0
+          # Rules and exceptions apply to the source under test. The tools,
+          # installer and advisory snapshots must match before using old bytes.
+          git show "$base:$lock" > "$RUNNER_TEMP/main-scanner-lock.json"
+          cmp -s <(jq -Sc 'del(.policies)' "$RUNNER_TEMP/main-scanner-lock.json") \
+            <(jq -Sc 'del(.policies)' "$lock") || exit 0
+          dir=$(mktemp -d "$GITHUB_WORKSPACE/main-tool-pins.XXXXXXXX")
+          mkdir "$dir/scripts"
+          cp "$RUNNER_TEMP/main-scanner-lock.json" "$dir/$lock"
+          cp scripts/install-security-tools.sh "$dir/scripts/"
+          cp go.mod "$dir/"
+          echo "dir=${dir##*/}" >> "$GITHUB_OUTPUT"
       - id: cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/m7gtw-tooling/bin
-          key: security-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/security-inputs.lock.json', 'scripts/install-security-tools.sh', 'go.mod') }}
+          key: security-tools-${{ runner.os }}-${{ runner.arch }}-${{ steps.compatible.outputs.dir != '' && hashFiles(format('{0}/scripts/security-inputs.lock.json', steps.compatible.outputs.dir), format('{0}/scripts/install-security-tools.sh', steps.compatible.outputs.dir), format('{0}/go.mod', steps.compatible.outputs.dir)) || hashFiles('scripts/security-inputs.lock.json', 'scripts/install-security-tools.sh', 'go.mod') }}
       - if: steps.cache.outputs.cache-hit != 'true'
         run: scripts/install-security-tools.sh
       - id: pack

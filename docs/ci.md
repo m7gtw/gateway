@@ -34,23 +34,24 @@ Each job is one command. "When" says whether a pull request runs it: `always`, o
 | Static checks | `scripts/ci/static.sh checks` | tree rules, documentation and parity, release content, workflow lint, supply chain (malicious packages, dependency capabilities and health), OpenAPI, deployment files | except article-only changes | 4 to 10, 15 |
 | Static go | `scripts/ci/static.sh go` | vet for other systems, formatting, logging, test hygiene, timeouts, dead code | except article-only changes | 15 minute limit |
 | Static deprecated | `scripts/ci/static.sh deprecated` | SA1019 on the native build and applicable cross-builds | except article-only changes | 15 minute limit |
-| Unit scripts | `scripts/ci/unit.sh scripts` | the tests of every script, the clients | except article-only changes | part of 2.5 to 11.5 as one job, 15 |
-| Unit web | `scripts/ci/unit.sh web` | console unit tests, documentation site and landing: tests, builds, link check | except article-only changes | the rest of it, 15 |
+| Unit scripts | `scripts/ci/unit.sh scripts` | the tests of repository scripts and clients | policy selects scripts | part of 2.5 to 11.5 as one job, 15 |
+| Unit web | `scripts/ci/unit.sh web` | console and site unit tests, builds and link check | site or shared changes | the rest of it, 15 |
+| Unit console | `scripts/ci/unit.sh console` | console unit tests | isolated console changes | 15 minute limit |
 | Secrets, commit and description rules, actionlint | workflow steps | gitleaks over the history, task IDs, the description's [verification and review record](#the-pull-requests-description), actionlint | always | 3 to 4, 15 |
 | Personal data and other products' names | `scripts/check-private-data.py`, `scripts/check-neutral-names.py` | two lists kept as repository secrets | always (not from a fork) | 1, 10 |
 | Semgrep | `scripts/semgrep-scan.py` | security rules at a pinned commit | always | 2 to 3, 15 |
-| Security scan 1/2, 2/2 | `scripts/security-scan.sh` | govulncheck, gosec, npm audit, Trivy, licences, with live advisory data | always | 4 to 6 each, 15 |
+| Security scan 1/2, 2/2 | `scripts/security-scan.sh` | govulncheck, gosec, npm audit, Trivy, licences, with live advisory data | code-bearing changes | 4 to 6 each, 15 |
 | Dependency review | `actions/dependency-review-action` | a new dependency with a known vulnerability or a licence outside the policy | always (pull request only) | under 1, 10 |
 | Go tests | `scripts/ci/go.sh unit` | every Go package, no database | `go` | 3 to 11, 20 |
 | PostgreSQL tests 1/2, 2/2 | `scripts/ci/go.sh postgres K/2` | the gateway, the money path and the analytics store against real services | `go` | 6 to 11.5 each, 20 |
-| Prepare Go race compilation | `go test -race -c` | same-run compiled objects for the gateway and its dependencies, bound to the producer by digest | full race matrix | 8 minute limit |
-| Race | `scripts/ci/go.sh race K/12` or `race-changed` | the tests under the race detector, with every service | `race` | not yet measured in this form ([budget](#time-budget)), 20 |
-| Fuzz 1/2, 2/2 | `scripts/ci/go.sh fuzz K/2` | every fuzz target for 20 seconds | `fuzz` | 8.5 to 11, 20 |
+| Prepare Go race compilation | `go test -race -c` | same-run compiled objects for the gateway and its dependencies, bound to the producer by digest | each selected race round | 8 minute limit |
+| Race | `scripts/ci/go.sh race-critical` at delivery and `race K/12` nightly | the tests under the race detector, with every service | `race` | not yet measured in this form ([budget](#time-budget)), 20 |
+| Fuzz 1/2, 2/2 | `scripts/ci/go.sh fuzz K/2` | every fuzz target for 20 seconds | extended regression | 8.5 to 11, 20 |
 | Guards 1, 2 | `scripts/ci/go.sh guards N` | go vet, allocation guards, official SDKs; load profile, packages | `go` | 4.5 to 8.5 each, 15 |
 | Dynamic scan 1 to 3 | `scripts/ci/dast.sh N` | OWASP ZAP against a running gateway, one pass each | `go` | 7 to 11 each, 15 |
 | Dynamic scan floors | `scripts/ci/dast.sh judge` | each profile's floors over its two passes | `go` | under 1, 5 |
-| Browser console 1 to 12 | `scripts/ci/browser.sh console K/12` | the console in a real browser | `console` | not yet measured in this form, 20 |
-| Browser site 1 to 6 | `scripts/ci/browser.sh site K/6` | m7gtw.com as built, in Chromium and WebKit | `site` | not yet measured in this form, 20 |
+| Browser console | `scripts/ci/browser.sh console K/N` (3 delivery, 12 extended) | the console in a real browser | `console` | not yet measured in this form, 20 |
+| Browser site | `scripts/ci/browser.sh site K/N` (1 prose, 2 delivery, 6 extended) | m7gtw.com as built, in Chromium and WebKit | `site` | not yet measured in this form, 20 |
 | Site build | `scripts/build-site.sh` | the build the deploy runs | `site` | 1, 15 |
 | Release image, executables, pack, scan | `scripts/build-release-*.sh`, `scripts/security-scan.sh --artifacts-only` | [the release build](#the-release-build) | `build` (never on a push) | 1.5 to 6 each, 15 |
 | Release build | workflow step | every build job passed; writes the record of every digest | `build` | under 1, 5 |
@@ -74,7 +75,7 @@ Each job is one command. "When" says whether a pull request runs it: `always`, o
 - **A shared input selects everything:** `go.mod`, `go.sum`, a lock file, `.github/`, anything under `scripts/` but a script's own test.
 - **A path no rule names selects everything,** and the job's log says which path it was. Add its rule when you add a new kind of file.
 - Guides run the repository checks. README, release records, hosted documentation and deployment templates also select their Go consumers.
-- **What a pull request skipped runs on `main`.** The push runs every job. A failure there is a gap of the table: fix the failure and the rule together.
+- **Nightly regression on `main`.** The integrated diff selects the same delivery surfaces. The scheduled run exercises the complete regression matrix. If it catches a missed dependency, fix the selector with the regression.
 
 To change what a path selects, edit `RULES` and its test (`scripts/test_ci_changes.py`).
 
