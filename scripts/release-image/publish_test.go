@@ -28,7 +28,7 @@ func TestPublishVerifierProcess(t *testing.T) {
 			os.Exit(0)
 		}
 	}
-	os.Exit(2)
+	t.Fatal("fixture expected the release command after --")
 }
 func TestPublishVisibility(t *testing.T) {
 	for _, tc := range []struct {

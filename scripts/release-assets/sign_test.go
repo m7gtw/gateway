@@ -31,7 +31,7 @@ func TestSignerToolProcess(t *testing.T) {
 			os.Exit(0)
 		}
 	}
-	os.Exit(2)
+	t.Fatal("fixture expected the release command after --")
 }
 
 const identity = "https://github.com/owner/repo/.github/workflows/release.yml@refs/tags/v1.2.3"
