@@ -7,7 +7,7 @@
 #
 # Creates release/<major>.<minor> from the newest v<major>.<minor>.* tag when
 # the branch does not exist, cherry-picks each commit with -x (so the line
-# names the commit of main it came from) and runs the fast gate. It never
+# names the commit of main it came from). It never
 # pushes and never tags: review, push the branch, wait for its push checks,
 # then tag v<major>.<minor>.<patch+1> on it.
 set -eu

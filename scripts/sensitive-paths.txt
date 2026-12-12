@@ -104,9 +104,9 @@ workflows | .github/dependabot.yml
 workflows | .github/CODEOWNERS
 workflows | .zizmor-exceptions.yaml
 workflows | scripts/check-workflows.py
-workflows | scripts/check-main-only-jobs.py
-workflows | scripts/main-only-jobs.txt
-workflows | scripts/rerun-infrastructure-failures.py
+workflows | .github/actions/**
+workflows | scripts/ci/**
+workflows | scripts/ci-changes.py
 workflows | scripts/integration-pipeline.py
 workflows | scripts/pull_request_body.py
 workflows | scripts/sensitive-paths.txt

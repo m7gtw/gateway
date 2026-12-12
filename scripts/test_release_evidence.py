@@ -1,23 +1,18 @@
 #!/usr/bin/env python3
-"""scripts/release-evidence.py: a tag publishes what a passed pull request run built.
+"""scripts/release-evidence.py: a tag needs the pull request's build and main's full run.
 
-The matrix is read from the real workflow and the groups from the real gate;
-the runs and jobs are fixtures shaped like the GitHub API's, and the command
+The runs and jobs are fixtures shaped like the GitHub API's, and the command
 line runs against a stand-in `gh` on PATH. Offline.
 """
 import importlib.util
 import json
 import os
 from pathlib import Path
-import re
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
-from unittest import mock
-import contextlib
-import io
 
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = ROOT / "scripts/release-evidence.py"
@@ -25,166 +20,101 @@ spec = importlib.util.spec_from_file_location("release_evidence", SCRIPT)
 evidence = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(evidence)
 
-WORKFLOW = next(path for path in (ROOT / "scripts/public-export/ci.yml", ROOT / ".github/workflows/ci.yml")
-                if path.is_file() and "\n  release:\n" in path.read_text(encoding="utf-8"))
-CHECKS = ROOT / "scripts/quality-gate-checks.sh"
-DAILY = ROOT / ".github/workflows/daily.yml"
 SHA = "a" * 40
 
 
-def expected():
-    return evidence.expected_jobs(WORKFLOW.read_text(encoding="utf-8"), CHECKS.read_text(encoding="utf-8"),
-                                  DAILY.read_text(encoding="utf-8"))
+def run(id_=7, sha=SHA, event="pull_request", conclusion="success", head="o/r", branch="change", status="completed"):
+    return {"id": id_, "head_sha": sha, "event": event, "status": status, "conclusion": conclusion,
+            "head_branch": branch, "head_repository": {"full_name": head},
+            "html_url": f"https://github.com/o/r/actions/runs/{id_}"}
 
 
-def run(id_=7, sha=SHA, event="pull_request", conclusion="success", head="o/r"):
-    return {"id": id_, "head_sha": sha, "event": event, "status": "completed", "conclusion": conclusion,
-            "head_repository": {"full_name": head}, "html_url": f"https://github.com/o/r/actions/runs/{id_}"}
+def push(id_=8, branch="main", **change):
+    return run(id_, event="push", branch=branch, **change)
 
 
-def jobs(conclusion="success", attempt=1, names=None):
-    names = expected() if names is None else names
+def jobs(conclusion="success", attempt=1):
     return [{"id": attempt * 1000 + i, "name": name, "run_attempt": attempt, "status": "completed",
-             "conclusion": conclusion} for i, name in enumerate(names)]
+             "conclusion": conclusion if name == evidence.BUILD else "success"}
+            for i, name in enumerate(("CI", evidence.BUILD))]
 
 
-class Matrix(unittest.TestCase):
-    def test_the_workflow_covers_every_group_and_shard(self):
-        names = expected()
-        groups = evidence.gate_groups(CHECKS.read_text(encoding="utf-8"))
-        for group in groups:
-            if group in evidence.DAILY:
-                continue
-            self.assertTrue(any(re.fullmatch(rf"Release gate {re.escape(group)}( \d+/\d+)?", n) for n in names), group)
-        self.assertEqual(names[-2:], [evidence.AGGREGATE, evidence.BUILD])
-        self.assertEqual(len(names), len(set(names)))
-        # The race round and the fuzzing run daily, never on the pull request.
-        self.assertFalse(any(n.startswith(("Release gate go-race", "Release gate fuzz")) for n in names), names)
-
-    def test_a_dropped_group_or_shard_is_refused(self):
-        text = WORKFLOW.read_text(encoding="utf-8")
-        checks = CHECKS.read_text(encoding="utf-8")
-        daily = DAILY.read_text(encoding="utf-8")
-        plants = {
-            "group dropped": re.sub(r"\n +- \{group: security,[^\n]*", "", text),
-            "shard dropped": re.sub(r"\n +- \{group: dynamic-scan, shard: 2/3,[^\n]*", "", text),
-            "shard twice": text.replace("{group: dynamic-scan, shard: 2/3,", "{group: dynamic-scan, shard: 1/3,", 1),
-            "shard counts differ": text.replace("{group: dynamic-scan, shard: 2/3,", "{group: dynamic-scan, shard: 2/4,", 1),
-            "a daily group on the pull request too": text.replace("{group: security, shard: \"\",", "{group: fuzz, shard: \"\",", 1),
-            # checks and go run in the same run's Gate jobs, not here.
-            "a group the public release gate does not run": text.replace(
-                "{group: security, shard: \"\",", "{group: checks, shard: \"\",", 1),
-            "unknown group": text.replace("{group: package,", "{group: packaging,", 1),
-            "no release job": text.replace("\n  release:\n", "\n  later:\n", 1),
-        }
-        for name, planted in plants.items():
-            with self.subTest(plant=name):
-                self.assertNotEqual(planted, text)
-                with self.assertRaises(evidence.EvidenceError):
-                    evidence.expected_jobs(planted, checks, daily)
-        # The daily run dropped a group or a shard.
-        for planted in (daily.replace("          - {group: fuzz, shard: 2/2}\n", ""),
-                        daily.replace("{group: go-race, shard: 3/7}", "{group: go-race, shard: 2/7}"),
-                        daily.replace("group: go-race", "group: go-races")):
-            with self.subTest(daily=len(planted)):
-                self.assertNotEqual(planted, daily)
-                with self.assertRaises(evidence.EvidenceError):
-                    evidence.expected_jobs(text, checks, planted)
-        # A group the public release gate adds without a job.
-        grown = checks.replace('public_release_groups="go-race ', 'public_release_groups="lint go-race ', 1)
-        self.assertNotEqual(grown, checks)
-        with self.assertRaises(evidence.EvidenceError):
-            evidence.expected_jobs(text, grown, daily)
+def find(runs, build_jobs=None):
+    return evidence.find_evidence(runs, lambda run_id: jobs() if build_jobs is None else build_jobs, SHA, "o/r")
 
 
 class Verdict(unittest.TestCase):
-    def find(self, runs, by_run):
-        return evidence.find_evidence(runs, lambda run_id: by_run[run_id], SHA, expected(), "o/r")
+    def test_the_pull_request_built_and_main_passed(self):
+        build, full = find([run(), push()])
+        self.assertEqual((build["id"], full["id"]), (7, 8))
 
-    def test_every_job_passed(self):
-        found, reasons = self.find([run()], {7: jobs()})
-        self.assertEqual((found["id"], reasons), (7, []))
+    def test_a_manual_run_is_both(self):
+        build, full = find([run(9, event="workflow_dispatch", branch="main")])
+        self.assertEqual((build["id"], full["id"]), (9, 9))
 
-    def test_a_failed_skipped_or_missing_job_is_not_evidence(self):
-        names = expected()
-        cases = {
-            "failed shard": [dict(j, conclusion="failure") if j["name"] == "Release gate dynamic-scan 2/3" else j for j in jobs()],
-            "failed build": [dict(j, conclusion="failure") if j["name"] == evidence.BUILD else j for j in jobs()],
-            "skipped aggregate": [dict(j, conclusion="skipped") if j["name"] == evidence.AGGREGATE else j for j in jobs()],
-            "missing shard": [j for j in jobs() if j["name"] != "Release gate dynamic-scan 1/3"],
-            "missing build": [j for j in jobs() if j["name"] != evidence.BUILD],
-            "still running": [dict(j, status="in_progress", conclusion=None) if j["name"] == names[0] else j for j in jobs()],
-        }
-        for name, listed in cases.items():
-            with self.subTest(case=name):
-                found, reasons = self.find([run()], {7: listed})
-                self.assertIsNone(found)
-                self.assertTrue(reasons and reasons[0].startswith("run 7: "), reasons)
+    def test_the_workflow_s_job_is_the_one_read(self):
+        text = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+        self.assertIn(f"\n  release-build:\n    name: {evidence.BUILD}\n", text)
 
-    def test_a_shard_rerun_alone_counts_by_its_latest_attempt(self):
-        first = [dict(j, conclusion="failure") if j["name"] == "Release gate dynamic-scan 1/3" else j for j in jobs(attempt=1)]
-        # gh run rerun --failed: attempt 2 reruns the failed shard and the
-        # aggregate that needs it; the others keep their attempt-1 result.
-        second = [j for j in jobs(attempt=2) if j["name"] in ("Release gate dynamic-scan 1/3", evidence.AGGREGATE)]
-        found, reasons = self.find([run()], {7: first + second})
-        self.assertEqual((found["id"], reasons), (7, []))
-        # And the other way round: passed first, failed when rerun.
-        regressed = [dict(j, conclusion="failure") for j in second]
-        found, _ = self.find([run()], {7: jobs(attempt=1) + regressed})
-        self.assertIsNone(found)
+    def refused(self, runs, message, build_jobs=None):
+        with self.assertRaises(evidence.EvidenceError) as caught:
+            find(runs, build_jobs)
+        self.assertIn(message, str(caught.exception))
 
-    def test_only_a_passed_own_pull_request_or_manual_run_on_the_exact_commit(self):
-        for name, runs in {"push to main": [run(event="push")], "other commit": [run(sha="b" * 40)],
-                           "a fork's pull request": [run(head="someone/r")],
-                           "no head repository": [dict(run(), head_repository=None)],
-                           "failed run": [run(conclusion="failure")], "schedule": [run(event="schedule")]}.items():
-            with self.subTest(case=name):
-                found, reasons = self.find(runs, {7: jobs()})
-                self.assertIsNone(found)
-                self.assertTrue(reasons)
-        # The newest passing run is taken when an older one failed.
-        found, _ = self.find([run(id_=7, conclusion="failure"), run(id_=9)], {9: jobs()})
-        self.assertEqual(found["id"], 9)
-        # The pull request run that carries the release jobs is evidence,
-        # and so is a manual run; a run whose release jobs were skipped is not.
-        found, _ = self.find([run()], {7: jobs()})
-        self.assertEqual(found["id"], 7)
-        found, _ = self.find([run(event="workflow_dispatch")], {7: jobs()})
-        self.assertEqual(found["id"], 7)
-        skipped = [dict(j, conclusion="skipped") if j["name"].startswith("Release gate") else j for j in jobs()]
-        found, reasons = self.find([run()], {7: skipped})
-        self.assertIsNone(found)
-        self.assertIn("skipped", reasons[0])
+    def test_without_main_s_run_the_tag_is_refused(self):
+        self.refused([run()], "no passed run of every job")
+
+    def test_a_failed_or_running_main_refuses_at_once(self):
+        self.refused([run(), push(conclusion="failure")], "run 8 (push): failure")
+        self.refused([run(), push(conclusion=None, status="in_progress")], "run 8 (push): in_progress")
+
+    def test_a_push_to_another_branch_is_not_the_full_suite(self):
+        self.refused([run(), push(branch="experiment")], "no passed run of every job")
+        find([run(), push(branch="release/1.4")])
+
+    def test_a_pull_request_that_skipped_the_build_built_nothing(self):
+        self.refused([run(), push()], "no passed run built this commit", build_jobs=jobs("skipped"))
+        self.refused([run(), push()], "no passed run built this commit", build_jobs=[])
+
+    def test_the_latest_attempt_of_the_build_decides(self):
+        find([run(), push()], build_jobs=jobs("failure", attempt=1) + jobs("success", attempt=2))
+        self.refused([run(), push()], "no passed run built this commit",
+                     build_jobs=jobs("success", attempt=1) + jobs("failure", attempt=2))
+
+    def test_a_fork_s_run_or_another_commit_s_is_never_evidence(self):
+        self.refused([run(head="fork/r"), push()], "no passed run built this commit")
+        self.refused([run(sha="b" * 40), push()], "no passed run built this commit")
+        self.refused([run(), push(sha="b" * 40)], "no passed run of every job")
+
+    def test_main_s_push_alone_built_nothing(self):
+        self.refused([push()], "no passed run built this commit")
+
+    def test_the_newest_passed_run_is_taken(self):
+        build, _ = find([run(3), run(5), run(6, conclusion="failure"), push()])
+        self.assertEqual(build["id"], 5)
 
 
 class CommandLine(unittest.TestCase):
-    """The script as the version job runs it, with a stand-in gh."""
+    """The script as the evidence job runs it, with a stand-in gh."""
 
     def setUp(self):
         self.dir = Path(tempfile.mkdtemp(prefix="release-evidence-"))
         self.addCleanup(shutil.rmtree, self.dir, ignore_errors=True)
         (self.dir / "bin").mkdir()
-        files = {evidence.WORKFLOW: WORKFLOW, evidence.CHECKS: CHECKS, evidence.DAILY_WORKFLOW: DAILY}
-        self.fixture = {"files": {k: v.read_text(encoding="utf-8") for k, v in files.items()},
-                        "runs": [run()], "jobs": jobs()}
+        self.fixture = {"runs": [run(), push()], "jobs": jobs()}
         gh = self.dir / "bin/gh"
-        gh.write_text(f"#!{sys.executable}\n" + '''import base64, json, sys
+        gh.write_text(f"#!{sys.executable}\n" + '''import json, sys
 data = json.load(open(sys.argv[0] + ".json"))
-args = sys.argv[1:]
-endpoint = next(a for a in args if a.startswith("repos/"))
-kind = "contents" if "/contents/" in endpoint else "jobs" if "/jobs" in endpoint else "runs"
+endpoint = next(a for a in sys.argv[1:] if a.startswith("repos/"))
+kind = "jobs" if "/jobs" in endpoint else "runs"
 if kind in data.get("fail", []):
     sys.stderr.write("HTTP 502: Bad Gateway" + chr(10))
     sys.exit(1)
-if kind == "contents":
-    path = endpoint.split("/contents/", 1)[1].split("?", 1)[0]
-    print(base64.b64encode(data["files"][path].encode()).decode())
-else:
-    if kind in data.get("garbage", []):
-        print("<html>rate limited</html>")
-    for item in data[kind]:
-        # Pretty-printed, as a gh that ignored tojson would print it.
-        print(json.dumps(item, indent=2) if data.get("pretty") else json.dumps(item))
+if kind in data.get("garbage", []):
+    print("<html>rate limited</html>")
+for item in data[kind]:
+    # Pretty-printed, as a gh that ignored tojson would print it.
+    print(json.dumps(item, indent=2) if data.get("pretty") else json.dumps(item))
 ''')
         gh.chmod(0o755)
 
@@ -195,28 +125,22 @@ else:
                                "--github-output", str(self.dir / "output")],
                               env=env, capture_output=True, text=True, timeout=60)
 
-    def test_passes_names_the_run_and_writes_the_summary(self):
+    def test_passes_names_both_runs_and_writes_the_summary(self):
         done = self.check()
         self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertIn("pull_request run 7 passed all", done.stdout)
-        self.assertIn("passed all", (self.dir / "summary.md").read_text())
-        # The publish job downloads this run's artifacts.
+        self.assertIn("built by pull_request run 7", done.stdout)
+        self.assertIn("every job passed in push run 8", done.stdout)
+        self.assertIn("artifacts are published", (self.dir / "summary.md").read_text())
+        # The publish job downloads the build run's artifacts.
         self.assertEqual((self.dir / "output").read_text(), "run-id=7\n")
 
-    def test_a_run_still_going_refuses_at_once(self):
-        self.fixture["runs"] = [dict(run(), status="in_progress", conclusion=None)]
+    def test_a_refusal_writes_no_output_and_says_what_to_do(self):
+        self.fixture["runs"] = [run(), push(conclusion=None, status="in_progress")]
         done = self.check()
         self.assertEqual(done.returncode, 1)
         self.assertIn("in_progress", done.stderr)
-        self.assertFalse((self.dir / "output").exists())
-
-    def test_refuses_a_failed_shard_or_a_bad_sha(self):
-        self.fixture["jobs"] = [dict(j, conclusion="cancelled") if j["name"] == "Release gate dynamic-scan 1/3" else j
-                                for j in self.fixture["jobs"]]
-        done = self.check()
-        self.assertEqual(done.returncode, 1)
-        self.assertIn("Release gate dynamic-scan 1/3: cancelled", done.stderr)
         self.assertIn("gh run rerun", done.stderr)
+        self.assertFalse((self.dir / "output").exists())
         self.assertEqual(self.check(sha="HEAD").returncode, 1)
 
     def test_pretty_printed_output_still_reads(self):
@@ -225,15 +149,11 @@ else:
         self.assertEqual(done.returncode, 0, done.stderr)
 
     def test_every_broken_answer_fails_closed(self):
-        """A gh failure, an empty file or output that is not JSON refuses
-        the tag with the cause; none reads as an empty, passing answer."""
-        cases = {
-            "gh fails on the runs": ({"fail": ["runs"]}, "failed: HTTP 502"),
-            "gh fails on the jobs": ({"fail": ["jobs"]}, "failed: HTTP 502"),
-            "gh fails on a file": ({"fail": ["contents"]}, "cannot read"),
-            "not JSON": ({"garbage": ["jobs"]}, "not JSON"),
-        }
-        for name, (change, message) in cases.items():
+        """A gh failure or output that is not JSON refuses the tag with the
+        cause; none reads as an empty, passing answer."""
+        for name, (change, message) in {"gh fails on the runs": ({"fail": ["runs"]}, "failed: HTTP 502"),
+                                        "gh fails on the jobs": ({"fail": ["jobs"]}, "failed: HTTP 502"),
+                                        "not JSON": ({"garbage": ["jobs"]}, "not JSON")}.items():
             with self.subTest(case=name):
                 base = dict(self.fixture)
                 self.fixture.update(change)
@@ -241,16 +161,6 @@ else:
                 self.fixture = base
                 self.assertEqual(done.returncode, 1, done.stdout)
                 self.assertIn(message, done.stderr)
-        self.fixture["files"] = dict(self.fixture["files"], **{evidence.CHECKS: ""})
-        done = self.check()
-        self.assertEqual(done.returncode, 1)
-        self.assertIn("is empty", done.stderr)
-
-    def test_a_run_cancelled_while_pending_says_how_to_recover(self):
-        self.fixture["runs"] = [run(conclusion="cancelled")]
-        done = self.check()
-        self.assertEqual(done.returncode, 1)
-        self.assertIn("rerun it whole: gh run rerun <run>, or start a manual run", done.stderr)
 
 
 def record(**change):
@@ -293,61 +203,6 @@ class Record(unittest.TestCase):
                                    "--version", "9.9.9"], capture_output=True, text=True, timeout=60)
             self.assertEqual(done.returncode, 1)
             self.assertIn("not 9.9.9", done.stderr)
-
-
-class Daily(unittest.TestCase):
-    """A red daily run on main (the race round, the fuzzing, the browser
-    suite) fails the check; the tag runs it with --advisory, a warning."""
-
-    def daily(self, id_, conclusion, status="completed", branch="main", when="2026-12-10T04:23:00Z"):
-        return {"id": id_, "status": status, "conclusion": conclusion, "head_branch": branch, "created_at": when,
-                "head_sha": "b" * 40, "html_url": f"https://github.com/o/r/actions/runs/{id_}"}
-
-    def test_the_latest_completed_run_on_main_decides(self):
-        green = self.daily(1, "success", when="2026-12-09T04:23:00Z")
-        red = self.daily(2, "failure")
-        self.assertTrue(evidence.daily_verdict([green])[0])
-        ok, message = evidence.daily_verdict([green, red])
-        self.assertFalse(ok)
-        self.assertIn("ended failure", message)
-        # A later green run clears it; a run still going does not count.
-        self.assertTrue(evidence.daily_verdict([red, self.daily(3, "success", when="2026-12-11T04:23:00Z")])[0])
-        self.assertFalse(evidence.daily_verdict([red, self.daily(4, None, status="in_progress",
-                                                                  when="2026-12-11T04:23:00Z")])[0])
-        # A cancelled run is not a pass; another branch's run does not count.
-        self.assertFalse(evidence.daily_verdict([self.daily(5, "cancelled")])[0])
-        self.assertTrue(evidence.daily_verdict([green, self.daily(6, "failure", branch="other")])[0])
-
-    def test_advisory_reports_a_red_run_and_lets_the_tag_through(self):
-        # The tag runs it with --advisory (AGENTS.md rule 17): a red daily run
-        # is a warning in the release summary, not a refusal.
-        red = [self.daily(2, "failure")]
-        for advisory, code in ((False, 1), (True, 0)):
-            out, err = io.StringIO(), io.StringIO()
-            with mock.patch.object(evidence, "gh_lines", return_value=red), \
-                    contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-                argv = ["daily", "--repository", "o/r"] + (["--advisory"] if advisory else [])
-                self.assertEqual(evidence.main(argv), code)
-            if advisory:
-                self.assertIn("::warning::", err.getvalue())
-                self.assertNotIn("::warning::", out.getvalue())
-                self.assertIn("ended failure", out.getvalue())
-            else:
-                self.assertIn("ended failure", err.getvalue())
-
-    def test_advisory_never_refuses_when_the_runs_cannot_be_read(self):
-        failing = mock.patch.object(evidence, "gh_lines", side_effect=evidence.EvidenceError("api down"))
-        for advisory, code in ((False, 1), (True, 0)):
-            out, err = io.StringIO(), io.StringIO()
-            with failing, contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-                argv = ["daily", "--repository", "o/r"] + (["--advisory"] if advisory else [])
-                self.assertEqual(evidence.main(argv), code)
-            self.assertIn("api down", err.getvalue())
-
-    def test_no_run_yet_is_said_and_accepted(self):
-        ok, message = evidence.daily_verdict([])
-        self.assertTrue(ok)
-        self.assertIn("no daily run", message)
 
 
 class Items(unittest.TestCase):

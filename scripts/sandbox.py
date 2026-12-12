@@ -23,7 +23,7 @@ that:
                 the maintainers' private notes), and the history it needs,
                 sent as a Git bundle
     caches      named volumes: Go build and test cache, Go modules, npm,
-                staticcheck, gate records
+                staticcheck
     fetch       phase one: `go mod download` and `npm ci --ignore-scripts` on
                 an internal Docker network whose only way out is a proxy that
                 allows CONNECT to the Go module proxy, its checksum database
@@ -61,8 +61,6 @@ change touches through `run`.
     sandbox.py site                             the site build (scripts/
                                                 build-site.sh), its outputs
                                                 back for the deploy upload
-    sandbox.py job --source CLONE --job JOB     one public CI job on a
-                                                commit's clone (ci-local)
     sandbox.py prove                            the isolation proof, in full
     sandbox.py image                            build (once per inputs) and
                                                 print the runner image
@@ -118,16 +116,15 @@ CACHES = {
     "gobuild": "/cache/go-build",
     "staticcheck": "/cache/staticcheck",
     "npm": "/cache/npm",
-    "records": "/cache/records",
 }
 SOURCE = "/src"
 # Written by the fetch phases alone (runner_args).
 FETCH_ONLY_CACHES = ("gomod", "npm")
 # What a run takes of its own when its result reaches this machine unproven
 # (run copies files back, site builds the upload): the tree and every cache
-# a test could write. The CI jobs it reproduces (job) keep the shared ones. The module and
+# a test could write. The module and
 # npm caches stay shared: only fetch phases write them.
-FRESH_VOLUMES = ("src", "gobuild", "staticcheck", "records")
+FRESH_VOLUMES = ("src", "gobuild", "staticcheck")
 # What phase one may reach, and nothing else. Hosts only: the proxy allows
 # CONNECT to port 443 of exactly these names. The Go module proxy answers
 # some downloads with a redirect to a signed URL of its own bucket on
@@ -246,9 +243,8 @@ def toplevel(path):
 
 
 # The one reader of ~/.config/m7gtw-sandbox/harness: run as
-# `python3 -I -S -c '<this>'` by the shell entry points, scripts/ci_local.py
-# and the public export script (each holds this exact text;
-# scripts/test_sandbox.py compares them), and mirrored by
+# `python3 -I -S -c '<this>'` by the shell entry points (each holds this
+# exact text; scripts/test_sandbox.py compares them), and mirrored by
 # recorded_harnesses here: a regular file (no symlink), 64 KiB at most,
 # comments and blank lines skipped, every other line an absolute path; it
 # prints them, the main checkout first, or exits 1.
@@ -725,16 +721,14 @@ def proxy_env():
 class Run:
     """One sandbox run: its name, its containers and networks, its cleanup."""
 
-    def __init__(self, docker, tree, harness, log_dir, cpus=None, clean=False, fresh=()):
+    def __init__(self, docker, tree, harness, log_dir, cpus=None, fresh=()):
         self.docker, self.tree, self.harness = docker, tree, harness
         self.id = secrets.token_hex(6)
         self.cpus = cpus
-        # A clean run (a push's) reads nothing an earlier run left: volumes
-        # of its own, removed with it. fresh names the volumes a run takes
-        # of its own without being clean (FRESH_VOLUMES: what an earlier
-        # run's tests could have written and this run would trust).
-        self.clean = clean
-        self.fresh = set(("src", *CACHES) if clean else fresh)
+        # fresh names the volumes a run takes of its own, removed with it
+        # (FRESH_VOLUMES: what an earlier run's tests could have written and
+        # this run would trust).
+        self.fresh = set(fresh)
         self.volumes = {suffix: (f"{PREFIX}-{self.id}-{suffix}" if suffix in self.fresh else volume_name(suffix))
                         for suffix in ("src", *CACHES)}
         self.log_dir = log_dir
@@ -1080,20 +1074,6 @@ def prepare_tree(run, base):
     return refs
 
 
-def prepare_clone(run, clone):
-    """A fresh clone of one commit at /src (ci-local): nothing
-    of an earlier run is kept, as on a hosted runner."""
-    with tempfile.TemporaryDirectory(prefix=f"{PREFIX}-bundle-") as work:
-        bundle = Path(work) / "history.bundle"
-        git("bundle", "create", str(bundle), "HEAD", cwd=clone)
-        meta = {"mode": "fresh", "head": git_text("rev-parse", "HEAD", cwd=clone)}
-        stream = source_stream(clone, meta, bundle)
-        status, _ = run.runner("prepare", ["python3", "-I", "/harness/prepare.py"], network="none", stdin=stream,
-                               quick_probe=False, timeout=900)
-    if status:
-        raise SandboxError(f"preparing /src failed (exit {status}); log {run.log}")
-
-
 # ------------------------------------------------------------------ locking
 
 @contextlib.contextmanager
@@ -1116,9 +1096,9 @@ def exclusive(name="run.lock"):
 
 
 @contextlib.contextmanager
-def started(docker, tree, harness, cpus=None, clean=False, fresh=(), lock="run.lock"):
+def started(docker, tree, harness, cpus=None, fresh=(), lock="run.lock"):
     with exclusive(lock):
-        run = Run(docker, tree, harness, state_dir() / "logs", cpus=cpus, clean=clean, fresh=fresh)
+        run = Run(docker, tree, harness, state_dir() / "logs", cpus=cpus, fresh=fresh)
         try:
             run.image_id, run.image_key = image(docker, tree, harness)
             run.image_drift = image_drift(tree, harness)
@@ -2155,29 +2135,6 @@ def command_kbdiff(args, docker, tree, harness):
     return 0
 
 
-def job_env(clean):
-    """A public CI job's environment: a pull request's run (caches and gate
-    records reused) or, clean, a push's (fresh volumes, nothing reused)."""
-    env = {"CI": "true", "GITHUB_ACTIONS": "true", "GITHUB_EVENT_NAME": "push" if clean else "pull_request",
-           "CI_LOCAL_MODE": "clean" if clean else "cached"}
-    if not clean:
-        env["GATEWAY_GATE_RECORDS"] = CACHES["records"]
-    return env
-
-
-def command_job(args, docker, tree, harness):
-    """One public CI job on a clone of one commit (scripts/ci_local.py)."""
-    clone = Path(args.source).resolve()
-    entry = json.loads(args.entry) if args.entry else {}
-    with started(docker, clone, harness, args.cpus, clean=args.clean) as run:
-        prepare_clone(run, clone)
-        run.fetch("public")
-        network = run.services_up() if entry.get("stage") == "postgres" else "none"
-        status, _ = run.runner(f"job-{args.job}", ["bash", "/harness/job.sh", args.job], network=network, env=job_env(args.clean),
-                               timeout=args.timeout or None, services=entry.get("stage") == "postgres")
-        return status
-
-
 def command_prove(args, docker, tree, harness):
     """The isolation proof, in full: phase one and phase two, with services."""
     with started(docker, tree, harness, args.cpus) as run:
@@ -2265,7 +2222,7 @@ def command_clean(args, docker, tree, harness):
 
 
 COMMANDS = {"site": command_site, "run": command_run, "wrangler": command_wrangler,
-            "checks": command_checks, "kbdiff": command_kbdiff, "job": command_job, "prove": command_prove, "image": command_image,
+            "checks": command_checks, "kbdiff": command_kbdiff, "prove": command_prove, "image": command_image,
             "clean": command_clean}
 
 
@@ -2282,15 +2239,9 @@ def main(argv=None):
                                      allow_abbrev=False)
     parser.add_argument("command", choices=sorted(COMMANDS))
     parser.add_argument("--tree", help="the checkout under test (default: the current directory's)")
-    parser.add_argument("--base", default=os.environ.get("GATEWAY_GATE_BASE") or "origin/main",
+    parser.add_argument("--base", default="origin/main",
                         help="run, site: the base whose history the runner's copy keeps")
     parser.add_argument("--postgres", action="store_true", help="run: start the test services for the command")
-    parser.add_argument("--source", help="job: the clone of the commit")
-    parser.add_argument("--job", help="job: the workflow job")
-    parser.add_argument("--entry", help="job: the job's matrix entry as JSON (stage, shard)")
-    parser.add_argument("--clean", action="store_true",
-                        help="job: volumes of the run's own, no cache and nothing reused (a push run, a cold run)")
-    parser.add_argument("--timeout", type=int, help="job: seconds before the job is stopped")
     parser.add_argument("--cpus", help="limit the runner's CPUs")
     parser.add_argument("--dir", help="checks: the exported tree to check")
     parser.add_argument("--history", action="store_true", help="checks: also the history checks of its commit")
@@ -2305,9 +2256,6 @@ def main(argv=None):
             print(f"sandbox: {printable(str(error))}", file=sys.stderr)
             return 2
     args = parser.parse_args(options)
-    if args.clean and args.command != "job":
-        # An option a command ignores would report a cold run that was not.
-        parser.error(f"--clean applies to job, not {args.command}")
     args.command_line = command_line
     sys.stdout.reconfigure(line_buffering=True)
     try:

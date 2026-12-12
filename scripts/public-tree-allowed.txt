@@ -5,9 +5,9 @@
 # versions notes kept there; it references nothing a reader needs.
 .gitignore internal-records
 
-# GitHub's dependency review feature names the public workflow that runs it;
-# no review of this project is meant.
-.github/workflows/dependency-review.yml process-name
+# GitHub's dependency review feature names the job that runs it; no review
+# of this project is meant.
+.github/workflows/ci.yml process-name
 
 # The rules that refuse task IDs, design-record numbers, process words,
 # machine names and local time stamps name the shapes they look for.
@@ -85,10 +85,6 @@ internal/*/testdata/recordings/*.json task-id
 # for the public repository (no private-only block to leave a heading empty).
 CHANGELOG.md empty-section
 
-# The selection map names the private documentation page the hosted-platform
-# templates test reads; the public tree carries no docs/ folder.
-scripts/gate_select.py missing-path
-
 # Module checksums are base64: a review-item shape (an R and digits) can
 # occur inside one by chance.
 scripts/security-inputs.lock.json process-word
@@ -163,8 +159,6 @@ scripts/test_host_isolation.py internal-records
 # local reproduction of the public CI, the push, the integration, the
 # change-log check's public copy) name that repository's export files, which this tree
 # does not hold.
-scripts/ci_local.py missing-path
-scripts/ci-local/job.sh missing-path
 scripts/host-allowlist.txt missing-path
 scripts/sandbox.py missing-path
 scripts/release_content.py missing-path

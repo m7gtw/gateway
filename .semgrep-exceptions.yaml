@@ -163,13 +163,11 @@ rules:
       - scripts/check-go-capabilities.py: 1
       - scripts/check-malicious-packages.py: 1
       - scripts/dast-scan.py: 2
-      - scripts/gate_records.py: 1
       - scripts/check-workflows.py: 2
       - scripts/record-provider-calls.py: 3
       - scripts/fuzz-targets.py: 3
       - clients/python/m7gtw_prompts/agent_eval.py: 1
       - scripts/integration-pipeline.py: 1
-      - scripts/ci_local.py: 2
       - scripts/sandbox.py: 11
       - scripts/anthropic-translation-profile.py: 1
       - scripts/bench-analytics-store.py: 2
@@ -206,7 +204,6 @@ rules:
     statement: The Windows validation probes build the child's environment themselves (a minimal PATH, generated test secrets) and read only SystemRoot from their own process to locate System32 binaries (PowerShell, the run's gateway.exe, the pinned node.exe); every program runs as an argument vector without a shell, and nothing reaches them from a network peer. The Go round runner passes the environment the network deny builds from the current one (proxy variables removed); the recording command passes the current environment plus the private list's path to the repository's own check. Neither takes a command or argument from that environment. The export passes its checks an environment it builds (PATH, the locale, the private lists' paths) and takes no command or argument from it.
   - id: python.lang.security.audit.regex_dos
     paths:
-      - scripts/gate_records.py: 1
       - scripts/check-release-content.py: 1
       - scripts/release_content.py: 2
       - scripts/check-docs-coverage.py: 1

@@ -103,16 +103,10 @@ class GatewayPostgresStepTest(unittest.TestCase):
                 parts += len([line for line in result.stdout.splitlines() if " part " in line])
         self.assertEqual(parts, 4 * 2 + whole)
 
-    def test_a_shard_refuses_bad_specs_and_a_selection_plan(self):
+    def test_a_shard_refuses_bad_specs(self):
         for spec in ("0/4", "5/4", "1/17", "x"):
             with self.subTest(spec=spec):
                 self.assertEqual(self.run_step(SERVICES, "--shard", spec).returncode, 2)
-        with tempfile.TemporaryDirectory() as scratch:
-            plan = Path(scratch) / "plan.json"
-            plan.write_text('{"go_postgres": "all"}')
-            result = self.run_step(SERVICES, "--shard", "1/2", "--plan", str(plan))
-        self.assertEqual(result.returncode, 2)
-        self.assertIn("do not combine", result.stderr)
 
     def test_a_shard_with_no_gateway_test_fails(self):
         # Three gateway tests over four shards leave the fourth none.

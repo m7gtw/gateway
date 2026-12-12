@@ -6,5 +6,8 @@
 # more in a listed file still fails; an entry that accepts more than exist
 # fails too. Fix the workflow when the finding is real.
 rules:
-# The public repository's workflows have no accepted finding: their caches
-# are restored only on a pull request and saved only by a push to main.
+  - id: self-repository
+    paths:
+      - .github/workflows/ci.yml: 15
+      - .github/workflows/daily.yml: 1
+    statement: The jobs call the repository's own setup and seed actions by the path of the checkout (./.github/actions/...), right after the job checked out the commit under test, so the action that runs is that commit's own file. The `$/` form the audit suggests is refused by the pinned actionlint (1.7.12) and by the pin check, which reads every `uses:` (scripts/check-pinned-deps.py); no workflow here starts on pull_request_target or checks out another repository's code before these steps, the case in which the two forms differ.

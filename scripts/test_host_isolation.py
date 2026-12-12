@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
 """Nothing of m7gtw runs on the development machine itself (AGENTS.md rule 15).
 
-The gate's entry point hands every mode it allows here to the isolated
-runner's launcher and refuses the CI-only ones; the checks script refuses
-to run outside the runner or CI; the deploy builds the site in the runner;
-the fixers' changes come back from the runner only as safe writes. Each is
-proven here, and each guard is also planted missing and seen to fail.
+The CI job scripts (scripts/ci/) refuse to run outside CI or the isolated
+runner; the deploy builds the site in the runner; the fixers' changes come
+back from the runner only as safe writes. Each is proven here, and the
+guard is also planted missing and seen to fail.
 Offline: stand-ins for the launcher and the checks' callees, scratch Git
 repositories, nothing real runs.
 """
@@ -27,14 +26,9 @@ import unittest
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
-ENTRY = ROOT / "scripts/quality-gate.sh"
-CHECKS = ROOT / "scripts/quality-gate-checks.sh"
+JOBS = ROOT / "scripts/ci"
 ALLOWLIST = ROOT / "scripts/host-allowlist.txt"
-# Every mode the entry point knows, and those it used to offer a
-# workstation: on this machine each one is refused, none is handed anywhere.
-CI_MODES = ("fast", "full", "release", "public", "public-release")
-FORMER_HOST_MODES = ("pre", "fix", "changed", "local")
-REFUSAL = "refused on this machine's host"
+REFUSAL = "refused on this machine"
 
 
 def load(name, path):
@@ -51,102 +45,100 @@ fixes_collector = ROOT / "scripts/ci-local/fixes.py"
 def host_env(**extra):
     """A shell on the development machine: none of the isolation marks."""
     env = {k: v for k, v in os.environ.items()
-           if k not in ("CI", "CI_SANDBOX", "GITHUB_ACTIONS", "GATEWAY_GATE_STAGES")}
+           if k not in ("CI", "CI_SANDBOX", "GITHUB_ACTIONS", "GATEWAY_GATE_RUNNER")}
     env.update(extra)
     return env
 
 
-def entry_calls(text, mode, *args):
-    """Run a copy of the entry point on the host as a worktree's, with
-    stand-ins for every script it could start (a recorded main checkout's
-    launcher included) that leave a mark if they run; returns (status,
-    stderr, the marks left)."""
-    scratch = Path(tempfile.mkdtemp(prefix="host-entry-"))
+def job_scripts():
+    return sorted(path.name for path in JOBS.glob("*.sh") if path.name != "lib.sh")
+
+
+def run_job(job, system, lib=None, marker=False, **extra):
+    """A job script of scripts/ci/ from a copy whose absolute uname answers
+    `system` and whose harness marker exists when `marker`, with a stand-in
+    for every program it could start; returns (status, stderr, the programs
+    that ran)."""
+    scratch = Path(tempfile.mkdtemp(prefix="host-job-"))
     try:
-        work, main, home = scratch / "work", scratch / "main", scratch / "home"
-        for root in (work, main):
-            (root / "scripts").mkdir(parents=True)
-        (work / "scripts/quality-gate.sh").write_text(as_mac(text, scratch), encoding="utf-8")
-        marks = scratch / "marks"
-        marks.mkdir()
-        for root, name in ((main, "sandbox.py"), (work, "sandbox.py"), (work, "with-test-services.py"),
-                           (work, "gate_fix.py"), (work, "quality-gate-checks.sh")):
-            (root / "scripts" / name).write_text(f"open({str(marks / (root.name + '-' + name))!r}, 'w').write('ran')\n",
-                                                 encoding="utf-8")
-        (home / ".config/m7gtw-sandbox").mkdir(parents=True)
-        (home / ".config/m7gtw-sandbox/harness").write_text(f"# the main checkout\n{main}\n")
-        done = subprocess.run(["sh", str(work / "scripts/quality-gate.sh"), mode, *args], env=host_env(HOME=str(home)),
-                              capture_output=True, text=True, timeout=30)
-        return done.returncode, done.stderr, sorted(m.name for m in marks.iterdir())
-    finally:
-        shutil.rmtree(scratch, ignore_errors=True)
-
-
-def entry_problems(text):
-    """How the entry point could run a gate on the host: a mode, the CI's or
-    one a workstation used to get, not refused, or something started."""
-    problems = []
-    for mode in CI_MODES + FORMER_HOST_MODES:
-        status, err, marks = entry_calls(text, mode)
-        if status != 2 or "runs in CI only" not in err or "integration-pipeline.py" not in err or marks:
-            problems.append(f"{mode}: not refused on the host (exit {status}, ran {marks})")
-    return problems
-
-
-def as_mac(text, scratch):
-    """The script as the development machine runs it, wherever the test
-    runs (the isolated runner included): uname answers Darwin and no runner
-    harness is mounted."""
-    uname = Path(scratch) / "darwin-uname"
-    uname.write_text("#!/bin/sh\necho Darwin\n")
-    uname.chmod(0o755)
-    return text.replace("/usr/bin/uname", str(uname)).replace("/harness/runner.sh", str(Path(scratch) / "no-harness"))
-
-
-def checks_host_problems(text):
-    """The checks script run on the host, as a shell would: it must refuse
-    before it runs anything, naming the command to use."""
-    scratch = Path(tempfile.mkdtemp(prefix="host-checks-"))
-    try:
-        (scratch / "scripts").mkdir()
-        (scratch / "scripts/quality-gate-checks.sh").write_text(as_mac(text, scratch), encoding="utf-8")
+        shutil.copytree(JOBS, scratch / "scripts/ci")
+        (scratch / "uname").write_text(f"#!/bin/sh\necho {system}\n")
+        (scratch / "uname").chmod(0o755)
+        if marker:
+            (scratch / "marker").touch()
+        text = (JOBS / "lib.sh").read_text(encoding="utf-8") if lib is None else lib
+        (scratch / "scripts/ci/lib.sh").write_text(
+            text.replace("/usr/bin/uname", str(scratch / "uname")).replace("/harness/runner.sh", str(scratch / "marker")),
+            encoding="utf-8")
         (scratch / "bin").mkdir()
         log = scratch / "calls.log"
-        stub = f'#!/bin/sh\necho "$0 $*" >> "{log}"\n'
-        for name in ("python3", "go", "npm", "node", "git", "kubectl", "gofmt"):
-            (scratch / "bin" / name).write_text(stub)
+        for name in ("python3", "go", "npm", "node", "git", "kubectl", "gofmt", "env"):
+            (scratch / "bin" / name).write_text(f'#!/bin/sh\necho "{name}" >> "{log}"\n')
             (scratch / "bin" / name).chmod(0o755)
-        problems = []
-        for label, extra in (("a plain host shell", {}), ("CI_SANDBOX on this machine", {"CI_SANDBOX": "1"}),
-                             ("GITHUB_ACTIONS on this machine", {"GITHUB_ACTIONS": "true"})):
-            env = host_env(PATH=f"{scratch / 'bin'}:/usr/bin:/bin", GATEWAY_GATE_RUNNER="fast", **extra)
-            done = subprocess.run(["sh", str(scratch / "scripts/quality-gate-checks.sh"), "fast"], env=env,
-                                  capture_output=True, text=True, timeout=30)
-            if done.returncode != 2 or REFUSAL not in done.stderr or "integration-pipeline.py" not in done.stderr:
-                problems.append(f"{label}: not refused (exit {done.returncode})")
-            if log.exists() and log.read_text().strip():
-                problems.append(f"{label}: ran {log.read_text().split()[:2]} before refusing")
-                log.unlink()
-        return problems
+        done = subprocess.run(["sh", str(scratch / "scripts/ci" / job), "1", "1/2"],
+                              env=host_env(PATH=f"{scratch / 'bin'}:/usr/bin:/bin", **extra),
+                              capture_output=True, text=True, timeout=60)
+        return done.returncode, done.stderr, log.read_text().split() if log.exists() else []
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
 
 
-class EntryPoint(unittest.TestCase):
-    def test_every_mode_is_refused_on_the_host_and_nothing_starts(self):
-        self.assertEqual(entry_problems(ENTRY.read_text(encoding="utf-8")), [])
+class JobGuard(unittest.TestCase):
+    """No CI job runs on the development machine: every script of
+    scripts/ci/ refuses there before it starts anything."""
 
-    def test_a_missing_refusal_is_caught(self):
-        text = ENTRY.read_text(encoding="utf-8")
-        planted = text.replace("if ! gate_isolated; then", "if false; then", 1)
+    def test_every_job_script_starts_with_the_guard(self):
+        self.assertGreater(len(job_scripts()), 4)
+        for job in job_scripts():
+            code = [line for line in (JOBS / job).read_text(encoding="utf-8").splitlines()
+                    if line.strip() and not line.startswith("#")]
+            with self.subTest(job=job):
+                self.assertEqual(code[0], '. "$(dirname "$0")/lib.sh"')
+
+    def test_macos_is_refused_whatever_it_claims_and_nothing_starts(self):
+        for job in job_scripts():
+            for extra in ({}, {"GITHUB_ACTIONS": "true"}, {"CI_SANDBOX": "1"}):
+                with self.subTest(job=job, extra=extra):
+                    status, err, ran = run_job(job, "Darwin", marker=True, **extra)
+                    self.assertEqual(status, 2)
+                    self.assertIn(REFUSAL, err)
+                    self.assertEqual(ran, [])
+
+    def test_linux_outside_ci_and_the_runner_is_refused(self):
+        for extra, marker in (({}, False), ({"CI_SANDBOX": "1"}, False), ({}, True)):
+            with self.subTest(extra=extra, marker=marker):
+                status, err, ran = run_job("static.sh", "Linux", marker=marker, **extra)
+                self.assertEqual((status, ran), (2, []))
+                self.assertIn(REFUSAL, err)
+
+    def test_ci_and_the_isolated_runner_pass_the_guard(self):
+        for extra, marker in (({"GITHUB_ACTIONS": "true"}, False), ({"CI_SANDBOX": "1"}, True)):
+            with self.subTest(extra=extra):
+                _status, err, ran = run_job("dast.sh", "Linux", marker=marker, **extra)
+                self.assertNotIn(REFUSAL, err)
+                self.assertIn("python3", ran)
+
+    def test_a_missing_guard_is_caught(self):
+        text = (JOBS / "lib.sh").read_text(encoding="utf-8")
+        planted = text.replace('if [ "$(/usr/bin/uname -s)" = Darwin ] || {', "if false && {", 1)
         self.assertNotEqual(planted, text)
-        problems = entry_problems(planted)
-        self.assertTrue(any("not refused on the host" in p for p in problems), problems)
+        status, err, ran = run_job("dast.sh", "Darwin", lib=planted)
+        self.assertNotIn(REFUSAL, err)
+        self.assertNotEqual(ran, [])
 
-    def test_the_entry_point_starts_no_launcher(self):
-        # The gate is the pull request's CI: nothing hands a mode to the
-        # isolated runner any more.
-        self.assertNotIn("sandbox.py", ENTRY.read_text(encoding="utf-8"))
+    def test_no_variable_or_path_entry_stands_in_for_uname_or_the_harness(self):
+        text = (JOBS / "lib.sh").read_text(encoding="utf-8")
+        self.assertIn("$(/usr/bin/uname -s)", text)
+        self.assertNotIn("$(uname", text)
+        self.assertIn("[ -f /harness/runner.sh ]", text)
+
+    def test_the_directly_callable_scripts_refuse_macos(self):
+        for script in ("scripts/gate_fix.py", "scripts/with-test-services.py"):
+            with self.subTest(script=script):
+                text = (ROOT / script).read_text(encoding="utf-8")
+                main = text.split('if __name__ == "__main__":', 1)[1]
+                self.assertIn('platform.system() == "Darwin"', main)
+                self.assertLess(main.index("Darwin"), main.index("main()"))
 
 
 # Inline code the host entry points run, each with the reason it may: no
@@ -236,7 +228,7 @@ class HostEntryPoints(unittest.TestCase):
                           "could not reach api.cloudflare.com"])
         self.assertEqual(sandbox.proxy_refusals(""), [])
 
-    SHELL = ["scripts/cloudflare-env.sh", "scripts/ci-local.sh"]
+    SHELL = ["scripts/cloudflare-env.sh"]
 
     def test_they_run_only_what_the_allowlist_names(self):
         allowed = allowlisted()
@@ -247,19 +239,18 @@ class HostEntryPoints(unittest.TestCase):
 
     def test_a_planted_call_is_caught(self):
         allowed = allowlisted()
-        text = (ROOT / "scripts/ci-local.sh").read_text(encoding="utf-8")
+        text = (ROOT / "scripts/backport.sh").read_text(encoding="utf-8")
         for plant, expected in (("npm --prefix web ci\n", "runs npm"), ("go test ./...\n", "runs go"),
                                 ("python3 scripts/evil.py\n", "scripts/evil.py"),
                                 ("node -e 'x'\n", "inline node"),
                                 ("node docs-site/scripts/x.mjs\n", "docs-site/scripts/x.mjs")):
             with self.subTest(plant=plant):
-                problems = host_call_problems("scripts/ci-local.sh", text + plant, allowed)
+                problems = host_call_problems("scripts/backport.sh", text + plant, allowed)
                 self.assertTrue(any(expected in p for p in problems), problems)
 
     def test_the_python_entry_points_start_only_listed_scripts(self):
         allowed = allowlisted()
-        entry_points = ["scripts/integration-pipeline.py", "scripts/ci_local.py",
-                        "scripts/release-evidence.py"]
+        entry_points = ["scripts/integration-pipeline.py", "scripts/release-evidence.py"]
         for path in entry_points:
             with self.subTest(path=path):
                 code = "\n".join(l for l in (ROOT / path).read_text(encoding="utf-8").splitlines()
@@ -272,64 +263,6 @@ class HostEntryPoints(unittest.TestCase):
                             self.assertIn(word, allowed, f"{path} runs {word}")
                 for name in re.findall(r'ROOT / "(scripts/[\w./-]+\.(?:py|sh))"', code):
                     self.assertIn(name, allowed, f"{path} uses {name}")
-
-
-class ChecksGuard(unittest.TestCase):
-    def test_a_host_run_is_refused_before_anything_runs(self):
-        self.assertEqual(checks_host_problems(CHECKS.read_text(encoding="utf-8")), [])
-
-    def test_a_missing_guard_is_caught(self):
-        text = CHECKS.read_text(encoding="utf-8")
-        planted = text.replace('if [ "$(/usr/bin/uname -s)" = Darwin ] || {', 'if false && {', 1)
-        self.assertNotEqual(planted, text)
-        self.assertNotEqual(checks_host_problems(planted), [])
-
-    def guarded(self, system, marker=False, **extra):
-        """The checks as a copy whose absolute uname answers `system` and
-        whose harness marker exists when `marker`."""
-        scratch = Path(tempfile.mkdtemp(prefix="host-ci-"))
-        self.addCleanup(shutil.rmtree, scratch, ignore_errors=True)
-        (scratch / "scripts").mkdir()
-        (scratch / "uname").write_text(f"#!/bin/sh\necho {system}\n")
-        (scratch / "uname").chmod(0o755)
-        if marker:
-            (scratch / "marker").touch()
-        (scratch / "scripts/quality-gate-checks.sh").write_text(
-            CHECKS.read_text(encoding="utf-8").replace("/usr/bin/uname", str(scratch / "uname"))
-            .replace("/harness/runner.sh", str(scratch / "marker")), encoding="utf-8")
-        env = host_env(PATH="/usr/bin:/bin", GATEWAY_GATE_RUNNER="fast", **extra)
-        return subprocess.run(["sh", str(scratch / "scripts/quality-gate-checks.sh"), "fast"], env=env,
-                              capture_output=True, text=True, timeout=30)
-
-    def test_ci_on_linux_passes_the_guard(self):
-        self.assertNotIn(REFUSAL, self.guarded("Linux", GITHUB_ACTIONS="true").stderr)
-        self.assertNotIn(REFUSAL, self.guarded("Linux", marker=True, CI_SANDBOX="1").stderr)
-        # Without the harness mounted, CI_SANDBOX alone is refused.
-        self.assertIn(REFUSAL, self.guarded("Linux", CI_SANDBOX="1").stderr)
-
-    def test_no_variable_or_path_entry_stands_in_for_uname_or_the_harness(self):
-        for path in (CHECKS, ENTRY):
-            text = path.read_text(encoding="utf-8")
-            with self.subTest(path=path.name):
-                self.assertIn("$(/usr/bin/uname -s)", text)
-                self.assertNotIn("$(uname", text)
-                self.assertNotIn("SANDBOX_MARKER", text)
-                self.assertIn('[ -f "/harness/runner.sh" ]', text)
-
-    def test_macos_is_refused_whatever_it_claims(self):
-        for extra in ({"GITHUB_ACTIONS": "true"}, {"CI_SANDBOX": "1"}):
-            with self.subTest(extra=extra):
-                done = self.guarded("Darwin", marker=True, **extra)
-                self.assertEqual(done.returncode, 2)
-                self.assertIn(REFUSAL, done.stderr)
-
-    def test_the_directly_callable_scripts_refuse_macos(self):
-        for script in ("scripts/gate_fix.py", "scripts/with-test-services.py"):
-            with self.subTest(script=script):
-                text = (ROOT / script).read_text(encoding="utf-8")
-                main = text.split('if __name__ == "__main__":', 1)[1]
-                self.assertIn('platform.system() == "Darwin"', main)
-                self.assertLess(main.index("Darwin"), main.index("main()"))
 
 
 class Deploy(unittest.TestCase):
@@ -1254,13 +1187,6 @@ class FreshRuns(unittest.TestCase):
         for command in ("command_run", "command_site"):
             body = source.split(f"def {command}(", 1)[1].split("\ndef ", 1)[0]
             self.assertIn("fresh=FRESH_VOLUMES", body, command)
-
-    def test_clean_is_the_job_s_and_never_ignored(self):
-        # A command that would ignore it refuses it.
-        errors = io.StringIO()
-        with mock.patch.object(sandbox.sys, "stderr", errors), self.assertRaises(SystemExit):
-            sandbox.main(["run", "--clean", "--", "true"])
-        self.assertIn("--clean applies to job, not run", errors.getvalue())
 
 
 def registry(entry):

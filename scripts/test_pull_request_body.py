@@ -278,7 +278,7 @@ class Command(unittest.TestCase):
 class Workflow(unittest.TestCase):
     def test_the_hygiene_job_checks_the_description_as_it_is_now(self):
         ci = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
-        hygiene = ci.split("\n  hygiene:\n", 1)[1].split("\n  site:\n", 1)[0]
+        hygiene = ci.split("\n  hygiene:\n", 1)[1].split("\n  private-lists:\n", 1)[0]
         read = hygiene.split("      - name: The pull request's description, as it is now\n", 1)[1].split("\n      - ", 1)[0]
         step = hygiene.split("      - name: Sensitive paths carry their review record\n", 1)[1].split("\n      - ", 1)[0]
         for text in (read, step):

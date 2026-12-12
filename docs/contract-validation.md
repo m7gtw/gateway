@@ -12,12 +12,12 @@
 
 | Where | Runs it? |
 | --- | --- |
-| `scripts/quality-gate.sh release` in the pull request's CI run, and its `checks` group | Always: the gate refuses to start without the locked interpreter |
-| The fast gate in CI (every push and pull request) | Always: the job provisions the locked environment before the gate |
+| The static job of CI (`scripts/ci/static.sh checks`, every pull request and push) | Always: the job installs the locked environment and fails without the interpreter |
+| The unit job (`scripts/ci/unit.sh scripts`) | The validator's inverse tests, the same way |
 
-The gate finds the interpreter in `OPENAPI_PYTHON`, or, when that is unset, at `~/.cache/m7gtw-tooling/openapi/bin/python`. It never installs packages from the network. The check and its tests take about 50 seconds (8 s for the document, 40 s for the inverse tests, measured on 2026-12-04 with the 2.73 MiB contract).
+The job finds the interpreter in `OPENAPI_PYTHON`, or, when that is unset, at `~/.cache/m7gtw-tooling/openapi/bin/python`. It never installs packages from the network. The check and its tests take about 50 seconds (8 s for the document, 40 s for the inverse tests, measured on 2026-12-04 with the 2.73 MiB contract).
 
-A `SKIP` is not a pass. The contract was invalid for eleven days (2026-11-23 to 2026-12-04) while every fast gate was green, because the environment was missing and the release gate had not run: provision it once, as below.
+The check never skips. The contract was once invalid for eleven days (2026-11-23 to 2026-12-04) while CI was green, because the environment was missing and the check printed a skip; a missing interpreter is now a failure.
 
 ## Local or CI provisioning
 
@@ -32,9 +32,9 @@ python3 -m venv ~/.cache/m7gtw-tooling/openapi
 ~/.cache/m7gtw-tooling/openapi/bin/python scripts/test_verify_openapi.py
 ```
 
-Every gate mode uses that environment from then on. To use another one, export `OPENAPI_PYTHON` with its interpreter. Recreate the environment when the lock changes: the verifier refuses an installed version that differs from the lock.
+The job scripts use that environment from then on. To use another one, export `OPENAPI_PYTHON` with its interpreter. Recreate the environment when the lock changes: the verifier refuses an installed version that differs from the lock.
 
-The release gate runs only in CI, in the pull request's run, with the locked `OPENAPI_PYTHON`; the [owned validation runner](validation-isolation.md) supplies isolated PostgreSQL/cache fixtures. `SDK_PYTHON` additionally enables [SDK certification](sdk-compatibility.md). In any CI, provision the tools once, keep the lock/cache and run the same gate; do not depend on an external account's configuration to validate the contract.
+CI runs it with the locked `OPENAPI_PYTHON`; the [owned validation runner](validation-isolation.md) supplies isolated PostgreSQL/cache fixtures. `SDK_PYTHON` additionally enables [SDK certification](sdk-compatibility.md). In any CI, provision the tools from the lock and run the same job script; do not depend on an external account's configuration to validate the contract.
 
 ## Resolution and network
 

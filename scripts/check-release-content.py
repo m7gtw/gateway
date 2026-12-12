@@ -48,8 +48,7 @@ log checks it once:
          from src/content/authors.json, and `docs` links that are pages of
          the docs, with the heading their anchor names. The landing's build
          refuses the first two only in the unit stage, after the console
-         build; here they fail in about a second, in scripts/quality-gate.sh
-         pre.
+         build; here they fail in about a second, in the static job.
 
 The release before these checks, 0.0.1, is not checked: see
 release_content.GRANDFATHERED_RELEASE. An entry no check should apply to

@@ -101,7 +101,7 @@ The console's layout (`web/src/style.css`) keeps literal spacing and media queri
 
 ## What the check enforces
 
-`python3 scripts/design-tokens.py check` runs in the fast quality gate (CI's `scripts/quality-gate.sh public`) and fails when:
+`python3 scripts/design-tokens.py check` runs in CI's static job (`scripts/ci/static.sh checks`) and fails when:
 
 - a generated file or a token table on these pages differs from what the JSON renders, a table is missing from every page, or a table marker is left unclosed;
 - a declared text/background pair is below its minimum in either theme: 4.5:1 for text, 3:1 for large text and UI components (field borders, focus rings, indicators); only a graphic pair (a logo) can carry a written exception, which the table on the [Color](/docs/design/color/) page shows;

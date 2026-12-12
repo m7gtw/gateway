@@ -22,8 +22,8 @@ GATEWAY = "github.com/m7gtw/gateway/internal/gateway"
 TIMES = ROOT / "scripts/go-test-times.json"
 GROUP_SIZE = 64
 RUNNABLE = "^(Test|Example|Fuzz)"
-# Opt-in coverage profiles: the CI push workflow sets it; the gate
-# itself never does, so a local run is unchanged.
+# Opt-in coverage profiles: the Go tests job of CI sets it (scripts/ci/go.sh
+# unit --coverage DIR); without it a run is unchanged.
 COVERAGE_ENV = "GATEWAY_GO_COVERAGE_DIR"
 PACKAGE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._~/-]*")
 
@@ -73,7 +73,8 @@ def plan(flags, only=None):
 
 
 def selected_packages(path):
-    """The Go round's packages from scripts/gate_select.py's plan: None
+    """The Go round's packages from a selection plan ({"go_unit": [...]},
+    written by scripts/ci/go.sh race-changed): None
     for every package, else the set it names."""
     try:
         selection = json.loads(Path(path).read_text(encoding="utf-8"))["go_unit"]
@@ -217,8 +218,8 @@ def main(argv=None):
     parser.add_argument("--shard", type=shard_spec, metavar="K/N",
                         help="run only the K-th of N parts of the plan (CI)")
     parser.add_argument("--list", action="store_true", help="print the complete plan without executing tests")
-    # A selection plan (scripts/gate_select.py): only the packages it names
-    # (scripts/gate_select.py); Go's test cache still applies within them.
+    # A selection plan (scripts/ci/go.sh race-changed): only the packages it
+    # names.
     parser.add_argument("--plan", help="run only the go_unit packages of this selection plan (JSON)")
     # The hermetic gate passes it: every go test runs inside cmd/denynet,
     # proven first on this host (scripts/deny_network.py).
