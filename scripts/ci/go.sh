@@ -61,7 +61,7 @@ race-changed)
   graph=$(mktemp "${TMPDIR:-/tmp}/race-graph.XXXXXX")
   trap 'rm -f "$plan" "$graph"' EXIT
   go list -race -f '{{.ImportPath}} {{join .Imports " "}} {{join .TestImports " "}} {{join .XTestImports " "}}' ./... > "$graph"
-  python3 scripts/ci-changes.py --race-graph "$graph" --packages "$@" > "$plan"
+  go run ./scripts/ci-changes --race-graph "$graph" --packages "$@" > "$plan"
   python3 scripts/go-test-shards.py --deny-network --race --count=1 --timeout=60m --plan "$plan"
   ;;
 fuzz)

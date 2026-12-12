@@ -14,7 +14,7 @@ scripts)
   ci_console
   # The pipeline's own tooling.
   python3 scripts/test_ci_jobs.py
-  python3 scripts/test_ci_changes.py
+  go test ./scripts/ci-changes
   python3 scripts/test_check_workflows.py
   go test ./scripts/check-no-local-gate
   python3 scripts/test_check_task_ids.py

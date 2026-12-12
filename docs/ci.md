@@ -29,7 +29,7 @@ Each job is one command. "When" says whether a pull request runs it: `always`, o
 
 | Job | Command | Why | When | Time, limit (min) |
 | --- | --- | --- | --- | --- |
-| What the change can affect | `scripts/ci-changes.py` | decides which jobs below run | always | under 1, 5 |
+| What the change can affect | `go run ./scripts/ci-changes` | decides which jobs below run | always | 5 minute limit |
 | Verified scanner tools | `scripts/install-security-tools.sh` | verify the pinned tools once per run and pass the same bytes by artifact ID and digest to every scanner | always | 10 minute limit |
 | Static checks | `scripts/ci/static.sh checks` | tree rules, documentation and parity, release content, workflow lint, supply chain (malicious packages, dependency capabilities and health), OpenAPI, deployment files | except article-only changes | 4 to 10, 15 |
 | Static go | `scripts/ci/static.sh go` | vet for other systems, formatting, logging, test hygiene, timeouts, dead code | except article-only changes | 15 minute limit |
@@ -62,7 +62,7 @@ Each job is one command. "When" says whether a pull request runs it: `always`, o
 
 ### What a pull request runs
 
-`scripts/ci-changes.py` matches every changed path against its `RULES` table, first match wins, and prints the areas:
+`scripts/ci-changes` matches every changed path against its table in `scripts/ci-changes/rules.go`, first match wins, and prints the areas:
 
 | Area | Selected by a change under | Jobs |
 | --- | --- | --- |
@@ -78,7 +78,7 @@ Each job is one command. "When" says whether a pull request runs it: `always`, o
 - Guides run the repository checks. README, release records, hosted documentation and deployment templates also select their Go consumers.
 - **Nightly regression on `main`.** The integrated diff selects the same delivery surfaces. The scheduled run exercises the complete regression matrix. If it catches a missed dependency, fix the selector with the regression.
 
-To change what a path selects, edit `RULES` and its test (`scripts/test_ci_changes.py`).
+To change what a path selects, edit `scripts/ci-changes/rules.go` and its test (`scripts/ci-changes/main_test.go`).
 
 ### Time budget
 

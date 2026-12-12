@@ -1,7 +1,7 @@
 # m7gtw: the one workflow that checks a change (docs/ci.md is its guide).
 #
 #   pull request   the jobs its changed paths can affect (job "changes",
-#                  scripts/ci-changes.py) plus the jobs that always run; the
+#                  scripts/ci-changes) plus the jobs that always run; the
 #                  job "CI" is the one required check (.github/ruleset.json)
 #   push to main   the delivery jobs affected by the integrated diff on the commit
 #                  the pull request was fast-forwarded to. It also saves the
@@ -81,8 +81,12 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
           persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
       - id: select
-        name: scripts/ci-changes.py
+        name: scripts/ci-changes
         env:
           PROFILE: ${{ (github.event_name == 'schedule' || inputs.extended) && 'extended' || 'delivery' }}
           EVENT: ${{ github.event_name }}
@@ -93,9 +97,9 @@ jobs:
           if [ "$EVENT" = pull_request ] || [ -n "$BASE" ]; then
             [[ "$BASE" =~ ^[0-9a-f]{40}$ ]] || { echo "Expected a full base SHA"; exit 1; }
             git merge-base --is-ancestor "$BASE" HEAD || { echo "Rebase this change before qualifying it"; exit 1; }
-            python3 -I scripts/ci-changes.py --profile "$PROFILE" --base "$BASE" | tee -a "$GITHUB_OUTPUT"
+            go run ./scripts/ci-changes --profile "$PROFILE" --base "$BASE" | tee -a "$GITHUB_OUTPUT"
           else
-            python3 -I scripts/ci-changes.py --profile "$PROFILE" --all | tee -a "$GITHUB_OUTPUT"
+            go run ./scripts/ci-changes --profile "$PROFILE" --all | tee -a "$GITHUB_OUTPUT"
           fi
 
   scanner-tools:
