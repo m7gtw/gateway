@@ -10,7 +10,7 @@ docs:
     href: /docs/features/semantic-cache/#cache-groups
   - title: Cache group of a key
     href: /docs/features/key-policy/#cache-group-of-a-key
-draft: true
+draft: false
 ---
 
 Two test suites that ask a model the same question should not share the answer. One of them may be recording a new prompt while the other replays last week's. Until now the chat answer cache had one space per team, so they did share.
@@ -102,3 +102,5 @@ Only that team's entries of that group go. Other groups, the default space and a
 Only Chat Completions has an answer cache, so the header does nothing on Messages, Responses or embeddings. An answer still expires with the alias `ttl`, 24 hours at most, so a suite that replays for longer records again.
 
 The flag is off by default and is part of the Community edition.
+
+Shipped in [m7gtw 0.1.6](https://github.com/m7gtw/gateway/releases/tag/v0.1.6).

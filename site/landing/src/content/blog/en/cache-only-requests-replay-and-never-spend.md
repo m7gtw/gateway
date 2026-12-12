@@ -10,7 +10,7 @@ docs:
     href: /docs/features/semantic-cache/#cache-only-requests
   - title: Cache-only keys
     href: /docs/features/key-policy/#cache-only-keys
-draft: true
+draft: false
 ---
 
 A test suite that calls a model pays for every run and gets a different answer each time. The chat answer cache already stores answers. What was missing was a way to say "the cache or nothing".
@@ -87,3 +87,5 @@ Only Chat Completions has an answer cache, so on Messages, Responses, embeddings
 A recording stays inside its organization and team, like every cache entry.
 
 The flag is off by default and is part of the Community edition.
+
+Shipped in [m7gtw 0.1.6](https://github.com/m7gtw/gateway/releases/tag/v0.1.6).

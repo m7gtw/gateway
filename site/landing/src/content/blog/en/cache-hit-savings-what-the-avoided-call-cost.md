@@ -10,7 +10,7 @@ docs:
     href: /docs/features/semantic-cache/#savings-of-a-hit
   - title: Savings of a cache hit in valuation
     href: /docs/features/usage-valuation/#savings-of-a-cache-hit
-draft: true
+draft: false
 ---
 
 A request answered from the chat answer cache calls no provider and spends nothing. The question people ask next is how much the cache saved, and until now the gateway did not answer it with a number of its own.
@@ -87,3 +87,5 @@ features:
 ```
 
 Answers stored from then on carry their record. The flag is off by default and is part of the Community edition.
+
+Shipped in [m7gtw 0.1.6](https://github.com/m7gtw/gateway/releases/tag/v0.1.6).

@@ -4,6 +4,31 @@ What each published version shipped: the image digests, the chart version, the d
 
 From the release after 0.0.1, each release also attaches the gateway as one executable for Linux, macOS and Windows (amd64 and arm64) to its GitHub page, with `SHA256SUMS`, keyless signatures and build provenance: see [install from a release binary](https://m7gtw.com/docs/start/install-binary/).
 
+## 0.1.6 (2026-12-12)
+
+Upgrade from 0.1.5 (or an earlier 0.1.x) by changing the image tag (or the chart version) to `0.1.6`: the gateway applies migrations 445, 446 and 447 at start, which add columns with constant defaults or nullable columns to the managed keys, chat answer cache and usage events tables without rewriting them. Every new feature of this release is off by default.
+
+| Item | Value |
+| --- | --- |
+| Tag and commit | `v0.1.6` on commit `3f41bcd` |
+| Image | `ghcr.io/m7gtw/gateway:0.1.6`, linux/amd64 and linux/arm64 |
+| Index digest | `sha256:c0a21ffdc50ff1e79184b8dc49cd40042bd7fba34d064db2949c4d4519d7d8db` |
+| Platform digests | linux/amd64 `sha256:37038218e97b751b18049c5f860eb255f6c60cc93ee758612adfbc20d0005e62`, linux/arm64 `sha256:4e29f4357a0ab69ee639ecce3e9d1d724ba595e1247b5d36bd7095fb97b609f8` |
+| Signature | keyless; certificate identity `https://github.com/m7gtw/gateway/.github/workflows/release.yml@refs/tags/v0.1.6`, OIDC issuer `https://token.actions.githubusercontent.com` |
+| Attestations | CycloneDX SBOM on each platform manifest, SLSA build provenance on the index and on each executable |
+| Helm chart | `oci://ghcr.io/m7gtw/charts/gateway`, version `0.1.6` (digest `sha256:7aeb101e17a3960a1b1d4eaaaab68eda17fe123ab557bbb8bf74db3ca916ab5e`) |
+| Executables | six archives, the OpenAPI document and the SBOM on the [release page](https://github.com/m7gtw/gateway/releases/tag/v0.1.6); `SHA256SUMS` SHA-256 `31fde16787cd0418b1e8ce2a7b2bb009d9b77ebb5cd01acc89b24f584e63fe30`, signed keyless |
+| Database schema | migrations 445 and 446 (cache-only and cache group settings on keys, the group tag on the chat answer cache), 447 (cache hit savings on usage events) |
+| Gates | pull request run [49021865670](https://github.com/m7gtw/gateway/actions/runs/49021865670) on commit `3f41bcd`; tag run [49023569938](https://github.com/m7gtw/gateway/actions/runs/49023569938) |
+
+```sh
+cosign verify \
+  --certificate-identity https://github.com/m7gtw/gateway/.github/workflows/release.yml@refs/tags/v0.1.6 \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  -a org.opencontainers.image.version=0.1.6 \
+  ghcr.io/m7gtw/gateway@sha256:c0a21ffdc50ff1e79184b8dc49cd40042bd7fba34d064db2949c4d4519d7d8db
+```
+
 ## 0.1.5 (2026-12-12)
 
 Upgrade from 0.1.4 (or an earlier 0.1.x) by changing the image tag (or the chart version) to `0.1.5`: the gateway applies migration 440, which adds one column, at start. Read the **Breaking** entry of the [change log](CHANGELOG.md#015---2026-12-12) first: the `secret_key` guardrail detector finds more kinds of secret, so a `block` guardrail that lists it refuses requests it used to pass; list the secret rules by name to keep the narrower set.
