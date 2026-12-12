@@ -182,7 +182,6 @@ rules:
       - scripts/console_preview.py: 1
       - scripts/deny_network.py: 2
       - scripts/flag-integrity-audit.py: 3
-      - scripts/gateway-postgres-tests.py: 2
       - scripts/prepare-offline-bundle.py: 1
       - scripts/run-quickstart.py: 4
       - scripts/security_replay.py: 2

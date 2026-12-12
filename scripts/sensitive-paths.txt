@@ -44,7 +44,10 @@ money | internal/store/organization_budgets.go
 money | internal/store/evals_cost.go
 money | internal/store/attribution_groups.go
 money | internal/store/alert_scan.go
-money | scripts/gateway-postgres-tests.py
+money | scripts/go-test-shards/postgres*.go
+money | scripts/go-test-shards/plan.go
+money | scripts/go-test-shards/main.go
+money | scripts/go-test-shards.sh
 
 # Authentication and sessions: sign-in, tokens, MFA, the session keyring,
 # permissions and roles, identity, secrets at rest, the licence.

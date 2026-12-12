@@ -29,7 +29,6 @@ scripts)
   python3 -m unittest discover -s scripts -p test_test_services.py
   go test ./scripts/go-test-shards
   python3 -m unittest discover -s scripts -p test_deny_network.py
-  python3 -m unittest discover -s scripts -p test_gateway_postgres_tests.py
   python3 scripts/test_fuzz_targets.py
   python3 scripts/test_dast_scan.py
   # Release and certification tooling.

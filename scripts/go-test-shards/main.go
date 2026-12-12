@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -94,26 +95,27 @@ func (r runner) command(args ...string) *exec.Cmd {
 }
 func (r runner) output(args ...string) ([]byte, error) { return r.command(args...).Output() }
 
-func (r *runner) prove(directory string) error {
+func (r *runner) prove(ctx context.Context, directory string) error {
 	binary := filepath.Join(directory, "denynet")
-	build := exec.Command("go", "build", "-o", binary, "./cmd/denynet") // #nosec G204 -- fixed target in a private temporary directory.
+	build := exec.CommandContext(ctx, "go", "build", "-o", binary, "./cmd/denynet") // #nosec G204 -- fixed target in a private temporary directory.
 	build.Dir = r.dir
 	build.Stdout = r.stdout
 	build.Stderr = r.stderr
-	if err := build.Run(); err != nil {
+	if err := runQualification(ctx, build); err != nil {
 		return fmt.Errorf("build network denial: %w", err)
 	}
-	proof := exec.Command(binary, "-prove") // #nosec G204 -- binary just built from the fixed package.
+	proof := exec.CommandContext(ctx, binary, "-prove") // #nosec G204 -- binary just built from the fixed package.
 	proof.Dir = r.dir
 	proof.Stderr = r.stderr
-	data, err := proof.Output()
-	if err != nil {
+	var data bytes.Buffer
+	proof.Stdout = &data
+	if err := runQualification(ctx, proof); err != nil {
 		return fmt.Errorf("network denial is not proven: %w", err)
 	}
-	if !bytes.HasPrefix(data, []byte("network denial proven")) {
+	if !bytes.HasPrefix(data.Bytes(), []byte("network denial proven")) {
 		return errors.New("missing network denial proof")
 	}
-	_, err = r.stdout.Write(data)
+	_, err := r.stdout.Write(data.Bytes())
 	if err != nil {
 		return err
 	}
@@ -264,7 +266,7 @@ func execute(args []string, root string, out, diag io.Writer) int {
 		if *list {
 			r.stdout = diag
 		}
-		if err = r.prove(scratch); err != nil {
+		if err = r.prove(context.Background(), scratch); err != nil {
 			return fail(err)
 		}
 	}
@@ -325,6 +327,9 @@ func main() {
 	root := os.Getenv("M7GTW_TEST_SHARDS_ROOT")
 	if root == "" {
 		root = "."
+	}
+	if len(os.Args) > 1 && os.Args[1] == "postgres" {
+		os.Exit(postgresMain(os.Args[2:], root, os.Stdout, os.Stderr))
 	}
 	os.Exit(execute(os.Args[1:], root, os.Stdout, os.Stderr))
 }

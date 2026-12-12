@@ -46,7 +46,7 @@ unit)
   ;;
 postgres)
   python3 scripts/with-test-services.py --shutdown-grace-seconds 4 --cleanup-timeout-seconds 10 -- \
-    python3 scripts/gateway-postgres-tests.py --deny-network --shard "${1:?postgres K/N}"
+    sh scripts/go-test-shards.sh postgres --deny-network --shard "${1:?postgres K/N}"
   ;;
 race)
   sh scripts/go-test-shards.sh --deny-network --race --count=1 --timeout=60m --shard "${1:?race K/N}"

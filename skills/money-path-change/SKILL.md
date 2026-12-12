@@ -39,7 +39,7 @@ Wrong data is inadmissible ([AGENTS](../../AGENTS.md#feature-flags-never-distort
 4. **New measured field that prices money:** carry it in the measurement proof (`quotarepo.QuotaMeasurement`, `omitempty`), in `Tokens()`, in the reconciliation and in the drift SQL if it moves counters.
 5. **New report or sum:** add every valuation state to its coverage counts, sum `amount_usd` with `FILTER (WHERE v.state='known')`, filter by organization, and add the report to `money_report_coverage_postgres_test.go`.
 6. **New migration on a money table:** it runs once inside the migration runner's transaction; add the upgrade case to the table's PostgreSQL test (existing rows keep their amounts and fingerprints).
-7. **New money-path test in `internal/store`:** add its name to `MONEY_TESTS` in `scripts/gateway-postgres-tests.py`, so the fast gate runs it on PostgreSQL; a listed name that disappears fails the step.
+7. **New money-path test in `internal/store`:** add its name to `moneyTests` in `scripts/go-test-shards/postgres_plan.go`, so the fast gate runs it on PostgreSQL; a listed name that disappears fails the step.
 
 ## Verify
 
@@ -49,7 +49,7 @@ export TEST_OWNERSHIP_DATABASE_URL=$GATEWAY_TEST_DATABASE_URL
 go test ./internal/usagerepo ./internal/quotarepo -count=1
 go test ./internal/store -run 'Quota|Usage|Valuation|Charge|Durable|Customer|Attribution|Money' -count=1
 go test ./internal/gateway -run 'Cost|Valuation|ChargeLines|Quota|SingleCharge|Durable|Usage|Subscription' -count=1
-python3 scripts/gateway-postgres-tests.py      # the fast gate's PostgreSQL step, money-path part included
+sh scripts/go-test-shards.sh postgres      # the fast gate's PostgreSQL step, money-path part included
 ```
 
 - **Analytics store:** a change to a sum the analytics store also serves runs its ClickHouse variant (`GATEWAY_TEST_CLICKHOUSE_ADDRESS`). Until the ClickHouse tests run in the gate, run them yourself and say so.

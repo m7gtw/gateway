@@ -37,7 +37,7 @@ Each teardown stage checks the complete group, including after its leader exits.
 
 | Entry | Services and scope |
 | --- | --- |
-| `fast` | Unit/static checks without fixtures, then one nested owned fixture for the PostgreSQL and ClickHouse tests of the gateway package and of the Enterprise module packages listed in the script, the money-path invariants of the store package and, after them, the analytics-store package (`scripts/gateway-postgres-tests.py`). Other integration tests without endpoints remain explicitly skipped and are not certified by this profile. |
+| `fast` | Unit/static checks without fixtures, then one nested owned fixture for the PostgreSQL and ClickHouse tests of the gateway package and of the Enterprise module packages listed in the script, the money-path invariants of the store package and, after them, the analytics-store package (`scripts/go-test-shards/postgres_plan.go`). Other integration tests without endpoints remain explicitly skipped and are not certified by this profile. |
 | `full` | Fresh owned services, the existing complete development checks, browser regression, package checks, Go/race/vet and documentation build. |
 | `release` | Fresh owned services plus the existing release requirements, pinned OpenAPI tooling and security checks. Deterministic security-input work is tracked separately; a successful development profile is not a release verdict. |
 | `with-test-services.py -- command ...` | Fresh services for the exact argument vector, without a shell. The command's exit status is preserved; it is not automatically a full gate. |
