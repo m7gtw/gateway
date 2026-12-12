@@ -67,7 +67,7 @@ REPOSITORY = os.environ.get("M7GTW_PUBLIC_REPOSITORY", "m7gtw/gateway")
 IDENTITY = {"GIT_AUTHOR_NAME": "m7gtw", "GIT_AUTHOR_EMAIL": "noreply@m7gtw.com",
             "GIT_COMMITTER_NAME": "m7gtw", "GIT_COMMITTER_EMAIL": "noreply@m7gtw.com"}
 POLL_SECONDS = int(os.environ.get("M7GTW_CHECK_POLL_SECONDS", "15"))
-CHECKS_MINUTES = 60
+CHECKS_MINUTES = 30
 FAILED = {"fail", "cancel"}
 
 

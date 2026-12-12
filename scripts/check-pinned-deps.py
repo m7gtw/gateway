@@ -477,7 +477,7 @@ def versioned_files(root):
 # This project's workflows live at the repository root (a monorepo), outside
 # the project directory that git ls-files lists above. Only the files
 # this project owns are checked, so another project's workflow cannot fail it.
-OWN_WORKFLOW = re.compile(r"^\.github/(?:workflows/[A-Za-z0-9_.-]+\.ya?ml|dependabot\.ya?ml)$")
+OWN_WORKFLOW = re.compile(r"^\.github/(?:workflows/[A-Za-z0-9_.-]+\.ya?ml|actions/[A-Za-z0-9_.-]+/action\.ya?ml|dependabot\.ya?ml)$")
 
 
 def repository_workflows(root):

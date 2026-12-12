@@ -37,7 +37,6 @@ the parallel ones.
 """
 
 import argparse
-import json
 import os
 from pathlib import Path
 import re
@@ -86,8 +85,7 @@ MONEY_TESTS = (
 # the PostgreSQL server, so beside four busy gateway parts its tests wait on
 # transactions they do not own; alone they take about a minute.
 STORE_PACKAGES = ["./internal/clickhousestore"]
-# Every package this step runs, in its order. scripts/gate_select.py reads
-# the list: the changed gate runs the step only for the affected ones.
+# Every package this step runs, in its order.
 STEP_PACKAGES = [PACKAGE, *MODULE_PACKAGES, MONEY_PACKAGE, *STORE_PACKAGES]
 MODULE = "github.com/m7gtw/gateway"
 RUNNABLE = "^(Test|Example|Fuzz)"
@@ -161,23 +159,6 @@ def shard_names(names, shard):
     return names[index - 1::count]
 
 
-def selected_packages(path):
-    """The step's packages a scripts/gate_select.py plan selects, in the
-    step's order; every one for "all"."""
-    try:
-        selection = json.loads(Path(path).read_text(encoding="utf-8"))["go_postgres"]
-    except (OSError, ValueError, KeyError, TypeError) as error:
-        raise StepError(f"unreadable selection plan {path}: {error}") from None
-    if selection == "all":
-        return list(STEP_PACKAGES)
-    if not isinstance(selection, list) or not all(isinstance(p, str) for p in selection):
-        raise StepError(f"invalid go_postgres list in {path}")
-    chosen = [p for p in STEP_PACKAGES if MODULE + p[1:] in selection]
-    if not chosen:
-        raise StepError(f"the selection plan {path} names none of this step's packages")
-    return chosen
-
-
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -189,15 +170,10 @@ def main(argv=None):
     # (scripts/deny_network.py).
     parser.add_argument("--deny-network", action="store_true",
                         help="run every part with outbound network denied, loopback and the owned services excepted")
-    # A selection plan (scripts/gate_select.py): only the packages it names.
-    parser.add_argument("--plan", help="run only the go_postgres packages of this selection plan (JSON)")
-    # The public CI: one of N parallel jobs (the fast gate's GATEWAY_GATE_SHARD).
+    # CI: one of N parallel jobs (scripts/ci/go.sh postgres K/N).
     parser.add_argument("--shard", type=shard_spec, metavar="K/N",
                         help="run only the K-th of N shares of the step (CI)")
     args = parser.parse_args(argv)
-    if args.plan and args.shard:
-        print("gateway PostgreSQL tests: a selection plan and a shard do not combine", file=sys.stderr)
-        return 2
     missing = [name for name in REQUIRED_ENV if not os.environ.get(name)]
     if missing:
         # Without the database every PostgreSQL test would skip, and without
@@ -214,13 +190,7 @@ def main(argv=None):
                 child.terminate()
         raise SystemExit(128 + signum)
 
-    try:
-        packages = selected_packages(args.plan) if args.plan else list(STEP_PACKAGES)
-    except StepError as error:
-        print(f"gateway PostgreSQL tests: {error}", file=sys.stderr)
-        return 1
-    if args.plan:
-        print(f"gateway PostgreSQL tests: selected {', '.join(packages)}", flush=True)
+    packages = list(STEP_PACKAGES)
     if args.shard:
         packages = shard_packages(packages, args.shard)
         print(f"gateway PostgreSQL tests: shard {args.shard[0]}/{args.shard[1]}: a share of {PACKAGE}'s tests"

@@ -1,7 +1,7 @@
 # The isolated runner: the clean Linux machine the public gate and the
 # local gate run on, with every tool they use already inside, so a run needs
 # the network only to fetch the Go modules and npm packages its tree locks.
-# Every stage is pinned by tag and digest; scripts/test_ci_local.py holds
+# Every stage is pinned by tag and digest; scripts/test_sandbox.py holds
 # the versions to go.mod's toolchain, the root Dockerfile's Node and the
 # workflow's Python, so a bump there fails the gate until this file follows.
 #
@@ -84,7 +84,7 @@ WORKDIR /
 # new volume starts writable (a volume mounted inside the tmpfs home would
 # make its parent root's).
 RUN useradd --create-home --uid 1001 --shell /bin/bash runner \
- && install -d -o runner -g runner /src /out /cache/gomod /cache/go-build /cache/staticcheck /cache/npm /cache/records
+ && install -d -o runner -g runner /src /out /cache/gomod /cache/go-build /cache/staticcheck /cache/npm
 ENV PATH=/usr/local/go/bin:/home/runner/go/bin:/opt/m7gtw-tooling/ci-bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
     PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright \
     GOCACHE=/cache/go-build GOMODCACHE=/cache/gomod npm_config_cache=/cache/npm STATICCHECK_CACHE=/cache/staticcheck

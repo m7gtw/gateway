@@ -27,125 +27,6 @@ preview_spec.loader.exec_module(preview)
 RUN = "1" * 32
 
 
-class GateEntrypointTests(unittest.TestCase):
-    def invoke_entrypoint(self, arguments, child_exit="0"):
-        with tempfile.TemporaryDirectory(prefix="m7gtw-entrypoint-test-") as folder:
-            directory = Path(folder)
-            record = directory / "argv.json"
-            # The runner's view: the entry point names uname and the harness
-            # by absolute path; a copy of it, next to the real scripts' names,
-            # points them at a Linux uname and a marker.
-            (directory / "uname").write_text("#!/bin/sh\necho Linux\n")
-            (directory / "uname").chmod(0o755)
-            (directory / "marker").touch()
-            entry = directory / "root/scripts/quality-gate.sh"
-            entry.parent.mkdir(parents=True)
-            entry.write_text((services.ROOT / "scripts/quality-gate.sh").read_text(encoding="utf-8")
-                             .replace("/usr/bin/uname", str(directory / "uname"))
-                             .replace("/harness/runner.sh", str(directory / "marker")), encoding="utf-8")
-            shim = directory / "python3"
-            shim.write_text(
-                "#!" + sys.executable + "\n"
-                "import json, os, signal, sys\n"
-                "with open(os.environ['GATE_ENTRYPOINT_RECORD'], 'a') as target:\n"
-                "    json.dump(sys.argv[1:], target)\n"
-                "    target.write('\\n')\n"
-                "status = os.environ.get('GATE_ENTRYPOINT_EXIT', '0')\n"
-                "if status == 'term':\n"
-                "    os.kill(os.getpid(), signal.SIGTERM)\n"
-                "sys.exit(int(status))\n"
-            )
-            shim.chmod(0o700)
-            # The public gate exports GATEWAY_GATE_PROFILE=public to every
-            # test it runs; setting it here proves no other mode inherits the
-            # public budget from it.
-            env = dict(os.environ, PATH=str(directory) + os.pathsep + os.environ.get("PATH", ""),
-                       GATE_ENTRYPOINT_RECORD=str(record), GATE_ENTRYPOINT_EXIT=child_exit,
-                       GATEWAY_GATE_PROFILE="public",
-                       # The isolated runner's marks: on the host the entry
-                       # point starts the runner instead (AGENTS.md rule 15).
-                       CI_SANDBOX="1")
-            result = subprocess.run(
-                ["sh", str(entry), *arguments],
-                cwd=directory, env=env, text=True, capture_output=True, timeout=10,
-            )
-            forwarded = None
-            if record.exists():
-                invocations = record.read_text().splitlines()
-                self.assertEqual(len(invocations), 1, "entrypoint retried its child")
-                # The copy's root stands for the repository's.
-                forwarded = [arg.replace(str(directory / "root"), str(services.ROOT))
-                             for arg in json.loads(invocations[0])]
-        self.assertFalse(directory.exists())
-        return result, forwarded
-
-    def test_supported_profiles_forward_finite_aggregate_budget_and_exact_worker(self):
-        for arguments, mode, budget in (([], "fast", "1800"), (["fast"], "fast", "1800"),
-                                        (["full"], "full", "14400"), (["release"], "release", "14400"),
-                                        (["public"], "fast", "4800")):
-            with self.subTest(mode=mode, arguments=arguments):
-                result, forwarded = self.invoke_entrypoint(arguments)
-                self.assertEqual(result.returncode, 0)
-                # fast asks the runner to raise the floor to what
-                # earlier runs took; the public, full and release budgets are fixed.
-                estimated = ["--budget-from-records"] if arguments in ([], ["fast"]) else []
-                self.assertEqual(forwarded, [
-                    str(services.ROOT / "scripts/with-test-services.py"), "--gate-mode", mode,
-                    "--command-timeout-seconds", budget, *estimated, "--", "sh",
-                    str(services.ROOT / "scripts/quality-gate-checks.sh"), mode,
-                ])
-                self.assertTrue(1 <= int(budget) <= 86400)
-
-    def test_an_inherited_stage_set_is_refused_outside_ci(self):
-        """Left in a shell, it would make every gate run one stage and print
-        passed."""
-        with patch.dict(os.environ, {"GATEWAY_GATE_STAGES": "static"}):
-            os.environ.pop("CI", None)
-            result, forwarded = self.invoke_entrypoint(["fast"])
-            self.assertEqual(result.returncode, 2)
-            self.assertIsNone(forwarded)
-            self.assertIn("would run only part of itself", result.stderr)
-            # A CI job sets it on purpose.
-            with patch.dict(os.environ, {"CI": "true"}):
-                result, forwarded = self.invoke_entrypoint(["public"])
-                self.assertEqual(result.returncode, 0)
-                self.assertIsNotNone(forwarded)
-
-    def test_invalid_mode_or_extra_arguments_never_start_the_runner(self):
-        for arguments in (["unknown"], ["full", "extra"], ["full", "--command-timeout-seconds", "0"]):
-            with self.subTest(arguments=arguments):
-                result, forwarded = self.invoke_entrypoint(arguments)
-                self.assertEqual(result.returncode, 2)
-                self.assertIsNone(forwarded)
-                self.assertIn("usage:", result.stderr)
-
-    def test_exec_preserves_failure_and_term_without_retry(self):
-        for status, expected in (("17", 17), ("term", -signal.SIGTERM)):
-            with self.subTest(status=status):
-                result, forwarded = self.invoke_entrypoint(["full"], status)
-                self.assertEqual(result.returncode, expected)
-                self.assertIsNotNone(forwarded)
-
-    def test_generic_runner_default_and_explicit_override_keep_shutdown_contract(self):
-        for arguments, expected in (([], 1800), (["--command-timeout-seconds", "37"], 37)):
-            fixture = Mock()
-            fixture.start.return_value = {}
-            docker = Mock(context="unit-local", daemon_id="unit-daemon")
-
-            def child(command, env, timeout, grace, *_):
-                self.assertEqual(command, ["unit-command"])
-                self.assertEqual(timeout, expected)
-                self.assertEqual(grace, 30)
-                self.assertEqual(env[processes.PARENT_SHUTDOWN_BUDGET], "30")
-                return 0
-
-            with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, {}, clear=True), \
-                    patch.object(cli, "ROOT", Path(folder)), patch.object(cli, "LocalDocker", return_value=docker), \
-                    patch.object(cli, "TestServices", return_value=fixture), patch.object(cli, "run_child", side_effect=child):
-                self.assertEqual(cli.main([*arguments, "--", "unit-command"]), 0)
-            fixture.cleanup.assert_called_once_with()
-
-
 class TeardownTests(unittest.TestCase):
     """A teardown Docker did not answer in time (a loaded machine) is tried
     again; when it still fails, the command's pass is kept apart from the
@@ -255,13 +136,10 @@ class TeardownTests(unittest.TestCase):
         self.assertEqual((events[-1]["recorded_daemon_id"], events[-1]["daemon_id"]), ("unit-daemon", "another-daemon"))
         self.assertEqual(list(directory.iterdir()), [])
 
-    def test_the_owed_record_lives_with_the_gate_records(self):
-        """In the clean-Linux container and in a pull request's CI the pass
-        is kept in a volume or a cache: the cleanup owed must be kept there
-        too, not in a clone that is thrown away."""
-        self.assertEqual(cli.pending_directory({"GATEWAY_GATE_RECORDS": "/records"}), Path("/records/pending-cleanups"))
-        self.assertEqual(cli.pending_directory({"GATEWAY_GATE_RECORDS": "/records", cli.PENDING_ENV: "/owed"}), Path("/owed"))
-        self.assertTrue(str(cli.pending_directory({})).endswith("m7gtw-gate-records/pending-cleanups"))
+    def test_the_owed_record_lives_where_it_is_told_or_with_the_repository(self):
+        """A cleanup owed outlives the checkout that made it."""
+        self.assertEqual(cli.pending_directory({cli.PENDING_ENV: "/owed"}), Path("/owed"))
+        self.assertTrue(str(cli.pending_directory({})).endswith("m7gtw-test-services/pending-cleanups"))
 
     def test_the_marker_is_written_only_for_a_pass_with_its_cleanup_owed(self):
         slow = services.FixtureError("Docker command unavailable or timed out")
@@ -912,18 +790,18 @@ class CommandContracts(unittest.TestCase):
 
     def test_paid_opt_ins_fail_gate_before_docker_or_child(self):
         with patch.dict(os.environ, {"GATEWAY_TEST_REAL_BEDROCK": "1"}, clear=True), patch.object(cli, "LocalDocker") as docker, patch.object(cli, "run_child") as child, redirect_stderr(io.StringIO()):
-            self.assertEqual(cli.main(["--gate-mode", "full", "--", "unit-command"]), 1)
+            self.assertEqual(cli.main(["--gate-mode", "release", "--", "unit-command"]), 1)
             docker.assert_not_called()
             child.assert_not_called()
 
     def test_generic_runner_cannot_authorize_the_internal_gate_worker(self):
         fixture = Mock()
-        fixture.start.return_value = {"GATEWAY_GATE_RUNNER": "full"}
+        fixture.start.return_value = {"GATEWAY_GATE_RUNNER": "release"}
         docker = Mock(context="unit-local", daemon_id="unit-daemon")
         def child(_command, env, *_args):
             self.assertNotIn("GATEWAY_GATE_RUNNER", env)
             return 0
-        with patch.dict(os.environ, {"GATEWAY_GATE_RUNNER": "full"}, clear=True), patch.object(cli, "LocalDocker", return_value=docker), patch.object(cli, "TestServices", return_value=fixture), patch.object(cli, "run_child", side_effect=child), redirect_stderr(io.StringIO()):
+        with patch.dict(os.environ, {"GATEWAY_GATE_RUNNER": "release"}, clear=True), patch.object(cli, "LocalDocker", return_value=docker), patch.object(cli, "TestServices", return_value=fixture), patch.object(cli, "run_child", side_effect=child), redirect_stderr(io.StringIO()):
             self.assertEqual(cli.main(["--", "unit-command"]), 0)
 
     def test_unit_gate_worker_marker_matches_its_locked_mode(self):

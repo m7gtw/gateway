@@ -40,8 +40,9 @@ ROOT = Path(__file__).resolve().parent.parent
 LOCK = "scripts/security-inputs.lock.json"
 EXCEPTIONS = ".zizmor-exceptions.yaml"
 PERSONA = "pedantic"
-INPUT_GLOBS = (".github/workflows/*.yml", ".github/workflows/*.yaml", ".github/dependabot.yml",
-               ".github/dependabot.yaml", "scripts/public-export/*.yml", "scripts/public-export/*.yaml")
+INPUT_GLOBS = (".github/workflows/*.yml", ".github/workflows/*.yaml", ".github/actions/*/action.yml",
+               ".github/dependabot.yml", ".github/dependabot.yaml",
+               "scripts/public-export/*.yml", "scripts/public-export/*.yaml")
 # zizmor's exit statuses: 0 no finding, 10 to 14 findings by highest severity.
 FINDINGS_EXIT = range(10, 15)
 

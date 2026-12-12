@@ -73,7 +73,8 @@ def plan(flags, only=None):
 
 
 def selected_packages(path):
-    """The Go round's packages from scripts/gate_select.py's plan: None
+    """The Go round's packages from a selection plan ({"go_unit": [...]},
+    written by scripts/ci/go.sh race-changed): None
     for every package, else the set it names."""
     try:
         selection = json.loads(Path(path).read_text(encoding="utf-8"))["go_unit"]
@@ -217,8 +218,8 @@ def main(argv=None):
     parser.add_argument("--shard", type=shard_spec, metavar="K/N",
                         help="run only the K-th of N parts of the plan (CI)")
     parser.add_argument("--list", action="store_true", help="print the complete plan without executing tests")
-    # A selection plan (scripts/gate_select.py): only the packages it names
-    # (scripts/gate_select.py); Go's test cache still applies within them.
+    # A selection plan (scripts/ci/go.sh race-changed): only the packages it
+    # names.
     parser.add_argument("--plan", help="run only the go_unit packages of this selection plan (JSON)")
     # The hermetic gate passes it: every go test runs inside cmd/denynet,
     # proven first on this host (scripts/deny_network.py).

@@ -86,12 +86,6 @@ class RunnerFlags(unittest.TestCase):
         for mount in sandbox.CACHES.values():
             self.assertFalse(mount.startswith(sandbox.HOME + "/"), "a volume inside the tmpfs home makes its parent root's")
 
-    def test_a_clean_run_has_volumes_of_its_own(self):
-        run = sandbox.Run(mock.Mock(), ROOT, ROOT, Path(tempfile.mkdtemp()), clean=True)
-        self.assertTrue(all(name.startswith(f"m7gtw-sandbox-{run.id}-") for name in run.volumes.values()))
-        line = " ".join(sandbox.runner_args("n", "sha256:" + "a" * 64, ROOT, "none", volumes=run.volumes))
-        self.assertNotIn("src=m7gtw-sandbox-src,", line)
-
     def test_the_image_is_built_from_the_dockerfile_and_the_tool_locks_only(self):
         with tempfile.TemporaryDirectory() as work:
             key = sandbox.image_context(ROOT, Path(work))
@@ -356,17 +350,11 @@ class Harness(unittest.TestCase):
             self.assertEqual(len(seen), 1)
 
     def test_one_reader_of_the_record_everywhere(self):
-        """The shell entry points, ci_local.py and export-public.py hold the
-        launcher's HARNESS_READER text, and it reads as recorded_harnesses."""
+        """The shell entry points hold the launcher's HARNESS_READER text,
+        and it reads as recorded_harnesses."""
         for path in ("scripts/cloudflare-env.sh",):
             text = (ROOT / path).read_text()
             self.assertIn("python3 -I -S -c '" + sandbox.HARNESS_READER + "'", text, path)
-        readers = ["scripts/ci_local.py"]
-        for path in readers:
-            spec = importlib.util.spec_from_file_location(f"reader_{Path(path).stem}".replace("-", "_"), ROOT / path)
-            module = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(module)
-            self.assertEqual(module.HARNESS_READER, sandbox.HARNESS_READER, path)
         home = self.scratch / "readhome"
         config = home / ".config/m7gtw-sandbox/harness"
         config.parent.mkdir(parents=True)

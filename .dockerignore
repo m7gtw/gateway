@@ -11,7 +11,7 @@ web/playwright-report
 web/.playwright-browsers
 # Gate output: a security publication bundle alone is about 2 GB.
 test-results
-.quality-gate.lock
+.test-services.lock
 .playwright-mcp
 web/dist
 docs-site/node_modules

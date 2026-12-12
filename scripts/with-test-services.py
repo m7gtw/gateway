@@ -95,22 +95,18 @@ def provided_services(environ=None):
 
 def pending_directory(environ=None):
     """Where a cleanup that could not finish is recorded for the next run:
-    beside the gate's records, wherever those are kept (a volume for the
-    clean-Linux container, a cache for a pull request, else the repository's
-    own Git directory, shared by its worktrees), so the record outlives the
-    checkout that made it exactly as the recorded pass does."""
+    the directory GATEWAY_TEST_PENDING_CLEANUPS names, else the repository's
+    own Git directory (shared by its worktrees), so the record outlives the
+    checkout that made it."""
     environ = os.environ if environ is None else environ
     configured = environ.get(PENDING_ENV, "").strip()
     if configured:
         return Path(configured)
-    records = environ.get("GATEWAY_GATE_RECORDS", "").strip()
-    if records:
-        return Path(records) / "pending-cleanups"
     found = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], cwd=ROOT,
                            capture_output=True, text=True)
     if found.returncode or not found.stdout.strip():
         return None
-    return Path(found.stdout.strip()) / "m7gtw-gate-records" / "pending-cleanups"
+    return Path(found.stdout.strip()) / "m7gtw-test-services" / "pending-cleanups"
 
 
 def record_pending(run_id, docker):
@@ -188,8 +184,7 @@ def retry_pending(directory, docker_timeout):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    # changed is the fast gate over a selection: no fixture either.
-    parser.add_argument("--gate-mode", choices=("fast", "full", "release", "changed"))
+    parser.add_argument("--gate-mode", choices=("fast", "release"))
     parser.add_argument("--cleanup-run", help="remove only one interrupted owned run (32 hex digits)")
     parser.add_argument("--docker-context", help="explicit local Docker context; never changes the selected global context")
     parser.add_argument("--expected-daemon-id", help="required recovery binding from the original run event")
@@ -202,9 +197,6 @@ def main(argv=None):
     # service that never gets healthy fails here, with its logs printed.
     parser.add_argument("--startup-timeout-seconds", type=bounded_seconds, default=180)
     parser.add_argument("--command-timeout-seconds", type=bounded_seconds, default=1800)
-    parser.add_argument("--budget-from-records", action="store_true",
-                        help="with a fast or changed gate: raise the command budget to what the times of earlier "
-                             "runs and the machine's load call for, and print the estimate first")
     parser.add_argument("--cleanup-timeout-seconds", type=bounded_seconds, default=30)
     parser.add_argument("--shutdown-grace-seconds", type=bounded_seconds, default=30)
     parser.add_argument("--docker-timeout-seconds", type=bounded_seconds, default=15)
@@ -225,17 +217,6 @@ def main(argv=None):
         parser.error("cleanup-run requires the captured --docker-context and --expected-daemon-id")
     if args.expected_daemon_id and not args.cleanup_run:
         parser.error("expected-daemon-id is only used with cleanup-run")
-    if args.budget_from_records and args.gate_mode not in ("fast", "changed"):
-        parser.error("budget-from-records is for the fast and changed gates")
-    if args.budget_from_records:
-        # A run that cannot finish inside its budget is known now, not when
-        # the budget ends: the estimate is printed, and the budget follows
-        # it. Without records the given budget stands.
-        try:
-            import gate_records
-            args.command_timeout_seconds = max(args.command_timeout_seconds, gate_records.run_estimate(args.gate_mode))
-        except Exception as error:  # never a reason not to run the gate
-            print(f"gate estimate unavailable ({type(error).__name__}); budget {args.command_timeout_seconds // 60} min", file=sys.stderr)
     run_id = args.cleanup_run or uuid.uuid4().hex
     scope = None
     result = 1
@@ -250,7 +231,7 @@ def main(argv=None):
         if os.name != "posix":
             raise FixtureError("validation runner requires Linux, macOS or WSL; native gateway support is separate")
         required = SHUTDOWN_MARGIN + (2 * args.shutdown_grace_seconds if command else 0)
-        if args.gate_mode not in ("fast", "changed"):
+        if args.gate_mode != "fast":
             required += args.cleanup_timeout_seconds + 2 * DEFAULT_PROCESS_GRACE
         require_parent_budget(os.environ, required)
         if not args.cleanup_run:
@@ -261,13 +242,13 @@ def main(argv=None):
             handlers[signum] = signal.signal(signum, cancellation.request)
         with ExitStack() as stack:
             if args.gate_mode:
-                stack.enter_context(gate_lock(ROOT / ".quality-gate.lock"))
+                stack.enter_context(gate_lock(ROOT / ".test-services.lock"))
             child_env = dict(os.environ)
             provided = None if args.cleanup_run else provided_services()
-            if provided is not None and args.gate_mode not in ("fast", "changed"):
+            if provided is not None and args.gate_mode != "fast":
                 child_env.update(provided)
                 event("test_services_provided", run_id=provided.get("GATEWAY_TEST_RUN_ID", ""))
-            elif args.gate_mode not in ("fast", "changed"):
+            elif args.gate_mode != "fast":
                 docker = LocalDocker(timeout=args.docker_timeout_seconds,
                                      cancellation=cancellation, context=args.docker_context)
                 if args.expected_daemon_id and docker.daemon_id != args.expected_daemon_id:
@@ -341,9 +322,9 @@ def main(argv=None):
 
 if __name__ == "__main__":
     # Nothing of m7gtw runs on the development machine itself (AGENTS.md
-    # rule 15): called directly on macOS, this refuses; scripts/quality-gate.sh
-    # runs it in the isolated runner.
+    # rule 15): called directly on macOS, this refuses; the job scripts of
+    # scripts/ci/ run it, on GitHub Actions or in the isolated runner.
     import platform
     if platform.system() == "Darwin":
-        sys.exit("with-test-services.py: refused on this machine (AGENTS.md rule 15); run it through scripts/quality-gate.sh, which uses the isolated runner")
+        sys.exit("with-test-services.py: refused on this machine (AGENTS.md rule 15); it runs on GitHub Actions or in the isolated runner (scripts/sandbox.py run)")
     sys.exit(main())

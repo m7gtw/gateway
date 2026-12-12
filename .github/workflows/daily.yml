@@ -1,28 +1,17 @@
-# m7gtw: the race round, the fuzzing and the console's browser suite, once a
-# day on main.
+# m7gtw: once a day, what can turn red without a commit (docs/ci.md, "The
+# daily run").
 #
-# They left the pull request so that a change goes from its pull request to
-# a published version within 15 minutes (AGENTS.md rule 17): each takes 10
-# to 20 minutes of jobs the account's 20 at once cannot hold beside the rest.
-# This run is their check instead: a red run is a warning on the next tag
-# (release.yml, its evidence job, advisory since 2026-12-12: waiting on it
-# took releases past rule 17), and when a job fails the run opens an issue,
-# which the next pull request fixes (or comments on the open
-# one); the fix goes through a pull request like any change.
+#   advisories  scripts/security-scan.sh on main with the day's advisory data:
+#               a vulnerability published since the last pull request
+#   record      once v<release/next-version> is tagged, RELEASED.md has its
+#               section and its release post is published
+#               (scripts/check-release-version.py --recorded)
 #
-#   race     scripts/quality-gate.sh public-release, GATEWAY_GATE_GROUP=go-race,
-#            every package and every gateway group in seven shards
-#            (scripts/go-test-shards.py, balanced by scripts/go-test-times.json)
-#   fuzz     GATEWAY_GATE_GROUP=fuzz, every target for 20 s, in two shards
-#   browser  GATEWAY_GATE_GROUP=browser, in eight shards: the console's
-#            whole Playwright suite in the runner's Google Chrome, and the
-#            site's browser specs (m7gtw.com as built by scripts/build-site.sh)
-#            in that Chrome and, for the phone checks, in WebKit
-#   record   once v<release/next-version> is tagged, RELEASED.md has its
-#            section and its release post is published
-#            (scripts/check-release-version.py --recorded): a release whose
-#            record was left undone turns this run red and opens the issue
-name: Daily race, fuzzing and browser suite
+# It only detects: a failed job opens one issue (or comments on the open
+# one), which the next pull request fixes. It gates nothing: no merge and no
+# tag reads this run. The tests of the product run in ci.yml, on the pull
+# request and on every push to main.
+name: Daily
 
 on:
   schedule:
@@ -44,107 +33,32 @@ env:
   PYTHONDONTWRITEBYTECODE: "1"
 
 jobs:
-  full:
-    name: Daily ${{ matrix.group }} ${{ matrix.shard }}
+  advisories:
+    name: Daily security scan ${{ matrix.part }}
     if: github.repository == 'm7gtw/gateway'
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - {group: go-race, shard: 1/7}
-          - {group: go-race, shard: 2/7}
-          - {group: go-race, shard: 3/7}
-          - {group: go-race, shard: 4/7}
-          - {group: go-race, shard: 5/7}
-          - {group: go-race, shard: 6/7}
-          - {group: go-race, shard: 7/7}
-          - {group: fuzz, shard: 1/2}
-          - {group: fuzz, shard: 2/2}
-          - {group: browser, shard: 1/8}
-          - {group: browser, shard: 2/8}
-          - {group: browser, shard: 3/8}
-          - {group: browser, shard: 4/8}
-          - {group: browser, shard: 5/8}
-          - {group: browser, shard: 6/8}
-          - {group: browser, shard: 7/8}
-          - {group: browser, shard: 8/8}
+        part: [1/2, 2/2]
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 15
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
-      - id: node
-        name: Node version of the image build
-        run: |
-          version=$(sed -n 's/^FROM .*node:\([0-9][0-9.]*\)-alpine@sha256:.*/\1/p' Dockerfile)
-          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "no pinned node image in the Dockerfile" >&2; exit 1; }
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: ./.github/actions/setup
         with:
-          node-version: ${{ steps.node.outputs.version }}
-          package-manager-cache: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-          cache: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.14.7"
-      - name: Allow unprivileged user namespaces
-        # The Go tests' network denial and Chrome's sandbox use them; Ubuntu
-        # 24.04 refuses them by default. The runner VM is discarded after the
-        # job.
-        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      - name: Pinned helm and kubectl
-        run: |
-          python3 scripts/install-ci-tools.py --dir "$RUNNER_TEMP/bin" helm kubectl
-          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
-      - name: Dependencies (explicit setup; the gate never downloads)
-        run: |
-          npm --prefix web ci --no-audit --no-fund
-          go mod download
-      # The site's browser specs build the site offline from the npm cache
-      # these installs fill, and their phone checks run in WebKit, at the
-      # version the console's lockfile pins Playwright to.
-      - name: Site dependencies and WebKit (the site's browser specs)
-        if: matrix.group == 'browser'
+          tools: helm
+          security-tools: "true"
+      - name: The console build (the Go analyses type-check its embed)
+        run: npm --prefix web run build
+      - name: scripts/security-scan.sh (live advisory data)
         env:
-          PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/web/.playwright-browsers
-        run: |
-          npm --prefix docs-site ci --ignore-scripts --no-audit --no-fund
-          npm --prefix site/landing ci --ignore-scripts --no-audit --no-fund
-          web/node_modules/.bin/playwright install --with-deps webkit
-      - name: Test service images (pinned by digest)
-        run: |
-          compose=deploy/validation/test-services/compose.yaml
-          images=$(sed -nE 's/^[[:space:]]*image:[[:space:]]*\$\{[A-Z_]+:-([^}]+@sha256:[0-9a-f]{64})\}[[:space:]]*$/\1/p' "$compose" | sort -u)
-          declared=$(grep -cE '^[[:space:]]*image:' "$compose")
-          found=$(printf '%s\n' "$images" | grep -c .)
-          if [ "$found" -ne "$declared" ]; then
-            echo "::error::expected $declared pinned images in $compose, found $found"
-            exit 1
-          fi
-          printf '%s\n' "$images" | while read -r image; do docker pull --quiet "$image"; done
-      - name: scripts/quality-gate.sh public-release (one group and shard, every package)
-        env:
-          GATEWAY_GATE_GROUP: ${{ matrix.group }}
-          GATEWAY_GATE_SHARD: ${{ matrix.shard }}
-          # The browser suite runs in the runner's Google Chrome.
-          PLAYWRIGHT_CHANNEL: chrome
-        run: |
-          scripts/quality-gate.sh public-release
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: ${{ failure() && matrix.group == 'browser' }}
-        with:
-          name: playwright-report-${{ strategy.job-index }}
-          path: |
-            web/playwright-report
-            web/test-results
-          if-no-files-found: ignore
-          retention-days: 7
+          SECURITY_SCAN_PART: ${{ matrix.part }}
+        run: scripts/security-scan.sh
 
   record:
     name: Daily release record
@@ -157,15 +71,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          # The tags, to know whether release/next-version is already tagged.
           fetch-depth: 0
       - name: The tagged release is recorded (RELEASED.md and its post)
         run: python3 -I scripts/check-release-version.py --recorded
 
   report:
     name: Open an issue when the daily run failed
-    needs: [full, record]
-    if: ${{ always() && github.repository == 'm7gtw/gateway' && (needs.full.result != 'success' || needs.record.result != 'success') }}
+    needs: [advisories, record]
+    if: ${{ always() && github.repository == 'm7gtw/gateway' && (needs.advisories.result != 'success' || needs.record.result != 'success') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -174,13 +87,13 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
-          RESULT: ${{ needs.full.result }} (release record ${{ needs.record.result }})
+          RESULT: security scan ${{ needs.advisories.result }}, release record ${{ needs.record.result }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           COMMIT: ${{ github.sha }}
         run: |
           set -euo pipefail
-          title="The daily race, fuzzing and browser run failed"
-          body="The daily run on \`$COMMIT\` ended $RESULT: $RUN_URL. The next pull request fixes it; a tag meanwhile shows this run as a warning. Read the failed job's log; a failing fuzz input is printed there and goes into the package's testdata/fuzz as a regression input with the fix."
+          title="The daily run failed"
+          body="The daily run on \`$COMMIT\` ended: $RESULT. $RUN_URL. The next pull request fixes it (docs/ci.md, The daily run): a new advisory is fixed by updating the dependency, or accepted with its reason in the scanner's exceptions file; a missing release record by the release skill's last steps."
           open=$(gh issue list --repo "$REPOSITORY" --state open --search "\"$title\" in:title" --json number --jq '.[0].number // empty')
           if [ -n "$open" ]; then
             gh issue comment "$open" --repo "$REPOSITORY" --body "$body"

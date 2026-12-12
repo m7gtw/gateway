@@ -1,5 +1,5 @@
 {
-  "name": "main: the required CI checks, no bypass",
+  "name": "main: the required CI check, no bypass",
   "target": "branch",
   "enforcement": "active",
   "bypass_actors": [],
@@ -18,15 +18,7 @@
         "strict_required_status_checks_policy": false,
         "do_not_enforce_on_create": false,
         "required_status_checks": [
-          {"context": "Public quality gate and Go coverage", "integration_id": 15368},
-          {"context": "Secret scan, public tree rules, tracked build outputs, workflow lint", "integration_id": 15368},
-          {"context": "Personal data and other products' names (private lists)", "integration_id": 15368},
-          {"context": "Semgrep CE security rules", "integration_id": 15368},
-          {"context": "Security scan", "integration_id": 15368},
-          {"context": "Dependency review", "integration_id": 15368},
-          {"context": "Release gate (every group passed)", "integration_id": 15368},
-          {"context": "Release build", "integration_id": 15368},
-          {"context": "Site build (when the change touches it)", "integration_id": 15368}
+          {"context": "CI", "integration_id": 15368}
         ]
       }
     }

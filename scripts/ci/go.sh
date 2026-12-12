@@ -1,0 +1,70 @@
+#!/bin/sh
+# Jobs that run the product's Go tests. The first argument names the round:
+#   unit [--coverage DIR]   every package without a database (a test that
+#                           needs a service skips here and runs in postgres)
+#   postgres K/N            the gateway package, the Enterprise modules that
+#                           drive a gateway, the store's money-path invariants
+#                           and the analytics store, against owned PostgreSQL,
+#                           Redis, Memcached and ClickHouse
+#   race K/N                every package with every service under the race
+#                           detector, one of N parts
+#   race-changed PACKAGE... the same for the named import paths only (a pull
+#                           request that changed a few small packages)
+#   fuzz K/N                every fuzz target for 20 seconds, one of N parts
+#   guards 1|2              1: module checksums, go vet, the hot-path
+#                           allocation guards and the official SDKs against a
+#                           local gateway; 2: the load profile and the packages
+# The tests run with the network denied (--deny-network), and a round that
+# needs services starts its own and removes them (scripts/with-test-services.py).
+. "$(dirname "$0")/lib.sh"
+round=${1:?usage: go.sh unit|postgres|race|race-changed|fuzz|guards ...}
+case "$round" in
+unit) ci_services fast "$@" ;;
+postgres) ;;
+*) ci_services release "$@" ;;
+esac
+shift
+ci_go_toolchain
+ci_console
+case "$round" in
+unit)
+  if [ "${1:-}" = --coverage ]; then
+    GATEWAY_GO_COVERAGE_DIR=${2:?--coverage DIR}
+    export GATEWAY_GO_COVERAGE_DIR
+  fi
+  python3 scripts/go-test-shards.py --deny-network
+  ;;
+postgres)
+  python3 scripts/with-test-services.py --shutdown-grace-seconds 4 --cleanup-timeout-seconds 10 -- \
+    python3 scripts/gateway-postgres-tests.py --deny-network --shard "${1:?postgres K/N}"
+  ;;
+race)
+  python3 scripts/go-test-shards.py --deny-network --race --count=1 --timeout=60m --shard "${1:?race K/N}"
+  ;;
+race-changed)
+  [ "$#" -gt 0 ] || { echo 'go.sh race-changed: name at least one package' >&2; exit 2; }
+  plan=$(mktemp "${TMPDIR:-/tmp}/race-plan.XXXXXX")
+  python3 -I -c 'import json, sys; json.dump({"go_unit": sys.argv[2:]}, open(sys.argv[1], "w"))' "$plan" "$@"
+  python3 scripts/go-test-shards.py --deny-network --race --count=1 --timeout=60m --plan "$plan"
+  ;;
+fuzz)
+  python3 scripts/fuzz-targets.py --fuzztime 20s --shard "${1:?fuzz K/N}"
+  ;;
+guards)
+  case "${1:?guards 1|2}" in
+  1)
+    go mod verify
+    go vet ./...
+    GATEWAY_HOT_PATH_GUARDS=1 go test -count=1 -v -run '^TestHotPath' ./internal/gateway/
+    "${SDK_PYTHON:?an isolated Python with scripts/sdk-compat-requirements.lock installed}" scripts/verify-sdk-compat.py
+    ;;
+  2)
+    GATEWAY_LOAD_PROFILE=1 go test -count=1 -v -run '^TestLoadProfile' ./internal/gateway/
+    scripts/verify-deployment-modes.sh package
+    sh scripts/verify-prompt-sdk.sh
+    ;;
+  *) echo 'usage: go.sh guards 1|2' >&2; exit 2 ;;
+  esac
+  ;;
+*) echo 'usage: go.sh unit|postgres|race|race-changed|fuzz|guards ...' >&2; exit 2 ;;
+esac

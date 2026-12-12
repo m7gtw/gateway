@@ -9,15 +9,12 @@ input (generators, then formatters), and says what changed. What is left after i
     gate_fix.py                          every fixer
     gate_fix.py --only NAME [...]        some of them
     gate_fix.py --list                   the fixers, with the checks they answer
-    gate_fix.py --hint SECTION           the fix commands of one gate section
 
-Every fixer names the gate section and the check command it answers; when
-that section fails, the gate prints its fix commands (--hint). On the
-development machine it runs only as one command in the isolated runner,
+Every fixer names the check of the static job it answers (scripts/ci/static.sh).
+On the development machine it runs only as one command in the isolated runner,
 which copies back the files it may write:
 python3 -I -S "$(sed -n 1p ~/.config/m7gtw-sandbox/harness)/scripts/sandbox.py" run --writes GLOB -- python3 scripts/gate_fix.py
-scripts/test_gate_fix.py holds the list complete: a check of the gate with a
-write mode has a fixer here, or a stated reason why no tool can fix it.
+scripts/test_gate_fix.py holds every fixer to a check the static job runs.
 
 A fixer never loosens a rule: the baselines only shrink (a new fixed timeout
 or a new time.Sleep is refused by the tools themselves), and nothing here
@@ -31,53 +28,52 @@ import sys
 
 ROOT = Path(__file__).resolve().parent.parent
 
-# (name, gate section, the check it answers, the fix command, what it does).
+# (name, the check of scripts/ci/static.sh it answers, the fix command, what
+# it does).
 # A command is an argument list run from the repository root.
 FIXERS = [
-    ("parameter snapshot", "Go static checks", "go run ./cmd/parameters -check",
+    ("parameter snapshot", "go run ./cmd/parameters -check",
      ["go", "run", "./cmd/parameters", "-write"],
      "regenerates the console's parameter catalog from the registry"),
-    ("timeout codemod", "timeout policy", "go run ./cmd/timeoutcheck",
+    ("timeout codemod", "go run ./cmd/timeoutcheck",
      ["go", "run", "./cmd/timeoutcheck", "-codemod", "-apply"],
      "rewrites a fixed admin-step timeout to the configured helper where the rewrite is safe"),
-    ("timeout baseline", "timeout policy", "go run ./cmd/timeoutcheck",
+    ("timeout baseline", "go run ./cmd/timeoutcheck",
      ["go", "run", "./cmd/timeoutcheck", "-write-baseline"],
      "drops baseline entries no longer found (refused while a finding is new)"),
-    ("sleep budget", "Go static checks", "go run ./cmd/testhygiene",
+    ("sleep budget", "go run ./cmd/testhygiene",
      ["go", "run", "./cmd/testhygiene", "-lower"],
      "lowers the time.Sleep budget to the current counts (refused when one grew)"),
-    ("design tokens", "documentation checks", "python3 scripts/design-tokens.py check",
+    ("design tokens", "python3 scripts/design-tokens.py check",
      ["python3", "scripts/design-tokens.py", "write"],
      "regenerates the token CSS and the design-system pages from design-tokens/tokens.json"),
-    ("performance page", "documentation checks", "python3 scripts/render-performance.py --check",
+    ("performance page", "python3 scripts/render-performance.py --check",
      ["python3", "scripts/render-performance.py"],
      "regenerates the performance pages from their JSON"),
-    ("guardrail latency page", "documentation checks", "python3 scripts/render-guardrail-latency.py --check",
+    ("guardrail latency page", "python3 scripts/render-guardrail-latency.py --check",
      ["python3", "scripts/render-guardrail-latency.py"],
      "regenerates the table of docs/performance/guardrail-latency.md from its JSON"),
-    ("feature flag reference", "documentation checks", "python3 scripts/render-feature-flags.py --check",
+    ("feature flag reference", "python3 scripts/render-feature-flags.py --check",
      ["python3", "scripts/render-feature-flags.py"],
      "regenerates docs/variables.md from the flag catalog"),
-    ("analytics store benchmark page", "documentation checks",
-     "python3 scripts/bench-analytics-store.py render docs/benchmarks/analytics-store.json --page docs/benchmarks/analytics-store.md --check",
+    ("analytics store benchmark page", "python3 scripts/bench-analytics-store.py render docs/benchmarks/analytics-store.json --page docs/benchmarks/analytics-store.md --check",
      ["python3", "scripts/bench-analytics-store.py", "render", "docs/benchmarks/analytics-store.json",
       "--page", "docs/benchmarks/analytics-store.md"],
      "regenerates the benchmark page's analytics-store tables from their JSON"),
-    ("gateway store benchmark page", "documentation checks",
-     "python3 scripts/bench-gateway-store.py render docs/benchmarks/gateway-store.json --page docs/benchmarks/analytics-store.md --check",
+    ("gateway store benchmark page", "python3 scripts/bench-gateway-store.py render docs/benchmarks/gateway-store.json --page docs/benchmarks/analytics-store.md --check",
      ["python3", "scripts/bench-gateway-store.py", "render", "docs/benchmarks/gateway-store.json",
       "--page", "docs/benchmarks/analytics-store.md"],
      "regenerates the benchmark page's gateway-store tables from their JSON"),
-    ("docs site copies", "release content", "python3 scripts/check-release-content.py --release-gate",
+    ("docs site copies", "python3 scripts/check-release-content.py --release-gate",
      ["npm", "--prefix", "docs-site", "run", "sync"],
      "copies the published pages of docs/ into the documentation site"),
-    ("changelog twins", "release content", "python3 scripts/check-release-content.py --release-gate",
+    ("changelog twins", "python3 scripts/check-release-content.py --release-gate",
      ["python3", "scripts/check-release-content.py", "--fix"],
      "drops an unreleased changelog entry's twin that a merge left without its links"),
-    ("gofmt", "Go static checks", "gofmt -l cmd internal api web scripts",
+    ("gofmt", "gofmt -l cmd internal api web scripts",
      ["gofmt", "-w", "cmd", "internal", "api", "web", "scripts"],
      "formats the Go files"),
-    ("prettier", "console format", "npm --prefix web run format:check",
+    ("prettier", "npm --prefix web run format:check",
      ["npm", "--prefix", "web", "run", "format"],
      "formats the console's sources and tests"),
 ]
@@ -92,21 +88,6 @@ NEEDS = {
     "timeout baseline": ("web/dist", ["npm", "--prefix", "web", "run", "build"]),
     "docs site copies": ("docs-site/node_modules", ["npm", "--prefix", "docs-site", "ci", "--offline", "--no-audit", "--no-fund"]),
 }
-
-# Checks of the gate that fail on a file's content and have no fixer, each
-# with the reason a tool cannot apply the fix.
-NOT_FIXABLE = {
-    "python3 scripts/verify-docs.py": "a missing title, a broken link or a change log section out of shape needs a person to write it",
-    "python3 scripts/gate_select.py --check": "a new path needs a person to say which sections it can break",
-    "go run ./cmd/loggingcheck": "a silent failure needs its owner or a reviewed rationale",
-    "python3 scripts/check-security-inputs.py": "a changed security policy is re-pinned only after review (--write-policy-digests)",
-    "python3 scripts/render-quota-development.py --check": "it renders and verifies; it writes no file",
-    "python3 scripts/run-quickstart.py check": "the Quickstart's run markers are written with the page",
-    "python3 scripts/check-config-parity.py": "its baseline only shrinks by closing a parity gap",
-    "npm --prefix docs-site run check": "a broken link is fixed in the page that holds it",
-    "python3 scripts/design-tokens.py check": "also checks contrast, which a person fixes; its stale files have the design tokens fixer",
-}
-
 
 class FixError(Exception):
     pass
@@ -134,15 +115,6 @@ def command_text(command):
     return " ".join(command)
 
 
-def hint(section):
-    """The fix commands of one gate section, for the gate's failure message."""
-    lines = [f"  {command_text(command)}    ({what})" for _name, where, _check, command, what in FIXERS if where == section]
-    if not lines:
-        return ""
-    return ("gate: a deterministic fix may apply to this section (scripts/gate_fix.py, in the isolated runner):\n"
-            + "\n".join(lines))
-
-
 def run(root, only=None):
     root = Path(root)
     known = [name for name, *_ in FIXERS]
@@ -151,7 +123,7 @@ def run(root, only=None):
             raise FixError(f"no fixer named {name!r}; the fixers are: {', '.join(known)}")
     before = dirty(root)
     failed = []
-    for name, section, _check, command, what in FIXERS:
+    for name, _check, command, what in FIXERS:
         if only and name not in only:
             continue
         print(f"fix: {name} ({what})", flush=True)
@@ -170,7 +142,7 @@ def run(root, only=None):
             # The other fixers still run: one refusal (a new fixed timeout,
             # a file that does not parse) is for a person, the rest is not.
             failed.append(name)
-            print(f"fix: {name} FAILED (exit {status}); gate section {section!r}; its command: {command_text(command)}", file=sys.stderr)
+            print(f"fix: {name} FAILED (exit {status}); its command: {command_text(command)}", file=sys.stderr)
     after = dirty(root)
     changed = sorted(name for name in set(before) | set(after) if before.get(name) != after.get(name))
     print(f"fix: {len(changed)} file(s) changed by the fixers" + ("" if changed else "; nothing needed fixing"))
@@ -190,17 +162,11 @@ def main(argv=None):
                                      allow_abbrev=False)
     parser.add_argument("--only", action="append", metavar="NAME", help="run only this fixer (repeatable)")
     parser.add_argument("--list", action="store_true", help="list the fixers")
-    parser.add_argument("--hint", metavar="SECTION", help="print the fix commands of a gate section")
     parser.add_argument("--root", type=Path, default=ROOT, help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     if args.list:
-        for name, section, check, command, what in FIXERS:
-            print(f"{name}\n  section: {section}\n  check:   {check}\n  fix:     {command_text(command)}\n  {what}")
-        return 0
-    if args.hint is not None:
-        text = hint(args.hint)
-        if text:
-            print(text)
+        for name, check, command, what in FIXERS:
+            print(f"{name}\n  check:   {check}\n  fix:     {command_text(command)}\n  {what}")
         return 0
     try:
         return run(args.root, args.only)

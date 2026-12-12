@@ -34,7 +34,7 @@ files in the same order, so their times repeat run after run; changed bytes
 still change the time.
 
 The public CI's gate jobs run it after the console build
-(GATEWAY_GATE_CONTENT_MTIMES=1, scripts/quality-gate-checks.sh), so a test
+(GATEWAY_CONTENT_MTIMES=1, scripts/ci/lib.sh), so a test
 whose package and inputs did not change since the run that seeded the cache
 is not run again. A workstation never needs it: its files keep their times
 between runs.

@@ -1,0 +1,37 @@
+# The last step of a job that passed on a push to main: it saves what the
+# next pull requests restore (.github/actions/setup). On any other event it
+# does nothing, so a pull request or a manual run never writes a cache.
+name: Seed the caches from main
+description: Saves a job's Go build cache, and once per run the module caches and the security tools.
+inputs:
+  go-cache:
+    description: Name of the Go build cache to save (the job kind); empty for none.
+    default: ""
+  shared:
+    description: "'true' in the one job that also saves the module caches and the security tools."
+    default: "false"
+runs:
+  using: composite
+  steps:
+    - name: Go build cache (seed)
+      if: inputs.go-cache != '' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.cache/go-build
+          ~/.cache/staticcheck
+        key: go-build-${{ runner.os }}-${{ runner.arch }}-${{ inputs.go-cache }}-${{ hashFiles('go.sum') }}-${{ github.sha }}
+    - name: Go modules and npm cache (seed)
+      if: inputs.shared == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/go/pkg/mod
+          ~/.npm
+        key: modules-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.sum', 'web/package-lock.json') }}
+    - name: Pinned security tools (seed)
+      if: inputs.shared == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/m7gtw-tooling/bin
+        key: security-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/security-inputs.lock.json', 'scripts/install-security-tools.sh', 'go.mod') }}

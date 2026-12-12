@@ -29,8 +29,7 @@ import unittest
 ROOT = Path(__file__).resolve().parent.parent
 TOOLS = Path(os.environ.get("SECURITY_TOOLS") or Path.home() / ".cache/m7gtw-tooling/bin")
 SHA = "3d3c42e5aac5ba805825da76410c181273ba90b1"
-PUBLIC_ONLY = ("codeql.yml", "scorecard.yml", "dependency-review.yml", "github-release.yml", "deploy-site.yml",
-               "rerun-infrastructure-failures.yml")
+PUBLIC_ONLY = ("codeql.yml", "scorecard.yml", "github-release.yml", "deploy-site.yml")
 
 # Every classic mistake at once: an attacker-controlled title expanded into a
 # shell, a privileged trigger checking out the pull request's code, a write-all
@@ -312,7 +311,7 @@ class PublicWorkflows(unittest.TestCase):
 
     def test_dependency_review_mirrors_the_license_policy(self):
         licenses = load("check_licenses", "check-licenses.py")
-        text = workflow_text("dependency-review.yml")
+        text = jobs((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))["dependency-review"]
         self.assertEqual(sorted(folded(text, "allow-licenses")), sorted(licenses.SHIPPED_OK))
         # The build-only exceptions: exactly the packages of the build-only
         # trees the public repository holds (the documentation site and the
@@ -337,6 +336,7 @@ class PublicWorkflows(unittest.TestCase):
         licenses = load("check_licenses", "check-licenses.py")
         texts = [workflow_text(name) for name in PUBLIC_ONLY]
         texts += [p.read_text(encoding="utf-8") for p in sorted((ROOT / ".github/workflows").glob("*.yml"))]
+        texts += [p.read_text(encoding="utf-8") for p in sorted((ROOT / ".github/actions").glob("*/action.yml"))]
         public_ci = ROOT / "scripts/public-export/ci.yml"
         if public_ci.is_file():
             texts.append(public_ci.read_text(encoding="utf-8"))
