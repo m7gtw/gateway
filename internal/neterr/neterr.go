@@ -1,4 +1,4 @@
-// Package neterr classifies socket errors the same way on every platform.
+// Package neterr classifies socket errors consistently across platforms.
 //
 // On Windows, Winsock reports WSAECONNREFUSED (10061) and its siblings, which
 // are not the values of syscall.ECONNREFUSED and friends there, so a plain
