@@ -94,7 +94,17 @@ jobs:
           set -euo pipefail
           [[ "$(git rev-parse HEAD)" == "$BASE" && "$(git show -s --format=%P "$GITHUB_SHA")" == "$BASE" ]] || exit 0
           [[ -f scripts/check-integrated-ci/candidate.go ]] || exit 0
-          if ! git diff --quiet "$BASE" "$GITHUB_SHA" -- .github scripts go.mod go.sum go.work go.work.sum .semgrepignore .semgrep-exceptions.yaml .gitleaks.toml .gitattributes ':(glob)**/.gitattributes'; then exit 0; fi
+          if ! git diff --quiet "$BASE" "$GITHUB_SHA" -- .github scripts go.mod go.sum go.work go.work.sum .semgrepignore .semgrep-exceptions.yaml .gitleaks.toml .gitattributes ':(glob)**/.gitattributes' ':(exclude,literal)scripts/go-test-shards/store-money-tests.txt'; then exit 0; fi
+          # Only additions to the list of required PostgreSQL test names may reuse a PR.
+          manifest=scripts/go-test-shards/store-money-tests.txt
+          if ! git diff --quiet "$BASE" "$GITHUB_SHA" -- "$manifest"; then
+            for rev in "$BASE" "$GITHUB_SHA"; do
+              entry=$(git ls-tree "$rev" -- "$manifest") || exit 0
+              [[ "$entry" == '100644 blob '* ]] || exit 0
+              git show "$rev:$manifest" > "$RUNNER_TEMP/inventory-$rev" || exit 0
+            done
+            LC_ALL=C awk -f scripts/ci/test-inventory-additions.awk "$RUNNER_TEMP/inventory-$BASE" "$RUNNER_TEMP/inventory-$GITHUB_SHA" || exit 0
+          fi
           kind=release
           if git diff --quiet "$BASE" "$GITHUB_SHA" -- release/next-version; then
             # Only homogeneous files on these product surfaces can reuse a scoped PR.

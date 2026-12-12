@@ -2,6 +2,11 @@
 // its first copy waits for every older transaction in PostgreSQL.
 package main
 
+import (
+	_ "embed"
+	"strings"
+)
+
 const gatewayDB = "./internal/gateway"
 const moneyPackage = "./internal/store"
 
@@ -24,26 +29,10 @@ var modulePackages = []string{
 	"./ee/teamconsole",
 }
 
-var moneyTests = []string{
-	"TestQuotaLedgerConservedUnderRandomOperationsPostgres",
-	"TestQuotaLedgerDriftIsDetectedPostgres",
-	"TestQuotaLedgerCountsAChargeAfterAManualReleasePostgres",
-	"TestModelPartsSurviveTheMeasurementProofPostgres",
-	"TestMoneyReportsCountEveryValuationStatePostgres",
-	"TestQuotaHierarchyConcurrentChildrenPostgres",
-	"TestQuotaSettleTwicePostgres",
-	"TestQuotaBackfillOffPeriodPostgres",
-	"TestCustomerCeilingsConcurrentPostgres",
-	"TestUsageRecordRetryIsIdempotentPostgres",
-	"TestCacheHitSavingsMigrationPostgres",
-	"TestExtensionExecutionRecordRetryIsIdempotentPostgres",
-	"TestUsageWriteWideProducerAndNonfinitePostgres",
-	"TestTokenCoverageNeverAboveAllCallsPostgres",
-	"TestUsagePromptTokensSameOnEveryRoutePostgres",
-	"TestKeyLifecycleUnderRandomOperationsPostgres",
-	"TestRetiredPreparedCredentialNeverActivatesPostgres",
-	"TestPropertySeedOverrides",
-}
+//go:embed store-money-tests.txt
+var storeMoneyTests string
+
+var moneyTests = strings.Fields(storeMoneyTests)
 
 var storePackages = []string{
 	"./internal/clickhousestore",
