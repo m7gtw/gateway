@@ -1,4 +1,6 @@
 #!/bin/sh
+# Install the toolchain pinned for this scan.
+
 # Installs the security scanners and the dead code checks of the gate
 # at pinned versions into SECURITY_TOOLS (default
 # ~/.cache/m7gtw-tooling/bin), outside the repository.
