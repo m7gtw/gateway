@@ -44,7 +44,7 @@ Each job is one command. "When" says whether a pull request runs it: `always`, o
 | Security scan 1/2, 2/2 | `scripts/security-scan.sh` | govulncheck, gosec, npm audit, Trivy, licences, with live advisory data | code-bearing changes | 4 to 6 each, 15 |
 | Dependency review | `actions/dependency-review-action` | a new dependency with a known vulnerability or a licence outside the policy | always (pull request only) | under 1, 10 |
 | Go tests | `scripts/ci/go.sh unit` | every Go package, no database | `go` | 3 to 11, 20 |
-| PostgreSQL tests 1/2, 2/2 | `scripts/ci/go.sh postgres K/2` | the gateway, the money path and the analytics store against real services | `go` | 6 to 11.5 each, 20 |
+| PostgreSQL tests 1/3 to 3/3 | `scripts/ci/go.sh postgres K/3` | the gateway, the money path and the analytics store against real services | `go` | 20 minute limit |
 | Prepare Go race compilation | `go test -race -c` | same-run compiled objects for the gateway and its dependencies, bound to the producer by digest | each selected race round | 8 minute limit |
 | Race | `scripts/ci/go.sh race-critical` at delivery and `race K/12` nightly | the tests under the race detector, with every service | `race` | not yet measured in this form ([budget](#time-budget)), 20 |
 | Fuzz 1/2, 2/2 | `scripts/ci/go.sh fuzz K/2` | every fuzz target for 20 seconds | extended regression | 8.5 to 11, 20 |
@@ -109,7 +109,7 @@ A job is its script, so the same command runs in the isolated runner, a containe
 
 ```sh
 python3 -I -S "$(sed -n 1p ~/.config/m7gtw-sandbox/harness)/scripts/sandbox.py" --tree "$PWD" run -- sh scripts/ci/static.sh checks
-python3 -I -S "$(sed -n 1p ~/.config/m7gtw-sandbox/harness)/scripts/sandbox.py" --tree "$PWD" run --postgres -- sh scripts/ci/go.sh postgres 1/2
+python3 -I -S "$(sed -n 1p ~/.config/m7gtw-sandbox/harness)/scripts/sandbox.py" --tree "$PWD" run --postgres -- sh scripts/ci/go.sh postgres 1/3
 ```
 
 `--postgres` starts the test services for the command; `--writes GLOB` brings back the files a fixer changed (`python3 scripts/gate_fix.py` applies every deterministic fix: formatters and generated pages). One runner run at a time.
