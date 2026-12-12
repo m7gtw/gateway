@@ -106,6 +106,14 @@ class Selection(unittest.TestCase):
 
 
 class DeliveryPolicy(unittest.TestCase):
+    def test_contracts_run_for_shared_tokens_and_tooling(self):
+        for name, required in [
+            ("design-tokens/tokens.json", True), ("scripts/ci-changes.py", True),
+            ("api/openapi.yaml", True), ("docs-site/src/content/docs/start/gateway.md", False),
+        ]:
+            plan, _ = select(name)
+            self.assertEqual(ci_changes.delivery_plan(plan, [name], False)["contracts"], required, name)
+
     def test_surface_boundaries_and_mixed_changes(self):
         cases = [
             (["docs-site/src/content/docs/start/gateway.md"], True, [], []),

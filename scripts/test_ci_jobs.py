@@ -115,7 +115,7 @@ class RequiredCheck(unittest.TestCase):
                     "site", "browser-site"}
         base = {name: {"result": "success" if name in selected else "skipped"}
                 for name in jobs_of(WORKFLOW) if name != "ci"}
-        base["changes"]["outputs"] = {"editorial": "true", "policy": json.dumps({"prose": True, "static_parts": [], "unit_parts": []}), "go": "false", "race": "[]", "fuzz": "false",
+        base["changes"]["outputs"] = {"editorial": "true", "policy": json.dumps({"prose": True, "static_parts": [], "unit_parts": [], "contracts": False}), "go": "false", "race": "[]", "fuzz": "false",
                                       "console": "false", "site": "true", "build": "false"}
         for result in ("success", "skipped", "cancelled", "missing"):
             reports = dict(base)

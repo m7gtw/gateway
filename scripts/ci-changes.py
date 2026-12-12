@@ -255,16 +255,18 @@ def delivery_plan(outputs, paths, extended):
     if not prose and (outputs["go"] or full):
         static += ["go", "deprecated"]
     unit = []
+    contracts = any(p.startswith("design-tokens/") for p in paths)
     if not prose:
         if full or outputs["go"] or not outputs["console"] or any(p.startswith(("clients/", "scripts/")) for p in paths):
             unit.append("scripts")
+            contracts = True
         if full or outputs["site"]:
             unit.append("web")
         elif outputs["console"]:
             unit.append("console")
     specs = sorted({p for p in paths if p.startswith("web/tests/browser/") and p.endswith(".spec.mjs")
                     and (ROOT / p).is_file()})
-    return {"prose": prose, "has_blog": any(editorial_only([p]) for p in paths), "extended": extended, "static_parts": static, "unit_parts": unit,
+    return {"prose": prose, "has_blog": any(editorial_only([p]) for p in paths), "extended": extended, "static_parts": static, "unit_parts": unit, "contracts": contracts,
             "browser_count": 12 if extended else 3, "changed_specs": specs,
             "site_specs": sorted({p for p in paths if p.startswith("web/tests/docs-site/")
                                   and p.endswith(".spec.mjs") and (ROOT / p).is_file()})}

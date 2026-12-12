@@ -13,7 +13,7 @@
 | Where | Runs it? |
 | --- | --- |
 | The static job of CI (`scripts/ci/static.sh checks`, every pull request and push) | Always: the job installs the locked environment and fails without the interpreter |
-| The unit job (`scripts/ci/unit.sh scripts`) | The validator's inverse tests, the same way |
+| The unit job (`scripts/ci/unit.sh contracts`) | The validator's inverse tests, the same way |
 
 The job finds the interpreter in `OPENAPI_PYTHON`, or, when that is unset, at `~/.cache/m7gtw-tooling/openapi/bin/python`. It never installs packages from the network. The check and its tests take about 50 seconds (8 s for the document, 40 s for the inverse tests, measured on 2026-12-04 with the 2.73 MiB contract).
 

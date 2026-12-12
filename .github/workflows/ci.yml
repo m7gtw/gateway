@@ -229,7 +229,6 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           tools: helm kubectl
-          openapi: ${{ matrix.part == 'scripts' }}
           site: ${{ matrix.part == 'web' }}
       - uses: ./.github/actions/scanner-tools
         if: matrix.part == 'scripts'
@@ -240,6 +239,25 @@ jobs:
         env:
           PART: ${{ matrix.part }}
         run: sh scripts/ci/unit.sh "$PART"
+
+  unit-contracts:
+    name: Unit contracts
+    needs: changes
+    if: fromJSON(needs.changes.outputs.policy).contracts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          openapi: "true"
+      - name: Design tokens and OpenAPI regression tests
+        run: sh scripts/ci/unit.sh contracts
 
   go:
     name: Go tests
@@ -1243,6 +1261,7 @@ jobs:
       - changes
       - static
       - unit
+      - unit-contracts
       - go
       - postgres
       - race
@@ -1300,6 +1319,8 @@ jobs:
               expected.update(("static", "scanner-tools"))
           if policy["unit_parts"]:
               expected.add("unit")
+          if policy["contracts"]:
+              expected.add("unit-contracts")
           if flag("go"):
               expected.add("go")
               if not policy["prose"]:

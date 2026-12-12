@@ -3,11 +3,12 @@
 # repository's own scripts (every scripts/test_*.py, which
 # scripts/test_ci_jobs.py holds this list to), the clients, the console's
 # unit tests, the documentation site and the landing. One argument:
+#   contracts  design tokens and OpenAPI validation
 #   scripts  the scripts' tests and the clients
 #   web      the console's unit tests, the site's tests and builds
 # The workflow installs every dependency first; nothing here downloads.
 . "$(dirname "$0")/lib.sh"
-part=${1:?usage: unit.sh scripts|web}
+part=${1:?usage: unit.sh scripts|contracts|console|web}
 case "$part" in
 scripts)
   ci_console
@@ -66,7 +67,6 @@ scripts)
   python3 scripts/test_dead_code.py
   python3 scripts/test_deprecated_api.py
   # Documentation and deployment tooling.
-  python3 scripts/test_design_tokens.py
   python3 scripts/test_verify_docs.py
   python3 scripts/test_check_paragraph_length.py
   python3 scripts/test_import_bench_snapshot.py
@@ -85,7 +85,6 @@ scripts)
   python3 scripts/test_offline_bundle_v2.py
   python3 scripts/test_offline_bundle_cli.py
   python3 -m unittest discover -s deploy/pii-detector -p 'test_*.py'
-  "${OPENAPI_PYTHON:?the locked environment of scripts/openapi-validation-requirements.lock}" scripts/test_verify_openapi.py
   # Security tooling, with the real pinned tools and the network denial: a
   # missing tool is a failure here, never a skipped case.
   python3 scripts/test_check_security_proofs.py
@@ -103,6 +102,11 @@ scripts)
   node --test clients/typescript/test/*.test.mjs
   (cd clients/go && GOPROXY=off go vet ./...)
   python3 scripts/deny_network.py -- sh -c 'cd clients/go && GOPROXY=off GOTOOLCHAIN=local exec "$DENYNET" go test -count=1 ./...'
+  ;;
+contracts)
+  # These independent suites run on source fixtures and the locked validator.
+  python3 scripts/test_design_tokens.py
+  "${OPENAPI_PYTHON:?the locked environment of scripts/openapi-validation-requirements.lock}" scripts/test_verify_openapi.py
   ;;
 console)
   ci_console
@@ -127,5 +131,5 @@ web)
   npm --prefix site/landing run build
   node site/scripts/check-site.mjs --gate
   ;;
-*) echo 'usage: unit.sh scripts|web' >&2; exit 2 ;;
+*) echo 'usage: unit.sh scripts|contracts|console|web' >&2; exit 2 ;;
 esac
