@@ -142,7 +142,7 @@ func (r *report) api(guide *parameters.Guide, ops []parameters.Operation) {
 	}
 }
 
-func check(tree fs.FS, minimum map[string]int, except []exception) (*report, error) {
+func collectDocs(tree fs.FS) (*report, error) {
 	g, err := parameters.LoadGuide(tree)
 	if err != nil {
 		return nil, err
@@ -191,14 +191,32 @@ func check(tree fs.FS, minimum map[string]int, except []exception) (*report, err
 		}
 	}
 	r.api(g, ops)
+	return r, nil
+}
+
+type gate struct {
+	name, advice string
+	surfaces     []string
+	collect      func(fs.FS) (*report, error)
+}
+
+var docsGate = gate{
+	name: "docs coverage", advice: "document each parameter in a published guide page (inline code on a line that says what it is, how and where to use it), or add it to exceptions in scripts/check-docs-coverage/main.go with the statement of why", surfaces: surfaces, collect: collectDocs,
+}
+
+func (g gate) check(tree fs.FS, minimum map[string]int, except []exception) (*report, error) {
+	r, err := g.collect(tree)
+	if err != nil {
+		return nil, err
+	}
 	var low []string
-	for _, surface := range surfaces {
+	for _, surface := range g.surfaces {
 		if r.counts[surface] < minimum[surface] {
 			low = append(low, fmt.Sprintf("%s read %d (at least %d expected)", surface, r.counts[surface], minimum[surface]))
 		}
 	}
 	if len(low) > 0 {
-		return nil, fmt.Errorf("docs coverage: a source of truth changed format: %s", strings.Join(low, "; "))
+		return nil, fmt.Errorf("%s: a source of truth changed format: %s", g.name, strings.Join(low, "; "))
 	}
 	for _, e := range except {
 		if strings.TrimSpace(e.reason) == "" {
@@ -215,12 +233,12 @@ func check(tree fs.FS, minimum map[string]int, except []exception) (*report, err
 	return r, nil
 }
 
-func (r *report) format(w io.Writer, summary, measure bool) {
+func (r *report) format(g gate, w io.Writer, summary, measure bool) {
 	var counts []string
 	if !summary && (measure || len(r.gaps)+len(r.stale) > 0) {
-		fmt.Fprintf(w, "docs coverage: %d gap(s), %d other problem(s)\n", len(r.gaps), len(r.stale))
+		fmt.Fprintf(w, "%s: %d gap(s), %d other problem(s)\n", g.name, len(r.gaps), len(r.stale))
 	}
-	for _, surface := range surfaces {
+	for _, surface := range g.surfaces {
 		byGroup := map[string][]string{}
 		count := 0
 		for k, v := range r.gaps {
@@ -254,9 +272,9 @@ func (r *report) format(w io.Writer, summary, measure bool) {
 	}
 	switch {
 	case summary:
-		fmt.Fprintf(w, "docs coverage (report only): %d gap(s): %s; %d other problem(s)\n", len(r.gaps), strings.Join(counts, ", "), len(r.stale))
+		fmt.Fprintf(w, "%s (report only): %d gap(s): %s; %d other problem(s)\n", g.name, len(r.gaps), strings.Join(counts, ", "), len(r.stale))
 	case !measure && len(r.gaps)+len(r.stale) == 0:
-		fmt.Fprintf(w, "docs coverage: no gap (%s checked)\n", strings.Join(counts, ", "))
+		fmt.Fprintf(w, "%s: no gap (%s checked)\n", g.name, strings.Join(counts, ", "))
 	default:
 		for _, s := range r.stale {
 			fmt.Fprintln(w, "problem:", s)
@@ -264,24 +282,24 @@ func (r *report) format(w io.Writer, summary, measure bool) {
 	}
 }
 
-func run(tree fs.FS, args []string, minimum map[string]int, except []exception, out, diag io.Writer) int {
+func (g gate) run(tree fs.FS, args []string, minimum map[string]int, except []exception, out, diag io.Writer) int {
 	reportOnly := slices.Contains(args, "--report")
 	summary := slices.Contains(args, "--summary")
 	if (summary && !reportOnly) || slices.ContainsFunc(args, func(s string) bool { return s != "--report" && s != "--summary" }) {
-		fmt.Fprintln(diag, "usage: docs coverage [--report [--summary]]")
+		fmt.Fprintf(diag, "usage: %s [--report [--summary]]\n", g.name)
 		return 2
 	}
-	r, err := check(tree, minimum, except)
+	r, err := g.check(tree, minimum, except)
 	if err != nil {
 		fmt.Fprintln(diag, err)
 		return 1
 	}
 	if !reportOnly && len(r.gaps)+len(r.stale) > 0 {
-		r.format(diag, false, false)
-		fmt.Fprintln(diag, "docs coverage: document each parameter in a published guide page (inline code on a line that says what it is, how and where to use it), or add it to exceptions in scripts/check-docs-coverage/main.go with the statement of why")
+		r.format(g, diag, false, false)
+		fmt.Fprintln(diag, g.name+": "+g.advice)
 		return 1
 	}
-	r.format(out, summary, reportOnly)
+	r.format(g, out, summary, reportOnly)
 	return 0
 }
 
@@ -311,7 +329,13 @@ func main() {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
-	code := run(root.FS(), os.Args[1:], floors, exceptions, os.Stdout, os.Stderr)
+	args := os.Args[1:]
+	selected, minimum, except := docsGate, floors, exceptions
+	if len(args) > 0 && args[0] == "feature-flags" {
+		selected, minimum, except = featureGate, featureFloors, bootExceptions
+		args = args[1:]
+	}
+	code := selected.run(root.FS(), args, minimum, except, os.Stdout, os.Stderr)
 	if err := root.Close(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)

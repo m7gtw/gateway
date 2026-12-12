@@ -40,7 +40,7 @@ docs_site:
 
 - **Coverage** (`scripts/check-docs-coverage`): every YAML key, `GATEWAY_*` variable, Helm value, admin route per method and query parameter has a documented entry. When the check landed that was 959 YAML keys, 123 Helm values, 393 routes and 344 query parameters; the script prints the current counts, which grow with the code.
 - **Parity** (`scripts/check-config-parity.py`): what YAML can set, the admin API and the console can set too, with written exceptions. The baseline of known gaps could only shrink, and `scripts/config-parity-baseline.json` is now empty.
-- **Feature flags** (`scripts/check-feature-flags.py`): every flag is documented and controllable in the console. A [separate post](https://m7gtw.com/blog/every-feature-flag-on-one-page/) covers the page that lists them.
+- **Feature flags** (`go run ./scripts/check-docs-coverage feature-flags`): every flag is documented and controllable in the console. A [separate post](https://m7gtw.com/blog/every-feature-flag-on-one-page/) covers the page that lists them.
 
 About 500 missing reference rows, route lines and OpenAPI parameter descriptions were written to make the checks pass the first time.
 
@@ -54,7 +54,7 @@ From a clone of the repository:
 ```sh
 go run ./scripts/check-docs-coverage
 python3 scripts/check-config-parity.py
-python3 scripts/check-feature-flags.py
+go run ./scripts/check-docs-coverage feature-flags
 ```
 :::
 

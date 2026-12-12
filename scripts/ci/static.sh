@@ -34,7 +34,7 @@ checks)
   try python3 scripts/bench-gateway-store.py render docs/benchmarks/gateway-store.json --page docs/benchmarks/analytics-store.md --check
   try go run ./scripts/check-docs-coverage
   try python3 scripts/check-config-parity.py
-  try python3 scripts/check-feature-flags.py
+  try go run ./scripts/check-docs-coverage feature-flags
   try python3 scripts/run-quickstart.py check
   try go run ./scripts/check-security-proofs
   # The change log links its docs pages and posts; the declared version's

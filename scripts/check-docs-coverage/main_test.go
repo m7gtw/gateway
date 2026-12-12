@@ -77,7 +77,7 @@ func TestGuideCoverage(t *testing.T) {
 			for _, change := range c.Edits {
 				apply(t, tree, change)
 			}
-			r, err := check(tree, nil, nil)
+			r, err := docsGate.check(tree, nil, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -119,7 +119,7 @@ func TestReportsAndExceptions(t *testing.T) {
 		{[]string{"--report", "--summary"}, 0, "docs coverage (report only): 1 gap(s): yaml 1/7, env 0/2, helm 0/2, api 0/2, api-query 0/2; 0 other problem(s)"},
 	} {
 		var out, diag bytes.Buffer
-		code := run(tree, tc.args, nil, nil, &out, &diag)
+		code := docsGate.run(tree, tc.args, nil, nil, &out, &diag)
 		target, other := &diag, &out
 		if code == 0 {
 			target, other = &out, &diag
@@ -138,7 +138,7 @@ func TestReportsAndExceptions(t *testing.T) {
 		{tree, "yaml", " ", 0, 1},
 		{tree, "helm", "wrong surface", 1, 1},
 	} {
-		r, err := check(tc.tree, nil, []exception{{tc.surface, []string{"server.idle_timeout"}, tc.reason}})
+		r, err := docsGate.check(tc.tree, nil, []exception{{tc.surface, []string{"server.idle_timeout"}, tc.reason}})
 		if err != nil || len(r.stale) != tc.stale || len(r.gaps) != tc.gaps {
 			t.Fatal(r, err)
 		}
@@ -147,7 +147,7 @@ func TestReportsAndExceptions(t *testing.T) {
 		}
 	}
 	var diag bytes.Buffer
-	if got := run(tree, []string{"--report"}, floors, nil, io.Discard, &diag); got != 1 {
+	if got := docsGate.run(tree, []string{"--report"}, floors, nil, io.Discard, &diag); got != 1 {
 		t.Fatal(got)
 	}
 	for _, s := range surfaces {
@@ -171,7 +171,7 @@ func TestReferenceAndGuideInputFailures(t *testing.T) {
 			apply(t, tree, change)
 		}
 		var diag bytes.Buffer
-		if run(tree, []string{"--report"}, nil, nil, io.Discard, &diag) != 1 || diag.Len() == 0 {
+		if docsGate.run(tree, []string{"--report"}, nil, nil, io.Discard, &diag) != 1 || diag.Len() == 0 {
 			t.Fatal(change)
 		}
 	}
@@ -181,7 +181,7 @@ func TestShippedFilesAreIndependent(t *testing.T) {
 	tree := fixture(t)
 	path := "deploy/offline/gateway.yaml"
 	tree[path] = &fstest.MapFile{Data: []byte("providers:\n  auth_env: GATEWAY_OFFLINE_ONLY\n")}
-	r, err := check(tree, nil, nil)
+	r, err := docsGate.check(tree, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -211,7 +211,7 @@ func TestUnicodeGuardsAndIndentedCode(t *testing.T) {
 	tree := fixture(t)
 	apply(t, tree, edit{api, "  /api/v1/admin/models:\n    get:\n", "  /api/v1/admin/models:\n    post:\n      summary: Updates the model data.\n    get:\n"})
 	apply(t, tree, edit{guide, "GET /api/v1/admin/models", "GET\u00a0/api/v1/admin/models"})
-	r, err := check(tree, nil, nil)
+	r, err := docsGate.check(tree, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -222,18 +222,18 @@ func TestUnicodeGuardsAndIndentedCode(t *testing.T) {
 	tree = fixture(t)
 	const keyLine = "`GATEWAY_CONFIG` is the path of the YAML file the gateway reads at startup."
 	apply(t, tree, edit{guide, keyLine, "    ```example\u2028\u2028" + keyLine})
-	r, err = check(tree, nil, nil)
+	r, err = docsGate.check(tree, nil, nil)
 	if err != nil || len(r.gaps) != 0 {
 		t.Fatal(r, err)
 	}
 	apply(t, tree, edit{guide, keyLine, "    " + keyLine})
-	r, err = check(tree, nil, nil)
+	r, err = docsGate.check(tree, nil, nil)
 	if err != nil || len(r.gaps) != 1 || r.gaps[key{"env", "GATEWAY_CONFIG"}].group == "" {
 		t.Fatal(r, err)
 	}
 	tree = fixture(t)
 	tree["docs-site/navigation.mjs"].Data = append(tree["docs-site/navigation.mjs"].Data, 0xff)
-	if _, err := check(tree, nil, nil); err == nil || !strings.Contains(err.Error(), "invalid UTF-8 in docs-site/navigation.mjs") {
+	if _, err := docsGate.check(tree, nil, nil); err == nil || !strings.Contains(err.Error(), "invalid UTF-8 in docs-site/navigation.mjs") {
 		t.Fatal(err)
 	}
 }

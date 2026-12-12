@@ -68,7 +68,6 @@ scripts)
   go test ./scripts/check-docs-coverage
   python3 scripts/test_check_config_parity.py
   python3 scripts/test_console_fields.py
-  python3 scripts/test_check_feature_flags.py
   python3 scripts/test_render_feature_flags.py
   python3 scripts/test_run_quickstart.py
   python3 scripts/test_terraform_local.py
