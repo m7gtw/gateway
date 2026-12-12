@@ -20,7 +20,7 @@ checks)
   try go run ./scripts/check-tracked-artifacts
   try python3 scripts/check-pinned-deps.py
   try python3 scripts/check-security-inputs.py
-  try python3 scripts/check-no-local-gate.py
+  try go run ./scripts/check-no-local-gate
   try python3 -I scripts/check-release-version.py
   # Documentation: every parameter and flag documented, YAML, API and console
   # in parity, generated pages current.

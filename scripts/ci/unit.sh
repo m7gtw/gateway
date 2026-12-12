@@ -15,7 +15,7 @@ scripts)
   python3 scripts/test_ci_jobs.py
   python3 scripts/test_ci_changes.py
   python3 scripts/test_check_workflows.py
-  python3 scripts/test_check_no_local_gate.py
+  go test ./scripts/check-no-local-gate
   python3 scripts/test_check_task_ids.py
   python3 scripts/test_pull_request_body.py
   python3 scripts/test_integration_pipeline.py
