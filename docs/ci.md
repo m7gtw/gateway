@@ -30,6 +30,7 @@ Each job is one command. "When" says whether a pull request runs it: `always`, o
 | Job | Command | Why | When | Time, limit (min) |
 | --- | --- | --- | --- | --- |
 | What the change can affect | `scripts/ci-changes.py` | decides which jobs below run | always | under 1, 5 |
+| Verified scanner tools | `scripts/install-security-tools.sh` | verify the pinned tools once per run and pass the same bytes by artifact ID and digest to every scanner | always | 10 minute limit |
 | Static checks | `scripts/ci/static.sh checks` | tree rules, documentation and parity, release content, workflow lint, supply chain (malicious packages, dependency capabilities and health), OpenAPI, deployment files | except article-only changes | 4 to 10, 15 |
 | Static go | `scripts/ci/static.sh go` | vet for other systems, formatting, logging, test hygiene, timeouts, dead code | except article-only changes | 15 minute limit |
 | Static deprecated | `scripts/ci/static.sh deprecated` | SA1019 on the native build and applicable cross-builds | except article-only changes | 15 minute limit |

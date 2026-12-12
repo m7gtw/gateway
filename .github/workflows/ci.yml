@@ -86,9 +86,50 @@ jobs:
             python3 -I scripts/ci-changes.py --all | tee -a "$GITHUB_OUTPUT"
           fi
 
+  scanner-tools:
+    name: Verified scanner tools
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      id: ${{ steps.upload.outputs.artifact-id }}
+      sha256: ${{ steps.pack.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/m7gtw-tooling/bin
+          key: security-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/security-inputs.lock.json', 'scripts/install-security-tools.sh', 'go.mod') }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: scripts/install-security-tools.sh
+      - id: pack
+        name: Verify and pack the pinned toolchain
+        run: |
+          dir="$HOME/.cache/m7gtw-tooling/bin"
+          python3 -I scripts/check-security-inputs.py --tools "$dir"
+          tar -C "$dir" -cf - . | zstd -T2 -1 -o "$RUNNER_TEMP/scanners.tar.zst"
+          echo "sha256=$(sha256sum "$RUNNER_TEMP/scanners.tar.zst" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: verified-scanners-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/scanners.tar.zst
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 1
+
   static:
     name: Static ${{ matrix.part }}
-    needs: changes
+    needs: [changes, scanner-tools]
     if: needs.changes.outputs.editorial == 'false'
     strategy:
       fail-fast: false
@@ -111,10 +152,10 @@ jobs:
           go-cache: static
           tools: ${{ matrix.part == 'checks' && 'helm kubectl' || '' }}
           openapi: ${{ matrix.part == 'checks' }}
-          security-tools: ${{ matrix.part == 'checks' }}
-      - name: Install pinned Go analysis tools
-        if: matrix.part != 'checks'
-        run: scripts/install-security-tools.sh go-analysis
+      - uses: ./.github/actions/scanner-tools
+        with:
+          id: ${{ needs.scanner-tools.outputs.id }}
+          sha256: ${{ needs.scanner-tools.outputs.sha256 }}
       - name: scripts/ci/static.sh
         env:
           PART: ${{ matrix.part }}
@@ -134,7 +175,7 @@ jobs:
 
   unit:
     name: Unit ${{ matrix.part }}
-    needs: changes
+    needs: [changes, scanner-tools]
     if: needs.changes.outputs.editorial == 'false'
     strategy:
       fail-fast: false
@@ -155,8 +196,12 @@ jobs:
         with:
           tools: helm kubectl
           openapi: ${{ matrix.part == 'scripts' }}
-          security-tools: ${{ matrix.part == 'scripts' }}
           site: ${{ matrix.part == 'web' }}
+      - uses: ./.github/actions/scanner-tools
+        if: matrix.part == 'scripts'
+        with:
+          id: ${{ needs.scanner-tools.outputs.id }}
+          sha256: ${{ needs.scanner-tools.outputs.sha256 }}
       - name: scripts/ci/unit.sh
         env:
           PART: ${{ matrix.part }}
@@ -608,6 +653,7 @@ jobs:
 
   security-scan:
     name: Security scan ${{ matrix.part }}
+    needs: scanner-tools
     strategy:
       fail-fast: false
       matrix:
@@ -629,7 +675,10 @@ jobs:
         with:
           go-cache: static
           tools: helm
-          security-tools: "true"
+      - uses: ./.github/actions/scanner-tools
+        with:
+          id: ${{ needs.scanner-tools.outputs.id }}
+          sha256: ${{ needs.scanner-tools.outputs.sha256 }}
       - name: The console build (the Go analyses type-check its embed)
         run: npm --prefix web run build
       - name: scripts/security-scan.sh (live advisory data)
@@ -874,7 +923,7 @@ jobs:
 
   release-scan:
     name: Release scan and SBOM (${{ matrix.platform }})
-    needs: [release-image, release-pack]
+    needs: [release-image, release-pack, scanner-tools]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -925,19 +974,10 @@ jobs:
         # --map-root-user`, which Ubuntu 24.04's AppArmor default refuses; the
         # runner VM is discarded after the job.
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      # Exactly as a passed push to main installed them from the same pins
-      # (only such a push saves this key); a miss installs them, about four
-      # minutes. check-security-inputs.py --tools, which the replay runs,
-      # checks them against the lock either way.
-      - id: security-tools
-        name: Pinned security tools (cache)
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - uses: ./.github/actions/scanner-tools
         with:
-          path: ~/.cache/m7gtw-tooling/bin
-          key: security-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/security-inputs.lock.json', 'scripts/install-security-tools.sh', 'go.mod') }}
-      - name: Pinned security tools
-        if: steps.security-tools.outputs.cache-hit != 'true'
-        run: scripts/install-security-tools.sh
+          id: ${{ needs.scanner-tools.outputs.id }}
+          sha256: ${{ needs.scanner-tools.outputs.sha256 }}
       - name: Console build (the source SBOM reads the tree as the gate builds it)
         run: |
           npm --prefix web ci --no-audit --no-fund
@@ -1097,6 +1137,7 @@ jobs:
       - private-lists
       - semgrep
       - security-scan
+      - scanner-tools
       - dependency-review
       - release-image
       - release-binaries
@@ -1130,7 +1171,7 @@ jobs:
           pr = os.environ["EVENT"] == "pull_request"
           own = os.environ["OWN_PR"] == "true"
           build = flag("build") and (os.environ["EVENT"] == "workflow_dispatch" or (pr and own))
-          expected = {"changes", "hygiene", "semgrep", "security-scan"}
+          expected = {"changes", "hygiene", "semgrep", "security-scan", "scanner-tools"}
           if not flag("editorial"):
               expected.update(("static", "unit"))
           if flag("go"):
