@@ -101,6 +101,10 @@ The global `boot_settings_view` infrastructure summary also exposes these safe e
 
 Source fetches propagate the request and W3C trace context and export a correlated non-model HTTP client span when tracing is configured. No ranking changes routing, inference authorization, budgets, billing, prices or public Hub publication. Disable `model_rankings` to hide its read surface. Operational feature controls, RBAC and any applicable license controls remain independent.
 
+## Tiers of an auto route
+
+The editor of a complexity or trajectory [auto route](auto-routing.md#build-tiers-from-rankings) can order aliases by this index and fill the tiers from it. The gateway still maps no source name to an alias: the operator names the published model each alias stands for, and only an upstream model ID that is literally a published identity is prefilled. The result is an ordinary `tiers` map in the draft; no ranking is read at run time.
+
 See [Model registry](model-registry.md), [calculator](cost-calculator.md), [analytics](analytics-experience.md), [configuration parity](configuration-parity.md) and the [OpenAPI](../api/openapi.yaml).
 
 ## Public comparison reuse

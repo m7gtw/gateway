@@ -134,7 +134,7 @@ func decodeModelWriteInput(w http.ResponseWriter, r *http.Request) (modelWriteIn
 			if !(strings.EqualFold(name, "when") || strings.EqualFold(name, "system_prompt")) {
 				continue
 			}
-			fields, e := exactProviderFields(value, []string{"key_ids", "team_ids", "tags"})
+			fields, e := exactProviderFields(value, []string{"key_ids", "team_ids", "tags", "request"})
 			if name != "when" || e != nil || len(fields) == 0 {
 				problem(w, 400, "invalid_model", "Target conditions require exact non-null typed fields")
 				return out, false
@@ -143,6 +143,21 @@ func decodeModelWriteInput(w http.ResponseWriter, r *http.Request) (modelWriteIn
 				if strings.TrimSpace(string(v)) == "null" {
 					problem(w, 400, "invalid_model", "Target condition collections cannot be null")
 					return out, false
+				}
+			}
+			if request, ok := fields["request"]; ok {
+				// A null or misspelled member would decode to "no
+				// condition" and leave the target wider than written.
+				members, e := exactProviderFields(request, []string{"tools", "images", "stream", "max_tokens_above", "max_tokens_up_to"})
+				if e != nil || len(members) == 0 {
+					problem(w, 400, "invalid_model", "Target request conditions require exact typed fields")
+					return out, false
+				}
+				for _, v := range members {
+					if strings.TrimSpace(string(v)) == "null" {
+						problem(w, 400, "invalid_model", "Target request condition members cannot be null")
+						return out, false
+					}
 				}
 			}
 		}

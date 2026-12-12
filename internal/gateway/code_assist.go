@@ -395,7 +395,7 @@ func (s *Server) codeAssistGenerate(w http.ResponseWriter, r *http.Request, meth
 	if u := usageFor(r); u != nil {
 		u.operation, u.model, u.stream = "code_assist", alias, stream
 	}
-	if tagged, ok := s.tagTargets(w, r, model); !ok {
+	if tagged, ok := s.tagTargets(w, r, model, nil); !ok {
 		return
 	} else {
 		model = tagged

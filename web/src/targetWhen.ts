@@ -38,9 +38,15 @@ export function targetWhenError(
   if (
     !record(v) ||
     Object.keys(v).length === 0 ||
-    Object.keys(v).some((k) => !d.fields.includes(k as never))
+    Object.keys(v).some(
+      (k) => k !== "request" && !d.fields.includes(k as never),
+    )
   )
-    return "Use only nonempty key IDs, team IDs or admitted tag alternatives.";
+    return "Use only nonempty key IDs, team IDs, admitted tag alternatives or request attributes.";
+  if (Object.hasOwn(v, "request")) {
+    const error = targetRequestError(v.request);
+    if (error) return error;
+  }
   for (const key of ["key_ids", "team_ids"]) {
     if (!Object.hasOwn(v, key)) continue;
     const ids = v[key];
@@ -90,6 +96,37 @@ export function targetWhenError(
   );
   if (bytes(raw) > d.max_bytes)
     return `Combined condition exceeds ${d.max_bytes} canonical JSON bytes.`;
+  return "";
+}
+// The server's bound on both output-limit thresholds.
+export const targetRequestMaxTokens = 10_000_000;
+const requestFlags = ["tools", "images", "stream"];
+const requestLimits = ["max_tokens_above", "max_tokens_up_to"];
+function targetRequestError(v: unknown): string {
+  if (
+    !record(v) ||
+    Object.keys(v).length === 0 ||
+    Object.keys(v).some(
+      (k) => !requestFlags.includes(k) && !requestLimits.includes(k),
+    )
+  )
+    return "Choose at least one request attribute, or remove the request condition.";
+  if (requestFlags.some((k) => k in v && typeof v[k] !== "boolean"))
+    return "Tools, images and stream are yes or no.";
+  const above = v.max_tokens_above,
+    upTo = v.max_tokens_up_to;
+  const whole = (n: unknown, min: number) =>
+    Number.isInteger(n) &&
+    (n as number) >= min &&
+    (n as number) <= targetRequestMaxTokens;
+  if (
+    (above !== undefined && !whole(above, 0)) ||
+    (upTo !== undefined && !whole(upTo, 1)) ||
+    (above !== undefined &&
+      upTo !== undefined &&
+      (above as number) >= (upTo as number))
+  )
+    return `Output limits are whole numbers up to ${targetRequestMaxTokens}: "above" from 0, "up to" from 1 and greater than "above".`;
   return "";
 }
 export function targetWhenPresent(

@@ -1081,6 +1081,7 @@ Every action is a row of the control audit (the **Admin audit** tab and `GET /ap
 | `content_capture.read` | `capture:<id> request:<request_id> team:<team> view:<what was shown>`, for example `view:received+sent+reasoning+media` for an administrator, `view:sent+reasoning+media` for a team administrator and `view:sent` for a reader of text; the same through a reveal and through an evaluation screen | The reader |
 | `content_capture.media.read` | `capture:<id> media:<media_id> request:<request_id> team:<team> view:media` | The reader |
 | `agent_run_task.read` | `run:<run_id> team:<team> view:sent`: the task text of an [agent run](/docs/features/agent-recognition/#task-capture), one row per run shown | The reader |
+| `content_capture.route_tuning` | `teams:<all or the team IDs> alias:<router alias> view:<received+sent or sent>`: one row per [tuning](/docs/features/auto-routing/#tune-from-logged-prompts) suggest or replay run, with the widest copy the reader may be handed; the number of records read is in `version`. Each record whose text a suggestion shows (a prompt as an example, a word as a keyword) also gets a `content_capture.read` row ending in `via:route_tuning` | The reader |
 | `evaluation.reasoning.read` | `team:<team> view:sent`; the number of results whose judge explanation was shown is in `version` | The reader |
 | `content_capture.policy.fold` | `<team> <outcome>` (the fold of an evaluation capture policy) | `upgrade` |
 | `content_capture.reader.grant` / `.revoke` | The user ID | The administrator |

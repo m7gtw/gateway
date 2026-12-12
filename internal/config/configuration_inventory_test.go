@@ -1284,6 +1284,13 @@ func TestConfigurationInventoryFrozenReachableYAMLContract(t *testing.T) {
 		{Path: "models[].auto_route.session.header", Type: "string", Owner: "AutoRouteSession", Source: "internal/config/auto_route.go", Shape: "scalar", Terminal: true},
 		{Path: "models[].auto_route.session.ttl", Type: "string", Owner: "AutoRouteSession", Source: "internal/config/auto_route.go", Shape: "scalar", Terminal: true},
 		{Path: "models[].auto_route.session.max_entries", Type: "int", Owner: "AutoRouteSession", Source: "internal/config/auto_route.go", Shape: "scalar", Terminal: true},
+		// Request conditions on target eligibility.
+		{Path: "models[].targets[].when.request", Type: "*TargetRequestWhen", Owner: "TargetWhen", Source: "internal/config/target_when.go", Shape: "object"},
+		{Path: "models[].targets[].when.request.tools", Type: "*bool", Owner: "TargetRequestWhen", Source: "internal/config/target_request_when.go", Shape: "scalar", Terminal: true},
+		{Path: "models[].targets[].when.request.images", Type: "*bool", Owner: "TargetRequestWhen", Source: "internal/config/target_request_when.go", Shape: "scalar", Terminal: true},
+		{Path: "models[].targets[].when.request.stream", Type: "*bool", Owner: "TargetRequestWhen", Source: "internal/config/target_request_when.go", Shape: "scalar", Terminal: true},
+		{Path: "models[].targets[].when.request.max_tokens_above", Type: "*int64", Owner: "TargetRequestWhen", Source: "internal/config/target_request_when.go", Shape: "scalar", Terminal: true},
+		{Path: "models[].targets[].when.request.max_tokens_up_to", Type: "*int64", Owner: "TargetRequestWhen", Source: "internal/config/target_request_when.go", Shape: "scalar", Terminal: true},
 		// Complexity score tuning: weights, keyword lists, length thresholds.
 		{Path: "models[].auto_route.complexity", Type: "*ComplexityTuning", Owner: "AutoRoute", Source: "internal/config/auto_route.go", Shape: "object"},
 		{Path: "models[].auto_route.complexity.weights", Type: "*ComplexityWeights", Owner: "ComplexityTuning", Source: "internal/config/auto_route.go", Shape: "object"},
@@ -1518,7 +1525,7 @@ func TestConfigurationInventoryFrozenReachableYAMLContract(t *testing.T) {
 		}
 	}
 	expected := map[string]int{"server-lifecycle": 5, "network-connections": 9, "network-storage": 3, "storage": 9, "admission-runtime": 11, "stream-clocks-resilience": 25, "cache": 28, "observability-limits": 84, "bootstrap-trust-providers": 74, "routing-guardrails-finance": 150, "entity-schemas-presentation": 121, "registry-closure": 1}
-	if len(current) != 1627 || len(roots) != 43 || len(terminal) != 439 || containers != 81 || !reflect.DeepEqual(groups, expected) {
+	if len(current) != 1633 || len(roots) != 43 || len(terminal) != 439 || containers != 81 || !reflect.DeepEqual(groups, expected) {
 		t.Fatal("finite registered inventory partition changed")
 	}
 	b, err := json.Marshal(ParameterDefinitionsV11())

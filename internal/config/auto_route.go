@@ -370,6 +370,13 @@ func (a AutoRoute) EffectiveBoundaries() ComplexityBoundaries {
 	return *a.Boundaries
 }
 
+// A semantic route takes at most MaxAutoRouteUtterances examples of at
+// most MaxAutoRouteUtteranceChars characters each.
+const (
+	MaxAutoRouteUtterances     = 100
+	MaxAutoRouteUtteranceChars = 500
+)
+
 type AutoRouteRoute struct {
 	Name        string   `yaml:"name" json:"name"`
 	Target      string   `yaml:"target" json:"target"`
@@ -533,14 +540,14 @@ func (c *Config) validateRoutingModes() error {
 			if !candidate(r.Target) {
 				return fmt.Errorf("auto-routed model %q route %q: target %q must be an alias that is not auto-routed or a wildcard and serves every capability of the router", m.ID, r.Name, r.Target)
 			}
-			if !validPolicyProbability(r.Threshold, 1) || len(r.Utterances) == 0 || len(r.Utterances) > 100 {
+			if !validPolicyProbability(r.Threshold, 1) || len(r.Utterances) == 0 || len(r.Utterances) > MaxAutoRouteUtterances {
 				return fmt.Errorf("auto-routed model %q route %q needs 1 to 100 utterances and a threshold between 0 and 1", m.ID, r.Name)
 			}
 			if len(r.Description) > 500 {
 				return fmt.Errorf("auto-routed model %q route %q: description is at most 500 bytes of UTF-8", m.ID, r.Name)
 			}
 			for _, u := range r.Utterances {
-				if strings.TrimSpace(u) == "" || utf8.RuneCountInString(u) > 500 {
+				if strings.TrimSpace(u) == "" || utf8.RuneCountInString(u) > MaxAutoRouteUtteranceChars {
 					return fmt.Errorf("auto-routed model %q route %q has an empty or longer than 500 characters utterance", m.ID, r.Name)
 				}
 			}

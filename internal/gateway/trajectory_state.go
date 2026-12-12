@@ -652,6 +652,12 @@ func (s *Server) applyAutoRoute(e *store.UsageEvent, c *config.Config, u *usageS
 // this configuration, without fetching: nil until it has them.
 func (s *Server) routePriceItems(c *config.Config) map[string]resolvedPrice {
 	s.routePrices(c)
+	return s.heldRoutePriceItems(c)
+}
+
+// heldRoutePriceItems reads what the route price cache holds for this
+// configuration and starts nothing: no refresh, so no catalog fetch.
+func (s *Server) heldRoutePriceItems(c *config.Config) map[string]resolvedPrice {
 	cache := &s.routePriceCache
 	cache.mu.Lock()
 	defer cache.mu.Unlock()

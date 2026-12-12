@@ -89,7 +89,7 @@ func (s *Server) realtime(w http.ResponseWriter, r *http.Request) {
 	if u := usageFor(r); u != nil {
 		u.operation, u.model = "realtime", servedName(r, alias, model)
 	}
-	if filtered, ok := s.tagTargets(w, r, model); !ok {
+	if filtered, ok := s.tagTargets(w, r, model, nil); !ok {
 		return
 	} else {
 		model = filtered

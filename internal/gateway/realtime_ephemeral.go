@@ -226,7 +226,7 @@ func (s *Server) realtimeClientSecret(w http.ResponseWriter, r *http.Request) {
 	if u := usageFor(r); u != nil {
 		u.operation, u.model = "realtime_client_secret", servedName(r, alias, model)
 	}
-	if _, ok := s.tagTargets(w, r, model); !ok {
+	if _, ok := s.tagTargets(w, r, model, nil); !ok {
 		return
 	}
 	digest := sha256.Sum256([]byte(bearer))

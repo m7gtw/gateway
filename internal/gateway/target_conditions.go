@@ -1,9 +1,58 @@
 package gateway
 
 import (
+	"encoding/json"
 	"github.com/m7gtw/gateway/internal/config"
 	"net/http"
+	"strconv"
 )
+
+// requestAttributes reads what request conditions compare (targets[].when
+// .request) from a Chat Completions, Messages or Responses body: whether it
+// declares tools, carries image input or streams, and its output limit. It
+// reads types and one number; no content is copied or kept.
+//
+// Images fails closed: it is true for an image part and also for a part
+// the scan cannot tell is text (a type it does not know, a member that
+// carries media), so a target kept for requests without images is never
+// chosen for one that may carry one.
+func requestAttributes(capability string, body map[string]json.RawMessage) *config.RequestAttributes {
+	out := &config.RequestAttributes{Stream: isStream(body), Images: requestParts(capability, body)&(modalityImage|modalityUnclear) != 0}
+	declares := func(member string) bool {
+		var list []json.RawMessage
+		return json.Unmarshal(body[member], &list) == nil && len(list) > 0
+	}
+	out.Tools = declares("tools")
+	limit := body["max_tokens"]
+	switch capability {
+	case "responses":
+		limit = body["max_output_tokens"]
+	case "chat":
+		// The older name for tools still declares them.
+		out.Tools = out.Tools || declares("functions")
+		// The newer name wins when a client sends both, as upstream; a
+		// null one is absent and leaves the older name in charge.
+		if raw := body["max_completion_tokens"]; len(raw) > 0 && string(raw) != "null" {
+			limit = raw
+		}
+	}
+	if len(limit) > 0 && string(limit) != "null" {
+		// A whole number as the JSON text has it: 4096.0, "4096" and 1e3
+		// are not read as limits, so no threshold matches them.
+		n, err := strconv.ParseInt(string(limit), 10, 64)
+		out.MaxTokens, out.MaxTokensSet, out.MaxTokensInvalid = n, err == nil && n >= 0, err != nil || n < 0
+	}
+	return out
+}
+
+// requestConditionAttributes reads the attributes only for a model that
+// has a request condition, so every other request pays nothing.
+func requestConditionAttributes(m *config.Model, capability string, body map[string]json.RawMessage) *config.RequestAttributes {
+	if body == nil || capability != "chat" && capability != "messages" && capability != "responses" || !config.ModelHasTargetRequestWhen(m) {
+		return nil
+	}
+	return requestAttributes(capability, body)
+}
 
 func modelNeedsConditionTags(m *config.Model) bool {
 	for _, t := range m.Targets {
@@ -24,14 +73,21 @@ func modelHasLegacyTargetTags(m *config.Model) bool {
 
 // eligibility is a pure restriction. Unconditional destinations retain their
 // established strategy/fallback eligibility; this does not add a priority tier.
-func eligibleTargets(c *config.Config, m *config.Model, keyID, teamID string, tags map[string]string) (*config.Model, string) {
+//
+// request is what the surface read of the request for request conditions,
+// nil where none is read: a target with a request condition is then not
+// eligible, and never unrestricted.
+func eligibleTargets(c *config.Config, m *config.Model, keyID, teamID string, tags map[string]string, request *config.RequestAttributes) (*config.Model, string) {
 	conditioned := config.ModelHasTargetWhen(m)
 	if conditioned && !c.Features["conditional_routing"] {
 		return nil, "conditional_routing_disabled"
 	}
+	if config.ModelHasTargetRequestWhen(m) && !c.Features["request_attribute_routing"] {
+		return nil, "request_attribute_routing_disabled"
+	}
 	conditional := []config.Target{}
 	for _, t := range m.Targets {
-		if t.When == nil || t.When.Matches(keyID, teamID, tags) {
+		if t.When == nil || t.When.Matches(keyID, teamID, tags, request) {
 			conditional = append(conditional, t)
 		}
 	}
@@ -74,6 +130,9 @@ func (s *Server) targetConditionFailure(w http.ResponseWriter, r *http.Request, 
 	case "conditional_routing_disabled":
 		// gateway:problem-policy operator flag intentionally refuses conditional work
 		problem(w, 503, code, "Conditional routing is disabled")
+	case "request_attribute_routing_disabled":
+		// gateway:problem-policy operator flag intentionally refuses request-conditioned work
+		problem(w, 503, code, "Request attribute routing is disabled")
 	case "conditional_routing_tags_unavailable":
 		// gateway:problem-policy required admitted-tag policy is disabled
 		problem(w, 503, code, "Conditional routing requires admitted usage tags")
@@ -83,11 +142,15 @@ func (s *Server) targetConditionFailure(w http.ResponseWriter, r *http.Request, 
 		problem(w, 403, "no_target_for_conditions", "No target of this model serves the authenticated routing context")
 	}
 }
-func (s *Server) tagTargets(w http.ResponseWriter, r *http.Request, m *config.Model) (*config.Model, bool) {
+func (s *Server) tagTargets(w http.ResponseWriter, r *http.Request, m *config.Model, request *config.RequestAttributes) (*config.Model, bool) {
 	c := s.current(r)
 	conditioned := config.ModelHasTargetWhen(m)
 	if conditioned && !c.Features["conditional_routing"] {
 		s.targetConditionFailure(w, r, "conditional_routing_disabled")
+		return nil, false
+	}
+	if config.ModelHasTargetRequestWhen(m) && !c.Features["request_attribute_routing"] {
+		s.targetConditionFailure(w, r, "request_attribute_routing_disabled")
 		return nil, false
 	}
 	if !conditioned && (!c.Features["tag_routing"] || !modelHasLegacyTargetTags(m)) {
@@ -107,7 +170,7 @@ func (s *Server) tagTargets(w http.ResponseWriter, r *http.Request, m *config.Mo
 			return nil, false
 		}
 	}
-	filtered, code := eligibleTargets(c, m, u.keyID, u.team, u.tags)
+	filtered, code := eligibleTargets(c, m, u.keyID, u.team, u.tags, request)
 	if code != "" {
 		s.targetConditionFailure(w, r, code)
 		return nil, false

@@ -219,6 +219,8 @@ func (s *Server) adminRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /api/admin/teams/{id}", s.deleteTeam)
 	mux.HandleFunc("GET /api/admin/provider-presets", s.listProviderPresets)
 	mux.HandleFunc("POST /api/admin/auto-routes/test", s.testAutoRoute)
+	mux.HandleFunc("POST /api/admin/auto-routes/tuning/suggest", s.suggestAutoRouteTuning)
+	mux.HandleFunc("POST /api/admin/auto-routes/tuning/replay", s.replayAutoRouteTuning)
 	s.registerA2A(mux)
 	mux.HandleFunc("GET /api/admin/panic", s.getPanic)
 	mux.HandleFunc("POST /api/admin/panic", s.setPanic(true))

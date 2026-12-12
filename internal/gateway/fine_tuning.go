@@ -232,7 +232,7 @@ func (s *Server) createFineTuningJob(w http.ResponseWriter, r *http.Request) {
 	if u := usageFor(r); u != nil {
 		u.model = servedName(r, alias, model)
 	}
-	if filtered, ok := s.tagTargets(w, r, model); !ok {
+	if filtered, ok := s.tagTargets(w, r, model, nil); !ok {
 		return
 	} else {
 		model = filtered

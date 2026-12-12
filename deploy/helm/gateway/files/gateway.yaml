@@ -306,6 +306,8 @@ features:
   routing_affinity: false # Sticky session/key routing; requires an explicit per-alias affinity policy.
   tool_aware_routing: false # Auto-routing strategy trajectory: tool results move an agent session across tiers; requires auto_routing.
   auto_route_session_hold: false # Session hold on semantic and complexity auto routes (auto_route.session): a session never routes down while its hold lives; requires auto_routing.
+  auto_route_tuning: false # Tuning suggestions for a semantic or complexity auto route from logged prompts, with an impact replay that calls no provider; requires auto_routing and content_capture.
+  request_attribute_routing: false # Typed request conditions on targets (when.request: tools, images, stream, max_tokens_above, max_tokens_up_to); requires conditional_routing.
   shared_routing_state: false # Latency, occupancy, destination ceilings and affinity pins shared across replicas through PostgreSQL; falls back to local state.
   weighted_routing: true
   destination_limits: true

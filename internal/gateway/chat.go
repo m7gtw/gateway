@@ -147,7 +147,7 @@ func (s *Server) chat(w http.ResponseWriter, r *http.Request) {
 	if u := usageFor(r); u != nil {
 		u.operation, u.model = "chat", alias
 	}
-	if tagged, ok := s.tagTargets(w, r, model); !ok {
+	if tagged, ok := s.tagTargets(w, r, model, requestConditionAttributes(model, "chat", body)); !ok {
 		return
 	} else {
 		model = tagged

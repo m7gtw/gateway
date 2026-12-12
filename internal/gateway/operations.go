@@ -303,7 +303,7 @@ func (s *Server) operation(declared operation) http.HandlerFunc {
 		if op.capability == "responses" && !translatedAlias(s.current(r), model, "responses") {
 			r = deferHealthForOwnership(r)
 		}
-		if tagged, ok := s.tagTargets(w, r, model); !ok {
+		if tagged, ok := s.tagTargets(w, r, model, requestConditionAttributes(model, op.capability, body)); !ok {
 			return
 		} else {
 			model = tagged

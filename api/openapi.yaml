@@ -12544,6 +12544,169 @@ paths:
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {description: "Missing models:manage or CSRF token"}
         '404': {description: "auto_routing disabled or alias is not auto-routed"}
+  /api/v1/admin/auto-routes/tuning/suggest:
+    post:
+      tags: [Models and catalog]
+      operationId: suggestAutoRouteTuning
+      security: [{adminSession: []}]
+      parameters: [{$ref: '#/components/parameters/CSRFToken'}]
+      description: 'Requires models:manage, auto_routing, auto_route_tuning and content_capture, and content_sent:read or content_received:read of at least one team. Reads the newest captured requests the alias routed and that were answered, within the session''s content reader scope, and proposes changes to the saved policy: for a semantic route, prompts that fell to the default within margin under a route''s threshold, grouped by similarity, as examples of that route; for a complexity route, words that mark the requests where the classifier''s recorded answer differed from the local score, as keyword rules. A semantic run embeds the sampled prompts through the gateway as auto-route-test (team optional), so it is metered; a complexity run calls nothing. Writes nothing but audit rows: one content_capture.route_tuning row for the run and one content_capture.read row for each record whose text a returned suggestion shows (the prompt of an example, the requests behind a keyword). One tuning read runs at a time per organization and replica. The trajectory strategy is refused.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [model]
+              properties:
+                model: {type: string, description: "A semantic or complexity auto-routed alias"}
+                from: {type: string, format: date-time, description: "Start of the window; 7 days before to when omitted"}
+                to: {type: string, format: date-time, description: "End of the window, at most 31 days after from; now when omitted"}
+                limit: {type: integer, minimum: 1, maximum: 500, default: 200, description: "Requests read, newest first"}
+                team: {type: string, maxLength: 128, description: "Semantic only: the team the embeddings are metered to. It must exist and be one the session may spend as, else 403 team_forbidden; refused with 400 on a complexity route"}
+                margin: {type: number, minimum: 0.01, maximum: 0.5, default: 0.1, description: "Semantic only: how far under a route's threshold a prompt may score and still be proposed for it"}
+                min_support: {type: integer, minimum: 2, maximum: 50, default: 3, description: "Requests that must back a suggestion"}
+      responses:
+        '200':
+          description: "The sample, a summary and at most 20 suggestions, the ones backed by the most requests first. Cache-Control: no-store."
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [model, strategy, sample, summary, suggestions]
+                properties:
+                  model: {type: string}
+                  strategy: {type: string, enum: [semantic, complexity]}
+                  sample:
+                    type: object
+                    description: "What was read: the window, the most records read (limit), how many the window held up to it (records), how many had a request this session may read (read) and how many did not (unreadable); truncated when the window held more than limit."
+                    required: [from, to, limit, records, read, unreadable, truncated]
+                    properties:
+                      from: {type: string, format: date-time}
+                      to: {type: string, format: date-time}
+                      limit: {type: integer, minimum: 1, maximum: 500}
+                      records: {type: integer, minimum: 0}
+                      read: {type: integer, minimum: 0}
+                      unreadable: {type: integer, minimum: 0}
+                      truncated: {type: boolean}
+                  summary:
+                    type: object
+                    description: "Counts over the requests read. semantic: matched, default, near_miss, agrees_with_log. complexity: classifier_decided, different_tier, keyword_rule, no_evidence, stalled (left out: stall escalation moved them)."
+                    additionalProperties: {type: integer, minimum: 0}
+                  suggestions:
+                    type: array
+                    maxItems: 20
+                    items:
+                      type: object
+                      required: [kind, reason, requests]
+                      properties:
+                        kind: {type: string, enum: [utterance, keyword_rule]}
+                        reason: {type: string, enum: [weak_match, different_tier]}
+                        route: {type: string, description: "utterance: the route the example is proposed for"}
+                        text: {type: string, maxLength: 2000, description: "utterance: a logged prompt of at most 500 characters, shown to a reader whose content permissions cover it"}
+                        tier: {type: string, enum: [simple, medium, complex, reasoning], description: "keyword_rule: the tier the keyword would select"}
+                        keyword: {type: string, description: "keyword_rule: a word of 4 to 40 characters"}
+                        requests: {type: integer, minimum: 1, description: "Requests that back the suggestion"}
+                        score: {type: number, description: "utterance: the best similarity among those requests"}
+                        threshold: {type: number, description: "utterance: the route's threshold"}
+                        precision: {type: number, minimum: 0, maximum: 1, description: "keyword_rule: share of the sample's requests carrying the keyword that the tier agrees with"}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {description: "Missing models:manage or CSRF token, content_read_forbidden (no team's request content is readable by this session) or team_forbidden (the team to meter does not exist or is not this session's to spend as)"}
+        '429': {description: "tuning_busy: another tuning read of the same organization is running on this replica; Retry-After says when to try again"}
+        '404': {description: "auto_routing, auto_route_tuning or content_capture disabled, or the alias is not auto-routed"}
+        '422': {description: "strategy_unsupported: a trajectory router decides on tool results, not on the prompt. embedding_alias_conditional: the router's embedding alias has conditional targets"}
+        '502': {description: "embedding_unavailable: the embedding alias did not answer; nothing was suggested"}
+        '503': {description: "Storage or the content key is unavailable, or tuning_read_timeout: reading the sample took more than 60 seconds (ask for fewer requests or a shorter window)"}
+  /api/v1/admin/auto-routes/tuning/replay:
+    post:
+      tags: [Models and catalog]
+      operationId: replayAutoRouteTuning
+      security: [{adminSession: []}]
+      parameters: [{$ref: '#/components/parameters/CSRFToken'}]
+      description: 'Requires what the suggest route requires. Decides the same sample again under the saved policy and under draft, and reports the requests another alias would serve, with the cost of each side from the logged tokens at the prices the route price cache holds (the prices auto_route_baseline is chosen with; an alias is priced as its first target, and no catalog is fetched). It calls no provider: a complexity draft is scored locally; a semantic draft is scored from the vectors the same reader''s last suggest run left on the answering replica (30 minutes, 96 MiB per replica), and a draft example or a prompt without one is counted and left out; a request the policy sends to the classifier keeps the classifier''s recorded answer, or its local score when the log has none. Each request is judged alone, as a key that may call every routed alias, without session holds or modality moves. Writes nothing but one audit row (content_capture.route_tuning).'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [model, draft]
+              properties:
+                model: {type: string, description: "A semantic or complexity auto-routed alias"}
+                from: {type: string, format: date-time, description: "Start of the window; 7 days before to when omitted"}
+                to: {type: string, format: date-time, description: "End of the window, at most 31 days after from; now when omitted"}
+                limit: {type: integer, minimum: 1, maximum: 500, default: 200, description: "Requests read, newest first"}
+                draft: {type: object, description: "A complete auto_route policy of the saved strategy, as models[].auto_route; checked as a model save would check it"}
+      responses:
+        '200':
+          description: "The sample, the moves and the cost of each side. Cache-Control: no-store."
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [model, strategy, sample, replayed, moved, agrees_with_log, moves, cost, notes]
+                properties:
+                  model: {type: string}
+                  strategy: {type: string, enum: [semantic, complexity]}
+                  sample:
+                    type: object
+                    description: "What was read: the window, the most records read (limit), how many the window held up to it (records), how many had a request this session may read (read) and how many did not (unreadable); truncated when the window held more than limit."
+                    required: [from, to, limit, records, read, unreadable, truncated]
+                    properties:
+                      from: {type: string, format: date-time}
+                      to: {type: string, format: date-time}
+                      limit: {type: integer, minimum: 1, maximum: 500}
+                      records: {type: integer, minimum: 0}
+                      read: {type: integer, minimum: 0}
+                      unreadable: {type: integer, minimum: 0}
+                      truncated: {type: boolean}
+                  replayed: {type: integer, minimum: 0, description: "Requests decided under both policies"}
+                  moved: {type: integer, minimum: 0, description: "Requests the draft would have another alias serve"}
+                  agrees_with_log: {type: integer, minimum: 0, description: "Requests the saved policy replays as the request log recorded"}
+                  moves:
+                    type: array
+                    description: "Moved requests by origin and destination, the largest group first"
+                    items:
+                      type: object
+                      required: [from_route, from_target, to_route, to_target, requests, priced_requests, cost_before_usd, cost_after_usd, request_ids]
+                      properties:
+                        from_route: {type: string}
+                        from_target: {type: string}
+                        to_route: {type: string}
+                        to_target: {type: string}
+                        requests: {type: integer, minimum: 1}
+                        priced_requests: {type: integer, minimum: 0, description: "Requests of the group with logged tokens and a price for both aliases; the two costs sum those only"}
+                        cost_before_usd: {type: number}
+                        cost_after_usd: {type: number}
+                        request_ids: {type: array, maxItems: 20, items: {type: string}, description: "Up to 20 request IDs of the group"}
+                  cost:
+                    type: object
+                    required: [before_usd, after_usd, delta_usd, priced_requests, unpriced_requests]
+                    properties:
+                      before_usd: {type: number}
+                      after_usd: {type: number}
+                      delta_usd: {type: number, description: "after_usd minus before_usd, over the priced requests"}
+                      priced_requests: {type: integer, minimum: 0}
+                      unpriced_requests: {type: integer, minimum: 0, description: "Replayed requests without logged tokens or without a price for an alias; left out of both sums"}
+                  notes:
+                    type: object
+                    required: [classifier_not_called, prompts_not_embedded, utterances_not_embedded, prices_unavailable]
+                    properties:
+                      prices_unavailable: {type: boolean, description: "The route price cache holds no prices yet (right after a start): every request is unpriced"}
+                      classifier_not_called: {type: integer, minimum: 0, description: "Requests the draft would send to the classifier for which the log holds no answer; shown with the local score"}
+                      prompts_not_embedded: {type: integer, minimum: 0, description: "semantic: requests without a vector on this replica; not replayed"}
+                      utterances_not_embedded: {type: array, maxItems: 100, items: {type: string}, description: "semantic: examples of the draft without a vector; the draft is scored without them"}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {description: "Missing models:manage or CSRF token, or content_read_forbidden"}
+        '404': {description: "auto_routing, auto_route_tuning or content_capture disabled, or the alias is not auto-routed"}
+        '429': {description: "tuning_busy: another tuning read of the same organization is running on this replica; Retry-After says when to try again"}
+        '409': {description: "tuning_vectors_missing: semantic only; this replica holds no vectors of a suggest run of this reader for the saved examples. Run suggest, then the replay. No record is read."}
+        '422': {description: "invalid_draft (the reason a save would give) or strategy_unsupported (a trajectory router, or a draft of another strategy)"}
+        '503': {description: "Storage or the content key is unavailable, or tuning_read_timeout: reading the sample took more than 60 seconds (ask for fewer requests or a shorter window)"}
   /api/v1/admin/panic:
     get:
       tags: [System]
@@ -37598,7 +37761,7 @@ components:
     TargetWhen:
       type: object
       minProperties: 1
-      maxProperties: 3
+      maxProperties: 4
       additionalProperties: false
       description: At most16384 canonical JSON bytes. OR within each identity/value list, AND across populated fields
         and tag names. No priority, expressions, wildcards or authorization grant. Absent is unconditional; empty/null
@@ -37631,6 +37794,20 @@ components:
             maxItems: 32
             uniqueItems: true
             items: *condition_tag_name
+        request:
+          type: object
+          minProperties: 1
+          additionalProperties: false
+          description: What the request itself carries (request_attribute_routing flag, requires conditional_routing). Every member that
+            is set must hold, with the identity and tag members. Fixed comparisons, no expression. Read on Chat Completions,
+            Messages and Responses; on any other operation a target with a request condition is not eligible. A null member is
+            invalid.
+          properties:
+            tools: {type: boolean, description: "true: the request declares at least one tool (tools, or functions on Chat Completions); false: none"}
+            images: {type: boolean, description: "true: the request carries image input in any turn, or a part that cannot be told from text (an unknown type, media with no type, a data URI image, an image in a stored prompt's variables); false: every part is plainly not an image"}
+            stream: {type: boolean, description: "true: the request asks for a streamed answer; false: it does not"}
+            max_tokens_above: {type: integer, minimum: 0, maximum: 10000000, description: "The request sets an output limit (max_completion_tokens or max_tokens on Chat Completions, max_tokens on Messages, max_output_tokens on Responses) greater than this number; a request without one does not match. Below max_tokens_up_to when both are set."}
+            max_tokens_up_to: {type: integer, minimum: 1, maximum: 10000000, description: "The request sets no output limit, or one no greater than this number. An output limit that is not a whole number of zero or more matches neither threshold."}
     TargetConditionAccess:
       type: object
       additionalProperties: false

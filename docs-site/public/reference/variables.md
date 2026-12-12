@@ -2,7 +2,7 @@
 
 Every feature flag of m7gtw (the switches of the `features:` block) on one page: what it does, its default, whether a change needs a restart, and what it requires. Each flag links to its full description, with the effect on and off, the requirements and an example.
 
-m7gtw has **481 feature flags**. 92 are on in the configuration that ships with the gateway (`config/gateway.yaml`); the rest are off until you turn them on. 446 can change while the gateway runs; 35 take effect only at startup.
+m7gtw has **483 feature flags**. 92 are on in the configuration that ships with the gateway (`config/gateway.yaml`); the rest are off until you turn them on. 448 can change while the gateway runs; 35 take effect only at startup.
 
 ## How to read and change them
 
@@ -27,7 +27,7 @@ To list them from the command line, with the code's defaults: `go run ./cmd/edit
 | [Governance](#governance) | 73 |
 | [Inference](#inference) | 54 |
 | [Catalog](#catalog) | 42 |
-| [Resilience](#resilience) | 36 |
+| [Resilience](#resilience) | 38 |
 | [Developer](#developer) | 30 |
 | [Control plane](#control-plane) | 25 |
 | [MCP](#mcp) | 25 |
@@ -408,6 +408,7 @@ To list them from the command line, with the code's defaults: `go run ./cmd/edit
 | <a id="flag-admission_fairness"></a>[`admission_fairness`](/docs/features/routing-and-admission/#admission_fairness-flag) | Shares a saturated destination queue across tenants (team or organization) by weighted round robin, instead of first in, first out | Community | `false` / `false` | Run time | [`destination_limits`](#flag-destination_limits) |
 | <a id="flag-attempt_timeouts"></a>[`attempt_timeouts`](/docs/operate/network-configuration/#attempt_timeouts-flag) | Activates `models[].attempt_timeout`: how long each provider attempt may take to start answering before the next target is tried, inside the operation's total deadline | Community | `false` / `false` | Run time | — |
 | <a id="flag-auto_route_session_hold"></a>[`auto_route_session_hold`](/docs/features/auto-routing/#auto_route_session_hold-flag) | Lets a semantic or complexity auto route hold a session on the tier or route that served it (`auto_route.session`), so it never routes down while the hold lives | Community | `false` / `false` | Run time | [`auto_routing`](#flag-auto_routing) |
+| <a id="flag-auto_route_tuning"></a>[`auto_route_tuning`](/docs/features/auto-routing/#auto_route_tuning-flag) | Suggestions for a semantic or complexity auto route from its logged prompts, and a replay of the same sample under a draft that calls no provider | Community | `false` / `false` | Run time | [`auto_routing`](#flag-auto_routing), [`content_capture`](#flag-content_capture) |
 | <a id="flag-auto_routing"></a>[`auto_routing`](/docs/features/auto-routing/#auto_routing-flag) | Lets an alias with `auto_route` choose the model per request: semantic matching or complexity tiers, with an optional caller-authorized classifier and bounded stall escalation | Community | `false` / `true` | Run time | — |
 | <a id="flag-canary_auto_rollback"></a>[`canary_auto_rollback`](/docs/features/canary-routing/#canary_auto_rollback-flag) | Sets the canary percent to 0 when the canary target's error rate or mean latency in the window passes its threshold | Community | `false` / `false` | Run time | [`canary_routing`](#flag-canary_routing) |
 | <a id="flag-canary_routing"></a>[`canary_routing`](/docs/features/canary-routing/#canary_routing-flag) | Applies an alias's `canary` policy: a keyed digest of the key or session draws its side once, the stable side never reaches the canary or shadow target and the canary side tries the canary target first | Community | `false` / `false` | Run time | — |
@@ -424,6 +425,7 @@ To list them from the command line, with the code's defaults: `go run ./cmd/edit
 | <a id="flag-latency_routing"></a>[`latency_routing`](/docs/features/latency-routing/#latency_routing-flag) | Process-local passive routing by response-header latency: each request of an alias with a `latency_routing` policy goes first to the target with the lowest moving average | Community | `false` / `false` | Run time | — |
 | <a id="flag-provider_credential_cooldowns"></a>[`provider_credential_cooldowns`](/docs/features/provider-credentials/#provider_credential_cooldowns-flag) | Per-credential, process-local cooldown for future weighted selection | Community | `false` / `false` | Run time | [`provider_credential_pools`](#flag-provider_credential_pools) |
 | <a id="flag-provider_credential_pools"></a>[`provider_credential_pools`](/docs/features/provider-credentials/#provider_credential_pools-flag) | Weighted selection of explicit provider credentials for bounded pure-text Chat; other operations use the declared primary | Community | `false` / `false` | Run time | — |
+| <a id="flag-request_attribute_routing"></a>[`request_attribute_routing`](/docs/features/conditional-routing/#request_attribute_routing-flag) | Typed request conditions on target eligibility (`targets[].when.request`): tools, images, stream and the output limit above or up to a number | Community | `false` / `false` | Run time | [`conditional_routing`](#flag-conditional_routing) |
 | <a id="flag-request_parameter_policy"></a>[`request_parameter_policy`](/docs/features/request-parameter-policy/#request_parameter_policy-flag) | Applies the per-target `request_defaults`, `request_overrides`, `max_output_tokens` and `drop_parameters` and the per-alias `unsupported_parameters` to every attempt, before translation | Community | `false` / `false` | Run time | — |
 | <a id="flag-request_timeout_header"></a>[`request_timeout_header`](/docs/features/stream-timeouts/#request_timeout_header-flag) | Lets a client lower its own deadlines with `X-Gateway-Timeout-Ms` | Community | `false` / `true` | Run time | — |
 | <a id="flag-resilience_management"></a>[`resilience_management`](/docs/features/resilience-management/#resilience_management-flag) | Turns on versioned, audited management of the circuit breaker policy from the console and the API | Community | `false` / `true` | Run time | [`circuit_breaker`](#flag-circuit_breaker), [`ui`](#flag-ui) |

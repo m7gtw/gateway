@@ -1,12 +1,13 @@
 import { useState } from "react";
-import type { TargetWhen } from "./api";
-import { targetWhenError } from "./targetWhen";
+import type { TargetRequestWhen, TargetWhen } from "./api";
+import { targetRequestMaxTokens, targetWhenError } from "./targetWhen";
 import type { TargetWhenDefinition } from "./parameterCatalog";
 export function TargetWhenFields({
   value,
   definition,
   writable,
   enabled,
+  requestEnabled,
   busy,
   onChange,
 }: {
@@ -14,6 +15,7 @@ export function TargetWhenFields({
   definition: TargetWhenDefinition | null;
   writable: boolean;
   enabled: boolean;
+  requestEnabled: boolean;
   busy: boolean;
   onChange: (v?: TargetWhen) => void;
 }) {
@@ -26,6 +28,62 @@ export function TargetWhenFields({
     else next[key] = text.split("\n");
     onChange(next);
   };
+  // A request condition with nothing chosen is removed, never sent empty.
+  const request = (next: Partial<TargetRequestWhen>) => {
+    const merged: TargetRequestWhen = { ...value?.request, ...next };
+    for (const key of Object.keys(merged) as (keyof TargetRequestWhen)[]) {
+      if (merged[key] === undefined) delete merged[key];
+    }
+    const out = { ...value };
+    if (Object.keys(merged).length) out.request = merged;
+    else delete out.request;
+    onChange(out);
+  };
+  const flag = (key: "tools" | "images" | "stream", label: string) => (
+    <label>
+      {label}
+      <select
+        value={
+          value?.request?.[key] === undefined
+            ? ""
+            : value.request[key]
+              ? "yes"
+              : "no"
+        }
+        onChange={(e) =>
+          request({
+            [key]: e.target.value === "" ? undefined : e.target.value === "yes",
+          })
+        }
+      >
+        <option value="">Any</option>
+        <option value="yes">Yes</option>
+        <option value="no">No</option>
+      </select>
+    </label>
+  );
+  const limit = (
+    key: "max_tokens_above" | "max_tokens_up_to",
+    label: string,
+    min: number,
+  ) => (
+    <label>
+      {label}
+      <input
+        type="number"
+        min={min}
+        max={targetRequestMaxTokens}
+        step={1}
+        value={value?.request?.[key] ?? ""}
+        placeholder="Any"
+        onChange={(e) =>
+          request({
+            [key]: e.target.value === "" ? undefined : Number(e.target.value),
+          })
+        }
+      />
+    </label>
+  );
   const tagNames = Object.keys(value?.tags || {}),
     validName =
       !!definition &&
@@ -43,7 +101,8 @@ export function TargetWhenFields({
           checked={value !== undefined}
           onChange={(e) => onChange(e.target.checked ? {} : undefined)}
         />
-        Restrict this target by server identity or admitted tags
+        Restrict this target by server identity, admitted tags or request
+        attributes
       </label>
       <p>
         Unconditional targets remain eligible. Conditions filter candidates;
@@ -140,6 +199,31 @@ export function TargetWhenFields({
           >
             Add tag condition
           </button>
+          {(requestEnabled || value.request) && (
+            <fieldset
+              className="target-when-request"
+              aria-label="Request attributes"
+            >
+              <legend>Request attributes</legend>
+              <p>
+                {requestEnabled
+                  ? "Every attribute you choose must hold, together with the identity and tags above. They are read on Chat Completions, Messages and Responses; on any other operation a target with a request attribute is not eligible."
+                  : "Request attribute routing is disabled (request_attribute_routing): an alias with a saved request attribute returns 503 before dispatch."}
+              </p>
+              <div className="target-when-request-grid">
+                {flag("tools", "Declares tools")}
+                {flag("images", "Carries image input")}
+                {flag("stream", "Streams the answer")}
+                {limit("max_tokens_above", "Output limit above", 0)}
+                {limit("max_tokens_up_to", "Output limit up to", 1)}
+              </div>
+              <small>
+                The output limit is the request&apos;s max_tokens,
+                max_completion_tokens or max_output_tokens. A request that sets
+                none matches &quot;up to&quot; and never &quot;above&quot;.
+              </small>
+            </fieldset>
+          )}
           {definition && (
             <small>
               At most {definition.id_max_items} IDs per list,{" "}

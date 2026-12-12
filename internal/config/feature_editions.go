@@ -60,6 +60,8 @@ var featureEditions = map[string]string{
 	"audit_tamper_evidence":             "enterprise",
 	"authenticated_provider_catalog":    "community",
 	"auto_route_session_hold":           "community",
+	"auto_route_tuning":                 "community",
+	"request_attribute_routing":         "community",
 	"auto_routing":                      "community",
 	"automatic_price_catalog":           "community",
 	"batches":                           "community",

@@ -1,0 +1,69 @@
+.auto-route-tuning,
+.auto-route-rankings {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.auto-route-tuning p,
+.auto-route-tuning small,
+.auto-route-rankings p,
+.auto-route-rankings small {
+  overflow-wrap: anywhere;
+  margin: 0;
+}
+.auto-route-tuning-inputs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+  min-width: 0;
+}
+.auto-route-tuning label,
+.auto-route-rankings label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.auto-route-tuning input,
+.auto-route-tuning select,
+.auto-route-rankings input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+}
+.auto-route-tuning-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.auto-route-tuning-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+  padding: 12px 0;
+  border-top: 1px solid var(--border);
+}
+.auto-route-tuning-item > div {
+  display: grid;
+  gap: 4px;
+  flex: 1 1 220px;
+  min-width: 0;
+}
+/* A suggestion is a logged prompt or a word: it may be one long token. */
+.auto-route-tuning-text,
+.auto-route-rankings-alias,
+.auto-route-rankings-plan {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+/* Grid children keep to the fieldset's width whatever they hold. */
+.auto-route-tuning > *,
+.auto-route-rankings > * {
+  min-width: 0;
+}
+.auto-route-tuning section {
+  display: grid;
+  gap: 8px;
+}

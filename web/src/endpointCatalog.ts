@@ -6777,6 +6777,30 @@ export const endpoints: Endpoint[] = [
     body: { model: "auto", text: "Write a Python function that sorts a list" },
   },
   {
+    method: "POST",
+    path: "/api/v1/admin/auto-routes/tuning/suggest",
+    title: "Suggest tuning for an auto-routed alias from its logged prompts",
+    category: "Control plane",
+    feature: "auto_route_tuning",
+    body: { model: "auto", limit: 200 },
+  },
+  {
+    method: "POST",
+    path: "/api/v1/admin/auto-routes/tuning/replay",
+    title: "Replay logged prompts of an auto-routed alias under a draft",
+    category: "Control plane",
+    feature: "auto_route_tuning",
+    body: {
+      model: "auto",
+      limit: 200,
+      draft: {
+        strategy: "complexity",
+        default: "small",
+        tiers: { simple: "small", complex: "big" },
+      },
+    },
+  },
+  {
     method: "GET",
     path: "/api/v1/admin/vector-stores",
     title: "List vector stores and limits",

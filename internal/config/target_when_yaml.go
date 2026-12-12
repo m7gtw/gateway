@@ -3,6 +3,7 @@ package config
 import (
 	"errors"
 	"go.yaml.in/yaml/v3"
+	"strings"
 )
 
 func validateTargetWhenYAML(doc *yaml.Node) error {
@@ -71,6 +72,25 @@ func validateTargetWhenYAML(doc *yaml.Node) error {
 							if item.Kind != yaml.ScalarNode || item.Tag != "!!str" {
 								return bad()
 							}
+						}
+					}
+				case "request":
+					// The typed decoder refuses unknown members; a null, an
+					// empty mapping or a null member is caught here, before
+					// it could decode to "no condition".
+					if n.Kind != yaml.MappingNode || len(n.Content) == 0 {
+						return bad()
+					}
+					for i := 0; i < len(n.Content); i += 2 {
+						// The decoder would read "yes" as true and "12" as
+						// 12: a condition is a boolean or a whole number
+						// as written, like the string lists above.
+						want := "!!bool"
+						if strings.HasPrefix(n.Content[i].Value, "max_tokens_") {
+							want = "!!int"
+						}
+						if n.Content[i+1].Kind != yaml.ScalarNode || n.Content[i+1].Tag != want {
+							return bad()
 						}
 					}
 				default:

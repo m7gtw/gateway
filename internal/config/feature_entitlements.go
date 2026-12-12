@@ -324,6 +324,8 @@ var featurePlanScopes = map[string]string{
 	"proxy_pools":                       "operator",
 	"system_prompt":                     "operator",
 	"conditional_routing":               "operator",
+	"request_attribute_routing":         "operator",
+	"auto_route_tuning":                 "operator",
 	"tag_routing":                       "operator",
 	"routing_strategies":                "model_policy",
 	"weighted_routing":                  "model_policy",

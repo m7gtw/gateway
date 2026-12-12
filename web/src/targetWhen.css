@@ -59,3 +59,29 @@
   margin: 2px 0 0;
   padding: 0;
 }
+
+.target-when-request {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.target-when-request-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 12px;
+  min-width: 0;
+}
+.target-when-request-grid label {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.target-when-request select {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+}

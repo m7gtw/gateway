@@ -670,6 +670,8 @@ var controlRoutePermissions = map[string]string{
 	"POST /api/admin/evals/compare-summary":                        "evals:manage",
 	"GET /api/admin/provider-presets":                              "providers:read",
 	"POST /api/admin/auto-routes/test":                             "models:manage",
+	"POST /api/admin/auto-routes/tuning/suggest":                   "models:manage",
+	"POST /api/admin/auto-routes/tuning/replay":                    "models:manage",
 	"GET /api/admin/agents":                                        "providers:read",
 	"GET /api/admin/panic":                                         "config:read",
 	"POST /api/admin/panic":                                        "features:manage",

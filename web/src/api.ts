@@ -1,9 +1,19 @@
 import type { ProviderRequestLabelsSettings } from "./providerRequestLabels";
 type FeatureMap = Record<string, boolean>;
+// What the request itself carries (request_attribute_routing): every
+// member that is set must hold.
+export type TargetRequestWhen = {
+  tools?: boolean;
+  images?: boolean;
+  stream?: boolean;
+  max_tokens_above?: number;
+  max_tokens_up_to?: number;
+};
 export type TargetWhen = {
   key_ids?: string[];
   team_ids?: string[];
   tags?: Record<string, string[]>;
+  request?: TargetRequestWhen;
 };
 export type TargetHealthCheck = {
   method?: string;

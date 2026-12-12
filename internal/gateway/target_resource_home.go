@@ -25,7 +25,7 @@ func (s *Server) conditionalStatefulHome(w http.ResponseWriter, r *http.Request,
 		if u := usageFor(r); u != nil && u.model == "" {
 			u.tagScopeModel = model.ID
 		}
-		filtered, ok := s.tagTargets(w, r, model)
+		filtered, ok := s.tagTargets(w, r, model, nil)
 		if !ok {
 			return nil
 		}
@@ -47,7 +47,7 @@ func (s *Server) conditionalStatefulHome(w http.ResponseWriter, r *http.Request,
 	// An omitted alias still considers only models this authenticated key may
 	// use; disallowed/disabled conditional alternatives cannot widen the pool.
 	candidates := []config.Model{}
-	disabled, unavailable, conditioned, needTags := false, false, false, false
+	disabled, requestDisabled, unavailable, conditioned, needTags := false, false, false, false, false
 	for _, declared := range c.Models {
 		model, ok := c.ServedModel(declared)
 		if !ok || model.Disabled || model.AutoRoute != nil || !model.Supports("responses") || !allowed(k, declared.ID) {
@@ -57,6 +57,10 @@ func (s *Server) conditionalStatefulHome(w http.ResponseWriter, r *http.Request,
 		conditioned = conditioned || when
 		if when && !c.Features["conditional_routing"] {
 			disabled = true
+			continue
+		}
+		if config.ModelHasTargetRequestWhen(&model) && !c.Features["request_attribute_routing"] {
+			requestDisabled = true
 			continue
 		}
 		if modelNeedsConditionTags(&model) && !c.Features["usage_tags"] {
@@ -81,7 +85,7 @@ func (s *Server) conditionalStatefulHome(w http.ResponseWriter, r *http.Request,
 	eligible := []config.Model{}
 	healthBlocked := false
 	for _, model := range candidates {
-		filtered, code := eligibleTargets(c, &model, k.ID, k.Team, tags)
+		filtered, code := eligibleTargets(c, &model, k.ID, k.Team, tags, nil)
 		if code == "" {
 			healthy, err := s.healthyTargetSet(r.Context(), c, filtered)
 			if err != nil {
@@ -104,6 +108,8 @@ func (s *Server) conditionalStatefulHome(w http.ResponseWriter, r *http.Request,
 		code := "no_target_for_conditions"
 		if disabled {
 			code = "conditional_routing_disabled"
+		} else if requestDisabled {
+			code = "request_attribute_routing_disabled"
 		} else if unavailable {
 			code = "conditional_routing_tags_unavailable"
 		}

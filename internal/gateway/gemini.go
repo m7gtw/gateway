@@ -107,7 +107,7 @@ func (s *Server) geminiContent(w http.ResponseWriter, r *http.Request) {
 	if u := usageFor(r); u != nil {
 		u.operation, u.model, u.stream = "generate_content", alias, stream
 	}
-	if tagged, ok := s.tagTargets(w, r, model); !ok {
+	if tagged, ok := s.tagTargets(w, r, model, nil); !ok {
 		return
 	} else {
 		model = tagged

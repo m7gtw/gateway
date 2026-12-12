@@ -97,6 +97,7 @@ models:
   - with 422 when an alias edit would open the gap against a stored policy.
 - **Response:** `X-Gateway-Auto-Route` carries the route name or `default`. The ledger and the logs record the chosen alias.
 - **Embeddings model failure:** falls back to `default`, with no error for the client.
+- **Tuning from traffic:** [Tune from logged prompts](#tune-from-logged-prompts) proposes examples from the prompts that fell just under a route's threshold and replays a draft on them.
 - **Calibration:** in the console, the model editor has **Test routing**. Through the API, `POST /api/v1/admin/auto-routes/test` with `{"model":"auto","text":"..."}` returns each route's score. With nomic-embed, off-topic prompts scored between 0.33 and 0.44 and on-topic ones between 0.50 and 0.71. With Amazon Titan Text Embeddings V2 on Bedrock the scale is much lower: off-topic prompts scored between 0.06 and 0.20 and on-topic ones between 0.21 and 0.37, so the 0.5 default routes nothing and a threshold near 0.2 leaves little margin; give each route more examples. A different model calls for different thresholds.
 - **Scope:** Chat Completions, Messages and Responses, as declared in the alias's `capabilities` (above). Embeddings and every other operation on an `auto_route` alias respond 422.
 
@@ -188,6 +189,19 @@ models:
 - **Check a change before saving it:** **Test routing** (and `POST /api/v1/admin/auto-routes/test`) lists, for each dimension, its value from −1 to 1, its weight and what it added; the terms add up to the score. A keyword rule decides before the score, so it shows no dimensions.
 - **Cost:** none. The tuning is read from the configuration; with nothing set the scorer runs exactly as before.
 - **Where to set it:** YAML, the model API (`PUT /api/v1/admin/models/{id}`) or the console's model editor (**Score weights**), applied on the next request.
+
+### Build tiers from rankings
+
+Choosing which alias serves which tier is easier with a public capability index beside you. With [`model_rankings`](model-rankings.md#model_rankings-flag) on, the editor of a complexity or trajectory router shows **Build tiers from rankings**:
+
+1. Click **Build tiers from rankings**. The console reads the attributed index the **Model catalog** already shows.
+2. For each alias to use, name the published model it stands for. An alias whose upstream model ID is exactly a published one is prefilled; every other match is yours to make.
+3. Choose two to four aliases. The lowest score gets `simple`; two aliases fill `simple` and `complex`, three add `medium`, four use every tier.
+4. Click **Fill the tiers**, then save the model.
+
+- **It fills the draft and nothing else.** There is no new setting and no run-time behaviour: the saved policy is an ordinary `tiers` map, and a router without a `default` gets the lowest alias as its default.
+- **The index is general.** It does not measure your workload. When the published intervals of two neighbours overlap, the helper says the source does not establish their order. Check the result with **Test routing** and on your traffic.
+- **Requires** `model_rankings` with `external_model_catalog`, and `catalog:read` for the reader. Without them the helper is absent or says why it cannot read the index.
 
 ## Classifier model
 
@@ -339,6 +353,102 @@ None of them carries the session value.
 **Status:** Providers → Routing shows, per alias with a session block, the sessions held on the answering replica and how many requests came without a session. API: `GET /api/v1/admin/routing-status`, field `session_holds`.
 
 **Test it:** in the model editor, **Test routing** has **As a session holding**: pick a tier or route and the test shows what a request of that session would get, and whether the hold or the request's own decision chose it. Through the API, `POST /api/v1/admin/auto-routes/test` with `{"model":"auto","text":"ok, and in Python?","session_hold":"reasoning"}`. The test writes no session state.
+
+## Tune from logged prompts
+
+The examples of a semantic route and the keyword rules of a complexity route are guesses until real traffic arrives. With `auto_route_tuning` the console reads the requests an alias already routed, proposes changes, and shows what a draft would change before you save it:
+
+1. **Suggest** reads the newest captured requests the alias routed and proposes changes to the saved policy.
+2. **Add to draft** puts a suggestion in the editor. Nothing is saved.
+3. **Replay** decides the same requests again under the saved policy and under your draft, and lists the requests another alias would serve, with the cost of each side.
+4. **Save model** applies the draft, as any edit: versioned and audited.
+
+It needs [content capture](content-capture.md): only requests a team's capture policy recorded can be read, and only by someone whose content permissions cover them.
+
+### Turn it on
+
+```yaml
+features:
+  auto_routing: true
+  console_users: true        # content capture needs named console users
+  content_capture: true
+  auto_route_tuning: true
+content_capture:
+  policies:
+    - team: support
+      capture: request       # the prompt is enough for tuning
+      retention_days: 30
+      models: [auto]         # optional: only the router alias
+```
+
+Then open **Model catalog → Edit routing** on the router: **Tune from logged prompts** appears under the routes. The trajectory strategy has no tuning: it decides on tool results, not on the prompt.
+
+### `auto_route_tuning` flag
+
+| Field | Value |
+| --- | --- |
+| What it does | Suggestions for a semantic or complexity auto route from its logged prompts, and a replay of the same sample under a draft that calls no provider |
+| Edition | [Community](editions.md) |
+| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| When on | `POST /api/v1/admin/auto-routes/tuning/suggest` and `POST /api/v1/admin/auto-routes/tuning/replay` answer, and the model editor shows **Tune from logged prompts**; each read of the sample is audited as a content read |
+| When off | Both routes answer `404 feature_disabled` (`Auto route tuning is disabled`) and the editor hides the panel; routing is unchanged either way |
+| Requires | `auto_routing` and [`content_capture`](content-capture.md#content_capture-flag) (the configuration fails to load with `auto_route_tuning requires auto_routing and content_capture`), PostgreSQL, `models:manage`, and `content_sent:read` or `content_received:read` of the teams whose requests are read |
+| Change it | YAML; at run time from the console (**Settings & sources**) or `PUT /api/v1/admin/features/auto_route_tuning` when `feature_management` is on |
+
+### What is read
+
+| Parameter | Default | Allowed values | Effect |
+| --- | --- | --- | --- |
+| `model` | required | A semantic or complexity auto alias | The router whose requests are read |
+| `from`, `to` | The last 7 days | RFC 3339 times, at most 31 days apart | The window of requests |
+| `limit` | `200` | 1 to 500 | How many requests are read, newest first |
+| `team` | empty | A team that exists and that your session may spend as (a team of yours, one of your organization as its admin, or any as the global administrator); semantic suggest only | The team the embeddings of a semantic suggest run are metered to. Another team answers `403 team_forbidden` before any record is read |
+| `margin` | `0.1` | 0.01 to 0.5; semantic suggest only | How far under a route's threshold a prompt may score and still be proposed for it |
+| `min_support` | `3` when left out | 2 to 50, an explicit `0` or `1` is refused; suggest only | How many requests must back a suggestion. One request is never enough: the suggestion would be that request's own text |
+| `draft` | required for the replay | A complete `auto_route` object of the saved strategy | The policy to replay the sample under; checked as a save would check it |
+
+These are parameters of the two API routes, sent as one JSON object with the console session and its CSRF token; the console sets the window, the number of requests and the team.
+
+| Route | What it does |
+| --- | --- |
+| `POST /api/v1/admin/auto-routes/tuning/suggest` | Reads the sample and returns the suggestions for the saved policy. Takes `model`, `from`, `to`, `limit`, `team`, `margin` and `min_support` |
+| `POST /api/v1/admin/auto-routes/tuning/replay` | Replays the sample under the saved policy and under `draft`, and returns the moves and the cost of each side. Takes `model`, `from`, `to`, `limit` and `draft` |
+
+- **Only what was captured.** A request counts when the team's capture policy recorded its request side and its request log row says the alias routed it and it was answered. Sampling in the capture policy samples the tuning too.
+- **Only what you may read.** Each record is read in the copy your permissions cover for its team: the request as received for a reader of the whole record, else the copy sent after guardrail masking when the record keeps one. The answer says how many records it could not read.
+- **Organizations and teams.** The sample comes through the content capture reader scope: a session scoped to teams or to an organization never reads another's requests.
+- **Audit.** Each run writes one `content_capture.route_tuning` row: who, which alias, which teams, the widest copy the reader may be handed and how many records. A suggestion shows you text of real requests (a whole prompt as an example, or one word of several prompts as a keyword), so each record behind a returned suggestion also gets a `content_capture.read` row ending in `via:route_tuning`. No prompt is written anywhere.
+- **One read at a time per organization.** A replica runs one tuning read per organization at a time (sessions that belong to no organization share one slot) and holds one record in memory at a time. A second read of the same organization meanwhile answers `429 tuning_busy` with `Retry-After`; another organization's read is never made to wait.
+- **Time bound.** The list of records is read and audited first, in one database step. Then each record is read and decrypted on its own, each within `storage.database.admin_timeout`, and all of them within 60 seconds. Past that the answer is `503 tuning_read_timeout`: ask for fewer requests or a shorter window.
+- **Nothing is kept.** The gateway keeps the last user message and the tool call signatures of each request while it answers, then drops them. A suggested example is a logged prompt shown to you; it is stored only if you save it in a route.
+
+### What it suggests
+
+| Strategy | Suggestion | Where it comes from |
+| --- | --- | --- |
+| Semantic | A logged prompt as a new example of a route (`weak_match`) | Prompts that fell to `default` within `margin` under a route's threshold are grouped by similarity (0.85 or more). A group of at least `min_support` requests proposes one of its prompts, of at most 500 characters |
+| Complexity | A keyword rule for a tier (`different_tier`) | Requests where the classifier's recorded answer differed from the local score. A word of 4 to 40 characters that at least `min_support` of them carry, that the policy does not read yet, and that goes with that tier in at least 90% of the sample's requests carrying it |
+
+- **A semantic run calls the embedding alias** for the sampled prompts, through the gateway and metered, like **Test routing**. A complexity run calls nothing.
+- **A complexity route without a classifier gets no suggestion.** The local score has nothing to be compared with. The summary still counts the requests where no content dimension fired (`no_evidence`), which is where a classifier or your own keywords help.
+- **Stalled tool loops are left out.** With [stall escalation](#stall-escalation), a request the router moved a tier up backs no keyword: its recorded tier says nothing about its prompt. The summary counts them as `stalled`.
+- **The embedding alias must be unconditional.** A router whose embedding alias has [conditional targets](conditional-routing.md) answers `422 embedding_alias_conditional`: which model embeds would depend on the caller.
+- **At most 20 suggestions,** the ones backed by the most requests first.
+- **Read each one.** A suggested example is a real prompt and may hold personal data: edit it before saving, or write your own.
+
+### What the replay shows
+
+The replay answers three questions: how many requests another alias would serve, which ones, and what that costs.
+
+- **No provider call.** A complexity draft is scored locally. A semantic draft is scored from the vectors your own last suggest run left on the answering replica. They are kept for 30 minutes, within 96 MiB per replica, and no other reader's replay can use them.
+- **Classifier.** A request the policy sends to the classifier keeps the classifier's recorded answer. When the log has none, the request is shown with its local score and counted under `classifier_not_called`.
+- **Examples nobody embedded.** An example you typed yourself has no vector yet. The replay lists it under `utterances_not_embedded` and scores the draft without it.
+- **Suggest first.** A semantic replay needs the vectors of the saved examples. Without a suggest run of yours on the answering replica in the last 30 minutes it answers `409 tuning_vectors_missing` and reads no record: run **Suggest**, then the replay. A sampled prompt without a vector is counted under `prompts_not_embedded` and left out.
+- **Cost.** Each side is priced with the logged input and output tokens at the price of the alias that would serve: the same automatic prices that `auto_route_baseline` is chosen with, read from the gateway's price cache. A request without tokens, or an alias without a price, is counted as unpriced and left out of both sums.
+- **Which price.** An alias is priced as its first target, as in the savings report, whichever of its targets would serve. With [automatic pricing](automatic-pricing.md) the replay reads the prices the gateway already holds and starts no catalog fetch: right after a start it may hold none, and the answer then says `prices_unavailable` and prices nothing.
+- **Fidelity.** `agrees_with_log` says how many requests the saved policy replays as the log recorded. A low number means the policy changed since, or that holds decided those requests.
+
+The replay judges each request alone and as a key that may call every routed alias. It applies no [session hold](#session-hold) and no [modality move](#image-audio-and-file-input), and it assumes the same token counts on another model.
 
 ## Trajectory strategy
 
@@ -579,9 +689,9 @@ The router looks at every turn of the request and inside tool results, because t
 
 | Input | Chat Completions | Messages | Responses |
 | --- | --- | --- | --- |
-| Image | `image_url` part | `image` block | `input_image` item, computer-use screenshot |
+| Image | `image_url` part | `image` block | `input_image` item (in `input` or in a stored prompt's `variables`), computer-use screenshot |
 | Audio | `input_audio` part | none | `input_audio` item |
-| File | `file` part | `document` block | `input_file` item |
+| File | `file` part | `document` block | `input_file` item (in `input` or in a stored prompt's `variables`) |
 
 Only the type of each part is read, in one pass over the request's bytes; the image or file itself is not decoded, copied or sent anywhere. The arguments of a tool call are not parts and are not read.
 

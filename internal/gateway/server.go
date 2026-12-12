@@ -226,6 +226,13 @@ type Server struct {
 	discoveryFailures sync.Map
 	// Semantic auto-route indexes, by model configuration.
 	autoRouteIndexes sync.Map
+	// tuningVectors are the vectors a tuning suggest run embedded, kept so
+	// the replay that follows calls no provider (auto_route_tuning).
+	tuningVectors tuningVectors
+	// tuningReads admits one tuning read of content records at a time per
+	// organization: a *sync.Mutex by organization ID ("" for the sessions
+	// that belong to none), as many entries as organizations.
+	tuningReads sync.Map
 	// toolSearchVectors caches MCP tool search vectors per team.
 	toolSearchVectors toolVectorCache
 	// semanticMem is the chat cache of an in-process test server built

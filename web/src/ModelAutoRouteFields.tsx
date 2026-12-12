@@ -8,6 +8,8 @@ import {
 } from "./api";
 import { ModelTrajectoryFields } from "./ModelTrajectoryFields";
 import { ModelSessionHoldFields } from "./ModelSessionHoldFields";
+import { ModelRouteTuning } from "./ModelRouteTuning";
+import { ModelTiersFromRankings } from "./ModelTiersFromRankings";
 
 type Decision = {
   route: string;
@@ -161,6 +163,8 @@ export function ModelAutoRouteFields({
   saved,
   toolAware = false,
   sessionHold = false,
+  tuning = false,
+  rankings = false,
   models,
   csrf,
   onChange,
@@ -169,6 +173,10 @@ export function ModelAutoRouteFields({
   saved?: AutoRoute;
   toolAware?: boolean;
   sessionHold?: boolean;
+  // auto_route_tuning with content_capture: suggestions and the replay.
+  tuning?: boolean;
+  // model_rankings: the tiers can be built from the capability index.
+  rankings?: boolean;
   models: Model[];
   csrf: string;
   onChange: (model: Model) => void;
@@ -439,6 +447,13 @@ export function ModelAutoRouteFields({
             <ModelSessionHoldFields
               auto={auto}
               enabled={sessionHold}
+              update={update}
+            />
+          )}
+          {tiered && rankings && (
+            <ModelTiersFromRankings
+              auto={auto}
+              aliases={chatAliases}
               update={update}
             />
           )}
@@ -1136,6 +1151,19 @@ export function ModelAutoRouteFields({
             >
               + Add route
             </button>
+          )}
+          {saved && tuning && saved.strategy !== "trajectory" && (
+            <ModelRouteTuning
+              model={model}
+              saved={saved}
+              csrf={csrf}
+              onApply={(next) => {
+                // The one-per-line boxes show what was typed: drop it so
+                // an added example or keyword appears in them.
+                setLines({});
+                update(next);
+              }}
+            />
           )}
           {saved && (
             <div className="auto-route-test">

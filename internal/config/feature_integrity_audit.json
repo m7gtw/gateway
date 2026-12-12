@@ -203,6 +203,10 @@
   "class": "free",
   "evidence": "gateway tests with the flag on and off: it changes which permitted alias serves a request and records the reason (session_hold); usage, tokens and cost are measured on the alias that served, as for any routed request"
  },
+ "auto_route_tuning": {
+  "class": "free",
+  "evidence": "gateway tests on PostgreSQL with the flag on and off: it adds two console reads over stored captures and usage rows, audited as content reads; it writes no request, usage or cost value and decides no request"
+ },
  "auto_routing": {
   "class": "free",
   "evidence": "integrity audit, shipped: same data; budget: same data"
@@ -1526,6 +1530,10 @@
  "request_logs": {
   "class": "free",
   "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "request_attribute_routing": {
+  "class": "free",
+  "evidence": "gateway tests with the flag on and off: it changes which permitted target of the alias serves a request; with the flag off an alias that declares a request condition is refused before any provider call; usage, tokens and cost are measured on the target that served, as for any request"
  },
  "request_parameter_policy": {
   "class": "free",

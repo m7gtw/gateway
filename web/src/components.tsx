@@ -1432,6 +1432,7 @@ export function ModelEditor({
                   definition={whenDefinition}
                   writable={conditionWrite}
                   enabled={!!features.conditional_routing}
+                  requestEnabled={!!features.request_attribute_routing}
                   busy={busy}
                   onChange={(when) =>
                     setDraft((d) => ({
@@ -1648,6 +1649,12 @@ export function ModelEditor({
                 saved={model.auto_route}
                 toolAware={Boolean(features.tool_aware_routing)}
                 sessionHold={Boolean(features.auto_route_session_hold)}
+                tuning={Boolean(
+                  features.auto_route_tuning && features.content_capture,
+                )}
+                rankings={Boolean(
+                  features.model_rankings && features.external_model_catalog,
+                )}
                 models={models}
                 csrf={csrf}
                 onChange={setDraft}

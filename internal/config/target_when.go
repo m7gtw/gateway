@@ -19,6 +19,9 @@ type TargetWhen struct {
 	KeyIDs  []string            `yaml:"key_ids,omitempty" json:"key_ids,omitempty"`
 	TeamIDs []string            `yaml:"team_ids,omitempty" json:"team_ids,omitempty"`
 	Tags    map[string][]string `yaml:"tags,omitempty" json:"tags,omitempty"`
+	// Request narrows the target by what the request itself carries
+	// (request_attribute_routing).
+	Request *TargetRequestWhen `yaml:"request,omitempty" json:"request,omitempty"`
 }
 
 func CloneTargetWhen(v *TargetWhen) *TargetWhen {
@@ -38,6 +41,7 @@ func CloneTargetWhen(v *TargetWhen) *TargetWhen {
 			out.Tags[k] = append([]string(nil), values...)
 		}
 	}
+	out.Request = cloneTargetRequestWhen(v.Request)
 	return out
 }
 func CloneTargets(targets []Target) []Target {
@@ -64,8 +68,11 @@ func ValidateTargetWhen(v *TargetWhen) error {
 		return nil
 	}
 	bad := func() error { return errors.New("invalid target when predicate") }
-	if len(v.KeyIDs) == 0 && len(v.TeamIDs) == 0 && len(v.Tags) == 0 {
+	if len(v.KeyIDs) == 0 && len(v.TeamIDs) == 0 && len(v.Tags) == 0 && v.Request == nil {
 		return bad()
+	}
+	if err := validateTargetRequestWhen(v.Request); err != nil {
+		return err
 	}
 	for _, ids := range [][]string{v.KeyIDs, v.TeamIDs} {
 		if ids == nil {
@@ -110,11 +117,18 @@ func ValidateTargetWhen(v *TargetWhen) error {
 	}
 	return nil
 }
-func (v *TargetWhen) Matches(keyID, teamID string, tags map[string]string) bool {
+
+// Matches reports whether the target may serve. request is what the surface
+// read of the request, nil on a surface that reads none: a request
+// condition then never matches.
+func (v *TargetWhen) Matches(keyID, teamID string, tags map[string]string, request *RequestAttributes) bool {
 	if v == nil {
 		return true
 	}
-	if len(v.KeyIDs) == 0 && len(v.TeamIDs) == 0 && len(v.Tags) == 0 {
+	if len(v.KeyIDs) == 0 && len(v.TeamIDs) == 0 && len(v.Tags) == 0 && v.Request == nil {
+		return false
+	}
+	if !v.Request.matches(request) {
 		return false
 	}
 	if v.KeyIDs != nil && len(v.KeyIDs) == 0 || v.TeamIDs != nil && len(v.TeamIDs) == 0 {

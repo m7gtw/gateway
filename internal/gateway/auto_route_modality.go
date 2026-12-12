@@ -1,6 +1,7 @@
 package gateway
 
 import (
+	"bytes"
 	"encoding/json"
 	"slices"
 
@@ -67,15 +68,37 @@ func modalityOf(kind []byte) inputModalities {
 	return 0
 }
 
-// scanModalities finds the typed parts of a conversation in one pass over
-// its bytes, without decoding it: every "type" member names a part, an item
+// modalityUnclear marks a part the scan cannot tell is text: a type it does
+// not know, or a member that carries media beside no type it knows. It is
+// not an input kind and never reaches modality routing, which moves a
+// request only for a kind an alias can declare; the request condition on
+// images reads it, so a target kept for requests without images is not
+// chosen for a part that may be one.
+const modalityUnclear inputModalities = 1 << 7
+
+// partTextLimit bounds the member names and type values the scan reads:
+// every one it knows is far shorter.
+const partTextLimit = 64
+
+// scanModalities is the non-text input a conversation carries, of the
+// kinds an alias can declare.
+func scanModalities(raw []byte) inputModalities { return scanParts(raw) &^ modalityUnclear }
+
+// scanParts finds the typed parts of a conversation in one pass over its
+// bytes, without decoding it: every "type" member names a part, an item
 // or a block, wherever it is nested. The value of an "input" member inside
 // the conversation (a tool call's own arguments in Messages) is skipped, so
-// a tool argument named type is not read as a part. An image or a file is
-// passed over as one string, never copied; malformed JSON finds what it
-// finds before the break, and the request is refused later by its own
-// parser.
-func scanModalities(raw []byte) inputModalities {
+// a tool argument named type is not read as a part. Malformed JSON finds
+// what it finds before the break, and the request is refused later by its
+// own parser.
+//
+// Only member names and the value that follows "type" are read, and only
+// when short: a prompt, an image or a file is passed over as one string,
+// never decoded or copied, whatever escapes it holds. A name or a type
+// written with JSON escapes ("ty\u0070e", "image\u005furl") is the same
+// string to the provider that decodes the request, so that one short
+// string is decoded before it is compared.
+func scanParts(raw []byte) inputModalities {
 	var found inputModalities
 	typeValue := false
 	for i := 0; i < len(raw); {
@@ -87,32 +110,82 @@ func scanModalities(raw []byte) inputModalities {
 		if end < 0 {
 			break
 		}
-		text := raw[i+1 : end-1]
 		j := end
 		for j < len(raw) && (raw[j] == ' ' || raw[j] == '\t' || raw[j] == '\n' || raw[j] == '\r') {
 			j++
 		}
 		if j < len(raw) && raw[j] == ':' {
-			switch string(text) {
+			name, _ := shortJSONText(raw[i:end])
+			typeValue = false
+			switch string(name) {
 			case "type":
 				typeValue = true
 				i = j + 1
 			case "input":
-				typeValue = false
 				i = jsonValueEnd(raw, j+1)
+			case "image_url", "image", "images", "input_image", "video_url", "video", "audio_url", "media_type", "mime_type", "inline_data", "file_data", "b64_json":
+				// A member that carries media, whatever type sits beside it.
+				found |= modalityUnclear
+				i = j + 1
 			default:
-				typeValue = false
 				i = j + 1
 			}
 			continue
 		}
 		if typeValue {
-			found |= modalityOf(text)
+			kind, short := shortJSONText(raw[i:end])
+			found |= partKind(kind, short)
+		} else if bytes.HasPrefix(raw[i+1:end-1], []byte("data:image")) {
+			found |= modalityUnclear
 		}
 		typeValue = false
 		i = end
 	}
 	return found
+}
+
+// partKind is the input kind of a type value: one an alias can declare,
+// nothing for a type that plainly carries no image (text, tool traffic,
+// reasoning, citations and the like), and modalityUnclear for any other,
+// a type too long to be one of these included.
+func partKind(kind []byte, short bool) inputModalities {
+	if !short {
+		return modalityUnclear
+	}
+	if known := modalityOf(kind); known != 0 {
+		return known
+	}
+	switch string(kind) {
+	case "text", "input_text", "output_text", "refusal", "summary_text", "reasoning_text", "thinking", "redacted_thinking", "reasoning", "compaction",
+		"message", "item_reference", "function", "function_call", "function_call_output", "tool", "tool_use", "tool_result", "tool_call",
+		"custom", "custom_tool_call", "custom_tool_call_output", "server_tool_use", "web_search_tool_result", "web_search_result", "search_result",
+		"web_search_call", "file_search_call", "code_interpreter_call", "mcp_call", "mcp_list_tools", "mcp_approval_request", "mcp_approval_response",
+		"local_shell_call", "local_shell_call_output", "shell_call", "shell_call_output", "apply_patch_call", "apply_patch_call_output",
+		"computer_call", "computer_call_output", "code_execution_tool_result", "web_fetch_tool_result", "mcp_tool_use", "mcp_tool_result", "ephemeral", "base64", "url", "json_schema", "json_object",
+		"char_location", "page_location", "content_block_location", "url_citation", "file_citation", "container_file_citation", "file_path":
+		return 0
+	}
+	return modalityUnclear
+}
+
+// shortJSONText is the content of a quoted JSON string as a decoder reads
+// it, when it is at most partTextLimit bytes as written; a longer one is
+// not read at all (short false). Without a backslash it is the bytes
+// between the quotes, returned in place; an escape that does not decode
+// leaves them as written, and the request's own parser refuses it later.
+func shortJSONText(quoted []byte) (text []byte, short bool) {
+	text = quoted[1 : len(quoted)-1]
+	if len(text) > partTextLimit {
+		return nil, false
+	}
+	if bytes.IndexByte(text, '\\') < 0 {
+		return text, true
+	}
+	var decoded string
+	if json.Unmarshal(quoted, &decoded) != nil {
+		return text, true
+	}
+	return []byte(decoded), true
 }
 
 // jsonStringEnd is the index after the closing quote of the string opening
@@ -164,10 +237,17 @@ func jsonValueEnd(raw []byte, start int) int {
 // surfaces an auto route serves, earlier turns and tool results included:
 // every turn is sent to the routed model.
 func requestModalities(capability string, body map[string]json.RawMessage) inputModalities {
+	return requestParts(capability, body) &^ modalityUnclear
+}
+
+// requestParts is requestModalities with modalityUnclear kept. On
+// Responses a stored prompt's variables are input as well: a variable may
+// be an input_image or an input_file.
+func requestParts(capability string, body map[string]json.RawMessage) inputModalities {
 	if capability == "responses" {
-		return scanModalities(body["input"])
+		return scanParts(body["input"]) | scanParts(body["prompt"])
 	}
-	return scanModalities(body["messages"])
+	return scanParts(body["messages"])
 }
 
 // modalityCheck is one alias the gate looked at, as the routing test shows it.

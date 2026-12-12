@@ -78,7 +78,7 @@ func (s *Server) tokenCount(capability, protocol, path string) http.HandlerFunc 
 		if capability == "responses" {
 			r = deferHealthForOwnership(r)
 		}
-		if filtered, ok := s.tagTargets(w, r, model); !ok {
+		if filtered, ok := s.tagTargets(w, r, model, nil); !ok {
 			return
 		} else {
 			model = filtered

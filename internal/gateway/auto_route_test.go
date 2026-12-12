@@ -252,6 +252,14 @@ func TestModalityRoutingMovesUpToATierThatTakesTheInput(t *testing.T) {
 			t.Fatalf("%q: %d %v %s", tc.part, got.Code, got.Header(), got.Body.String())
 		}
 	}
+	// A part type written with JSON escapes is the same part to the
+	// provider that decodes it: the request moves like any image.
+	for _, part := range []string{`{"type":"image\u005furl","image_url":{"url":"data:image/png;base64,iVBORw0KGgo="}}`, `{"ty\u0070e":"image_url","image_url":{"url":"data:image/png;base64,iVBORw0KGgo="}}`} {
+		got := call(s, "POST", "/v1/chat/completions", testToken, `{"model":"auto","messages":[{"role":"user","content":[{"type":"text","text":"hello there"},`+part+`]}]}`)
+		if got.Code != 200 || got.Header().Get("X-Gateway-Auto-Route") != "complex" || got.Header().Get("X-Gateway-Auto-Route-Reason") != "modality_escalation" {
+			t.Fatalf("escaped image part %s: %d %v %s", part, got.Code, got.Header(), got.Body.String())
+		}
+	}
 	// A request decided on a higher tier is not moved down.
 	d := s.decideAutoRoute(t.Context(), c, &c.Keys[0], auto, autoRouteInput{history: agentHistory{parsed: true, lastUserText: "Think step by step and evaluate the pros and cons of each option, then deduce the answer"}, modalities: modalityImage})
 	if d.Route != "reasoning" || d.Reason == "modality_escalation" || d.Modality == nil || !d.Modality.Checked[0].Accepts || d.Modality.Checked[0].Source != "unknown" {
@@ -329,10 +337,48 @@ func TestRequestModalitiesOnEverySurface(t *testing.T) {
 		// A tool's own arguments are not parts, and text that quotes JSON is text.
 		{"messages", "messages", `[{"role":"assistant","content":[{"type":"tool_use","id":"t","name":"save","input":{"type":"image","nested":[{"type":"file"}]}}]},{"role":"user","content":"see {\"type\":\"image_url\"}"}]`, 0},
 		{"responses", "input", `[{"type":"computer_call_output","call_id":"c","output":{"type":"computer_screenshot","image_url":"data:image/png;base64,AAAA"}}]`, modalityImage},
+		// Escapes in the member name or in the type decode to the same
+		// part; an escaped "input" is still a tool's own arguments, and
+		// text that quotes an escaped part is still text.
+		{"chat", "messages", `[{"role":"user","content":[{"ty\u0070e":"image_url","image_url":{"url":"https://x/y.png"}}]}]`, modalityImage},
+		{"chat", "messages", `[{"role":"user","content":[{"type":"image\u005furl","image_url":{"url":"https://x/y.png"}}]}]`, modalityImage},
+		{"chat", "messages", `[{"role":"user","content":[{"\u0074\u0079\u0070\u0065":"\u0066ile","file":{"file_id":"f"}}]}]`, modalityFile},
+		{"messages", "messages", `[{"role":"user","content":[{"type":"im\u0061ge","source":{"type":"base64","media_type":"image/png","data":"x"}}]}]`, modalityImage},
+		{"responses", "input", `[{"type":"message","role":"user","content":[{"type":"input\u005Fimage","image_url":"https://x"}]}]`, modalityImage},
+		{"messages", "messages", `[{"role":"assistant","content":[{"type":"tool_use","id":"t","name":"save","in\u0070ut":{"type":"image"}}]},{"role":"user","content":"see {\"ty\\u0070e\":\"image_url\"}"}]`, 0},
+		{"chat", "messages", `[{"role":"user","content":[{"type":"image\uZZZZurl"}]}]`, 0},
+		// Modality routing moves a request only for a kind an alias can
+		// declare: a type it does not know is not one.
+		{"chat", "messages", `[{"role":"user","content":[{"type":"video_url","video_url":{"url":"https://x/v.mp4"}},{"image_url":{"url":"https://x/y.png"}}]}]`, 0},
+		// A stored prompt's variables are Responses input.
+		{"responses", "prompt", `{"id":"pmpt_1","variables":{"city":"Lisbon","photo":{"type":"input_image","image_url":"https://x/y.png"},"doc":{"type":"input_file","file_id":"f"}}}`, modalityImage | modalityFile},
+		{"chat", "prompt", `{"variables":{"photo":{"type":"input_image"}}}`, 0},
 	} {
 		if got := requestModalities(tc.capability, map[string]json.RawMessage{tc.field: json.RawMessage(tc.raw)}); got != tc.want {
 			t.Errorf("%s %s: %v, want %v", tc.capability, tc.raw, got.names(), tc.want.names())
 		}
+	}
+}
+
+// The scan reads member names and the value after "type", never the text
+// of a prompt or the bytes of an image: a long conversation full of escapes
+// costs no allocation, and only an escaped name or type is decoded.
+func TestScanPartsDecodesNoContent(t *testing.T) {
+	prompt := strings.Repeat(`line one\nline two \"quoted\" a\/b \u00e9 `, 4000)
+	image := strings.Repeat(`iVBORw0KGgo\/AAAA`, 20000)
+	raw := []byte(`[{"role":"system","content":"` + prompt + `"},{"role":"user","content":[{"type":"text","text":"` + prompt + `"},{"type":"image_url","image_url":{"url":"data:image/png;base64,` + image + `"}}]}]`)
+	if len(raw) < 500_000 || !json.Valid(raw) {
+		t.Fatal("fixture", len(raw))
+	}
+	var got inputModalities
+	if allocs := testing.AllocsPerRun(20, func() { got = scanParts(raw) }); allocs != 0 || got&modalityImage == 0 {
+		t.Fatalf("scanning %d bytes of escaped content: %v allocations, found %v", len(raw), allocs, got.names())
+	}
+	// One short escaped name and type: those two are decoded, at a small
+	// fixed cost that the 200 KB of text beside them does not change.
+	escaped := []byte(`[{"role":"user","content":[{"type":"text","text":"` + prompt + `"},{"ty\u0070e":"image\u005furl"}]}]`)
+	if allocs := testing.AllocsPerRun(20, func() { got = scanParts(escaped) }); allocs > 16 || got&modalityImage == 0 {
+		t.Fatalf("an escaped name and type: %v allocations, found %v", allocs, got.names())
 	}
 }
 

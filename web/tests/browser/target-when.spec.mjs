@@ -10,6 +10,7 @@ async function open(
     hold = false,
     code = 409,
     condition = true,
+    request = false,
   } = {},
 ) {
   await page.setViewportSize({ width, height: 1000 });
@@ -17,6 +18,7 @@ async function open(
   config.infrastructure = { parameter_catalog: trustedParameterCatalog(19) };
   config.target_condition_access = { write };
   config.features.conditional_routing = flag;
+  config.features.request_attribute_routing = request;
   config.models[0].targets = [
     {
       provider: "openai",
@@ -190,7 +192,7 @@ for (const dimension of ["team", "tag"])
     });
     await group
       .getByRole("checkbox", {
-        name: "Restrict this target by server identity or admitted tags",
+        name: "Restrict this target by server identity, admitted tags or request attributes",
         exact: true,
       })
       .check();
@@ -220,3 +222,70 @@ for (const dimension of ["team", "tag"])
         : { tags: { region: ["EU"] } },
     );
   });
+
+for (const width of [1440, 390])
+  test(`request attributes are typed choices saved with the condition at ${width}px`, async ({
+    page,
+  }) => {
+    const state = await open(page, { width, request: true, condition: false });
+    const group = page.getByRole("group", {
+      name: "Target eligibility",
+      exact: true,
+    });
+    await group.getByRole("checkbox").check();
+    const request = group.getByRole("group", {
+      name: "Request attributes",
+      exact: true,
+    });
+    await expect(request).toContainText(
+      "on any other operation a target with a request attribute is not eligible",
+    );
+    await request.getByLabel("Declares tools").selectOption("yes");
+    await request.getByLabel("Streams the answer").selectOption("no");
+    // "Above" must stay under "up to": refused in the form, with the reason.
+    await request.getByLabel("Output limit above").fill("8000");
+    await request.getByLabel("Output limit up to").fill("4096");
+    await expect(group.getByRole("status")).toContainText(
+      'greater than "above"',
+    );
+    await page.getByRole("button", { name: "Save model", exact: true }).click();
+    await expect(page.locator(".form-error")).toContainText(
+      'greater than "above"',
+    );
+    expect(state.writes).toHaveLength(0);
+    await request.getByLabel("Output limit up to").fill("");
+    await request.getByLabel("Output limit above").fill("4096");
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+    await page.getByRole("button", { name: "Save model", exact: true }).click();
+    await expect(page.locator(".form-error")).toContainText(
+      "Synthetic conflict",
+    );
+    expect(state.writes[0].model.targets[0].when).toEqual({
+      request: { tools: true, stream: false, max_tokens_above: 4096 },
+    });
+    // Back to "Any" everywhere removes the request condition.
+    await request.getByLabel("Declares tools").selectOption("");
+    await request.getByLabel("Streams the answer").selectOption("");
+    await request.getByLabel("Output limit above").fill("");
+    await group
+      .getByRole("textbox", { name: "Allowed team IDs", exact: true })
+      .fill("team_platform");
+    await page.getByRole("button", { name: "Save model", exact: true }).click();
+    await expect.poll(() => state.writes.length).toBe(2);
+    expect(state.writes[1].model.targets[0].when).toEqual({
+      team_ids: ["team_platform"],
+    });
+    expect(state.errors).toEqual([]);
+  });
+test("request attributes stay hidden with the flag off unless one is saved", async ({
+  page,
+}) => {
+  await open(page, { condition: true });
+  await expect(
+    page.getByRole("group", { name: "Request attributes" }),
+  ).toHaveCount(0);
+});

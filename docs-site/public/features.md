@@ -43,7 +43,7 @@ Every feature flag on one page, with its defaults: [All variables](/docs/referen
 - [Routing and resilience](/docs/features/feature-routing/): Providers go down, slow down and change their prices.
 - [Weights and per-target capacity](/docs/features/routing-and-admission/): Two tools for when you have more than one target for the same model.
 - [Cost, occupancy, tags and semantic fallbacks](/docs/features/routing-strategies/): Four ways to decide which target serves a request, beyond the declared order and weights.
-- [Conditional target routing](/docs/features/conditional-routing/): Use targets.when to restrict which upstream connections may serve an alias for an authenticated key, its team and admitted usage tags.
+- [Conditional target routing](/docs/features/conditional-routing/): Use targets.when to restrict which upstream connections may serve an alias for an authenticated key, its team and admitted usage tags, and, with request attributes, for what the…
 - [Context window check before dispatch](/docs/features/context-window-check/): The gateway can skip a target whose context window a prompt clearly exceeds, before calling it.
 - [Automatic routing](/docs/features/auto-routing/): An "auto" alias decides, for each request, which model serves it.
 - [Latency routing](/docs/features/latency-routing/): With two targets for the same model, the gateway can prefer the one that is responding faster right now.

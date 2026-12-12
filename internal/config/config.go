@@ -937,6 +937,8 @@ var FeatureCatalog = []struct{ ID, Group, Description string }{
 	{"stream_settle_overrides", "Observability", "Operator control: per key (keys[].stream_settle_on_disconnect, managed keys) and per model alias (models[].stream_settle_on_disconnect) override of stream_settle_on_disconnect: on, off or inherit; the key wins over the alias, the alias over the global flag, and on does not need the global flag. Requires stream_usage"},
 	{"auto_routing", "Resilience", "Auto routing: semantic matching or complexity tiers, with optional caller-authorized classifier and bounded stall escalation"},
 	{"auto_route_session_hold", "Resilience", "Session hold on semantic and complexity auto routes: auto_route.session keeps a session on the highest tier its requests reached (hold_highest) or on the first tier or route decided for it (pin_first), so it never routes down while the hold lives; holds are keyed digests in the routing state; requires auto_routing"},
+	{"auto_route_tuning", "Resilience", "Tuning suggestions for a semantic or complexity auto route from the logged prompts a reader's content permissions cover: near-miss prompts proposed as route examples and keyword rules proposed from the classifier's recorded answers, with an impact replay that re-decides the same sample under a draft, makes no provider call and prices the moved requests at the route price cache; nothing is applied until the model is saved; requires auto_routing and content_capture"},
+	{"request_attribute_routing", "Resilience", "Typed request conditions on target eligibility (targets[].when.request): whether the request declares tools, carries image input or streams, and its output limit above or up to a number, with no expression; read on Chat Completions, Messages and Responses, never matched elsewhere; requires conditional_routing"},
 	{"tool_aware_routing", "Resilience", "Auto routing strategy trajectory: an agent's tool results (names, shell commands, result text, error flags) move its session one tier up or down across auto_route.tiers, with holds kept per key in the routing state; decided locally, with an optional judge for undecided turns; requires auto_routing"},
 	{"ocr", "Inference", "Document OCR at /v1/ocr (Mistral OCR shape) through models with the ocr capability; documents by https or data URL"},
 	{"emergency_stop", "Resilience", "Emergency stop engagement. Existing stops remain visible and releasable when disabled"},
@@ -1609,6 +1611,12 @@ func (c *Config) validateRules(installCredentials bool) error {
 	}
 	if c.Features["auto_route_session_hold"] && !c.Features["auto_routing"] {
 		return errors.New("auto_route_session_hold requires auto_routing")
+	}
+	if c.Features["auto_route_tuning"] && (!c.Features["auto_routing"] || !c.Features["content_capture"]) {
+		return errors.New("auto_route_tuning requires auto_routing and content_capture")
+	}
+	if c.Features["request_attribute_routing"] && !c.Features["conditional_routing"] {
+		return errors.New("request_attribute_routing requires conditional_routing")
 	}
 	if c.Features["gemini_retries"] && !c.Features["inference_retries"] {
 		return errors.New("gemini_retries requires inference_retries")

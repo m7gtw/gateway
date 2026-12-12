@@ -138,7 +138,7 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request) {
 	if !s.admitModelRate(w, r, k, alias) {
 		return
 	}
-	if tagged, ok := s.tagTargets(w, r, m); !ok {
+	if tagged, ok := s.tagTargets(w, r, m, nil); !ok {
 		return
 	} else {
 		m = tagged

@@ -363,17 +363,7 @@ func (s *Server) decideRequest(ctx context.Context, d autoRouteDecision, c *conf
 	}
 	best := -1
 	for i, r := range a.Routes {
-		score := -1.0
-		for _, u := range index.routes[i] {
-			if len(u) != len(query[0]) {
-				continue
-			}
-			dot := 0.0
-			for j := range u {
-				dot += u[j] * query[0][j]
-			}
-			score = max(score, dot)
-		}
+		score := routeSimilarity(index.routes[i], query[0])
 		item := autoRouteScore{Route: r.Name, Target: r.Target, Score: math.Round(score*10000) / 10000, Threshold: r.EffectiveThreshold(), Permitted: permitted(r.Target), passed: score >= r.EffectiveThreshold()}
 		d.Scores = append(d.Scores, item)
 		if item.Permitted && item.passed && (best < 0 || score > d.Scores[best].Score) {
