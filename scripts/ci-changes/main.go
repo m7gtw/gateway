@@ -75,6 +75,7 @@ func changed(root, base, head string) ([]string, error) {
 func run(root string, args []string, out, diag io.Writer) int {
 	opts := flag.NewFlagSet("ci-changes", flag.ContinueOnError)
 	opts.SetOutput(diag)
+	languages := opts.Bool("codeql", false, "select CodeQL languages for the changed paths")
 	allFiles := opts.Bool("all", false, "select every surface")
 	base := opts.String("base", "", "base commit")
 	head := opts.String("head", "HEAD", "head commit")
@@ -94,6 +95,10 @@ func run(root string, args []string, out, diag io.Writer) int {
 	}
 	if *profile != "" && *profile != "extended" && *profile != "delivery" {
 		fmt.Fprintln(diag, "invalid profile")
+		return 2
+	}
+	if *languages && (*profile != "" || *graph != "" || len(packages) > 0) {
+		fmt.Fprintln(diag, "--codeql accepts only the Git selection")
 		return 2
 	}
 	if *graph != "" || len(packages) > 0 {
@@ -155,6 +160,13 @@ func run(root string, args []string, out, diag io.Writer) int {
 		for _, p := range unknown {
 			fmt.Fprintf(diag, "ci-changes: %q matches no rule: everything runs\n", p)
 		}
+	}
+	if *languages {
+		if err := writeCodeQL(out, paths); err != nil {
+			fmt.Fprintln(diag, err)
+			return 1
+		}
+		return 0
 	}
 	if *profile != "" {
 		policy := s.plan(paths, *profile == "extended", func(p string) bool { info, err := tree.Stat(p); return err == nil && info.Mode().IsRegular() })

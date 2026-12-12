@@ -25,9 +25,64 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  analyze:
-    name: CodeQL (${{ matrix.language }})
+  scope:
+    name: Select CodeQL languages
     if: ${{ github.repository == 'm7gtw/gateway' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      go: ${{ steps.select.outputs.go }}
+      js: ${{ steps.select.outputs.js }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - id: base
+        name: Locate the trusted selector on the comparison base
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          set -euo pipefail
+          if [[ "$EVENT" == push || "$EVENT" == pull_request ]] &&
+              [[ "$BASE" =~ ^[0-9a-f]{40}$ ]] && git merge-base --is-ancestor "$BASE" HEAD &&
+              git cat-file -e "$BASE:scripts/ci-changes/codeql.go"; then
+            git worktree add --quiet --detach "$RUNNER_TEMP/codeql-selector" "$BASE"
+            echo 'ready=true' >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        if: steps.base.outputs.ready == 'true'
+        with:
+          go-version-file: ${{ runner.temp }}/codeql-selector/go.mod
+          cache: false
+      - id: select
+        env:
+          READY: ${{ steps.base.outputs.ready }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          GOWORK: 'off'
+          GOTOOLCHAIN: local
+        run: |
+          set -euo pipefail
+          result=$'go=true\njs=true'
+          if [[ "$READY" == true && "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            cd "$RUNNER_TEMP/codeql-selector"
+            if candidate=$(go run -mod=readonly ./scripts/ci-changes --codeql --base "$BASE" --head "$HEAD_SHA"); then
+              case "$candidate" in
+                $'go=true\njs=true'|$'go=false\njs=true'|$'go=true\njs=false'|$'go=false\njs=false') result=$candidate ;;
+              esac
+            fi
+          fi
+          printf '%s\n' "$result" >> "$GITHUB_OUTPUT"
+
+  analyze:
+    needs: scope
+    name: CodeQL (${{ matrix.language }})
+    if: ${{ !cancelled() && github.repository == 'm7gtw/gateway' && (needs.scope.result != 'success' || needs.scope.outputs.go != 'false' || needs.scope.outputs.js != 'false') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
@@ -36,11 +91,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - language: go
-            build-mode: manual
-          - language: javascript-typescript
-            build-mode: none
+        include: ${{ fromJSON(needs.scope.result == 'success' && needs.scope.outputs.go == 'true' && needs.scope.outputs.js == 'false' && '[{"language":"go","build-mode":"manual"}]' || needs.scope.result == 'success' && needs.scope.outputs.go == 'false' && needs.scope.outputs.js == 'true' && '[{"language":"javascript-typescript","build-mode":"none"}]' || '[{"language":"go","build-mode":"manual"},{"language":"javascript-typescript","build-mode":"none"}]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

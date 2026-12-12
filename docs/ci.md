@@ -19,7 +19,7 @@ This page is the one description of how a change is checked, merged and released
 | `.github/workflows/daily.yml` | 04:23 UTC, manual | detects drift, opens an issue |
 | `.github/workflows/deploy-site.yml` | push to `main` that touches the site, manual | [deploys m7gtw.com](#deploying-the-site) |
 | `.github/workflows/github-release.yml` | manual | re-creates a [release page](#release-page) |
-| `.github/workflows/codeql.yml`, `scorecard.yml` | GitHub's own schedule and events | code scanning and the OpenSSF Scorecard; neither is required |
+| `.github/workflows/codeql.yml`, `scorecard.yml` | GitHub events and schedule | CodeQL selects affected source languages for a change and runs both when inputs are shared or scheduled. Scorecard follows its own schedule |
 
 There is no local gate: the job scripts refuse to run on a development machine, and the pull request's run is the one full check ([AGENTS.md](../AGENTS.md) rules 15 and 16).
 

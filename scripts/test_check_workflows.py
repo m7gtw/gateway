@@ -294,7 +294,11 @@ class PublicWorkflows(unittest.TestCase):
                 found = jobs(text)
                 self.assertTrue(found)
                 for job, block in found.items():
-                    self.assertIn("    if: ${{ github.repository == 'm7gtw/gateway' }}", block, f"{name}: {job}")
+                    condition = "github.repository == 'm7gtw/gateway'"
+                    if (name, job) == ("codeql.yml", "analyze"):
+                        condition = ("!cancelled() && " + condition + " && (needs.scope.result != 'success' || "
+                                     "needs.scope.outputs.go != 'false' || needs.scope.outputs.js != 'false')")
+                    self.assertIn("    if: ${{ " + condition + " }}", block, f"{name}: {job}")
 
     def test_only_the_release_jobs_hold_contents_write(self):
         for name in PUBLIC_ONLY:
