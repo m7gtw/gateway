@@ -29,8 +29,8 @@ def run(id_=7, sha=SHA, event="pull_request", conclusion="success", head="o/r", 
             "html_url": f"https://github.com/o/r/actions/runs/{id_}"}
 
 
-def push(id_=8, **change):
-    return run(id_, event="push", branch="main", **change)
+def push(id_=8, branch="main", **change):
+    return run(id_, event="push", branch=branch, **change)
 
 
 def jobs(conclusion="success", attempt=1):
