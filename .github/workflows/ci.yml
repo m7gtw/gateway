@@ -208,13 +208,9 @@ jobs:
           shared: ${{ matrix.part == 'checks' }}
 
   unit:
-    name: Unit ${{ matrix.part }}
+    name: Unit scripts
     needs: [changes, scanner-tools]
-    if: fromJSON(needs.changes.outputs.policy).unit_parts[0] != ''
-    strategy:
-      fail-fast: false
-      matrix:
-        part: ${{ fromJSON(needs.changes.outputs.policy).unit_parts }}
+    if: contains(fromJSON(needs.changes.outputs.policy).unit_parts, 'scripts')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -228,16 +224,34 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup
         with:
-          tools: ${{ matrix.part == 'scripts' && 'helm kubectl crane' || 'helm kubectl' }}
-          site: ${{ matrix.part == 'web' }}
+          tools: helm kubectl crane
       - uses: ./.github/actions/scanner-tools
-        if: matrix.part == 'scripts'
         with:
           id: ${{ needs.scanner-tools.outputs.id }}
           sha256: ${{ needs.scanner-tools.outputs.sha256 }}
       - name: scripts/ci/unit.sh
+        run: sh scripts/ci/unit.sh scripts
+
+  unit-frontend:
+    name: Unit ${{ contains(fromJSON(needs.changes.outputs.policy).unit_parts, 'web') && 'web' || 'console' }}
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.policy).unit_parts, 'web') || contains(fromJSON(needs.changes.outputs.policy).unit_parts, 'console')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          site: ${{ contains(fromJSON(needs.changes.outputs.policy).unit_parts, 'web') }}
+      - name: scripts/ci/unit.sh
         env:
-          PART: ${{ matrix.part }}
+          PART: ${{ contains(fromJSON(needs.changes.outputs.policy).unit_parts, 'web') && 'web' || 'console' }}
         run: sh scripts/ci/unit.sh "$PART"
 
   unit-contracts:
@@ -279,8 +293,13 @@ jobs:
       - name: scripts/ci/go.sh unit
         env:
           GATEWAY_CONTENT_MTIMES: "1"
-        run: sh scripts/ci/go.sh unit --coverage "$RUNNER_TEMP/go-coverage"
+          COVERAGE: ${{ fromJSON(needs.changes.outputs.policy).extended }}
+        run: |
+          args=(unit)
+          if [[ "$COVERAGE" == true ]]; then args+=(--coverage "$RUNNER_TEMP/go-coverage"); fi
+          sh scripts/ci/go.sh "${args[@]}"
       - name: Coverage (informational; no floor)
+        if: fromJSON(needs.changes.outputs.policy).extended
         run: |
           go run ./scripts/go-coverage "$RUNNER_TEMP/go-coverage" --merged "$RUNNER_TEMP/coverage.out" --markdown "$RUNNER_TEMP/coverage.md"
           cat "$RUNNER_TEMP/coverage.md" >> "$GITHUB_STEP_SUMMARY"
@@ -1261,6 +1280,7 @@ jobs:
       - changes
       - static
       - unit
+      - unit-frontend
       - unit-contracts
       - go
       - postgres
@@ -1317,8 +1337,15 @@ jobs:
               expected.add("security-scan")
           if policy["static_parts"]:
               expected.update(("static", "scanner-tools"))
-          if policy["unit_parts"]:
+          parts = policy["unit_parts"]
+          if not isinstance(parts, list) or any(part not in ("scripts", "console", "web") for part in parts):
+              sys.exit("Invalid unit test selection")
+          if len(set(parts)) != len(parts) or {"console", "web"}.issubset(parts):
+              sys.exit("Duplicate frontend or unit test selection")
+          if "scripts" in parts:
               expected.add("unit")
+          if {"console", "web"}.intersection(parts):
+              expected.add("unit-frontend")
           if policy["contracts"]:
               expected.add("unit-contracts")
           if flag("go"):
@@ -1367,7 +1394,6 @@ jobs:
           policy = json.loads(plan["policy"])
           groups = {
               "static": ["Static " + p for p in policy["static_parts"]],
-              "unit": ["Unit " + p for p in policy["unit_parts"]],
               "postgres": ["PostgreSQL tests " + s for s in shards(2)],
               "race": ["Race " + s for s in json.loads(plan["race"])],
               "fuzz": ["Fuzz " + s for s in shards(2)],

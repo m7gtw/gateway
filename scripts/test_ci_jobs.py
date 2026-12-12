@@ -127,6 +127,17 @@ class RequiredCheck(unittest.TestCase):
             done = subprocess.run([sys.executable, "-I", "-c", rule], env=env, capture_output=True, text=True)
             self.assertEqual(done.returncode == 0, result == "success", done.stderr)
 
+    def test_unknown_or_duplicate_unit_parts_fail_the_verdict(self):
+        rule = textwrap.dedent(jobs_of(WORKFLOW)["ci"].split("python3 -I - <<'PY'\n", 1)[1].split("\n          PY", 1)[0])
+        for parts in (["scripts", "new-suite"], ["web", "console"], ["scripts", "scripts"], "web"):
+            with self.subTest(parts=parts):
+                outputs = dict(build="false", policy=json.dumps(dict(prose=True, static_parts=[], unit_parts=parts)))
+                env = dict(os.environ, RESULTS=json.dumps({"changes": {"result": "success", "outputs": outputs}}),
+                           EVENT="pull_request", OWN_PR="true", BOT_PR="false")
+                done = subprocess.run([sys.executable, "-I", "-c", rule], env=env, capture_output=True, text=True)
+                self.assertNotEqual(done.returncode, 0)
+                self.assertIn("selection", done.stderr)
+
     def test_a_job_with_a_condition_of_its_own_still_reports_a_failed_need(self):
         """A job that runs after others only when selected is skipped when
         one of them fails; the failed one is in CI's needs, so the run is
