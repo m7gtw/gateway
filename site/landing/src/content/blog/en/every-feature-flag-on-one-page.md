@@ -20,7 +20,7 @@ Every capability of m7gtw that can be turned on or off has a feature flag: a swi
 
 ## One page, three sources
 
-The page is `docs/variables.md`, published at `/docs/reference/variables/`. `scripts/render-feature-flags.py` writes it from three sources, none of them copied by hand:
+The page is `docs/variables.md`, published at `/docs/reference/variables/`. `scripts/render-feature-flags` writes it from three sources, none of them copied by hand:
 
 - **the flag catalog**, from `go run ./cmd/edition -flags`: each flag's compiled default, whether it can change while the gateway runs, and the flags it requires;
 - **the shipped values**, from the `features:` block of `config/gateway.yaml`;
@@ -62,7 +62,7 @@ From a clone of the repository, with Go and Python 3 installed:
 ::::tabs
 :::tab[The docs check]
 ```sh
-python3 scripts/render-feature-flags.py --check
+go run ./scripts/render-feature-flags --check
 ```
 
 While the docs and the code agree, it prints `feature flags OK: 450 flags, each with one block that matches the code` (the count follows the code) and exits 0.

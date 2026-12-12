@@ -67,7 +67,7 @@ scripts)
   go test ./scripts/check-docs-coverage
   python3 scripts/test_check_config_parity.py
   python3 scripts/test_console_fields.py
-  python3 scripts/test_render_feature_flags.py
+  go test ./scripts/render-feature-flags ./scripts/render-feature-table ./scripts/internal/flagdocs
   python3 scripts/test_run_quickstart.py
   python3 scripts/test_terraform_local.py
   go test -count=1 ./scripts/render-quota-development

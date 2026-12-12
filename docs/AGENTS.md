@@ -6,7 +6,7 @@ Read this with the [contributor guide](../AGENTS.md) before changing `docs/`: th
 
 - A change is done with its reader documentation and the site copy at full detail: how to enable it, every field with its default and bounds, what external systems must send, limits and upgrade notes. An operator-visible change also updates the Quickstart, the deployment modes and the parameter reference, then the site copy (`node docs-site/scripts/sync-docs.mjs`).
 - Every operator parameter and variable is explained on a published page; `scripts/check-docs-coverage` fails on one that is not.
-- Every feature flag has exactly one block (a heading "`<id>` flag" and the Field/Value table) that matches the code: compiled and shipped defaults, run time or restart, prerequisites. `docs/variables.md` lists all of them and is generated: after a new or changed flag block, run `python3 scripts/render-feature-flags.py`; the gate runs it with `--check`.
+- Every feature flag has exactly one block (a heading "`<id>` flag" and the Field/Value table) that matches the code: compiled and shipped defaults, run time or restart, prerequisites. `docs/variables.md` lists all of them and is generated: after a new or changed flag block, run `go run ./scripts/render-feature-flags`; the gate runs it with `--check`.
 
 ## How a reader page reads
 

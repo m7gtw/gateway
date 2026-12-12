@@ -1,0 +1,24 @@
+# All variables
+
+Every feature flag of m7gtw (the switches of the `features:` block) on one page: what it does, its default, whether a change needs a restart, and what it requires. Each flag links to its full description, with the effect on and off, the requirements and an example.
+
+m7gtw has **%d feature flags**. %d are on in the configuration that ships with the gateway (`config/gateway.yaml`); the rest are off until you turn them on. %d can change while the gateway runs; %d take effect only at startup.
+
+## How to read and change them
+
+- **Default** shows two values: the code's own default, used when the flag is missing from your YAML, then the value in the shipped `config/gateway.yaml`.
+- **Change** says how a change takes effect. **Run time**: from the console (**Settings & sources**) or `PUT /api/v1/admin/features/<flag>`, when [`feature_management`](console.md#feature_management-flag) is on; or in the YAML, then a restart. **Restart**: in the YAML only, then a restart.
+- **Edition** says which edition the flag belongs to: **Community**, free under the open-source licence, or **Enterprise**, under the commercial licence. The classification is official since 2026-12-01 and is still being refined. In an official build, an Enterprise flag that is on without a licence or trial runs off ([editions](editions.md#without-a-licence)).
+- **Requires** lists the flags that must be on too. The gateway refuses a configuration that turns a flag on without them, at startup and when a flag is changed at run time, and names both flags (`edition flag <flag> requires <other>`).
+
+Turn a flag on in the `features:` block of your YAML:
+
+```yaml
+features:
+  otlp_logs: true
+```
+
+To list them from the command line, with the code's defaults: `go run ./cmd/edition -flags`.
+
+| Group | Flags |
+| --- | --- |

@@ -1,5 +1,5 @@
 {
- "about": "Hand-written copy of the two plan cards and the closing rows of the edition comparison on docs/editions.md. scripts/render-feature-flags.py merges it with the flag catalog into docs/edition-comparison.json and fails when a highlight names a flag the catalog does not know or one of the other edition. Links are relative to docs/, like a docs page.",
+ "about": "Hand-written copy of the two plan cards and the closing rows of the edition comparison on docs/editions.md. scripts/render-feature-flags merges it with the flag catalog into docs/edition-comparison.json and fails when a highlight names a flag the catalog does not know or one of the other edition. Links are relative to docs/, like a docs page.",
  "plans": {
   "community": {
    "label": "Free, Apache 2.0",
