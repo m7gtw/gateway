@@ -65,7 +65,7 @@ scripts)
   python3 scripts/test_import_bench_snapshot.py
   python3 scripts/test_check_benchmark_site.py
   python3 scripts/test_parameter_sources.py
-  python3 scripts/test_check_docs_coverage.py
+  go test ./scripts/check-docs-coverage
   python3 scripts/test_check_config_parity.py
   python3 scripts/test_console_fields.py
   python3 scripts/test_check_feature_flags.py

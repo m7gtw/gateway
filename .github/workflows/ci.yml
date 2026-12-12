@@ -788,7 +788,7 @@ jobs:
           go run ./scripts/check-paragraph-length
           python3 scripts/check-release-content.py --release-gate
           go run ./scripts/verify-docs
-          python3 scripts/check-docs-coverage.py
+          go run ./scripts/check-docs-coverage
           node --test docs-site/test/*.test.mjs
           npm --prefix site/landing test
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

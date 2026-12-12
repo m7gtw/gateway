@@ -1,6 +1,6 @@
 """Sources of truth for the operator parameters, read statically.
 
-Shared by scripts/check-docs-coverage.py, check-config-parity.py and
+Shared by check-config-parity.py and
 check-feature-flags.py. Standard library only (the system Python of a
 developer machine has no PyYAML): the Go configuration structs are read by a
 small Go type parser, the OpenAPI document by a small YAML subset reader, the

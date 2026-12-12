@@ -1,0 +1,664 @@
+[
+  {
+    "name": "a bare key needs its block in the same section / on another page",
+    "edits": [
+      {
+        "path": "docs/configuration.md",
+        "before": "- `strategy` picks how the gateway orders the targets.\n",
+        "after": ""
+      },
+      {
+        "path": "docs/feature-flags.md",
+        "before": "| `semantic_cache` | Turns on the semantic cache with an \\\"embedding\\\" model for every team |\n",
+        "after": "| `semantic_cache` | Turns on the semantic cache with an \\\"embedding\\\" model for every team |\n\n- `strategy` picks how the gateway orders the targets.\n"
+      }
+    ],
+    "gaps": [
+      {
+        "surface": "yaml",
+        "name": "models[].routing.strategy"
+      }
+    ]
+  },
+  {
+    "name": "a bare key needs its block in the same section / under another heading of the same page",
+    "edits": [
+      {
+        "path": "docs/configuration.md",
+        "before": "```\n\n",
+        "after": "```\n\n## Elsewhere\n\n"
+      }
+    ],
+    "gaps": [
+      {
+        "surface": "yaml",
+        "name": "models[].routing.strategy"
+      }
+    ]
+  },
+  {
+    "name": "a bare key needs its block in the same section / parent only in prose",
+    "edits": [
+      {
+        "path": "docs/configuration.md",
+        "before": "- `strategy` picks how the gateway orders the targets.\n",
+        "after": ""
+      },
+      {
+        "path": "docs/feature-flags.md",
+        "before": "| `semantic_cache` | Turns on the semantic cache with an \\\"embedding\\\" model for every team |\n",
+        "after": "| `semantic_cache` | Turns on the semantic cache with an \\\"embedding\\\" model for every team |\n\n## Routing\n\nKeys of `models[].routing`:\n\n- `strategy` picks how the gateway orders the targets.\n"
+      }
+    ],
+    "gaps": [
+      {
+        "surface": "yaml",
+        "name": "models[].routing.strategy"
+      }
+    ]
+  },
+  {
+    "name": "a bare key needs its block in the same section / parent only as a value in prose",
+    "edits": [
+      {
+        "path": "docs/configuration.md",
+        "before": "- `strategy` picks how the gateway orders the targets.\n",
+        "after": ""
+      },
+      {
+        "path": "docs/feature-flags.md",
+        "before": "| `semantic_cache` | Turns on the semantic cache with an \\\"embedding\\\" model for every team |\n",
+        "after": "| `semantic_cache` | Turns on the semantic cache with an \\\"embedding\\\" model for every team |\n\n## Events\n\nThe event carries `routing` and more.\n\n- `strategy` picks how the gateway orders the targets.\n"
+      }
+    ],
+    "gaps": [
+      {
+        "surface": "yaml",
+        "name": "models[].routing.strategy"
+      }
+    ]
+  },
+  {
+    "name": "a bare key needs its block in the same section / named by heading",
+    "edits": [
+      {
+        "path": "docs/configuration.md",
+        "before": "- `strategy` picks how the gateway orders the targets.\n",
+        "after": ""
+      },
+      {
+        "path": "docs/feature-flags.md",
+        "before": "| `semantic_cache` | Turns on the semantic cache with an \\\"embedding\\\" model for every team |\n",
+        "after": "| `semantic_cache` | Turns on the semantic cache with an \\\"embedding\\\" model for every team |\n\n## The `models[].routing` block\n\n- `strategy` picks how the gateway orders the targets.\n"
+      }
+    ],
+    "gaps": []
+  },
+  {
+    "name": "a bare key needs its block in the same section / named by table first cell",
+    "edits": [
+      {
+        "path": "docs/configuration.md",
+        "before": "- `strategy` picks how the gateway orders the targets.\n",
+        "after": ""
+      },
+      {
+        "path": "docs/feature-flags.md",
+        "before": "| `semantic_cache` | Turns on the semantic cache with an \\\"embedding\\\" model for every team |\n",
+        "after": "| `semantic_cache` | Turns on the semantic cache with an \\\"embedding\\\" model for every team |\n\n## Routing\n\n| Key | What it does |\n| --- | --- |\n| `models[].routing.weights` | Shares of traffic per target |\n| `strategy` | Picks how the gateway orders the targets |\n"
+      }
+    ],
+    "gaps": []
+  },
+  {
+    "name": "a bare key needs its block in the same section / named by YAML example",
+    "edits": [
+      {
+        "path": "docs/configuration.md",
+        "before": "- `strategy` picks how the gateway orders the targets.\n",
+        "after": ""
+      },
+      {
+        "path": "docs/feature-flags.md",
+        "before": "| `semantic_cache` | Turns on the semantic cache with an \\\"embedding\\\" model for every team |\n",
+        "after": "| `semantic_cache` | Turns on the semantic cache with an \\\"embedding\\\" model for every team |\n\n## Routing\n\n```yaml\nmodels:\n  - routing:\n      strategy: ordered\n```\n\n- `strategy` picks how the gateway orders the targets.\n"
+      }
+    ],
+    "gaps": []
+  },
+  {
+    "name": "a documented tree passes",
+    "edits": [],
+    "gaps": []
+  },
+  {
+    "name": "a meta page credits nothing",
+    "edits": [
+      {
+        "path": "docs-site/navigation.mjs",
+        "before": "  { label: \"Get started\", slug: \"start\", items: [\"configuration\"] },\n",
+        "after": "  { label: \"Get started\", slug: \"start\", items: [\"configuration\", \"configuration-parity\"] },\n"
+      },
+      {
+        "path": "docs/configuration-parity.md",
+        "before": "",
+        "after": "# Where\n\n| `server.idle_timeout` | YAML | Boot setting with a rollout |\n"
+      },
+      {
+        "path": "internal/config/config.go",
+        "before": "\t\tReadTimeout string `yaml:\"read_timeout\"` // a comment with a } brace\n",
+        "after": "\t\tReadTimeout string `yaml:\"read_timeout\"`\n\t\tIdleTimeout string `yaml:\"idle_timeout\"` // a comment with a } brace\n"
+      }
+    ],
+    "gaps": [
+      {
+        "surface": "yaml",
+        "name": "server.idle_timeout"
+      }
+    ]
+  },
+  {
+    "name": "a query parameter counts only on a page naming its route",
+    "edits": [
+      {
+        "path": "docs/configuration.md",
+        "before": "`GET /api/v1/admin/models` lists the models; `?team=` narrows the list to one team.\n",
+        "after": "`GET /api/v1/admin/models` lists the models for the console.\n"
+      },
+      {
+        "path": "docs/feature-flags.md",
+        "before": "| `semantic_cache` | Turns on the semantic cache with an \\\"embedding\\\" model for every team |\n",
+        "after": "| `semantic_cache` | Turns on the semantic cache with an \\\"embedding\\\" model for every team |\n\n`?team=` narrows a list to one team.\n"
+      }
+    ],
+    "gaps": [
+      {
+        "surface": "api-query",
+        "name": "GET /api/v1/admin/models ?team"
+      }
+    ]
+  },
+  {
+    "name": "a route without a reference description is reported",
+    "edits": [
+      {
+        "path": "api/openapi.yaml",
+        "before": "      description: Override a runtime-mutable feature.\n",
+        "after": ""
+      }
+    ],
+    "gaps": [
+      {
+        "surface": "api",
+        "name": "/api/v1/admin/features/{id}"
+      }
+    ]
+  },
+  {
+    "name": "a shared parent name needs its dotted tail",
+    "edits": [
+      {
+        "path": "docs/configuration.md",
+        "before": "`PUT /api/v1/admin/features/semantic_cache` overrides one flag from the console or a script.\n",
+        "after": "`PUT /api/v1/admin/features/semantic_cache` overrides one flag from the console or a script.\n`models[].limits.burst` caps a model's burst of requests.\n\n## The `limits` block\n\n- `burst` caps the burst of requests.\n"
+      },
+      {
+        "path": "internal/config/config.go",
+        "before": "\t\tReadTimeout string `yaml:\"read_timeout\"` // a comment with a } brace\n\t}\n\tModel struct {\n\t\tID      string `yaml:\"id\"`\n",
+        "after": "\t\tReadTimeout string `yaml:\"read_timeout\"`\n\t\tLimits      struct {\n\t\t\tBurst int `yaml:\"burst\"`\n\t\t} `yaml:\"limits\"` // a comment with a } brace\n\t}\n\tModel struct {\n\t\tID      string `yaml:\"id\"`\n\t\tLimits  struct {\n\t\t\tBurst int `yaml:\"burst\"`\n\t\t} `yaml:\"limits\"`\n"
+      }
+    ],
+    "gaps": [
+      {
+        "surface": "yaml",
+        "name": "server.limits.burst"
+      }
+    ]
+  },
+  {
+    "name": "a shared parent name needs its dotted tail",
+    "edits": [
+      {
+        "path": "docs/configuration.md",
+        "before": "`PUT /api/v1/admin/features/semantic_cache` overrides one flag from the console or a script.\n",
+        "after": "`PUT /api/v1/admin/features/semantic_cache` overrides one flag from the console or a script.\n`models[].limits.burst` caps a model's burst of requests.\n\n## The `server.limits` block\n\n- `burst` caps the burst of requests.\n"
+      },
+      {
+        "path": "internal/config/config.go",
+        "before": "\t\tReadTimeout string `yaml:\"read_timeout\"` // a comment with a } brace\n\t}\n\tModel struct {\n\t\tID      string `yaml:\"id\"`\n",
+        "after": "\t\tReadTimeout string `yaml:\"read_timeout\"`\n\t\tLimits      struct {\n\t\t\tBurst int `yaml:\"burst\"`\n\t\t} `yaml:\"limits\"` // a comment with a } brace\n\t}\n\tModel struct {\n\t\tID      string `yaml:\"id\"`\n\t\tLimits  struct {\n\t\t\tBurst int `yaml:\"burst\"`\n\t\t} `yaml:\"limits\"`\n"
+      }
+    ],
+    "gaps": []
+  },
+  {
+    "name": "an explaining line is required / only in a YAML example",
+    "edits": [
+      {
+        "path": "docs/configuration.md",
+        "before": "`PUT /api/v1/admin/features/semantic_cache` overrides one flag from the console or a script.\n",
+        "after": "`PUT /api/v1/admin/features/semantic_cache` overrides one flag from the console or a script.\n```yaml\nserver:\n  idle_timeout: 1m\n```\n"
+      },
+      {
+        "path": "internal/config/config.go",
+        "before": "\t\tReadTimeout string `yaml:\"read_timeout\"` // a comment with a } brace\n",
+        "after": "\t\tReadTimeout string `yaml:\"read_timeout\"`\n\t\tIdleTimeout string `yaml:\"idle_timeout\"` // a comment with a } brace\n"
+      }
+    ],
+    "gaps": [
+      {
+        "surface": "yaml",
+        "name": "server.idle_timeout"
+      }
+    ]
+  },
+  {
+    "name": "an explaining line is required / in a bare list",
+    "edits": [
+      {
+        "path": "docs/configuration.md",
+        "before": "`PUT /api/v1/admin/features/semantic_cache` overrides one flag from the console or a script.\n",
+        "after": "`PUT /api/v1/admin/features/semantic_cache` overrides one flag from the console or a script.\n- `server.idle_timeout`\n"
+      },
+      {
+        "path": "internal/config/config.go",
+        "before": "\t\tReadTimeout string `yaml:\"read_timeout\"` // a comment with a } brace\n",
+        "after": "\t\tReadTimeout string `yaml:\"read_timeout\"`\n\t\tIdleTimeout string `yaml:\"idle_timeout\"` // a comment with a } brace\n"
+      }
+    ],
+    "gaps": [
+      {
+        "surface": "yaml",
+        "name": "server.idle_timeout"
+      }
+    ]
+  },
+  {
+    "name": "an explaining line is required / in a table row of names only",
+    "edits": [
+      {
+        "path": "docs/configuration.md",
+        "before": "`PUT /api/v1/admin/features/semantic_cache` overrides one flag from the console or a script.\n",
+        "after": "`PUT /api/v1/admin/features/semantic_cache` overrides one flag from the console or a script.\n| `server.idle_timeout` | `1m` |\n"
+      },
+      {
+        "path": "internal/config/config.go",
+        "before": "\t\tReadTimeout string `yaml:\"read_timeout\"` // a comment with a } brace\n",
+        "after": "\t\tReadTimeout string `yaml:\"read_timeout\"`\n\t\tIdleTimeout string `yaml:\"idle_timeout\"` // a comment with a } brace\n"
+      }
+    ],
+    "gaps": [
+      {
+        "surface": "yaml",
+        "name": "server.idle_timeout"
+      }
+    ]
+  },
+  {
+    "name": "an explaining line is required / as a value in a reference row",
+    "edits": [
+      {
+        "path": "docs/configuration.md",
+        "before": "`PUT /api/v1/admin/features/semantic_cache` overrides one flag from the console or a script.\n",
+        "after": "`PUT /api/v1/admin/features/semantic_cache` overrides one flag from the console or a script.\n| `server.read_timeout` | `1m` | `server.idle_timeout` |\n"
+      },
+      {
+        "path": "internal/config/config.go",
+        "before": "\t\tReadTimeout string `yaml:\"read_timeout\"` // a comment with a } brace\n",
+        "after": "\t\tReadTimeout string `yaml:\"read_timeout\"`\n\t\tIdleTimeout string `yaml:\"idle_timeout\"` // a comment with a } brace\n"
+      }
+    ],
+    "gaps": [
+      {
+        "surface": "yaml",
+        "name": "server.idle_timeout"
+      }
+    ]
+  },
+  {
+    "name": "an explaining line is required / on a page the site does not publish",
+    "edits": [
+      {
+        "path": "internal/config/config.go",
+        "before": "\t\tReadTimeout string `yaml:\"read_timeout\"` // a comment with a } brace\n",
+        "after": "\t\tReadTimeout string `yaml:\"read_timeout\"`\n\t\tIdleTimeout string `yaml:\"idle_timeout\"` // a comment with a } brace\n"
+      }
+    ],
+    "gaps": [
+      {
+        "surface": "yaml",
+        "name": "server.idle_timeout"
+      }
+    ]
+  },
+  {
+    "name": "an explaining line is required / whole path",
+    "edits": [
+      {
+        "path": "docs/configuration.md",
+        "before": "`PUT /api/v1/admin/features/semantic_cache` overrides one flag from the console or a script.\n",
+        "after": "`PUT /api/v1/admin/features/semantic_cache` overrides one flag from the console or a script.\n`server.idle_timeout` closes an idle keep-alive connection.\n"
+      },
+      {
+        "path": "internal/config/config.go",
+        "before": "\t\tReadTimeout string `yaml:\"read_timeout\"` // a comment with a } brace\n",
+        "after": "\t\tReadTimeout string `yaml:\"read_timeout\"`\n\t\tIdleTimeout string `yaml:\"idle_timeout\"` // a comment with a } brace\n"
+      }
+    ],
+    "gaps": []
+  },
+  {
+    "name": "an explaining line is required / path with list marks",
+    "edits": [
+      {
+        "path": "docs/configuration.md",
+        "before": "`PUT /api/v1/admin/features/semantic_cache` overrides one flag from the console or a script.\n",
+        "after": "`PUT /api/v1/admin/features/semantic_cache` overrides one flag from the console or a script.\n`server.idle_timeout: 1m` closes an idle keep-alive connection.\n"
+      },
+      {
+        "path": "internal/config/config.go",
+        "before": "\t\tReadTimeout string `yaml:\"read_timeout\"` // a comment with a } brace\n",
+        "after": "\t\tReadTimeout string `yaml:\"read_timeout\"`\n\t\tIdleTimeout string `yaml:\"idle_timeout\"` // a comment with a } brace\n"
+      }
+    ],
+    "gaps": []
+  },
+  {
+    "name": "an explaining line is required / own key in a section that names its block",
+    "edits": [
+      {
+        "path": "docs/configuration.md",
+        "before": "`PUT /api/v1/admin/features/semantic_cache` overrides one flag from the console or a script.\n",
+        "after": "`PUT /api/v1/admin/features/semantic_cache` overrides one flag from the console or a script.\n\n## The `server` block\n\n| `idle_timeout` | `1m` | Closes an idle keep-alive connection |\n"
+      },
+      {
+        "path": "internal/config/config.go",
+        "before": "\t\tReadTimeout string `yaml:\"read_timeout\"` // a comment with a } brace\n",
+        "after": "\t\tReadTimeout string `yaml:\"read_timeout\"`\n\t\tIdleTimeout string `yaml:\"idle_timeout\"` // a comment with a } brace\n"
+      }
+    ],
+    "gaps": []
+  },
+  {
+    "name": "an explaining line is required / reference row: key, default and range",
+    "edits": [
+      {
+        "path": "docs/configuration.md",
+        "before": "`PUT /api/v1/admin/features/semantic_cache` overrides one flag from the console or a script.\n",
+        "after": "`PUT /api/v1/admin/features/semantic_cache` overrides one flag from the console or a script.\n| `server.idle_timeout` | `1m` | `1s`–`30m` |\n"
+      },
+      {
+        "path": "internal/config/config.go",
+        "before": "\t\tReadTimeout string `yaml:\"read_timeout\"` // a comment with a } brace\n",
+        "after": "\t\tReadTimeout string `yaml:\"read_timeout\"`\n\t\tIdleTimeout string `yaml:\"idle_timeout\"` // a comment with a } brace\n"
+      }
+    ],
+    "gaps": []
+  },
+  {
+    "name": "an explaining line is required / placeholder for the block",
+    "edits": [
+      {
+        "path": "docs/configuration.md",
+        "before": "`PUT /api/v1/admin/features/semantic_cache` overrides one flag from the console or a script.\n",
+        "after": "`PUT /api/v1/admin/features/semantic_cache` overrides one flag from the console or a script.\n| `<block>.idle_timeout` | `1m` | Closes an idle keep-alive connection |\n"
+      },
+      {
+        "path": "internal/config/config.go",
+        "before": "\t\tReadTimeout string `yaml:\"read_timeout\"` // a comment with a } brace\n",
+        "after": "\t\tReadTimeout string `yaml:\"read_timeout\"`\n\t\tIdleTimeout string `yaml:\"idle_timeout\"` // a comment with a } brace\n"
+      }
+    ],
+    "gaps": []
+  },
+  {
+    "name": "an explaining line is required / sibling shorthand",
+    "edits": [
+      {
+        "path": "docs/configuration.md",
+        "before": "`PUT /api/v1/admin/features/semantic_cache` overrides one flag from the console or a script.\n",
+        "after": "`PUT /api/v1/admin/features/semantic_cache` overrides one flag from the console or a script.\n`server.read_timeout/idle_timeout` bound the request read and an idle connection.\n"
+      },
+      {
+        "path": "internal/config/config.go",
+        "before": "\t\tReadTimeout string `yaml:\"read_timeout\"` // a comment with a } brace\n",
+        "after": "\t\tReadTimeout string `yaml:\"read_timeout\"`\n\t\tIdleTimeout string `yaml:\"idle_timeout\"` // a comment with a } brace\n"
+      }
+    ],
+    "gaps": []
+  },
+  {
+    "name": "each surface reports its undocumented parameter / yaml key",
+    "edits": [
+      {
+        "path": "internal/config/config.go",
+        "before": "\t\tReadTimeout string `yaml:\"read_timeout\"` // a comment with a } brace\n",
+        "after": "\t\tReadTimeout string `yaml:\"read_timeout\"`\n\t\tIdleTimeout string `yaml:\"idle_timeout\"` // a comment with a } brace\n"
+      }
+    ],
+    "gaps": [
+      {
+        "surface": "yaml",
+        "name": "server.idle_timeout"
+      }
+    ]
+  },
+  {
+    "name": "each surface reports its undocumented parameter / yaml key of a list element",
+    "edits": [
+      {
+        "path": "internal/config/config.go",
+        "before": "\t\tID      string `yaml:\"id\"`\n",
+        "after": "\t\tID      string `yaml:\"id\"`\n\t\tTimeout string `yaml:\"timeout\"`\n"
+      }
+    ],
+    "gaps": [
+      {
+        "surface": "yaml",
+        "name": "models[].timeout"
+      }
+    ]
+  },
+  {
+    "name": "each surface reports its undocumented parameter / variable read by the code",
+    "edits": [
+      {
+        "path": "cmd/gateway/main.go",
+        "before": "var config = os.Getenv(\"GATEWAY_CONFIG\")\n",
+        "after": "var config = os.Getenv(\"GATEWAY_CONFIG\")\nvar drain = os.Getenv(\"GATEWAY_DRAIN_DELAY\")\n"
+      }
+    ],
+    "gaps": [
+      {
+        "surface": "env",
+        "name": "GATEWAY_DRAIN_DELAY"
+      }
+    ]
+  },
+  {
+    "name": "each surface reports its undocumented parameter / variable named by the shipped YAML",
+    "edits": [
+      {
+        "path": "config/gateway.yaml",
+        "before": "  # key_env: GATEWAY_COMMENTED_OUT\n",
+        "after": "  # key_env: GATEWAY_COMMENTED_OUT\n  key_env: GATEWAY_CACHE_KEY\n"
+      }
+    ],
+    "gaps": [
+      {
+        "surface": "env",
+        "name": "GATEWAY_CACHE_KEY"
+      }
+    ]
+  },
+  {
+    "name": "each surface reports its undocumented parameter / digit-bearing key in a list item",
+    "edits": [
+      {
+        "path": "config/gateway.yaml",
+        "before": "  # key_env: GATEWAY_COMMENTED_OUT\n",
+        "after": "  # key_env: GATEWAY_COMMENTED_OUT\nkeys:\n  - id: app\n    sha256_env: GATEWAY_APP_SHA256\n"
+      }
+    ],
+    "gaps": [
+      {
+        "surface": "env",
+        "name": "GATEWAY_APP_SHA256"
+      }
+    ]
+  },
+  {
+    "name": "each surface reports its undocumented parameter / flow mapping",
+    "edits": [
+      {
+        "path": "config/gateway.yaml",
+        "before": "  # key_env: GATEWAY_COMMENTED_OUT\n",
+        "after": "  # key_env: GATEWAY_COMMENTED_OUT\nkeys: [{id: app, sha256_env: GATEWAY_FLOW_SHA256}]\n"
+      }
+    ],
+    "gaps": [
+      {
+        "surface": "env",
+        "name": "GATEWAY_FLOW_SHA256"
+      }
+    ]
+  },
+  {
+    "name": "each surface reports its undocumented parameter / the Helm copy of the YAML",
+    "edits": [
+      {
+        "path": "deploy/helm/gateway/files/gateway.yaml",
+        "before": "",
+        "after": "admin:\n  scim_token_sha256_env: GATEWAY_SCIM_HASH\n"
+      }
+    ],
+    "gaps": [
+      {
+        "surface": "env",
+        "name": "GATEWAY_SCIM_HASH"
+      }
+    ]
+  },
+  {
+    "name": "each surface reports its undocumented parameter / the offline bundle's YAML",
+    "edits": [
+      {
+        "path": "deploy/offline/gateway.yaml",
+        "before": "",
+        "after": "providers:\n  - api_key_env: GATEWAY_OFFLINE_KEY\n"
+      }
+    ],
+    "gaps": [
+      {
+        "surface": "env",
+        "name": "GATEWAY_OFFLINE_KEY"
+      }
+    ]
+  },
+  {
+    "name": "each surface reports its undocumented parameter / helm value",
+    "edits": [
+      {
+        "path": "deploy/helm/gateway/values.schema.json",
+        "before": "{\"type\": \"object\", \"properties\": {\"replicaCount\": {\"type\": \"integer\"}, \"rollout\": {\"type\": \"object\", \"properties\": {\"maxSurge\": {\"type\": \"integer\"}}}}}",
+        "after": "{\"type\": \"object\", \"properties\": {\"replicaCount\": {\"type\": \"integer\"}, \"rollout\": {\"type\": \"object\", \"properties\": {\"maxSurge\": {\"type\": \"integer\"}, \"maxUnavailable\": {\"type\": \"integer\"}}}}}"
+      }
+    ],
+    "gaps": [
+      {
+        "surface": "helm",
+        "name": "rollout.maxUnavailable"
+      }
+    ]
+  },
+  {
+    "name": "each surface reports its undocumented parameter / admin route",
+    "edits": [
+      {
+        "path": "api/openapi.yaml",
+        "before": "                    items: {$ref: '#/components/schemas/Model'}\n",
+        "after": "                    items: {$ref: '#/components/schemas/Model'}\n  /api/v1/admin/teams:\n    get:\n      description: Lists the teams.\n      responses:\n        '200': {description: ok}\n"
+      }
+    ],
+    "gaps": [
+      {
+        "surface": "api",
+        "name": "/api/v1/admin/teams"
+      }
+    ]
+  },
+  {
+    "name": "each surface reports its undocumented parameter / admin query parameter",
+    "edits": [
+      {
+        "path": "api/openapi.yaml",
+        "before": "      parameters:\n",
+        "after": "      parameters:\n        - {name: cursor, in: query, schema: {type: string}}\n"
+      }
+    ],
+    "gaps": [
+      {
+        "surface": "api-query",
+        "name": "GET /api/v1/admin/models ?cursor"
+      }
+    ]
+  },
+  {
+    "name": "routes are named per method and literals stay literal",
+    "edits": [
+      {
+        "path": "api/openapi.yaml",
+        "before": "  /api/v1/admin/models:\n",
+        "after": "  /api/v1/admin/models:\n    put:\n      description: Replaces the models.\n      responses:\n        '200': {description: ok}\n"
+      }
+    ],
+    "gaps": [
+      {
+        "surface": "api",
+        "name": "/api/v1/admin/models"
+      }
+    ]
+  },
+  {
+    "name": "routes are named per method and literals stay literal",
+    "edits": [
+      {
+        "path": "api/openapi.yaml",
+        "before": "  /api/v1/admin/models:\n",
+        "after": "  /api/v1/admin/models:\n    put:\n      description: Replaces the models.\n      responses:\n        '200': {description: ok}\n"
+      },
+      {
+        "path": "docs/configuration.md",
+        "before": "`PUT /api/v1/admin/features/semantic_cache` overrides one flag from the console or a script.\n",
+        "after": "`PUT /api/v1/admin/features/semantic_cache` overrides one flag from the console or a script.\n`GET`, `PUT` and `DELETE /api/v1/admin/models` read and replace the list of models.\n"
+      }
+    ],
+    "gaps": []
+  },
+  {
+    "name": "routes are named per method and literals stay literal",
+    "edits": [
+      {
+        "path": "api/openapi.yaml",
+        "before": "        '200': {description: \"ok\"}\n",
+        "after": "        '200': {description: \"ok\"}\n  /api/v1/admin/features/search:\n    get:\n      description: Searches flags.\n      responses:\n        '200': {description: ok}\n"
+      },
+      {
+        "path": "docs/configuration.md",
+        "before": "`PUT /api/v1/admin/features/semantic_cache` overrides one flag from the console or a script.\n",
+        "after": "`GET /api/v1/admin/features/search` searches the flags from the console or a script.\n"
+      }
+    ],
+    "gaps": [
+      {
+        "surface": "api",
+        "name": "/api/v1/admin/features/{id}"
+      }
+    ]
+  },
+  {
+    "name": "tests comments and the test harness are not parameters",
+    "edits": [],
+    "gaps": []
+  }
+]

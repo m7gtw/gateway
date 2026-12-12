@@ -9,7 +9,7 @@ This check fails on a flag that lacks either of:
 
   docs     an entry in the guide: the id, or features.<id>, in inline code on
            an explaining line of a published page (the notion of
-           scripts/check-docs-coverage.py: outside fenced code, with three
+           scripts/check-docs-coverage: outside fenced code, with three
            words of prose beside it)
   console  a control in the console. The console has no per-flag code: the
            Settings & sources list renders every row of the admin API's

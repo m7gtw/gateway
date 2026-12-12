@@ -203,9 +203,7 @@ rules:
     paths:
       - scripts/check-release-content.py: 1
       - scripts/release_content.py: 2
-      - scripts/check-docs-coverage.py: 1
-    statement: The gate records parse the repository's own gate script (section headers), never outside input; the pattern's only repetition is separated by literal words.
-    statement: METHODS_BEFORE only ever sees the 80 characters before a route in a repository document (line[m.start()-80:m.start()]), so its backtracking is bounded by a constant; the input is never a network peer's. The release-content check reads the repository's CHANGELOGs; the slug and task-list patterns repeat only across literal separators (a hyphen, a comma), so no input backtracks super-linearly. The release-content check's trailing-links pattern reads one change-log line of the repository; its repetition alternates literal link shapes, so the backtracking is bounded by the line.
+    statement: The release-content check reads the repository's CHANGELOGs; the slug and task-list patterns repeat only across literal separators (a hyphen, a comma), so no input backtracks super-linearly. The release-content check's trailing-links pattern reads one change-log line of the repository; its repetition alternates literal link shapes, so the backtracking is bounded by the line.
   - id: python.lang.security.audit.dynamic-urllib-use-detected
     paths:
       - scripts/check-malicious-packages.py: 2
