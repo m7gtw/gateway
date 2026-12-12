@@ -16,6 +16,7 @@ Guardrails inspect text before it goes to the provider and, if you want, the ans
 | [`guardrail_streaming`](#guardrail_streaming-flag) | Output guardrails inspect streamed answers in bounded windows (needs `guardrails` and `stream_usage`) |
 | [`guardrail_stream_responses_mask`](#guardrail_stream_responses_mask-flag) | Masking rewrites a native Responses stream in place instead of ending it |
 | [`guardrail_presidio_mask`](#guardrail_presidio_mask-flag) | A Presidio guardrail masks what the analyzer finds instead of blocking |
+| [`guardrail_reversible_masking`](#guardrail_reversible_masking-flag) | A mask may be reversible: the provider reads numbered placeholders and the client gets its values back in the answer |
 | [`guardrail_concurrent_checks`](#guardrail_concurrent_checks-flag) | The external checks of a stage that only block run at the same time |
 | [`system_prompt_leak_check`](#system_prompt_leak_check-flag) | The `system_prompt_leak` detector of output guardrails |
 | [`generic_secret_detector`](#generic_secret_detector-flag) | The opt-in `generic_secret` detector: a random-looking value assigned to a name like `password` or `api_key` |
@@ -196,7 +197,7 @@ features:
   - **Anthropic Messages:** a `tool_result` block and every hosted tool's result (`mcp_tool_result`, `web_fetch_tool_result`, `code_execution_tool_result` and the other `*_tool_result` blocks), a `search_result` and a `document` with a text or content source, at the top level or inside a result.
   - **OpenAI Responses:** the `output` of `function_call_output`, `custom_tool_call_output`, `shell_call_output` and `local_shell_call_output` items and of an item sent without a type, the `output` and `error` of an `mcp_call`, the tool descriptions of `mcp_list_tools`, the logs of a `code_interpreter_call` and the passages of a `file_search_call`.
 - **Left as sent:** what is not text. Images, base64 data, signatures, members named `encrypted_...`, identifiers, addresses, a tool's schema (`input_schema`, `parameters`), null members, and the model's own code. A result nested more than 12 levels deep is refused with `400 invalid_request` rather than forwarded unread.
-- **The assistant's own tool calls** in the history are read by the guardrails whose `tool_calls` is `read`: by default every `block` guardrail, and no `mask` ([tool calls](#tool-calls)).
+- **The assistant's own tool calls** in the history are read by the guardrails whose `tool_calls` is `read`: by default every `block` guardrail, and no `mask` ([tool calls](#tool-calls)). A [reversible mask](#reversible-masking) always reads them.
 - **On answers** a tool result is not rewritten. A hosted tool's result in an answer is a value a local guardrail cannot mask in place, so a finding there holds the answer ([held rewrites](#held-rewrites)) instead.
 - **Order:** as declared. A `block` with a finding ends the request with `400 guardrail_blocked`, before the provider is called. External checks that only block can run [at the same time](#checks-made-at-the-same-time).
 - **Models:** `models` limits the guardrail to certain aliases, agents (`agent:<agent_id>`) and MCP servers (`mcp:<server_id>`); empty applies to all of them.
@@ -278,6 +279,135 @@ Rerank documents are read as well as the query: they are client text sent to the
 :::caution[Upgrading]
 A guardrail with an empty `models` list applies to every alias, so it now also reads these routes. To keep a route as before, list the aliases a guardrail covers in `models`, or keep the guardrail to one stage with `stages`.
 :::
+
+## Reversible masking
+
+A mask replaces a finding with `[REDACTED:email]`, and the value is gone: the model cannot refer to it and the answer cannot contain it. That breaks an agent that has to act on the value, for example send the email it was asked to send.
+
+A **reversible** mask writes a numbered placeholder instead, `[EMAIL_1]`, and remembers the value for the length of that one request. The provider reads the placeholder. When the model writes the placeholder in its answer, the gateway puts the value back before the answer reaches the client.
+
+```yaml
+features:
+  guardrails: true
+  guardrail_reversible_masking: true
+guardrails:
+  - id: pii
+    name: Personal data
+    mode: mask
+    detectors: [email, phone, cpf]
+    reversible: true
+```
+
+| Step | What it carries |
+| --- | --- |
+| The client sends | `Write to ana@example.com and copy bea@example.org` |
+| The provider receives | `Write to [EMAIL_1] and copy [EMAIL_2]` |
+| The provider answers | a tool call `send_email` with `{"to": "[EMAIL_1]", "cc": "[EMAIL_2]"}` |
+| The client receives | the tool call with `{"to": "ana@example.com", "cc": "bea@example.org"}` |
+
+### The `reversible` setting
+
+| Field | Value |
+| --- | --- |
+| What it does | Makes the guardrail write numbered placeholders on the request and restore them in the answer. |
+| Where | `guardrails[].reversible` in YAML, the `reversible` member of `PUT /api/v1/admin/guardrails/{id}`, and **Put the values back in the answer (reversible)** in the console's guardrail editor. |
+| Values | `true` or `false`. Default `false`. |
+| Accepted on | A guardrail with `mode: mask` that runs at the input stage: local detectors and patterns, or `provider.type: presidio` ([masking with Presidio](#masking-with-presidio)). Any other guardrail that sets it is refused with `422 invalid_guardrail`. |
+| With `tool_calls` | A reversible mask reads the assistant's earlier tool calls. `tool_calls: ignore` is refused; leave the field out. |
+| Needs | The flag `guardrail_reversible_masking`. |
+| In the simulator | **Simulate** and the Compliance tab show `[REDACTED:<name>]`: placeholders are numbered per request, and nothing is sent or restored there. |
+
+### Placeholders
+
+- **Shape.** `[<NAME>_<n>]`: the detector, pattern or Presidio entity name in capitals, then a number from 1. `[EMAIL_1]`, `[CPF_2]`, `[PERSON_1]`, `[TICKET_3]` for a pattern named `ticket`.
+- **One value, one placeholder.** The same value under the same detector gets the same placeholder everywhere in the request, so the model can tell that two mentions are the same person.
+- **Stable across turns.** Numbers follow the order in which values appear in the request. When the client sends the conversation again with one more turn, the earlier values keep their numbers, which also keeps the provider's prompt cache usable.
+- **A known value is masked everywhere.** Once a value has a placeholder in a request, every other whole-word mention of it in the text the guardrail reads, and in the assistant's earlier tool calls, leaves as that placeholder, even where the detector does not find it a second time. This matters for a named-entity model, which can read a name in one sentence and miss it in the next.
+- **Text that already looks like a placeholder.** If the request itself contains `[EMAIL_2]` as plain text, the gateway never issues `[EMAIL_2]`: it skips to the next free number, and the text is left alone in the answer.
+
+### Where values are put back
+
+Values return to the two places of an answer that the input stage masks again when the client sends the answer back as history.
+
+| Part of the answer | Restored |
+| --- | --- |
+| Visible text (Chat `message.content`, Messages `text` blocks, Responses `output_text`) | Yes |
+| Tool-call arguments (Chat `tool_calls` and `function_call`, Messages `tool_use.input`, Responses `function_call` and `custom_tool_call`) | Yes. The value is written JSON-escaped, so the arguments stay valid JSON |
+| A structured output (visible text that is a JSON document) | Yes, JSON-escaped inside its strings |
+| Reasoning and thinking, refusals, citations, logprobs, hosted tools' results, any other field | No. They keep the placeholder |
+| A member name of a JSON document | No |
+
+Reasoning keeps the placeholder on purpose. A signed thinking block must return to the provider unchanged, and no guardrail rewrites reasoning in the history, so a value restored there would reach the provider on the next turn.
+
+### Streams
+
+A streamed answer is restored event by event. The gateway adds, drops and reorders nothing.
+
+- A placeholder cut between two deltas of the same text is joined: the first event leaves without the cut piece, and the piece leads the next delta. The client sees the text at most one delta later.
+- An event that carries nothing of the answer (a comment, a Messages `ping`, a Chat Completions chunk with usage only) does not break the join. It leaves in its place, after the event it followed.
+- The same holds inside the partial JSON of a streamed tool call.
+- A streamed text counts as a JSON document, with values written JSON-escaped, when it opens with `{"`, `{}` or `[` followed by a JSON value. A text that opens with a placeholder is plain text.
+- A Responses stream repeats its text in `response.output_text.done`, `response.content_part.done`, `response.output_item.done` and `response.completed`; the values are restored in those too.
+
+### What the gateway does not guess
+
+A placeholder is restored only when it is exactly one this request issued.
+
+| Case | What the client gets |
+| --- | --- |
+| The model changes a placeholder (`[email_1]`, `EMAIL_1`, `[EMAIL 1]`) | The text as the model wrote it |
+| The model invents one (`[EMAIL_7]` when only two exist) | The text as the model wrote it |
+| The model swaps two placeholders | Each value where the model put its placeholder. The gateway cannot know the model meant otherwise |
+| A placeholder is cut and another text comes between its halves (a tool-call delta between two text deltas) | The two halves, not restored |
+| The stream is cut in the middle of a placeholder, by the provider or by the client | The piece that arrived, not restored |
+
+The request's log line `guardrail_placeholders_restored` counts `placeholders` (values held), `restored` and `unrecognized` (texts of a placeholder's shape the request never issued). It carries no placeholder and no value.
+
+### When the mask stays irreversible
+
+In these cases a reversible guardrail writes `[REDACTED:<name>]`, as it would without the setting, and nothing is restored.
+
+| Case | Why |
+| --- | --- |
+| Any route other than `POST /v1/chat/completions`, `/v1/messages` and `/v1/responses` (embeddings, images, audio, rerank, token counting, batches, Gemini routes, agents and MCP tools) | The gateway restores only the answers of these three routes |
+| A Responses request with `previous_response_id`, `conversation`, `background: true`, or an input item named by its ID (`item_reference`, a reasoning item without its encrypted content) | The provider keeps the conversation. It holds placeholders numbered by earlier requests, so one placeholder could stand for two values and the wrong one could be put back. Send the history in the request instead |
+| A call the gateway makes to itself (the Playground, a context-overflow summary, a semantic fallback's own call, a judge) | Its answer is read by gateway code, which must not receive the values |
+| More than 2,048 values, a value over 2,048 bytes, or more than 1 MiB of values in one request | The findings past the bound are masked for good |
+| A JSON answer over 8 MiB, or one stream event over 1 MiB | It leaves with its placeholders |
+| The output stage of the same guardrail (`stages: [input, output]`) | A finding in the answer is the model's own text, not a value the client sent |
+
+### Where the values are kept
+
+- **In memory, for one request.** The values live in the request's own state and its response writer. They are not written to the database, the cache, a file, a log, a span, a metric, a request event or a content capture, and they are discarded when the request ends. There is nothing to configure, expire or delete.
+- **One request never reads another's.** Each request numbers its own values. A placeholder the provider answers that this request did not issue is left as text.
+- **Everything the gateway keeps holds the placeholder.** The sent view of a [content capture](content-capture.md), the captured answer, spans and evaluations read the request and the answer before the values are put back. The [answer cache](semantic-cache.md) keys, embeds and stores the masked text, so two requests that differ only in a masked value share an entry, and a hit is restored for each request with that request's own values.
+- **Output guardrails read the placeholder too.** They run before the restore, so an output mask or block on `email` does not act on an address the client itself sent.
+
+### What it does not protect against
+
+- **The client's own side.** The client receives the real values, and so does everything it does with them: its logs, its tools, the history it stores.
+- **A tool that runs with the value.** If a prompt injection makes the model call a tool with a placeholder, the client receives that call with the real value, as it would without masking. Reversible masking limits what the provider reads; it does not review what your tools do. Use a [block guardrail](#how-guardrails-behave) on `prompt_injection` and tool approval in the agent.
+- **A value no detector finds.** Only findings are replaced. The detectors are heuristic, and a named-entity model can find a name in one sentence and miss it in the next.
+- **Inference from context.** "The CEO of [ORG_1], who founded it in Curitiba in 2011" may identify the person without the name.
+- **The received view of a content capture**, which stores what the client sent when the team's policy keeps it.
+- **A provider that stores the answer** (Responses `store`): it stores placeholders, which is safe, but a later request that continues it by ID is masked irreversibly (see above).
+
+### `guardrail_reversible_masking` flag
+
+| Field | Value |
+| --- | --- |
+| What it does | Lets a mask guardrail set `reversible: true`. |
+| Edition | [Community](editions.md) |
+| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| When on | A reversible guardrail writes numbered placeholders on Chat Completions, Messages and Responses requests and restores them in the answer, streamed or not. Such a request's answer is decoded once more on its way out; a request without a reversible guardrail is not touched. This is an operator flag. |
+| When off | A guardrail with `reversible: true` is refused when the configuration loads and when it is saved (`422 invalid_guardrail`); remove the setting before turning the flag off. Every mask writes `[REDACTED:<name>]`. |
+| Requires | `guardrails` and `guardrail_tool_calls` |
+| Change it | YAML; at run time from the console (**Settings & sources**) or `PUT /api/v1/admin/features/guardrail_reversible_masking` when `feature_management` is on |
+
+```yaml
+features:
+  guardrail_reversible_masking: true
+```
 
 ## Agents and MCP tools
 
@@ -1227,6 +1357,8 @@ guardrails:
 
 The console offers **Mask matches and forward** for a guardrail whose service is the Presidio PII analyzer.
 
+A Presidio mask at the input stage can be [reversible](#reversible-masking): it then writes `[PERSON_1]` instead of `[REDACTED:PERSON]` and the client gets the name back in the answer. A value it put back into a tool call is masked again in the history by the value itself, since the analyzer does not read tool calls.
+
 #### Entities described in words
 
 The repository's reference detection service (`deploy/pii-detector`) speaks the same analyzer contract with a multilingual GLiNER model, which takes its labels as words. Point the guardrail's `endpoint` at it and add your own entity by describing it:
@@ -1562,6 +1694,7 @@ guardrails:
 - A streamed tool call is read as its JSON text with the escapes decoded, not member by member: a pattern written for a member name matches it there too.
 - A semantic fallback (`content_policy_fallback`, `context_window_fallback`) answers through the other alias, whose own output guardrails apply, not those of the alias the client named.
 - The local detectors are heuristic: check precision and recall in the **Catalog** before you trust a block.
+- A [reversible mask](#reversible-masking) restores values only on Chat Completions, Messages and Responses, only in visible text and tool-call arguments, and only for a placeholder the model wrote exactly. See [what it does not protect against](#what-it-does-not-protect-against).
 - Every local detector together adds about 0.3 ms to a short request and about 0.3 ms per kilobyte of checked text; a service adds its own time. See [guardrail latency](performance/guardrail-latency.md).
 - The evaluated text never goes to logs or telemetry; only the counts do.
 - External services receive the already masked text; check each service's terms before sending data. On output they also receive reasoning and transcripts, which the local detectors do not mask.

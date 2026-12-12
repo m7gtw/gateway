@@ -11,6 +11,7 @@ import {
   checkTimeoutError,
   defaultOutputRefusal,
   guardrailModes,
+  canReverse,
   providerMasks,
   guardrailPayload,
   judgeBoundsError,
@@ -303,6 +304,7 @@ export function GuardrailsPage({
       refusal: g?.refusal || "",
       stream: g?.stream,
       tool_calls: g?.tool_calls,
+      reversible: g?.reversible,
       disabled: !!g?.disabled,
       default_on: g?.default_on,
       selectable_teams: g?.selectable_teams,
@@ -604,35 +606,60 @@ export function GuardrailsPage({
                     <small>{streamingSummary(streaming)}</small>
                   </label>
                 )}
-              {(draft.stages || []).includes("input") && !draft.provider && (
-                <label className="guardrail-text">
-                  Assistant's tool calls in the history
-                  <select
-                    aria-label="Assistant's tool calls in the history"
-                    value={draft.tool_calls || ""}
-                    onChange={(e) =>
-                      setDraft({
-                        ...draft,
-                        tool_calls:
-                          e.target.value === "read" ||
-                          e.target.value === "ignore"
-                            ? e.target.value
-                            : undefined,
-                      })
-                    }
-                  >
-                    <option value="">
-                      Default (a block reads them, a mask leaves them)
-                    </option>
-                    <option value="read">Read</option>
-                    <option value="ignore">Leave as sent</option>
-                  </select>
-                  <small>
-                    Answers are always read, tool calls included, while
-                    guardrail_tool_calls is on.
-                  </small>
-                </label>
+              {canReverse(draft) && (
+                <>
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={!!draft.reversible}
+                      onChange={(e) =>
+                        setDraft({ ...draft, reversible: e.target.checked })
+                      }
+                    />
+                    Put the values back in the answer (reversible)
+                  </label>
+                  <p className="guardrail-text guardrail-hint">
+                    <small>
+                      The provider reads numbered placeholders such as
+                      [EMAIL_1]; the client gets its own values back in the
+                      answer's text and tool calls. The values stay in memory
+                      for that request only. Needs the
+                      guardrail_reversible_masking flag.
+                    </small>
+                  </p>
+                </>
               )}
+              {(draft.stages || []).includes("input") &&
+                !draft.provider &&
+                !(draft.reversible && canReverse(draft)) && (
+                  <label className="guardrail-text">
+                    Assistant's tool calls in the history
+                    <select
+                      aria-label="Assistant's tool calls in the history"
+                      value={draft.tool_calls || ""}
+                      onChange={(e) =>
+                        setDraft({
+                          ...draft,
+                          tool_calls:
+                            e.target.value === "read" ||
+                            e.target.value === "ignore"
+                              ? e.target.value
+                              : undefined,
+                        })
+                      }
+                    >
+                      <option value="">
+                        Default (a block reads them, a mask leaves them)
+                      </option>
+                      <option value="read">Read</option>
+                      <option value="ignore">Leave as sent</option>
+                    </select>
+                    <small>
+                      Answers are always read, tool calls included, while
+                      guardrail_tool_calls is on.
+                    </small>
+                  </label>
+                )}
               <label>
                 <input
                   type="checkbox"
@@ -1567,6 +1594,7 @@ export function GuardrailsPage({
                     <strong>{g.name}</strong>
                     <small>
                       {g.id} · {g.mode}
+                      {g.reversible ? " (reversible)" : ""}
                       {g.mode === "monitor"
                         ? ` (${g.provider && !providerMasks(g.provider) ? "block" : g.monitor_action || "block"}, ${g.sample_percent ?? 100}%)`
                         : ""}{" "}

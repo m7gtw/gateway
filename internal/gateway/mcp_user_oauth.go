@@ -451,7 +451,7 @@ func (s *Server) mcpOAuthConnect(w http.ResponseWriter, r *http.Request) {
 func (s *Server) mcpOAuthCallback(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Referrer-Policy", "no-referrer")
-	done := func(result string) { http.Redirect(w, r, "/ui/#mcp-oauth="+result, http.StatusSeeOther) }
+	done := func(result string) { http.Redirect(w, r, "/ui/#mcp-oauth="+result, http.StatusSeeOther) } // #nosec G710 -- a fixed same-origin path; result is one of this handler's own literals, never request input
 	if !s.current(r).Features["mcp_user_oauth"] || s.store == nil {
 		done("failed")
 		return

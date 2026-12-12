@@ -92,6 +92,44 @@ test("tool_calls is sent only when it differs from the mode's default on a local
   );
 });
 
+test("reversible is sent only for a mask at the input stage, and replaces tool_calls", () => {
+  const base = {
+    id: "g",
+    name: "G",
+    detectors: ["email"],
+    disabled: false,
+    reversible: true,
+  };
+  const sent = (g) => guardrailPayload({ ...base, ...g });
+  assert.equal(sent({ mode: "mask" }).reversible, true);
+  assert.equal(
+    sent({ mode: "mask", stages: ["input", "output"] }).reversible,
+    true,
+  );
+  assert.equal(sent({ mode: "block" }).reversible, undefined);
+  assert.equal(
+    sent({ mode: "monitor", monitor_action: "mask" }).reversible,
+    undefined,
+  );
+  assert.equal(
+    sent({ mode: "mask", stages: ["output"] }).reversible,
+    undefined,
+  );
+  assert.equal(sent({ mode: "mask", reversible: false }).reversible, undefined);
+  // The server refuses tool_calls: ignore on a reversible mask.
+  assert.equal(
+    sent({ mode: "mask", tool_calls: "ignore" }).tool_calls,
+    undefined,
+  );
+  const presidio = { type: "presidio", endpoint: "http://pii:8080" };
+  assert.equal(sent({ mode: "mask", provider: presidio }).reversible, true);
+  assert.equal(
+    sent({ mode: "mask", provider: { type: "moderation", model: "mod" } })
+      .reversible,
+    undefined,
+  );
+});
+
 test("required guardrail modes and optional failure enums retain the explicit contract", () => {
   const base = {
     id: "g",

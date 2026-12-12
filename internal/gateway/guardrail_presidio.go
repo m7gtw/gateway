@@ -133,8 +133,10 @@ func mergeSpans(spans []piiSpan) []piiSpan {
 // Masking it twice would garble the answer, and in a stream it would end
 // the answer for a value that was never sent. Only those exact
 // placeholders count: the name is one of the guardrail's entities, so a
-// client cannot wrap a real value in brackets to hide it.
-func unmasked(spans []piiSpan, text []rune, entities []string) []piiSpan {
+// client cannot wrap a real value in brackets to hide it. The same holds
+// for a placeholder the request's reversible masks issued (vault, when the
+// request has one): it stands for a value already taken out.
+func unmasked(spans []piiSpan, text []rune, entities []string, vault *placeholderVault) []piiSpan {
 	out := spans[:0]
 	for _, span := range spans {
 		open := span.start
@@ -145,7 +147,11 @@ func unmasked(spans []piiSpan, text []rune, entities []string) []piiSpan {
 		for shut < len(text)-1 && text[shut] != ']' && shut-span.end < 50 {
 			shut++
 		}
-		name, wrapped := strings.CutPrefix(string(text[open:shut+1]), "[REDACTED:")
+		bracketed := string(text[open : shut+1])
+		if vault != nil && vault.holds(bracketed) {
+			continue
+		}
+		name, wrapped := strings.CutPrefix(bracketed, "[REDACTED:")
 		name, closed := strings.CutSuffix(name, "]")
 		if !wrapped || !closed || !slices.Contains(entities, name) {
 			out = append(out, span)
@@ -178,8 +184,11 @@ func (m presidioMasked) verdict() genericVerdict {
 // presidioMask sends the texts to the analyzer in one call, joined by line
 // breaks, and replaces every finding with [REDACTED:<ENTITY>]. A finding
 // that runs over the end of a text is replaced in each text it touches, so
-// no part of it stays. Empty texts are not sent.
-func (s *Server) presidioMask(ctx context.Context, g config.Guardrail, texts []string) (presidioMasked, error) {
+// no part of it stays. Empty texts are not sent. vault is the request's
+// reversible masking vault, if any: a placeholder it issued is never a
+// finding. placeholder, when set, chooses what replaces a finding instead
+// (a reversible mask at the input stage).
+func (s *Server) presidioMask(ctx context.Context, g config.Guardrail, texts []string, vault *placeholderVault, placeholder func(entity, found string) string) (presidioMasked, error) {
 	out := presidioMasked{texts: append([]string{}, texts...), first: make([]int, len(texts))}
 	for i := range out.first {
 		out.first[i] = -1
@@ -194,7 +203,7 @@ func (s *Server) presidioMask(ctx context.Context, g config.Guardrail, texts []s
 	if err != nil {
 		return presidioMasked{}, err
 	}
-	spans = mergeSpans(unmasked(spans, []rune(joined), g.Provider.Entities))
+	spans = mergeSpans(unmasked(spans, []rune(joined), g.Provider.Entities, vault))
 	out.findings = len(spans)
 	for _, span := range spans {
 		out.labels = append(out.labels, span.entity)
@@ -214,7 +223,11 @@ func (s *Server) presidioMask(ctx context.Context, g config.Guardrail, texts []s
 				out.first[i] = from
 			}
 			b.WriteString(string(runes[at:from]))
-			b.WriteString("[REDACTED:" + span.entity + "]")
+			if placeholder != nil {
+				b.WriteString(placeholder(span.entity, string(runes[from:to])))
+			} else {
+				b.WriteString("[REDACTED:" + span.entity + "]")
+			}
 			at = to
 		}
 		if out.first[i] >= 0 {

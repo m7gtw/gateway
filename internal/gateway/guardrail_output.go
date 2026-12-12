@@ -264,7 +264,7 @@ func (s *Server) writeGuardedAnswer(w http.ResponseWriter, r *http.Request, upst
 				switch {
 				case g.MasksWithProvider():
 					var masked presidioMasked
-					masked, err = s.presidioMask(r.Context(), g, texts)
+					masked, err = s.presidioMask(r.Context(), g, texts, requestVault(r), nil)
 					redaction = masked.verdict()
 				case g.Provider.Type == "generic_api" && g.Provider.ApplyRedactions:
 					redaction, err = s.genericRedactions(r.Context(), g, texts, s.guardCallFor(r, g, "output"))

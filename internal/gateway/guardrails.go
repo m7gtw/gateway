@@ -50,6 +50,14 @@ type guardScan struct {
 	// given as token IDs): nothing in it can be read, so an enforcing
 	// guardrail refuses the request instead of sending it unchecked.
 	notText bool
+	// vault, when set, is where the request's reversible masks keep the
+	// values they replace (guardrail_reversible.go); without it they mask
+	// for good, like any other.
+	vault *placeholderVault
+	// rewrite, when set, replaces the guardrails: every text the walk
+	// visits becomes what it returns. Reversible masking walks with it, to
+	// put values back in an answer and to mask known values in a request.
+	rewrite func(string) string
 }
 
 // inputInspected says whether the input stage reads the request text of an
@@ -76,6 +84,11 @@ func guardedOperation(capability string) bool {
 }
 
 func (g *guardScan) text(in string) string {
+	if g.rewrite != nil {
+		out := g.rewrite(in)
+		g.changed = g.changed || out != in
+		return out
+	}
 	if g.replace != nil {
 		g.next++
 		if g.next <= len(g.replace) {
@@ -92,7 +105,7 @@ func (g *guardScan) text(in string) string {
 
 func (g *guardScan) localText(in string) string {
 	for _, rail := range g.active {
-		out, hits := rail.Scan(in)
+		out, hits := railScan(rail, in, g.vault)
 		n := 0
 		for _, v := range hits {
 			n += v
@@ -353,6 +366,11 @@ func (s *Server) runInputGuardrails(w http.ResponseWriter, r *http.Request, alia
 		return true
 	}
 	scan.collect = len(external)+len(monitored) > 0
+	// A reversible mask writes placeholders the answer is restored from,
+	// where this request's answer can be restored.
+	if reversibleAmong(scan.active, external) {
+		scan.vault = s.reversibleVault(r, c, capability, body)
+	}
 	// The local guardrails run in one scan of the text and share its time;
 	// each provider check below is timed on its own.
 	spanGuardrailMark(r)
@@ -545,7 +563,11 @@ func (s *Server) runInputGuardrails(w http.ResponseWriter, r *http.Request, alia
 			switch {
 			case g.MasksWithProvider():
 				var masked presidioMasked
-				masked, err = s.presidioMask(r.Context(), g, scan.collected)
+				var placeholder func(entity, found string) string
+				if g.Reversible && scan.vault != nil {
+					placeholder = scan.vault.placeholder
+				}
+				masked, err = s.presidioMask(r.Context(), g, scan.collected, scan.vault, placeholder)
 				redaction = masked.verdict()
 			case g.Provider.Type == "generic_api" && g.Provider.ApplyRedactions:
 				redaction, err = s.genericRedactions(r.Context(), g, scan.collected, callFor(g))
@@ -573,6 +595,13 @@ func (s *Server) runInputGuardrails(w http.ResponseWriter, r *http.Request, alia
 	if len(scan.total) > 0 {
 		w.Header().Set("X-Gateway-Guardrails", guardrailSummary(scan.total))
 		s.log.InfoContext(r.Context(), "guardrail_applied", "request_id", requestIDOf(r), "findings", guardrailSummary(scan.total))
+	}
+	if scan.vault != nil && scan.vault.size() > 0 {
+		// A value the vault holds leaves as its placeholder wherever else
+		// the request says it, and the answer to this request is restored
+		// on its way to the client.
+		maskKnownInput(capability, body, rewritten, scan)
+		usageFor(r).answer.restoreWith(scan.vault, restoredDialect(r))
 	}
 	if scan.changed {
 		for key, value := range rewritten {
@@ -1022,7 +1051,7 @@ func (s *Server) listGuardrails(w http.ResponseWriter, r *http.Request) {
 	corekit.WriteJSON(w, 200, map[string]any{"version": version, "data": items, "detectors": detectors, "scope": scope, "guardrail_streaming": streaming, "targets": guardrailAgentTargets(c)})
 }
 
-var guardrailFields = map[string]map[string]bool{"version": nil, "guardrail": {"id": true, "name": true, "mode": true, "detectors": true, "patterns": true, "models": true, "stages": true, "provider": true, "refusal": true, "monitor_action": true, "sample_percent": true, "stream": true, "tool_calls": true, "disabled": true, "default_on": true}}
+var guardrailFields = map[string]map[string]bool{"version": nil, "guardrail": {"id": true, "name": true, "mode": true, "detectors": true, "patterns": true, "models": true, "stages": true, "provider": true, "refusal": true, "monitor_action": true, "sample_percent": true, "stream": true, "tool_calls": true, "reversible": true, "disabled": true, "default_on": true}}
 
 func (s *Server) modelSet(c *config.Config) map[string]bool {
 	models := map[string]bool{}

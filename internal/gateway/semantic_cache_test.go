@@ -30,6 +30,8 @@ type semanticFixture struct {
 	last       map[string]any
 	// streamMode shapes streamed answers: "" (text), "tools" or "truncated".
 	streamMode string
+	// embedded is every text the embeddings route was sent.
+	embedded []string
 }
 
 // semanticUpstream serves chat answers that name the question, and embeds
@@ -43,6 +45,9 @@ func (f *semanticFixture) semanticUpstream(t *testing.T) string {
 			f.embeddings.Add(1)
 			data := []map[string]any{}
 			for i, text := range body["input"].([]any) {
+				f.mu.Lock()
+				f.embedded = append(f.embedded, text.(string))
+				f.mu.Unlock()
 				data = append(data, map[string]any{"index": i, "embedding": keywordVector(text.(string))})
 			}
 			json.NewEncoder(w).Encode(map[string]any{"data": data, "usage": map[string]int{"prompt_tokens": 1, "total_tokens": 1}})

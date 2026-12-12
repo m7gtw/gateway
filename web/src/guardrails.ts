@@ -65,6 +65,9 @@ export type Guardrail = {
   // Input stage of a local guardrail: whether it reads the assistant's
   // earlier tool calls in the history. Absent: block reads, mask ignores.
   tool_calls?: "read" | "ignore";
+  // A mask at the input stage that writes numbered placeholders the
+  // gateway puts back in the answer (guardrail_reversible_masking).
+  reversible?: boolean;
   disabled: boolean;
   // false: runs only where a policy adds it.
   default_on?: boolean;
@@ -141,6 +144,18 @@ export function providerMasks(provider: Guardrail["provider"]): boolean {
   return provider?.type === "presidio";
 }
 
+// Whether a guardrail may be reversible: a mask, local or Presidio, that
+// runs on the request.
+export function canReverse(
+  g: Pick<Guardrail, "mode" | "stages" | "provider">,
+): boolean {
+  return (
+    g.mode === "mask" &&
+    (!g.stages?.length || g.stages.includes("input")) &&
+    (!g.provider || providerMasks(g.provider))
+  );
+}
+
 export function guardrailPayload(g: Guardrail) {
   if (!guardrailModes().includes(g.mode))
     throw new Error("Unsupported guardrail mode");
@@ -205,9 +220,11 @@ export function guardrailPayload(g: Guardrail) {
   // inspect is the default and is omitted; the field needs the output stage.
   if (g.stream === "refuse" && out.stages?.includes("output"))
     out.stream = "refuse";
+  if (g.reversible && canReverse(out)) out.reversible = true;
   // The mode's default is omitted; the field needs a local input guardrail.
+  // A reversible mask always reads the tool calls: the server refuses ignore.
   const inputStage = !out.stages || out.stages.includes("input");
-  if (g.tool_calls && inputStage && !out.provider) {
+  if (g.tool_calls && inputStage && !out.provider && !out.reversible) {
     const action =
       out.mode === "monitor" ? out.monitor_action || "block" : out.mode;
     const fallback = action === "block" ? "read" : "ignore";

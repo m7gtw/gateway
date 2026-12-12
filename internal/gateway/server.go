@@ -726,6 +726,9 @@ type usageState struct {
 	// be used for (content_capture_evaluation).
 	contentTap              *contentTap
 	captureID, captureState string
+	// answer is the writer the request's answer leaves through; reversible
+	// masking restores the answer there (guardrail_reversible.go).
+	answer *statusWriter
 	// structure is the shape of the conversation, without its text
 	// (span_structural_items); nil unless the flag is on.
 	structure  *spanStructure
@@ -1023,6 +1026,7 @@ func (s *Server) Handler() http.Handler {
 			client = keepalive
 		}
 		rec := &statusWriter{ResponseWriter: client, passEventStream: keepalive != nil}
+		usage.answer = rec
 		// The cost header of a POST inference answer; a WebSocket
 		// upgrade has no trailer.
 		costTrailer := r.Method == http.MethodPost && r.Header.Get("Upgrade") == "" && declareCostTrailer(s.current(r), r, rec.Header())
@@ -1088,6 +1092,10 @@ func (s *Server) Handler() http.Handler {
 			// The client gets the whole held answer before the database
 			// writes below (quota settlement, usage) run; they still run.
 			rec.completeHeld()
+			if restored := rec.finishRestore(); restored != nil {
+				// Counts only, never a placeholder or a value.
+				s.log.InfoContext(r.Context(), "guardrail_placeholders_restored", "request_id", id, "placeholders", restored.vault.size(), "restored", restored.vault.restored, "unrecognized", restored.vault.unrecognized)
+			}
 			if rec.writeFailed {
 				markDurableClientFailure(r)
 			}

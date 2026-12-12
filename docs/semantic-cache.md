@@ -89,7 +89,7 @@ In **Providers**, the "Chat answer cache" panel shows the backend, the policies 
 4. With `embedding_model`, the question is embedded as the calling key itself, through the normal `/v1/embeddings` route: quota, ledger and logs see the call. The most similar entry with cosine similarity at or above `threshold` wins, among the 500 newest in the bucket.
 5. If the key cannot call the embeddings alias, or if the embedding fails, the lookup is exact only and the chat proceeds normally.
 
-Input guardrails, quota and usage recording run before the lookup. A blocked prompt never receives an answer from the cache.
+Input guardrails, quota and usage recording run before the lookup. A blocked prompt never receives an answer from the cache. The key and the text sent to the embedding model are the request as the input guardrails left it: a masked value reaches neither, and two requests that differ only in a masked value share an entry.
 
 ## Response
 

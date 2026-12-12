@@ -287,8 +287,20 @@ func (s *Server) serveChat(w http.ResponseWriter, r *http.Request, k *config.Key
 		c := s.current(r)
 		return s.precheckQuota(w, r, model, "chat", quotaPolicyPayload(c, model, call.ingress, false, body, guardedQuotaPayload(c, body, quotaPayload)), quotaChatWire(c, model, call.ingress, body), margin)
 	}
+	asSent := body["messages"]
 	if !s.applyChatGuardrails(w, r, alias, body, precheck) {
 		return
+	}
+	// What follows reads the messages the guardrails let through: a mask
+	// hides a value from the answer cache's key and from the embedding
+	// provider as it does from the model. The guardrails replace the field
+	// only when they rewrote it, so a request they left alone decodes
+	// nothing here.
+	if masked := body["messages"]; len(masked) > 0 && (len(asSent) == 0 || &masked[0] != &asSent[0]) {
+		var items []json.RawMessage
+		if json.Unmarshal(masked, &items) == nil {
+			call.messages = items
+		}
 	}
 	// A request larger than the alias's windows (context_overflow):
 	// after the input guardrails, so a summary reads only what they let

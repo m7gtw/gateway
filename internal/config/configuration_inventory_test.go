@@ -535,6 +535,8 @@ func TestConfigurationInventoryFrozenReachableYAMLContract(t *testing.T) {
 		// Whether a local guardrail reads the assistant's tool calls in the
 		// request history.
 		{Path: "guardrails[].tool_calls", Type: "string", Owner: "Guardrail", Source: "internal/config/guardrails.go", Shape: "scalar", Terminal: true},
+		// Whether a mask writes placeholders the answer is restored from.
+		{Path: "guardrails[].reversible", Type: "bool", Owner: "Guardrail", Source: "internal/config/guardrails.go", Shape: "scalar", Terminal: true},
 		{Path: "guardrail_streaming", Type: "GuardrailStreaming", Owner: "Config", Source: "internal/config/config.go", Shape: "object"},
 		{Path: "guardrail_streaming.window_bytes", Type: "int", Owner: "GuardrailStreaming", Source: "internal/config/guardrails.go", Shape: "scalar", Terminal: true},
 		{Path: "guardrail_streaming.holdback_bytes", Type: "*int", Owner: "GuardrailStreaming", Source: "internal/config/guardrails.go", Shape: "scalar", Terminal: true},
@@ -1516,7 +1518,7 @@ func TestConfigurationInventoryFrozenReachableYAMLContract(t *testing.T) {
 		}
 	}
 	expected := map[string]int{"server-lifecycle": 5, "network-connections": 9, "network-storage": 3, "storage": 9, "admission-runtime": 11, "stream-clocks-resilience": 25, "cache": 28, "observability-limits": 84, "bootstrap-trust-providers": 74, "routing-guardrails-finance": 150, "entity-schemas-presentation": 121, "registry-closure": 1}
-	if len(current) != 1626 || len(roots) != 43 || len(terminal) != 439 || containers != 81 || !reflect.DeepEqual(groups, expected) {
+	if len(current) != 1627 || len(roots) != 43 || len(terminal) != 439 || containers != 81 || !reflect.DeepEqual(groups, expected) {
 		t.Fatal("finite registered inventory partition changed")
 	}
 	b, err := json.Marshal(ParameterDefinitionsV11())

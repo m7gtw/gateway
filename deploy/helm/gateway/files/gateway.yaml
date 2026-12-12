@@ -173,6 +173,7 @@ features:
   guardrail_stream_responses_mask: false # Mask (not end) native Responses streams event by event; requires guardrail_streaming
   guardrail_concurrent_checks: false # Provider guardrails of one stage that only block check the text at the same time; the first refusal wins; requires guardrails
   guardrail_presidio_mask: false # Presidio guardrails may use mode mask: each finding is replaced in place, in requests, answers and streams; requires guardrails
+  guardrail_reversible_masking: false # Mask guardrails may be reversible: numbered placeholders go to the provider and the values come back in the answer, kept in memory for the request only; requires guardrails and guardrail_tool_calls
   system_prompt_leak_check: false # Output guardrails may list the system_prompt_leak detector (an answer reciting the system prompt); requires guardrails
   generic_secret_detector: false # Guardrails may list the opt-in generic_secret detector (a random-looking value assigned to a name like password or api_key; a heuristic, start in monitor mode); requires guardrails
   guardrail_tool_calls: true # Local guardrails read tool-call arguments in answers, streams, the history (per guardrail tool_calls) and upstream error bodies; no effect without guardrails

@@ -154,7 +154,7 @@ const contentAnswer = "The capital is Lisbon"
 
 func newContentLab(t *testing.T) *contentLab {
 	t.Helper()
-	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	return newContentLabWith(t, func(w http.ResponseWriter, r *http.Request) {
 		var body map[string]any
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		raw, _ := json.Marshal(body)
@@ -172,7 +172,13 @@ func newContentLab(t *testing.T) *contentLab {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"id":"c1","object":"chat.completion","model":"upstream-model","choices":[{"index":0,"message":{"role":"assistant","content":"` + answer + `"},"finish_reason":"stop"}],"usage":{"prompt_tokens":3,"completion_tokens":4}}`))
-	}))
+	})
+}
+
+// newContentLabWith is the lab with the upstream the test gives.
+func newContentLabWith(t *testing.T, answer http.HandlerFunc) *contentLab {
+	t.Helper()
+	upstream := httptest.NewServer(answer)
 	t.Cleanup(upstream.Close)
 	s, _, admin := ownershipFixture(t, upstream.URL)
 	lab := &contentLab{s: s, admin: admin, csrf: strings.Split(admin, ".")[1], logs: &lockedBuffer{}}

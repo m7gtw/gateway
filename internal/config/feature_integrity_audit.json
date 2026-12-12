@@ -647,6 +647,10 @@
   "class": "free",
   "evidence": "PostgreSQL test TestPresidioMaskFlagKeepsTheUsageRecordPostgres: the same chat request under a Presidio mask guardrail (flag on, the name replaced before the provider) and without one (flag off, where such a guardrail cannot be configured) records the same usage row (11 input and 7 output tokens); only the guardrail outcome and the text sent differ"
  },
+ "guardrail_reversible_masking": {
+  "class": "free",
+  "evidence": "PostgreSQL test TestReversibleMaskFlagKeepsTheUsageRecordPostgres: the same chat request under a reversible mask guardrail (flag on, the placeholder sent to the provider and the value put back in the answer) and without one (flag off, where such a guardrail cannot be configured) records the same usage row (11 input and 7 output tokens); only the guardrail outcome, the text sent and the answer the client reads differ"
+ },
  "guardrail_stream_responses_mask": {
   "class": "free",
   "evidence": "integrity audit, services profile (a local MCP server speaking both revisions, an OIDC and JWT issuer, SAML and skill keys, SCIM, Redis and a Vault dev server in containers): same data"

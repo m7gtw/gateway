@@ -660,7 +660,7 @@ func (g *streamGuard) maskPresidio(ctx context.Context, rail config.Guardrail, o
 			}
 		}
 	}
-	masked, err := g.s.presidioMask(ctx, rail, append(texts, rest.String()))
+	masked, err := g.s.presidioMask(ctx, rail, append(texts, rest.String()), requestVault(g.r), nil)
 	g.checked[rail.ID] = true
 	if err != nil {
 		return g.providerFailed(ctx, rail, err)

@@ -207,6 +207,62 @@ for (const width of [1440, 390])
     });
   });
 
+for (const width of [1440, 390])
+  test(`a mask guardrail saves as reversible at ${width}px`, async ({
+    page,
+  }) => {
+    const calls = await mock(page, { width });
+    await page.getByRole("button", { name: "Create guardrail" }).click();
+    const form = page.getByLabel("Guardrail form", { exact: true });
+    await form.getByLabel("ID", { exact: true }).fill("pii-reversible");
+    await form.getByLabel("Name", { exact: true }).fill("PII reversible");
+    const reversible = form.getByLabel(
+      "Put the values back in the answer (reversible)",
+    );
+    const toolCalls = form.getByLabel("Assistant's tool calls in the history");
+    // Only a mask on the request can be reversible.
+    await form.getByRole("combobox", { name: /^Mode/ }).selectOption("block");
+    await expect(reversible).toHaveCount(0);
+    await form.getByRole("combobox", { name: /^Mode/ }).selectOption("mask");
+    await expect(toolCalls).toBeVisible();
+    await reversible.check();
+    // A reversible mask always reads the tool calls: the choice goes away.
+    await expect(toolCalls).toHaveCount(0);
+    const hint = form.locator(".guardrail-hint");
+    await expect(hint).toContainText("guardrail_reversible_masking");
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+    // The hint, with its long flag name, stays inside the form.
+    expect(
+      await hint.evaluate(
+        (el) =>
+          el.scrollWidth <= el.clientWidth &&
+          el.getBoundingClientRect().right <=
+            el
+              .closest("form, [aria-label='Guardrail form']")
+              .getBoundingClientRect().right,
+      ),
+    ).toBe(true);
+    await page.screenshot({
+      path: `test-results/guardrail-reversible-${width}.png`,
+      fullPage: true,
+    });
+    await form.getByRole("button", { name: "Save guardrail" }).click();
+    await expect.poll(() => calls.some((c) => c.method === "PUT")).toBe(true);
+    const put = calls.find((c) => c.method === "PUT");
+    expect(put.body.guardrail).toEqual({
+      id: "pii-reversible",
+      name: "PII reversible",
+      mode: "mask",
+      detectors: ["email", "cpf", "secret_key"],
+      reversible: true,
+      disabled: false,
+    });
+  });
+
 test("a provider monitor stays a monitor that would block, at full sample", async ({
   page,
 }) => {

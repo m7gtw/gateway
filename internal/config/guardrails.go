@@ -59,7 +59,12 @@ type Guardrail struct {
 	// reads them for a guardrail that blocks (or a monitor that would) and
 	// ignores them for a mask. Answers are read whole whatever it says.
 	ToolCalls string `yaml:"tool_calls,omitempty" json:"tool_calls,omitempty"`
-	Disabled  bool   `yaml:"disabled" json:"disabled"`
+	// Reversible makes a mask at the input stage write a numbered
+	// placeholder ([EMAIL_1]) in place of each finding, which the gateway
+	// puts back in the answer the client receives
+	// (features.guardrail_reversible_masking).
+	Reversible bool `yaml:"reversible,omitempty" json:"reversible,omitempty"`
+	Disabled   bool `yaml:"disabled" json:"disabled"`
 	// SelectableTeams lists the teams whose keys may add this guardrail to
 	// one request with the X-Gateway-Add-Guardrails header
 	// (features.request_guardrails); "*" is any team. Empty means no key
@@ -673,6 +678,9 @@ func (g Guardrail) Validate(models map[string]bool) error {
 			return err
 		}
 	}
+	if err := g.validateReversible(); err != nil {
+		return err
+	}
 	for _, m := range g.Models {
 		if models != nil && !models[m] {
 			// An agent or MCP server target names its kind, so the message
@@ -732,7 +740,9 @@ func (g Guardrail) Monitor() bool { return g.Mode == "monitor" }
 // the arguments of the assistant's own tool calls in the history: tool_calls
 // when set, otherwise only a guardrail that blocks (or a monitor that would).
 // A mask is left out by default because it would rewrite the record of a
-// call the client already ran.
+// call the client already ran. A reversible mask always reads them: the
+// client holds the values the gateway put back into those calls, and they
+// are masked again on the way to the provider.
 func (g Guardrail) ReadsToolCalls() bool {
 	switch g.ToolCalls {
 	case "read":
@@ -740,7 +750,7 @@ func (g Guardrail) ReadsToolCalls() bool {
 	case "ignore":
 		return false
 	}
-	return g.EffectiveAction() == "block"
+	return g.EffectiveAction() == "block" || g.Reversible
 }
 
 // EffectiveAction is what the guardrail does, or for a monitor what it
@@ -928,6 +938,13 @@ func (g Guardrail) AppliesTo(alias string) bool {
 // Scan returns the text with every finding replaced by [REDACTED:<name>] and
 // the count of findings per detector or pattern name.
 func (g Guardrail) Scan(text string) (string, map[string]int) {
+	return g.ScanWith(text, nil)
+}
+
+// ScanWith is Scan with the caller choosing what replaces each finding:
+// placeholder gets the detector or pattern name and the text found. A nil
+// placeholder writes [REDACTED:<name>].
+func (g Guardrail) ScanWith(text string, placeholder func(name, found string) string) (string, map[string]int) {
 	hits := map[string]int{}
 	// mask replaces each finding, bytes [start, end) of the text, in order.
 	mask := func(name string, found [][2]int) {
@@ -938,7 +955,11 @@ func (g Guardrail) Scan(text string) (string, map[string]int) {
 		last := 0
 		for _, f := range found {
 			out.WriteString(text[last:f[0]])
-			out.WriteString("[REDACTED:" + name + "]")
+			if placeholder != nil {
+				out.WriteString(placeholder(name, text[f[0]:f[1]]))
+			} else {
+				out.WriteString("[REDACTED:" + name + "]")
+			}
 			last = f[1]
 		}
 		out.WriteString(text[last:])
@@ -1031,6 +1052,9 @@ func (c *Config) validateGuardrails(models map[string]bool) error {
 		if g.MasksWithProvider() && !c.Features[PresidioMaskFlag] {
 			return fmt.Errorf("guardrail %s masks with presidio: requires %s", g.ID, PresidioMaskFlag)
 		}
+		if g.Reversible && !c.Features[ReversibleMaskFlag] {
+			return fmt.Errorf("guardrail %s is reversible: requires %s", g.ID, ReversibleMaskFlag)
+		}
 		if g.Provider != nil && g.Provider.Type == "moderation" {
 			var target *Model
 			for i := range c.Models {
@@ -1075,6 +1099,9 @@ func (c *Config) validateGuardrails(models map[string]bool) error {
 	}
 	if c.Features[GenericSecretFlag] && !c.Features["guardrails"] {
 		return errors.New(GenericSecretFlag + " requires guardrails")
+	}
+	if c.Features[ReversibleMaskFlag] && (!c.Features["guardrails"] || !c.Features["guardrail_tool_calls"]) {
+		return errors.New(ReversibleMaskFlag + " requires guardrails and guardrail_tool_calls")
 	}
 	return c.GuardrailStreaming.Validate()
 }

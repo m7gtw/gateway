@@ -143,6 +143,13 @@ type toolArgScan struct {
 	blocked string
 	held    bool
 	changed bool
+	// vault is where the reversible masks among rails keep the values they
+	// replace, for a request that has one (guardrail_reversible.go).
+	vault *placeholderVault
+	// rewrite, when set, replaces the guardrails: every rewritable value
+	// becomes what it returns. Reversible masking walks tool calls with it,
+	// to put values back in an answer and to mask them again in the history.
+	rewrite func(string) string
 }
 
 func newToolArgScan(rails []config.Guardrail) *toolArgScan {
@@ -151,11 +158,19 @@ func newToolArgScan(rails []config.Guardrail) *toolArgScan {
 
 // value scans one text; rewritable says a mask may replace it.
 func (t *toolArgScan) value(text string, rewritable bool) string {
+	if t.rewrite != nil {
+		if !rewritable {
+			return text
+		}
+		out := t.rewrite(text)
+		t.changed = t.changed || out != text
+		return out
+	}
 	for _, rail := range t.rails {
 		if t.blocked != "" {
 			return text
 		}
-		out, hits := rail.Scan(text)
+		out, hits := railScan(rail, text, t.vault)
 		n := 0
 		for _, v := range hits {
 			n += v
@@ -471,6 +486,27 @@ func historyToolCalls(capability string, fields map[string]json.RawMessage, scan
 		return
 	}
 	t := newToolArgScan(rails)
+	t.vault = scan.vault
+	t.history(capability, fields)
+	for id, n := range t.total {
+		scan.total[id] += n
+	}
+	if len(t.monitor) > 0 && scan.monitor == nil {
+		scan.monitor = map[string]int{}
+	}
+	for id, n := range t.monitor {
+		scan.monitor[id] += n
+	}
+	if t.blocked != "" {
+		scan.blocked = t.blocked
+		return
+	}
+	scan.changed = scan.changed || t.changed
+}
+
+// history walks the assistant's own tool calls in the fields of a request,
+// writing back the fields a rewrite changed unless a guardrail blocked.
+func (t *toolArgScan) history(capability string, fields map[string]json.RawMessage) {
 	switch capability {
 	case "chat":
 		var items []map[string]json.RawMessage
@@ -509,20 +545,6 @@ func historyToolCalls(capability string, fields map[string]json.RawMessage, scan
 			fields["input"] = out
 		}
 	}
-	for id, n := range t.total {
-		scan.total[id] += n
-	}
-	if len(t.monitor) > 0 && scan.monitor == nil {
-		scan.monitor = map[string]int{}
-	}
-	for id, n := range t.monitor {
-		scan.monitor[id] += n
-	}
-	if t.blocked != "" {
-		scan.blocked = t.blocked
-		return
-	}
-	scan.changed = scan.changed || t.changed
 }
 
 // toolCallText reads streamed tool-call text the way a tool will: the JSON

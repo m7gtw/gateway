@@ -120,7 +120,7 @@ func (s *Server) runGuardrailStack(ctx context.Context, chosen []config.Guardrai
 				// it, as on a real request.
 				res.Mode = g.Mode
 				var m presidioMasked
-				if m, err = s.presidioMask(ctx, g, []string{text}); err == nil {
+				if m, err = s.presidioMask(ctx, g, []string{text}, nil, nil); err == nil {
 					n, masked = m.findings, m.texts[0]
 				}
 			} else {

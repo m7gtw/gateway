@@ -2,7 +2,7 @@
 
 Every feature flag of m7gtw (the switches of the `features:` block) on one page: what it does, its default, whether a change needs a restart, and what it requires. Each flag links to its full description, with the effect on and off, the requirements and an example.
 
-m7gtw has **480 feature flags**. 92 are on in the configuration that ships with the gateway (`config/gateway.yaml`); the rest are off until you turn them on. 445 can change while the gateway runs; 35 take effect only at startup.
+m7gtw has **481 feature flags**. 92 are on in the configuration that ships with the gateway (`config/gateway.yaml`); the rest are off until you turn them on. 446 can change while the gateway runs; 35 take effect only at startup.
 
 ## How to read and change them
 
@@ -23,7 +23,7 @@ To list them from the command line, with the code's defaults: `go run ./cmd/edit
 | Group | Flags |
 | --- | --- |
 | [Observability](#observability) | 85 |
-| [Security](#security) | 78 |
+| [Security](#security) | 79 |
 | [Governance](#governance) | 73 |
 | [Inference](#inference) | 54 |
 | [Catalog](#catalog) | 42 |
@@ -154,6 +154,7 @@ To list them from the command line, with the code's defaults: `go run ./cmd/edit
 | <a id="flag-guardrail_concurrent_checks"></a>[`guardrail_concurrent_checks`](/docs/features/guardrails/#guardrail_concurrent_checks-flag) | The provider guardrails of one stage that only block check the text at the same time. | Community | `false` / `false` | Run time | [`guardrails`](#flag-guardrails) |
 | <a id="flag-guardrail_policies"></a>[`guardrail_policies`](/docs/features/guardrails/#guardrail_policies-flag) | Groups guardrails into policies attached to teams, keys or models, with inheritance, removal, templates and a simulator. | Enterprise | `false` / `false` | Run time | — |
 | <a id="flag-guardrail_presidio_mask"></a>[`guardrail_presidio_mask`](/docs/features/guardrails/#guardrail_presidio_mask-flag) | A guardrail with `provider.type: presidio` may use `mode: mask` (or `monitor` with `monitor_action: mask`). | Community | `false` / `false` | Run time | [`guardrails`](#flag-guardrails) |
+| <a id="flag-guardrail_reversible_masking"></a>[`guardrail_reversible_masking`](/docs/features/guardrails/#guardrail_reversible_masking-flag) | Lets a mask guardrail set `reversible: true`. | Community | `false` / `false` | Run time | [`guardrails`](#flag-guardrails), [`guardrail_tool_calls`](#flag-guardrail_tool_calls) |
 | <a id="flag-guardrail_stream_responses_mask"></a>[`guardrail_stream_responses_mask`](/docs/features/guardrails/#guardrail_stream_responses_mask-flag) | Masking guardrails rewrite a native OpenAI Responses stream event by event instead of ending it. | Community | `false` / `false` | Run time | [`guardrail_streaming`](#flag-guardrail_streaming) |
 | <a id="flag-guardrail_streaming"></a>[`guardrail_streaming`](/docs/features/guardrails/#guardrail_streaming-flag) | Output guardrails inspect streamed Chat Completions, Messages and Responses answers in bounded windows before release. | Community | `false` / `false` | Run time | [`guardrails`](#flag-guardrails), [`stream_usage`](#flag-stream_usage) |
 | <a id="flag-guardrail_tool_calls"></a>[`guardrail_tool_calls`](/docs/features/guardrails/#guardrail_tool_calls-flag) | Local guardrails read tool-call arguments in answers, streams, the request history and upstream error bodies. | Community | `true` / `true` | Run time | — |

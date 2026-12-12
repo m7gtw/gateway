@@ -150,6 +150,7 @@ var editionDependencies = map[string][]string{
 	"guardrail_stream_responses_mask": {"guardrail_streaming"},
 	"system_prompt_leak_check":        {"guardrails"},
 	PresidioMaskFlag:                  {"guardrails"},
+	ReversibleMaskFlag:                {"guardrails", "guardrail_tool_calls"},
 	"judge_guardrail_decision_models": {"judge_guardrails", "systemone_decisions"},
 	ConcurrentChecksFlag:              {"guardrails"},
 	"generic_secret_detector":         {"guardrails"},

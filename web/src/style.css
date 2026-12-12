@@ -3285,6 +3285,10 @@ fieldset.attribution-fields > small {
   font-weight: 600;
   color: var(--color-text-body);
 }
+.guardrail-hint small {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .guardrail-text textarea,
 .guardrail-text input {
   width: 100%;
