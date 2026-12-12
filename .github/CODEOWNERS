@@ -54,3 +54,4 @@
 /scripts/ci-changes/ @m7gtw/maintainers
 /scripts/dast-exceptions.yaml @m7gtw/maintainers
 /scripts/check-dast-reports/ @m7gtw/maintainers
+/scripts/check-integrated-ci/ @m7gtw/maintainers

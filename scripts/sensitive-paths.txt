@@ -124,3 +124,4 @@ release | release/licensing/**
 release | Dockerfile
 workflows | scripts/dast-exceptions.yaml
 workflows | scripts/check-dast-reports/**
+release | scripts/check-integrated-ci/**

@@ -70,6 +70,7 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
+      actions: read # confirm the push CI of the integrated commit
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
@@ -78,6 +79,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - &check-tag-ancestry
+        id: ancestry
         name: Verify the tag and commit ancestry before running project code
         env:
           TAG: ${{ github.ref_name }}
@@ -86,10 +88,13 @@ jobs:
           [[ "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-rc\.[1-9][0-9]*)?$ ]]
           line="refs/remotes/origin/release/${BASH_REMATCH[1]}.${BASH_REMATCH[2]}"
           [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
-          git merge-base --is-ancestor HEAD refs/remotes/origin/main || {
-            git rev-parse --verify --quiet "$line^{commit}" >/dev/null &&
-              git merge-base --is-ancestor HEAD "$line"
-          }
+          branches=()
+          if git merge-base --is-ancestor HEAD refs/remotes/origin/main; then branches+=(main); fi
+          if git rev-parse --verify --quiet "$line^{commit}" >/dev/null && git merge-base --is-ancestor HEAD "$line"; then
+            branches+=("${line#refs/remotes/origin/}")
+          fi
+          (( ${#branches[@]} > 0 ))
+          (IFS=,; echo "branches=${branches[*]}") >> "$GITHUB_OUTPUT"
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
@@ -111,6 +116,13 @@ jobs:
           go run ./scripts/check-release-version
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "Releasing **$version** from \`$GITHUB_SHA\`." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Confirm the push CI passed on the integrated commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BRANCHES: ${{ steps.ancestry.outputs.branches }}
+        run: go run ./scripts/check-integrated-ci --repository "$REPO" --sha "$GITHUB_SHA" --branches "$BRANCHES" >> "$GITHUB_STEP_SUMMARY"
 
   evidence:
     name: The candidate qualified this commit
@@ -186,7 +198,9 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
+      - *check-tag-ancestry
       - id: signing
         name: Visibility switch (only a public repository signs or has a public package)
         env:
@@ -271,6 +285,12 @@ jobs:
             --sums-sha256 "$SUMS_SHA256" --sbom "$RUNNER_TEMP/evidence/sbom-source.cdx.json" --sbom-sha256 "$SBOM_SHA256")
           [[ "$sums" =~ ^[0-9a-f]{64}$ ]] || { echo "no final SHA256SUMS digest" >&2; exit 1; }
           echo "sums-sha256=$sums" >> "$GITHUB_OUTPUT"
+      - name: Recheck the integrated push after approval
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BRANCHES: ${{ steps.ancestry.outputs.branches }}
+        run: go run ./scripts/check-integrated-ci --repository "$REPO" --sha "$GITHUB_SHA" --branches "$BRANCHES" >> "$GITHUB_STEP_SUMMARY"
       - name: Registry login (GITHUB_TOKEN)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -316,6 +316,12 @@ class PublicWorkflows(unittest.TestCase):
         self.assertLess(evidence.index("*check-tag-ancestry"), evidence.index("release-evidence.py check"))
         self.assertIn('git merge-base --is-ancestor HEAD refs/remotes/origin/main', version)
         self.assertIn('"${TAG#v}"', evidence)
+        self.assertIn("go run ./scripts/check-integrated-ci", version)
+        publish = release["publish"]
+        self.assertLess(publish.index("go run ./scripts/check-integrated-ci"), publish.index("Registry login"))
+        self.assertIn("steps.ancestry.outputs.branches", publish)
+        self.assertLess(publish.index("*check-tag-ancestry"), publish.index("go run ./scripts/check-integrated-ci"))
+
         self.assertIn("github-release.py create --tag", release["release-page"])
 
     def test_dependency_review_mirrors_the_license_policy(self):
