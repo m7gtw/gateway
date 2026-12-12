@@ -161,6 +161,7 @@ func execute(ctx context.Context, args []string, out io.Writer) error {
 	}
 	f := flag.NewFlagSet("check-integrated-ci", flag.ContinueOnError)
 	base := f.String("candidate-base", "", "verify full PR qualification against this pre-push base")
+	scope := f.String("surface", "", "verify a scoped PR against a protected main base")
 	repo := f.String("repository", "", "GitHub owner/repository")
 	sha := f.String("sha", "", "tagged commit")
 	branches := f.String("branches", "", "eligible integration branches from Git ancestry")
@@ -169,6 +170,17 @@ func execute(ctx context.Context, args []string, out io.Writer) error {
 	}
 	if f.NArg() != 0 {
 		return errors.New("unexpected arguments")
+	}
+	if *scope != "" {
+		if *base == "" || *branches != "main" || (*scope != "docs" && *scope != "landing" && *scope != "console") {
+			return errors.New("invalid surface qualification request")
+		}
+		r, err := integratedRange(github(ctx), *repo, *base, *sha, *branches, *scope)
+		if err != nil {
+			return err
+		}
+		_, err = fmt.Fprintln(out, r.ID)
+		return err
 	}
 	if *base != "" {
 		id, err := qualifiedPR(github(ctx), *repo, *base, *sha, *branches)

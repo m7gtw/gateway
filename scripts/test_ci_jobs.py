@@ -161,7 +161,7 @@ class RequiredCheck(unittest.TestCase):
             with self.subTest(invalid=invalid):
                 reports = {name: {"result": "success" if name in required else "skipped"}
                            for name in jobs_of(WORKFLOW) if name != "ci"}
-                reports["qualified-push"]["outputs"] = {"run": "17"}
+                reports["qualified-push"]["outputs"] = {"run": "17", "kind": "release"}
                 reports["changes"]["outputs"] = {"policy": json.dumps(policy), "reused": "18" if invalid == "receipt" else "17",
                     "candidate": "false" if invalid == "candidate" else "true", "go": "false", "build": "true",
                     "race": "[]", "console": "false", "site": "false", "fuzz": "false"}

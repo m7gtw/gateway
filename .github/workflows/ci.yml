@@ -68,6 +68,8 @@ jobs:
       pull-requests: read # identify the integrated pull request and its protected base
     outputs:
       run: ${{ steps.reuse.outputs.run }}
+      kind: ${{ steps.reuse.outputs.kind }}
+      candidate: ${{ steps.reuse.outputs.candidate }}
       policy: ${{ steps.reuse.outputs.policy }}
       off: ${{ steps.reuse.outputs.off }}
       race: ${{ steps.reuse.outputs.race }}
@@ -93,7 +95,27 @@ jobs:
           [[ "$(git rev-parse HEAD)" == "$BASE" && "$(git show -s --format=%P "$GITHUB_SHA")" == "$BASE" ]] || exit 0
           [[ -f scripts/check-integrated-ci/candidate.go ]] || exit 0
           if ! git diff --quiet "$BASE" "$GITHUB_SHA" -- .github scripts go.mod go.sum go.work go.work.sum .semgrepignore .semgrep-exceptions.yaml; then exit 0; fi
-          if git diff --quiet "$BASE" "$GITHUB_SHA" -- release/next-version; then exit 0; fi
+          kind=release
+          if git diff --quiet "$BASE" "$GITHUB_SHA" -- release/next-version; then
+            # Only homogeneous files on these product surfaces can reuse a scoped PR.
+            # A renamed input is a deletion plus an addition and both must qualify.
+            git diff --no-renames --name-only -z "$BASE" "$GITHUB_SHA" > "$RUNNER_TEMP/surface-paths"
+            kind=
+            while IFS= read -r -d '' file; do
+              case "$file" in
+                docs/*.md|docs-site/src/content/docs/*.md|docs-site/public/*.md) surface=docs ;;
+                site/landing/src/content/*) exit 0 ;;
+                site/landing/src/*) surface=landing ;;
+                web/src/m7/*) exit 0 ;;
+                web/src/*) surface=console ;;
+                *) exit 0 ;;
+              esac
+              [[ -z "$kind" || "$kind" == "$surface" ]] || exit 0
+              kind=$surface
+            done < "$RUNNER_TEMP/surface-paths"
+            [[ -n "$kind" ]] || exit 0
+          fi
+          echo "kind=$kind" >> "$GITHUB_OUTPUT"
           echo "eligible=true" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         if: steps.range.outputs.eligible == 'true'
@@ -101,18 +123,25 @@ jobs:
           go-version-file: go.mod
           cache: false
       - id: reuse
-        name: Verify the complete PR qualification of this range
+        name: Verify the PR qualification of this range
         if: steps.range.outputs.eligible == 'true'
         env:
+          KIND: ${{ steps.range.outputs.kind }}
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           BASE: ${{ github.event.before }}
         run: |
           set -euo pipefail
+          kind=$KIND
+          args=()
+          candidate=true
+          if [[ "$kind" != release ]]; then args=(--surface "$kind"); candidate=false; fi
           if run=$(GOWORK=off GOTOOLCHAIN=local go run -mod=readonly ./scripts/check-integrated-ci \
-              --candidate-base "$BASE" --repository "$REPO" --sha "$GITHUB_SHA" --branches main) && [[ "$run" =~ ^[1-9][0-9]*$ ]]; then
+              --candidate-base "$BASE" --repository "$REPO" --sha "$GITHUB_SHA" --branches main "${args[@]}") && [[ "$run" =~ ^[1-9][0-9]*$ ]]; then
             # These tests already passed in the full PR. The push always runs
             # its own history and privacy checks on the integrated SHA.
+            echo "kind=$kind" >> "$GITHUB_OUTPUT"
+            echo "candidate=$candidate" >> "$GITHUB_OUTPUT"
             echo "run=$run" >> "$GITHUB_OUTPUT"
             echo 'off=false' >> "$GITHUB_OUTPUT"
             echo 'race=[]' >> "$GITHUB_OUTPUT"
@@ -131,26 +160,29 @@ jobs:
     outputs:
       reused: ${{ needs.qualified-push.outputs.run }}
       policy: ${{ needs.qualified-push.outputs.policy || steps.select.outputs.policy }}
-      editorial: ${{ steps.select.outputs.editorial }}
-      candidate: ${{ steps.select.outputs.candidate }}
+      editorial: ${{ needs.qualified-push.outputs.off || steps.select.outputs.editorial }}
+      candidate: ${{ needs.qualified-push.outputs.candidate || steps.select.outputs.candidate }}
       go: ${{ needs.qualified-push.outputs.off || steps.select.outputs.go }}
       console: ${{ needs.qualified-push.outputs.off || steps.select.outputs.console }}
       site: ${{ needs.qualified-push.outputs.off || steps.select.outputs.site }}
-      build: ${{ steps.select.outputs.build }}
+      build: ${{ needs.qualified-push.outputs.off || steps.select.outputs.build }}
       race: ${{ needs.qualified-push.outputs.race || steps.select.outputs.race }}
       race_packages: ${{ steps.select.outputs.race_packages }}
       fuzz: ${{ needs.qualified-push.outputs.off || steps.select.outputs.fuzz }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: needs.qualified-push.outputs.run == ''
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        if: needs.qualified-push.outputs.run == ''
         with:
           go-version-file: go.mod
           cache: false
       - id: select
+        if: needs.qualified-push.outputs.run == ''
         name: scripts/ci-changes
         env:
           PROFILE: ${{ (github.event_name == 'schedule' || inputs.extended) && 'extended' || 'delivery' }}
@@ -1463,7 +1495,9 @@ jobs:
           receipt = plan.get("reused", "")
           if receipt != needs.get("qualified-push", {}).get("outputs", {}).get("run", ""):
               sys.exit("The selection differs from the independent push receipt")
-          if receipt and (os.environ.get("PROTECTED_PUSH") != "true" or not receipt.isascii() or not receipt.isdecimal() or not flag("candidate")):
+          kind = needs.get("qualified-push", {}).get("outputs", {}).get("kind", "")
+          if receipt and (os.environ.get("PROTECTED_PUSH") != "true" or not receipt.isascii() or not receipt.isdecimal() or
+                          kind not in ("release", "docs", "landing", "console") or flag("candidate") != (kind == "release")):
               sys.exit("Invalid integrated candidate receipt")
           if not receipt:
               expected.add("semgrep")
@@ -1583,6 +1617,9 @@ jobs:
       - name: Qualified changes for PR ${{ github.event.pull_request.number }} on ${{ github.event.pull_request.base.sha }} at ${{ github.event.pull_request.head.sha }}
         if: github.event_name == 'pull_request' && needs.changes.outputs.candidate == 'true' && github.event.pull_request.head.repo.full_name == github.repository
         run: echo "The complete candidate passed on its recorded base."
+      - name: Qualified surface for PR ${{ github.event.pull_request.number }} on ${{ github.event.pull_request.base.sha }} at ${{ github.event.pull_request.head.sha }}
+        if: github.event_name == 'pull_request' && needs.changes.outputs.candidate == 'false' && github.event.pull_request.head.repo.full_name == github.repository
+        run: echo "The selected jobs and matrices passed on this exact PR and base."
       - name: Open an issue when main fails
         if: ${{ failure() && (github.event_name == 'push' || github.event_name == 'schedule') && github.ref == 'refs/heads/main' }}
         env:
