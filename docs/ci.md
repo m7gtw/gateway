@@ -43,7 +43,7 @@ Each job is one command. "When" says whether a pull request runs it: `always`, o
 | Semgrep | `scripts/semgrep-scan.py` | security rules at a pinned commit | always | 2 to 3, 15 |
 | Security scan 1/2, 2/2 | `scripts/security-scan.sh` | govulncheck, gosec, npm audit, Trivy, licences, with live advisory data | code-bearing changes | 4 to 6 each, 15 |
 | Dependency review | `actions/dependency-review-action` | a new dependency with a known vulnerability or a licence outside the policy | always (pull request only) | under 1, 10 |
-| Go tests | `scripts/ci/go.sh unit` | every Go package, no database | `go` | 3 to 11, 20 |
+| Go tests | `scripts/ci/go.sh unit` | every Go package, three balanced delivery shards, one extended coverage job | `go` | 20-minute timeout per job |
 | PostgreSQL tests 1/3 to 3/3 | `scripts/ci/go.sh postgres K/3` | the gateway, the money path and the analytics store against real services | `go` | 20 minute limit |
 | Prepare Go race compilation | `go test -race -c` | same-run compiled objects for the gateway and its dependencies, bound to the producer by digest | each selected race round | 8 minute limit |
 | Race | `scripts/ci/go.sh race-critical` at delivery and `race K/12` nightly | the tests under the race detector, with every service | `race` | not yet measured in this form ([budget](#time-budget)), 20 |

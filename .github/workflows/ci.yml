@@ -304,9 +304,13 @@ jobs:
         run: sh scripts/ci/unit.sh contracts
 
   go:
-    name: Go tests
+    name: Go tests ${{ matrix.shard }}
     needs: changes
     if: needs.changes.outputs.go == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(fromJSON(needs.changes.outputs.policy).extended && '["1/1"]' || '["1/3","2/3","3/3"]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -323,9 +327,11 @@ jobs:
       - name: scripts/ci/go.sh unit
         env:
           GATEWAY_CONTENT_MTIMES: "1"
+          SHARD: ${{ matrix.shard }}
           COVERAGE: ${{ fromJSON(needs.changes.outputs.policy).extended }}
         run: |
           args=(unit)
+          if [[ "$SHARD" != "1/1" ]]; then args+=(--shard "$SHARD"); fi
           if [[ "$COVERAGE" == true ]]; then args+=(--coverage "$RUNNER_TEMP/go-coverage"); fi
           sh scripts/ci/go.sh "${args[@]}"
       - name: Coverage (informational; no floor)
@@ -333,7 +339,8 @@ jobs:
         run: |
           go run ./scripts/go-coverage "$RUNNER_TEMP/go-coverage" --merged "$RUNNER_TEMP/coverage.out" --markdown "$RUNNER_TEMP/coverage.md"
           cat "$RUNNER_TEMP/coverage.md" >> "$GITHUB_STEP_SUMMARY"
-      - uses: ./.github/actions/seed
+      - if: startsWith(matrix.shard, '1/')
+        uses: ./.github/actions/seed
         with:
           go-cache: go
 
@@ -1431,6 +1438,7 @@ jobs:
           policy = json.loads(plan["policy"])
           groups = {
               "static": ["Static " + p for p in policy["static_parts"] if p != "deprecated"],
+              "go": ["Go tests " + s for s in shards(1 if policy["extended"] else 3)],
               "postgres": ["PostgreSQL tests " + s for s in shards(3)],
               "race": ["Race " + s for s in json.loads(plan["race"])],
               "fuzz": ["Fuzz " + s for s in shards(2)],
