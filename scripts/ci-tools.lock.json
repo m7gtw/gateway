@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "comment": "Tools and inputs that only the GitHub Actions workflows use. scripts/install-ci-tools.py installs the tools after checking each Go module checksum and each release file's SHA-256 against this lock; gitleaks is pinned once, in scripts/security-inputs.lock.json. Dependabot does not read this file: update it by hand, with the checksum computed from the upstream release.",
+  "comment": "Tools and inputs that only the GitHub Actions workflows use. scripts/install-ci-tools/main.go installs the tools after checking each Go module checksum and each release file's SHA-256 against this lock; gitleaks is pinned once, in scripts/security-inputs.lock.json. Dependabot does not read this file: update it by hand, with the checksum computed from the upstream release.",
   "tools": {
     "actionlint": {
       "kind": "go",
@@ -24,7 +24,10 @@
       "version": "v0.22.1",
       "module": "github.com/google/go-containerregistry",
       "package": "github.com/google/go-containerregistry/cmd/crane",
-      "sum": "h1:RZuuSYhTvlDvtsK+NkutoCZ//C0X2ebLK8X8l3ULs84="
+      "sum": "h1:RZuuSYhTvlDvtsK+NkutoCZ//C0X2ebLK8X8l3ULs84=",
+      "files": {
+        "linux/amd64": {"file": "go-containerregistry_Linux_x86_64.tar.gz", "member": "crane", "sha256": "0ab7a1d6932a213aed964ce97666c3077fe691c8606413674a8b3e0b9ec4cda0"}
+      }
     },
     "helm": {
       "kind": "release",

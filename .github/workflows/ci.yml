@@ -666,7 +666,7 @@ jobs:
         with:
           python-version: "3.14.7"
       - name: Pinned gitleaks and actionlint
-        run: python3 scripts/install-ci-tools.py --dir "$RUNNER_TEMP/bin" gitleaks actionlint
+        run: go run scripts/install-ci-tools/main.go --dir "$RUNNER_TEMP/bin" gitleaks actionlint
       - name: Secret scan (history, index and working tree)
         run: python3 scripts/security_secrets.py --tool "$RUNNER_TEMP/bin/gitleaks"
       - name: No task ID in the commit messages, the branch name or the title

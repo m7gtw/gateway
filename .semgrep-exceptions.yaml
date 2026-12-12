@@ -215,7 +215,6 @@ rules:
       - scripts/check-dependency-health.py: 2
       - scripts/anthropic-translation-profile.py: 2
       - scripts/flag-integrity-audit.py: 2
-      - scripts/install-ci-tools.py: 1
       - scripts/refresh-codex-catalog.py: 1
     statement: Developer tooling that fetches fixed https origins (a pinned release URL from a lock, the public catalog source) or the loopback gateway it started itself (the flag audit's http://127.0.0.1 on a port it reserved, with fixed paths); the scheme and host never come from outside input. The validation kits call the gateway, and Vault, through the operator's own kubectl port-forward on 127.0.0.1, or the gateway the Windows probe started on loopback.
     statement: The Windows host's cost script reads the Cloud Billing Catalog API at its fixed https address, adding only the page token the API itself returned.

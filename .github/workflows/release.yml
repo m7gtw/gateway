@@ -205,7 +205,7 @@ jobs:
           cache: false
       - name: Pinned crane
         run: |
-          python3 scripts/install-ci-tools.py --dir "$RUNNER_TEMP/bin" crane
+          go run scripts/install-ci-tools/main.go --dir "$RUNNER_TEMP/bin" crane
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
       # What the pull request run built and scanned, by its id; each file is
       # checked below against the digests the evidence job stated.
@@ -278,7 +278,7 @@ jobs:
       # so only that digest is signed.
       - name: Pinned cosign
         if: steps.signing.outputs.sign == 'true'
-        run: python3 scripts/install-ci-tools.py --dir "$RUNNER_TEMP/bin" cosign
+        run: go run scripts/install-ci-tools/main.go --dir "$RUNNER_TEMP/bin" cosign
       - name: Sign the index by digest (keyless) and attest both SBOMs
         if: steps.signing.outputs.sign == 'true'
         env:
@@ -370,7 +370,7 @@ jobs:
       # the image: published after the image is pushed, signed and recorded,
       # and before the release files are signed.
       - name: Pinned helm
-        run: python3 scripts/install-ci-tools.py --dir "$RUNNER_TEMP/bin" helm
+        run: go run scripts/install-ci-tools/main.go --dir "$RUNNER_TEMP/bin" helm
       - name: Push the Helm chart at the release version
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

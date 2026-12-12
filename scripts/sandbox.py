@@ -142,7 +142,7 @@ ALLOWED_HOSTS = ("proxy.golang.org", "sum.golang.org", "storage.googleapis.com",
 IMAGE_INPUTS = (
     "scripts/ci-tools.lock.json",
     "scripts/security-inputs.lock.json",
-    "scripts/install-ci-tools.py",
+    "scripts/install-ci-tools/main.go",
     "scripts/install-security-tools.sh",
     "scripts/check-malicious-packages.py",
     "scripts/openapi-validation-requirements.lock",

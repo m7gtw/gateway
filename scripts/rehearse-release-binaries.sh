@@ -8,7 +8,7 @@
 #   REHEARSAL_KEEP=DIR      copy the final assets to DIR (a new directory)
 #   GATEWAY_SKIP_UI_BUILD=1 reuse an existing web/dist
 # Needs go, node with npm, python3, file, shasum or sha256sum, cosign
-# (scripts/install-ci-tools.py) and syft (the security profile's, or on PATH).
+# (scripts/install-ci-tools/main.go) and syft (the security profile's, or on PATH).
 # The offline vulnerability scan of the binaries needs a security publication
 # and runs apart: scripts/security-scan.sh --replay <bundle> --release-assets
 # <dir> --release-assets-sha256 <hex> --release-arch <arch>.

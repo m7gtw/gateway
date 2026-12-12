@@ -14,7 +14,7 @@ inputs:
     description: Name of the Go build cache to restore (the job kind); empty for none.
     default: ""
   tools:
-    description: Pinned tools to install (scripts/install-ci-tools.py), space separated.
+    description: Pinned tools to install (scripts/install-ci-tools/main.go), space separated.
     default: ""
   openapi:
     description: "'true' installs the locked OpenAPI validator."
@@ -94,7 +94,7 @@ runs:
       # GITHUB_ENV: the job scripts find everything by this convention.
       run: |
         # shellcheck disable=SC2086 # a space-separated list of tool names
-        python3 scripts/install-ci-tools.py --dir "$HOME/.cache/m7gtw-tooling/ci-bin" $TOOLS
+        go run scripts/install-ci-tools/main.go --dir "$HOME/.cache/m7gtw-tooling/ci-bin" $TOOLS
     - name: Locked Python environment (OpenAPI semantics)
       if: inputs.openapi == 'true'
       shell: bash

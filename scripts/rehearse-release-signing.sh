@@ -7,7 +7,7 @@
 # usage: scripts/rehearse-release-signing.sh
 #   REHEARSAL_PORT            registry port on 127.0.0.1 (default 57316)
 #   REHEARSAL_REGISTRY_NAME   container name (default release-signing-rehearsal)
-# Needs docker, cosign and crane (scripts/install-ci-tools.py) and syft (the
+# Needs docker, cosign and crane (scripts/install-ci-tools/main.go) and syft (the
 # security profile's, or on PATH).
 #
 # It proves: the signature and the SBOM attestations of a published index

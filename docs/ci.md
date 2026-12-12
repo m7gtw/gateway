@@ -253,7 +253,7 @@ The jobs that run the project's code and its dependencies never hold a write tok
 | Node | the `node:<version>-alpine` image of the `Dockerfile`, read by the workflow | Dependabot (Docker) |
 | Python | 3.14.7, the interpreter the gate's scripts are qualified on | by hand |
 | gitleaks, zizmor 1.33.1 and the release-gate scanners | `scripts/security-inputs.lock.json` (module checksums, archive SHA-256) | by hand ([pinned gate inputs](secure-development.md#pinned-gate-inputs)) |
-| actionlint 1.7.12, cosign 3.1.4 (linux/amd64, and darwin/arm64 for the local rehearsal), crane 0.22.1, helm 4.2.4, kubectl 1.36.4, the Semgrep image 1.183.0 and BuildKit 0.34.2 (by digest), the Semgrep rules commit | `scripts/ci-tools.lock.json`, installed by `scripts/install-ci-tools.py`, which checks each Go module checksum or file SHA-256 before installing | by hand |
+| actionlint 1.7.12, cosign 3.1.4 (linux/amd64, and darwin/arm64 for the local rehearsal), crane 0.22.1, helm 4.2.4, kubectl 1.36.4, the Semgrep image 1.183.0 and BuildKit 0.34.2 (by digest), the Semgrep rules commit | `scripts/ci-tools.lock.json`, installed by `scripts/install-ci-tools/main.go`, which checks each Go module checksum or file SHA-256 before installing | by hand |
 
 `scripts/check-pinned-deps.py` checks every workflow and local action (every `uses:` by commit SHA with its tag, every image by digest), so a moving reference fails the static job. The repository also refuses to run an action that is not pinned by SHA.
 
@@ -334,7 +334,7 @@ Two builds of one commit from empty Go caches, on one machine, gave byte-identic
 
 **What runs when it is on**, in the publish job only (the only job with `id-token: write` and `attestations: write`), after `scripts/publish-release-image.sh` has checked the pushed digest, so only that digest is signed:
 
-1. The pinned cosign (`scripts/ci-tools.lock.json`, installed by `scripts/install-ci-tools.py` like crane).
+1. The pinned cosign (`scripts/ci-tools.lock.json`, installed by `scripts/install-ci-tools/main.go` like crane).
 2. The scan jobs' SBOMs (`release-scan-*` artifacts), the ones their replay passed. Each scan leg states its SBOM's SHA-256 as a job output of its own (`sbom-linux-amd64-sha256`, `sbom-linux-arm64-sha256`).
 3. `scripts/sign-release-image.sh`: it refuses an SBOM whose SHA-256 differs from the one its scan leg stated, before anything is signed; then `cosign sign --recursive` on the **index digest** (never a tag), which also signs both platform manifests, with the annotations `org.opencontainers.image.version=<version>` and `org.opencontainers.image.revision=<commit>`; then `cosign attest --type cyclonedx` of each platform's SBOM on that platform's manifest digest; then it verifies every signature and attestation with the exact identity before it succeeds.
 4. `actions/attest-build-provenance` on the index digest, pushed to the registry next to the image (SLSA provenance v1, signed by the same identity).

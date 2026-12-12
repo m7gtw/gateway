@@ -21,7 +21,7 @@
 /scripts/security-inputs.lock.json @m7gtw/maintainers
 /scripts/ci-tools.lock.json @m7gtw/maintainers
 /scripts/install-security-tools.sh @m7gtw/maintainers
-/scripts/install-ci-tools.py @m7gtw/maintainers
+/scripts/install-ci-tools/main.go @m7gtw/maintainers
 /scripts/security-scan.sh @m7gtw/maintainers
 /scripts/security_*.py @m7gtw/maintainers
 /scripts/check-security-inputs.py @m7gtw/maintainers

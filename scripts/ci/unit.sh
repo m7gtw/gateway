@@ -23,7 +23,7 @@ scripts)
   python3 scripts/test_sandbox.py
   python3 scripts/test_gate_fix.py
   python3 scripts/test_normalize_mtimes.py
-  go test ./scripts/go-coverage
+  go test ./scripts/go-coverage ./scripts/install-ci-tools
   go test ./scripts/go-test-times
   python3 -m unittest discover -s scripts -p test_test_services.py
   python3 -m unittest discover -s scripts -p test_go_test_shards.py

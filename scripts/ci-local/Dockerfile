@@ -8,7 +8,7 @@
 # scripts/sandbox.py builds it from a context it writes itself, from the
 # main checkout (the harness) alone, never from a tree under test: this file,
 # the tool locks and installers (scripts/ci-tools.lock.json,
-# scripts/security-inputs.lock.json, scripts/install-ci-tools.py,
+# scripts/security-inputs.lock.json, scripts/install-ci-tools/main.go,
 # scripts/install-security-tools.sh, scripts/check-malicious-packages.py,
 # scripts/openapi-validation-requirements.lock) and a package lock with only
 # the console's Playwright. Nothing else of the repository and no credential
@@ -66,8 +66,8 @@ RUN sed -i 's|http://deb.debian.org|https://deb.debian.org|' /etc/apt/sources.li
 COPY scripts/ /tmp/tools/scripts/
 WORKDIR /tmp/tools
 RUN export GOCACHE=/tmp/tools/go-build GOPATH=/tmp/tools/go \
- && python3 scripts/install-ci-tools.py --dir /opt/m7gtw-tooling/ci-bin helm kubectl \
- && python3 scripts/install-ci-tools.py --dir /opt/m7gtw-tooling/hygiene-bin gitleaks actionlint \
+ && go run scripts/install-ci-tools/main.go --dir /opt/m7gtw-tooling/ci-bin helm kubectl \
+ && go run scripts/install-ci-tools/main.go --dir /opt/m7gtw-tooling/hygiene-bin gitleaks actionlint \
  && python3 -m venv /opt/m7gtw-tooling/openapi \
  && /opt/m7gtw-tooling/openapi/bin/python -m pip install --quiet --disable-pip-version-check --no-cache-dir \
       --require-hashes --only-binary=:all: -r scripts/openapi-validation-requirements.lock \

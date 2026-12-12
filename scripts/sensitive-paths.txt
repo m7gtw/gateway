@@ -115,7 +115,7 @@ workflows | scripts/sensitive-paths.txt
 release | scripts/*release*.sh
 release | scripts/*release*.py
 release | scripts/backport.sh
-release | scripts/install-ci-tools.py
+release | scripts/install-ci-tools/main.go
 release | scripts/ci-tools.lock.json
 release | scripts/security-inputs.lock.json
 release | release/licensing/**
