@@ -60,6 +60,32 @@ jobs:
           SECURITY_SCAN_PART: ${{ matrix.part }}
         run: PATH="$HOME/.cache/m7gtw-tooling/ci-bin:$PATH" scripts/security-scan.sh
 
+  maintenance:
+    name: Schedule regression for changed maintenance branches
+    if: github.event_name == 'schedule' && github.repository == 'm7gtw/gateway'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read # list release branch heads without checking them out
+      actions: write # dispatch ci.yml on maintenance heads awaiting full regression
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          gh api --paginate "repos/$REPO/git/matching-refs/heads/release/" \
+            --jq '.[] | [.ref, .object.sha] | @tsv' > "$RUNNER_TEMP/maintenance-refs"
+          while IFS=$'\t' read -r ref sha; do
+            [[ "$ref" == refs/heads/release/* && "$sha" =~ ^[0-9a-f]{40}$ ]]
+            branch=${ref#refs/heads/}
+            previous=$(gh api --method GET "repos/$REPO/actions/workflows/ci.yml/runs" \
+              -f event=workflow_dispatch -f branch="$branch" -f head_sha="$sha" \
+              --jq '[.workflow_runs[] | select(.display_title == "Extended regression" and .conclusion != "cancelled")] | length')
+            if [[ "$previous" == 0 ]]; then
+              gh workflow run ci.yml --repo "$REPO" --ref "$branch" -f extended=true
+            fi
+          done < "$RUNNER_TEMP/maintenance-refs"
+
   record:
     name: Daily release record
     if: github.repository == 'm7gtw/gateway'
@@ -77,8 +103,8 @@ jobs:
 
   report:
     name: Open an issue when the daily run failed
-    needs: [advisories, record]
-    if: ${{ always() && github.repository == 'm7gtw/gateway' && (needs.advisories.result != 'success' || needs.record.result != 'success') }}
+    needs: [advisories, record, maintenance]
+    if: ${{ always() && github.repository == 'm7gtw/gateway' && (needs.advisories.result != 'success' || needs.record.result != 'success' || needs.maintenance.result == 'failure') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -87,7 +113,7 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
-          RESULT: security scan ${{ needs.advisories.result }}, release record ${{ needs.record.result }}
+          RESULT: security scan ${{ needs.advisories.result }}, release record ${{ needs.record.result }}, maintenance scheduling ${{ needs.maintenance.result }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           COMMIT: ${{ github.sha }}
         run: |

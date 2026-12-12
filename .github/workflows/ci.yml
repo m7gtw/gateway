@@ -21,6 +21,7 @@
 # the pull request, from a clean tree with no cache; the tag publishes those
 # bytes (release.yml) and nothing builds them again.
 name: CI
+run-name: ${{ inputs.extended && 'Extended regression' || github.event.pull_request.title || format('CI on {0}', github.ref_name) }}
 
 on:
   push:
@@ -45,7 +46,7 @@ permissions: {}
 # A newer push to a pull request cancels its running checks. Pushes to main
 # queue and are never cancelled: the scheduled suite uses its own group.
 concurrency:
-  group: ci-${{ github.ref }}-${{ (github.event_name == 'schedule' || inputs.extended) && 'extended' || 'delivery' }}
+  group: ci-${{ github.event_name == 'push' && github.run_id || github.ref }}-${{ (github.event_name == 'schedule' || inputs.extended) && 'extended' || 'delivery' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 defaults:
@@ -611,9 +612,12 @@ jobs:
       - name: Confirm edited generated pages survive the site build
         env:
           BASE: ${{ github.event.pull_request.base.sha || inputs.base || github.event.before }}
-        if: github.event_name == 'pull_request' || inputs.base != ''
         run: |
-          git diff --no-renames --name-only -z "$BASE" HEAD -- docs-site/src/content/docs > "$RUNNER_TEMP/changed-pages"
+          if [[ -n "$BASE" ]] && git merge-base --is-ancestor "$BASE" HEAD 2>/dev/null; then
+            git diff --no-renames --name-only -z "$BASE" HEAD -- docs-site/src/content/docs > "$RUNNER_TEMP/changed-pages"
+          else
+            git ls-files -z -- docs-site/src/content/docs > "$RUNNER_TEMP/changed-pages"
+          fi
           while IFS= read -r -d '' page; do
             if [[ -n "$(git status --porcelain --untracked-files=all -- "$page")" ]]; then
               echo "::error::The site generator overwrote $page. Edit its source under docs/."
