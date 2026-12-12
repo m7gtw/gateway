@@ -514,7 +514,42 @@ export function probeLayout(options) {
     ...seenText.map((item) => ({ ...item, text: true })),
     ...controls.map((el) => ({ el })),
   ]);
-  const sweep = () => {
+  // Asking the browser where each line is, for everything still pending at
+  // every scroll position, is what made a long page slow: the cost was the
+  // lines of the page times its screens (the benchmark page, 8,900 pieces of
+  // text and 75 positions, took 1.6 of the probe's 1.9 s, and the six audits
+  // after one test ran past the fixture's 60 s on a CI runner; it now takes
+  // 0.4 of 0.7 s). So a piece is asked only where the answer can differ from
+  // one already had:
+  // - Scrolling the window moves everything by the same amount, except what
+  //   is fixed or sticky or inside such a box. For the rest (`rigid`), the
+  //   place of its lines in the document is kept from the first time they
+  //   are measured (`span`), and a position where they are all above or
+  //   below the window is skipped: every point of theirs would have been
+  //   refused as out of the window anyway.
+  // - Scrolling an area inside the page moves only what the area holds.
+  //   What lies outside is where it was with the window at its own position
+  //   (`rest`, kept from that pass for what is not rigid), already asked; it
+  //   is asked again only if it sits at the height of the area's box, where
+  //   what the area shows on top of it can change.
+  const root = document.scrollingElement;
+  const rigidity = new Map();
+  const rigid = (el) => {
+    if (!el || el === document.documentElement) return true;
+    let value = rigidity.get(el);
+    if (value === undefined) {
+      const position = css(el).position;
+      value =
+        position !== "fixed" &&
+        position !== "sticky" &&
+        rigid(el.parentElement);
+      rigidity.set(el, value);
+    }
+    return value;
+  };
+  const sweep = (area, resting) => {
+    const windowTop = root.scrollTop;
+    const box = area === root ? null : area.getBoundingClientRect();
     for (const item of pending) {
       const { el } = item;
       // The hit test passes through an element that takes no pointer
@@ -523,7 +558,28 @@ export function probeLayout(options) {
         pending.delete(item);
         continue;
       }
+      // Its lines in the window, from where they are in the document. Not
+      // of what the scrolled area holds: that has just moved.
+      const outside = !box || !area.contains(el);
+      if (outside && item.span) {
+        const top = item.span.top - windowTop;
+        const bottom = item.span.bottom - windowTop;
+        if (bottom < -2 || top > vh + 2) continue;
+        if (box && (bottom < box.top - 2 || top > box.bottom + 2)) continue;
+      } else if (outside && box && item.rest) {
+        const { top, bottom } = item.rest;
+        if (bottom < box.top - 2 || top > box.bottom + 2) continue;
+      }
       const rects = item.text ? lines(item.node) : [el.getBoundingClientRect()];
+      if (item.span === undefined || (resting && !item.span)) {
+        const top = Math.min(...rects.map((r) => r.top));
+        const bottom = Math.max(...rects.map((r) => r.bottom));
+        if (item.span === undefined)
+          item.span = rigid(el)
+            ? { top: top + windowTop, bottom: bottom + windowTop }
+            : null;
+        if (resting && !item.span) item.rest = { top, bottom };
+      }
       let done = rects.length > 0;
       let under = null;
       for (const r of rects) {
@@ -567,12 +623,18 @@ export function probeLayout(options) {
     const start = area.scrollTop;
     const page = Math.max(200, area.clientHeight * 0.8);
     const end = area.scrollHeight - area.clientHeight;
+    let rested = false;
     for (let at = 0, steps = 0; steps < 16; at += page, steps++) {
       area.scrollTop = Math.min(at, end);
-      sweep();
+      const resting = area === root && area.scrollTop === start;
+      if (resting) rested = true;
+      sweep(area, resting);
       if (at >= end) break;
     }
     area.scrollTop = start;
+    // The areas inside are measured with the window where the test left it,
+    // so the window is asked there too when no step stopped on it.
+    if (area === root && !rested) sweep(area, true);
   }
   for (const key of ["outside", "sideways", "cut", "spill", "covered"])
     out[key] = [...new Set(out[key])];

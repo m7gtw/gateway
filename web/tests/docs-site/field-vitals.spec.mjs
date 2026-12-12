@@ -159,6 +159,10 @@ for (const [path, type] of pages) {
         expect(d[k] % 100, k).toBe(0);
         expect(d[k], k).toBeLessThan(10000);
       }
+    // The landing's CLS was 1.0 here on a busy runner (four daily runs in
+    // five on 2026-12-12) while its background was on screen before the
+    // page had all arrived; the cause is fixed in the page (landing.css) and
+    // has its own test, on any machine, in vitals.spec.mjs.
     // Chromium measures all five. WebKit has no layout-shift entries and
     // leaves CLS out instead of sending a false 0; and a response this test
     // fulfils has responseStart 0 there (a real one does not), so TTFB is

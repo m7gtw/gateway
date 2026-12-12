@@ -1,3 +1,4 @@
+import http from "node:http";
 import { test, expect } from "../browser/audited.mjs";
 
 // Lab vitals on the slow-phone profile of the frontend performance skill
@@ -13,6 +14,10 @@ import { test, expect } from "../browser/audited.mjs";
 // the Quickstart's median LCP 656-748 ms, longest task 0-54 ms; CLS 0 on both.
 // The budgets leave room for a slower machine without hiding a real
 // regression (a blocking script or a block that shows late fails).
+// They are measured alone: the suite runs one test at a time
+// (playwright.docs.config.mjs), because the 4x slowdown multiplies by four
+// every millisecond the page's thread waits for a CPU that another test is
+// using, and that wait is the runner's, not the page's.
 // Also here: the regressions of the optimizations adopted with the gate.
 
 const slowPhone = {
@@ -227,4 +232,110 @@ test("the landing, the docs and the blog come back from the back/forward cache",
     await context.close();
   }
   await browser.close();
+});
+
+// The landing's background sits at shares of the page's height, so it must
+// not be on screen while the page is still growing: a browser paints what it
+// has while the rest of the HTML arrives, and each paint would move every
+// ribbon, the whole screen at once. That is what the field report of a busy
+// CI runner showed as a CLS of 1.0 (four daily runs in five on 2026-12-12),
+// and what a visitor on a slow connection gets. Here the HTML arrives in two
+// parts through a server of the test's own; the second part is held until
+// the first one is painted, so the page is seen growing on any machine.
+test("the landing's background does not move while the page is still arriving", async ({
+  page,
+  browserName,
+}, info) => {
+  test.skip(
+    browserName !== "chromium",
+    "layout-shift entries are a Chromium feature",
+  );
+  const origin = info.project.use.baseURL;
+  let release;
+  const painted = new Promise((resolve) => (release = resolve));
+  let cut = -1;
+  const server = http.createServer(async (request, response) => {
+    try {
+      const upstream = await fetch(origin + request.url);
+      const body = Buffer.from(await upstream.arrayBuffer());
+      const headers = {};
+      for (const name of ["content-type", "content-security-policy"])
+        if (upstream.headers.has(name))
+          headers[name] = upstream.headers.get(name);
+      response.writeHead(upstream.status, headers);
+      if (request.url !== "/") return response.end(body);
+      // The header and the hero first; the features and everything below
+      // them once that is painted.
+      const features = body.indexOf('id="features"');
+      cut = features < 0 ? -1 : body.lastIndexOf("<", features);
+      if (cut < 0) return response.end(body);
+      response.write(body.subarray(0, cut));
+      await painted;
+      response.end(body.subarray(cut));
+    } catch {
+      response.destroy();
+    }
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  try {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.addInitScript(() => {
+      window.__shifts = [];
+      new PerformanceObserver((list) => {
+        for (const e of list.getEntries())
+          if (!e.hadRecentInput)
+            window.__shifts.push({
+              value: e.value,
+              moved: (e.sources || []).map((s) =>
+                s.node?.tagName
+                  ? `${s.node.tagName.toLowerCase()}.${s.node.className}`
+                  : "?",
+              ),
+            });
+      }).observe({ type: "layout-shift", buffered: true });
+    });
+    await page.goto(`http://127.0.0.1:${server.address().port}/`, {
+      waitUntil: "commit",
+    });
+    await page.waitForFunction(() =>
+      performance
+        .getEntriesByType("paint")
+        .some((e) => e.name === "first-contentful-paint"),
+    );
+    const partial = await page.evaluate(() => ({
+      state: document.readyState,
+      height: document.querySelector(".c-pg").offsetHeight,
+    }));
+    expect(cut, "the landing has its features section").toBeGreaterThan(0);
+    expect(partial.state).toBe("loading");
+    release();
+    await page.waitForLoadState("load");
+    // Two frames, so the paint of the whole page has been measured.
+    const whole = await page.evaluate(
+      () =>
+        new Promise((resolve) =>
+          requestAnimationFrame(() =>
+            requestAnimationFrame(() =>
+              resolve({
+                height: document.querySelector(".c-pg").offsetHeight,
+                shifts: window.__shifts,
+                background: getComputedStyle(document.querySelector(".c-aur"))
+                  .display,
+              }),
+            ),
+          ),
+        ),
+    );
+    // The page did grow after its first paint, by several screens.
+    expect(whole.height).toBeGreaterThan(partial.height + 3 * 720);
+    // The landing's own CLS budget (above), for the whole load.
+    const cls = whole.shifts.reduce((sum, shift) => sum + shift.value, 0);
+    expect(cls, `CLS ${JSON.stringify(whole.shifts)}`).toBeLessThan(0.05);
+    // And the background is there once the page is whole.
+    expect(whole.background).toBe("block");
+  } finally {
+    release();
+    server.closeAllConnections();
+    await new Promise((resolve) => server.close(resolve));
+  }
 });

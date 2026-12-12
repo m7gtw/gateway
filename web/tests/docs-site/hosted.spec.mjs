@@ -36,31 +36,42 @@ const pages = [
   "/docs/benchmarks/reproduction/",
 ];
 
-for (const theme of ["light", "dark"])
-  for (const width of [1440, 390])
-    test(`pages render whole in the ${theme} theme at ${width}px`, async ({
+// One test per page and theme, so each has its own time and its own audit
+// at the end (of that page, at the three widths in both themes). They were
+// one test per theme and width that walked the five pages and ended on the
+// last, the benchmark page, the longest of the site: the audit after it, six
+// passes over that one page, took 21 s on two CPUs beside the test's own
+// 7 s, and ran past the fixture's 60 s on the CI runners (2026-12-12: "Fixture
+// layoutAudit timeout of 60000ms exceeded during teardown", all four tests
+// on one branch). A page that grows now slows only its own tests, the page
+// that is slow is named by the test that fails, and the four other pages
+// get the audit at the end too. On the same two CPUs the benchmark page's
+// test takes 3 s and the audit after it about 8 s; the ten tests take 49 s
+// one at a time, where the four took 72 s one at a time and 55 s two at a
+// time.
+for (const path of pages)
+  for (const theme of ["light", "dark"])
+    test(`${path} renders whole in the ${theme} theme at 1440 and 390 px`, async ({
       page,
     }) => {
       const problems = watch(page);
-      await page.setViewportSize({ width, height: 900 });
       await page.addInitScript(
         (value) => window.localStorage.setItem("starlight-theme", value),
         theme,
       );
-      for (const path of pages) {
+      for (const width of [1440, 390]) {
+        await page.setViewportSize({ width, height: 900 });
         const response = await page.goto(path);
-        expect(response.status(), path).toBe(200);
+        expect(response.status(), `${width}px`).toBe(200);
         await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
         expect(
           await page.evaluate(
             () => getComputedStyle(document.body).backgroundColor,
           ),
-          path,
+          `${width}px`,
         ).toBe(background[theme]);
         await expect(page.locator("h1")).toHaveCount(1);
-        expect(await auditLayout(page), `${path} ${theme} ${width}px`).toEqual(
-          [],
-        );
+        expect(await auditLayout(page), `${width}px`).toEqual([]);
       }
       expect(problems).toEqual([]);
     });

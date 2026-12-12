@@ -13,7 +13,19 @@ const port = Number(process.env.DOCS_HOSTED_PORT || 4392);
 export default defineConfig({
   testDir: "./tests/docs-site",
   fullyParallel: true,
-  workers: 2,
+  // One worker: these specs measure the page with the CPU the browser gets,
+  // a browser is several processes and the CI runners have two to four CPUs.
+  // The lab vitals slow the page's thread four times, so every millisecond
+  // it waits for a CPU counts four: alone on one CPU the landing's longest
+  // task was 0 to 93 ms and no page blocked; beside a second test it was 79
+  // to 217 ms and the Quickstart blocked for up to 204 ms (the daily run of
+  // 2026-12-12 saw 291 ms against 250, and 209 ms against 200). Two WebKit
+  // phones on the landing at once ran past their timeouts as well: six of
+  // the suite's 114 tests failed on two CPUs with two workers, none with
+  // one. The suite is split by --shard instead (eight jobs in the daily
+  // run); whole, on two CPUs, it takes 15.3 minutes with one worker and
+  // 11.0 with two.
+  workers: 1,
   timeout: 60_000,
   reporter: "list",
   outputDir: "test-results/docs-site",
