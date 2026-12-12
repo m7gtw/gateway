@@ -15379,6 +15379,57 @@ paths:
         '409': {description: Stale version or YAML-owned key}
         '413': {description: Request body exceeds 4 KiB}
         '503': {description: Storage unavailable; reload before retrying an uncertain write}
+  /api/v1/admin/keys/{id}/cache-group:
+    get:
+      tags: [Keys]
+      operationId: getAPIKeyCacheGroup
+      security: [{adminSession: []}]
+      description: Read a key's cache group and its version; cache_group is empty when the key has none. enabled says whether the setting is read (cache_groups on). Requires identity_management and keys:read with current team scope; YAML keys are read-only. No query parameters accepted.
+      parameters:
+        - {in: path, name: id, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: Private no-store setting
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/KeyCacheGroup'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {description: Key not visible or identity management disabled}
+        '503': {description: Storage unavailable}
+    put:
+      tags: [Keys]
+      operationId: setAPIKeyCacheGroup
+      security: [{adminSession: []}]
+      description: Set or remove (empty string) a managed key's cache group with its current version. With a group and cache_groups on, every chat request of the key reads and writes the chat answer cache in that group alone, inside the key's organization and team; a request naming another group answers 400 cache_group_mismatch. Global administrator, or team_admin for keys of the teams they administer (other keys answer 404). Versioned and audited (key.cache_group); may be stored while cache_groups is off. YAML keys return 409. No query parameters accepted.
+      parameters:
+        - {in: path, name: id, required: true, schema: {type: string}}
+        - {$ref: '#/components/parameters/CSRFToken'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [version, cache_group]
+              properties:
+                version: {type: integer, format: int64, minimum: 0}
+                cache_group: {type: string, maxLength: 100, pattern: '^[A-Za-z0-9._/-]*$', description: "1 to 100 characters of letters, digits, '.', '_', '/' and '-'; empty removes the key's group"}
+      responses:
+        '200':
+          description: Updated setting
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/KeyCacheGroup'}
+        '400': {description: "invalid_cache_group: missing or unknown fields, or a name outside the rule"}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {description: Managed key not visible or identity management disabled}
+        '409': {description: Stale version or YAML-owned key}
+        '413': {description: Request body exceeds 4 KiB}
+        '503': {description: Storage unavailable; reload before retrying an uncertain write}
   /api/v1/admin/keys/{id}/require:
     put:
       tags: [Keys]
@@ -18212,6 +18263,7 @@ paths:
       operationId: createChatCompletion
       parameters:
         - {$ref: '#/components/parameters/CacheControlRequest'}
+        - {$ref: '#/components/parameters/CacheGroupRequest'}
         - {$ref: '#/components/parameters/GatewayTimeout'}
         - {$ref: '#/components/parameters/UsageTagsHeader'}
         - {$ref: '#/components/parameters/AddGuardrailsHeader'}
@@ -23478,9 +23530,11 @@ paths:
       operationId: purgeSemanticCache
       security:
       - adminSession: []
-      description: "Requires global providers:manage plus CSRF. Deletes every entry, or only those of one alias with ?model= (any name a configured model serves: an alias_of name purges its canonical model; a concrete wildcard name such as openai/gpt-4o purges that name, and the declared openai/* purges every name under the prefix; on Redis both rotate the generation of the declared entry). With PostgreSQL the purge reaches every replica. With distributed_semantic_cache it starts a new Redis generation for the alias (or for every alias): every replica stops reading the old entries on its next lookup, they expire with their TTL, and purged is -1; a Redis failure answers 503."
+      description: "Requires global providers:manage plus CSRF. Deletes every entry, or only those of one alias with ?model= (any name a configured model serves: an alias_of name purges its canonical model; a concrete wildcard name such as openai/gpt-4o purges that name, and the declared openai/* purges every name under the prefix; on Redis both rotate the generation of the declared entry), or, with cache_groups, only those one team stored in one cache group with ?team= and ?group= (on every alias; model is not accepted with them, and with cache_groups off the pair answers 404 so it is never read as a purge of everything). With PostgreSQL the purge reaches every replica. With distributed_semantic_cache it starts a new Redis generation for the alias (or for every alias): every replica stops reading the old entries on its next lookup, they expire with their TTL, and purged is -1; a Redis failure answers 503."
       parameters:
       - {name: model, in: query, required: false, schema: {type: string}, description: "Alias whose entries are deleted; empty deletes all"}
+      - {name: team, in: query, required: false, schema: {type: string}, description: "With group: the team whose cache group is purged"}
+      - {name: group, in: query, required: false, schema: {type: string, minLength: 1, maxLength: 100, pattern: '^[A-Za-z0-9._/-]+$'}, description: "With team: the cache group whose entries are deleted (cache_groups)"}
       responses:
         '200':
           description: Status after the purge, with the number of deleted entries
@@ -23489,7 +23543,8 @@ paths:
               schema: {$ref: '#/components/schemas/SemanticCacheStatus'}
         '401': {description: Authentication required}
         '403': {description: Role or resource forbidden}
-        '404': {description: "Feature disabled, or model_not_found: no configured model serves ?model=, so the purge would invalidate nothing"}
+        '400': {description: "invalid_cache_group: ?group= is outside the name rule; invalid_request: ?team= is missing or malformed, or ?model= was sent with a group"}
+        '404': {description: "Feature disabled (semantic_cache, or cache_groups for a purge by group), or model_not_found: no configured model serves ?model=, so the purge would invalidate nothing"}
         '503': {description: Purge could not be confirmed}
   /api/v1/admin/jwt-bindings:
     get:
@@ -26617,6 +26672,11 @@ components:
       in: header
       schema: {type: string}
       description: "Chat answer cache directives (semantic_cache): no-cache skips the lookup and stores the new answer; no-store looks up and does not store; with cache_only_requests, only-if-cached answers from the cache or with 504 cache_miss_only_if_cached and never calls a provider (with no-cache it always answers 504)."
+    CacheGroupRequest:
+      name: X-Gateway-Cache-Group
+      in: header
+      schema: {type: string, minLength: 1, maxLength: 100, pattern: '^[A-Za-z0-9._/-]+$'}
+      description: "Cache group of the request (cache_groups): the chat answer cache is read and written in that group alone, inside the key's organization and team; a request in a group never reads the default space or another group. The body field cache.group is read when the header is absent. A name outside the rule, or a repeated header, answers 400 invalid_cache_group; a group other than the key's cache_group answers 400 cache_group_mismatch. The answer echoes the group in X-Gateway-Cache-Group. Ignored while cache_groups is off."
     GatewayTimeout:
       name: X-Gateway-Timeout-Ms
       in: header
@@ -36286,6 +36346,16 @@ components:
         cache_only: {type: boolean, description: "Every inference request of the key is answered from the chat answer cache or refused with 504"}
         version: {type: integer, format: int64, minimum: 0}
         enabled: {type: boolean, description: "cache_only_requests is on, so the setting is read"}
+    KeyCacheGroup:
+      type: object
+      additionalProperties: false
+      required: [id, source, cache_group, version, enabled]
+      properties:
+        id: {type: string}
+        source: {type: string, enum: [yaml, console]}
+        cache_group: {type: string, maxLength: 100, description: "The cache group of every chat request of the key; empty when the request chooses"}
+        version: {type: integer, format: int64, minimum: 0}
+        enabled: {type: boolean, description: "cache_groups is on, so the setting is read"}
     KeySourceCIDRPolicy:
       type: object
       additionalProperties: false
@@ -41724,6 +41794,7 @@ components:
               allowed_source_cidrs: {$ref: '#/components/schemas/SourceCIDRList'}
               source_cidr_version: {type: integer, const: 0, description: 'YAML source policy is read-only.'}
               cache_only: {type: boolean, description: 'keys[].cache_only: with cache_only_requests, every inference request of the key is answered from the chat answer cache or refused with 504.'}
+              cache_group: {type: string, description: 'keys[].cache_group: with cache_groups, the cache group of every chat request of the key; empty when the request chooses.'}
         providers:
           type: array
           items:

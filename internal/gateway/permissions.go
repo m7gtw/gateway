@@ -68,6 +68,8 @@ var controlRoutePermissions = map[string]string{
 	"PUT /api/admin/keys/{id}/stream-settle":         "keys:manage",
 	"GET /api/admin/keys/{id}/cache-only":            "keys:read",
 	"PUT /api/admin/keys/{id}/cache-only":            "keys:manage",
+	"GET /api/admin/keys/{id}/cache-group":           "keys:read",
+	"PUT /api/admin/keys/{id}/cache-group":           "keys:manage",
 	"GET /api/admin/saml/settings":                   "users:manage",
 	"PUT /api/admin/saml/settings":                   "users:manage",
 	"DELETE /api/admin/saml/settings":                "users:manage",

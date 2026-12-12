@@ -235,6 +235,13 @@ func (s *Server) serveChat(w http.ResponseWriter, r *http.Request, k *config.Key
 	// Decided before any step that calls the gateway on this request's
 	// behalf (a summary, an allowance fallback), which inherit it.
 	r, cacheOnly := s.markCacheOnly(r, k)
+	// The request's cache group, decided as early for the same reason: a
+	// name outside the rule, or another group than the key's, is refused
+	// here, before any lookup.
+	r, cacheGroup, ok := s.markCacheGroup(w, r, k, call.body)
+	if !ok {
+		return
+	}
 	// Preserve ambiguity checks on the client bytes before replacing messages.
 	if config.ModelHasSystemPrompt(call.model) {
 		raw := call.quotaPayload
@@ -351,7 +358,12 @@ func (s *Server) serveChat(w http.ResponseWriter, r *http.Request, k *config.Key
 		return
 	}
 	cacheStarted := spanNow(r)
-	cached := s.prepareSemanticCache(r, k, alias, model, body, messages, cacheOnly != "")
+	cached := s.prepareSemanticCache(r, k, alias, model, body, messages, cacheOnly != "", cacheGroup)
+	if cacheGroup != "" && (cached != nil || cacheOnly != "") {
+		// The group the lookup ran in, on a hit, a miss and a cache-only
+		// refusal alike; the cache key itself is never shown.
+		w.Header().Set(cacheGroupHeader, cacheGroup)
+	}
 	if cached != nil && !cacheStarted.IsZero() {
 		kind := "semantic"
 		if cached.hit != nil && cached.exact {

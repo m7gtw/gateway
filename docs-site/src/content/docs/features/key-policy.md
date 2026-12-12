@@ -241,6 +241,10 @@ Omit it for no expiration. A static deadline is startup-owned and read-only in t
 
 A key can be limited to answers the chat answer cache already holds, for a CI suite that replays recorded answers and must never spend. Set `keys[].cache_only: true` in YAML, or use **Virtual keys → Manage → Cache-only** (`PUT /api/v1/admin/keys/{id}/cache-only`) for a console key. It needs the `cache_only_requests` flag; the behaviour, the `504` a miss answers and the routes it covers are in [cache-only requests](/docs/features/semantic-cache/#cache-only-requests).
 
+## Cache group of a key
+
+A key can be bound to one [cache group](/docs/features/semantic-cache/#cache-groups), so its chat requests store and replay answers in that group alone and cannot name another. Set `keys[].cache_group: <name>` in YAML, or use **Virtual keys → Manage → Cache group** (`PUT /api/v1/admin/keys/{id}/cache-group`) for a console key. It needs the `cache_groups` flag; the name rule, the `400` another group answers and the purge are in [the key group](/docs/features/semantic-cache/#the-key-group).
+
 ## Recovery
 
 Authentication always applies credential expiry, parent/team revocation, ownership, route/model rights and existing cache visibility. Pending prepared credentials never authenticate. No policy makes an expired or revoked credential valid again. See [rotation](/docs/features/key-rotation/) for lost-response recovery, cancellation and the safe handoff sequence.
@@ -254,3 +258,5 @@ Every route below needs a console session or an admin Bearer token, the role's p
 | `PUT /api/v1/admin/keys/{id}/tags` | Replaces a key's static metadata tags; `{}` clears them |
 | `GET /api/v1/admin/keys/{id}/cache-only` | Reads a key's [cache-only setting](#cache-only-keys) and its version |
 | `PUT /api/v1/admin/keys/{id}/cache-only` | Sets a console key's cache-only setting with its current version |
+| `GET /api/v1/admin/keys/{id}/cache-group` | Reads a key's [cache group](#cache-group-of-a-key) and its version |
+| `PUT /api/v1/admin/keys/{id}/cache-group` | Sets or removes a console key's cache group with its current version |

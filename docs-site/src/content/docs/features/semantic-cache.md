@@ -17,6 +17,7 @@ A chat question that was already answered can come back from the cache, without 
 | `exact_chat_cache` | Stricter key, per-request lifetime and zero-cost hits | [Exact chat cache rules](#exact-chat-cache-rules) |
 | `chat_cache_cross_tenant` | Honors `share` past the team | [Exact chat cache rules](#exact-chat-cache-rules) |
 | `cache_only_requests` | Requests and keys that are answered from the cache or refused, never sent to a provider | [Cache-only requests](#cache-only-requests) |
+| `cache_groups` | Named groups that store and replay their answers apart from everything else | [Cache groups](#cache-groups) |
 | `distributed_semantic_cache` | Keeps the cache in Redis instead of PostgreSQL | [Shared across replicas on Redis](#shared-across-replicas-on-redis) |
 
 ### `semantic_cache` flag
@@ -103,6 +104,7 @@ Input guardrails, quota and usage recording run before the lookup. A blocked pro
 | `X-Gateway-Cache-Kind` | `exact` or `semantic` |
 | `X-Gateway-Cache-Similarity` | similarity of the semantic hit, to 4 decimal places |
 | `X-Gateway-Provider` | provider that generated the stored answer |
+| `X-Gateway-Cache-Group` | with `cache_groups`: the [cache group](#cache-groups) the lookup ran in; absent for a request without a group |
 
 - **id:** a hit gets a new `id` and `created`.
 - **Stream:** with `stream: true`, the answer comes back as SSE chunks, with `usage` when `stream_options.include_usage` asks for it, and ends in `[DONE]`.
@@ -128,6 +130,7 @@ Aliases with an output guardrail do not store streams: the stream does not go th
 | `Cache-Control: no-store` | looks up, but does not store |
 | `X-Gateway-Cache: bypass` | neither looks up nor stores |
 | `Cache-Control: only-if-cached` | with `cache_only_requests`: answers from the cache or with `504`, never calls a provider ([cache-only requests](#cache-only-requests)) |
+| `X-Gateway-Cache-Group: <name>` or body `"cache": {"group": "<name>"}` | with `cache_groups`: looks up and stores in that group alone ([cache groups](#cache-groups)) |
 | body `"cache": {"no-cache": true}` or `{"no-store": true}` | the field is removed before the provider |
 
 ## Storage
@@ -153,7 +156,7 @@ With `distributed_semantic_cache`, see [Shared across replicas on Redis](#shared
 
 ### Status, metric and purge
 
-- **Routes.** `GET /api/v1/admin/semantic-cache` (`providers:read`) and `DELETE /api/v1/admin/semantic-cache?model=` (`providers:manage`).
+- **Routes.** `GET /api/v1/admin/semantic-cache` (`providers:read`) and `DELETE /api/v1/admin/semantic-cache?model=` (`providers:manage`). With `cache_groups`, `DELETE /api/v1/admin/semantic-cache?team=&group=` [purges one group](#purge-a-group).
 - **Metric.** `gateway_semantic_cache_total{model,result}`, with `result` = `exact_hit`, `semantic_hit`, `miss`, `bypass`, `store`, `dropped`, `error`, `only_if_cached_miss` (a [cache-only request](#cache-only-requests) that found nothing, counted instead of `miss` or `bypass`) or, on Redis only, `skipped` (lookup not attempted while the breaker below is open).
 
 `?model=` takes any name a configured model serves. Answers are stored under the served name: the model, the canonical model of an `alias_of` name, or the concrete name a wildcard alias resolved (`openai/gpt-4o` through `openai/*`).
@@ -439,6 +442,155 @@ Cache-only stops the calls made to answer the request. It does not stop what you
 - Live evaluation capture samples a provider's answer, so a cache hit is never captured and no judge runs for it.
 - An evaluator, experiment or monitor that reads stored traces or the request log can still pick a replayed request and call its judge model. That spend follows the evaluator's own configuration and budget, not the key's `cache_only`.
 
+## Cache groups
+
+A cache group is a named space of the chat answer cache. A request in a group stores its answer there and replays only what that group holds, so a test suite keeps its recordings apart from other suites and from ordinary traffic.
+
+There are two ways to put a request in a group, both behind the operator flag `cache_groups` (off by default, requires `semantic_cache`):
+
+| Way | Who decides | How |
+| --- | --- | --- |
+| Per request | The client | Send `X-Gateway-Cache-Group: <name>`, or the body field `"cache": {"group": "<name>"}` |
+| Per key | An administrator | Set `cache_group` on the key; the client cannot choose another |
+
+A cache group is not the Redis `cache_backend.namespace`. The namespace is one operator setting that separates whole deployments on a shared Redis; a group is chosen per request or per key, inside one deployment and inside one team.
+
+### `cache_groups` flag
+
+| Field | Value |
+| --- | --- |
+| What it does | Honors `X-Gateway-Cache-Group`, the body field `cache.group` and `cache_group` on a key: the request reads and writes the chat answer cache in that group alone |
+| Edition | [Community](/docs/operate/editions/) |
+| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| When on | A request in a group never reads the default space or another group, and a request without a group never reads a group; an invalid name answers `400`; `DELETE /api/v1/admin/semantic-cache?team=&group=` purges one group. No extra provider cost |
+| When off | The header, the body field and a key's stored `cache_group` are not read, and every request uses the default space as before; a purge with `team` or `group` answers `404 feature_disabled` |
+| Requires | `semantic_cache`; to get hits, a `semantic_cache` policy on the alias |
+| Change it | YAML; at run time from the console (**Settings & sources**) or `PUT /api/v1/admin/features/cache_groups` when `feature_management` is on |
+
+```yaml
+features:
+  semantic_cache: true
+  cache_groups: true
+```
+
+### Send a request in a group
+
+```sh
+curl -sS -D - http://localhost:8080/v1/chat/completions \
+  -H "Authorization: Bearer $GATEWAY_KEY" \
+  -H "X-Gateway-Cache-Group: checkout-suite" \
+  -H "Content-Type: application/json" \
+  -d '{"model":"gpt","messages":[{"role":"user","content":"hello"}]}'
+```
+
+The first call answers `X-Gateway-Cache: miss` and stores the answer in `checkout-suite`. The same call again answers `X-Gateway-Cache: hit`. Both carry `X-Gateway-Cache-Group: checkout-suite`, the group the lookup ran in.
+
+| Parameter | Default | Values | Effect |
+| --- | --- | --- | --- |
+| Header `X-Gateway-Cache-Group` | none | A [group name](#group-names) | The group of this request; wins over the body field |
+| Body `cache.group` | none | A [group name](#group-names), as a JSON string | The same, for clients that cannot set headers; the `cache` object is removed before the provider |
+
+An empty header, or a `null` body field, is no group. A header sent twice answers `400`.
+
+### Group names
+
+A name is 1 to 100 characters of letters, digits, `.`, `_`, `/` and `-`. Names are case-sensitive: `Suite` and `suite` are two groups. Anything else answers:
+
+```json
+{"error": {"code": "invalid_cache_group", "message": "A cache group is 1 to 100 characters of letters, digits, '.', '_', '/' and '-'; send one X-Gateway-Cache-Group header or the body field cache.group"}}
+```
+
+The refusal comes before any cache lookup, and no provider is called.
+
+### What a group isolates
+
+| Request | Reads | Writes |
+| --- | --- | --- |
+| No group | The default space | The default space |
+| Group `a` | Group `a` only | Group `a` only |
+| Group `b` | Group `b` only | Group `b` only |
+
+- **No fallback.** A miss in a group is a miss. The gateway never looks in the default space or in another group for it.
+- **Inside the tenant.** The group is one more part of the cache key, after the organization, team and (for `scope: key`) key the key already begins with. It narrows that scope and never replaces it: two teams, or two organizations, that pick the same name have two unrelated groups.
+- **Every match and shape.** Exact matches and matches by meaning stay in the group; JSON answers and replayed streams too; on PostgreSQL and on the Redis backend alike.
+- **Everything else is unchanged.** The alias `ttl`, `Cache-Control` directives, `X-Gateway-Cache-TTL` and the cache's [limits](#limits) apply inside a group as outside it.
+
+### The key group
+
+| Parameter | Default | Values | Effect | Where to set it |
+| --- | --- | --- | --- | --- |
+| `keys[].cache_group` | empty (the request chooses) | A [group name](#group-names) | Every chat request of the key runs in this group | YAML for a declared key; for a console key, `PUT /api/v1/admin/keys/{id}/cache-group` or **Virtual keys → Manage → Cache group** |
+
+```yaml
+keys:
+  - id: ci-replay
+    principal: ci
+    team: platform
+    kind: service_account
+    sha256_env: CI_REPLAY_KEY_SHA256
+    allowed_models: [gpt]
+    scopes: [route:chat]
+    cache_only: true
+    cache_group: checkout-suite
+```
+
+With a group on the key:
+
+| Request sends | Result |
+| --- | --- |
+| No group | The key's group |
+| The key's group | The key's group |
+| Another group | `400 cache_group_mismatch`; nothing is looked up and no provider is called |
+
+A key bound to one suite's recordings therefore cannot be pointed at another's. Together with [`cache_only`](#the-key-setting), a CI key replays its own suite's recordings and can never spend. The setting is read only while `cache_groups` is on; it can be stored with the flag off and starts to apply when the flag is turned on. A name outside the rule is refused when the YAML loads.
+
+**A console key.** `GET /api/v1/admin/keys/{id}/cache-group` returns `cache_group`, its `version` and `enabled` (the flag is on). `PUT` takes `{"cache_group": "checkout-suite", "version": 0}` with the current version; `""` removes the group. A stale version answers `409 version_conflict`, a declared key `409 yaml_owned`, an invalid name `400 invalid_cache_group`. The change is audited (`key.cache_group`) and applies to the key's next request; other replicas follow within the managed-key cache's lifetime.
+
+**Who may change it.** `keys:read` to read, `keys:manage` to write, as a global administrator or a team administrator of the key's team. Another team's key answers `404`.
+
+### Record and replay a suite
+
+1. Turn on `semantic_cache`, `exact_chat_cache`, `cache_only_requests` and `cache_groups`, and give the alias a policy with `scope: team` ([record once, replay in CI](#record-once-replay-in-ci)).
+2. Record: run the suite with an ordinary key of the team and `X-Gateway-Cache-Group: checkout-suite`.
+3. Replay: run it with a key of the same team that has `cache_only: true` and `cache_group: checkout-suite`. A recorded request answers `200`; anything else answers `504 cache_miss_only_if_cached`, with `X-Gateway-Cache-Group` naming the group that was searched.
+4. Record again after a change: [purge the group](#purge-a-group) and repeat step 2.
+
+### Purge a group
+
+`DELETE /api/v1/admin/semantic-cache?team=<team id>&group=<name>` removes that team's entries of that group, on every alias.
+
+```sh
+curl -sS -X DELETE "http://localhost:8080/api/v1/admin/semantic-cache?team=platform&group=checkout-suite" \
+  -H "Authorization: Bearer $GATEWAY_ADMIN_TOKEN"
+```
+
+| Parameter | Required | Values | Effect |
+| --- | --- | --- | --- |
+| `team` | yes | A team ID | The team whose group is purged |
+| `group` | yes | A [group name](#group-names) | The group |
+| `model` | no | Not accepted with `group` | A group purge covers every alias; `400 invalid_request` |
+
+- **Scope.** Only entries the team's keys stored in that group are removed. The same name in another team or organization, other groups and the default space are untouched.
+- **Keys without a team.** A group used by a key that has no team is not reached by `team`; purge the alias with `?model=` instead.
+- **Permission.** `providers:manage`, as for every cache purge; only global roles hold it.
+- **Answer.** The cache status with `purged`: the number of entries removed on PostgreSQL, `-1` on Redis, where the group gets a new generation and its old entries expire with their TTL. A repeated purge removes nothing more.
+- **Both backends.** As for a purge by model, the backend the flag does not select is purged too, best effort (`inactive_purge: failed` when that fails).
+- **Flag off.** `404 feature_disabled`, so a group purge is never read as a purge of everything.
+
+### What is stored and shown
+
+- **The name is not stored with the answers.** It is hashed into the cache key with a keyed digest; PostgreSQL also keeps a 32-byte digest of organization, team and name per grouped answer, which a purge deletes by. Neither can be turned back into the name.
+- **Response.** `X-Gateway-Cache-Group` echoes the group on a hit, a miss and a cache-only `504`. The cache key itself is never shown.
+- **Logs.** The group name is not logged, as the cache key is not. A purge logs `semantic_cache_group_purged` with the team and the count.
+- **Metrics.** `gateway_semantic_cache_total` keeps its `model` and `result` labels. The group is not a label: names are chosen by clients, so a label would have no bound on its values.
+- **Redis.** A group adds no key of its own until it is purged; each purged group then keeps one small generation key.
+
+### Where groups do not apply
+
+- Routes without the chat answer cache (Messages, Responses, generateContent, embeddings and the other native routes) do not read the header or the key's group.
+- An alias without a `semantic_cache` policy has no cache, so a group changes nothing there; the name is still checked.
+- With `chat_cache_cross_tenant` and `share`, a group stays per team: answers stored in a group are replayed only for requests of the same team in the same group.
+
 ## Shared across replicas on Redis
 
 PostgreSQL already shares the cache between replicas that use the same database and `admin.session_key_env`.
@@ -539,7 +691,7 @@ Only lookups open this breaker. These are counted and logged but leave the cache
 
 `GET /api/v1/admin/semantic-cache` reports `backend: redis`, `entries_known: false` and `entries: -1` per alias: there is no reliable inventory without scanning the server.
 
-A purge replaces the alias generation (or the global one with no `?model=`). Every replica stops reading the old answers on its next lookup and they expire with their TTL; the response says `purged: -1`.
+A purge replaces the alias generation (or the global one with no `?model=`); a [purge by group](#purge-a-group) replaces that group's generation. Every replica stops reading the old answers on its next lookup and they expire with their TTL; the response says `purged: -1`.
 
 - **The other backend.** A purge also reaches the backend the flag does not select, best effort, so switching the flag later does not bring back answers you purged. If that second purge fails the response says `inactive_purge: failed` (the answers there expire with their TTL).
 - **Wildcard aliases.** On Redis the generation belongs to the declared models[] entry, so purging one concrete name of a wildcard alias also invalidates the other names that wildcard served (PostgreSQL removes only that name). Purging `openai/*` rotates that wildcard and every declared entry under the prefix, matching the PostgreSQL prefix delete.
@@ -613,9 +765,11 @@ Every route below needs a console session or an admin Bearer token, the role's p
 
 | Route | What it does |
 | --- | --- |
-| `DELETE /api/v1/admin/semantic-cache` | Deletes every chat cache entry, or one alias's with `?model=` |
+| `DELETE /api/v1/admin/semantic-cache` | Deletes every chat cache entry, one alias's with `?model=`, or one team's [cache group](#purge-a-group) with `?team=&group=` |
 | `GET /api/v1/admin/keys/{id}/cache-only` | Reads a key's [cache-only setting](#the-key-setting) and its version |
 | `PUT /api/v1/admin/keys/{id}/cache-only` | Sets a console key's cache-only setting with its current version |
+| `GET /api/v1/admin/keys/{id}/cache-group` | Reads a key's [cache group](#the-key-group) and its version |
+| `PUT /api/v1/admin/keys/{id}/cache-group` | Sets or removes a console key's cache group with its current version |
 
 ## See also
 

@@ -38,6 +38,7 @@ import { ListToolbar } from "./ListToolbar";
 import { matchesSearch, credentialStatus } from "./listFilters";
 import { KeySourceCIDRPanel, SourceCIDRField } from "./KeySourceCIDRPanel";
 import { KeyStreamSettlePanel } from "./KeyStreamSettlePanel";
+import { KeyCacheGroupPanel } from "./KeyCacheGroupPanel";
 import { KeyCacheOnlyPanel } from "./KeyCacheOnlyPanel";
 import { RequestCeilingPanel } from "./RequestCeilingPanel";
 import { parseSourceCIDRDraft } from "./keySourcePolicy";
@@ -112,9 +113,11 @@ export function KeysPage({
   const [sourceTarget, setSourceTarget] = useState<ManagedKey | null>(null);
   // The key whose request ceilings are open.
   const [ceilingKey, setCeilingKey] = useState<ManagedKey | null>(null);
-  // The key whose settle-on-disconnect override is open.
-  const [settleKey, setSettleKey] = useState<ManagedKey | null>(null);
-  const [cacheOnlyKey, setCacheOnlyKey] = useState<ManagedKey | null>(null);
+  // The open setting panel of a key (settle on disconnect, cache-only,
+  // cache group) and the key it is open for: one at a time.
+  const [keySetting, setKeySetting] = useState<
+    [typeof KeyCacheOnlyPanel, ManagedKey] | null
+  >(null);
   const [sourceDraft, setSourceDraft] = useState("");
   const [tagsDraft, setTagsDraft] = useState("");
   const [tagsTarget, setTagsTarget] = useState<ManagedKey | null>(null);
@@ -736,32 +739,21 @@ export function KeysPage({
           onClose={() => setCeilingKey(null)}
         />
       )}
-      {settleKey && config?.features.identity_management && (
-        <KeyStreamSettlePanel
-          key={settleKey.id}
-          keyID={settleKey.id}
-          title={settleKey.alias || settleKey.id}
-          csrf={csrf}
-          canEdit={
-            can(config, "keys:manage") &&
-            ["admin", "team_admin"].includes(config.admin_role)
-          }
-          onClose={() => setSettleKey(null)}
-        />
-      )}
-      {cacheOnlyKey && config?.features.identity_management && (
-        <KeyCacheOnlyPanel
-          key={cacheOnlyKey.id}
-          keyID={cacheOnlyKey.id}
-          title={cacheOnlyKey.alias || cacheOnlyKey.id}
-          csrf={csrf}
-          canEdit={
-            can(config, "keys:manage") &&
-            ["admin", "team_admin"].includes(config.admin_role)
-          }
-          onClose={() => setCacheOnlyKey(null)}
-        />
-      )}
+      {keySetting &&
+        config?.features.identity_management &&
+        (([Panel, k]) => (
+          <Panel
+            key={k.id}
+            keyID={k.id}
+            title={k.alias || k.id}
+            csrf={csrf}
+            canEdit={
+              can(config, "keys:manage") &&
+              ["admin", "team_admin"].includes(config.admin_role)
+            }
+            onClose={() => setKeySetting(null)}
+          />
+        ))(keySetting)}
       {sourceTarget &&
         (sourceTarget.source !== "yaml" || !bootstrapInvalidated) &&
         config &&
@@ -1486,31 +1478,39 @@ export function KeysPage({
                       )}
                       {!k.deleted_at &&
                         config?.features.identity_management &&
-                        config.features.stream_usage && (
-                          <button
-                            className="identity-link"
-                            aria-label={`Settle on disconnect of ${k.alias || k.id}`}
-                            onClick={() => {
-                              setSecret("");
-                              setSettleKey(k);
-                            }}
-                          >
-                            Settle on disconnect
-                          </button>
-                        )}
-                      {!k.deleted_at &&
-                        config?.features.identity_management &&
-                        config.features.semantic_cache && (
-                          <button
-                            className="identity-link"
-                            aria-label={`Cache-only of ${k.alias || k.id}`}
-                            onClick={() => {
-                              setSecret("");
-                              setCacheOnlyKey(k);
-                            }}
-                          >
-                            Cache-only
-                          </button>
+                        (
+                          [
+                            [
+                              "Settle on disconnect",
+                              KeyStreamSettlePanel,
+                              config.features.stream_usage,
+                            ],
+                            [
+                              "Cache-only",
+                              KeyCacheOnlyPanel,
+                              config.features.semantic_cache,
+                            ],
+                            [
+                              "Cache group",
+                              KeyCacheGroupPanel,
+                              config.features.semantic_cache,
+                            ],
+                          ] as const
+                        ).map(
+                          ([name, Panel, on]) =>
+                            on && (
+                              <button
+                                key={name}
+                                className="identity-link"
+                                aria-label={`${name} of ${k.alias || k.id}`}
+                                onClick={() => {
+                                  setSecret("");
+                                  setKeySetting([Panel, k]);
+                                }}
+                              >
+                                {name}
+                              </button>
+                            ),
                         )}
                       {config?.key_policy_view &&
                         k.source === "console" &&
@@ -1658,6 +1658,7 @@ export function KeysPage({
                         <small>
                           {key.principal} · {key.kind}
                           {key.cache_only && " · cache-only"}
+                          {key.cache_group && ` · group ${key.cache_group}`}
                         </small>
                       </div>
                       <span>

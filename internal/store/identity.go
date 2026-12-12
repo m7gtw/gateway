@@ -30,14 +30,14 @@ type TeamPolicyView = identityrepo.TeamPolicyView
 
 type ManagedKey = identityrepo.ManagedKey
 
-const managedKeyColumns = `id,alias,kind,principal,team_id,allowed_models,scopes,created_at,expires_at,revoked_at,coalesce(owner_kind,''),coalesce(owner_id,''),owner_version,require_end_user,required_tags,require_version,allowed_source_cidrs,source_cidr_version,tags,tags_version,disabled_at,stream_settle_on_disconnect,stream_settle_version,cache_only,cache_only_version`
+const managedKeyColumns = `id,alias,kind,principal,team_id,allowed_models,scopes,created_at,expires_at,revoked_at,coalesce(owner_kind,''),coalesce(owner_id,''),owner_version,require_end_user,required_tags,require_version,allowed_source_cidrs,source_cidr_version,tags,tags_version,disabled_at,stream_settle_on_disconnect,stream_settle_version,cache_only,cache_only_version,cache_group,cache_group_version`
 
 func scanManagedKey(row pgx.Row) (ManagedKey, error) {
 	var k ManagedKey
 	var ownerKind, ownerID string
 	var requireEndUser bool
 	var requiredTags []string
-	if err := row.Scan(&k.ID, &k.Alias, &k.Kind, &k.Principal, &k.Team, &k.AllowedModels, &k.Scopes, &k.CreatedAt, &k.ExpiresAt, &k.RevokedAt, &ownerKind, &ownerID, &k.OwnerVersion, &requireEndUser, &requiredTags, &k.RequireVersion, &k.AllowedSourceCIDRs, &k.SourceCIDRVersion, &k.Tags, &k.TagsVersion, &k.DisabledAt, &k.StreamSettleOnDisconnect, &k.StreamSettleVersion, &k.CacheOnly, &k.CacheOnlyVersion); err != nil {
+	if err := row.Scan(&k.ID, &k.Alias, &k.Kind, &k.Principal, &k.Team, &k.AllowedModels, &k.Scopes, &k.CreatedAt, &k.ExpiresAt, &k.RevokedAt, &ownerKind, &ownerID, &k.OwnerVersion, &requireEndUser, &requiredTags, &k.RequireVersion, &k.AllowedSourceCIDRs, &k.SourceCIDRVersion, &k.Tags, &k.TagsVersion, &k.DisabledAt, &k.StreamSettleOnDisconnect, &k.StreamSettleVersion, &k.CacheOnly, &k.CacheOnlyVersion, &k.CacheGroup, &k.CacheGroupVersion); err != nil {
 		return k, err
 	}
 	var sourceErr error

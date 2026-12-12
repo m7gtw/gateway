@@ -10,6 +10,7 @@ import (
 
 	"github.com/m7gtw/gateway/internal/cachebackend"
 	"github.com/m7gtw/gateway/internal/config"
+	"github.com/m7gtw/gateway/internal/corekit"
 	"github.com/m7gtw/gateway/internal/telemetry"
 )
 
@@ -117,8 +118,85 @@ func purgeSemanticGenerations(r *http.Request, sem *cachebackend.Semantic, c *co
 	return nil
 }
 
+// purgeSemanticGroup removes the entries of one cache group of one team
+// (cache_groups): DELETE ?team=&group=, on every alias. The entries are
+// found by the tag the team's requests stored them with, derived from the
+// team's organization, the team and the name, so the purge reaches that
+// team's group and nothing else. It keeps the cache purge's permission,
+// which only global roles hold. Both backends are purged, as for a purge by
+// model. ok is false when the request was answered here.
+func (s *Server) purgeSemanticGroup(w http.ResponseWriter, r *http.Request, c *config.Config, shared *cachebackend.Semantic, status *semanticCacheStatus) (n int64, ok bool) {
+	q := r.URL.Query()
+	team, group := q.Get("team"), q.Get("group")
+	if !c.Features[cacheGroupsFlag] {
+		// Refused rather than ignored: without the filter this request
+		// would purge every entry.
+		problem(w, 404, "feature_disabled", "Cache groups are disabled")
+		return 0, false
+	}
+	if q.Has("model") || !corekit.SafeIdentityID.MatchString(team) {
+		problem(w, 400, "invalid_request", "A purge by cache group takes team and group, and no model: it removes the group's entries of that team on every alias")
+		return 0, false
+	}
+	if !config.ValidCacheGroup(group) {
+		problem(w, 400, cacheGroupInvalidCode, "A cache group is "+config.CacheGroupRule)
+		return 0, false
+	}
+	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
+	defer cancel()
+	// The organization a request of the team's keys is stamped with: the
+	// one the cache key of its answers begins with.
+	organization, err := s.stampedOrganization(ctx, c, team)
+	if err != nil {
+		s.fail(w, r, 503, "organization_unavailable", "Organization storage unavailable", err)
+		return 0, false
+	}
+	tagFor := func(digestKey []byte) [32]byte { return cacheGroupTag(digestKey, organization, team, group) }
+	requestID := telemetry.FromContext(r.Context()).RequestID
+	// The backend the flag does not select is purged too, best effort, as
+	// for a purge by model.
+	if other := s.sharedSemantic(); shared == nil && other != nil {
+		if err := other.PurgeGroup(ctx, tagFor(other.DigestKey())); err != nil {
+			status.InactivePurge = "failed"
+			s.log.WarnContext(r.Context(), "semantic_cache_inactive_purge_failed", "request_id", requestID, "backend", "redis", "error", err.Error())
+		}
+	}
+	stored := s.semanticKey()
+	if shared != nil && s.store != nil && len(stored) > 0 {
+		tag := tagFor(stored)
+		if _, err := s.store.PurgeSemanticCacheGroup(ctx, tag[:]); err != nil {
+			status.InactivePurge = "failed"
+			s.log.WarnContext(r.Context(), "semantic_cache_inactive_purge_failed", "request_id", requestID, "backend", "postgres", "error", err.Error())
+		}
+	}
+	switch {
+	case shared != nil:
+		// A new generation of the group: its older entries are no longer
+		// read and expire with their TTL.
+		if err := shared.PurgeGroup(ctx, tagFor(shared.DigestKey())); err != nil {
+			s.fail(w, r, 503, "cache_unavailable", "Semantic cache purge could not be confirmed", err)
+			return 0, false
+		}
+		n = -1
+	case len(stored) == 0:
+		// No key to derive a tag with: nothing was stored under one.
+	case s.store != nil:
+		tag := tagFor(stored)
+		if n, err = s.store.PurgeSemanticCacheGroup(ctx, tag[:]); err != nil {
+			s.fail(w, r, 503, "cache_unavailable", "Semantic cache purge could not be confirmed", err)
+			return 0, false
+		}
+	default:
+		n = s.semanticMem.purgeGroup(tagFor(stored))
+	}
+	// The team is logged; the group's name is not, as the cache key is not.
+	s.log.InfoContext(r.Context(), "semantic_cache_group_purged", "request_id", requestID, "team", team, "entries", n)
+	return n, true
+}
+
 // semanticCacheAdmin reports policies and live entries per alias, and on
-// DELETE removes every entry or those of ?model=.
+// DELETE removes every entry, those of ?model=, or those of one team's
+// cache group (?team=&group=).
 func (s *Server) semanticCacheAdmin(w http.ResponseWriter, r *http.Request, purge bool) {
 	if !s.requireSession(w, r, purge) {
 		return
@@ -143,7 +221,13 @@ func (s *Server) semanticCacheAdmin(w http.ResponseWriter, r *http.Request, purg
 		}
 		status.Backend = "memory"
 	}
-	if purge {
+	if q := r.URL.Query(); purge && (q.Has("group") || q.Has("team")) {
+		n, ok := s.purgeSemanticGroup(w, r, c, shared, &status)
+		if !ok {
+			return
+		}
+		status.Purged = &n
+	} else if purge {
 		model := r.URL.Query().Get("model")
 		owner, stored, ok := semanticPurgeTarget(c, model)
 		if !ok {

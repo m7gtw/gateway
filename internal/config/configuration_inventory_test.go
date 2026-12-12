@@ -1460,6 +1460,7 @@ func TestConfigurationInventoryFrozenReachableYAMLContract(t *testing.T) {
 		{Path: "models[].stream_settle_on_disconnect", Type: "string", Owner: "Model", Source: "internal/config/config.go", Shape: "scalar", Terminal: true},
 		{Path: "keys[].stream_settle_on_disconnect", Type: "string", Owner: "Key", Source: "internal/config/config.go", Shape: "scalar", Terminal: true},
 		{Path: "keys[].cache_only", Type: "bool", Owner: "Key", Source: "internal/config/config.go", Shape: "scalar", Terminal: true},
+		{Path: "keys[].cache_group", Type: "string", Owner: "Key", Source: "internal/config/config.go", Shape: "scalar", Terminal: true},
 		// Conversion rates of prices published in another currency.
 		{Path: "fx.price_rates", Type: "map[string]string", Owner: "FXConfig", Source: "internal/config/fx.go", Shape: "map", Terminal: true},
 		// Watsonx.ai project and the OAuth client of SAP AI Core.
@@ -1526,7 +1527,7 @@ func TestConfigurationInventoryFrozenReachableYAMLContract(t *testing.T) {
 		}
 	}
 	expected := map[string]int{"server-lifecycle": 5, "network-connections": 9, "network-storage": 3, "storage": 9, "admission-runtime": 11, "stream-clocks-resilience": 25, "cache": 28, "observability-limits": 84, "bootstrap-trust-providers": 74, "routing-guardrails-finance": 150, "entity-schemas-presentation": 121, "registry-closure": 1}
-	if len(current) != 1634 || len(roots) != 43 || len(terminal) != 439 || containers != 81 || !reflect.DeepEqual(groups, expected) {
+	if len(current) != 1635 || len(roots) != 43 || len(terminal) != 439 || containers != 81 || !reflect.DeepEqual(groups, expected) {
 		t.Fatal("finite registered inventory partition changed")
 	}
 	b, err := json.Marshal(ParameterDefinitionsV11())

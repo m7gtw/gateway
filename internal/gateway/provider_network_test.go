@@ -293,7 +293,7 @@ func TestProviderNetworkPrivateCacheNamespacesAndSemanticBypass(t *testing.T) {
 	sc.Providers[0].Network = policy
 	sc.Models[0].SemanticCache = &config.SemanticCachePolicy{Enabled: true}
 	r := httptest.NewRequest("POST", "/v1/chat/completions", nil)
-	if s.prepareSemanticCache(r, &sc.Keys[0], "public", &sc.Models[0], map[string]json.RawMessage{}, nil, false) != nil {
+	if s.prepareSemanticCache(r, &sc.Keys[0], "public", &sc.Models[0], map[string]json.RawMessage{}, nil, false, "") != nil {
 		t.Fatal("profiled answer used semantic cache")
 	}
 }

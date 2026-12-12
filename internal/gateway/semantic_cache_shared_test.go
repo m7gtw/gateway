@@ -98,7 +98,10 @@ func (k *sharedKV) Generations(_ context.Context, keys, candidates []string, ttl
 			if ttl > 0 {
 				v.expires = k.now.Add(ttl)
 			}
-			k.data[key] = v
+			// An empty candidate only reads, as in the Redis script.
+			if candidates[i] != "" {
+				k.data[key] = v
+			}
 		}
 		out[i] = string(v.value)
 	}

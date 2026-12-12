@@ -76,6 +76,8 @@ var (
 type SemanticKV interface {
 	// Generations returns the value of each key, first setting a missing
 	// key to its candidate, in one atomic step. ttl 0 keeps them forever.
+	// An empty candidate only reads: a missing key stays missing and is
+	// returned as "".
 	Generations(ctx context.Context, keys, candidates []string, ttl time.Duration) ([]string, error)
 	// Rotate replaces a generation.
 	Rotate(ctx context.Context, key, value string) error
@@ -126,11 +128,12 @@ func NewSemantic(kv SemanticKV, namespace string, contentKey []byte, now func() 
 // computed by two replicas would never match.
 func (s *Semantic) DigestKey() []byte { return append([]byte(nil), s.digestKey...) }
 
-// SemanticGeneration is the pair of generations a lookup captured. Entries
-// are named under it, so a purge (a new generation) makes every older entry
+// SemanticGeneration is the generations a lookup captured. Entries are
+// named under it, so a purge (a new generation) makes every older entry
 // unreachable, and a write that started before the purge lands where no
-// later lookup reads.
-type SemanticGeneration struct{ global, alias string }
+// later lookup reads. group is the generation of the request's cache group:
+// empty outside a group and for a group that was never purged.
+type SemanticGeneration struct{ global, alias, group string }
 
 // SemanticEntry is one answer to store.
 type SemanticEntry struct {
@@ -171,8 +174,23 @@ func (s *Semantic) globalKey() string { return s.namespace + ":sc:epoch" }
 func (s *Semantic) aliasKey(alias string) string {
 	return s.name("alias", []byte(alias))
 }
+func (s *Semantic) groupKey(group [32]byte) string {
+	return s.name("group", group[:])
+}
+
+// generations are the name parts a generation contributes. A group's is
+// added only once that group was purged, so every other entry keeps the
+// name it has without groups.
+func (g SemanticGeneration) generations() [][]byte {
+	parts := [][]byte{[]byte(g.global), []byte(g.alias)}
+	if g.group != "" {
+		parts = append(parts, []byte(g.group))
+	}
+	return parts
+}
+
 func (s *Semantic) entryKey(g SemanticGeneration, bucket, textHash [32]byte) string {
-	return s.name("e", []byte(g.global), []byte(g.alias), bucket[:], textHash[:])
+	return s.name("e", append(g.generations(), bucket[:], textHash[:])...)
 }
 
 // indexKey names the list of one bucket for vectors of dims dimensions. An
@@ -180,7 +198,7 @@ func (s *Semantic) entryKey(g SemanticGeneration, bucket, textHash [32]byte) str
 // for one bucket; each size gets its own list, so the trim computed for it
 // always holds and a list never outgrows one read.
 func (s *Semantic) indexKey(g SemanticGeneration, bucket [32]byte, dims int) string {
-	return s.name("i", []byte(g.global), []byte(g.alias), bucket[:], []byte(strconv.Itoa(dims)))
+	return s.name("i", append(g.generations(), bucket[:], []byte(strconv.Itoa(dims)))...)
 }
 
 // aead seals the values of one key name under a subkey of that name, so
@@ -236,6 +254,18 @@ func newToken() (string, error) {
 // first operation of every lookup: when it fails, the caller skips the
 // cache for this request without spending an embedding.
 func (s *Semantic) Begin(ctx context.Context, alias string) (SemanticGeneration, error) {
+	return s.begin(ctx, alias, nil)
+}
+
+// BeginGroup is Begin for a request in a cache group, named by its digest.
+// The group's generation is read in the same round trip and never created:
+// it exists only after PurgeGroup, so the names a client chooses leave no
+// key behind.
+func (s *Semantic) BeginGroup(ctx context.Context, alias string, group [32]byte) (SemanticGeneration, error) {
+	return s.begin(ctx, alias, &group)
+}
+
+func (s *Semantic) begin(ctx context.Context, alias string, group *[32]byte) (SemanticGeneration, error) {
 	a, err := newToken()
 	if err != nil {
 		return SemanticGeneration{}, err
@@ -244,14 +274,37 @@ func (s *Semantic) Begin(ctx context.Context, alias string) (SemanticGeneration,
 	if err != nil {
 		return SemanticGeneration{}, err
 	}
-	values, err := s.kv.Generations(ctx, []string{s.globalKey(), s.aliasKey(alias)}, []string{a, b}, 0)
+	keys, candidates := []string{s.globalKey(), s.aliasKey(alias)}, []string{a, b}
+	if group != nil {
+		keys, candidates = append(keys, s.groupKey(*group)), append(candidates, "")
+	}
+	values, err := s.kv.Generations(ctx, keys, candidates, 0)
 	if err != nil {
 		return SemanticGeneration{}, err
 	}
-	if len(values) != 2 || values[0] == "" || values[1] == "" || len(values[0]) > 64 || len(values[1]) > 64 {
+	if len(values) != len(keys) || values[0] == "" || values[1] == "" || len(values[0]) > 64 || len(values[1]) > 64 {
 		return SemanticGeneration{}, fmt.Errorf("%w: invalid semantic cache generation", ErrUnavailable)
 	}
-	return SemanticGeneration{global: values[0], alias: values[1]}, nil
+	g := SemanticGeneration{global: values[0], alias: values[1]}
+	if group != nil {
+		if len(values[2]) > 64 {
+			return SemanticGeneration{}, fmt.Errorf("%w: invalid semantic cache generation", ErrUnavailable)
+		}
+		g.group = values[2]
+	}
+	return g, nil
+}
+
+// PurgeGroup starts a new generation for one cache group, on every alias.
+// As with Purge, old entries are not deleted: nothing can name them any
+// more and they expire with their TTL. The generation is kept, one small
+// key per group an administrator purged.
+func (s *Semantic) PurgeGroup(ctx context.Context, group [32]byte) error {
+	token, err := newToken()
+	if err != nil {
+		return err
+	}
+	return s.kv.Rotate(ctx, s.groupKey(group), token)
 }
 
 // Purge starts a new generation for one alias, or for every alias when

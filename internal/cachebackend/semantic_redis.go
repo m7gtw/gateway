@@ -21,12 +21,16 @@ type redisSemantic struct {
 	client  *redis.Client
 }
 
+// A missing key takes its candidate; an empty candidate only reads, so the
+// generation of a cache group is never created by a lookup.
 var semanticGenerationsScript = redis.NewScript(`local ttl = tonumber(ARGV[#KEYS + 1])
 local out = {}
 for i, key in ipairs(KEYS) do
   local value = redis.call('GET', key)
   if not value then
-    if ttl > 0 then redis.call('SET', key, ARGV[i], 'PX', ttl) else redis.call('SET', key, ARGV[i]) end
+    if ARGV[i] ~= '' then
+      if ttl > 0 then redis.call('SET', key, ARGV[i], 'PX', ttl) else redis.call('SET', key, ARGV[i]) end
+    end
     value = ARGV[i]
   end
   out[i] = value

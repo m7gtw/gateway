@@ -22,8 +22,12 @@ export function KeySettingPanel<V extends KeySettingView, T>({
   onClose,
   read,
   write,
-  status,
-  saved,
+  flag,
+  status = (view) =>
+    view.enabled
+      ? "The setting is read."
+      : `${flag} is off; the stored choice is inactive.`,
+  saved = "Saved. It applies to the key's next request.",
   children,
 }: {
   keyID: string;
@@ -38,8 +42,10 @@ export function KeySettingPanel<V extends KeySettingView, T>({
   // The editable value of a view, and the fields a save sends for it.
   read: (view: V) => T;
   write: (value: T) => Record<string, unknown>;
-  status: (view: V) => string;
-  saved: string;
+  // The flag the setting is read under, for the default status line.
+  flag?: string;
+  status?: (view: V) => string;
+  saved?: string;
   children: (value: T, set: (value: T) => void, disabled: boolean) => ReactNode;
 }) {
   const path = `/keys/${encodeURIComponent(keyID)}/${setting}`;

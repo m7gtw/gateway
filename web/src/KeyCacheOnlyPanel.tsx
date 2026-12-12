@@ -19,12 +19,7 @@ export function KeyCacheOnlyPanel(props: {
       name="Cache-only"
       read={(view) => view.cache_only}
       write={(value) => ({ cache_only: value })}
-      status={(view) =>
-        view.enabled
-          ? "The setting is read."
-          : "cache_only_requests is off; the stored choice is inactive."
-      }
-      saved="Saved. It applies to the key's next request."
+      flag="cache_only_requests"
     >
       {(value, set, disabled) => (
         <>

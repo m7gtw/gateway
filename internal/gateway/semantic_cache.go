@@ -121,6 +121,7 @@ type storeLessSemanticCache interface {
 	lookup(bucket, textHash [32]byte, vector []float32, threshold float64, now time.Time) (*semanticMemoryEntry, float64)
 	store(e *semanticMemoryEntry)
 	purge(model string) int64
+	purgeGroup(group [32]byte) int64
 	counts(now time.Time) map[string]int64
 }
 
@@ -128,7 +129,9 @@ var newStoreLessSemanticCache func() storeLessSemanticCache
 
 // semanticMemoryEntry is one cached answer handed to a store-less cache.
 type semanticMemoryEntry struct {
-	model            string
+	model string
+	// group is the entry's cache group tag, nil outside a group.
+	group            *[32]byte
 	bucket, textHash [32]byte
 	vector           []float32
 	body             []byte
@@ -161,6 +164,9 @@ type semanticSession struct {
 	// ttl is the client's lifetime for the stored answer
 	// (exact_chat_cache), capped by the alias's; zero: the alias's.
 	ttl time.Duration
+	// group tags the request's cache group (cache_groups), nil outside
+	// one: the answer is stored with it, so a purge by group finds it.
+	group *[32]byte
 }
 
 type semanticControls struct {
@@ -241,9 +247,10 @@ func finalUserText(messages []json.RawMessage) (string, bool) {
 }
 
 // semanticBucket hashes everything that must match exactly: the scope, the
-// alias and its configuration, the output guardrails that shaped the stored
-// answer, every parameter and every message but the last.
-func (s *Server) semanticBucket(r *http.Request, k *config.Key, alias string, model *config.Model, body map[string]json.RawMessage, messages []json.RawMessage, digestKey []byte) ([32]byte, bool) {
+// cache group when the request has one, the alias and its configuration,
+// the output guardrails that shaped the stored answer, every parameter and
+// every message but the last.
+func (s *Server) semanticBucket(r *http.Request, k *config.Key, alias string, model *config.Model, body map[string]json.RawMessage, messages []json.RawMessage, digestKey []byte, group *[32]byte) ([32]byte, bool) {
 	c := s.current(r)
 	u := usageFor(r)
 	if u == nil || u.keyID == "" {
@@ -281,13 +288,21 @@ func (s *Server) semanticBucket(r *http.Request, k *config.Key, alias string, mo
 	// The alias only names its providers; the answer came from their
 	// connections, so repointing one (base URL, protocol, API version,
 	// headers, auth) must not keep serving what the old endpoint said.
-	parts := [][]byte{[]byte("semantic-cache-v2"), []byte(scope), []byte(alias), modelJSON, targetConnections(c, model), embedJSON, embedConnections, guardJSON, paramsJSON, history}
+	// A cache group follows the scope, inside it, as two more parts: a
+	// request without a group keeps the key it had.
+	parts := [][]byte{[]byte("semantic-cache-v2"), []byte(scope)}
 	if exact {
 		parts = [][]byte{[]byte("chat-cache-v3")}
 		for _, t := range tenant {
 			parts = append(parts, []byte(t))
 		}
-		parts = append(parts, []byte(alias), modelJSON, targetConnections(c, model), embedJSON, embedConnections, guardJSON, paramsJSON, history, lastMessageMeta(messages[len(messages)-1], model.SemanticCache.EmbeddingModel == ""))
+	}
+	if group != nil {
+		parts = append(parts, []byte("cache-group"), group[:])
+	}
+	parts = append(parts, []byte(alias), modelJSON, targetConnections(c, model), embedJSON, embedConnections, guardJSON, paramsJSON, history)
+	if exact {
+		parts = append(parts, lastMessageMeta(messages[len(messages)-1], model.SemanticCache.EmbeddingModel == ""))
 	}
 	if model.HasRequestPolicy() {
 		// The stored policy is in modelJSON, but whether it applied depends
@@ -341,7 +356,10 @@ func targetConnections(c *config.Config, m *config.Model) []byte {
 // exactly, never by meaning, because the question's embedding is a provider
 // call, and its misses are counted by the caller as only_if_cached_miss
 // instead of here.
-func (s *Server) prepareSemanticCache(r *http.Request, k *config.Key, alias string, model *config.Model, body map[string]json.RawMessage, messages []json.RawMessage, cacheOnly bool) *semanticSession {
+//
+// cacheGroup is the request's cache group (cache_groups), "" for none: the
+// lookup and the store then stay in that group.
+func (s *Server) prepareSemanticCache(r *http.Request, k *config.Key, alias string, model *config.Model, body map[string]json.RawMessage, messages []json.RawMessage, cacheOnly bool, cacheGroup string) *semanticSession {
 	// A shadow copy neither reads nor writes a cache.
 	if shadowCall(r) || providerBatchPass(r) {
 		return nil
@@ -405,11 +423,20 @@ func (s *Server) prepareSemanticCache(r *http.Request, k *config.Key, alias stri
 			digestKey = shared.DigestKey()
 		}
 	}
-	bucket, ok := s.semanticBucket(r, k, alias, model, body, messages, digestKey)
+	var group *[32]byte
+	if cacheGroup != "" {
+		u := usageFor(r)
+		if u == nil {
+			return nil
+		}
+		tag := cacheGroupTag(digestKey, u.organization, k.Team, cacheGroup)
+		group = &tag
+	}
+	bucket, ok := s.semanticBucket(r, k, alias, model, body, messages, digestKey, group)
 	if !ok {
 		return nil
 	}
-	sess := &semanticSession{alias: alias, policy: p, bucket: bucket, textHash: semanticDigestWith(digestKey, bucket[:], []byte(text)), noStore: controls.noStore, requestID: requestIDOf(r), sharedOn: sharedOn}
+	sess := &semanticSession{alias: alias, policy: p, group: group, bucket: bucket, textHash: semanticDigestWith(digestKey, bucket[:], []byte(text)), noStore: controls.noStore, requestID: requestIDOf(r), sharedOn: sharedOn}
 	if c.Features["exact_chat_cache"] {
 		sess.ttl = controls.ttl
 	}
@@ -447,7 +474,11 @@ func (s *Server) prepareSemanticCache(r *http.Request, k *config.Key, alias stri
 			if !ok {
 				owner = alias
 			}
-			sess.gen, err = shared.Begin(ctx, owner)
+			if group != nil {
+				sess.gen, err = shared.BeginGroup(ctx, owner, *group)
+			} else {
+				sess.gen, err = shared.Begin(ctx, owner)
+			}
 		}
 		if err != nil {
 			s.sharedSemanticFailed(ctx, sess, err)
@@ -688,15 +719,19 @@ func (s *Server) completeSemanticCache(sess *semanticSession, provider string, b
 	expires := time.Now().Add(sess.cacheTTL())
 	if s.store == nil {
 		if s.semanticMem != nil {
-			s.semanticMem.store(&semanticMemoryEntry{model: sess.alias, bucket: sess.bucket, textHash: sess.textHash, vector: sess.vector, body: body, provider: provider, expires: expires})
+			s.semanticMem.store(&semanticMemoryEntry{model: sess.alias, group: sess.group, bucket: sess.bucket, textHash: sess.textHash, vector: sess.vector, body: body, provider: provider, expires: expires})
 			s.metrics.SemanticCache(sess.alias, "store")
 		}
 		return
 	}
+	var group []byte
+	if sess.group != nil {
+		group = sess.group[:]
+	}
 	started := s.semanticWrites.goWrite(func() {
 		ctx, cancel := s.backgroundStoreContext(context.Background(), 5*time.Second)
 		defer cancel()
-		err := s.store.StoreSemanticCache(ctx, store.SemanticCacheEntry{Model: sess.alias, Bucket: sess.bucket[:], TextHash: sess.textHash[:], Vector: sess.vector, Sealed: s.sealSemantic(sess.bucket, body), Provider: provider, Expires: expires})
+		err := s.store.StoreSemanticCache(ctx, store.SemanticCacheEntry{Model: sess.alias, Group: group, Bucket: sess.bucket[:], TextHash: sess.textHash[:], Vector: sess.vector, Sealed: s.sealSemantic(sess.bucket, body), Provider: provider, Expires: expires})
 		if err != nil {
 			s.metrics.SemanticCache(sess.alias, "error")
 			s.log.Warn("semantic_cache_store_failed", "model", sess.alias, "error", err.Error())

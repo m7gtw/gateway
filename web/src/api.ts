@@ -401,6 +401,8 @@ export type Config = {
     source_cidr_version?: number;
     // keys[].cache_only of a declared key (cache_only_requests).
     cache_only?: boolean;
+    // keys[].cache_group of a declared key (cache_groups).
+    cache_group?: string;
     id: string;
     principal: string;
     team: string;

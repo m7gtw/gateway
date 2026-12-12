@@ -545,6 +545,20 @@ export const endpoints: Endpoint[] = [
   },
   {
     method: "GET",
+    path: "/api/v1/admin/keys/{id}/cache-group",
+    title: "Read a key's cache group",
+    category: "Control plane",
+    feature: "identity_management",
+  },
+  {
+    method: "PUT",
+    path: "/api/v1/admin/keys/{id}/cache-group",
+    title: "Set a key's cache group",
+    category: "Control plane",
+    feature: "identity_management",
+  },
+  {
+    method: "GET",
     path: "/api/v1/admin/security/managed-key-cache",
     title: "Read managed bearer cache policy and replica counters",
     category: "Control plane",
@@ -8823,7 +8837,8 @@ export function endpointState(
   if (
     endpoint.path === "/api/v1/admin/keys/{id}/source-cidrs" ||
     endpoint.path === "/api/v1/admin/keys/{id}/stream-settle" ||
-    endpoint.path === "/api/v1/admin/keys/{id}/cache-only"
+    endpoint.path === "/api/v1/admin/keys/{id}/cache-only" ||
+    endpoint.path === "/api/v1/admin/keys/{id}/cache-group"
   ) {
     if (!config?.features.ui || !config.features.identity_management)
       return "Disabled by flag";

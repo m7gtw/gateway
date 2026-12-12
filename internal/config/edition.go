@@ -146,6 +146,7 @@ var editionDependencies = map[string][]string{
 	// the catalog and the feature table show every flag dependency.
 	"exact_chat_cache":                {"semantic_cache"},
 	"cache_only_requests":             {"semantic_cache"},
+	"cache_groups":                    {"semantic_cache"},
 	"chat_cache_cross_tenant":         {"exact_chat_cache"},
 	"client_ip_logging":               {"source_ip_controls"},
 	"guardrail_stream_responses_mask": {"guardrail_streaming"},

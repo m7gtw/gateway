@@ -52,7 +52,7 @@ func (m *memorySemanticKV) Generations(_ context.Context, keys, candidates []str
 	out := make([]string, len(keys))
 	for i, k := range keys {
 		v, ok := m.liveLocked(k)
-		if !ok {
+		if !ok && candidates[i] != "" {
 			v = []byte(candidates[i])
 			m.data[k] = v
 			if ttl > 0 {
@@ -169,6 +169,61 @@ func hashOf(i int) (h [32]byte) {
 
 func body(i int) []byte {
 	return []byte(fmt.Sprintf(`{"choices":[{"message":{"content":"answer %d"}}]}`, i))
+}
+
+// A cache group's generation: read with the lookup and never created by
+// it, so the names clients choose leave no key behind; a purge of the
+// group renames that group's entries alone.
+func TestSemanticGroupGenerations(t *testing.T) {
+	kv := newMemorySemanticKV()
+	s := testSemantic(t, kv, kv.clock)
+	ctx := context.Background()
+	plain, _ := s.Begin(ctx, "chat")
+	a, b := [32]byte{1}, [32]byte{2}
+	inA, err := s.BeginGroup(ctx, "chat", a)
+	if err != nil || inA != plain {
+		t.Fatalf("an unpurged group's generation: %+v, want the alias's %+v (%v)", inA, plain, err)
+	}
+	kv.mu.Lock()
+	_, created := kv.data[s.groupKey(a)]
+	kv.mu.Unlock()
+	if created {
+		t.Fatal("a lookup created the group's generation key")
+	}
+	var bucket [32]byte
+	entry := SemanticEntry{Bucket: bucket, TextHash: hashOf(1), Vector: []float32{1, 0, 0}, Body: body(1), Provider: "p", TTL: time.Minute}
+	if err := s.Store(ctx, inA, entry); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.PurgeGroup(ctx, a); err != nil {
+		t.Fatal(err)
+	}
+	purged, _ := s.BeginGroup(ctx, "chat", a)
+	if purged == inA || purged.group == "" {
+		t.Fatal("a group purge kept the group's generation")
+	}
+	if _, found, _ := s.Exact(ctx, purged, bucket, hashOf(1)); found {
+		t.Fatal("exact lookup read a purged group's entry")
+	}
+	if _, found, _ := s.Nearest(ctx, purged, bucket, entry.Vector, 0.5); found {
+		t.Fatal("lookup by meaning read a purged group's entry")
+	}
+	// Another group, and a request without one, read what they read before.
+	if inB, _ := s.BeginGroup(ctx, "chat", b); inB != plain {
+		t.Fatal("purging one group changed another's generation")
+	}
+	if again, _ := s.Begin(ctx, "chat"); again != plain {
+		t.Fatal("purging a group changed the alias generation")
+	}
+	if _, found, _ := s.Exact(ctx, plain, bucket, hashOf(1)); !found {
+		t.Fatal("purging a group removed an entry stored outside it")
+	}
+	// A purge of the alias still reaches the group's entries.
+	_ = s.Store(ctx, purged, entry)
+	_ = s.Purge(ctx, "chat")
+	if after, _ := s.BeginGroup(ctx, "chat", a); after == purged {
+		t.Fatal("an alias purge kept the group's entries reachable")
+	}
 }
 
 // The int8 bound never ranks a vector below its true similarity.
@@ -494,6 +549,34 @@ func TestSemanticRedisIntegration(t *testing.T) {
 	next, _ := s.Begin(ctx, "chat")
 	if _, found, _ := s.Exact(ctx, next, bucket, hashOf(499)); found || next == g {
 		t.Fatal("purge kept the entry reachable")
+	}
+	// A cache group on the real scripts: a lookup creates no key for it,
+	// and a purge of the group leaves the alias's other entries reachable.
+	group := [32]byte{7}
+	grouped, err := s.BeginGroup(ctx, "chat", group)
+	if n, _ := raw.Exists(ctx, s.groupKey(group)).Result(); err != nil || n != 0 || grouped != next {
+		t.Fatalf("a lookup in a group: %v, %d group keys, generation changed %v", err, n, grouped != next)
+	}
+	for _, g := range []SemanticGeneration{next, grouped} {
+		if err := s.Store(ctx, g, SemanticEntry{Bucket: bucket, TextHash: hashOf(600), Body: body(600), Provider: "p", TTL: 90 * time.Second}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.PurgeGroup(ctx, group); err != nil {
+		t.Fatal(err)
+	}
+	purged, err := s.BeginGroup(ctx, "chat", group)
+	if _, found, _ := s.Exact(ctx, purged, bucket, hashOf(600)); err != nil || found || purged == grouped {
+		t.Fatalf("a purged group kept its entry reachable: %v", err)
+	}
+	if again, _ := s.Begin(ctx, "chat"); again != next {
+		t.Fatal("a group purge changed the alias generation")
+	}
+	if _, found, _ := s.Exact(ctx, next, bucket, hashOf(600)); !found {
+		t.Fatal("a group purge removed an entry outside the group")
+	}
+	if gen, _ := raw.PTTL(ctx, s.groupKey(group)).Result(); gen >= 0 {
+		t.Fatalf("group generation TTL %v", gen)
 	}
 	// Generations have no TTL; only eviction can drop one, which is a miss.
 	if gen, _ := raw.PTTL(ctx, s.aliasKey("chat")).Result(); gen >= 0 {

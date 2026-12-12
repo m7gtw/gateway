@@ -396,7 +396,7 @@ func TestProviderCredentialExactAndLatencyNamespacesAndSemanticBypass(t *testing
 	r := httptest.NewRequest("POST", "/v1/chat/completions", nil)
 	body := map[string]json.RawMessage{"messages": json.RawMessage(`[{"role":"user","content":"hello"}]`)}
 	messages := []json.RawMessage{json.RawMessage(`{"role":"user","content":"hello"}`)}
-	if sess := s.prepareSemanticCache(r, &c.Keys[0], model.ID, model, body, messages, false); sess != nil {
+	if sess := s.prepareSemanticCache(r, &c.Keys[0], model.ID, model, body, messages, false, ""); sess != nil {
 		t.Fatal("pooled answer model entered semantic cache")
 	}
 	// The embedding model may use a pool even when the answer does not.
@@ -410,7 +410,7 @@ func TestProviderCredentialExactAndLatencyNamespacesAndSemanticBypass(t *testing
 	model = &c.Models[0]
 	model.Targets = []config.Target{{Provider: "scalar", Model: "answer"}}
 	model.SemanticCache.EmbeddingModel = "embedding"
-	if sess := s.prepareSemanticCache(r, &c.Keys[0], model.ID, model, body, messages, false); sess != nil {
+	if sess := s.prepareSemanticCache(r, &c.Keys[0], model.ID, model, body, messages, false, ""); sess != nil {
 		t.Fatal("pooled embedding model entered semantic cache")
 	}
 }
