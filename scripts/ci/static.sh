@@ -88,7 +88,30 @@ go)
 deprecated)
   # Stop before executing a binary whose embedded identity did not verify.
   python3 scripts/check-security-inputs.py --tools "$tools" --only staticcheck
-  ci_console
+  # SA1019 inspects Go source, including tests. web/ui.go needs a file
+  # for go:embed even though staticcheck never serves the embedded bytes.
+  # Keep a real console build if this checkout already has one.
+  if [ -L web ] || [ -L web/dist ]; then
+    echo 'staticcheck: expected a local web/dist directory' >&2
+    exit 1
+  fi
+  if [ ! -f web/dist/index.html ]; then
+    created_dist=false
+    placeholder=
+    cleanup_embed() {
+      if [ -n "$placeholder" ]; then rm -f "$placeholder"; fi
+      if [ "$created_dist" = true ]; then rmdir web/dist 2>/dev/null || :; fi
+    }
+    trap cleanup_embed EXIT
+    if [ ! -d web/dist ]; then
+      mkdir web/dist
+      created_dist=true
+      placeholder=web/dist/staticcheck-embed
+      touch "$placeholder"
+    else
+      placeholder=$(mktemp web/dist/staticcheck-XXXXXXXX)
+    fi
+  fi
   if [ "${2:-}" = --all-builds ]; then
     try python3 scripts/deprecated-api.py
   else

@@ -10,6 +10,9 @@
 name: Set up a CI job
 description: Node, Go, Python, the pinned tools and the dependencies a job asks for.
 inputs:
+  console:
+    description: "'false' skips Node and the console dependencies in a Go-only job."
+    default: "true"
   go-cache:
     description: Name of the Go build cache to restore (the job kind); empty for none.
     default: ""
@@ -38,6 +41,7 @@ runs:
   using: composite
   steps:
     - id: node
+      if: inputs.console != 'false'
       name: Node version of the image build
       shell: bash
       # One source: the Dockerfile's pinned node image (Dependabot moves it).
@@ -46,6 +50,7 @@ runs:
         [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "no pinned node image in the Dockerfile" >&2; exit 1; }
         echo "version=$version" >> "$GITHUB_OUTPUT"
     - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      if: inputs.console != 'false'
       with:
         node-version: ${{ steps.node.outputs.version }}
         package-manager-cache: false
@@ -121,11 +126,13 @@ runs:
       if: inputs.security-tools == 'true' && steps.security-tools.outputs.cache-hit != 'true'
       shell: bash
       run: scripts/install-security-tools.sh
-    - name: Dependencies (explicit setup; no job script downloads)
+    - name: Console dependencies
+      if: inputs.console != 'false'
       shell: bash
-      run: |
-        npm --prefix web ci --no-audit --no-fund
-        go mod download
+      run: npm --prefix web ci --no-audit --no-fund
+    - name: Go dependencies
+      shell: bash
+      run: go mod download
     - name: Site dependencies (the documentation site and the landing)
       if: inputs.site == 'true'
       shell: bash
