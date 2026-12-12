@@ -336,7 +336,7 @@ def audit_section(block):
             rows.append([name_of(e), f'`{s["file"]}`', f'`{s["sha256"][:12]}`', utc(s["measured_at"]), down])
             sums.append(f'{s["sha256"]}  {s["file"]}')
     out = ["## Audit trail", "",
-           "Each entrant was admitted to this page only after `scripts/import-bench-snapshot.py` checked its raw snapshot:", "",
+           "Each entrant was admitted to this page only after `scripts/import-bench-snapshot` checked its raw snapshot:", "",
            "- box health `pass`;",
            "- the pinned engine commit with a clean tree;",
            "- the expected mock digest;",
@@ -402,7 +402,7 @@ def render_page(block):
     out += ["## How to add an entrant", "",
             "Validate the snapshot and record it; the script refuses a snapshot that fails any check and writes nothing:", "",
             "```sh",
-            "python3 scripts/import-bench-snapshot.py <result_<entrant>_<time>.json> \\",
+            "go run ./scripts/import-bench-snapshot <result_<entrant>_<time>.json> \\",
             "  --definition <harness>/gateways/<entrant>/definition.json \\",
             "  --calibrate <harness>/results/snapshots/<board snapshot>.json \\",
             "  --teardown <teardown audit>.txt",

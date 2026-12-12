@@ -59,7 +59,7 @@ scripts)
   # Documentation and deployment tooling.
   go test ./scripts/verify-docs
   go test ./scripts/check-paragraph-length
-  python3 scripts/test_import_bench_snapshot.py
+  go test ./scripts/import-bench-snapshot
   go test ./scripts/check-benchmark-site
   go test ./scripts/check-docs-coverage ./scripts/internal/parameters ./scripts/internal/consolefields
   go test ./scripts/render-feature-flags ./scripts/render-feature-table ./scripts/internal/flagdocs

@@ -1,0 +1,451 @@
+{
+  "gateway": "example-gw",
+  "build": "example/gw:1.0",
+  "measured_at": "2026-10-30T10:00:00Z",
+  "rig": {
+    "engine": {
+      "commit": "f3adbb1315b26129f5e317af5279decefb1cea8f",
+      "dirty": false
+    },
+    "mock": {
+      "origin": "local-override",
+      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "box_qualify": {
+      "outcome": "pass",
+      "observed_rps": 450000.0,
+      "baseline_rps": 499000.0,
+      "drift_pct": -9.8
+    }
+  },
+  "matrix": {
+    "upstreams": {
+      "openai": {
+        "cells": {
+          "openai": {
+            "served": true,
+            "reason": null,
+            "perf": {
+              "added_latency_p50_us": 150,
+              "added_latency_p99_us": 300,
+              "gateway_c1_p99_us": 330,
+              "direct_c1_p99_us": 30,
+              "cpu_us_per_request": 200.5,
+              "cost_core_utilisation": 0.9,
+              "cost_window_rps": 2300.0,
+              "egress_reverified": null,
+              "frontier": [
+                {
+                  "p99_bound_us": 1000,
+                  "rps": 1000.0,
+                  "concurrency": 1,
+                  "p99_us": 800,
+                  "first_disqualified_conc": 2,
+                  "lower_bound": false
+                },
+                {
+                  "p99_bound_us": 5000,
+                  "rps": 1800.0,
+                  "concurrency": 2,
+                  "p99_us": 2500,
+                  "first_disqualified_conc": 4,
+                  "lower_bound": false
+                },
+                {
+                  "p99_bound_us": 10000,
+                  "rps": 2400.0,
+                  "concurrency": 4,
+                  "p99_us": 7000,
+                  "first_disqualified_conc": 8,
+                  "lower_bound": false
+                },
+                {
+                  "p99_bound_us": 50000,
+                  "rps": 2400.0,
+                  "concurrency": 4,
+                  "p99_us": 7000,
+                  "first_disqualified_conc": 8,
+                  "lower_bound": false
+                },
+                {
+                  "p99_bound_us": 100000,
+                  "rps": 2500.0,
+                  "concurrency": 8,
+                  "p99_us": 60000,
+                  "first_disqualified_conc": 16,
+                  "lower_bound": false
+                },
+                {
+                  "p99_bound_us": null,
+                  "rps": 2500.0,
+                  "concurrency": 8,
+                  "p99_us": 60000,
+                  "first_disqualified_conc": null,
+                  "lower_bound": false
+                }
+              ],
+              "sweep_max_proxy": [
+                {
+                  "conc": 1,
+                  "ok": 6000,
+                  "rps": 1000.0,
+                  "p99_us": 800,
+                  "fail": 0
+                },
+                {
+                  "conc": 2,
+                  "ok": 10800,
+                  "rps": 1800.0,
+                  "p99_us": 2500,
+                  "fail": 0
+                },
+                {
+                  "conc": 4,
+                  "ok": 14400,
+                  "rps": 2400.0,
+                  "p99_us": 7000,
+                  "fail": 0
+                },
+                {
+                  "conc": 8,
+                  "ok": 15000,
+                  "rps": 2500.0,
+                  "p99_us": 60000,
+                  "fail": 0
+                },
+                {
+                  "conc": 16,
+                  "ok": 15600,
+                  "rps": 2600.0,
+                  "p99_us": 90000,
+                  "fail": 3
+                }
+              ]
+            },
+            "stream": {
+              "stream_served": true,
+              "added_ttft_p50_us": 200,
+              "added_ttft_p99_us": 400,
+              "added_gap_p50_us": 2,
+              "added_gap_p99_us": 5,
+              "streams_sustained": 1024,
+              "streams_sustained_fps": 24000.0,
+              "streams_sustained_headroom": 0.47
+            },
+            "memory": {
+              "idle_rss_mib": 20.0,
+              "steady_state_rss_mib": 30.0,
+              "peak_rss_mib": 32.0,
+              "peak_rss_hwm_mib": 33.0,
+              "recovered_rss_mib": 29.0,
+              "growth_rate_mib_per_min": -0.02,
+              "plateaued": false,
+              "time_to_plateau_s": null,
+              "rss_series": [
+                1,
+                2
+              ],
+              "idle_rss_series": [
+                1
+              ]
+            },
+            "absences": {
+              "memory.time_to_plateau_s": {
+                "reason": "not_measured"
+              }
+            }
+          },
+          "openai-responses": {
+            "served": "not_configurable",
+            "reason": "not declared by the entrant"
+          },
+          "anthropic": {
+            "served": "not_configurable",
+            "reason": "not declared by the entrant"
+          },
+          "gemini": {
+            "served": "not_configurable",
+            "reason": "not declared by the entrant"
+          },
+          "cohere": {
+            "served": "not_configurable",
+            "reason": "not declared by the entrant"
+          },
+          "bedrock": {
+            "served": "not_configurable",
+            "reason": "not declared by the entrant"
+          }
+        }
+      },
+      "openai-responses": {
+        "cells": {
+          "openai": {
+            "served": "not_configurable",
+            "reason": "not declared by the entrant"
+          },
+          "openai-responses": {
+            "served": "not_configurable",
+            "reason": "not declared by the entrant"
+          },
+          "anthropic": {
+            "served": "not_configurable",
+            "reason": "not declared by the entrant"
+          },
+          "gemini": {
+            "served": "not_configurable",
+            "reason": "not declared by the entrant"
+          },
+          "cohere": {
+            "served": "not_configurable",
+            "reason": "not declared by the entrant"
+          },
+          "bedrock": {
+            "served": "not_configurable",
+            "reason": "not declared by the entrant"
+          }
+        }
+      },
+      "anthropic": {
+        "cells": {
+          "openai": {
+            "served": true,
+            "reason": null,
+            "perf": {
+              "added_latency_p50_us": 150,
+              "added_latency_p99_us": 300,
+              "gateway_c1_p99_us": 330,
+              "direct_c1_p99_us": 30,
+              "cpu_us_per_request": 200.5,
+              "cost_core_utilisation": 0.9,
+              "cost_window_rps": 2300.0,
+              "egress_reverified": true,
+              "frontier": [
+                {
+                  "p99_bound_us": 1000,
+                  "rps": 1000.0,
+                  "concurrency": 1,
+                  "p99_us": 800,
+                  "first_disqualified_conc": 2,
+                  "lower_bound": false
+                },
+                {
+                  "p99_bound_us": 5000,
+                  "rps": 1800.0,
+                  "concurrency": 2,
+                  "p99_us": 2500,
+                  "first_disqualified_conc": 4,
+                  "lower_bound": false
+                },
+                {
+                  "p99_bound_us": 10000,
+                  "rps": 2400.0,
+                  "concurrency": 4,
+                  "p99_us": 7000,
+                  "first_disqualified_conc": 8,
+                  "lower_bound": false
+                },
+                {
+                  "p99_bound_us": 50000,
+                  "rps": 2400.0,
+                  "concurrency": 4,
+                  "p99_us": 7000,
+                  "first_disqualified_conc": 8,
+                  "lower_bound": false
+                },
+                {
+                  "p99_bound_us": 100000,
+                  "rps": 2500.0,
+                  "concurrency": 8,
+                  "p99_us": 60000,
+                  "first_disqualified_conc": 16,
+                  "lower_bound": false
+                },
+                {
+                  "p99_bound_us": null,
+                  "rps": 2500.0,
+                  "concurrency": 8,
+                  "p99_us": 60000,
+                  "first_disqualified_conc": null,
+                  "lower_bound": false
+                }
+              ],
+              "sweep_max_proxy": [
+                {
+                  "conc": 1,
+                  "ok": 6000,
+                  "rps": 1000.0,
+                  "p99_us": 800,
+                  "fail": 0
+                },
+                {
+                  "conc": 2,
+                  "ok": 10800,
+                  "rps": 1800.0,
+                  "p99_us": 2500,
+                  "fail": 0
+                },
+                {
+                  "conc": 4,
+                  "ok": 14400,
+                  "rps": 2400.0,
+                  "p99_us": 7000,
+                  "fail": 0
+                },
+                {
+                  "conc": 8,
+                  "ok": 15000,
+                  "rps": 2500.0,
+                  "p99_us": 60000,
+                  "fail": 0
+                },
+                {
+                  "conc": 16,
+                  "ok": 15600,
+                  "rps": 2600.0,
+                  "p99_us": 90000,
+                  "fail": 3
+                }
+              ]
+            },
+            "stream": {
+              "stream_served": true,
+              "added_ttft_p50_us": 200,
+              "added_ttft_p99_us": 400,
+              "added_gap_p50_us": 2,
+              "added_gap_p99_us": 5,
+              "streams_sustained": 1024,
+              "streams_sustained_fps": 24000.0,
+              "streams_sustained_headroom": 0.47
+            },
+            "memory": {
+              "idle_rss_mib": 20.0,
+              "steady_state_rss_mib": 30.0,
+              "peak_rss_mib": 32.0,
+              "peak_rss_hwm_mib": 33.0,
+              "recovered_rss_mib": 29.0,
+              "growth_rate_mib_per_min": -0.02,
+              "plateaued": false,
+              "time_to_plateau_s": null,
+              "rss_series": [
+                1,
+                2
+              ],
+              "idle_rss_series": [
+                1
+              ]
+            },
+            "absences": {
+              "memory.time_to_plateau_s": {
+                "reason": "not_measured"
+              }
+            }
+          },
+          "openai-responses": {
+            "served": "not_configurable",
+            "reason": "not declared by the entrant"
+          },
+          "anthropic": {
+            "served": "not_configurable",
+            "reason": "not declared by the entrant"
+          },
+          "gemini": {
+            "served": "not_configurable",
+            "reason": "not declared by the entrant"
+          },
+          "cohere": {
+            "served": "not_configurable",
+            "reason": "not declared by the entrant"
+          },
+          "bedrock": {
+            "served": "not_configurable",
+            "reason": "not declared by the entrant"
+          }
+        }
+      },
+      "gemini": {
+        "cells": {
+          "openai": {
+            "served": "not_configurable",
+            "reason": "not declared by the entrant"
+          },
+          "openai-responses": {
+            "served": "not_configurable",
+            "reason": "not declared by the entrant"
+          },
+          "anthropic": {
+            "served": "not_configurable",
+            "reason": "not declared by the entrant"
+          },
+          "gemini": {
+            "served": "not_configurable",
+            "reason": "not declared by the entrant"
+          },
+          "cohere": {
+            "served": "not_configurable",
+            "reason": "not declared by the entrant"
+          },
+          "bedrock": {
+            "served": "not_configurable",
+            "reason": "not declared by the entrant"
+          }
+        }
+      },
+      "cohere": {
+        "cells": {
+          "openai": {
+            "served": "not_configurable",
+            "reason": "not declared by the entrant"
+          },
+          "openai-responses": {
+            "served": "not_configurable",
+            "reason": "not declared by the entrant"
+          },
+          "anthropic": {
+            "served": "not_configurable",
+            "reason": "not declared by the entrant"
+          },
+          "gemini": {
+            "served": "not_configurable",
+            "reason": "not declared by the entrant"
+          },
+          "cohere": {
+            "served": "not_configurable",
+            "reason": "not declared by the entrant"
+          },
+          "bedrock": {
+            "served": "not_configurable",
+            "reason": "not declared by the entrant"
+          }
+        }
+      },
+      "bedrock": {
+        "cells": {
+          "openai": {
+            "served": "not_configurable",
+            "reason": "not declared by the entrant"
+          },
+          "openai-responses": {
+            "served": "not_configurable",
+            "reason": "not declared by the entrant"
+          },
+          "anthropic": {
+            "served": "not_configurable",
+            "reason": "not declared by the entrant"
+          },
+          "gemini": {
+            "served": "not_configurable",
+            "reason": "not declared by the entrant"
+          },
+          "cohere": {
+            "served": "not_configurable",
+            "reason": "not declared by the entrant"
+          },
+          "bedrock": {
+            "served": "not_configurable",
+            "reason": "not declared by the entrant"
+          }
+        }
+      }
+    }
+  }
+}

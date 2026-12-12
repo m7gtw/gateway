@@ -1,0 +1,8 @@
+{
+  "engine_commit": "f3adbb1",
+  "mock_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "mock_origin": "local-override",
+  "excluded_builds": {
+    "example/old:1": "obsolete"
+  }
+}

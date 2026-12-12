@@ -1503,7 +1503,7 @@ The board has no second snapshot of this version to show its own run-to-run spre
 
 ## Audit trail
 
-Each entrant was admitted to this page only after `scripts/import-bench-snapshot.py` checked its raw snapshot:
+Each entrant was admitted to this page only after `scripts/import-bench-snapshot` checked its raw snapshot:
 
 - box health `pass`;
 - the pinned engine commit with a clean tree;
@@ -1561,7 +1561,7 @@ d91855e440e830eafa7ba035320caac5cee656c5519a46f7dba8a449095e63f6  result_one-api
 Validate the snapshot and record it; the script refuses a snapshot that fails any check and writes nothing:
 
 ```sh
-python3 scripts/import-bench-snapshot.py <result_<entrant>_<time>.json> \
+go run ./scripts/import-bench-snapshot <result_<entrant>_<time>.json> \
   --definition <harness>/gateways/<entrant>/definition.json \
   --calibrate <harness>/results/snapshots/<board snapshot>.json \
   --teardown <teardown audit>.txt

@@ -1,0 +1,63 @@
+{
+  "added_latency_p50_us": 150,
+  "added_latency_p99_us": 300,
+  "gateway_c1_p99_us": 330,
+  "direct_c1_p99_us": 30,
+  "cpu_us_per_request": 200.5,
+  "cost_core_utilisation": 0.9,
+  "cost_window_rps": 2300.0,
+  "egress_reverified": null,
+  "frontier": {
+    "1ms": {
+      "rps": 1000.0,
+      "concurrency": 1,
+      "p99_us": 800,
+      "lower_bound": false
+    },
+    "5ms": {
+      "rps": 1800.0,
+      "concurrency": 2,
+      "p99_us": 2500,
+      "lower_bound": false
+    },
+    "10ms": {
+      "rps": 2400.0,
+      "concurrency": 4,
+      "p99_us": 7000,
+      "lower_bound": false
+    },
+    "50ms": {
+      "rps": 2400.0,
+      "concurrency": 4,
+      "p99_us": 7000,
+      "lower_bound": false
+    },
+    "100ms": {
+      "rps": 2500.0,
+      "concurrency": 8,
+      "p99_us": 60000,
+      "lower_bound": false
+    },
+    "none": {
+      "rps": 2500.0,
+      "concurrency": 8,
+      "p99_us": 60000,
+      "lower_bound": false
+    }
+  },
+  "stream_state": "measured",
+  "added_ttft_p50_us": 200,
+  "added_ttft_p99_us": 400,
+  "added_gap_p50_us": 2,
+  "added_gap_p99_us": 5,
+  "streams_sustained": 1024,
+  "streams_sustained_fps": 24000.0,
+  "streams_sustained_headroom": 0.47,
+  "idle_rss_mib": 20.0,
+  "steady_state_rss_mib": 30.0,
+  "peak_rss_mib": 32.0,
+  "peak_rss_hwm_mib": 33.0,
+  "recovered_rss_mib": 29.0,
+  "growth_rate_mib_per_min": -0.02,
+  "plateaued": false
+}

@@ -1,0 +1,477 @@
+[
+  {
+    "edits": [
+      {
+        "path": [
+          "rig",
+          "box_qualify",
+          "outcome"
+        ],
+        "value": "fail"
+      }
+    ],
+    "valid": false,
+    "name": "box_health_must_pass 0"
+  },
+  {
+    "edits": [
+      {
+        "path": [
+          "rig",
+          "engine",
+          "commit"
+        ],
+        "value": "0123456"
+      }
+    ],
+    "valid": false,
+    "name": "engine_commit_and_clean_tree 0"
+  },
+  {
+    "edits": [
+      {
+        "path": [
+          "rig",
+          "engine",
+          "dirty"
+        ],
+        "value": true
+      }
+    ],
+    "valid": false,
+    "name": "engine_commit_and_clean_tree 1"
+  },
+  {
+    "edits": [
+      {
+        "path": [
+          "matrix",
+          "upstreams",
+          "openai",
+          "cells",
+          "openai",
+          "absences",
+          "perf.frontier.5ms.rps"
+        ],
+        "value": {
+          "reason": "below_resolution"
+        }
+      },
+      {
+        "path": [
+          "matrix",
+          "upstreams",
+          "openai",
+          "cells",
+          "openai",
+          "perf",
+          "frontier",
+          "1",
+          "concurrency"
+        ],
+        "value": null
+      },
+      {
+        "path": [
+          "matrix",
+          "upstreams",
+          "openai",
+          "cells",
+          "openai",
+          "perf",
+          "frontier",
+          "1",
+          "p99_us"
+        ],
+        "value": null
+      },
+      {
+        "path": [
+          "matrix",
+          "upstreams",
+          "openai",
+          "cells",
+          "openai",
+          "perf",
+          "frontier",
+          "1",
+          "rps"
+        ],
+        "value": null
+      }
+    ],
+    "valid": false,
+    "name": "frontier_absent_while_a_window_qualifies 0"
+  },
+  {
+    "edits": [
+      {
+        "path": [
+          "matrix",
+          "upstreams",
+          "openai",
+          "cells",
+          "openai",
+          "perf",
+          "frontier",
+          "2",
+          "concurrency"
+        ],
+        "value": 2
+      },
+      {
+        "path": [
+          "matrix",
+          "upstreams",
+          "openai",
+          "cells",
+          "openai",
+          "perf",
+          "frontier",
+          "2",
+          "p99_us"
+        ],
+        "value": 2500
+      },
+      {
+        "path": [
+          "matrix",
+          "upstreams",
+          "openai",
+          "cells",
+          "openai",
+          "perf",
+          "frontier",
+          "2",
+          "rps"
+        ],
+        "value": 1800.0
+      }
+    ],
+    "valid": false,
+    "name": "frontier_reading_must_be_the_best_clean_window 0"
+  },
+  {
+    "edits": [
+      {
+        "path": [
+          "matrix",
+          "upstreams",
+          "openai",
+          "cells",
+          "openai",
+          "perf",
+          "sweep_max_proxy",
+          "2",
+          "fail"
+        ],
+        "value": 1
+      }
+    ],
+    "valid": false,
+    "name": "frontier_reading_must_come_from_a_clean_window 0"
+  },
+  {
+    "edits": [
+      {
+        "path": [
+          "matrix",
+          "upstreams",
+          "openai",
+          "cells",
+          "openai",
+          "perf",
+          "frontier",
+          "0",
+          "concurrency"
+        ],
+        "value": 2
+      },
+      {
+        "path": [
+          "matrix",
+          "upstreams",
+          "openai",
+          "cells",
+          "openai",
+          "perf",
+          "frontier",
+          "0",
+          "p99_us"
+        ],
+        "value": 2500
+      },
+      {
+        "path": [
+          "matrix",
+          "upstreams",
+          "openai",
+          "cells",
+          "openai",
+          "perf",
+          "frontier",
+          "0",
+          "rps"
+        ],
+        "value": 1800.0
+      }
+    ],
+    "valid": false,
+    "name": "frontier_reading_must_respect_its_bound 0"
+  },
+  {
+    "edits": [],
+    "valid": true,
+    "name": "good_snapshot_passes 0"
+  },
+  {
+    "edits": [
+      {
+        "path": [
+          "matrix",
+          "upstreams",
+          "openai",
+          "cells",
+          "openai",
+          "perf",
+          "cpu_us_per_request"
+        ],
+        "value": -1.0
+      }
+    ],
+    "valid": false,
+    "name": "impossible_values 0"
+  },
+  {
+    "edits": [
+      {
+        "path": [
+          "matrix",
+          "upstreams",
+          "openai",
+          "cells",
+          "openai",
+          "perf",
+          "added_latency_p99_us"
+        ],
+        "nan": true
+      }
+    ],
+    "valid": false,
+    "name": "impossible_values 1"
+  },
+  {
+    "edits": [
+      {
+        "path": [
+          "matrix",
+          "upstreams",
+          "openai",
+          "cells",
+          "openai",
+          "stream",
+          "streams_sustained"
+        ],
+        "value": null
+      }
+    ],
+    "valid": false,
+    "name": "impossible_values 2"
+  },
+  {
+    "edits": [
+      {
+        "path": [
+          "matrix",
+          "upstreams",
+          "openai",
+          "cells",
+          "openai",
+          "memory",
+          "recovered_rss_mib"
+        ],
+        "remove": true
+      }
+    ],
+    "valid": false,
+    "name": "memory_phases_present 0"
+  },
+  {
+    "edits": [
+      {
+        "path": [
+          "matrix",
+          "upstreams",
+          "openai",
+          "cells",
+          "openai",
+          "memory",
+          "rss_series"
+        ],
+        "value": []
+      }
+    ],
+    "valid": false,
+    "name": "memory_phases_present 1"
+  },
+  {
+    "edits": [
+      {
+        "path": [
+          "rig",
+          "mock",
+          "sha256"
+        ],
+        "value": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      }
+    ],
+    "valid": false,
+    "name": "mock_digest_and_origin 0"
+  },
+  {
+    "edits": [
+      {
+        "path": [
+          "rig",
+          "mock",
+          "origin"
+        ],
+        "value": "release"
+      }
+    ],
+    "valid": false,
+    "name": "mock_digest_and_origin 1"
+  },
+  {
+    "edits": [
+      {
+        "path": [
+          "matrix",
+          "upstreams",
+          "gemini",
+          "cells",
+          "gemini",
+          "reason"
+        ],
+        "value": ""
+      },
+      {
+        "path": [
+          "matrix",
+          "upstreams",
+          "gemini",
+          "cells",
+          "gemini",
+          "served"
+        ],
+        "value": "probe_failed"
+      }
+    ],
+    "valid": false,
+    "name": "not_served_cell_needs_a_reason 0"
+  },
+  {
+    "edits": [
+      {
+        "path": [
+          "matrix",
+          "upstreams",
+          "openai",
+          "cells",
+          "openai",
+          "absences",
+          "perf.cpu_us_per_request"
+        ],
+        "value": {
+          "reason": "not_measured"
+        }
+      },
+      {
+        "path": [
+          "matrix",
+          "upstreams",
+          "openai",
+          "cells",
+          "openai",
+          "perf",
+          "cpu_us_per_request"
+        ],
+        "value": null
+      }
+    ],
+    "valid": true,
+    "name": "null_with_published_reason_is_accepted 0"
+  },
+  {
+    "edits": [
+      {
+        "path": [
+          "measured_at"
+        ],
+        "remove": true
+      }
+    ],
+    "valid": false,
+    "name": "run_timestamp_and_version 0"
+  },
+  {
+    "edits": [
+      {
+        "path": [
+          "build"
+        ],
+        "value": ""
+      }
+    ],
+    "valid": false,
+    "name": "run_timestamp_and_version 1"
+  },
+  {
+    "edits": [
+      {
+        "path": [
+          "build"
+        ],
+        "value": "example/old:1"
+      }
+    ],
+    "valid": false,
+    "name": "run_timestamp_and_version 2"
+  },
+  {
+    "edits": [
+      {
+        "path": [
+          "matrix",
+          "upstreams",
+          "openai",
+          "cells",
+          "openai",
+          "memory",
+          "growth_rate_mib_per_min"
+        ],
+        "value": -3.0
+      }
+    ],
+    "valid": true,
+    "name": "signed_growth_is_allowed 0"
+  },
+  {
+    "edits": [
+      {
+        "path": [
+          "matrix",
+          "upstreams",
+          "anthropic",
+          "cells",
+          "openai",
+          "perf",
+          "egress_reverified"
+        ],
+        "value": null
+      }
+    ],
+    "valid": false,
+    "name": "translation_cell_must_be_reverified 0"
+  }
+]
