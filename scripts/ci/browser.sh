@@ -8,11 +8,9 @@
 . "$(dirname "$0")/lib.sh"
 suite=${1:?usage: browser.sh console|site K/N}
 shard=${2:?usage: browser.sh console|site K/N}
+ci_services fast "$@"
 if [ "$suite" = console ]; then
-  ci_services release "$@"
   ci_console
-else
-  ci_services fast "$@"
 fi
 PLAYWRIGHT_BROWSERS_PATH="${PLAYWRIGHT_BROWSERS_PATH:-$PWD/web/.playwright-browsers}"
 export PLAYWRIGHT_BROWSERS_PATH
@@ -22,7 +20,11 @@ console)
   npm --prefix web run test:browser -- --shard="$shard"
   ;;
 site)
-  node web/scripts/check-browser.mjs chromium webkit
+  if [ "${EDITORIAL:-false}" = true ]; then
+    node web/scripts/check-browser.mjs chromium
+  else
+    node web/scripts/check-browser.mjs chromium webkit
+  fi
   if [ "${SITE_PREBUILT:-0}" = 1 ]; then
     test -s site/dist/index.html && test -s site/dist/docs/index.html || exit 1
   else

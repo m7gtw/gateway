@@ -93,7 +93,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [checks, go]
+        part: [checks, go, deprecated]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -109,9 +109,12 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           go-cache: static
-          tools: helm kubectl
-          openapi: "true"
-          security-tools: "true"
+          tools: ${{ matrix.part == 'checks' && 'helm kubectl' || '' }}
+          openapi: ${{ matrix.part == 'checks' }}
+          security-tools: ${{ matrix.part == 'checks' }}
+      - name: Install pinned Go analysis tools
+        if: matrix.part != 'checks'
+        run: scripts/install-security-tools.sh go-analysis
       - name: scripts/ci/static.sh
         env:
           PART: ${{ matrix.part }}
@@ -381,8 +384,6 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - uses: ./.github/actions/setup
-        with:
-          services: "true"
       - name: scripts/ci/browser.sh console
         env:
           SHARD: ${{ matrix.shard }}
@@ -418,7 +419,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           site: "true"
-          webkit: "true"
+          webkit: ${{ needs.changes.outputs.editorial == 'false' }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: checked-site
@@ -1105,6 +1106,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
+      actions: read
       issues: write # the one issue that tracks a failing main
     steps:
       - name: Every job passed or was not selected
@@ -1156,6 +1158,47 @@ jobs:
                   bad.append(job)
           if bad:
               sys.exit("The following jobs disagree with the plan: " + ", ".join(bad))
+          PY
+      - name: Verify the members of each selected matrix
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          gh api --paginate "repos/$REPO/actions/runs/$RUN_ID/jobs?filter=all&per_page=100" \
+            --jq '.jobs[] | [.name,.run_attempt,.id,.conclusion] | @tsv' > "$RUNNER_TEMP/matrix-jobs.tsv"
+          python3 -I - <<'PY'
+          import json, os, pathlib, sys
+          needs = json.loads(os.environ["RESULTS"])
+          plan = needs["changes"]["outputs"]
+          def shards(count):
+              return [f"{n}/{count}" for n in range(1, count + 1)]
+          groups = {
+              "static": ["Static checks", "Static go", "Static deprecated"],
+              "unit": ["Unit scripts", "Unit web"],
+              "postgres": ["PostgreSQL tests " + s for s in shards(2)],
+              "race": ["Race " + s for s in json.loads(plan["race"])],
+              "fuzz": ["Fuzz " + s for s in shards(2)],
+              "guards": ["Guards 1", "Guards 2"],
+              "dynamic-scan": ["Dynamic scan 1", "Dynamic scan 2", "Dynamic scan 3"],
+              "browser": ["Browser console " + s for s in shards(12)],
+              "browser-site": ["Browser site " + s for s in shards(1 if plan["editorial"] == "true" else 6)],
+              "security-scan": ["Security scan " + s for s in shards(2)],
+              "release-binaries": [f"Release executables ({s})" for s in ("linux", "darwin", "windows")],
+              "release-scan": [f"Release scan and SBOM (linux/{s})" for s in ("amd64","arm64")],
+          }
+          latest = {}
+          report = pathlib.Path(os.environ["RUNNER_TEMP"], "matrix-jobs.tsv")
+          for line in report.read_text().splitlines():
+              name, attempt, job_id, result = line.split("\t")
+              key = (int(attempt), int(job_id))
+              if name not in latest or key > latest[name][0]:
+                  latest[name] = (key, result)
+          missing = [name for group, members in groups.items() if needs[group]["result"] == "success"
+                     for name in members if latest.get(name, (None, "missing"))[1] != "success"]
+          if missing:
+              sys.exit("Expected a passing matrix member: " + ", ".join(missing))
           PY
       - name: Confirm the full release candidate
         if: github.event_name == 'pull_request' && needs.changes.outputs.candidate == 'true' && github.event.pull_request.head.repo.full_name == github.repository

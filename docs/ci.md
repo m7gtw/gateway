@@ -31,7 +31,8 @@ Each job is one command. "When" says whether a pull request runs it: `always`, o
 | --- | --- | --- | --- | --- |
 | What the change can affect | `scripts/ci-changes.py` | decides which jobs below run | always | under 1, 5 |
 | Static checks | `scripts/ci/static.sh checks` | tree rules, documentation and parity, release content, workflow lint, supply chain (malicious packages, dependency capabilities and health), OpenAPI, deployment files | except article-only changes | 4 to 10, 15 |
-| Static go | `scripts/ci/static.sh go` | vet for other systems, formatting, logging, test hygiene, timeouts, dead code, deprecated API | except article-only changes | 3 to 7, 15 |
+| Static go | `scripts/ci/static.sh go` | vet for other systems, formatting, logging, test hygiene, timeouts, dead code | except article-only changes | 15 minute limit |
+| Static deprecated | `scripts/ci/static.sh deprecated` | SA1019 on the native build and applicable cross-builds | except article-only changes | 15 minute limit |
 | Unit scripts | `scripts/ci/unit.sh scripts` | the tests of every script, the clients | except article-only changes | part of 2.5 to 11.5 as one job, 15 |
 | Unit web | `scripts/ci/unit.sh web` | console unit tests, documentation site and landing: tests, builds, link check | except article-only changes | the rest of it, 15 |
 | Secrets, commit and description rules, actionlint | workflow steps | gitleaks over the history, task IDs, the description's [verification and review record](#the-pull-requests-description), actionlint | always | 3 to 4, 15 |

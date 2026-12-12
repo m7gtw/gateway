@@ -172,6 +172,9 @@ def select(paths, is_dir=None):
         if not known or found == set(ALL):
             # A shared input (go.mod, a workflow, a script): every package.
             whole_round = True
+        elif "go" in found and path.startswith(PACKAGE_ROOTS) and not path.endswith(".go") and "/testdata/" not in path:
+            # Embedded data changes the compiled behavior even with unchanged Go sources.
+            whole_round = True
         elif "go" in found and (path.endswith(".go") or "/testdata/" in path):
             package = package_of(path, is_dir)
             if package is None or package == GATEWAY or package.startswith(GATEWAY + "/"):

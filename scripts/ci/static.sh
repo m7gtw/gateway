@@ -2,12 +2,13 @@
 # Job "static": what can be judged without running the product. One argument:
 #   checks  the tree, documentation, release, supply-chain and deployment rules
 #   go      the Go analyses, which compile (vet, formatting, timeouts, dead
-#           code, deprecated API); with --all-builds as a second argument the
+#           code)
+#   deprecated  the deprecated API check; with --all-builds as a second argument the
 #           deprecated-API check also analyses the builds a pull request
 #           leaves to main (race, other systems: about eight more minutes)
 # Every check runs and every failure is listed before the job fails.
 . "$(dirname "$0")/lib.sh"
-part=${1:?usage: static.sh checks|go [--all-builds]}
+part=${1:?usage: static.sh checks|go|deprecated [--all-builds]}
 ci_go_toolchain
 case "$part" in
 checks)
@@ -83,12 +84,16 @@ go)
   try gofmt_clean
   try python3 scripts/check-security-inputs.py --tools "$tools" --only deadcode --only staticcheck
   try scripts/dead-code.sh
+  ;;
+deprecated)
+  ci_console
+  try python3 scripts/check-security-inputs.py --tools "$tools" --only staticcheck
   if [ "${2:-}" = --all-builds ]; then
     try python3 scripts/deprecated-api.py
   else
     try python3 scripts/deprecated-api.py --fast
   fi
   ;;
-*) echo 'usage: static.sh checks|go [--all-builds]' >&2; exit 2 ;;
+*) echo 'usage: static.sh checks|go|deprecated [--all-builds]' >&2; exit 2 ;;
 esac
 ci_verdict

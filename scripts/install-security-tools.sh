@@ -61,6 +61,19 @@ go_check() {
     exit 1
   fi
 }
+# The two static-analysis jobs need only these Go binaries. Their consumers
+# verify the module, version and checksum embedded in each binary.
+case "${1:-all}" in
+  all|go-analysis) ;;
+  *) echo "usage: $0 [go-analysis]" >&2; exit 2 ;;
+esac
+go_check deadcode "$DEADCODE"
+GOBIN="$dir" go install "golang.org/x/tools/cmd/deadcode@$DEADCODE"
+go_check staticcheck "$STATICCHECK"
+GOBIN="$dir" go install "honnef.co/go/tools/cmd/staticcheck@$STATICCHECK"
+if [ "${1:-all}" = go-analysis ]; then
+  exit 0
+fi
 go_check govulncheck "$GOVULNCHECK"
 GOBIN="$dir" go install "golang.org/x/vuln/cmd/govulncheck@$GOVULNCHECK"
 go_check gosec "$GOSEC"
@@ -70,10 +83,6 @@ GOBIN="$dir" go install "github.com/securego/gosec/v2/cmd/gosec@$GOSEC"
 go_check golangci "$GOLANGCI"
 GOBIN="$dir" go install "github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$GOLANGCI"
 mv -f "$dir/golangci-lint" "$dir/golangci"
-go_check deadcode "$DEADCODE"
-GOBIN="$dir" go install "golang.org/x/tools/cmd/deadcode@$DEADCODE"
-go_check staticcheck "$STATICCHECK"
-GOBIN="$dir" go install "honnef.co/go/tools/cmd/staticcheck@$STATICCHECK"
 go_check gitleaks "$GITLEAKS"
 GOBIN="$dir" go install "github.com/zricethezav/gitleaks/v8@$GITLEAKS"
 # The matcher of the malicious-packages check (scripts/check-malicious-packages.py):
