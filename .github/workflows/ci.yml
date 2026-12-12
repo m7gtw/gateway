@@ -163,7 +163,9 @@ jobs:
           GATEWAY_CONTENT_MTIMES: "1"
         run: sh scripts/ci/go.sh unit --coverage "$RUNNER_TEMP/go-coverage"
       - name: Coverage (informational; no floor)
-        run: python3 scripts/go-coverage.py "$RUNNER_TEMP/go-coverage" --markdown "$RUNNER_TEMP/coverage.md" && cat "$RUNNER_TEMP/coverage.md" >> "$GITHUB_STEP_SUMMARY"
+        run: |
+          python3 scripts/go-coverage.py "$RUNNER_TEMP/go-coverage" --merged "$RUNNER_TEMP/coverage.out" --markdown "$RUNNER_TEMP/coverage.md"
+          cat "$RUNNER_TEMP/coverage.md" >> "$GITHUB_STEP_SUMMARY"
       - uses: ./.github/actions/seed
         with:
           go-cache: go

@@ -22,8 +22,8 @@ GATEWAY = "github.com/m7gtw/gateway/internal/gateway"
 TIMES = ROOT / "scripts/go-test-times.json"
 GROUP_SIZE = 64
 RUNNABLE = "^(Test|Example|Fuzz)"
-# Opt-in coverage profiles: the CI push workflow sets it; the gate
-# itself never does, so a local run is unchanged.
+# Opt-in coverage profiles: the Go tests job of CI sets it (scripts/ci/go.sh
+# unit --coverage DIR); without it a run is unchanged.
 COVERAGE_ENV = "GATEWAY_GO_COVERAGE_DIR"
 PACKAGE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._~/-]*")
 

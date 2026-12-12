@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Merge Go coverage profiles and report statement coverage per package.
 
-The push workflow runs the fast gate with GATEWAY_GO_COVERAGE_DIR, so
-scripts/go-test-shards.py writes one profile per `go test` invocation: one for
+The Go tests job of CI runs with GATEWAY_GO_COVERAGE_DIR (scripts/ci/go.sh
+unit --coverage DIR), so scripts/go-test-shards.py writes one profile per
+`go test` invocation: one for
 every package but the gateway, and one per gateway group. A group's profile
 covers only that group's tests, so the gateway package is merged block by
 block here: a block counts as covered when any group covered it. The report
 is informational (no floor); packages whose tests need PostgreSQL show those
-paths as uncovered, because the fast gate runs without a database.
+paths as uncovered, because that job runs without a database.
 
 Usage: go-coverage.py PROFILE_DIR --merged FILE --markdown FILE [--json FILE]
 Standard library only.

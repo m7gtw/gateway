@@ -297,7 +297,7 @@ The one accepted entry is the pull-request-only caches: the tool cannot evaluate
 
 ### Dependency review
 
-The `Dependency review` job of `ci.yml` fails a pull request that adds a dependency with a known vulnerability of any severity, in any scope, or a license outside the policy of `scripts/check-licenses.py`. Its allowed licenses mirror that policy, and a gate test fails when the two drift apart. The repository holds no lock file of a build-only tool (the documentation site is built, and its dependencies audited, in the maintainers' development repository), so the workflow allows no package by name; the test fails if such a lock file is ever added without its packages listed.
+The `Dependency review` job of `ci.yml` fails a pull request that adds a dependency with a known vulnerability of any severity, in any scope, or a license outside the policy of `scripts/check-licenses.py`. Its allowed licenses mirror that policy. The build-only packages it allows by name are those of the documentation site's and the landing's lock files that only the build-only policy admits. `scripts/test_check_workflows.py` fails when either list drifts.
 
 The action reads the dependency graph's comparison of the two commits, so it needs the repository's dependency graph switched on (**Settings**, **Advanced Security**, **Dependency graph**). With the graph off, GitHub answers `403 Forbidden` to every pull request, Dependabot's and a maintainer's alike, whatever the workflow's permissions: `contents: read` is all the action needs, and Dependabot's runs get exactly that.
 

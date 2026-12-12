@@ -577,7 +577,8 @@ class Workflow(unittest.TestCase):
     def test_every_action_is_pinned_by_commit(self):
         for name, job in {**self.jobs, **self.build}.items():
             for use in re.findall(r"uses: (\S+)", job):
-                self.assertRegex(use, r"^[\w.-]+/[\w./-]+@[0-9a-f]{40}$", (name, use))
+                # A local action is this commit's own file; any other is pinned.
+                self.assertRegex(use, r"^(?:[\w.-]+/[\w./-]+@[0-9a-f]{40}|\./\.github/actions/[\w-]+)$", (name, use))
 
     def test_each_architecture_is_scanned_from_the_digest_the_build_job_stated(self):
         job = self.build["release-scan"]
