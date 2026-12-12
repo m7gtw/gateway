@@ -57,4 +57,6 @@
 /scripts/ci-changes/ @m7gtw/maintainers
 /scripts/dast-exceptions.yaml @m7gtw/maintainers
 /scripts/check-dast-reports/ @m7gtw/maintainers
+/scripts/go-test-shards/store-money-tests.txt @m7gtw/maintainers
+/scripts/ci/test-inventory-additions.awk @m7gtw/maintainers
 /scripts/check-integrated-ci/ @m7gtw/maintainers

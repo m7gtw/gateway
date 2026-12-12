@@ -44,6 +44,7 @@ money | internal/store/organization_budgets.go
 money | internal/store/evals_cost.go
 money | internal/store/attribution_groups.go
 money | internal/store/alert_scan.go
+money | scripts/go-test-shards/store-money-tests.txt
 money | scripts/go-test-shards/postgres*.go
 money | scripts/go-test-shards/plan.go
 money | scripts/go-test-shards/main.go
@@ -108,6 +109,7 @@ workflows | .github/dependabot.yml
 workflows | .github/CODEOWNERS
 workflows | .zizmor-exceptions.yaml
 workflows | scripts/check-workflows.py
+workflows | scripts/ci/test-inventory-additions.awk
 workflows | .github/actions/**
 workflows | scripts/ci/**
 workflows | scripts/ci-changes/**
