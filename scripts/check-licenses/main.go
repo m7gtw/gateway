@@ -3,6 +3,7 @@ package main
 
 import (
 	"bytes"
+	"crypto/rand"
 	_ "embed"
 	"encoding/json"
 	"fmt"
@@ -179,9 +180,9 @@ func validateObject(data []byte, level string) error {
 
 // Current release source SBOMs are under 8 MiB. Read a regular file with
 // headroom for growth and do not block if its name is swapped for a FIFO.
-func readSBOM(path string) ([]byte, error) {
+func readSBOM(root *os.Root, name string) ([]byte, error) {
 	const limit = 128 << 20
-	before, err := os.Lstat(path)
+	before, err := root.Lstat(name)
 	if err != nil {
 		return nil, err
 	}
@@ -192,7 +193,7 @@ func readSBOM(path string) ([]byte, error) {
 	if runtime.GOOS != "windows" {
 		flags |= syscall.O_NONBLOCK
 	}
-	f, err := os.OpenFile(path, flags, 0)
+	f, err := root.OpenFile(name, flags, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -219,7 +220,16 @@ func check(path string, out, diag io.Writer) (int, error) {
 	if err := json.Unmarshal(policyJSON, &p); err != nil {
 		return 2, err
 	}
-	data, err := readSBOM(path)
+	dir, err := os.OpenRoot(filepath.Dir(path))
+	if err != nil {
+		return 2, err
+	}
+	defer dir.Close()
+	name := filepath.Base(path)
+	if name == "licenses.tsv" {
+		return 2, fmt.Errorf("the SBOM and its output must be different files")
+	}
+	data, err := readSBOM(dir, name)
 	if err != nil {
 		return 2, err
 	}
@@ -239,11 +249,12 @@ func check(path string, out, diag io.Writer) (int, error) {
 	rows, violations := p.evaluate(bom.Components)
 	report := []byte("scope\tpurl\tlicense\n" + strings.Join(rows, "\n") + "\n")
 	// Replace the report only after every byte has been written, even during retries.
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".licenses-*.tsv")
+	tempName := ".licenses-" + rand.Text() + ".tsv"
+	tmp, err := dir.OpenFile(tempName, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 	if err != nil {
 		return 2, err
 	}
-	defer os.Remove(tmp.Name())
+	defer dir.Remove(tempName)
 	_, err = tmp.Write(report)
 	closeErr := tmp.Close()
 	if err != nil {
@@ -252,7 +263,7 @@ func check(path string, out, diag io.Writer) (int, error) {
 	if closeErr != nil {
 		return 2, closeErr
 	}
-	if err = os.Rename(tmp.Name(), filepath.Join(filepath.Dir(path), "licenses.tsv")); err != nil {
+	if err = dir.Rename(tempName, "licenses.tsv"); err != nil {
 		return 2, err
 	}
 	for _, violation := range violations {

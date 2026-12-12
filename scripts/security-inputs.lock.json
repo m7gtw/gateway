@@ -95,7 +95,7 @@
   "policies": {
     ".gitleaks.toml": "5ea05791dd27979dcea24a16aa91dbdbfede03e15e441c8b27cd43c9cd2b6235",
     ".trivyignore.yaml": "0f0a683f2e9ce1526afc866b3890c206dde1e31ebc6e8c3d610087e152b1d023",
-    "scripts/check-licenses/main.go": "77a73abbc1ed995bd2579ef209f6d45ee171cfddaa958edc8db80e6583452aa2",
+    "scripts/check-licenses/main.go": "5b9a18e7fbfe820b9b7c02e37d8fab5bcae82cf8f6e3518d6e5c98bfd162ebfa",
     "scripts/check-licenses/policy.json": "4a34a823ff865ec71b24d5cd137fb19d21dcebe06f6546632f5033652ca49afc",
     "scripts/security-scan.sh": "6c7cc069190ff639dcff26bb48a4a85dc44dd02dab0eb821fd215dfa3fcafeac",
     "scripts/security_replay.py": "d8eddf224658498a59d731cd9c1fe1f096d0a091f0c4cec231126dda7e00b586",
