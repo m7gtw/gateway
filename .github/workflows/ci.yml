@@ -520,7 +520,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: ${{ fromJSON(fromJSON(needs.changes.outputs.policy).prose && '["1/1"]' || '["1/6","2/6","3/6","4/6","5/6","6/6"]') }}
+        shard: ${{ fromJSON(fromJSON(needs.changes.outputs.policy).prose && '["1/1"]' || !fromJSON(needs.changes.outputs.policy).extended && '["1/2","2/2"]' || '["1/6","2/6","3/6","4/6","5/6","6/6"]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -544,6 +544,7 @@ jobs:
           PLAYWRIGHT_CHANNEL: chrome
           SITE_PREBUILT: "1"
           EDITORIAL: ${{ needs.changes.outputs.editorial }}
+          CI_SITE_POLICY: ${{ needs.changes.outputs.policy }}
           HAS_BLOG: ${{ fromJSON(needs.changes.outputs.policy).has_blog }}
           PROSE: ${{ fromJSON(needs.changes.outputs.policy).prose }}
         run: sh scripts/ci/browser.sh site "$SHARD"
@@ -1320,7 +1321,7 @@ jobs:
               "guards": ["Guards 1", "Guards 2"],
               "dynamic-scan": ["Dynamic scan 1", "Dynamic scan 2", "Dynamic scan 3"],
               "browser": ["Browser console " + s for s in shards(policy["browser_count"])],
-              "browser-site": ["Browser site " + s for s in shards(1 if policy["prose"] else 6)],
+              "browser-site": ["Browser site " + s for s in shards(1 if policy["prose"] else 6 if policy["extended"] else 2)],
               "security-scan": ["Security scan " + s for s in shards(2)],
               "release-binaries": [f"Release executables ({s})" for s in ("linux", "darwin", "windows")],
               "release-scan": [f"Release scan and SBOM (linux/{s})" for s in ("amd64","arm64")],
@@ -1337,6 +1338,18 @@ jobs:
           if missing:
               sys.exit("Expected a passing matrix member: " + ", ".join(missing))
           PY
+      - name: Record and enforce the delivery time budget
+        if: ${{ !cancelled() && needs.changes.result == 'success' && !fromJSON(needs.changes.outputs.policy).extended }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          started=$(gh api "repos/$REPO/actions/runs/$RUN_ID" --jq '.created_at')
+          elapsed=$(( $(date -u +%s) - $(date -ud "$started" +%s) ))
+          printf 'Delivery qualification took %dm %02ds since workflow creation, including queues. Budget: 15m.\n' \
+            "$((elapsed / 60))" "$((elapsed % 60))" >> "$GITHUB_STEP_SUMMARY"
+          (( elapsed >= 0 && elapsed <= 900 )) || { echo "::error::Delivery exceeded the 900-second qualification budget"; exit 1; }
       - name: Confirm the full release candidate
         if: github.event_name == 'pull_request' && needs.changes.outputs.candidate == 'true' && github.event.pull_request.head.repo.full_name == github.repository
         env:

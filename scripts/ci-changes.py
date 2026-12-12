@@ -265,7 +265,9 @@ def delivery_plan(outputs, paths, extended):
     specs = sorted({p for p in paths if p.startswith("web/tests/browser/") and p.endswith(".spec.mjs")
                     and (ROOT / p).is_file()})
     return {"prose": prose, "has_blog": any(editorial_only([p]) for p in paths), "extended": extended, "static_parts": static, "unit_parts": unit,
-            "browser_count": 12 if extended else 3, "changed_specs": specs}
+            "browser_count": 12 if extended else 3, "changed_specs": specs,
+            "site_specs": sorted({p for p in paths if p.startswith("web/tests/docs-site/")
+                                  and p.endswith(".spec.mjs") and (ROOT / p).is_file()})}
 
 
 def main(argv=None):
