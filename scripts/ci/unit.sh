@@ -27,7 +27,7 @@ scripts)
   go test ./scripts/go-coverage ./scripts/install-ci-tools
   go test ./scripts/go-test-times ./scripts/check-integrated-ci
   python3 -m unittest discover -s scripts -p test_test_services.py
-  python3 -m unittest discover -s scripts -p test_go_test_shards.py
+  go test ./scripts/go-test-shards
   python3 -m unittest discover -s scripts -p test_deny_network.py
   python3 -m unittest discover -s scripts -p test_gateway_postgres_tests.py
   python3 scripts/test_fuzz_targets.py

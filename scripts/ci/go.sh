@@ -42,14 +42,14 @@ unit)
     ;;
   *) echo "expected --coverage DIR or --shard K/N" >&2; exit 2 ;;
   esac
-  python3 scripts/go-test-shards.py --deny-network "$@"
+  sh scripts/go-test-shards.sh --deny-network "$@"
   ;;
 postgres)
   python3 scripts/with-test-services.py --shutdown-grace-seconds 4 --cleanup-timeout-seconds 10 -- \
     python3 scripts/gateway-postgres-tests.py --deny-network --shard "${1:?postgres K/N}"
   ;;
 race)
-  python3 scripts/go-test-shards.py --deny-network --race --count=1 --timeout=60m --shard "${1:?race K/N}"
+  sh scripts/go-test-shards.sh --deny-network --race --count=1 --timeout=60m --shard "${1:?race K/N}"
   ;;
 race-critical)
   # Prove each selected invariant still exists before running it under race
@@ -67,7 +67,7 @@ race-changed)
   trap 'rm -f "$plan" "$graph"' EXIT
   go list -race -f '{{.ImportPath}} {{join .Imports " "}} {{join .TestImports " "}} {{join .XTestImports " "}}' ./... > "$graph"
   go run ./scripts/ci-changes --race-graph "$graph" --packages "$@" > "$plan"
-  python3 scripts/go-test-shards.py --deny-network --race --count=1 --timeout=60m --plan "$plan"
+  sh scripts/go-test-shards.sh --deny-network --race --count=1 --timeout=60m --plan "$plan"
   ;;
 fuzz)
   python3 scripts/fuzz-targets.py --fuzztime 20s --shard "${1:?fuzz K/N}"

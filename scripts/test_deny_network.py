@@ -126,7 +126,7 @@ class DenyNetwork(unittest.TestCase):
 
     def go_test(self, pattern, *flags, wrapped=True, **env):
         """go test of the planted package, inside the wrapper as the gate
-        runs it (scripts/go-test-shards.py) unless wrapped is False."""
+        runs it (scripts/go-test-shards.sh) unless wrapped is False."""
         environment = deny_network.environment({**os.environ, "GOFLAGS": "", **env})
         command = deny_network.go_command(self.wrapper, flags) if wrapped else ["go", "test", *flags]
         return subprocess.run([*command, "-v", "-run", pattern, "."],
