@@ -11,7 +11,7 @@ Two areas, never mixed:
   around them is written by hand) come from docs/benchmarks/same-machine.json,
   and docs/benchmarks/reproduction.md from docs/benchmarks/reproduction.json
   (scripts/benchmark_reproduction.py; entrants come in through
-  scripts/import-bench-snapshot.py).
+  go run ./scripts/import-bench-snapshot).
 
 - docs/benchmarks/load-profiles.md: this gateway's open-model load profiles
   (constant arrival rates, ramp, spike, soak), generated whole from
