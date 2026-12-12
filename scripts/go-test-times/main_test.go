@@ -10,7 +10,7 @@ import (
 
 func TestCompleteRound(t *testing.T) {
 	const first = "PART: 1/2\n2026-12-10T12:50:20.9648191Z ok  \texample.org/core\t40.000s\nGo gateway group 1/2: 64 runnable functions\nok  \t" + gateway + "\t51.705s\n"
-	const second = "PART: 2/2\nGo gateway group 2/2: 12 runnable functions\nok  \t" + gateway + "\t295.621s\n"
+	const second = "PART: 2/2\nGo gateway group 2/2: 12 runnable functions\nok  \t" + gateway + "\t25.621s\n"
 	for _, tc := range []struct {
 		name string
 		logs []string
@@ -45,7 +45,7 @@ func TestCompleteRound(t *testing.T) {
 				if err := json.Unmarshal([]byte(stdout.String()), &got); err != nil {
 					t.Fatal(err)
 				}
-				if got.Packages["example.org/core"] != 15 || got.Groups["1"] != 51.7 || got.Groups["2"] != 295.6 {
+				if got.Packages["example.org/core"] != 15 || got.Groups["1"] != 51.7 || got.Groups["2"] != 25.6 {
 					t.Fatalf("unexpected weights: %+v", got)
 				}
 			}
