@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -33,23 +34,49 @@ const publishedImage = `image:
 
 func prepare(root, work, image string) (string, error) {
 	chart := filepath.Join(work, "gateway")
-	if err := os.CopyFS(chart, os.DirFS(filepath.Join(root, "deploy", "helm", "gateway"))); err != nil {
+	checkout, err := os.OpenRoot(root)
+	if err != nil {
 		return "", err
 	}
-	path := filepath.Join(chart, "values.yaml")
-	values, err := os.ReadFile(path)
+	defer checkout.Close()
+	source, err := checkout.OpenRoot("deploy/helm/gateway")
+	if err != nil {
+		return "", err
+	}
+	defer source.Close()
+	if err := os.CopyFS(chart, source.FS()); err != nil {
+		return "", err
+	}
+	// Helm follows links in a chart. Validate the private snapshot it will read.
+	if err := fs.WalkDir(os.DirFS(chart), ".", func(name string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if !entry.IsDir() && !entry.Type().IsRegular() {
+			return fmt.Errorf("unsupported chart entry %q", name)
+		}
+		return nil
+	}); err != nil {
+		return "", err
+	}
+	dir, err := os.OpenRoot(chart)
+	if err != nil {
+		return "", err
+	}
+	defer dir.Close()
+	values, err := dir.ReadFile("values.yaml")
 	if err != nil {
 		return "", err
 	}
 	if bytes.Count(values, []byte(localImage)) != 1 {
 		return "", errors.New("the image block of values.yaml changed; update the release packager")
 	}
-	err = os.WriteFile(path, bytes.Replace(values, []byte(localImage), []byte(fmt.Sprintf(publishedImage, image)), 1), 0644)
+	err = dir.WriteFile("values.yaml", bytes.Replace(values, []byte(localImage), []byte(fmt.Sprintf(publishedImage, image)), 1), 0600)
 	return chart, err
 }
 
 func helm(diag io.Writer, args ...string) ([]byte, error) {
-	cmd := exec.Command("helm", args...)
+	cmd := exec.Command("helm", args...) // #nosec G204 G702 -- fixed Helm executable and subcommands; file arguments are absolute, without a shell.
 	cmd.Stderr = diag
 	out, err := cmd.Output()
 	if err != nil {
@@ -72,12 +99,21 @@ func publish(root, owner, version, out string, dry bool, stdout, diag io.Writer)
 	if _, err := helm(diag, "lint", chart); err != nil {
 		return err
 	}
-	if err := os.MkdirAll(out, 0755); err != nil {
+	out, err = filepath.Abs(out)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(out, 0700); err != nil { // #nosec G703 -- the CLI explicitly accepts the destination directory from its invoking operator.
 		return err
 	}
 
 	// Package in the fresh directory so an earlier run's archive can never
 	// satisfy the check for this run. Promote the checked file atomically.
+	destination, err := os.OpenRoot(out)
+	if err != nil {
+		return err
+	}
+	defer destination.Close()
 	staged, err := os.MkdirTemp(out, ".helm-*")
 	if err != nil {
 		return err
@@ -111,11 +147,11 @@ func publish(root, owner, version, out string, dry bool, stdout, diag io.Writer)
 	// Expose the checked package before registry access so a failed push
 	// still leaves the local artifact. Concurrent publishers replace this
 	// name atomically and push using their own verified package.
-	ready := filepath.Join(staged, "verified.tgz")
-	if err := os.Link(pkg, ready); err != nil {
+	ready := filepath.Join(filepath.Base(staged), "verified.tgz")
+	if err := destination.Link(filepath.Join(filepath.Base(staged), name), ready); err != nil {
 		return err
 	}
-	if err := os.Rename(ready, dest); err != nil {
+	if err := destination.Rename(ready, name); err != nil {
 		return err
 	}
 	if !dry {

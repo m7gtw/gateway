@@ -146,3 +146,19 @@ func TestNestedWorkingDirectory(t *testing.T) {
 		t.Fatalf("missed nested budget: %v", err)
 	}
 }
+
+func TestRejectsBudgetOutsideCheckout(t *testing.T) {
+	f := newTree(t)
+	external := filepath.Join(t.TempDir(), "policy.json")
+	if err := os.WriteFile(external, []byte(`{"a_test.go":0}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	budget := filepath.Join(f.dir, budgetPath)
+	if err := os.Remove(budget); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(external, budget); err != nil {
+		t.Fatal(err)
+	}
+	f.expect(nil, true, "unreadable")
+}

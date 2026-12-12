@@ -34,8 +34,13 @@ type pin struct {
 }
 
 func pins() (map[string]pin, error) {
+	root, err := os.OpenRoot(".")
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
 	load := func(file string) (map[string]pin, error) {
-		data, err := os.ReadFile(file)
+		data, err := root.ReadFile(file)
 		if err != nil {
 			return nil, err
 		}
@@ -106,16 +111,21 @@ func extract(file *os.File, member string, out io.Writer) error {
 	}
 }
 
+var releasePath = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*(/[A-Za-z0-9][A-Za-z0-9._-]*)*$`)
+
 func installRelease(ctx context.Context, client *http.Client, base string, entry releaseFile, work string, output *os.File) error {
 	u, err := url.Parse(base)
-	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || !filepath.IsLocal(entry.File) {
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || !releasePath.MatchString(entry.File) {
 		return errors.New("invalid release URL or file")
 	}
 	want, err := hex.DecodeString(entry.SHA256)
 	if err != nil || len(want) != sha256.Size {
 		return errors.New("no SHA-256 for release file")
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.JoinPath(entry.File).String(), nil)
+	for _, segment := range strings.Split(entry.File, "/") {
+		u = u.JoinPath(url.PathEscape(segment))
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 	if err != nil {
 		return err
 	}
@@ -145,7 +155,7 @@ func installRelease(ctx context.Context, client *http.Client, base string, entry
 var majorSuffix = regexp.MustCompile(`^v[0-9]+$`)
 
 func installGo(p pin, work string, output *os.File) error {
-	if p.Module == "" || p.Package == "" || (p.Package != p.Module && !strings.HasPrefix(p.Package, p.Module+"/")) ||
+	if p.Module == "" || p.Package == "" || strings.HasPrefix(p.Module, "-") || !filepath.IsLocal(p.Module) || !filepath.IsLocal(p.Package) || (p.Package != p.Module && !strings.HasPrefix(p.Package, p.Module+"/")) ||
 		!strings.HasPrefix(p.Sum, "h1:") || !strings.HasPrefix(p.Version, "v") {
 		return errors.New("invalid Go tool pin")
 	}
@@ -154,7 +164,7 @@ func installGo(p pin, work string, output *os.File) error {
 	run := func(timeout time.Duration, args ...string) ([]byte, error) {
 		ctx, cancel := context.WithTimeout(context.Background(), timeout)
 		defer cancel()
-		cmd := exec.CommandContext(ctx, "go", args...)
+		cmd := exec.CommandContext(ctx, "go", args...) // #nosec G204 -- the subcommand is fixed and the package/version operand comes from the checked lock.
 		cmd.Dir = work
 		cmd.Env = append(cmd.Environ(), "GONOSUMDB=", "GONOSUMCHECK=", "GOINSECURE=", "GOPRIVATE=", "GONOPROXY=",
 			"GOFLAGS=-modcacherw", "GOENV=off", "GOWORK=off", "GOTOOLCHAIN=local", "GOSUMDB=sum.golang.org",
@@ -255,7 +265,7 @@ func run() error {
 			return fmt.Errorf("not in the lock: %s", name)
 		}
 	}
-	if err = os.MkdirAll(*dir, 0755); err != nil {
+	if err = os.MkdirAll(*dir, 0700); err != nil {
 		return err
 	}
 	work, err := os.MkdirTemp("", "ci-tools-*")

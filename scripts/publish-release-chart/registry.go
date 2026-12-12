@@ -21,11 +21,18 @@ import (
 // Normalize those timestamps before verification and publication so a retry
 // of the same release produces the same OCI content layer.
 func reproduciblePackage(path string) error {
-	data, err := os.ReadFile(path)
+	dir, err := os.OpenRoot(filepath.Dir(path))
 	if err != nil {
 		return err
 	}
-	stream, err := gzip.NewReader(bytes.NewReader(data))
+	defer dir.Close()
+	name := filepath.Base(path)
+	file, err := dir.Open(name)
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+	stream, err := gzip.NewReader(file)
 	if err != nil {
 		return err
 	}
@@ -71,7 +78,7 @@ func reproduciblePackage(path string) error {
 	if err := compressed.Close(); err != nil {
 		return err
 	}
-	return os.WriteFile(path, dst.Bytes(), 0644)
+	return dir.WriteFile(name, dst.Bytes(), 0600)
 }
 
 func unknownManifest(line, ref string) bool {
@@ -93,7 +100,7 @@ func unknownManifest(line, ref string) bool {
 }
 
 func chartPresent(ref, digest string, length int64) (bool, error) {
-	cmd := exec.Command("crane", "manifest", ref)
+	cmd := exec.Command("crane", "manifest", "--", ref) // #nosec G204 G702 -- fixed executable and command, registry reference is a positional argument after --.
 	var diag bytes.Buffer
 	cmd.Stderr = &diag
 	body, err := cmd.Output()
@@ -129,13 +136,19 @@ func chartPresent(ref, digest string, length int64) (bool, error) {
 }
 
 func pushVerified(pkg, repository, version string, diag io.Writer) error {
-	body, err := os.ReadFile(pkg)
+	file, err := os.OpenInRoot(filepath.Dir(pkg), filepath.Base(pkg))
 	if err != nil {
 		return err
 	}
-	digest := fmt.Sprintf("sha256:%x", sha256.Sum256(body))
+	defer file.Close()
+	sum := sha256.New()
+	length, err := io.Copy(sum, file)
+	if err != nil {
+		return err
+	}
+	digest := fmt.Sprintf("sha256:%x", sum.Sum(nil))
 	ref := repository + "/gateway:" + version
-	exists, err := chartPresent(ref, digest, int64(len(body)))
+	exists, err := chartPresent(ref, digest, length)
 	if err != nil {
 		return err
 	}
@@ -143,7 +156,7 @@ func pushVerified(pkg, repository, version string, diag io.Writer) error {
 		if _, err := helm(diag, "push", pkg, "oci://"+repository); err != nil {
 			return err
 		}
-		exists, err = chartPresent(ref, digest, int64(len(body)))
+		exists, err = chartPresent(ref, digest, length)
 		if err != nil {
 			return err
 		}

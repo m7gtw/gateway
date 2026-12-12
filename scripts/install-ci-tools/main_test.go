@@ -89,6 +89,17 @@ func TestRelease(t *testing.T) {
 		})
 	}
 }
+func TestReleasePath(t *testing.T) {
+	for _, name := range []string{"../tool", "linux/../tool", "/tool", "//host/tool", "%2e%2e/tool", "tool?x", "tool#fragment", "a//b", "."} {
+		if releasePath.MatchString(name) {
+			t.Errorf("accepted release path %q", name)
+		}
+	}
+	if !releasePath.MatchString("linux/amd64/kubectl") {
+		t.Error("refused the pinned kubectl layout")
+	}
+}
+
 func TestBound(t *testing.T) {
 	for _, size := range []int{3, 4, 5} {
 		if err := copyBounded(io.Discard, bytes.NewReader(make([]byte, size)), 4); (err == nil) != (size <= 4) {

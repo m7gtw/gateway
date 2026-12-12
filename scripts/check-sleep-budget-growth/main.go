@@ -17,7 +17,7 @@ const budgetPath = "scripts/test-sleep-budget.json"
 const trailer = "Sleep-Budget-Growth"
 
 func git(root string, args ...string) (string, error) {
-	cmd := exec.Command("git", args...)
+	cmd := exec.Command("git", args...) // #nosec G204 -- fixed Git subcommands; the explicit ref uses --end-of-options and ranges use resolved commit IDs.
 	cmd.Dir = root
 	out, err := cmd.Output()
 	return strings.TrimSpace(string(out)), err
@@ -94,7 +94,12 @@ func check(root string, getenv func(string) string) (string, error) {
 		return fmt.Sprintf("%s is absent at the base %s: nothing to compare", budgetPath, short), nil
 	}
 	old, oldErr := git(root, "show", sha+":"+path)
-	current, readErr := os.ReadFile(filepath.Join(root, budgetPath))
+	checkout, err := os.OpenRoot(root)
+	if err != nil {
+		return "", err
+	}
+	defer checkout.Close()
+	current, readErr := checkout.ReadFile(budgetPath)
 	before, baseErr := counts([]byte(old))
 	now, nowErr := counts(current)
 	if oldErr != nil || readErr != nil || baseErr != nil || nowErr != nil {

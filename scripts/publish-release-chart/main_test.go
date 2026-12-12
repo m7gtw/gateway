@@ -86,3 +86,34 @@ func TestPackage(t *testing.T) {
 		t.Fatal("source chart must retain the local image", err)
 	}
 }
+
+func TestPrepareRejectsLinks(t *testing.T) {
+	for _, whole := range []bool{false, true} {
+		root := t.TempDir()
+		parent := filepath.Join(root, "deploy", "helm")
+		if err := os.MkdirAll(parent, 0700); err != nil {
+			t.Fatal(err)
+		}
+		chart := filepath.Join(parent, "gateway")
+		external := t.TempDir()
+		if whole {
+			if err := os.Symlink(external, chart); err != nil {
+				t.Fatal(err)
+			}
+			chart = external
+		} else {
+			if err := os.Mkdir(chart, 0700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(external, filepath.Join(chart, "dependency")); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := os.WriteFile(filepath.Join(chart, "values.yaml"), []byte(localImage), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := prepare(root, t.TempDir(), "example"); err == nil {
+			t.Errorf("accepted a chart with a link (whole chart %v)", whole)
+		}
+	}
+}
