@@ -36,7 +36,11 @@ func TestFixtureGH(t *testing.T) {
 	if os.Getenv("M7_FIXTURE_GH") != "1" {
 		return
 	}
-	args := os.Args[slices.Index(os.Args, "--")+1:]
+	separator := slices.Index(os.Args, "--")
+	if separator < 0 || separator+1 == len(os.Args) {
+		t.Fatal("fixture expected gh arguments after --")
+	}
+	args := os.Args[separator+1:]
 	req := request{Args: args, Digests: map[string]string{}}
 	if len(args) > 2 && args[0] == "release" && args[1] == "create" {
 		idx := slices.Index(args, "--notes-file")
