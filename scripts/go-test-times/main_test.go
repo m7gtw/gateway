@@ -9,8 +9,8 @@ import (
 )
 
 func TestCompleteRound(t *testing.T) {
-	const first = "2026-12-10T12:50:20.9648191Z ok  \texample.org/core\t40.000s\nGo gateway group 1/2: 64 runnable functions\nok  \t" + gateway + "\t51.705s\n"
-	const second = "Go gateway group 2/2: 12 runnable functions\nok  \t" + gateway + "\t295.621s\n"
+	const first = "PART: 1/2\n2026-12-10T12:50:20.9648191Z ok  \texample.org/core\t40.000s\nGo gateway group 1/2: 64 runnable functions\nok  \t" + gateway + "\t51.705s\n"
+	const second = "PART: 2/2\nGo gateway group 2/2: 12 runnable functions\nok  \t" + gateway + "\t295.621s\n"
 	for _, tc := range []struct {
 		name string
 		logs []string
@@ -18,6 +18,7 @@ func TestCompleteRound(t *testing.T) {
 	}{
 		{"complete", []string{first, second}, true},
 		{"missing", []string{first}, false},
+		{"missing package-only shard", []string{strings.Replace(first, "PART: 1/2", "PART: 1/3", 1), strings.Replace(second, "PART: 2/2", "PART: 2/3", 1)}, false},
 		{"duplicate", []string{first, second, second}, false},
 		{"duplicate package", []string{first, second + "ok  \texample.org/core\t2.0s\n"}, false},
 		{"inconsistent", []string{first, strings.Replace(second, "2/2", "2/3", 1)}, false},

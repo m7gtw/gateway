@@ -238,10 +238,41 @@ def changed_paths(base, head):
     return [path for path in result.stdout.split("\0") if path]
 
 
+def delivery_plan(outputs, paths, extended):
+    """Keep time-boxed fuzzing and the exhaustive browser/race matrices on push.
+    A standalone technical document can still feed Go tests and generated docs.
+    All regular code changes continue through the live security scanners."""
+    prose = bool(paths) and all(re.fullmatch(
+        r"(?:site/landing/src/content/blog/en/|docs-site/src/content/docs/(?:[^/]+/)*|docs/(?:[^/]+/)*)[A-Za-z0-9_.-]+\.md", path)
+        for path in paths)
+    full = extended or not paths or any(areas_of(path)[0] == set(ALL) for path in paths)
+    if not extended and outputs["race"]:
+        outputs["race"] = ["critical"]
+        outputs["race_packages"] = []
+    if not extended:
+        outputs["fuzz"] = False
+    static = [] if prose else ["checks"]
+    if not prose and (outputs["go"] or full):
+        static += ["go", "deprecated"]
+    unit = []
+    if not prose:
+        if full or not outputs["console"] or any(p.startswith(("clients/", "scripts/")) for p in paths):
+            unit.append("scripts")
+        if full or outputs["site"]:
+            unit.append("web")
+        elif outputs["console"]:
+            unit.append("console")
+    specs = sorted({p for p in paths if p.startswith("web/tests/browser/") and p.endswith(".spec.mjs")
+                    and (ROOT / p).is_file()})
+    return {"prose": prose, "extended": extended, "static_parts": static, "unit_parts": unit,
+            "browser_count": 12 if extended else 3, "changed_specs": specs}
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--race-graph", type=Path, help="Go packages and their imports under -race")
     parser.add_argument("--packages", nargs="+", help="packages changed in the diff")
+    parser.add_argument("--profile", choices=("delivery", "extended"))
     parser.add_argument("--all", action="store_true", help="select everything (a push to main, a manual run)")
     parser.add_argument("--base", help="the pull request's base commit")
     parser.add_argument("--head", default="HEAD")
@@ -253,6 +284,7 @@ def main(argv=None):
         return 0
     if args.all == bool(args.base):
         parser.error("give --all or --base SHA")
+    paths = []
     if args.all:
         outputs = everything()
         print("ci-changes: everything runs (not a pull request)", file=sys.stderr)
@@ -264,6 +296,9 @@ def main(argv=None):
             print(f"ci-changes: {path} matches no rule of scripts/ci-changes.py: everything runs", file=sys.stderr)
     candidate = not args.all and "release/next-version" in paths
     editorial = not args.all and editorial_only(paths)
+    if args.profile:
+        policy = delivery_plan(outputs, paths, args.profile == "extended")
+        print("policy=" + json.dumps(policy, separators=(",", ":")))
     sys.stdout.write(render(outputs))
     print("editorial=" + str(editorial).lower())
     print("candidate=" + str(candidate).lower())

@@ -386,7 +386,7 @@ def run(context, steps=None, directory=None, start=None, only=None):
     if only is None:
         finished = datetime.datetime.now().astimezone()
         elapsed = (finished - datetime.datetime.fromisoformat(state["started_at"])).total_seconds()
-        print(f"pipeline: {context['commit'][:12]} integrated in {elapsed:.0f}s since the first invocation")
+        print(f"pipeline: {context['commit'][:12]} is integrated in {elapsed:.0f}s since the first invocation")
     return 0
 
 

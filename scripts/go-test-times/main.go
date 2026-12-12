@@ -21,6 +21,7 @@ const gateway = "github.com/m7gtw/gateway/internal/gateway"
 const output = "scripts/go-test-times.json"
 const source = "Seconds measured in a complete hosted Linux race round. Gateway groups run sequentially. Package times are scaled by 0.375 for concurrent execution. Written by go run ./scripts/go-test-times."
 
+var shardLine = regexp.MustCompile(`^PART: ([0-9]+)/([0-9]+)$`)
 var groupLine = regexp.MustCompile(`^Go gateway group ([0-9]+)/([0-9]+): [0-9]+ runnable functions$`)
 var okLine = regexp.MustCompile(`^ok\s+(\S+)\s+([0-9]+(?:\.[0-9]+)?)s$`)
 var timestamp = regexp.MustCompile(`^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z `)
@@ -33,15 +34,27 @@ type record struct {
 
 type round struct {
 	record
-	total int
+	total      int
+	shardCount int
+	shards     map[int]bool
 }
 
 func (r *round) readLog(reader io.Reader) error {
 	scan := bufio.NewScanner(reader)
 	scan.Buffer(make([]byte, 4096), 16<<20)
 	pending := ""
+	part := 0
 	for scan.Scan() {
 		line := strings.TrimSpace(timestamp.ReplaceAllString(scan.Text(), ""))
+		if m := shardLine.FindStringSubmatch(line); m != nil {
+			n, nErr := strconv.Atoi(m[1])
+			count, countErr := strconv.Atoi(m[2])
+			if nErr != nil || countErr != nil || n < 1 || n > count || (r.shardCount != 0 && count != r.shardCount) || (part != 0 && part != n) {
+				return fmt.Errorf("inconsistent shard identity %q", line)
+			}
+			r.shardCount, part = count, n
+			continue
+		}
 		if line == "FAIL" || strings.HasPrefix(line, "FAIL\t") || strings.HasPrefix(line, "FAIL ") || strings.HasPrefix(line, "--- FAIL") {
 			return errors.New("log contains a failed test")
 		}
@@ -83,6 +96,10 @@ func (r *round) readLog(reader io.Reader) error {
 	if err := scan.Err(); err != nil {
 		return err
 	}
+	if part == 0 || r.shards[part] {
+		return errors.New("missing or duplicate race shard identity")
+	}
+	r.shards[part] = true
 	if pending != "" {
 		return fmt.Errorf("missing gateway result for group %s", pending)
 	}
@@ -90,7 +107,7 @@ func (r *round) readLog(reader io.Reader) error {
 }
 
 func collect(logs []string) (record, error) {
-	r := round{record: record{source, map[string]float64{}, map[string]float64{}}}
+	r := round{record: record{source, map[string]float64{}, map[string]float64{}}, shards: map[int]bool{}}
 	for _, name := range logs {
 		f, err := os.Open(name)
 		if err != nil {
@@ -102,7 +119,7 @@ func collect(logs []string) (record, error) {
 			return record{}, fmt.Errorf("%s: %w", name, errors.Join(err, closeErr))
 		}
 	}
-	if r.total == 0 || len(r.Groups) != r.total || len(r.Packages) == 0 {
+	if len(r.shards) != r.shardCount || r.total == 0 || len(r.Groups) != r.total || len(r.Packages) == 0 {
 		return record{}, errors.New("missing packages or gateway groups in the supplied logs")
 	}
 	return r.record, nil

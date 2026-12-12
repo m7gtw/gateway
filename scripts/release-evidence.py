@@ -45,10 +45,10 @@ QUALIFICATION_JOBS = {
     "Release image (nothing pushed)", "Release binaries for six targets (nothing attached)",
     *(f"Release executables ({system})" for system in ("linux", "darwin", "windows")),
     *(f"Release scan and SBOM (linux/{arch})" for arch in ("amd64", "arm64")),
-    *(f"{name} {part}/2" for name in ("PostgreSQL tests", "Fuzz", "Security scan") for part in (1, 2)),
+    *(f"{name} {part}/2" for name in ("PostgreSQL tests", "Security scan") for part in (1, 2)),
     *(f"Guards {part}" for part in (1, 2)), *(f"Dynamic scan {part}" for part in (1, 2, 3)),
-    *(f"Race {part}/12" for part in range(1, 13)),
-    *(f"Browser console {part}/12" for part in range(1, 13)),
+    "Race critical",
+    *(f"Browser console {part}/3" for part in range(1, 4)),
     *(f"Browser site {part}/6" for part in range(1, 7)),
 }
 

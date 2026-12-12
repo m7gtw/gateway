@@ -36,6 +36,8 @@ site)
   set -- --shard="$shard"
   if [ "${EDITORIAL:-false}" = true ]; then
     set -- "$@" blog.spec.mjs
+  elif [ "${PROSE:-false}" = true ]; then
+    set -- "$@" hosted.spec.mjs --grep "Pages headers"
   fi
   npm --prefix web run test:docs-hosted -- "$@"
   ;;
