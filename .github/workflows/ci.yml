@@ -94,7 +94,7 @@ jobs:
           set -euo pipefail
           [[ "$(git rev-parse HEAD)" == "$BASE" && "$(git show -s --format=%P "$GITHUB_SHA")" == "$BASE" ]] || exit 0
           [[ -f scripts/check-integrated-ci/candidate.go ]] || exit 0
-          if ! git diff --quiet "$BASE" "$GITHUB_SHA" -- .github scripts go.mod go.sum go.work go.work.sum .semgrepignore .semgrep-exceptions.yaml .gitleaks.toml .gitattributes; then exit 0; fi
+          if ! git diff --quiet "$BASE" "$GITHUB_SHA" -- .github scripts go.mod go.sum go.work go.work.sum .semgrepignore .semgrep-exceptions.yaml .gitleaks.toml .gitattributes ':(glob)**/.gitattributes'; then exit 0; fi
           kind=release
           if git diff --quiet "$BASE" "$GITHUB_SHA" -- release/next-version; then
             # Only homogeneous files on these product surfaces can reuse a scoped PR.
@@ -858,7 +858,8 @@ jobs:
           set -euo pipefail
           [[ "$QUALIFIED_RUN" =~ ^[1-9][0-9]*$ && "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
           git diff --no-ext-diff --quiet HEAD -- || exit 0
-          [[ -z "$(git status --porcelain=v1 --ignored --untracked-files=all)" ]] || exit 0
+          status=$(git status --porcelain=v1 --ignored --untracked-files=all) || exit 0
+          [[ -z "$status" ]] || exit 0
           echo "proved=true" >> "$GITHUB_OUTPUT"
           echo "Secret scan and actionlint for this commit: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$QUALIFIED_RUN" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
