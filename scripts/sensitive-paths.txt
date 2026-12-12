@@ -122,6 +122,8 @@ release | scripts/release-image/**
 release | scripts/release-assets/**
 release | scripts/github-release/**
 release | scripts/check-release-version/**
+release | scripts/check-release-content/**
+release | scripts/internal/featurecatalog/**
 release | scripts/publish-release-chart/**
 release | scripts/backport.sh
 release | scripts/install-ci-tools/main.go

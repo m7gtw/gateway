@@ -205,11 +205,6 @@ rules:
       - scripts/record-provider-calls.py: 1
       - scripts/certify-npx.py: 1
     statement: The Windows validation probes build the child's environment themselves (a minimal PATH, generated test secrets) and read only SystemRoot from their own process to locate System32 binaries (PowerShell, the run's gateway.exe, the pinned node.exe); every program runs as an argument vector without a shell, and nothing reaches them from a network peer. The Go round runner passes the environment the network deny builds from the current one (proxy variables removed); the recording command passes the current environment plus the private list's path to the repository's own check. Neither takes a command or argument from that environment. The export passes its checks an environment it builds (PATH, the locale, the private lists' paths) and takes no command or argument from it.
-  - id: python.lang.security.audit.regex_dos
-    paths:
-      - scripts/check-release-content.py: 1
-      - scripts/release_content.py: 2
-    statement: The release-content check reads the repository's CHANGELOGs; the slug and task-list patterns repeat only across literal separators (a hyphen, a comma), so no input backtracks super-linearly. The release-content check's trailing-links pattern reads one change-log line of the repository; its repetition alternates literal link shapes, so the backtracking is bounded by the line.
   - id: python.lang.security.audit.dynamic-urllib-use-detected
     paths:
       - scripts/check-malicious-packages.py: 2

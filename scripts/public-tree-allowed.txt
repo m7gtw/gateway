@@ -158,5 +158,4 @@ scripts/test_host_isolation.py internal-records
 # does not hold.
 scripts/host-allowlist.txt missing-path
 scripts/sandbox.py missing-path
-scripts/release_content.py missing-path
-scripts/check-release-content.py missing-path
+scripts/check-release-content/content.go missing-path

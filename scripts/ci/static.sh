@@ -39,7 +39,7 @@ checks)
   try go run ./scripts/check-security-proofs
   # The change log links its docs pages and posts; the declared version's
   # section and posts are complete (a tag publishes this commit).
-  try python3 scripts/check-release-content.py --release-gate
+  try go run ./scripts/check-release-content --release-gate
   # Workflows: the pinned zizmor, offline.
   try python3 scripts/check-security-inputs.py --tools "$tools" --only zizmor
   try python3 scripts/check-workflows.py

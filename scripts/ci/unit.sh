@@ -44,7 +44,7 @@ scripts)
   GATEWAY_TEST_CHART_REGISTRY=1 go test -count=1 ./scripts/publish-release-chart
   python3 scripts/test_edition_build.py
   python3 scripts/test_inspect_image.py
-  python3 scripts/test_check_release_content.py
+  go test -count=1 ./scripts/check-release-content
   # Repository checks.
   go test ./scripts/check-private-data
   go test ./scripts/check-public-tree

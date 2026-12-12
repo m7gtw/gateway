@@ -786,7 +786,7 @@ jobs:
           go run ./scripts/check-public-tree
           go run ./scripts/check-product-name
           go run ./scripts/check-paragraph-length
-          python3 scripts/check-release-content.py --release-gate
+          go run ./scripts/check-release-content --release-gate
           go run ./scripts/verify-docs
           go run ./scripts/check-docs-coverage
           node --test docs-site/test/*.test.mjs
