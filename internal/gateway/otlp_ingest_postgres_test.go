@@ -650,3 +650,51 @@ func checkCountedOnce(t *testing.T, l *ladderLab, chatToken, ingestToken string)
 		t.Fatalf("a second served request took the call out again: %d calls", v.Summary.LLMCalls)
 	}
 }
+
+// A key publishes under the console's rule for an evaluator in use: a
+// version a judge guardrail could not run (here a score with no pass
+// criteria) is refused while an enabled guardrail runs the evaluator, and
+// published once none does. A version the guardrail can run is published
+// either way.
+func TestPublicPublishOfAGuardingEvaluatorPostgres(t *testing.T) {
+	l := newLadderLab(t, false)
+	editLiveConfig(l.s, func(c *config.Config) {
+		c.Keys = append(c.Keys, otlpKey("ci-a", l.acmeTeam, otlpCIA, "evaluators:write"))
+		for _, f := range []string{publicTraceAPIFlag, corekit.TraceQueryFlag, evaltypes.EvaluatorsFlag, "evaluation_tracing", evaltypes.JudgeGuardrailsFlag} {
+			c.Features[f] = true
+		}
+	})
+	runnable := `{"judge_model":"judge","prompt":"Judge {{input}} and {{output}}","output":{"data_type":"boolean","pass":{"op":"eq","value":1}},"scope":"span","filter":"span.kind:request"}`
+	unrunnable := strings.Replace(runnable, `{"data_type":"boolean","pass":{"op":"eq","value":1}}`, `{"data_type":"numeric","min":0,"max":1}`, 1)
+	var ev struct {
+		ID string `json:"id"`
+	}
+	if got := l.keyCall(otlpCIA, "PUT", "/v1/evaluators/polite", "application/json", []byte(runnable)); got.Code != 201 || json.Unmarshal(got.Body.Bytes(), &ev) != nil || ev.ID == "" {
+		t.Fatal("create", got.Code, got.Body.String())
+	}
+	guarding := func(on bool) {
+		editLiveConfig(l.s, func(c *config.Config) {
+			c.Guardrails = []config.Guardrail{{ID: "polite-answers", Name: "Polite answers", Mode: "block", Disabled: !on, Models: []string{"public"}, Stages: []string{"input"}, Provider: &config.GuardrailProvider{Type: "judge", Evaluator: ev.ID}}}
+		})
+	}
+	guarding(true)
+	if got := l.keyCall(otlpCIA, "POST", "/v1/evaluators/polite/publish", "application/json", nil); got.Code != 200 || !strings.Contains(got.Body.String(), `"published_version":1`) {
+		t.Fatal("publishing a version the guardrail can run", got.Code, got.Body.String())
+	}
+	if got := l.keyCall(otlpCIA, "PUT", "/v1/evaluators/polite", "application/json", []byte(unrunnable)); got.Code != 200 || !strings.Contains(got.Body.String(), `"version":2`) {
+		t.Fatal("a draft without pass criteria", got.Code, got.Body.String())
+	}
+	if got := l.keyCall(otlpCIA, "POST", "/v1/evaluators/polite/publish", "application/json", nil); got.Code != 409 || !strings.Contains(got.Body.String(), "evaluator_in_use") || !strings.Contains(got.Body.String(), "polite-answers") {
+		t.Fatal("publishing a version the guardrail cannot run", got.Code, got.Body.String())
+	}
+	if got := l.keyCall(otlpCIA, "GET", "/v1/evaluators/polite", "", nil); got.Code != 200 || !strings.Contains(got.Body.String(), `"published_version":1`) {
+		t.Fatal("the refused publish changed the published version", got.Code, got.Body.String())
+	}
+	if n := l.count(`SELECT published_version FROM gateway_eval_evaluators WHERE id=$1`, ev.ID); n != 1 {
+		t.Fatal("stored published version after the refusal", n)
+	}
+	guarding(false)
+	if got := l.keyCall(otlpCIA, "POST", "/v1/evaluators/polite/publish", "application/json", nil); got.Code != 200 || !strings.Contains(got.Body.String(), `"published_version":2`) {
+		t.Fatal("publishing it once no enabled guardrail runs the evaluator", got.Code, got.Body.String())
+	}
+}

@@ -188,6 +188,15 @@ func (s *Server) pendingEvaluationsOf(r *http.Request, session consolesession.Se
 	return eehooks.Evals.PendingEvaluationsOf(serverHost{s}, r, session, teams, traceID, sessionID)
 }
 
+// publishRefusedByGuardrail without the module refuses nothing: judge
+// guardrails are then off, and none can depend on an evaluator.
+func (s *Server) publishRefusedByGuardrail(w http.ResponseWriter, c *config.Config, evaluator string, def store.EvalEvaluator, out evaltypes.EvaluatorOutput) (r0 bool) {
+	if eehooks.Evals == nil {
+		return
+	}
+	return eehooks.Evals.PublishRefusedByGuardrail(serverHost{s}, w, c, evaluator, def, out)
+}
+
 func (s *Server) queueTopicEvaluators(ctx context.Context, m store.TopicMap, team string, unitID string) {
 	if eehooks.Evals == nil {
 		return

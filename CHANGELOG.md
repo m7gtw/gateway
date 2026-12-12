@@ -4,6 +4,10 @@ Every notable change to m7gtw, in the [Keep a Changelog](https://keepachangelog.
 
 ## [Unreleased]
 
+### Fixed
+
+- `POST /v1/evaluators/{name}/publish` refuses, with `409 evaluator_in_use`, a version that an enabled judge guardrail running the evaluator could not run (JavaScript, no pass criteria, a decision model while `judge_guardrail_decision_models` is off), as the console's publish already did. A key could publish such a version, and the guardrail then failed every check, leaving `on_error` to decide each request. ([docs](https://m7gtw.com/docs/features/judge-guardrails/#keeping-it-working))
+
 ## [0.1.5] - 2026-12-12
 
 ### Added

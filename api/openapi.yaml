@@ -20588,7 +20588,7 @@ paths:
       tags: [Traces]
       operationId: publishPublicEvaluator
       security: [{bearerAuth: []}]
-      description: "Publishes a version (body {version}, default the latest) of the team's evaluator: live traffic runs it from the next span. The checks of the console's publish (a filter for a judge that calls a model, a priced route for a daily ceiling, no template placeholder). Key scope evaluators:write; audited with key:<id> as the actor."
+      description: "Publishes a version (body {version}, default the latest) of the team's evaluator: live traffic runs it from the next span. The checks of the console's publish (a filter for a judge that calls a model, a priced route for a daily ceiling, no template placeholder, a version that an enabled judge guardrail running the evaluator can run). Key scope evaluators:write; audited with key:<id> as the actor."
       requestBody: {required: false, content: {application/json: {schema: {type: object, additionalProperties: false, properties: {version: {type: integer, minimum: 1}}}}}}
       responses:
         '200': {description: "Published", content: {application/json: {schema: {type: object, additionalProperties: true}}}}
@@ -20596,7 +20596,7 @@ paths:
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {description: "scope_forbidden, team_required or entitlement_forbidden"}
         '404': {description: "evaluator_not_found, version not found or feature_disabled"}
-        '409': {description: "The evaluator is declared in the YAML"}
+        '409': {description: "managed_by_configuration: the evaluator is declared in the YAML; evaluator_in_use: a version a judge guardrail could not run (a decision model, JavaScript, no pass criteria) while one depends on the evaluator"}
         '422': {description: "filter_required, ceiling_needs_price or placeholder_unfilled"}
         '429': {description: rate_limit_exceeded}
   /v1/review-queues:

@@ -96,7 +96,7 @@ curl -sS -X POST https://gateway.example.com/v1/evaluators/helpfulness/publish -
 ```
 
 - `PUT /v1/evaluators/{name}` saves the definition as a **new draft version** of the team's evaluator with that name, or creates it (`201`). Live traffic keeps running the published version until you publish. The body is the same definition the console saves (type, prompt and route, rule or code, output and pass criteria, scope, filter, sample rate, runs on, daily ceiling, idle windows), validated the same way.
-- `POST /v1/evaluators/{name}/publish` publishes the latest version, or `{"version": n}`. The same checks as the console: a judge that calls a model needs a filter, a daily ceiling needs a priced route, a template placeholder must be filled.
+- `POST /v1/evaluators/{name}/publish` publishes the latest version, or `{"version": n}`. The same checks as the console: a judge that calls a model needs a filter, a daily ceiling needs a priced route, a template placeholder must be filled, and a version that an enabled [judge guardrail](/docs/features/judge-guardrails/#keeping-it-working) running the evaluator could not run answers `409 evaluator_in_use`.
 - `GET /v1/evaluators` lists every type, decision models and code evaluators included; `GET /v1/evaluators/{name}` returns one with its definition, version, published version and `updated_by`.
 - Every write is audited in the evaluator's history with `key:<key id>` as the actor. An evaluator declared in the gateway YAML (`managed_by: yaml`) is refused with `409`.
 
