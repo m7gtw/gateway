@@ -1,3 +1,5 @@
+/** Display names for the pricing sources in the console calculator. */
+
 export const calculatorSources = {
   openrouter: "OpenRouter",
   deepinfra: "DeepInfra",
