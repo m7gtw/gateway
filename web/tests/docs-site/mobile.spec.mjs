@@ -540,19 +540,28 @@ test("blocks are shown before they reach the middle of the screen", async ({
       const top = node.getBoundingClientRect().top + window.scrollY;
       window.scrollTo(0, top - window.innerHeight * 0.75);
     });
-    // The reveal lasts 200 ms after a stagger of at most 35 ms. Under the
-    // parallel suite, headless WebKit can stop advancing a transition just
-    // short of its end (0.9988 and 0.9796 seen, unchanged for 800 ms), so
-    // "shown" is 0.95 or more. The block stays where it was scrolled, in the
-    // lower half, so the bound is only how long the observer may take to
-    // report: a loaded machine delayed WebKit's first report past 800 ms
-    // (opacity still 0, on Linux and once on the Mac under a parallel gate).
-    await expect
-      .poll(
-        () => el.evaluate((node) => Number(getComputedStyle(node).opacity)),
-        { message: sel, timeout: 3000 },
-      )
-      .toBeGreaterThanOrEqual(0.95);
+    // Counted in rendered frames, not in milliseconds: the observer reports
+    // in the frame after the scroll and the fade lasts 200 ms after a
+    // stagger of at most 35 ms, a few frames on any machine. Headless WebKit
+    // on a busy runner draws this page in software, and its first frames
+    // after a cold start took 0.6 to 2.1 s each, then about 200 ms (two CPUs,
+    // 2026-12-12): a wall-clock bound measured the machine, not the page,
+    // and failed the first test of a shard whenever it ran on a fresh
+    // browser. The block stays where it was scrolled, in the lower half, so
+    // being shown within these frames is being shown before the middle.
+    // Headless WebKit can also stop a transition just short of its end
+    // (0.9988 and 0.9796 seen), so "shown" is 0.95 or more.
+    const opacity = await el.evaluate(async (node) => {
+      const frame = () => new Promise((done) => requestAnimationFrame(done));
+      let value = 0;
+      for (let frames = 0; frames < 40; frames++) {
+        value = Number(getComputedStyle(node).opacity);
+        if (value >= 0.95) break;
+        await frame();
+      }
+      return value;
+    });
+    expect(opacity, sel).toBeGreaterThanOrEqual(0.95);
   }
   await context.close();
 });
