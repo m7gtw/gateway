@@ -28,7 +28,8 @@ FILES = ("scripts/security-inputs.lock.json", "scripts/security-scan.sh", "scrip
          # The workflow lint and its accepted findings.
          "scripts/check-workflows.py", ".zizmor-exceptions.yaml",
          # The reader of the release archives the binaries check scans.
-         "scripts/release_assets.py",
+         "scripts/release-assets/catalog.go", "scripts/release-assets/pack.go", "scripts/release-assets/verify.go",
+         "scripts/release-assets/finalize.go", "scripts/release-assets/main.go", "scripts/release-assets/README.txt.tmpl",
          # The malicious-packages check, which owns the shape of its snapshot pin.
          "scripts/check-malicious-packages.py")
 # What only one of the two repositories pins (the documentation site's npm

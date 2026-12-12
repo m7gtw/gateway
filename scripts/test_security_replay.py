@@ -870,30 +870,50 @@ class Scanners(Fixture):
         self.assertEqual(len(digest), 64)
 
 
+RELEASE_SOURCE_FILES = ("LICENSE", "ee/LICENSE", "internal/gateway/third_party/codex/LICENSE",
+                "internal/gateway/third_party/codex/NOTICE", "internal/gateway/third_party/codex/SOURCE.json")
+RELEASE_TARGETS = [(system, arch) for system in ("linux", "darwin", "windows") for arch in ("amd64", "arm64")]
+
+
+def build_release_fixture_tool(work):
+    executable = Path(work) / "release-assets"
+    subprocess.run(["go", "build", "-o", executable, "./scripts/release-assets"], cwd=ROOT,
+                   env=dict(os.environ, GOPROXY="off", GOTOOLCHAIN="local"), check=True, timeout=120)
+    return executable
+
+
+def make_release_assets(tool, base, version):
+    src = base / "root"
+    for name in (*RELEASE_SOURCE_FILES, "api/openapi.yaml", "config/gateway.yaml", "config/edition-defaults.json"):
+        file = src / name
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text("fixture " + name + "\n")
+    for system, arch in RELEASE_TARGETS:
+        exe = base / "built" / (system + "-" + arch) / ("gateway.exe" if system == "windows" else "gateway")
+        exe.parent.mkdir(parents=True, exist_ok=True)
+        exe.write_bytes((system + "/" + arch).encode())
+    out = base / "assets"
+    digest = subprocess.run([tool, "pack", "--root", src, "--binaries", base / "built", "--edition", src,
+                             "--version", version, "--epoch", "0", "--out", out], capture_output=True,
+                            text=True, check=True, timeout=30).stdout.strip()
+    return out, digest
+
+
 class ReleaseBinaries(Fixture):
     """check_binaries with stand-in go, trivy and syft; the real tools ran
     over the real executables in the rehearsal of the change that added it."""
     VERSION = "1.2.3"
 
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        work = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(work.cleanup)
+        cls.reader = build_release_fixture_tool(work.name)
+
     def setUp(self):
         super().setUp()
-        import release_assets
-        self.release_assets = release_assets
-        root = self.dir / "root"
-        for source, _ in release_assets.NOTICES:
-            (root / source).parent.mkdir(parents=True, exist_ok=True)
-            (root / source).write_text("notice\n")
-        (root / "api").mkdir()
-        (root / "api/openapi.yaml").write_text("openapi: 3.1.0\n")
-        (root / "config").mkdir()
-        (root / "config/gateway.yaml").write_text("version: 1\n")
-        (root / "config/edition-defaults.json").write_text("{}\n")
-        for goos, goarch in release_assets.TARGETS:
-            path = self.dir / "built" / f"{goos}-{goarch}" / release_assets.binary_name(goos)
-            path.parent.mkdir(parents=True)
-            path.write_bytes(f"{goos}/{goarch}".encode())
-        self.assets = self.dir / "assets"
-        self.sums = release_assets.pack(root, self.dir / "built", root, self.VERSION, 0, self.assets)
+        self.assets, self.sums = make_release_assets(self.reader, self.dir, self.VERSION)
         # go version -m: the settings of the target named by the directory.
         self.bin = self.dir / "bin"
         self.bin.mkdir()
@@ -925,7 +945,7 @@ class ReleaseBinaries(Fixture):
         env = dict(self.env, PATH=str(self.bin) + os.pathsep + self.env["PATH"])
         runner = replay.Runner(ROOT, env, self.cancel, "allow")
         return replay.check_binaries(runner, self.tools, self.dir, private, self.assets,
-                                     self.sums if sums is None else sums, arch, self.VERSION, self.cancel)
+                                     self.sums if sums is None else sums, arch, self.reader, self.cancel)
 
     def test_three_binaries_of_the_architecture_pass(self):
         passed, detail = self.check()
@@ -999,13 +1019,13 @@ class ReleaseBinaries(Fixture):
     def test_the_assets_name_the_version_and_the_scan_passes_only_its_options(self):
         # The tag states the version: the scan reads it from the files the
         # release built, never from the tree.
-        self.assertEqual(replay.assets_version(self.assets), self.VERSION)
+        self.assertEqual(replay.assets_version(self.runner(), self.reader, self.assets), self.VERSION)
         with self.assertRaisesRegex(replay.ReplayError, "name no single version"):
-            replay.assets_version(self.dir)
+            replay.assets_version(self.runner(), self.reader, self.dir)
         sums = self.assets / "SHA256SUMS"
         sums.write_text(sums.read_text() + "0" * 64 + "  m7gtw-9.9.9-openapi.yaml\n")
         with self.assertRaisesRegex(replay.ReplayError, "name no single version"):
-            replay.assets_version(self.assets)
+            replay.assets_version(self.runner(), self.reader, self.assets)
         text = (ROOT / "scripts/security-scan.sh").read_text()
         check = text[text.index("image_args() {"):text.index("case \"${1:-}\" in")]
         body = check + 'image_args "$@"\necho accepted\n'

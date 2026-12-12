@@ -67,7 +67,6 @@ import sys
 import tarfile
 import tempfile
 
-import release_assets
 from security_bundle import BundleError, canonical_json, digest_file, strict_json, verify as verify_bundle
 from security_capture import GO_TOOLS, inputs as capture_inputs, source_identity
 from security_secrets import environment as git_environment
@@ -979,24 +978,28 @@ BINARY_ARCHES = ("amd64", "arm64")
 BINARY_MAIN = "github.com/m7gtw/gateway/cmd/gateway"
 
 
-def assets_version(assets):
-    """The release's version, as its files name it (the OpenAPI document,
-    m7gtw-<version>-openapi.yaml, listed once in SHA256SUMS): the tag states
-    it, not the tree. release_assets.verify then holds every file to it."""
+def build_asset_reader(r, private):
+    """Compile only the snapshot-pinned standard-library sources, without
+    loading unlisted project files, build directives or module dependencies."""
+    source = Path(__file__).resolve().with_name("release-assets")
+    files = ("catalog.go", "pack.go", "verify.go", "finalize.go", "main.go")
+    reader = private / "release-assets"
+    r.run(["go", "build", "-trimpath", "-buildvcs=false", "-o", reader, *[source / f for f in files]],
+          env=r.env | {"GO111MODULE": "off", "GOFLAGS": "", "GOWORK": "off", "GOENV": "off",
+                       "CGO_ENABLED": "0", "GOTOOLCHAIN": "local", "GOPROXY": "off"})
+    return reader
+
+
+def assets_version(r, reader, assets):
     try:
-        listed, _ = release_assets.read_sums(assets)
-        found = {m.group(1) for name in listed
-                 if (m := re.fullmatch(re.escape(release_assets.PRODUCT) + r"-(.+)-openapi\.yaml", name))}
-        if len(found) != 1:
-            raise ReplayError("the release assets name no single version")
-        return release_assets.check_version(found.pop())
-    except release_assets.AssetError:
+        return r.run([reader, "version", "--assets", assets]).stdout.strip()
+    except ReplayError:
         raise ReplayError("the release assets name no single version") from None
 
 
 def declared_toolchain(root):
     """The Go toolchain go.mod declares: the one the release builds with
-    (setup-go reads go.mod; scripts/test_release_assets.py ties the
+    (setup-go reads go.mod; scripts/release-assets/workflow_test.go ties the
     Dockerfile's Go image to it)."""
     try:
         found = re.search(r"^toolchain (go[0-9][0-9A-Za-z.]*)$", (Path(root) / "go.mod").read_text(encoding="utf-8"), re.M)
@@ -1023,7 +1026,7 @@ def binary_settings(text):
     return (built.group(1) if built else ""), path, settings
 
 
-def check_binaries(r, tools, cache, private, assets, sums_sha256, arch, version, cancellation):
+def check_binaries(r, tools, cache, private, assets, sums_sha256, arch, reader, cancellation):
     """The shipped executables of one architecture, as the image is scanned:
     HIGH/CRITICAL vulnerabilities by Trivy from the bundle's database, and a
     Go inventory by Syft. A binary Trivy or Syft did not read as a Go binary,
@@ -1037,21 +1040,21 @@ def check_binaries(r, tools, cache, private, assets, sums_sha256, arch, version,
         raise ReplayError("release binaries are scanned for amd64 or arm64")
     out = private / "binaries"
     out.mkdir()
+    version = assets_version(r, reader, assets)
     digests = {}
     try:
-        release_assets.verify(assets, version, sums_sha256)
+        r.run([reader, "verify", "--assets", assets, "--version", version, "--sums-sha256", sums_sha256])
         for goos in BINARY_OSES:
-            data = release_assets.read_binary(assets / release_assets.archive_name(version, goos, arch), version)
-            path = out / (goos + "-" + arch) / release_assets.binary_name(goos)
+            archive = f"m7gtw-{version}-{goos}-{arch}" + (".zip" if goos == "windows" else ".tar.gz")
+            path = out / (goos + "-" + arch) / ("gateway.exe" if goos == "windows" else "gateway")
             path.parent.mkdir()
-            path.write_bytes(data)
-            path.chmod(0o755)
-            digests[goos + "/" + arch] = hashlib.sha256(data).hexdigest()
-    except release_assets.AssetError:
+            r.run([reader, "binary", "--version", version, "--archive", assets / archive, "--out", path, "--sums-sha256", sums_sha256])
+            digests[goos + "/" + arch] = digest_file(path, root=out, cancellation=cancellation)["sha256"]
+    except ReplayError:
         raise ReplayError("release assets differ from their declared SHA256SUMS or layout") from None
     for goos in BINARY_OSES:
         cancellation.check()
-        path = out / (goos + "-" + arch) / release_assets.binary_name(goos)
+        path = out / (goos + "-" + arch) / ("gateway.exe" if goos == "windows" else "gateway")
         built, main, settings = binary_settings(r.run(["go", "version", "-m", path]).stdout)
         if built != toolchain:
             raise ReplayError("a release binary was not built by the Go toolchain go.mod declares")
@@ -1070,7 +1073,7 @@ def check_binaries(r, tools, cache, private, assets, sums_sha256, arch, version,
     if report.get("SchemaVersion") != 2:
         raise ReplayError("unsupported Trivy report schema")
     read = {res.get("Target") for res in report.get("Results") or [] if res.get("Type") == "gobinary"}
-    wanted = {goos + "-" + arch + "/" + release_assets.binary_name(goos) for goos in BINARY_OSES}
+    wanted = {goos + "-" + arch + "/" + ("gateway.exe" if goos == "windows" else "gateway") for goos in BINARY_OSES}
     if not wanted <= read:
         raise ReplayError("trivy did not read a release binary as a Go binary")
     vulns = trivy_vulns(report)
@@ -1084,7 +1087,7 @@ def check_binaries(r, tools, cache, private, assets, sums_sha256, arch, version,
             raise ReplayError("the SBOM of a release binary has no Go inventory")
         components[goos + "/" + arch] = len(found)
         purls.update(goos + " " + p for p in found)
-    if release_assets.read_sums(assets)[1] != sums_sha256:
+    if r.run([reader, "sums-digest", "--assets", assets]).stdout.strip() != sums_sha256:
         raise ReplayError("release assets changed during the scan")
     return not vulns, {"sums_sha256": sums_sha256, "binaries": digests, "vulnerabilities": [list(v) for v in vulns],
                        "components": components, "purls_sha256": evidence(sorted(purls))}
@@ -1155,9 +1158,9 @@ def replay(root, bundle, tools, output, *, modcache=None, image=None, image_sha2
         if image is not None:
             checks.append(("image", lambda: check_image(r, tools, cache, private, image, image_sha256, cancellation)))
         if assets is not None:
-            version = assets_version(assets)
+            reader = build_asset_reader(r, private)
             checks.append(("binaries", lambda: check_binaries(r, tools, cache, private, assets, assets_sha256,
-                                                              assets_arch, version, cancellation)))
+                                                              assets_arch, reader, cancellation)))
         cancellation.check()
         for name, (passed, detail) in run_checks(checks, CHECK_WORKERS, TRIVY_CHECKS):
             if name == "syft":

@@ -1,0 +1,25 @@
+m7gtw {version} for {goos}/{goarch}
+
+m7gtw is a self-hosted AI gateway: one executable with the console embedded.
+It needs a PostgreSQL 16 or later that you provide, and nothing else.
+
+  {binary} version     what this build is (version, commit, platform)
+  {binary} validate    checks the configuration and exits
+  {binary}             starts the gateway (set GATEWAY_DATABASE_URL first)
+
+Install, verify and first run, step by step:
+  https://m7gtw.com/docs/start/install-binary/
+
+Files
+  {binary:<28} the gateway
+  config/gateway.yaml          the default configuration, as a reference: the
+                               executable embeds it and uses it when
+                               GATEWAY_CONFIG is unset
+  config/edition-defaults.json the feature defaults of this build
+  LICENSE                      Apache License 2.0, everything outside ee/
+  ee/LICENSE                   m7gtw Enterprise License, the Enterprise
+                               modules compiled into this executable
+  third_party/codex/           notices of the embedded Codex CLI catalog
+
+Verify this download with SHA256SUMS and its signature before running it;
+the release page lists the commands.

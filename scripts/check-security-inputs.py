@@ -64,8 +64,9 @@ REQUIRED_POLICIES = (".gitleaks.toml", ".trivyignore.yaml", "scripts/check-licen
                      "scripts/security_replay.py", "scripts/replay-security-inputs.py",
                      # Also part of the binaries verdict: security_replay.py
                      # reads the executables it scans out of the release
-                     # archives with release_assets.verify and read_binary.
-                     "scripts/release_assets.py",
+                     # archives with the pinned release-assets verifier and extractor.
+                     "scripts/release-assets/catalog.go", "scripts/release-assets/pack.go", "scripts/release-assets/verify.go",
+                     "scripts/release-assets/finalize.go", "scripts/release-assets/main.go", "scripts/release-assets/README.txt.tmpl",
                      # The dead code check and the two lists that decide
                      # what it accepts and what it skips.
                      "scripts/dead-code.sh", "scripts/dead-code-allow.txt", "scripts/test-support-packages.txt",

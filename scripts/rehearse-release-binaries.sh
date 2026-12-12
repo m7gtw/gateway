@@ -54,9 +54,9 @@ began=$(date +%s)
 sums=$(RELEASE_BINARIES_ALLOW_MODIFIED=1 scripts/build-release-binaries.sh "$assets")
 version=$(sed -n 's/^ *"version": *"\([^"]*\)".*/\1/p' deploy/npx/package.json)
 built=$(( $(date +%s) - began ))
-python3 -I scripts/release_assets.py verify --assets "$assets" --version "$version" --sums-sha256 "$sums"
+go run ./scripts/release-assets verify --assets "$assets" --version "$version" --sums-sha256 "$sums"
 (cd "$assets" && check_sums SHA256SUMS >/dev/null)
-if python3 -I scripts/release_assets.py verify --assets "$assets" --version "$version" --sums-sha256 "$(printf '%064d' 0)" 2>/dev/null; then
+if go run ./scripts/release-assets verify --assets "$assets" --version "$version" --sums-sha256 "$(printf '%064d' 0)" 2>/dev/null; then
   echo "another SHA256SUMS digest was accepted" >&2; exit 1
 fi
 
@@ -66,7 +66,7 @@ for target in linux-amd64 linux-arm64 darwin-amd64 darwin-arm64 windows-amd64 wi
   goos=${target%-*} goarch=${target#*-}
   case "$goos" in windows) archive=zip name=gateway.exe ;; *) archive=tar.gz name=gateway ;; esac
   mkdir "$work/bin/$target"
-  python3 -I scripts/release_assets.py binary --archive "$assets/m7gtw-$version-$target.$archive" --version "$version" --out "$work/bin/$target/$name"
+  go run ./scripts/release-assets binary --archive "$assets/m7gtw-$version-$target.$archive" --version "$version" --out "$work/bin/$target/$name" --sums-sha256 "$sums"
   go version -m "$work/bin/$target/$name" | python3 -I -c 'import sys
 goos, goarch = sys.argv[1:]
 settings, main = {}, ""
@@ -103,15 +103,15 @@ echo "six executables match their targets; $host runs: $reported"
 "$syft" scan "dir:." --quiet --exclude ./web --exclude ./docs-site --exclude ./site --exclude ./test-results --exclude ./dist \
   -o "cyclonedx-json=$work/sbom.cdx.json"
 sbom_sha256=$(python3 -I -c 'import hashlib, sys; print(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest())' "$work/sbom.cdx.json")
-final=$(python3 -I scripts/release_assets.py finalize --assets "$assets" --version "$version" --sums-sha256 "$sums" --sbom "$work/sbom.cdx.json" --sbom-sha256 "$sbom_sha256" 2>"$work/finalize-1")
-again=$(python3 -I scripts/release_assets.py finalize --assets "$assets" --version "$version" --sums-sha256 "$sums" --sbom "$work/sbom.cdx.json" --sbom-sha256 "$sbom_sha256" 2>"$work/finalize-2")
+final=$(go run ./scripts/release-assets finalize --assets "$assets" --version "$version" --sums-sha256 "$sums" --sbom "$work/sbom.cdx.json" --sbom-sha256 "$sbom_sha256" 2>"$work/finalize-1")
+again=$(go run ./scripts/release-assets finalize --assets "$assets" --version "$version" --sums-sha256 "$sums" --sbom "$work/sbom.cdx.json" --sbom-sha256 "$sbom_sha256" 2>"$work/finalize-2")
 grep -q '1 added' "$work/finalize-1" && grep -q '0 added' "$work/finalize-2" && [ "$final" = "$again" ] || { echo "finalize is not idempotent" >&2; exit 1; }
 printf '{}' > "$work/empty.json"
-if python3 -I scripts/release_assets.py finalize --assets "$assets" --version "$version" --sums-sha256 "$sums" --sbom "$work/empty.json" \
+if go run ./scripts/release-assets finalize --assets "$assets" --version "$version" --sums-sha256 "$sums" --sbom "$work/empty.json" \
   --sbom-sha256 "$(python3 -I -c 'import hashlib; print(hashlib.sha256(b"{}").hexdigest())')" 2>/dev/null; then
   echo "an empty SBOM was accepted" >&2; exit 1
 fi
-if python3 -I scripts/release_assets.py finalize --assets "$assets" --version "$version" --sums-sha256 "$sums" --sbom "$work/sbom.cdx.json" \
+if go run ./scripts/release-assets finalize --assets "$assets" --version "$version" --sums-sha256 "$sums" --sbom "$work/sbom.cdx.json" \
   --sbom-sha256 "$(printf '%064d' 0)" 2>/dev/null; then
   echo "an SBOM with another digest than the stated one was accepted" >&2; exit 1
 fi
@@ -138,7 +138,7 @@ if CERTIFICATE_IDENTITY=x scripts/sign-release-assets.sh keyless "$assets" "$ver
 unset COSIGN_KEY COSIGN_PUBLIC_KEY COSIGN_PASSWORD
 
 # 5. The record and the release page, as the publish and release-page jobs.
-python3 -I scripts/release_assets.py record --assets "$assets" --version "$version" > "$work/assets.json"
+go run ./scripts/release-assets record --assets "$assets" --version "$version" > "$work/assets.json"
 python3 -I - "$work/assets.json" "$work/release.json" "$version" <<'PY'
 import json, sys
 listed, out, version = sys.argv[1:]

@@ -3,7 +3,7 @@
 # SHA256SUMS, which lists them with the OpenAPI document and the SBOM. One
 # Sigstore bundle per signed file, <file>.sigstore.json, next to it. The
 # publish job runs it only when the repository is public (a private repository
-# signs nothing), after scripts/release_assets.py has checked every file
+# signs nothing), after go run ./scripts/release-assets has checked every file
 # against the digest the build job recorded.
 # usage: scripts/sign-release-assets.sh MODE ASSETS_DIR VERSION SUMS_SHA256
 #   MODE        keyless, in the release workflow: signed with the job's OIDC
@@ -16,7 +16,7 @@
 #               and verified with COSIGN_PUBLIC_KEY (a throw-away pair,
 #               COSIGN_PASSWORD in the environment), without the transparency
 #               log: nothing leaves the machine.
-#   ASSETS_DIR  the final assets (scripts/release_assets.py finalize)
+#   ASSETS_DIR  the final assets (go run ./scripts/release-assets finalize)
 #   VERSION     the version without the leading v
 #   SUMS_SHA256 the SHA-256 of the final SHA256SUMS, as finalize printed it:
 #               a directory that changed since then is refused before any
@@ -76,8 +76,8 @@ case "$mode" in
 esac
 # Exactly the release's files, each matching SHA256SUMS, the SBOM included,
 # and SHA256SUMS the one finalize wrote.
-python3 -I scripts/release_assets.py verify --assets "$dir" --version "$version" --sums-sha256 "$sums" --final
-names=$(python3 -I scripts/release_assets.py signed --version "$version")
+go run ./scripts/release-assets verify --assets "$dir" --version "$version" --sums-sha256 "$sums" --final
+names=$(go run ./scripts/release-assets signed --version "$version")
 configured=
 signed=0 kept=0
 for name in $names; do
@@ -99,7 +99,7 @@ for name in $names; do
   last=$name
 done
 # The inverse control: a signature never verifies another file.
-other=$(python3 -I scripts/release_assets.py openapi --version "$version")
+other=$(go run ./scripts/release-assets openapi --version "$version")
 if verify_blob --bundle "$dir/$last.sigstore.json" "$dir/$other" >/dev/null 2>&1; then
   echo "a signature verified a file it was not made for" >&2
   exit 1

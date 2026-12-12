@@ -39,7 +39,8 @@ INPUTS = ("go.mod", "go.sum", "web/package.json", "web/package-lock.json",
           # parser it shares with the Semgrep scan.
           "scripts/check-workflows.py", ".zizmor-exceptions.yaml", "scripts/semgrep-scan.py",
           # The reader of the release archives the binaries check scans.
-          "scripts/release_assets.py",
+          "scripts/release-assets/catalog.go", "scripts/release-assets/pack.go", "scripts/release-assets/verify.go",
+          "scripts/release-assets/finalize.go", "scripts/release-assets/main.go", "scripts/release-assets/README.txt.tmpl",
           # The malicious-packages check (its data pin is in the lock above).
           "scripts/check-malicious-packages.py",
           # The npm audit verdict and its accepted advisories.

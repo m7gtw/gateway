@@ -2,7 +2,7 @@
 # Build the gateway, console embedded, for every target a release ships
 # (linux, darwin and windows on amd64 and arm64) and write the files the
 # release page carries: six archives, the OpenAPI document and SHA256SUMS
-# (scripts/release_assets.py). Nothing is uploaded.
+# (go run ./scripts/release-assets). Nothing is uploaded.
 # usage: scripts/build-release-binaries.sh OUT_DIR [VERSION]
 #   OUT_DIR   a new directory for the assets
 #   VERSION   the release's version (release/next-version's), stamped into
@@ -130,14 +130,14 @@ if [ -n "$only" ]; then
   echo "$listing"
   exit 0
 fi
-sums=$(python3 -I scripts/release_assets.py pack --binaries "$work/binaries" --edition "$work/edition" \
+sums=$(go run ./scripts/release-assets pack --binaries "$work/binaries" --edition "$work/edition" \
   --version "$version" --epoch "$SOURCE_DATE_EPOCH" --out "$out")
 # The builder's own executable, read back out of its archive, must say what
 # was built: a wrong stamp fails here, before anything is scanned or signed.
 host="$(go env GOHOSTOS)-$(go env GOHOSTARCH)"
 extension=''; archive=tar.gz
 if [ "$(go env GOHOSTOS)" = windows ]; then extension='.exe'; archive=zip; fi
-python3 -I scripts/release_assets.py binary --archive "$out/m7gtw-$version-$host.$archive" --version "$version" --out "$work/host$extension"
+go run ./scripts/release-assets binary --archive "$out/m7gtw-$version-$host.$archive" --version "$version" --out "$work/host$extension" --sums-sha256 "$sums"
 "$work/host$extension" version | python3 -I -c 'import json, sys
 got = json.load(sys.stdin)
 version, revision, modified, platform = sys.argv[1:]
