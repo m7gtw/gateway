@@ -89,7 +89,7 @@ Article-only changes under `site/landing/src/content/blog/en/` retain the securi
 
 1. Open the run; the job `CI` lists each job's result. Read the failed job's log: every job script prints the command that failed, and `static.sh` lists every failed check of the job, not only the first.
 2. A failure about the change: fix it in a new commit on the branch and run the pipeline again. Never retry to get green, skip a test or loosen an assertion.
-3. A failure not about the change (a registry timeout, a lost runner): `gh run rerun <run> --repo m7gtw/gateway --failed` reruns only the failed jobs.
+3. A failure not about the change (a registry timeout, a lost runner): `gh run rerun <run> --repo m7gtw/gateway --failed` reruns only the failed jobs. If a required artifact has expired (the verified scanners, checked site and intermediate binaries are kept for one day), start a new full run to regenerate its inputs.
 4. A job at its time limit is a failure to report with its log, not a limit to raise.
 5. A failed run on `main` opens the issue "The full suite failed on main" (or comments on the open one). The next pull request fixes it. Investigate a red default branch before preparing the next candidate.
 
