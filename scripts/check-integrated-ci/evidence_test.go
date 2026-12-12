@@ -102,6 +102,14 @@ func TestCandidateReleaseEvidence(t *testing.T) {
 			var all []candidateJob
 			for i, name := range strings.FieldsFunc(strings.TrimSpace(jobInventory), func(r rune) bool { return r == '\n' }) {
 				j := candidateJob{job: job{ID: int64(i + 100), RunID: r.ID, Attempt: 1, Name: name, result: result{"completed", "success"}}}
+				if name == hygieneJob {
+					for _, label := range []string{"Secret scan (history, index and working tree)", "actionlint"} {
+						j.Steps = append(j.Steps, struct {
+							Name string
+							result
+						}{label, result{"completed", "success"}})
+					}
+				}
 				if name == "CI" {
 					if bad == "missing CI" {
 						continue
