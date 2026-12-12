@@ -27,7 +27,8 @@ export default defineConfig({
     baseURL,
     browserName: "chromium",
     channel: process.env.PLAYWRIGHT_CHANNEL || "chromium",
-    trace: "retain-on-failure",
+    // The hosted run captures the retried execution and screenshots each failure.
+    trace: process.env.GITHUB_ACTIONS ? "on-first-retry" : "retain-on-failure",
     screenshot: "only-on-failure",
     // Filter panels open collapsed and remember the user's choice.
     // The suite starts with them open; filter-panel.spec covers the collapsed default.

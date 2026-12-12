@@ -116,7 +116,7 @@
     "cmd/composecheck/main.go": "830c37075f9a40924e7529488fac256095ed685635b0148640b468959b0d94a7",
     "internal/lazyregexp/lazyregexp.go": "5add76888a4825d8c178df87623d9433a0557c5876041817f9f464cd5bd6e29f",
     "scripts/check-workflows.py": "4255d12a73be27a27171f304a1d933c962b3515a04ad0eac4697bb63906807f2",
-    ".zizmor-exceptions.yaml": "02e535599bcff9e78b88707c59a3f42fcb08d6e5391461cbf6e3231e9fc5f1d2",
+    ".zizmor-exceptions.yaml": "279a09766d026161ad90b7db0830d08d4752ba757480556c78408e9cb4a157a4",
     "scripts/check-malicious-packages.py": "1b1d6ba5bd658dd8974b25faff7830daafd30addcaa6b5562dba9dbbf6af455d",
     "scripts/npm_audit.py": "b8ce9c20833cef541fc797a5725a2371cb34ec5a18b2285f183451364b061486",
     ".npm-audit-exceptions.yaml": "5e237310f54f4281c81484f116555613b59375aace64707d4325d89bbbd92c3b"

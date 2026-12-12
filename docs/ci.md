@@ -30,8 +30,10 @@ Each job is one command. "When" says whether a pull request runs it: `always`, o
 | Job | Command | Why | When | Time, limit (min) |
 | --- | --- | --- | --- | --- |
 | What the change can affect | `scripts/ci-changes.py` | decides which jobs below run | always | under 1, 5 |
+| Verified scanner tools | `scripts/install-security-tools.sh` | verify the pinned tools once per run and pass the same bytes by artifact ID and digest to every scanner | always | 10 minute limit |
 | Static checks | `scripts/ci/static.sh checks` | tree rules, documentation and parity, release content, workflow lint, supply chain (malicious packages, dependency capabilities and health), OpenAPI, deployment files | except article-only changes | 4 to 10, 15 |
-| Static go | `scripts/ci/static.sh go` | vet for other systems, formatting, logging, test hygiene, timeouts, dead code, deprecated API | except article-only changes | 3 to 7, 15 |
+| Static go | `scripts/ci/static.sh go` | vet for other systems, formatting, logging, test hygiene, timeouts, dead code | except article-only changes | 15 minute limit |
+| Static deprecated | `scripts/ci/static.sh deprecated` | SA1019 on the native build and applicable cross-builds | except article-only changes | 15 minute limit |
 | Unit scripts | `scripts/ci/unit.sh scripts` | the tests of every script, the clients | except article-only changes | part of 2.5 to 11.5 as one job, 15 |
 | Unit web | `scripts/ci/unit.sh web` | console unit tests, documentation site and landing: tests, builds, link check | except article-only changes | the rest of it, 15 |
 | Secrets, commit and description rules, actionlint | workflow steps | gitleaks over the history, task IDs, the description's [verification and review record](#the-pull-requests-description), actionlint | always | 3 to 4, 15 |
@@ -87,7 +89,7 @@ Article-only changes under `site/landing/src/content/blog/en/` retain the securi
 
 1. Open the run; the job `CI` lists each job's result. Read the failed job's log: every job script prints the command that failed, and `static.sh` lists every failed check of the job, not only the first.
 2. A failure about the change: fix it in a new commit on the branch and run the pipeline again. Never retry to get green, skip a test or loosen an assertion.
-3. A failure not about the change (a registry timeout, a lost runner): `gh run rerun <run> --repo m7gtw/gateway --failed` reruns only the failed jobs.
+3. A failure not about the change (a registry timeout, a lost runner): `gh run rerun <run> --repo m7gtw/gateway --failed` reruns only the failed jobs. If a required artifact has expired (the verified scanners, checked site and intermediate binaries are kept for one day), start a new full run to regenerate its inputs.
 4. A job at its time limit is a failure to report with its log, not a limit to raise.
 5. A failed run on `main` opens the issue "The full suite failed on main" (or comments on the open one). The next pull request fixes it. Investigate a red default branch before preparing the next candidate.
 

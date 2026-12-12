@@ -86,6 +86,13 @@ class Selection(unittest.TestCase):
         for path in ("README.md", "RELEASED.md", ".do/deploy.template.yaml", "kustomization.yaml"):
             self.assertTrue(select(path)[0]["go"], path)
 
+    def test_embedded_inputs_select_runtime_concurrency_coverage(self):
+        for path in ("internal/config/feature_integrity_audit.json", "config/gateway.yaml", "api/openapi.yaml"):
+            with self.subTest(path=path):
+                plan = select(path)[0]
+                self.assertEqual(plan["race"], ALL_PARTS)
+                self.assertTrue(plan["fuzz"])
+
     def test_race_includes_transitive_and_test_importers(self):
         graph = ["a", "b a", "c b", "d x"]
         self.assertEqual(ci_changes.race_dependents(graph, ["a"]), ["a", "b", "c"])
