@@ -3989,3 +3989,10 @@ fieldset.attribution-fields > small {
   color: var(--color-danger);
   font-weight: 600;
 }
+
+/* A flag or field name in a hint under a form field is one long word; at
+   390px it pushed the guardrail form 88px past the screen (daily run,
+   2026-12-11). Let it break anywhere instead. */
+label small code {
+  overflow-wrap: anywhere;
+}

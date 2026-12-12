@@ -908,9 +908,9 @@ export function GuardrailsPage({
                         />
                         <small>
                           Only for an evaluator whose judge is a decision model
-                          with a yes/no output
-                          (judge_guardrail_decision_models): the probability
-                          from which its answer counts as yes.
+                          with a yes/no output (
+                          <code>judge_guardrail_decision_models</code>): the
+                          probability from which its answer counts as yes.
                         </small>
                       </label>
                       {judgeBoundsError(

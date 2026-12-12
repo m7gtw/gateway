@@ -315,7 +315,7 @@ test("a Presidio guardrail saves entities, language and score", async ({
   await expect(service.getByLabel("Prompt Shields (jailbreak)")).toHaveCount(0);
   await service.getByLabel("Endpoint").fill("http://presidio-analyzer:3000");
   await service
-    .getByLabel("Entities that block (comma separated)")
+    .getByLabel("Entities to find (comma separated", { exact: false })
     .fill("credit_card, person");
   await service.getByLabel("Minimum score (0-1)").fill("0.7");
   await form.getByRole("button", { name: "Save guardrail" }).click();

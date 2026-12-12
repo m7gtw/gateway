@@ -41,8 +41,10 @@ func newCheckService(t *testing.T, peak *atomic.Int32, flying *atomic.Int32, beh
 		c.mu.Lock()
 		c.texts = append(c.texts, in.Texts)
 		c.mu.Unlock()
-		if now := flying.Add(1); now > peak.Load() {
-			peak.Store(now)
+		// The peak is raised by compare-and-swap: a load followed by a store
+		// lets a slower call write its lower count over a faster one's, and
+		// the race detector's scheduling made that happen in the daily run.
+		for now, seen := flying.Add(1), peak.Load(); now > seen && !peak.CompareAndSwap(seen, now); seen = peak.Load() {
 		}
 		action := behave(r)
 		flying.Add(-1)
