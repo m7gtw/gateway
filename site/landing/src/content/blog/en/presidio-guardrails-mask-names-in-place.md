@@ -1,7 +1,7 @@
 ---
 title: "Presidio guardrails mask names in place, and take entities described in words"
 description: "A Presidio guardrail can now replace what the analyzer finds instead of blocking, in requests, answers and streams. The reference detector takes your own labels."
-date: 2026-12-11
+date: 2026-12-12
 author: team
 category: article
 tags: [security]
@@ -10,7 +10,7 @@ docs:
     href: /docs/features/guardrails/#masking-with-presidio
   - title: The detection service
     href: /docs/features/content-capture/#the-detection-service
-draft: true
+draft: false
 ---
 
 A pattern finds a card number or a CPF. It does not find a person's name or a street address: those need a model that reads the sentence. The gateway already calls such a model through the Presidio analyzer contract, but until now a finding could only block the request.
@@ -64,3 +64,5 @@ List `BADGE_ID` in the guardrail's `entities` and it is found, blocked or masked
 A named-entity model is slower than a pattern. On a 12-core laptop CPU the reference service took 0.2 s for a few hundred characters and 2.9 s for 7,000. Keep the local detectors for what has a check digit, and use the analyzer for what only a model can find.
 
 The flag is off by default and is part of the Community edition.
+
+Shipped in [m7gtw 0.1.5](https://github.com/m7gtw/gateway/releases/tag/v0.1.5).

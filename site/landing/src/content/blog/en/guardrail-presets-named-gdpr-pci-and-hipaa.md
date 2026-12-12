@@ -1,7 +1,7 @@
 ---
 title: "Guardrail presets named GDPR, PCI and HIPAA"
 description: "Three policy templates select the local detectors for personal, card and health-related identifiers. They are presets to start from, not compliance statements."
-date: 2026-12-11
+date: 2026-12-12
 author: team
 category: article
 tags: [security, configuration]
@@ -12,7 +12,7 @@ docs:
     href: /docs/features/guardrails/#policies-per-team-key-or-model
   - title: Local detectors
     href: /docs/features/guardrails/#local-detectors
-draft: true
+draft: false
 ---
 
 A team that handles card payments knows which regulation it answers to before it knows which detectors to tick. Three new guardrail policy templates start from the regulation's name and select the detectors for it.
@@ -46,3 +46,5 @@ Each preset also says what it leaves out. Patterns find values with a recognizab
 The guardrail a preset creates is an ordinary guardrail. Set it to `mode: monitor` first, read in the request log what it would have masked on your traffic, add the detectors your data needs, then switch it to `mask`.
 
 The templates are part of guardrail policies, an Enterprise feature. The detectors they select are in both editions, so the same guardrail can be written by hand in Community.
+
+Shipped in [m7gtw 0.1.5](https://github.com/m7gtw/gateway/releases/tag/v0.1.5).

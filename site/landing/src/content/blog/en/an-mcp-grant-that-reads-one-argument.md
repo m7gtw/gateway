@@ -1,7 +1,7 @@
 ---
 title: "An MCP grant that reads one argument"
 description: "A tool grant can now restrict named arguments of a call to a list of exact values or a numeric ceiling, with a refusal code of its own and no expressions."
-date: 2026-12-11
+date: 2026-12-12
 author: team
 category: article
 tags: [mcp, security, feature-flags]
@@ -12,7 +12,7 @@ docs:
     href: /docs/features/conditional-routing/#why-there-is-no-policy-language
   - title: MCP execution audit
     href: /docs/features/mcp-execution-audit/
-draft: true
+draft: false
 ---
 
 An MCP grant in m7gtw says which teams may call which tool. For many tools that is the right size. For some it is too wide. A team should open issues with `create_issue`, but only in its own repositories. A team may run `export_rows`, but never a million at a time. Until now the choice was to grant the whole tool or none of it.
@@ -56,3 +56,5 @@ The refusal is `403 mcp_argument_denied`. It names the argument, which is the op
 Other gateways solve this with an expression language evaluated per call. m7gtw does not have one, here or anywhere else. A condition has no operator to choose, no pattern, no wildcard and no path into nested values. That keeps every condition bounded, readable in a review screen by someone who did not write it, and checkable when the configuration loads.
 
 The flag itself follows the same caution. With it off, a configuration or an approval that carries conditions is refused, never ignored. Conditions already stored with an approval stay enforced: turning a flag off never widens a grant.
+
+Shipped in [m7gtw 0.1.5](https://github.com/m7gtw/gateway/releases/tag/v0.1.5).

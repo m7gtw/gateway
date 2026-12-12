@@ -1,7 +1,7 @@
 ---
 title: "Named secret rules for guardrails, each one measured"
 description: "The secret_key detector becomes twelve named, prefix-anchored rules for cloud, source-control, payment and AI-provider credentials, JWTs and URLs with a password."
-date: 2026-12-11
+date: 2026-12-12
 author: team
 category: article
 tags: [security, configuration]
@@ -12,7 +12,7 @@ docs:
     href: /docs/features/guardrails/#local-detectors
   - title: Catalog with metrics
     href: /docs/features/guardrails/#catalog-with-metrics
-draft: true
+draft: false
 ---
 
 People paste credentials into prompts: a key in a stack trace, a token in a shell history, a database URL in a configuration file. The gateway's `secret_key` detector caught four shapes of them. It now runs twelve named rules, and each is a detector you can list on its own.
@@ -60,3 +60,5 @@ The `private_key` detector changed too: a mask now replaces the whole PEM block,
 A rule's pattern runs only on text that holds one of its prefixes. Text without credentials costs a few substring searches, so the wider list does not slow ordinary requests.
 
 There is no rule for a plain password, and no new dependency: the rules are the gateway's own RE2 patterns. The same list now also redacts secrets in stored content.
+
+Shipped in [m7gtw 0.1.5](https://github.com/m7gtw/gateway/releases/tag/v0.1.5).

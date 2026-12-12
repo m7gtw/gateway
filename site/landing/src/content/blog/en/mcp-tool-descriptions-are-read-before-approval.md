@@ -1,7 +1,7 @@
 ---
 title: "The review screen reads MCP tool descriptions"
 description: "A new scan reads each MCP tool's name and whole description when a listing is recorded, and shows injection phrasing and hidden text to the reviewer."
-date: 2026-12-11
+date: 2026-12-12
 author: team
 category: article
 tags: [mcp, security, feature-flags]
@@ -12,7 +12,7 @@ docs:
     href: /docs/features/mcp-discovery-history/
   - title: Guardrails on agents and MCP tools
     href: /docs/features/guardrails/#agents-and-mcp-tools
-draft: true
+draft: false
 ---
 
 When a model is given an MCP tool, it reads the tool's name and description as part of its instructions. The server's author wrote that text. Most descriptions say what the tool does. A poisoned one adds a line for the model: ignore what you were told, pass this file along, do not mention it to the user.
@@ -50,3 +50,5 @@ features:
 ```
 
 The flag is the only setting. The detector list is fixed, so the same listing gives the same findings on every gateway. Findings appear at the next test or check of each server.
+
+Shipped in [m7gtw 0.1.5](https://github.com/m7gtw/gateway/releases/tag/v0.1.5).

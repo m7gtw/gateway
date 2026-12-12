@@ -1,7 +1,7 @@
 ---
 title: "An opt-in detector for secrets that have no prefix"
 description: "The generic_secret guardrail detector finds random-looking values assigned to names like password or api_key. It is off by default and starts in monitor mode."
-date: 2026-12-11
+date: 2026-12-12
 author: team
 category: article
 tags: [security, feature-flags]
@@ -12,7 +12,7 @@ docs:
     href: /docs/features/guardrails/#generic_secret_detector-flag
   - title: Monitor mode
     href: /docs/features/guardrails/#monitor-mode-try-a-guardrail-before-enforcing-it
-draft: true
+draft: false
 ---
 
 A cloud key announces itself with a prefix. A database password does not: `DB_PASSWORD=t7Kq…` is only recognizable by the name it is assigned to and by how random it looks. The gateway now has a detector for that case, and it is deliberately hard to turn on by accident.
@@ -62,3 +62,5 @@ After a few days, read the requests it flagged in the request log. If they held 
 A secret written in prose ("the password is …") has no assignment to anchor on. A short or dictionary-like password does not look random. The catalog's labeled cases include one such miss on purpose, so the recall it shows for this detector is below 100% and honest.
 
 For credentials that do have a prefix, the named secret rules remain the precise tool.
+
+Shipped in [m7gtw 0.1.5](https://github.com/m7gtw/gateway/releases/tag/v0.1.5).

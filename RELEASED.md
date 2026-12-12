@@ -4,6 +4,31 @@ What each published version shipped: the image digests, the chart version, the d
 
 From the release after 0.0.1, each release also attaches the gateway as one executable for Linux, macOS and Windows (amd64 and arm64) to its GitHub page, with `SHA256SUMS`, keyless signatures and build provenance: see [install from a release binary](https://m7gtw.com/docs/start/install-binary/).
 
+## 0.1.5 (2026-12-12)
+
+Upgrade from 0.1.4 (or an earlier 0.1.x) by changing the image tag (or the chart version) to `0.1.5`: the gateway applies migration 440, which adds one column, at start. Read the **Breaking** entry of the [change log](CHANGELOG.md#015---2026-12-12) first: the `secret_key` guardrail detector finds more kinds of secret, so a `block` guardrail that lists it refuses requests it used to pass; list the secret rules by name to keep the narrower set.
+
+| Item | Value |
+| --- | --- |
+| Tag and commit | `v0.1.5` on commit `8998dcb` |
+| Image | `ghcr.io/m7gtw/gateway:0.1.5`, linux/amd64 and linux/arm64 |
+| Index digest | `sha256:972133023ace6b2a855fd402c7b1362a60840eecc171ed1a2d7c9b7f16d9f9c3` |
+| Platform digests | linux/amd64 `sha256:4c4311b859a76bd5d35550c4ebef222499de1d59c7f186cc6a49e61c527091e4`, linux/arm64 `sha256:fefcf419e60fc40620bc1c3744908f2be917692474cfa2a4e820462666043bde` |
+| Signature | keyless; certificate identity `https://github.com/m7gtw/gateway/.github/workflows/release.yml@refs/tags/v0.1.5`, OIDC issuer `https://token.actions.githubusercontent.com` |
+| Attestations | CycloneDX SBOM on each platform manifest, SLSA build provenance on the index and on each executable |
+| Helm chart | `oci://ghcr.io/m7gtw/charts/gateway`, version `0.1.5` (digest `sha256:fca5f2800a8861b01069e3d1a04f98116449c5f2469b6a1f646858b404d8c68c`) |
+| Executables | six archives, the OpenAPI document and the SBOM on the [release page](https://github.com/m7gtw/gateway/releases/tag/v0.1.5); `SHA256SUMS` SHA-256 `806999d9d9d81ca4964d2acbe2b64bbf55373cc255963b118fa46e139f77e5e5`, signed keyless |
+| Database schema | migration 440 (adds `argument_conditions` to the MCP tool approvals) |
+| Gates | pull request run [48953392574](https://github.com/m7gtw/gateway/actions/runs/48953392574) on commit `8998dcb`; tag run [48955390940](https://github.com/m7gtw/gateway/actions/runs/48955390940) |
+
+```sh
+cosign verify \
+  --certificate-identity https://github.com/m7gtw/gateway/.github/workflows/release.yml@refs/tags/v0.1.5 \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  -a org.opencontainers.image.version=0.1.5 \
+  ghcr.io/m7gtw/gateway@sha256:972133023ace6b2a855fd402c7b1362a60840eecc171ed1a2d7c9b7f16d9f9c3
+```
+
 ## 0.1.4 (2026-12-11)
 
 Upgrade from 0.1.0, 0.1.1 or 0.1.2 by changing the image tag (or the chart version) to `0.1.4`; there is no new migration. Read the **Breaking** entries of the [change log](CHANGELOG.md#014---2026-12-11) first: guardrails now read every inference route, tool-call arguments, agents and MCP tool calls, and agent calls, MCP tool calls, fine-tuning jobs and containers need a per-call rate under a budget policy. It also fixes an agent credential variable that console and API writers could point at any variable of the gateway (0.1.0 to 0.1.2). From this release the signatures are logged in Sigstore's Rekor v2: verify with cosign 3.0.1 or later (or 2.6.0 or later).

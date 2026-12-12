@@ -1,7 +1,7 @@
 ---
 title: "An auto route keeps a conversation on its model"
 description: "Semantic and complexity auto routes can hold a session on the tier or route that served it, so a short follow-up no longer drops to a cheaper model."
-date: 2026-12-11
+date: 2026-12-12
 author: team
 category: article
 tags: [routing, feature-flags]
@@ -12,7 +12,7 @@ docs:
     href: /docs/features/auto-routing/#session-hold-settings
   - title: Shared routing state
     href: /docs/features/routing-and-admission/
-draft: true
+draft: false
 ---
 
 An auto-routed alias decides each request on its own. In a conversation that has a cost nobody asked for. After a hard question, the follow-up is often five words long. Alone, it scores `simple`, so the router sends it to the small model. That model has never seen the conversation, and a provider's prompt cache is per model: the whole context is paid for again, and once more when the next long question goes back up.
@@ -56,3 +56,5 @@ A hold is one small record per session, in a bounded table on each replica. With
 The response says when the hold chose the alias: `X-Gateway-Auto-Route-Reason: session_hold`, and the same word in the request log. The routing status page counts the sessions held and the requests that came without a session header, so a client that forgot the header is visible. In the model editor, **Test routing** has **As a session holding**, which shows what a request of a held session would get without writing anything.
 
 The `trajectory` strategy keeps its own holds, which move with what an agent's tools return.
+
+Shipped in [m7gtw 0.1.5](https://github.com/m7gtw/gateway/releases/tag/v0.1.5).

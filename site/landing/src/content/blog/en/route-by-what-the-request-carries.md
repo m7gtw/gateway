@@ -1,7 +1,7 @@
 ---
 title: "Route by what the request carries"
 description: "A target can now be limited to requests with tools, images, streaming or an output limit above a number: five typed choices and no expression language."
-date: 2026-12-11
+date: 2026-12-12
 author: team
 category: article
 tags: [routing, feature-flags, configuration]
@@ -12,7 +12,7 @@ docs:
     href: /docs/features/conditional-routing/#why-there-is-no-policy-language
   - title: Modality routing
     href: /docs/features/auto-routing/#image-audio-and-file-input
-draft: true
+draft: false
 ---
 
 Conditional routing in m7gtw restricts which targets of an alias may serve a request. Until now a condition read who was asking: the key, its team and the usage tags the operator admits. Some decisions depend on the request itself. A model that is good with tools should get the requests that declare tools. A request that asks for 30,000 output tokens belongs on a model that can produce them.
@@ -60,3 +60,5 @@ An output limit that is not a whole number matches neither threshold. With the f
 Other gateways express this with a rule language evaluated on every request. m7gtw has none, in routing or anywhere else. Each attribute is one fixed comparison with a bound you can read. An unknown member, a null or a wrong type is refused when you save, and the console builds its form from the same five fields. The reasons are in [why there is no policy language](https://m7gtw.com/docs/features/conditional-routing/#why-there-is-no-policy-language).
 
 An alias without a request condition pays nothing: the request is not read for it.
+
+Shipped in [m7gtw 0.1.5](https://github.com/m7gtw/gateway/releases/tag/v0.1.5).

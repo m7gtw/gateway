@@ -1,7 +1,7 @@
 ---
 title: "Tune an auto route from the prompts it already served"
 description: "The gateway reads a router's logged prompts, proposes examples and keyword rules, and replays your draft to show which requests move and what that costs."
-date: 2026-12-11
+date: 2026-12-12
 author: team
 category: article
 tags: [routing, feature-flags, observability]
@@ -12,7 +12,7 @@ docs:
     href: /docs/features/content-capture/
   - title: How much the router saved
     href: /docs/features/auto-routing/#how-much-the-router-saved
-draft: true
+draft: false
 ---
 
 An auto route in m7gtw decides, for each request, which model serves it. A semantic route compares the prompt with the examples you wrote for each route. A complexity route scores the prompt and picks a tier, with keyword rules as shortcuts. Both start as guesses: you write the examples and the rules before any traffic arrives.
@@ -57,3 +57,5 @@ A suggested example is a real prompt. Read it before you save it, and edit it if
 ## Nothing goes live until you save
 
 Suggestions and replays write nothing. The draft becomes the policy when you save the model, through the same versioned and audited save as any other edit. With the flag off the panel and the two API routes are absent, and routing is the same either way.
+
+Shipped in [m7gtw 0.1.5](https://github.com/m7gtw/gateway/releases/tag/v0.1.5).

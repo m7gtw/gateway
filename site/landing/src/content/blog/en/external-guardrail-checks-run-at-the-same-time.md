@@ -1,14 +1,14 @@
 ---
 title: "External guardrail checks of one stage run at the same time"
 description: "With a new flag, the provider guardrails that only block check the text together: a stage waits for its slowest check, the first refusal wins, every outcome is recorded."
-date: 2026-12-11
+date: 2026-12-12
 author: team
 category: article
 tags: [security, performance]
 docs:
   - title: Checks made at the same time
     href: /docs/features/guardrails/#checks-made-at-the-same-time
-draft: true
+draft: false
 ---
 
 A request that passes a moderation model, a prompt-injection service and a PII analyzer used to wait for the three, one after the other. Each is a network call, so the stage took the sum of their times before the provider saw anything.
@@ -50,3 +50,5 @@ With two stand-in services that each take 200 ms, the input stage of one gateway
 Every check of a run is called, also when another one blocks first. One after the other, a block spares the calls after it. For a service billed per call, that is the trade. The flag is off by default and is part of the Community edition.
 
 Each window of a streamed answer is read the same way.
+
+Shipped in [m7gtw 0.1.5](https://github.com/m7gtw/gateway/releases/tag/v0.1.5).

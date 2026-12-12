@@ -1,7 +1,7 @@
 ---
 title: "Your policy server can refuse gateway requests"
 description: "An Enterprise flag asks a policy server such as Open Policy Agent for one decision per request. It fails closed, sends no content and can only refuse."
-date: 2026-12-11
+date: 2026-12-12
 author: team
 category: article
 tags: [security, feature-flags]
@@ -12,7 +12,7 @@ docs:
     href: /docs/features/conditional-routing/#why-there-is-no-policy-language
   - title: Request events
     href: /docs/features/request-events/
-draft: true
+draft: false
 ---
 
 m7gtw has no policy language. Keys, team policies, organizations, rate limits and budgets are typed lists with bounds, checked when you save them. That is a decision we explain in the docs, and it stays.
@@ -53,3 +53,5 @@ The flag and the block are boot trust. They are set in YAML and change with a ro
 ## Where to look afterwards
 
 Each request event carries `external_authorization` with the decision and how long it took. The docs page has an example policy that refuses MCP tool calls from teams outside a list, with the four commands to try it.
+
+Shipped in [m7gtw 0.1.5](https://github.com/m7gtw/gateway/releases/tag/v0.1.5).

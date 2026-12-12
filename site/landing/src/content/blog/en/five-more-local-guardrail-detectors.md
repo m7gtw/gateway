@@ -1,7 +1,7 @@
 ---
 title: "Five more local guardrail detectors, shared with stored redaction"
 description: "Guardrails now find IBANs, IPv6 addresses, US SSNs, Brazilian health cards and Spanish DNI and NIE numbers in process, with the same rules stored redaction runs."
-date: 2026-12-11
+date: 2026-12-12
 author: team
 category: article
 tags: [security, configuration]
@@ -12,7 +12,7 @@ docs:
     href: /docs/features/guardrails/#catalog-with-metrics
   - title: Redaction of stored content
     href: /docs/features/content-capture/
-draft: true
+draft: false
 ---
 
 A guardrail that masks personal data before a provider sees it is only as wide as its detectors. Until now the local ones covered e-mail, phone, payment cards, IPv4 and the two Brazilian taxpayer numbers. Five more now run in process, with no external call.
@@ -52,3 +52,5 @@ Both now run the same rules from one place. A value a guardrail masks on the way
 Not every check is equally strong. An IBAN's mod 97 leaves one random match in 97, and a US Social Security number has no check digit at all, so any number of that shape matches.
 
 The catalog in **Guardrails › Catalog** measures each detector against labeled cases, including look-alikes: a time, a MAC address, a tracking code. Start a new detector in `mode: monitor`, read what it would have done on your own traffic, then switch it to `mask` or `block`.
+
+Shipped in [m7gtw 0.1.5](https://github.com/m7gtw/gateway/releases/tag/v0.1.5).

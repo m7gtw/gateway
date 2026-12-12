@@ -1,7 +1,7 @@
 ---
 title: "Tiers built from the rankings you already read"
 description: "The auto-route editor can order your aliases by the capability index in the Model catalog and fill the tiers from it. You make the matches; it does the sort."
-date: 2026-12-11
+date: 2026-12-12
 author: team
 category: article
 tags: [routing, configuration]
@@ -12,7 +12,7 @@ docs:
     href: /docs/features/model-rankings/
   - title: Complexity strategy
     href: /docs/features/auto-routing/#complexity-strategy
-draft: true
+draft: false
 ---
 
 A complexity or trajectory router in m7gtw sends each request to a tier: `simple`, `medium`, `complex` or `reasoning`. You decide which alias serves which tier. With three or four models from different providers, the order is not always obvious, and most people open a public leaderboard in another tab to check.
@@ -37,3 +37,5 @@ The helper also says what the index does not establish. When the published inter
 The helper fills the draft's `tiers` map, the same one you could type by hand. There is no new flag, no new setting and nothing read at run time: a saved router does not know its tiers came from a ranking, and a change in the index never changes your routing.
 
 A general index is a starting point. Check the result with **Test routing**, then look at what the router saved on your own traffic.
+
+Shipped in [m7gtw 0.1.5](https://github.com/m7gtw/gateway/releases/tag/v0.1.5).

@@ -1,7 +1,7 @@
 ---
 title: "A mask that gives the value back in the answer."
 description: "A reversible mask sends [EMAIL_1] to the provider and returns the real address to the client, in text and tool calls. The values live in memory for one request."
-date: 2026-12-11
+date: 2026-12-12
 author: team
 category: article
 tags: [security]
@@ -10,7 +10,7 @@ docs:
     href: /docs/features/guardrails/#reversible-masking
   - title: Tool calls
     href: /docs/features/guardrails/#tool-calls
-draft: true
+draft: false
 ---
 
 A mask guardrail replaces an email address with `[REDACTED:email]` before the request leaves. The provider never reads the address. Neither can the model use it: an agent asked to write to that address has nothing to put in the tool call.
@@ -65,3 +65,5 @@ In a few cases the mask stays irreversible and writes `[REDACTED:email]`: on oth
 Reversible masking limits what the provider reads. The client still receives the real values, and its tools run with them. A prompt injection that makes the model call a tool with a placeholder gets the real value in that call, as it would with no mask at all. A value no detector finds is not replaced.
 
 The flag is off by default and is part of the Community edition.
+
+Shipped in [m7gtw 0.1.5](https://github.com/m7gtw/gateway/releases/tag/v0.1.5).
