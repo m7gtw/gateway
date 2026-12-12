@@ -10,7 +10,7 @@ func TestScopedPushEvidence(t *testing.T) {
 	const repo = "org/gateway"
 	base := strings.Repeat("b", 40)
 	type object = map[string]any
-	for _, scope := range []string{"docs", "landing", "console"} {
+	for _, scope := range []string{"docs", "landing", "console", "backend"} {
 		for _, bad := range []string{"", "absent surface verdict", "wrong base", "missing matrix validation", "missing mandatory job", "not a release proof"} {
 			t.Run(scope+"/"+bad, func(t *testing.T) {
 				ref := func(name, id string) object { return object{"ref": name, "sha": id, "repo": object{"full_name": repo}} }
@@ -29,7 +29,7 @@ func TestScopedPushEvidence(t *testing.T) {
 					steps = append(steps, object{"name": name, "status": "completed", "conclusion": status})
 				}
 				jobs := []string{"CI", "What the change can affect", privateJob, "Dependency review", "Semgrep", "Secrets, commit and description rules, actionlint"}
-				extra := map[string][]string{"docs": {"Site build", "Browser site 1/1"}, "landing": {"Site build", "Browser site 1/2", "Browser site 2/2", "Unit web", "Security scan 1/2", "Security scan 2/2"}, "console": {"Unit console", "Browser console 1/3", "Browser console 2/3", "Browser console 3/3", "Security scan 1/2", "Security scan 2/2", "Release build"}}
+				extra := map[string][]string{"backend": {"Go tests 1/3", "Go tests 2/3", "Go tests 3/3", "PostgreSQL tests 1/3", "PostgreSQL tests 2/3", "PostgreSQL tests 3/3", "Guards 1", "Guards 2", "Race critical", "Release build", "Security scan 1/2", "Security scan 2/2"}, "docs": {"Site build", "Browser site 1/1"}, "landing": {"Site build", "Browser site 1/2", "Browser site 2/2", "Unit web", "Security scan 1/2", "Security scan 2/2"}, "console": {"Unit console", "Browser console 1/3", "Browser console 2/3", "Browser console 3/3", "Security scan 1/2", "Security scan 2/2", "Release build"}}
 				jobs = append(jobs, extra[scope]...)
 				if bad == "missing mandatory job" {
 					jobs = jobs[:len(jobs)-1]
@@ -39,6 +39,12 @@ func TestScopedPushEvidence(t *testing.T) {
 					j := object{"name": name, "run_id": 77, "id": int64(100 + i), "run_attempt": 1, "status": "completed", "conclusion": "success"}
 					if name == "CI" {
 						j["steps"] = steps
+					}
+					if name == hygieneJob {
+						j["steps"] = []object{
+							{"name": "Secret scan (history, index and working tree)", "status": "completed", "conclusion": "success"},
+							{"name": "actionlint", "status": "completed", "conclusion": "success"},
+						}
 					}
 					rows = append(rows, j)
 				}

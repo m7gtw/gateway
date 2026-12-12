@@ -94,7 +94,7 @@ jobs:
           set -euo pipefail
           [[ "$(git rev-parse HEAD)" == "$BASE" && "$(git show -s --format=%P "$GITHUB_SHA")" == "$BASE" ]] || exit 0
           [[ -f scripts/check-integrated-ci/candidate.go ]] || exit 0
-          if ! git diff --quiet "$BASE" "$GITHUB_SHA" -- .github scripts go.mod go.sum go.work go.work.sum .semgrepignore .semgrep-exceptions.yaml; then exit 0; fi
+          if ! git diff --quiet "$BASE" "$GITHUB_SHA" -- .github scripts go.mod go.sum go.work go.work.sum .semgrepignore .semgrep-exceptions.yaml .gitleaks.toml .gitattributes; then exit 0; fi
           kind=release
           if git diff --quiet "$BASE" "$GITHUB_SHA" -- release/next-version; then
             # Only homogeneous files on these product surfaces can reuse a scoped PR.
@@ -106,6 +106,7 @@ jobs:
                 docs/*.md|docs-site/src/content/docs/*.md|docs-site/public/*.md) surface=docs ;;
                 site/landing/src/content/*) exit 0 ;;
                 site/landing/src/*) surface=landing ;;
+                internal/gateway/*.go) surface=backend ;;
                 web/src/m7/*) exit 0 ;;
                 web/src/*) surface=console ;;
                 *) exit 0 ;;
@@ -139,7 +140,7 @@ jobs:
           if run=$(GOWORK=off GOTOOLCHAIN=local go run -mod=readonly ./scripts/check-integrated-ci \
               --candidate-base "$BASE" --repository "$REPO" --sha "$GITHUB_SHA" --branches main "${args[@]}") && [[ "$run" =~ ^[1-9][0-9]*$ ]]; then
             # These tests already passed in the full PR. The push always runs
-            # its own history and privacy checks on the integrated SHA.
+            # its own checkout and privacy checks on the integrated SHA.
             echo "kind=$kind" >> "$GITHUB_OUTPUT"
             echo "candidate=$candidate" >> "$GITHUB_OUTPUT"
             echo "run=$run" >> "$GITHUB_OUTPUT"
@@ -327,7 +328,7 @@ jobs:
           tools: staticcheck
       - name: Check deprecated Go APIs
         env:
-          FULL: ${{ github.event_name != 'pull_request' || needs.changes.outputs.candidate == 'true' }}
+          FULL: ${{ fromJSON(needs.changes.outputs.policy).extended }}
         run: |
           export SECURITY_TOOLS="$HOME/.cache/m7gtw-tooling/ci-bin"
           args=(deprecated)
@@ -835,6 +836,8 @@ jobs:
 
   hygiene:
     name: Secrets, commit and description rules, actionlint
+    needs: qualified-push
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -846,16 +849,32 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
           persist-credentials: false
+      - id: clean
+        name: Confirm the integrated checkout matches the scanned commit
+        if: github.event_name == 'push' && needs.qualified-push.outputs.run != ''
+        env:
+          QUALIFIED_RUN: ${{ needs.qualified-push.outputs.run }}
+        run: |
+          set -euo pipefail
+          [[ "$QUALIFIED_RUN" =~ ^[1-9][0-9]*$ && "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
+          git diff --no-ext-diff --quiet HEAD -- || exit 0
+          [[ -z "$(git status --porcelain=v1 --ignored --untracked-files=all)" ]] || exit 0
+          echo "proved=true" >> "$GITHUB_OUTPUT"
+          echo "Secret scan and actionlint for this commit: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$QUALIFIED_RUN" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        if: steps.clean.outputs.proved != 'true'
         with:
           go-version-file: go.mod
           cache: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        if: steps.clean.outputs.proved != 'true'
         with:
           python-version: "3.14.7"
       - name: Pinned gitleaks and actionlint
+        if: steps.clean.outputs.proved != 'true'
         run: go run scripts/install-ci-tools/main.go --dir "$RUNNER_TEMP/bin" gitleaks actionlint
       - name: Secret scan (history, index and working tree)
+        if: steps.clean.outputs.proved != 'true'
         run: python3 scripts/security_secrets.py --tool "$RUNNER_TEMP/bin/gitleaks"
       - name: No task ID in the commit messages, the branch name or the title
         if: github.event_name == 'pull_request'
@@ -881,6 +900,7 @@ jobs:
           HEAD: ${{ github.event.pull_request.head.sha }}
         run: python3 scripts/pull_request_body.py --base "$BASE" --head "$HEAD" --body-file "$RUNNER_TEMP/pull-request-body.md"
       - name: actionlint
+        if: steps.clean.outputs.proved != 'true'
         run: '"$RUNNER_TEMP/bin/actionlint" -no-color -shellcheck= -pyflakes= .github/workflows/*.yml'
 
   private-lists:
@@ -1497,7 +1517,7 @@ jobs:
               sys.exit("The selection differs from the independent push receipt")
           kind = needs.get("qualified-push", {}).get("outputs", {}).get("kind", "")
           if receipt and (os.environ.get("PROTECTED_PUSH") != "true" or not receipt.isascii() or not receipt.isdecimal() or
-                          kind not in ("release", "docs", "landing", "console") or flag("candidate") != (kind == "release")):
+                          kind not in ("release", "docs", "landing", "console", "backend") or flag("candidate") != (kind == "release")):
               sys.exit("Invalid integrated candidate receipt")
           if not receipt:
               expected.add("semgrep")

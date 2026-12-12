@@ -10,7 +10,7 @@ func TestCandidateReuse(t *testing.T) {
 	const repo = "org/gateway"
 	base := strings.Repeat("b", 40)
 	type object = map[string]any
-	for _, bad := range []string{"", "fork", "other base ref", "other base SHA", "native merge", "open PR", "ambiguous PR", "dispatch", "newer pending", "unrelated workflow", "wrong SHA", "other branch", "missing privacy", "unverified Semgrep", "skipped marker", "wrong base", "superseded job", "missing release build", "missing run id", "absent list", "missing matrix member", "run changed", "stale CI"} {
+	for _, bad := range []string{"", "fork", "other base ref", "other base SHA", "native merge", "open PR", "ambiguous PR", "dispatch", "newer pending", "unrelated workflow", "wrong SHA", "other branch", "missing privacy", "unverified Semgrep", "absent secret scan", "skipped marker", "wrong base", "superseded job", "missing release build", "missing run id", "absent list", "missing matrix member", "run changed", "stale CI"} {
 		t.Run(bad, func(t *testing.T) {
 			ref := func(name, commit string) object {
 				return object{"ref": name, "sha": commit, "repo": object{"full_name": repo}}
@@ -28,7 +28,10 @@ func TestCandidateReuse(t *testing.T) {
 				byName[name] = jobs[len(jobs)-1]
 			}
 			byName["CI"]["steps"] = []object{step("Confirm the full release candidate"), marker}
+			byName[hygieneJob]["steps"] = []object{step("Secret scan (history, index and working tree)"), step("actionlint")}
 			switch bad {
+			case "absent secret scan":
+				byName[hygieneJob]["steps"] = []object{step("actionlint")}
 			case "fork":
 				pr["head"].(object)["repo"] = object{"full_name": "fork/gateway"}
 			case "other base ref":
