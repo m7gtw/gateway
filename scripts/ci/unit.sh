@@ -48,7 +48,7 @@ scripts)
   python3 scripts/test_new_ee_module.py
   python3 scripts/test_sign_release_image.py
   python3 scripts/test_publish_release_image.py
-  python3 scripts/test_publish_release_chart.py
+  GATEWAY_TEST_CHART_REGISTRY=1 go test -count=1 ./scripts/publish-release-chart
   python3 scripts/test_github_release.py
   python3 scripts/test_release_assets.py
   python3 scripts/test_release_evidence.py

@@ -228,7 +228,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup
         with:
-          tools: helm kubectl
+          tools: ${{ matrix.part == 'scripts' && 'helm kubectl crane' || 'helm kubectl' }}
           site: ${{ matrix.part == 'web' }}
       - uses: ./.github/actions/scanner-tools
         if: matrix.part == 'scripts'
