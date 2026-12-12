@@ -34,8 +34,6 @@ scripts)
   python3 scripts/test_dast_scan.py
   # Release and certification tooling.
   python3 -m unittest discover -s scripts -p test_console_preview.py
-  python3 -m unittest discover -s scripts -p test_release_build_flags.py
-  python3 -m unittest discover -s scripts -p test_release_trust_keys.py
   python3 scripts/test_quota_live.py
   python3 scripts/test_certify_npx.py
   python3 scripts/test_certify_runtime.py

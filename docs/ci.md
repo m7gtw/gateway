@@ -301,7 +301,7 @@ To re-create a page, delete it, then dispatch **GitHub release page** (`github-r
 **The build** (`binaries` job, beside the image job, no cache) is `scripts/build-release-binaries.sh`:
 
 - the console is built once (`npm ci`, `npm run build`, the Node version of the Dockerfile) and embedded;
-- Go cross-compiles the six targets with the image's settings: `CGO_ENABLED=0`, `-trimpath`, `-buildvcs=false`, `-ldflags "-s -w"` and the version, commit and tree-state stamps, with the vendor's public licence key placed as for the image (`scripts/test_release_build_flags.py` holds the two builds equal);
+- Go cross-compiles the six targets with the image's settings: `CGO_ENABLED=0`, `-trimpath`, `-buildvcs=false`, `-ldflags "-s -w"` and the version, commit and tree-state stamps, with the vendor's public licence key placed as for the image (`scripts/check-release-version/distribution_test.go` holds the two builds equal);
 - `scripts/release_assets.py pack` writes each archive (the executable, `LICENSE`, `ee/LICENSE`, the third-party notices, the default configuration, a `README.txt`) with no clock, user or file order in the bytes: the commit time is the only time;
 - the runner's own executable is read back out of its archive and must report the tagged version, the commit and an unmodified tree.
 
