@@ -25,7 +25,7 @@ There is no local gate: the job scripts refuse to run on a development machine, 
 
 ## The jobs of `ci.yml`
 
-Each job is one command. "When" says whether a pull request runs it: `always`, or the area of [what a pull request runs](#what-a-pull-request-runs) that selects it. A push to `main` and a manual run run every job. "Time" is the job's measured duration on recent pull requests (2026-12-12, hosted 4-vCPU runners), then its limit; a job that reaches its limit is cancelled and fails.
+Each job is one command. "When" says whether a pull request runs it: `always`, or the area of [what a pull request runs](#what-a-pull-request-runs) that selects it. A push runs the extended regression profile. Manual runs default to delivery and accept the optional `extended` input. "Time" is the job's measured duration on recent pull requests (2026-12-12, hosted 4-vCPU runners), then its limit; a job that reaches its limit is cancelled and fails.
 
 | Job | Command | Why | When | Time, limit (min) |
 | --- | --- | --- | --- | --- |
@@ -82,15 +82,22 @@ To change what a path selects, edit `RULES` and its test (`scripts/test_ci_chang
 
 Measure the hosted Linux run from creation to completion, including runner queues and all attempts. Measure the PR, integration, artifact upload and protected publication as separate milestones. A completed dispatch certifies only the jobs and artifacts that actually passed in that rehearsal. Check the run's conclusions before recording a duration as a successful delivery.
 
-For an isolated rehearsal, dispatch `ci.yml` on the branch. With no inputs it exercises the complete matrix and creates build artifacts. To measure a change on a branch, pass its full ancestor SHA as the optional `base` input. Neither mode is a publishable candidate. Release qualification requires the actual candidate pull request, its dependency review and every required shard.
+For an isolated rehearsal, dispatch `ci.yml` on the branch. With no inputs it exercises every delivery surface and creates build artifacts. Set `extended=true` to measure the exhaustive regression matrix. To measure a change on a branch, pass its full ancestor SHA as the optional `base` input. Neither mode is a publishable candidate. Release qualification requires the actual candidate pull request, its dependency review and every required shard.
 
-Article-only changes under `site/landing/src/content/blog/en/` retain the security checks, validate the content and its release links, build the site once and exercise the rendered blog with Playwright. Site-browser shards download that run's site build. The build, tests and deployment continue to use the same static output format.
+| Delivery surface | Required before delivery |
+| --- | --- |
+| Public Markdown in the blog or hosted docs | Secret and private-data checks, Semgrep, schema, links and site build, followed by a rendered browser check. Technical source under `docs/` also runs its Go consumers. Changes to templates or code use the corresponding code profile. |
+| Backend | Go unit/coverage, PostgreSQL integration, critical race tests for concurrency, revocation, routing, quotas and settlement, SDK/guards, DAST, static analysis, dependency and artifact scans. |
+| Console | Console unit tests and critical browser journeys for login/MFA, keys, provider auth, routing, guardrails, quotas and request logs. Edited console specs also run. Console code is embedded, so its changes qualify the product build. |
+| Multiple surfaces and release candidates | Union of selected surfaces. Candidates run every delivery surface and verify the SHA and digests of both image architectures, six executables and SBOMs. |
+
+The push profile runs the exhaustive console suite, every Go package under the race detector and time-boxed fuzz campaigns. The ordinary Go tests still execute the regression seed corpus before delivery. Public prose continues through the checks that read content. Source, dependency and image scans run for code-bearing changes.
 
 ### When a job fails
 
 1. Open the run; the job `CI` lists each job's result. Read the failed job's log: every job script prints the command that failed, and `static.sh` lists every failed check of the job, not only the first.
 2. A failure about the change: fix it in a new commit on the branch and run the pipeline again. Never retry to get green, skip a test or loosen an assertion.
-3. A failure not about the change (a registry timeout, a lost runner): `gh run rerun <run> --repo m7gtw/gateway --failed` reruns only the failed jobs. If a required artifact has expired (the verified scanners, checked site and intermediate binaries are kept for one day), start a new full run to regenerate its inputs.
+3. A failure not about the change (a registry timeout, a lost runner): `gh run rerun <run> --repo m7gtw/gateway --failed` reruns only the failed jobs. If a required artifact has expired (the verified scanners, race compilation, checked site and intermediate binaries are kept for one day), start a new full run to regenerate its inputs.
 4. A job at its time limit is a failure to report with its log, not a limit to raise.
 5. A failed run on `main` opens the issue "The full suite failed on main" (or comments on the open one). The next pull request fixes it. Investigate a red default branch before preparing the next candidate.
 
@@ -179,7 +186,7 @@ A pull request opened outside the pipeline (Dependabot's, a contributor's) that 
 A release is one pull request, one tag and one approval.
 
 1. **The release pull request** declares the version (`release/next-version` and the files the [release skill](../skills/release/SKILL.md) lists). Because it changes `release/next-version`, its run includes [the release build](#the-release-build) at that version.
-2. **Candidate qualification.** Changing `release/next-version` selects every area, the full static analysis, both browser suites, race and fuzz. The aggregate compares each job with the impact plan. Only an own-repository candidate PR earns the qualification marker.
+2. **Candidate qualification.** Changing `release/next-version` selects every area, the full static analysis, both browser suites and the critical race invariants. The extended push profile adds the complete race and fuzz rounds. The aggregate compares each job with the impact plan. Only an own-repository candidate PR earns the qualification marker.
 3. **Check, then tag.** `python3 scripts/release-evidence.py check --repository m7gtw/gateway --sha <commit>` must identify the candidate run. Then `git tag v<version> <commit> && git push origin v<version>`.
 4. **Approve.** `release.yml` checks the version and the evidence again, then its publish job waits in the `release` environment for a maintainer's approval. Approved, it publishes within about three minutes (measured: 2.4 to 4.5).
 

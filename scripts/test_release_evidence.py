@@ -56,7 +56,7 @@ class Verdict(unittest.TestCase):
                 find([candidate])
 
     def test_a_missing_platform_missing_race_shard_skip_or_missing_candidate_marker_fails(self):
-        for change in ("Race 12/12", "Release scan and SBOM (linux/arm64)", "CI"):
+        for change in ("Race critical", "Release scan and SBOM (linux/arm64)", "CI"):
             reports = [j for j in jobs() if j["name"] != change]
             with self.subTest(change=change), self.assertRaises(evidence.EvidenceError):
                 find([run()], reports)

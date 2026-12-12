@@ -28,6 +28,11 @@ on:
   pull_request:
   workflow_dispatch:
     inputs:
+      extended:
+        description: Run exhaustive regression coverage used on push
+        required: false
+        type: boolean
+        default: false
       base:
         description: Optional ancestor SHA for rehearsing the selected jobs of this branch
         required: false
@@ -57,6 +62,7 @@ jobs:
     permissions:
       contents: read
     outputs:
+      policy: ${{ steps.select.outputs.policy }}
       editorial: ${{ steps.select.outputs.editorial }}
       candidate: ${{ steps.select.outputs.candidate }}
       go: ${{ steps.select.outputs.go }}
@@ -75,19 +81,22 @@ jobs:
       - id: select
         name: scripts/ci-changes.py
         env:
+          PROFILE: ${{ (github.event_name == 'push' || inputs.extended) && 'extended' || 'delivery' }}
           EVENT: ${{ github.event_name }}
           BASE: ${{ github.event.pull_request.base.sha || inputs.base }}
         run: |
           if [ "$EVENT" = pull_request ] || [ -n "$BASE" ]; then
             [[ "$BASE" =~ ^[0-9a-f]{40}$ ]] || { echo "Expected a full base SHA"; exit 1; }
             git merge-base --is-ancestor "$BASE" HEAD || { echo "Rebase this change before qualifying it"; exit 1; }
-            python3 -I scripts/ci-changes.py --base "$BASE" | tee -a "$GITHUB_OUTPUT"
+            python3 -I scripts/ci-changes.py --profile "$PROFILE" --base "$BASE" | tee -a "$GITHUB_OUTPUT"
           else
-            python3 -I scripts/ci-changes.py --all | tee -a "$GITHUB_OUTPUT"
+            python3 -I scripts/ci-changes.py --profile "$PROFILE" --all | tee -a "$GITHUB_OUTPUT"
           fi
 
   scanner-tools:
     name: Verified scanner tools
+    needs: changes
+    if: ${{ !fromJSON(needs.changes.outputs.policy).prose }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -130,11 +139,11 @@ jobs:
   static:
     name: Static ${{ matrix.part }}
     needs: [changes, scanner-tools]
-    if: needs.changes.outputs.editorial == 'false'
+    if: ${{ !fromJSON(needs.changes.outputs.policy).prose }}
     strategy:
       fail-fast: false
       matrix:
-        part: [checks, go, deprecated]
+        part: ${{ fromJSON(needs.changes.outputs.policy).static_parts }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -176,11 +185,11 @@ jobs:
   unit:
     name: Unit ${{ matrix.part }}
     needs: [changes, scanner-tools]
-    if: needs.changes.outputs.editorial == 'false'
+    if: ${{ !fromJSON(needs.changes.outputs.policy).prose }}
     strategy:
       fail-fast: false
       matrix:
-        part: [scripts, web]
+        part: ${{ fromJSON(needs.changes.outputs.policy).unit_parts }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -239,7 +248,7 @@ jobs:
   postgres:
     name: PostgreSQL tests ${{ matrix.shard }}
     needs: changes
-    if: needs.changes.outputs.go == 'true'
+    if: ${{ needs.changes.outputs.go == 'true' && !fromJSON(needs.changes.outputs.policy).prose }}
     strategy:
       fail-fast: false
       matrix:
@@ -284,10 +293,10 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - uses: ./.github/actions/setup
-        if: needs.changes.outputs.race_packages == ''
+        if: contains(needs.changes.outputs.race, '/12')
       - id: build
         name: Compile the race instrumented gateway and its dependencies once
-        if: needs.changes.outputs.race_packages == ''
+        if: contains(needs.changes.outputs.race, '/12')
         run: |
           npm --prefix web run build
           export GOCACHE="$RUNNER_TEMP/compiled"
@@ -296,7 +305,7 @@ jobs:
           echo "sha256=$(sha256sum "$RUNNER_TEMP/race.tar.zst" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       - id: upload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: needs.changes.outputs.race_packages == ''
+        if: contains(needs.changes.outputs.race, '/12')
         with:
           name: compiled-race-${{ github.run_attempt }}
           path: ${{ runner.temp }}/race.tar.zst
@@ -304,7 +313,7 @@ jobs:
           if-no-files-found: error
           retention-days: 1
       - name: Selected packages compile in their single test job
-        if: needs.changes.outputs.race_packages != ''
+        if: ${{ !contains(needs.changes.outputs.race, '/12') }}
         run: echo "One consumer, no shared compilation required"
 
   race:
@@ -330,13 +339,13 @@ jobs:
           go-cache: ${{ matrix.part == 'changed' && 'race' || '' }}
           services: "true"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: matrix.part != 'changed'
+        if: contains(matrix.part, '/12')
         with:
           artifact-ids: ${{ needs.race-prepare.outputs.id }}
           path: ${{ runner.temp }}/race-objects
           merge-multiple: true
       - name: Restore this commit's race compilation
-        if: matrix.part != 'changed'
+        if: contains(matrix.part, '/12')
         env:
           SUM: ${{ needs.race-prepare.outputs.sha256 }}
         run: |
@@ -351,7 +360,9 @@ jobs:
           PART: ${{ matrix.part }}
           PACKAGES: ${{ needs.changes.outputs.race_packages }}
         run: |
-          if [ "$PART" = changed ]; then
+          if [ "$PART" = critical ]; then
+            sh scripts/ci/go.sh race-critical
+          elif [ "$PART" = changed ]; then
             # shellcheck disable=SC2086 # a space-separated list of import paths
             sh scripts/ci/go.sh race-changed $PACKAGES
           else
@@ -389,7 +400,7 @@ jobs:
   guards:
     name: Guards ${{ matrix.part }}
     needs: changes
-    if: needs.changes.outputs.go == 'true'
+    if: ${{ needs.changes.outputs.go == 'true' && !fromJSON(needs.changes.outputs.policy).prose }}
     strategy:
       fail-fast: false
       matrix:
@@ -416,7 +427,7 @@ jobs:
   dynamic-scan:
     name: Dynamic scan ${{ matrix.pass }}
     needs: changes
-    if: needs.changes.outputs.go == 'true'
+    if: ${{ needs.changes.outputs.go == 'true' && !fromJSON(needs.changes.outputs.policy).prose }}
     strategy:
       fail-fast: false
       matrix:
@@ -475,7 +486,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1/12, 2/12, 3/12, 4/12, 5/12, 6/12, 7/12, 8/12, 9/12, 10/12, 11/12, 12/12]
+        shard: ${{ fromJSON(fromJSON(needs.changes.outputs.policy).extended && '["1/12","2/12","3/12","4/12","5/12","6/12","7/12","8/12","9/12","10/12","11/12","12/12"]' || '["1/3","2/3","3/3"]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -488,6 +499,7 @@ jobs:
       - uses: ./.github/actions/setup
       - name: scripts/ci/browser.sh console
         env:
+          CI_CONSOLE_POLICY: ${{ needs.changes.outputs.policy }}
           SHARD: ${{ matrix.shard }}
           PLAYWRIGHT_CHANNEL: chrome
         run: sh scripts/ci/browser.sh console "$SHARD"
@@ -508,7 +520,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: ${{ fromJSON(needs.changes.outputs.editorial == 'true' && '["1/1"]' || '["1/6","2/6","3/6","4/6","5/6","6/6"]') }}
+        shard: ${{ fromJSON(fromJSON(needs.changes.outputs.policy).prose && '["1/1"]' || '["1/6","2/6","3/6","4/6","5/6","6/6"]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -532,6 +544,7 @@ jobs:
           PLAYWRIGHT_CHANNEL: chrome
           SITE_PREBUILT: "1"
           EDITORIAL: ${{ needs.changes.outputs.editorial }}
+          PROSE: ${{ fromJSON(needs.changes.outputs.policy).prose }}
         run: sh scripts/ci/browser.sh site "$SHARD"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ failure() }}
@@ -569,13 +582,16 @@ jobs:
           package-manager-cache: false
       - name: scripts/build-site.sh, as the deploy runs it
         run: sh scripts/build-site.sh
-      - name: Verify the article and its release links
-        if: needs.changes.outputs.editorial == 'true'
+      - name: Verify documents and release links
+        if: fromJSON(needs.changes.outputs.policy).prose
         run: |
           python3 scripts/check-public-tree.py
           python3 scripts/check-product-name.py
           python3 scripts/check-paragraph-length.py
           python3 scripts/check-release-content.py --release-gate
+          python3 scripts/verify-docs.py
+          python3 scripts/check-docs-coverage.py
+          node --test docs-site/test/*.test.mjs
           npm --prefix site/landing test
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -1229,11 +1245,16 @@ jobs:
           pr = os.environ["EVENT"] == "pull_request"
           own = os.environ["OWN_PR"] == "true"
           build = flag("build") and (os.environ["EVENT"] == "workflow_dispatch" or (pr and own))
-          expected = {"changes", "hygiene", "semgrep", "security-scan", "scanner-tools"}
-          if not flag("editorial"):
+          policy = json.loads(plan["policy"])
+          expected = {"changes", "hygiene", "semgrep"}
+          if not policy["prose"]:
+              expected.update(("security-scan", "scanner-tools"))
+          if not policy["prose"]:
               expected.update(("static", "unit"))
           if flag("go"):
-              expected.update(("go", "postgres", "guards", "dynamic-scan", "dynamic-scan-judge"))
+              expected.add("go")
+              if not policy["prose"]:
+                  expected.update(("postgres", "guards", "dynamic-scan", "dynamic-scan-judge"))
           if json.loads(plan["race"]):
               expected.update(("race", "race-prepare"))
           if flag("fuzz"):
@@ -1273,16 +1294,17 @@ jobs:
           plan = needs["changes"]["outputs"]
           def shards(count):
               return [f"{n}/{count}" for n in range(1, count + 1)]
+          policy = json.loads(plan["policy"])
           groups = {
-              "static": ["Static checks", "Static go", "Static deprecated"],
-              "unit": ["Unit scripts", "Unit web"],
+              "static": ["Static " + p for p in policy["static_parts"]],
+              "unit": ["Unit " + p for p in policy["unit_parts"]],
               "postgres": ["PostgreSQL tests " + s for s in shards(2)],
               "race": ["Race " + s for s in json.loads(plan["race"])],
               "fuzz": ["Fuzz " + s for s in shards(2)],
               "guards": ["Guards 1", "Guards 2"],
               "dynamic-scan": ["Dynamic scan 1", "Dynamic scan 2", "Dynamic scan 3"],
-              "browser": ["Browser console " + s for s in shards(12)],
-              "browser-site": ["Browser site " + s for s in shards(1 if plan["editorial"] == "true" else 6)],
+              "browser": ["Browser console " + s for s in shards(policy["browser_count"])],
+              "browser-site": ["Browser site " + s for s in shards(1 if policy["prose"] else 6)],
               "security-scan": ["Security scan " + s for s in shards(2)],
               "release-binaries": [f"Release executables ({s})" for s in ("linux", "darwin", "windows")],
               "release-scan": [f"Release scan and SBOM (linux/{s})" for s in ("amd64","arm64")],
@@ -1309,7 +1331,7 @@ jobs:
         run: |
           test "$BUILD_RESULT" = success
           test "$FULL_CONSOLE" = true && test "$FULL_SITE" = true
-          python3 -I -c 'import json, os; assert json.loads(os.environ["FULL_RACE"]) == [f"{n}/12" for n in range(1,13)]'
+          python3 -I -c 'import json, os; assert json.loads(os.environ["FULL_RACE"]) == ["critical"]'
       - name: Open an issue when main fails
         if: ${{ failure() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
         env:

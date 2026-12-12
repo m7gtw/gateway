@@ -105,6 +105,29 @@ class Selection(unittest.TestCase):
         self.assertTrue(ci_changes.matches("**/AGENTS.md", "internal/store/AGENTS.md"))
 
 
+class DeliveryPolicy(unittest.TestCase):
+    def test_surface_boundaries_and_mixed_changes(self):
+        cases = [
+            (["docs-site/src/content/docs/start/gateway.md"], True, [], []),
+            (["docs/hosted-platforms.md"], True, [], []),
+            (["web/src/pages/Keys.tsx"], False, ["checks"], ["console"]),
+            (["internal/gateway/chat.go"], False, ["checks", "go", "deprecated"], ["scripts"]),
+            (["docs/quickstart.md", "go.mod"], False, ["checks", "go", "deprecated"], ["scripts", "web"]),
+        ]
+        for paths, prose, static, unit in cases:
+            with self.subTest(paths=paths):
+                plan, _ = select(*paths)
+                policy = ci_changes.delivery_plan(plan, paths, False)
+                self.assertEqual((policy["prose"], policy["static_parts"], policy["unit_parts"]), (prose, static, unit))
+                self.assertFalse(plan["fuzz"])
+        for extended, expected in [(False, ["critical"]), (True, ALL_PARTS)]:
+            plan = ci_changes.everything()
+            policy = ci_changes.delivery_plan(plan, [], extended)
+            self.assertEqual(plan["race"], expected)
+            self.assertEqual(plan["fuzz"], extended)
+            self.assertEqual(policy["browser_count"], 12 if extended else 3)
+
+
 class DeployPaths(unittest.TestCase):
     def test_every_path_that_deploys_the_site_builds_it_on_the_pull_request(self):
         """deploy-site.yml starts on these paths after the merge; the pull

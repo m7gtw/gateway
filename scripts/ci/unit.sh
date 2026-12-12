@@ -104,6 +104,10 @@ scripts)
   (cd clients/go && GOPROXY=off go vet ./...)
   python3 scripts/deny_network.py -- sh -c 'cd clients/go && GOPROXY=off GOTOOLCHAIN=local exec "$DENYNET" go test -count=1 ./...'
   ;;
+console)
+  ci_console
+  npm --prefix web test
+  ;;
 web)
   ci_console
   npm --prefix web test

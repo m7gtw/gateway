@@ -26,7 +26,7 @@ esac
 shift
 ci_go_toolchain
 case "$round" in
-unit|postgres|race|race-changed)
+unit|postgres|race|race-changed|race-critical)
   command -v helm >/dev/null && command -v kubectl >/dev/null || { echo "missing pinned helm or kubectl" >&2; exit 1; }
   ;;
 esac
@@ -45,6 +45,15 @@ postgres)
   ;;
 race)
   python3 scripts/go-test-shards.py --deny-network --race --count=1 --timeout=60m --shard "${1:?race K/N}"
+  ;;
+race-critical)
+  # Prove each selected invariant still exists before running it under race
+  # with the same owned databases and network isolation as the full round.
+  required='TestAuthorizedRequestPreservesScopeAcrossConcurrentRevocationWithPostgres TestQuotaReviewConcurrentCumulativeAdmissionAcrossPoolsWithPostgres TestQuotaReviewLateSettlementUsesCapturedWindowWithPostgres TestCacheBackendConcurrentApplyBuildsOnce TestRealtimeLeaseConcurrentAcquirePostgres TestConcurrentChecksReadAStreamWindowTogether TestWeightedRoutingConcurrentSubsets TestQuotaAuthorConcurrentReservationsAndImmutableRatesPostgres'
+  inventory=$(go test -race -list '^Test' ./internal/gateway)
+  for name in $required; do printf '%s\n' "$inventory" | grep -Fx "$name" >/dev/null || exit 1; done
+  pattern=$(printf '%s' "$required" | tr ' ' '|')
+  python3 scripts/deny_network.py -- sh -c 'exec "$DENYNET" go test -race -count=1 -run "$1" ./internal/gateway' sh "^($pattern)$"
   ;;
 race-changed)
   [ "$#" -gt 0 ] || { echo 'go.sh race-changed: name at least one package' >&2; exit 2; }
