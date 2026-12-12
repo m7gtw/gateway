@@ -30,7 +30,7 @@ func codexCatalogRequest(r *http.Request) bool {
 // The client's own catalog and generic base prompt, vendored unchanged from
 // the open-source Codex repository (Apache-2.0; LICENSE, NOTICE and the
 // pinned tag, commit and sha256 of each file are in third_party/codex, kept
-// in step by scripts/refresh-codex-catalog.py). Nothing is fetched at run
+// in step by go run ./scripts/refresh-codex-catalog). Nothing is fetched at run
 // time: the gateway reaches only the origins its operator configured.
 var (
 	//go:embed third_party/codex/models.json

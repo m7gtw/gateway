@@ -51,7 +51,7 @@ With `codex_model_catalog` on, the [Codex model picker](/docs/features/providers
 | `models.json` | `codex-rs/models-manager/models.json` | `943ca7fe1d19ed019054158303f0dbbd80b3bef43b3aa425a71aa7cb3fb52c2b` |
 | `prompt.md` | `codex-rs/models-manager/prompt.md` | `ac8ae107a0d72fe3476b430afb161ea4e67da2e446d778aefc44828160559807` |
 
-The repository's `LICENSE` and `NOTICE` are kept beside them in `internal/gateway/third_party/codex/`, with `SOURCE.json` recording each file's URL and hash. `scripts/refresh-codex-catalog.py --check` verifies the copy offline (the Go tests check the same hashes); `--tag rust-vX.Y.Z --commit <sha>` replaces it from a newer release. The upstream NOTICE reads:
+The repository's `LICENSE` and `NOTICE` are kept beside them in `internal/gateway/third_party/codex/`, with `SOURCE.json` recording each file's URL and hash. `go run ./scripts/refresh-codex-catalog --check` verifies the copy offline (the Go tests check the same hashes); `--tag rust-vX.Y.Z --commit <sha>` replaces it from a newer release. The upstream NOTICE reads:
 
 ```text
 OpenAI Codex

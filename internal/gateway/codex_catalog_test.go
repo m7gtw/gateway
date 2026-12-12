@@ -15,7 +15,7 @@ import (
 )
 
 // The vendored copy is exactly what SOURCE.json records (the same check as
-// scripts/refresh-codex-catalog.py --check), with its license notices.
+// go run ./scripts/refresh-codex-catalog --check), with its license notices.
 func TestCodexVendoredCatalogMatchesRecordedSource(t *testing.T) {
 	raw, err := os.ReadFile("third_party/codex/SOURCE.json")
 	if err != nil {
