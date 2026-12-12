@@ -45,6 +45,10 @@ rules:
       - extensions/sdk/go/m7gtw/http_wasip1.go: 1
       - internal/securefile/open_windows.go: 1
     statement: The WebAssembly guest SDK passes a byte slice's address and length to host imports, which is the wasip1 calling convention, and the Windows file check reads the SID that follows an ACE header as the Win32 layout defines; both take addresses of live, correctly sized Go values.
+  - id: go.lang.security.audit.xss.import-text-template
+    paths:
+      - scripts/new-ee-module/main.go: 1
+    statement: The local Enterprise module generator renders embedded templates into Go source files and a plain-text checklist. The package name and feature flag are validated identifiers. The wiring paths and module path are fixed by the generator.
   - id: go.lang.security.audit.xss.no-direct-write-to-responsewriter
     paths:
       - cmd/gateway/antigravity.go: 1
