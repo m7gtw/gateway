@@ -22,7 +22,8 @@ rules:
     paths:
       - internal/cloudauth/tokens.go: 1
       - internal/localinference/supervisor.go: 4
-    statement: The AWS credential_process contract runs the command the operator declared in the AWS configuration, with an argument vector and no shell; requests and API callers cannot choose it. The local inference supervisor runs only the executables whose absolute paths the gateway YAML admits at boot (local_inference.runtimes), with an argument vector it builds from validated typed fields and no shell; the admin API cannot set a path, a model directory or a container image.
+      - scripts/go-test-shards/postgres.go: 1
+    statement: The AWS credential_process contract runs the command the operator declared in the AWS configuration, with an argument vector and no shell; requests and API callers cannot choose it. The local inference supervisor runs only the executables whose absolute paths the gateway YAML admits at boot (local_inference.runtimes), with an argument vector it builds from validated typed fields and no shell; the admin API cannot set a path, a model directory or a container image. The PostgreSQL test runner executes the file its fixed Go compiler produced for a catalog package in its own private directory. It checks the executable identity, mode, size, modification time and package directory before each invocation and passes test selection as arguments without a shell.
   - id: go.lang.security.audit.dangerous-syscall-exec
     paths:
       - cmd/denynet/deny_darwin.go: 1
@@ -44,7 +45,8 @@ rules:
       - extensions/sdk/go/m7gtw/host_wasip1.go: 3
       - extensions/sdk/go/m7gtw/http_wasip1.go: 1
       - internal/securefile/open_windows.go: 1
-    statement: The WebAssembly guest SDK passes a byte slice's address and length to host imports, which is the wasip1 calling convention, and the Windows file check reads the SID that follows an ACE header as the Win32 layout defines; both take addresses of live, correctly sized Go values.
+      - scripts/normalize-mtimes/time_windows.go: 1
+    statement: The WebAssembly guest SDK passes a byte slice's address and length to host imports, which is the wasip1 calling convention, and the Windows file check reads the SID that follows an ACE header as the Win32 layout defines; both take addresses of live, correctly sized Go values. The Windows checkout normalizer uses unsafe.Sizeof solely as the compile-time native size of OBJECT_ATTRIBUTES for NtCreateFile, including platform-specific padding. The call opens the leaf relative to the directory handle with FILE_OPEN_REPARSE_POINT before setting the timestamp.
   - id: go.lang.security.audit.xss.import-text-template
     paths:
       - scripts/new-ee-module/main.go: 1

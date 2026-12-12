@@ -375,3 +375,64 @@ func TestOwnedDatabaseInventoryCoversRealPackages(t *testing.T) {
 		}
 	}
 }
+
+func TestCompiledDatabaseTarget(t *testing.T) {
+	for _, name := range []string{"unchanged", "binary inode", "binary mode", "binary symlink", "directory inode", "directory symlink"} {
+		t.Run(name, func(t *testing.T) {
+			dir := dbFixture(t)
+			src, err := os.OpenRoot(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer src.Close()
+			scratch, err := os.OpenRoot(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer scratch.Close()
+			var out bytes.Buffer
+			r := postgresRunner{runner: runner{dir: dir, stdout: &out, stderr: &out}, ctx: t.Context(), source: src, scratch: scratch}
+			target, err := r.compile(gatewayDB, 0)
+			if err != nil {
+				t.Fatal(err, out.String())
+			}
+			binary := filepath.Join(scratch.Name(), target.leaf)
+			cwd := filepath.Join(dir, target.pkg)
+			switch name {
+			case "binary inode", "binary symlink":
+				if err := os.Rename(binary, binary+".original"); err != nil {
+					t.Fatal(err)
+				}
+				if name == "binary inode" {
+					err = os.WriteFile(binary, []byte("replacement"), 0700)
+				} else {
+					err = os.Symlink(binary+".original", binary)
+				}
+			case "binary mode":
+				err = os.Chmod(binary, 0600)
+			case "directory inode", "directory symlink":
+				if err := os.Rename(cwd, cwd+".original"); err != nil {
+					t.Fatal(err)
+				}
+				if name == "directory inode" {
+					err = os.Mkdir(cwd, 0700)
+				} else {
+					err = os.Symlink(cwd+".original", cwd)
+				}
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			cmd, err := r.testCommand(target, "-test.list", runnable)
+			if name != "unchanged" {
+				if err == nil || cmd != nil {
+					t.Fatal("accepted replacement target", name)
+				}
+				return
+			}
+			if err != nil || cmd.Path != binary || cmd.Dir != cwd {
+				t.Fatal(cmd, err)
+			}
+		})
+	}
+}

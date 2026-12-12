@@ -24,32 +24,92 @@ import (
 
 const pgName = "gateway PostgreSQL tests"
 
+type dbTarget struct {
+	pkg, leaf        string
+	program, working os.FileInfo
+}
+
 type dbPart struct {
-	pkg, binary string
-	names       []string
+	dbTarget
+	names []string
 }
 
 type postgresRunner struct {
 	runner
 	ctx     context.Context
 	scratch *os.Root
+	source  *os.Root
 	jobs    int
 	shard   shard
 	timeout string
 }
 
-// Only the private, proven wrapper and fixed Go commands or test binaries
-// built here can be started. The command never goes through a shell.
-func (r *postgresRunner) child(dir, binary string, args ...string) *exec.Cmd {
-	workdir := filepath.Join(r.dir, dir)
-	if r.wrapper != nil {
-		cmd := r.wrapper.command(r.ctx, workdir, append([]string{binary}, args...)...)
-		cmd.Env = append(os.Environ(), "GOPROXY=off", "GOTOOLCHAIN=local")
-		return cmd
-	}
-	cmd := exec.CommandContext(r.ctx, binary, args...) // #nosec G204 -- fixed go compiler or a test executable built in this runner's private directory.
-	cmd.Dir = workdir
+func (r *postgresRunner) wrapped(workdir string, argv ...string) *exec.Cmd {
+	cmd := r.wrapper.command(r.ctx, workdir, argv...)
+	cmd.Env = append(os.Environ(), "GOPROXY=off", "GOTOOLCHAIN=local")
 	return cmd
+}
+
+// The compiler is fixed. Each output name comes from the numeric index of
+// a package owned by this gate, inside its newly created private directory.
+func (r *postgresRunner) compile(pkg string, index int) (dbTarget, error) {
+	target := dbTarget{pkg: pkg, leaf: fmt.Sprintf("package-%d.test", index)}
+	working, err := r.source.Lstat(pkg)
+	if err != nil {
+		return dbTarget{}, err
+	}
+	if !working.IsDir() {
+		return dbTarget{}, errors.New("test package is not a local directory")
+	}
+	target.working = working
+	binary := filepath.Join(r.scratch.Name(), target.leaf)
+	var cmd *exec.Cmd
+	if r.wrapper != nil {
+		cmd = r.wrapped(r.dir, "go", "test", "-c", "-o", binary, pkg)
+	} else {
+		cmd = exec.CommandContext(r.ctx, "go", "test", "-c", "-o", binary, pkg) // #nosec G204 -- fixed compiler and flags; only a catalog package and the private output are variable.
+		cmd.Dir = r.dir
+	}
+	cmd.Stdout, cmd.Stderr = r.stdout, r.stderr
+	if err := runQualification(r.ctx, cmd); err != nil {
+		return dbTarget{}, fmt.Errorf("the test binary of %s did not build: %w", pkg, err)
+	}
+	program, err := r.scratch.Lstat(target.leaf)
+	if err != nil {
+		return dbTarget{}, err
+	}
+	if !program.Mode().IsRegular() || program.Mode().Perm()&0111 == 0 || program.Mode().Perm()&0022 != 0 {
+		return dbTarget{}, errors.New("test compiler output is not a protected regular executable")
+	}
+	target.program = program
+	return target, nil
+}
+
+// Inventory and execution use the same compiled file and package directory.
+// Both directory handles confine lookup, including when a parent is a link.
+func (r *postgresRunner) testCommand(t dbTarget, args ...string) (*exec.Cmd, error) {
+	program, err := r.scratch.Lstat(t.leaf)
+	if err != nil {
+		return nil, err
+	}
+	working, err := r.source.Lstat(t.pkg)
+	if err != nil {
+		return nil, err
+	}
+	if !working.IsDir() || !os.SameFile(working, t.working) {
+		return nil, errors.New("test package directory changed after build")
+	}
+	if !os.SameFile(program, t.program) || program.Mode() != t.program.Mode() || program.Size() != t.program.Size() || !program.ModTime().Equal(t.program.ModTime()) {
+		return nil, errors.New("test compiler output changed after build")
+	}
+	binary := filepath.Join(r.scratch.Name(), t.leaf)
+	cwd := filepath.Join(r.dir, t.pkg)
+	if r.wrapper != nil {
+		return r.wrapped(cwd, append([]string{binary}, args...)...), nil
+	}
+	cmd := exec.CommandContext(r.ctx, binary, args...) // #nosec G204 -- fixed catalog package, verified private compiler output and cwd, argv passed directly.
+	cmd.Dir = cwd
+	return cmd, nil
 }
 
 func (r *postgresRunner) prepare() ([]dbPart, error) {
@@ -63,14 +123,14 @@ func (r *postgresRunner) prepare() ([]dbPart, error) {
 		fmt.Fprintf(r.stdout, "%s: shard %d/%d: a share of %s's tests%s\n", pgName, r.shard.index, r.shard.count, gatewayDB, extra)
 	}
 	for i, pkg := range packages {
-		binary := filepath.Join(r.scratch.Name(), fmt.Sprintf("package-%d.test", i))
-		build := r.child(".", "go", "test", "-c", "-o", binary, pkg)
-		build.Stdout = r.stdout
-		build.Stderr = r.stderr
-		if err := runQualification(r.ctx, build); err != nil {
-			return nil, fmt.Errorf("the test binary of %s did not build: %w", pkg, err)
+		target, err := r.compile(pkg, i)
+		if err != nil {
+			return nil, err
 		}
-		list := r.child(pkg, binary, "-test.list", runnable)
+		list, err := r.testCommand(target, "-test.list", runnable)
+		if err != nil {
+			return nil, err
+		}
 		list.Stderr = r.stderr
 		var inventory bytes.Buffer
 		list.Stdout = &inventory
@@ -108,11 +168,11 @@ func (r *postgresRunner) prepare() ([]dbPart, error) {
 			}
 			count := min(len(names), r.jobs)
 			for k := 1; k <= count; k++ {
-				parts = append(parts, dbPart{pkg, binary, share(names, shard{k, count})})
+				parts = append(parts, dbPart{target, share(names, shard{k, count})})
 			}
 			continue
 		}
-		parts = append(parts, dbPart{pkg, binary, names})
+		parts = append(parts, dbPart{target, names})
 	}
 	return parts, nil
 }
@@ -126,7 +186,10 @@ func (r *postgresRunner) runPart(index int, part dbPart) error {
 	}
 	// prepare accepted Go identifiers only, which have no regexp metacharacters.
 	pattern := "^(" + strings.Join(part.names, "|") + ")$"
-	cmd := r.child(part.pkg, part.binary, "-test.count=1", "-test.timeout="+r.timeout, "-test.run", pattern)
+	cmd, err := r.testCommand(part.dbTarget, "-test.count=1", "-test.timeout="+r.timeout, "-test.run", pattern)
+	if err != nil {
+		return errors.Join(err, log.Close())
+	}
 	cmd.Stdout = log
 	cmd.Stderr = log
 	return errors.Join(runQualification(r.ctx, cmd), log.Close())
@@ -281,7 +344,12 @@ func postgresExecute(ctx context.Context, args []string, root string, out, diag 
 		return fail(err)
 	}
 	defer scratch.Close()
-	r := postgresRunner{runner: runner{dir: root, stdout: out, stderr: diag}, ctx: ctx, scratch: scratch, jobs: n, shard: s, timeout: *timeout}
+	source, err := os.OpenRoot(root)
+	if err != nil {
+		return fail(err)
+	}
+	defer source.Close()
+	r := postgresRunner{source: source, runner: runner{dir: root, stdout: out, stderr: diag}, ctx: ctx, scratch: scratch, jobs: n, shard: s, timeout: *timeout}
 	if *deny {
 		if err := r.prove(ctx, dir); err != nil {
 			return fail(err)
