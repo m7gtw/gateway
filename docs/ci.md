@@ -87,7 +87,7 @@ Every flow ends within 15 minutes of wall time ([AGENTS.md](../AGENTS.md) rule 1
 | the gateway package | about 43 | 115, plus the race round 107 to 115, plus fuzzing 19: about 245 | **13 to 16 min: over the 12-minute budget** |
 | a push to `main` | about 53 | about 370 | **19 to 22 min: over the 15-minute rule** |
 
-The last two rows do not fit twenty jobs at once whatever their sharding: 245 and 370 job-minutes need at least 12.3 and 18.5 minutes of twenty busy runners. They are stated here, as rule 17 asks, and not solved by cutting a check. What would fit them: forty concurrent jobs, or not repeating on a gateway change the PostgreSQL tests the race round already runs with the same services. Both are the owner's decisions.
+The last two rows do not fit twenty jobs at once whatever their sharding: 245 and 370 job-minutes need at least 12.3 and 18.5 minutes of twenty busy runners. They are stated here, as rule 17 asks, and not solved by cutting a check. What would fit them: forty concurrent jobs, or not repeating on a gateway change the PostgreSQL tests the race round already runs with the same services. Neither is decided here.
 
 The race, fuzz and browser times come from the daily runs that held them until 2026-12-12 (seven race parts of 8.5 to 23 minutes, eight browser parts of 13 to 27), re-cut here into parts meant to end near ten minutes. They have not run in this form: measure the first runs and adjust the part counts (`RACE_PARTS` in `scripts/ci-changes.py`, the `browser` and `browser-site` matrices in `ci.yml`), then refresh `scripts/go-test-times.json`, which balances the race parts.
 
