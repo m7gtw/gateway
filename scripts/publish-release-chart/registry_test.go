@@ -1,12 +1,15 @@
 package main
 
 import (
+	"archive/tar"
 	"bytes"
+	"compress/gzip"
 	"crypto/sha256"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -55,5 +58,26 @@ cp "$CHART_TEST_REGISTRY/new-manifest" "$CHART_TEST_REGISTRY/manifest"
 	log, err := os.ReadFile(filepath.Join(dir, "pushes"))
 	if err != nil || !bytes.Equal(log, []byte("push\n")) {
 		t.Fatalf("want exactly one push, got %q (%v)", log, err)
+	}
+}
+
+func TestRejectsOversizedArchiveMember(t *testing.T) {
+	var buf bytes.Buffer
+	gz := gzip.NewWriter(&buf)
+	tw := tar.NewWriter(gz)
+	if err := tw.WriteHeader(&tar.Header{Name: "gateway/values.yaml", Mode: 0644, Size: 33 << 20}); err != nil {
+		t.Fatal(err)
+	}
+	// Only the header is needed. The check must reject the advertised size
+	// before it tries to read the missing file contents.
+	if err := gz.Close(); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "chart.tgz")
+	if err := os.WriteFile(path, buf.Bytes(), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := reproduciblePackage(path); err == nil || !strings.Contains(err.Error(), "size or entry limit") {
+		t.Fatalf("expected size rejection, got %v", err)
 	}
 }

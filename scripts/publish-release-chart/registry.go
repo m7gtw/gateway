@@ -34,6 +34,11 @@ func reproduciblePackage(path string) error {
 	compressed := gzip.NewWriter(&dst)
 	out := tar.NewWriter(compressed)
 	archive := tar.NewReader(stream)
+	// Bound the expanded chart before copying a member, including a large
+	// number of empty entries. The packaged gateway is well below this cap.
+	const maxContent = 32 << 20
+	var remaining int64 = maxContent
+	entries := 0
 	for {
 		h, err := archive.Next()
 		if errors.Is(err, io.EOF) {
@@ -42,6 +47,11 @@ func reproduciblePackage(path string) error {
 		if err != nil {
 			return err
 		}
+		entries++
+		if entries > 4096 || h.Size < 0 || h.Size > remaining {
+			return fmt.Errorf("chart exceeds the package size or entry limit")
+		}
+		remaining -= h.Size
 		h.ModTime = time.Unix(0, 0).UTC()
 		h.AccessTime = time.Time{}
 		h.ChangeTime = time.Time{}
@@ -51,7 +61,7 @@ func reproduciblePackage(path string) error {
 		if err := out.WriteHeader(h); err != nil {
 			return err
 		}
-		if _, err := io.Copy(out, archive); err != nil {
+		if _, err := io.CopyN(out, archive, h.Size); err != nil {
 			return err
 		}
 	}
