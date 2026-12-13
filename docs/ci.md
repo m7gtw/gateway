@@ -45,7 +45,7 @@ Each job is one command. "When" says whether a pull request runs it: `always`, o
 | Dependency review | `actions/dependency-review-action` | a new dependency with a known vulnerability or a licence outside the policy | always (pull request only) | under 1, 10 |
 | Go tests | `scripts/ci/go.sh unit` | every Go package, three balanced delivery shards, one extended coverage job | `go` | 20-minute timeout per job |
 | PostgreSQL tests 1/3 to 3/3 | `scripts/ci/go.sh postgres K/3` | the gateway, the money path and the analytics store against real services | `go` | 20 minute limit |
-| Prepare Go race compilation | `go test -race -c` | same-run compiled objects for the gateway and its dependencies, bound to the producer by digest | each selected race round | 8 minute limit |
+| Prepare Go race compilation | `go test -race -c` | same-run compiled objects for the gateway and its dependencies, bound to the producer by digest | extended runs with 12 race shards | 8 minute limit |
 | Race | `scripts/ci/go.sh race-critical` at delivery and `race K/12` nightly | the tests under the race detector, with every service | `race` | not yet measured in this form ([budget](#time-budget)), 20 |
 | Fuzz 1/2, 2/2 | `scripts/ci/go.sh fuzz K/2` | every fuzz target for 20 seconds | extended regression | 8.5 to 11, 20 |
 | Guards 1, 2 | `scripts/ci/go.sh guards N` | go vet, allocation guards, official SDKs; load profile, packages | `go` | 4.5 to 8.5 each, 15 |

@@ -141,6 +141,27 @@ class RequiredCheck(unittest.TestCase):
             done = subprocess.run([sys.executable, "-I", "-c", rule], env=env, capture_output=True, text=True)
             self.assertEqual(done.returncode == 0, result == "success", done.stderr)
 
+    def test_race_verdict_requires_compilation_only_for_the_full_matrix(self):
+        jobs = jobs_of(WORKFLOW)
+        rule = textwrap.dedent(jobs["ci"].split("python3 -I - <<'PY'\n", 1)[1].split("\n          PY", 1)[0])
+        full = [f"{index}/12" for index in range(1, 13)]
+        required = {"qualified-push", "changes", "hygiene", "semgrep", "private-lists", "dependency-review", "race"}
+        cases = [(["changed"], "skipped", True), (["critical"], "skipped", True),
+                 (full, "success", True), (full, "skipped", False), (full, "failure", False),
+                 (["2/12"], "success", False)]
+        for selection, preparation, passes in cases:
+            with self.subTest(selection=selection, preparation=preparation):
+                reports = {name: {"result": "success" if name in required else "skipped"}
+                           for name in jobs if name != "ci"}
+                reports["race-prepare"]["result"] = preparation
+                policy = {"prose": True, "static_parts": [], "unit_parts": [], "contracts": False}
+                plan = dict.fromkeys(("go", "console", "site", "build", "fuzz", "candidate"), "false")
+                plan.update(race=json.dumps(selection), policy=json.dumps(policy))
+                reports["changes"]["outputs"] = plan
+                env = dict(os.environ, RESULTS=json.dumps(reports), EVENT="pull_request", OWN_PR="true", BOT_PR="false")
+                result = subprocess.run([sys.executable, "-I", "-c", rule], env=env, capture_output=True, text=True)
+                self.assertEqual(result.returncode == 0, passes, result.stdout + result.stderr)
+
     def test_unknown_or_duplicate_unit_parts_fail_the_verdict(self):
         rule = textwrap.dedent(jobs_of(WORKFLOW)["ci"].split("python3 -I - <<'PY'\n", 1)[1].split("\n          PY", 1)[0])
         for parts in (["scripts", "new-suite"], ["web", "console"], ["scripts", "scripts"], "web"):

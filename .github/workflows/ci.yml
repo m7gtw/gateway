@@ -546,7 +546,7 @@ jobs:
   race-prepare:
     name: Prepare Go race compilation
     needs: changes
-    if: needs.changes.outputs.race != '[]'
+    if: contains(needs.changes.outputs.race, '/12')
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     permissions:
@@ -560,10 +560,8 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - uses: ./.github/actions/setup
-        if: contains(needs.changes.outputs.race, '/12')
       - id: build
         name: Compile the race instrumented gateway and its dependencies once
-        if: contains(needs.changes.outputs.race, '/12')
         run: |
           npm --prefix web run build
           export GOCACHE="$RUNNER_TEMP/compiled"
@@ -572,21 +570,20 @@ jobs:
           echo "sha256=$(sha256sum "$RUNNER_TEMP/race.tar.zst" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       - id: upload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: contains(needs.changes.outputs.race, '/12')
         with:
           name: compiled-race-${{ github.run_attempt }}
           path: ${{ runner.temp }}/race.tar.zst
           compression-level: 0
           if-no-files-found: error
           retention-days: 1
-      - name: Selected packages compile in their single test job
-        if: ${{ !contains(needs.changes.outputs.race, '/12') }}
-        run: echo "One consumer, no shared compilation required"
 
   race:
     name: Race ${{ matrix.part }}
     needs: [changes, race-prepare]
-    if: needs.changes.outputs.race != '[]'
+    if: >-
+      ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.race != '[]' &&
+      (needs.race-prepare.result == 'success' ||
+      (needs.race-prepare.result == 'skipped' && !contains(needs.changes.outputs.race, '/12'))) }}
     strategy:
       fail-fast: false
       matrix:
@@ -1633,8 +1630,13 @@ jobs:
               expected.add("go")
               if not policy["prose"]:
                   expected.update(("postgres", "guards", "dynamic-scan", "dynamic-scan-judge"))
-          if json.loads(plan["race"]):
-              expected.update(("race", "race-prepare"))
+          race = json.loads(plan["race"])
+          if race:
+              expected.add("race")
+              if race not in (["critical"], ["changed"]):
+                  if race != [f"{i}/12" for i in range(1, 13)]:
+                      sys.exit("Invalid race test selection")
+                  expected.add("race-prepare")
           if flag("fuzz"):
               expected.add("fuzz")
           if flag("console"):

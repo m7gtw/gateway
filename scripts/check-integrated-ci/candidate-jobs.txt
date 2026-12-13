@@ -18,7 +18,6 @@ Personal data and other products' names (private lists)
 PostgreSQL tests 1/3
 PostgreSQL tests 2/3
 PostgreSQL tests 3/3
-Prepare Go race compilation
 Race critical
 Release binaries for six targets (nothing attached)
 Release build
