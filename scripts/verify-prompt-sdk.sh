@@ -11,7 +11,7 @@ trap 'rm -rf "$stage"' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 trap 'exit 129' HUP
-# Exercise the native release build that the npx guard just compiled. Identical
+# Exercise the native release build that the package check just compiled. Identical
 # compiler options also let Go reuse that work when both checks share a runner.
 version=$(node -p 'require("./deploy/npx/package.json").version')
 CGO_ENABLED=0 GOPROXY=off GOSUMDB=off GOTOOLCHAIN=local go build -trimpath \
