@@ -122,6 +122,14 @@ func selectPaths(paths []string, isDir func(string) bool) (selection, []string) 
 	return result, unknown
 }
 
+// These landing views are consumed by Unit web and the browser tests.
+// Keep package/config changes and any other site inputs on the existing policy.
+var landingViews = []string{
+	"site/landing/src/copy.ts",
+	"site/landing/src/components/Home.astro",
+	"site/landing/src/components/RequestPath.astro",
+}
+
 var article = regexp.MustCompile(`^site/landing/src/content/blog/en/[a-z0-9-]+\.md$`)
 var doc = regexp.MustCompile(`^(site/landing/src/content/blog/en/|(docs-site/src/content/docs/|docs/)([A-Za-z0-9_.-]+/)*)[A-Za-z0-9_.-]+\.md$`)
 
@@ -157,10 +165,12 @@ type policy struct {
 func (s *selection) plan(paths []string, extended bool, isFile func(string) bool) policy {
 	p := policy{Prose: len(paths) > 0 && s.areas&areaSite != 0, Extended: extended, StaticParts: []string{}, UnitParts: []string{}, BrowserCount: 3, ChangedSpecs: []string{}, SiteSpecs: []string{}}
 	full := extended || len(paths) == 0
+	landingOnly := len(paths) > 0
 	var docs, scripts bool
 	for _, name := range paths {
 		a, known := areas(name)
 		full = full || a == all
+		landingOnly = landingOnly && slices.Contains(landingViews, name)
 		p.Prose = p.Prose && known && a&areaSite != 0 && (doc.MatchString(name) || measuredPage(name))
 		p.PerformanceTables = p.PerformanceTables || measuredPage(name)
 		p.HasBlog = p.HasBlog || article.MatchString(name)
@@ -196,7 +206,7 @@ func (s *selection) plan(paths []string, extended bool, isFile func(string) bool
 		if full || s.areas&areaGo != 0 {
 			p.StaticParts = append(p.StaticParts, "go", "deprecated")
 		}
-		if full || s.areas&areaGo != 0 || s.areas&areaConsole == 0 || scripts {
+		if full || s.areas&areaGo != 0 || (s.areas&areaConsole == 0 && !landingOnly) || scripts {
 			p.UnitParts = append(p.UnitParts, "scripts")
 			p.Contracts = true
 		}

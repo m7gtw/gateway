@@ -80,6 +80,11 @@ func TestDelivery(t *testing.T) {
 		{"scripts/ci-changes/main.go", "checks go deprecated", "scripts web", false, true},
 		{"api/openapi.yaml", "checks go deprecated", "scripts web", false, true},
 		{"site/landing/src/content/blog/en/news.md", "", "", true, false},
+		{"site/landing/src/copy.ts", "checks", "web", false, false},
+		{"site/landing/src/components/Home.astro site/landing/src/components/RequestPath.astro", "checks", "web", false, false},
+		{"site/landing/src/copy.ts site/landing/package-lock.json", "checks go deprecated", "scripts web", false, true},
+		{"site/landing/src/copy.ts design-tokens/tokens.json", "checks", "web", false, true},
+		{"site/landing/src/copy.ts api/openapi.yaml", "checks go deprecated", "scripts web", false, true},
 	} {
 		paths := strings.Fields(tc.names)
 		s, _ := selectPaths(paths, exists)
@@ -100,6 +105,15 @@ func TestDelivery(t *testing.T) {
 	p := s.plan(paths, false, func(p string) bool { return !strings.Contains(p, "deleted") })
 	if !slices.Equal(p.ChangedSpecs, []string{paths[1], paths[0]}) || !slices.Equal(p.SiteSpecs, []string{paths[3]}) {
 		t.Fatal(p)
+	}
+}
+
+func TestLandingViewInExtendedQualification(t *testing.T) {
+	paths := []string{"site/landing/src/copy.ts"}
+	s, _ := selectPaths(paths, exists)
+	p := s.plan(paths, true, exists)
+	if !p.Contracts || !slices.Equal(p.UnitParts, []string{"scripts", "web"}) {
+		t.Fatalf("extended landing plan: %+v", p)
 	}
 }
 
