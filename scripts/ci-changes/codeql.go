@@ -4,29 +4,12 @@ import (
 	"fmt"
 	"io"
 	"path"
-	"regexp"
+	"slices"
 	"strings"
 )
 
-var releasePost = regexp.MustCompile(`^site/landing/src/content/blog/en/m7gtw-([0-9]+)-([0-9]+)-([0-9]+)\.md$`)
-var contentPost = regexp.MustCompile(`^site/landing/src/content/blog/en/[a-z0-9]+(-[a-z0-9]+)*\.md$`)
-
 func recordPaths(files []string) bool {
-	var history, baseline, post bool
-	for _, p := range files {
-		switch {
-		case p == "RELEASED.md":
-			history = true
-		case p == "scripts/release-content-baseline.json":
-			baseline = true
-		case releasePost.MatchString(p):
-			post = true
-		case contentPost.MatchString(p):
-		default:
-			return false
-		}
-	}
-	return history && baseline && post
+	return slices.Equal(files, []string{"RELEASED.md", "scripts/release-content-baseline.json"})
 }
 
 // CodeQL analyzes Go and JavaScript/TypeScript independently. Unknown inputs,

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -9,10 +10,23 @@ import (
 	"io/fs"
 	"os"
 	"strings"
+	"time"
 )
 
 func run(t *tree, args []string, out, diag io.Writer) error {
 	switch {
+	case len(args) == 3 && args[0] == "verify-site":
+		version, err := declared(t)
+		if err != nil {
+			return err
+		}
+		raw, err := read(t.Root, changelog)
+		if err != nil {
+			return err
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+		defer cancel()
+		return verifySite(ctx, nil, version, args[1], args[2], parseLog(raw))
 	case len(args) == 1 && args[0] == "--fix":
 		edits, report, err := fix(t)
 		if err != nil {
@@ -104,7 +118,7 @@ func run(t *tree, args []string, out, diag io.Writer) error {
 		}
 		fmt.Fprintln(out, "release content: OK")
 	default:
-		return errors.New("usage: check-release-content [--release-gate | --fix | --record-baseline | publish-posts VERSION]")
+		return errors.New("usage: check-release-content [--release-gate | --fix | --record-baseline | publish-posts VERSION | verify-site DEPLOYMENT_URL SHA256SUMS_DIGEST]")
 	}
 	return nil
 }

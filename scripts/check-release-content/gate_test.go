@@ -257,7 +257,7 @@ func TestReleaseGateAndFlips(t *testing.T) {
 	put(t, r, changelog, closeSection(privateText))
 	put(t, r, publicLog, closeSection(publicText))
 	put(t, r, featurePath, budgetPost+"\nStart with the answer: what changed\n")
-	verdict(t, r, true, "scaffold")
+	verdict(t, r, true, "scaffold", "still a draft", "no release post", "canonical release post", "need exact links")
 	put(t, r, featurePath, budgetPost)
 	_, err := cli(t, r, "--record-baseline")
 	if err != nil {
@@ -270,7 +270,7 @@ func TestReleaseGateAndFlips(t *testing.T) {
 	}
 	verdict(t, r, false)
 	text := requireText(t, r, featurePath)
-	for _, s := range []string{"draft: false", "date: 2026-12-20", "Shipped in [m7gtw 0.0.2](" + releaseBase + v + ")."} {
+	for _, s := range []string{"draft: false", "date: 2026-12-20", "Release [m7gtw 0.0.2](" + releaseBase + v + ")."} {
 		if !strings.Contains(text, s) {
 			t.Fatal(s)
 		}
@@ -296,6 +296,27 @@ func TestReleaseGateAndFlips(t *testing.T) {
 		t.Fatal("lost author text")
 	}
 }
+func TestCandidatePostsRequireExactCanonicalIndexAndDownload(t *testing.T) {
+	r := scratch(t)
+	v := "0.0.2"
+	put(t, r, packageFile, `{"version":"0.0.2"}`)
+	for _, name := range []string{changelog, publicLog} {
+		text := requireText(t, r, name)
+		put(t, r, name, strings.Replace(text, "## [Unreleased]", "## [Unreleased]\n\n## [0.0.2] - 2026-12-20", 1))
+	}
+	if _, err := cli(t, r, "publish-posts", v); err != nil {
+		t.Fatal(err)
+	}
+	verdict(t, r, true)
+	name := blogDir + "/m7gtw-0-0-2.md"
+	original := requireText(t, r, name)
+	put(t, r, name, strings.Replace(original, checksumURL(v), checksumURL("0.0.20"), 1))
+	verdict(t, r, true, "canonical release post")
+	put(t, r, name, original)
+	put(t, r, blogDir+"/alternate.md", original)
+	verdict(t, r, true, "duplicate release post")
+}
+
 func TestBaselineAndExceptions(t *testing.T) {
 	r := scratch(t)
 	put(t, r, baselineFile, fmt.Sprintf(`{"version":"0.0.1","commit":"%s","flags":["cost","ui"]}`, strings.Repeat("0", 40)))

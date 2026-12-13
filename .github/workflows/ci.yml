@@ -131,6 +131,11 @@ jobs:
         run: |
           scripts/release-record/collect.sh verify "$BASE" "$HEAD" "$RUNNER_TEMP/record-proof"
           echo "verified=true" >> "$GITHUB_OUTPUT"
+      - name: Verify the released pages and checksum on the integrated record
+        if: github.event_name == 'push' && steps.record.outputs.verified == 'true'
+        run: |
+          proof="$RUNNER_TEMP/record-proof"
+          "$proof/content-tool" verify-site "$(jq -er .deployment_url "$proof/receipt.json")" "$(jq -er .checksums_sha256 "$proof/receipt.json")"
       - id: range
         if: steps.event.outputs.protected == 'true'
         name: Confirm exact single-parent integration against the trusted checkout
@@ -847,9 +852,24 @@ jobs:
           node-version: ${{ steps.node.outputs.version }}
           package-manager-cache: false
       - name: scripts/build-site.sh, as the deploy runs it
+        if: needs.changes.outputs.candidate != 'true'
         run: sh scripts/build-site.sh
+      - name: Build candidate Pages without the post-publication record files
+        if: needs.changes.outputs.candidate == 'true'
+        id: candidate-site
+        run: |
+          set -euo pipefail
+          tree=$(mktemp -d "$RUNNER_TEMP/candidate-site.XXXXXX")
+          git archive HEAD | tar -x -C "$tree" --anchored --exclude=RELEASED.md --exclude=scripts/release-content-baseline.json
+          (cd "$tree"; test ! -e .git; test ! -e RELEASED.md; test ! -e scripts/release-content-baseline.json; sh scripts/build-site.sh)
+          for output in dist build; do
+            test ! -e "site/$output"
+            mv "$tree/site/$output" "site/$output"
+          done
+          echo "tree=$tree" >> "$GITHUB_OUTPUT"
       - name: Confirm edited generated pages survive the site build
         env:
+          GIT_WORK_TREE: ${{ steps.candidate-site.outputs.tree || github.workspace }}
           TABLES: ${{ fromJSON(needs.changes.outputs.policy).performance_tables }}
           BASE: ${{ github.event.pull_request.base.sha || inputs.base || github.event.before }}
         run: |
@@ -866,7 +886,8 @@ jobs:
             done
           fi
           while IFS= read -r -d '' page; do
-            if [[ -n "$(git status --porcelain --untracked-files=all -- "$page")" ]]; then
+            state=$(git status --porcelain --untracked-files=all -- "$page")
+            if [[ -n "$state" ]]; then
               echo "::error::The site generator overwrote $page. Edit its source under docs/."
               exit 1
             fi

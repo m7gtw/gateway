@@ -221,7 +221,8 @@ jobs:
           (out / "package-lock.json").write_text(locked, encoding="utf-8")
           PY
           npm --prefix "$RUNNER_TEMP/wrangler" ci --ignore-scripts --no-audit --no-fund --loglevel=error
-      - name: Migrations, the m7 ai index and the deploy
+      - id: publish
+        name: Migrations, the m7 ai index and the deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_PAGES_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -291,4 +292,8 @@ jobs:
           cat "$log/deploy"
           url=$(grep -Eo "https://[A-Za-z0-9.-]+\.pages\.dev" "$log/deploy" | head -n 1)
           [ -n "$url" ] || { echo "deploy-site: the deploy finished without a pages.dev address" >&2; exit 1; }
+          [[ "$url" =~ ^https://[a-f0-9]+[.]m7gtw[.]pages[.]dev$ ]]
+          echo "url=$url" >> "$GITHUB_OUTPUT"
           echo "deploy-site: deployed $GITHUB_SHA as $url" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Published site from run ${{ needs.build.outputs.run-id }} artifact ${{ needs.build.outputs.artifact-id }} to ${{ steps.publish.outputs.url }}
+        run: echo "The deployment completed with the selected immutable artifact."

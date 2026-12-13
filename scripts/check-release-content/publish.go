@@ -34,8 +34,12 @@ func setFront(text, key, value string) (string, error) {
 	}
 	return "---\n" + strings.Join(block, "\n") + "\n---\n" + text[len(m[0]):], nil
 }
-func block(posts []post) string {
-	lines := []string{heading, ""}
+func checksumURL(version string) string {
+	return "https://github.com/m7gtw/gateway/releases/download/v" + version + "/SHA256SUMS"
+}
+
+func block(version string, posts []post) string {
+	lines := []string{heading, "", "Verify the files from the [release page](" + releaseBase + version + ") with the [SHA256SUMS file](" + checksumURL(version) + ").", ""}
 	if len(posts) == 0 {
 		lines = append(lines, "No new feature: fixes and improvements, listed on the release page.")
 	}
@@ -56,7 +60,7 @@ func releaseText(v, date string, posts []post) string {
 	} else {
 		description = fmt.Sprintf(descriptions[n], v)
 	}
-	return fmt.Sprintf("---\ntitle: \"m7gtw %s\"\ndescription: \"%s\"\ndate: %s\nauthor: team\ncategory: release\nversion: \"%s\"\ntags: [deploy]\ndocs:\n  - title: Quickstart\n    href: /docs/start/quickstart/\n  - title: Operations\n    href: /docs/operate/operations/\ndraft: false\n---\n\nm7gtw %s is out. The image and the Helm chart are published and signed; the [release page](%s%s) has the digests and how to verify them.\n\n%s\n\n## Upgrade\n\nThe [Quickstart](https://m7gtw.com/docs/start/quickstart/) installs this version; the release page lists every change.\n", v, description, date, v, v, releaseBase, v, block(posts))
+	return fmt.Sprintf("---\ntitle: \"m7gtw %s\"\ndescription: \"%s\"\ndate: %s\nauthor: team\ncategory: release\nversion: \"%s\"\ntags: [deploy]\ndocs:\n  - title: Quickstart\n    href: /docs/start/quickstart/\n  - title: Operations\n    href: /docs/operate/operations/\ndraft: false\n---\n\nThe [m7gtw %s release page](%s%s) lists the signed image, Helm chart and verification instructions once published.\n\n%s\n\n## Upgrade\n\nThe [Quickstart](https://m7gtw.com/docs/start/quickstart/) installs this version; the release page lists every change.\n", v, description, date, v, v, releaseBase, v, block(v, posts))
 }
 
 var draftTrue = regexp.MustCompile(`(?m)^draft: true$`)
@@ -104,8 +108,8 @@ func publish(t *tree, version string) ([]edit, []string, int, error) {
 			}
 			done = append(done, "published")
 		}
-		if !linksRelease(p.body, version) {
-			text = strings.TrimRight(text, "\n") + fmt.Sprintf("\n\nShipped in [m7gtw %s](%s%s).\n", version, releaseBase, version)
+		if !strings.Contains(p.body, "]("+releaseBase+version+")") {
+			text = strings.TrimRight(text, "\n") + fmt.Sprintf("\n\nRelease [m7gtw %s](%s%s).\n", version, releaseBase, version)
 			done = append(done, "release link")
 		}
 		if len(done) > 0 {
@@ -125,7 +129,7 @@ func publish(t *tree, version string) ([]edit, []string, int, error) {
 		if end >= 0 {
 			after = tail[end:]
 		}
-		text := p.text[:start+1] + block(found) + "\n" + after
+		text := p.text[:start+1] + block(version, found) + "\n" + after
 		if draftTrue.MatchString(text) {
 			text, err = setFront(text, "draft", "false")
 			if err != nil {

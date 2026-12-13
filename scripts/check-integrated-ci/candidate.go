@@ -88,7 +88,9 @@ func integratedRange(api query, repo, base, head, branches, scope string) (run, 
 		}
 		jobs = []string{"CI", "What the change can affect", privateJob, "Dependency review", "Semgrep", hygieneJob}
 		switch scope {
-		case "docs", "record":
+		case "record":
+			// The trusted reconstruction checks both records and every site input.
+		case "docs":
 			jobs = append(jobs, "Site build", "Browser site 1/1")
 		case "landing":
 			jobs = append(jobs, "Site build", "Browser site 1/2", "Browser site 2/2", "Unit web", "Security scan 1/2", "Security scan 2/2")

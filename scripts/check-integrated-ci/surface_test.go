@@ -32,7 +32,7 @@ func TestScopedPushEvidence(t *testing.T) {
 				if scope == "record" {
 					steps = append(steps, object{"name": "Verified signed record for PR 8 on " + base + " at " + sha, "status": "completed", "conclusion": "success"})
 				}
-				extra := map[string][]string{"record": {"Site build", "Browser site 1/1"}, "backend": {"Go tests 1/3", "Go tests 2/3", "Go tests 3/3", "PostgreSQL tests 1/3", "PostgreSQL tests 2/3", "PostgreSQL tests 3/3", "Guards 1", "Guards 2", "Race critical", "Release build", "Security scan 1/2", "Security scan 2/2"}, "docs": {"Site build", "Browser site 1/1"}, "landing": {"Site build", "Browser site 1/2", "Browser site 2/2", "Unit web", "Security scan 1/2", "Security scan 2/2"}, "console": {"Unit console", "Browser console 1/3", "Browser console 2/3", "Browser console 3/3", "Security scan 1/2", "Security scan 2/2", "Release build"}}
+				extra := map[string][]string{"record": {}, "backend": {"Go tests 1/3", "Go tests 2/3", "Go tests 3/3", "PostgreSQL tests 1/3", "PostgreSQL tests 2/3", "PostgreSQL tests 3/3", "Guards 1", "Guards 2", "Race critical", "Release build", "Security scan 1/2", "Security scan 2/2"}, "docs": {"Site build", "Browser site 1/1"}, "landing": {"Site build", "Browser site 1/2", "Browser site 2/2", "Unit web", "Security scan 1/2", "Security scan 2/2"}, "console": {"Unit console", "Browser console 1/3", "Browser console 2/3", "Browser console 3/3", "Security scan 1/2", "Security scan 2/2", "Release build"}}
 				jobs = append(jobs, extra[scope]...)
 				if bad == "missing mandatory job" {
 					jobs = jobs[:len(jobs)-1]

@@ -157,6 +157,27 @@ func checkShipped(ss []section, version string, posts map[string]post) []string 
 	return append(problems, prefix+"no release post (category: release, version: "+version+")")
 }
 
+func candidatePosts(ss []section, version string, posts map[string]post) []string {
+	problems := checkShipped(ss, version, posts)
+	slug := "m7gtw-" + strings.ReplaceAll(version, ".", "-")
+	index := posts[slug]
+	if index.front["category"] != "release" || index.front["version"] != version || !strings.Contains(index.body, "]("+checksumURL(version)+")") || !strings.Contains(index.body, "]("+releaseBase+version+")") {
+		problems = append(problems, "release "+version+": the canonical release post must link the release page and versioned SHA256SUMS")
+	}
+	for _, other := range slices.Sorted(maps.Keys(posts)) {
+		p := posts[other]
+		if other != slug && p.front["category"] == "release" && p.front["version"] == version {
+			problems = append(problems, "release "+version+": duplicate release post "+p.rel)
+		}
+	}
+	for _, feature := range shipped(ss, version) {
+		if !strings.Contains(index.body, "]("+blogURL+feature+"/)") || !strings.Contains(posts[feature].body, "]("+releaseBase+version+")") {
+			problems = append(problems, "release "+version+": the release index and feature post need exact links for "+feature)
+		}
+	}
+	return problems
+}
+
 type exception struct{ label, head, reason string }
 
 func except(problems []string, exceptions []exception) []string {
@@ -232,6 +253,9 @@ func check(t *tree, release bool) ([]string, []string, error) {
 			}
 			if _, ok := findSection(pubAll, version); multi && finalRE.MatchString(version) && !ok {
 				problems = append(problems, fmt.Sprintf("%s: no \"## [%s] - <date>\" section for the declared version %s", pubPath, version, version))
+			}
+			if _, exists := findSection(ss, version); exists && finalRE.MatchString(version) {
+				problems = append(problems, candidatePosts(ss, version, posts)...)
 			}
 			for _, s := range ss {
 				ready[s.name] = s.name == version || strings.HasPrefix(s.name, version+"-rc.")

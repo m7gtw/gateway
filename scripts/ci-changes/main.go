@@ -75,7 +75,7 @@ func changed(root, base, head string) ([]string, error) {
 func run(root string, args []string, out, diag io.Writer) int {
 	opts := flag.NewFlagSet("ci-changes", flag.ContinueOnError)
 	opts.SetOutput(diag)
-	record := opts.Bool("verified-record", false, "only select site after independent reconstruction of every changed file")
+	record := opts.Bool("verified-record", false, "select a reconstructed release record with identical site inputs")
 	languages := opts.Bool("codeql", false, "select CodeQL languages for the changed paths")
 	allFiles := opts.Bool("all", false, "select every surface")
 	base := opts.String("base", "", "base commit")
@@ -93,6 +93,10 @@ func run(root string, args []string, out, diag io.Writer) int {
 	}
 	if err := opts.Parse(args); err != nil || opts.NArg() != 0 {
 		return 2
+	}
+	if *record && (*allFiles || *profile != "delivery") {
+		fmt.Fprintln(diag, "a verified record requires an exact delivery comparison")
+		return 1
 	}
 	if *profile != "" && *profile != "extended" && *profile != "delivery" {
 		fmt.Fprintln(diag, "invalid profile")
@@ -160,7 +164,7 @@ func run(root string, args []string, out, diag io.Writer) int {
 				fmt.Fprintln(diag, "invalid verified release-record inventory")
 				return 1
 			}
-			paths = slices.DeleteFunc(paths, func(p string) bool { return p == "RELEASED.md" || p == "scripts/release-content-baseline.json" })
+			paths = nil
 		}
 		var unknown []string
 		s, unknown = selectPaths(paths, func(p string) bool { info, err := tree.Stat(p); return err == nil && info.IsDir() })
@@ -178,6 +182,11 @@ func run(root string, args []string, out, diag io.Writer) int {
 	}
 	if *profile != "" {
 		policy := s.plan(paths, *profile == "extended", func(p string) bool { info, err := tree.Stat(p); return err == nil && info.Mode().IsRegular() })
+		if *record {
+			policy.Prose = true
+			policy.StaticParts = []string{}
+			policy.UnitParts = []string{}
+		}
 		body, err := json.Marshal(policy)
 		if err != nil {
 			fmt.Fprintln(diag, err)
