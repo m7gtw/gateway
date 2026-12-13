@@ -26,7 +26,7 @@ inputs:
     description: "'true' restores or installs the pinned security tools."
     default: "false"
   site:
-    description: "'true' installs the documentation site's and the landing's dependencies."
+    description: "'true' installs both sites' dependencies; 'browser' tests the built site with the landing's renderer."
     default: "false"
   services:
     description: "'true' pulls the pinned test service images."
@@ -49,7 +49,8 @@ runs:
       with:
         node-version: ${{ steps.node.outputs.version }}
         package-manager-cache: false
-    - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+    - if: inputs.site != 'browser'
+      uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
       with:
         go-version-file: go.mod
         cache: false
@@ -123,15 +124,19 @@ runs:
       run: scripts/install-security-tools.sh
     - name: Dependencies (explicit setup; no job script downloads)
       shell: bash
-      run: |
-        npm --prefix web ci --no-audit --no-fund
-        go mod download
-    - name: Site dependencies (the documentation site and the landing)
+      run: npm --prefix web ci --no-audit --no-fund
+    - name: Go modules
+      if: inputs.site != 'browser'
+      shell: bash
+      run: go mod download
+    - name: Documentation dependencies
       if: inputs.site == 'true'
       shell: bash
-      run: |
-        npm --prefix docs-site ci --ignore-scripts --no-audit --no-fund
-        npm --prefix site/landing ci --ignore-scripts --no-audit --no-fund
+      run: npm --prefix docs-site ci --ignore-scripts --no-audit --no-fund
+    - name: Landing dependencies for builds and the browser's video fixture
+      if: inputs.site == 'true' || inputs.site == 'browser'
+      shell: bash
+      run: npm --prefix site/landing ci --ignore-scripts --no-audit --no-fund
     - name: WebKit (the site's browser specs)
       if: inputs.webkit == 'true'
       shell: bash
