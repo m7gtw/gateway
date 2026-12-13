@@ -171,6 +171,12 @@ func TestCacheGroupNameRulePostgres(t *testing.T) {
 	if got := f.chats.Load(); got != 1 {
 		t.Fatalf("provider calls %d: a refused name reached the provider, or the null group did not", got)
 	}
+	// record waits for a new row. The earlier null-group request also writes
+	// asynchronously, so first wait for its answer in the default space.
+	waitUntil(t, "the null-group answer to be stored", 10*time.Second, func() bool {
+		_, plain := f.groupRows(t)
+		return plain == 1
+	})
 	// Every character of the rule, at the longest length, is a group.
 	longest := strings.Repeat("a", 91) + "Z9._/-xyz"
 	if len(longest) != 100 {
