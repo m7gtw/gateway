@@ -1,7 +1,7 @@
 ---
 title: "Directory groups from Dex, through one more scope"
 description: "The console's OIDC sign-in can now ask for the scopes a provider needs before it releases a claim, so Dex with LDAP can feed team memberships."
-date: 2026-12-13
+date: 2026-12-14
 author: team
 category: article
 tags: [security, configuration]
@@ -10,7 +10,7 @@ docs:
     href: /docs/features/oidc/#scopes
   - title: LDAP groups with Dex
     href: /docs/features/ldap-groups/#dex-with-the-ldap-connector
-draft: true
+draft: false
 ---
 
 Mapping directory groups to teams works when the identity provider puts the groups in the ID token. Keycloak, Entra ID and Okta do it once a mapper or a claim is configured. Dex, with its LDAP connector, does it only when the client asks for the `groups` scope, and the gateway's console sign-in asked for `openid` alone.
@@ -44,3 +44,5 @@ A scope is a request, never a grant: the provider decides what it releases, and 
 ## Named providers too
 
 Each named OIDC provider has the same `scopes` key, and it is part of the provider's access policy: **Requested scopes** in the console, or the `scopes` member of `PUT /api/v1/admin/oidc-providers/{id}`. A client that sends the policy without it keeps the default. Changing the scopes ends the provider's sessions, as any client change does.
+
+Shipped in [m7gtw 0.1.8](https://github.com/m7gtw/gateway/releases/tag/v0.1.8).

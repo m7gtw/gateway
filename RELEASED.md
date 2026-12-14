@@ -4,6 +4,31 @@ What each published version shipped: the image digests, the chart version, the d
 
 From the release after 0.0.1, each release also attaches the gateway as one executable for Linux, macOS and Windows (amd64 and arm64) to its GitHub page, with `SHA256SUMS`, keyless signatures and build provenance: see [install from a release binary](https://m7gtw.com/docs/start/install-binary/).
 
+## 0.1.8 (2026-12-14)
+
+Upgrade from 0.1.7 (or an earlier 0.1.x) by changing the image tag (or the chart version) to `0.1.8`: the gateway applies migrations 448 to 457 at start, which add tables, nullable columns and `NOT VALID` checks without rewriting or scanning a table. A rollback to an older binary needs the backup taken before the upgrade. Every new feature of this release is off by default.
+
+| Item | Value |
+| --- | --- |
+| Tag and commit | `v0.1.8` on commit `dc0ffa6` |
+| Image | `ghcr.io/m7gtw/gateway:0.1.8`, linux/amd64 and linux/arm64 |
+| Index digest | `sha256:73c801f27adbc8fa06aebe1d17966039b8f96cf01d7af4afdbeaae60a0c2fa54` |
+| Platform digests | linux/amd64 `sha256:0f333aec6a0b32da63c58e591c34e14c8582fe0449425ac1becaecb8638a6502`, linux/arm64 `sha256:de458187cd1753b2f09b3b98ca042c4168f0901092b3ccfb3f679033245ea429` |
+| Signature | keyless; certificate identity `https://github.com/m7gtw/gateway/.github/workflows/release.yml@refs/tags/v0.1.8`, OIDC issuer `https://token.actions.githubusercontent.com` |
+| Attestations | CycloneDX SBOM on each platform manifest, SLSA build provenance on the index and on each executable |
+| Helm chart | `oci://ghcr.io/m7gtw/charts/gateway`, version `0.1.8` (digest `sha256:73585140e60258c7acc48faf0db04ab9f193ccca1cea0f0a6ff27b02e0e3b028`) |
+| Executables | six archives, the OpenAPI document and the SBOM on the [release page](https://github.com/m7gtw/gateway/releases/tag/v0.1.8); `SHA256SUMS` SHA-256 `f39c26a374bd04bbc05879b8ab061f69e842cb2eb69984770fc1aae265f913b0`, signed keyless |
+| Database schema | migrations 448 to 457: MCP trail operations and ingress sessions (448), the MCP Apps policy override (449), the gateway server kind and named runtime policies (450), replay keys (451), the artifact tables, object stores, sizes, link epochs and indexes (452, 454, 455, 456), the response headers policy (453), the SCIM group's last-synced mapping (457) |
+| Gates | pull request run [49232660199](https://github.com/m7gtw/gateway/actions/runs/49232660199) on commit `dc0ffa6`; tag run [49234740842](https://github.com/m7gtw/gateway/actions/runs/49234740842) |
+
+```sh
+cosign verify \
+  --certificate-identity https://github.com/m7gtw/gateway/.github/workflows/release.yml@refs/tags/v0.1.8 \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  -a org.opencontainers.image.version=0.1.8 \
+  ghcr.io/m7gtw/gateway@sha256:73c801f27adbc8fa06aebe1d17966039b8f96cf01d7af4afdbeaae60a0c2fa54
+```
+
 ## 0.1.7 (2026-12-14)
 
 Upgrade from 0.1.6 (or an earlier 0.1.x) by changing the image tag (or the chart version) to `0.1.7`. This release changes only the console's layout: no migrations, no new flags and no API change.

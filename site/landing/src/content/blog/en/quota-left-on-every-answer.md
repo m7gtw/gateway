@@ -1,7 +1,7 @@
 ---
 title: "Your quota left, on every answer"
 description: "An opt-in set of response headers tells a client what its own budgets and token limits have left, so it can slow down before a refusal instead of after one."
-date: 2026-12-13
+date: 2026-12-14
 author: team
 category: article
 tags: [budgets, configuration]
@@ -10,7 +10,7 @@ docs:
     href: /docs/features/response-headers/#quota-remaining
   - title: Budgets and TPM
     href: /docs/features/budgets-and-tpm/#responses
-draft: true
+draft: false
 ---
 
 A client that calls a provider directly can read `x-ratelimit-remaining-tokens` and pace itself. Behind a gateway, the limits that matter are often the gateway's own: a team's tokens per minute, a key's daily budget. Until now a client learned about them only when a request was refused.
@@ -27,7 +27,7 @@ server:
 
 Every answer the quota admitted then carries one header per dimension that one of the caller's own policies limits:
 
-```http
+```text
 HTTP/1.1 200 OK
 X-Gateway-Quota-Remaining-Tokens-Minute: 4480
 X-Gateway-Quota-Remaining-USD-Day: 0.999479
@@ -44,3 +44,5 @@ The values come from the transaction that admitted the request, so the option ad
 ## A refusal that says "never"
 
 A related fix: a request whose own reservation is larger than a policy's whole limit, say `max_tokens: 128000` under a 50,000 tokens-per-minute policy, used to get `429` and a `Retry-After`. SDKs retry that, forever. It now gets `422 quota_request_exceeds_limit` with no `Retry-After`, and a message that names the policy, the reservation and the output limit to lower.
+
+Shipped in [m7gtw 0.1.8](https://github.com/m7gtw/gateway/releases/tag/v0.1.8).

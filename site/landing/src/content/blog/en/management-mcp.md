@@ -1,7 +1,7 @@
 ---
 title: "Manage the gateway from your MCP client."
 description: "With management_mcp on, a key bound to your console user reads models, keys, usage and logs as MCP tools, and proposes changes you confirm in the console."
-date: 2026-12-13
+date: 2026-12-14
 author: team
 category: article
 tags: [mcp, security, feature-flags]
@@ -12,7 +12,7 @@ docs:
     href: /docs/features/management-mcp/#proposed-changes
   - title: MCP ingress
     href: /docs/features/mcp-ingress/
-draft: true
+draft: false
 ---
 
 Your coding agent already talks to the gateway for its model calls. Now it can also answer questions about the gateway itself: which models are configured, which keys a team has, what a team spent this week, why a request failed.
@@ -53,3 +53,5 @@ A retried call returns the proposal already waiting, so a flaky connection never
 A management tool call is a request of the key: it counts in its rate and concurrency limits and in `management_mcp.calls_per_minute`, it is a request log row, an execution record, a span and a metric. With MCP Apps on, the usage report even renders as a small app the gateway serves itself.
 
 See [Management MCP](https://m7gtw.com/docs/features/management-mcp/) for the tools, the settings and how to connect a client.
+
+Shipped in [m7gtw 0.1.8](https://github.com/m7gtw/gateway/releases/tag/v0.1.8).

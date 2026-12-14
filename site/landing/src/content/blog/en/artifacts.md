@@ -1,7 +1,7 @@
 ---
 title: "Agents publish pages your team opens safely."
 description: "With artifacts on, an agent publishes an HTML report or a Markdown note through the gateway, and your organization opens it in a sandboxed viewer."
-date: 2026-12-13
+date: 2026-12-14
 author: team
 category: article
 tags: [mcp, security, feature-flags]
@@ -12,7 +12,7 @@ docs:
     href: /docs/features/artifacts/#the-viewer
   - title: Management MCP
     href: /docs/features/management-mcp/
-draft: true
+draft: false
 ---
 
 Agents are good at turning a long investigation into one page: a cost report with charts, a release checklist, a summary of an incident. Until now that page ended up in a chat window or a file nobody else could open.
@@ -44,3 +44,5 @@ The page cannot call the network, read a cookie, reach the console, submit a for
 Publishing passes your guardrails, so a masking policy cleans what an agent publishes. Every call counts in the key's limits, and leaves a request log row, an execution record, an audit row, a span and a metric, never the content itself. Pages live in the database, or in a private bucket only the gateway reads.
 
 Connect Claude Code, Codex, Cursor or OpenCode with a key that holds `mcp:artifacts`; the console's **Artifacts** page shows the line for each, with your gateway's address. See [Artifacts](https://m7gtw.com/docs/features/artifacts/) for the tools, the settings and the viewer.
+
+Shipped in [m7gtw 0.1.8](https://github.com/m7gtw/gateway/releases/tag/v0.1.8).

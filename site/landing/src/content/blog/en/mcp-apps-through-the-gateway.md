@@ -1,7 +1,7 @@
 ---
 title: "MCP Apps, through the gateway."
 description: "With mcp_apps on, the MCP ingress serves the interactive ui:// resources of the MCP servers behind it, to the keys whose tools name them, under a content policy."
-date: 2026-12-13
+date: 2026-12-14
 author: team
 category: article
 tags: [mcp, security, feature-flags]
@@ -12,7 +12,7 @@ docs:
     href: /docs/features/mcp-ingress/#content-policy
   - title: MCP composition
     href: /docs/features/mcp-composition/#app-resources
-draft: true
+draft: false
 ---
 
 An MCP tool can come with an interface. With the MCP Apps extension, a tool names an HTML resource at a `ui://` address, and the host renders it in a sandboxed frame next to the tool's result: a chart you can filter, a form, a map. Until now the gateway's MCP ingress served tools only, so an app behind the gateway showed up as plain text.
@@ -93,3 +93,5 @@ Two things stay with one server, because the extension scopes them to one: the s
 ## What is recorded
 
 Each listing and read counts in the key's RPM and concurrency. With the execution trail on, it is a record (`resources/list` or `resources/read`), with the refusal code when there is one. The metric `gateway_mcp_app_resources_total` counts them by outcome.
+
+Shipped in [m7gtw 0.1.8](https://github.com/m7gtw/gateway/releases/tag/v0.1.8).
