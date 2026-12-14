@@ -7,7 +7,7 @@ services:
     name: m7gtw
     runtime: image
     image:
-      url: ghcr.io/m7gtw/gateway:0.1.6
+      url: ghcr.io/m7gtw/gateway:0.1.7
     plan: free
     region: oregon
     numInstances: 1

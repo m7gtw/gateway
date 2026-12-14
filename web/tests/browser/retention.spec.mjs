@@ -1,6 +1,7 @@
 import { test, expect } from "./audited.mjs";
 import { fixtures } from "./fixtures.mjs";
 import parameterCatalog from "../../src/parameterCatalog.generated.json" with { type: "json" };
+import { scrollPageTop } from "./page-scroll.mjs";
 const fingerprint = "a".repeat(64);
 const policy = { retain_days: 0, batch_size: 250, interval: "10m" };
 const initial = () => ({
@@ -269,7 +270,7 @@ for (const width of [1440, 390])
       ),
     }));
     expect(geometry).toEqual({ width, scroll: width, native: false });
-    await page.evaluate(() => window.scrollTo(0, 0));
+    await scrollPageTop(page);
     await page.screenshot({
       path: `test-results/retention-${width}.png`,
       fullPage: true,

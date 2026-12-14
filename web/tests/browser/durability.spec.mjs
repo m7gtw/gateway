@@ -1,4 +1,5 @@
 import { test, expect } from "./audited.mjs";
+import { scrollPageTop } from "./page-scroll.mjs";
 import { fixtures } from "./fixtures.mjs";
 import { expectInsightPresentation } from "./visualChecks.mjs";
 
@@ -200,7 +201,7 @@ for (const width of [1440, 1024, 390])
       expect(appearance.border).toBe("solid");
       expect(appearance.height).toBeGreaterThanOrEqual(width > 768 ? 34 : 40);
     }
-    await page.evaluate(() => scrollTo(0, 0));
+    await scrollPageTop(page);
     await page.screenshot({
       path: `../.playwright-mcp/durability-${width}.png`,
       fullPage: true,

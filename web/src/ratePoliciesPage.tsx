@@ -466,12 +466,12 @@ export function RatePoliciesPage({
         </div>
       )}
       {error && (
-        <div className="feature-error" role="alert">
+        <div className="error-banner" role="alert">
           {error}
         </div>
       )}
       {statusError && (
-        <div className="feature-error" role="alert">
+        <div className="error-banner" role="alert">
           {statusError}
         </div>
       )}

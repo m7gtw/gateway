@@ -206,7 +206,7 @@ export function QuotaSettingsPanel({
             ))}
           </div>
           {error && (
-            <p className="quota-error" role="alert">
+            <p className="error-banner" role="alert">
               {error}
             </p>
           )}

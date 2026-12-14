@@ -1,4 +1,5 @@
 import { test, expect } from "./audited.mjs";
+import { scrollPageTop } from "./page-scroll.mjs";
 import { fixtures } from "./fixtures.mjs";
 import { quotaCatalog, quotaLedger } from "./quota-fixture.mjs";
 import { trustedParameterCatalog } from "../../src/parameterCatalog.ts";
@@ -196,7 +197,7 @@ for (const width of [1440, 390])
       .getByLabel("Budget period", { exact: true })
       .selectOption("year");
     await editor.getByLabel("Budget USD", { exact: true }).fill("21.000001");
-    await page.evaluate(() => scrollTo(0, 0));
+    await scrollPageTop(page);
     await page.screenshot({
       path: test.info().outputPath(`quota-calendar-${width}.png`),
     });

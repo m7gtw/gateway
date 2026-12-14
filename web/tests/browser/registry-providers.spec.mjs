@@ -1,4 +1,5 @@
 import { test, expect } from "./audited.mjs";
+import { scrollPageTop } from "./page-scroll.mjs";
 import {
   providerID,
   otherProviderID,
@@ -140,7 +141,7 @@ for (const width of [1440, 390, 300])
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBeLessThanOrEqual(width);
-    await page.evaluate(() => scrollTo(0, 0));
+    await scrollPageTop(page);
     await page.screenshot({
       path: `test-results/registry-providers-index-${width}.png`,
       fullPage: true,
@@ -177,7 +178,7 @@ for (const width of [1440, 390, 300])
       }));
     expect(fits.width).toBeLessThanOrEqual(width);
     expect(fits.contained).toBe(true);
-    await page.evaluate(() => scrollTo(0, 0));
+    await scrollPageTop(page);
     await page.screenshot({
       path: `test-results/registry-providers-detail-${width}.png`,
       fullPage: true,

@@ -74,7 +74,7 @@ export function QuotaChildrenPanel({
         </select>
       </label>
       {error && (
-        <p role="alert" className="quota-error">
+        <p role="alert" className="error-banner">
           {error}
         </p>
       )}

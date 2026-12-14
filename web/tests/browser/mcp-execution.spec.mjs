@@ -1,5 +1,6 @@
 import { test, expect } from "./audited.mjs";
 import { fixtures } from "./fixtures.mjs";
+import { scrollPageTop } from "./page-scroll.mjs";
 const fakeKey = "synthetic-mcp-gateway-key-for-browser";
 async function openMCP(page, width = 1440, role = "admin") {
   await page.setViewportSize({ width, height: 1000 });
@@ -151,10 +152,7 @@ for (const width of [1440, 390])
         ),
       ),
     ).toBe(false);
-    await page.evaluate(() => {
-      window.scrollTo(0, 0);
-      document.querySelector("main")?.scrollTo(0, 0);
-    });
+    await scrollPageTop(page);
     if (width < 700)
       await expect
         .poll(() =>

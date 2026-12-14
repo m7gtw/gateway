@@ -195,6 +195,23 @@ function costTitle(state?: string): string {
       : "";
 }
 
+// The page heading both halves of the Traces screen show, in its compact
+// form: the explorer's controls and results stay in the first screen.
+export function TracesHeading() {
+  return (
+    <div className="page-heading compact">
+      <div>
+        <div className="eyebrow violet">OBSERVABILITY / EXPLORER</div>
+        <h1>Traces</h1>
+        <p>
+          Every request and agent step as a tree of spans, to search, chart and
+          open.
+        </p>
+      </div>
+    </div>
+  );
+}
+
 // ScopeTabs is the scope strip both halves of the Traces screen show.
 export function ScopeTabs({
   config,
@@ -402,6 +419,7 @@ function ScopeList({
     update({ open: id, team, org });
   return (
     <div className="traces-page sessions-page">
+      <TracesHeading />
       <div className="traces-head">
         <ScopeTabs config={config} scope={address.scope} />
         <div className="traces-range">
@@ -455,7 +473,11 @@ function ScopeList({
           them.
         </p>
       )}
-      {error && <p className="error-text">{error}</p>}
+      {error && (
+        <p className="error-banner" role="alert">
+          {error}
+        </p>
+      )}
       <div className="traces-table-wrap">
         <div
           className="traces-table sessions-table"
@@ -878,7 +900,11 @@ function SessionDetail({
           </button>
         </span>
       </div>
-      {error && <p className="error-text">{error}</p>}
+      {error && (
+        <p className="error-banner" role="alert">
+          {error}
+        </p>
+      )}
       {notice && <p className="sessions-note">{notice}</p>}
       {view && view.sessions.length > 1 && (
         <p className="sessions-note">
@@ -1274,7 +1300,11 @@ function UserDetail({
         </h2>
         <span className="traces-sub">client-declared</span>
       </div>
-      {error && <p className="error-text">{error}</p>}
+      {error && (
+        <p className="error-banner" role="alert">
+          {error}
+        </p>
+      )}
       {page && (
         <dl className="session-counters">
           <div>

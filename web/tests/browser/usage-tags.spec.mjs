@@ -1,6 +1,7 @@
 import { test, expect, endsOnPlantedDefect } from "./audited.mjs";
 import { dropBaseFieldRule } from "./layout-probe.mjs";
 import { fixtures } from "./fixtures.mjs";
+import { scrollPageTop } from "./page-scroll.mjs";
 const snapshot = {
   version: 7,
   source: "console",
@@ -165,7 +166,7 @@ for (const width of [1440, 1024, 390])
         () => document.documentElement.scrollWidth <= innerWidth + 1,
       ),
     ).toBe(true);
-    await page.evaluate(() => window.scrollTo(0, 0));
+    await scrollPageTop(page);
     await page.screenshot({
       path: `test-results/usage-tags-${width}.png`,
       fullPage: true,

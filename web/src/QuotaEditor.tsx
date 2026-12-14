@@ -743,7 +743,7 @@ export function QuotaPolicyEditor({
         unknown outcomes retain their hold.
       </p>
       {error && (
-        <p role="alert" className="quota-error">
+        <p role="alert" className="error-banner">
           {error}
         </p>
       )}
@@ -843,7 +843,7 @@ export function QuotaRateEditor({
         from advisory price feeds; a rate never proves the provider invoice.
       </p>
       {error && (
-        <p role="alert" className="quota-error">
+        <p role="alert" className="error-banner">
           {error}
         </p>
       )}

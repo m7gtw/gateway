@@ -1,4 +1,5 @@
 import { test, expect } from "./audited.mjs";
+import { scrollPageTop } from "./page-scroll.mjs";
 import {
   familyID,
   otherID,
@@ -229,7 +230,7 @@ for (const width of [1440, 390, 300])
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBeLessThanOrEqual(width);
-    await page.evaluate(() => scrollTo(0, 0));
+    await scrollPageTop(page);
     await page.screenshot({
       path: `test-results/registry-compare-${width}.png`,
       fullPage: true,

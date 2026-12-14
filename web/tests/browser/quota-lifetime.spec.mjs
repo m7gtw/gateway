@@ -1,4 +1,5 @@
 import { test, expect } from "./audited.mjs";
+import { scrollPageTop } from "./page-scroll.mjs";
 import { fixtures } from "./fixtures.mjs";
 import { quotaCatalog, quotaLedger } from "./quota-fixture.mjs";
 import { trustedParameterCatalog } from "../../src/parameterCatalog.ts";
@@ -231,7 +232,7 @@ for (const width of [1440, 390])
       editor.getByLabel("Budget period", { exact: true }),
     ).toHaveValue("lifetime");
     await editor.getByLabel("Budget USD", { exact: true }).fill("11.000001");
-    await page.evaluate(() => scrollTo(0, 0));
+    await scrollPageTop(page);
     await page.screenshot({
       path: test.info().outputPath(`quota-lifetime-${width}.png`),
     });

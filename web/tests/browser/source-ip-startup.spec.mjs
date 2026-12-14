@@ -1,5 +1,6 @@
 import { test, expect } from "./audited.mjs";
 import { fixtures } from "./fixtures.mjs";
+import { scrollBelow } from "./page-scroll.mjs";
 async function setup(
   page,
   { width = 1440, role = "admin", malformed = false, enabled = true } = {},
@@ -114,10 +115,7 @@ for (const width of [1440, 390])
     await expect(panel).toContainText("Structured stdout and OTLP only");
     await expect(panel).toContainText("does not persist client IPs in SQL");
     await expect(panel.locator("input,button,textarea")).toHaveCount(0);
-    await panel.evaluate((e) => {
-      e.scrollIntoView({ block: "start" });
-      window.scrollBy(0, -88);
-    });
+    await panel.evaluate(scrollBelow, 88);
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,

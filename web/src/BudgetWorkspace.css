@@ -1,32 +1,16 @@
 .budget-workspace {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-columns: minmax(0, 1fr);
   gap: 1.25rem;
   min-width: 0;
+  /* Text no rule sizes reads at the console's body size, not the browser's
+     16px, as on every other page (the explanation panels are 13px). */
+  font-size: var(--font-size-xs);
 }
-.budget-workspace-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-}
-.budget-workspace-tabs button {
-  padding: 0.65rem 0.9rem;
-  border: 1px solid var(--color-line-strong);
-  border-radius: 0.65rem;
-  background: var(--color-surface-raised);
-  color: var(--color-text-soft);
-  cursor: pointer;
-  font: inherit;
-}
-.budget-workspace-tabs button.selected {
-  background: var(--color-fill-on);
-  color: var(--color-text);
-  border-color: var(--color-line-field);
-}
-.budget-workspace-tabs button:focus-visible {
-  outline: 2px solid var(--color-primary);
-  outline-offset: 3px;
+/* The workspace's tabs are the console's page tabs (theme.css); the grid's
+   gap spaces them, so they take no margin of their own. */
+.budget-workspace > .page-tabs {
+  margin: 0;
 }
 
 .budget-workspace > [role="tabpanel"] {

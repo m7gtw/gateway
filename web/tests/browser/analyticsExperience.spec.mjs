@@ -1,5 +1,6 @@
 import { test, expect } from "./audited.mjs";
 import { fixtures } from "./fixtures.mjs";
+import { scrollPageTop } from "./page-scroll.mjs";
 
 // All data and identities are synthetic. Every write is rejected by the fixture.
 const modelRows = [
@@ -615,7 +616,7 @@ for (const width of [1440, 390])
       scroll: width,
       overlap: false,
     });
-    await page.evaluate(() => window.scrollTo(0, 0));
+    await scrollPageTop(page);
     await page.screenshot({
       path: `test-results/analytics-experience-${width}.png`,
       fullPage: true,
@@ -625,7 +626,7 @@ for (const width of [1440, 390])
       if (tab === "Cost estimates")
         await expect(page.locator(".valuation-summary")).toBeVisible();
       expect((await geometry()).scroll).toBe(width);
-      await page.evaluate(() => window.scrollTo(0, 0));
+      await scrollPageTop(page);
       await page.screenshot({
         path: `test-results/analytics-${tab.toLowerCase().replaceAll(" ", "-")}-${width}.png`,
         fullPage: true,

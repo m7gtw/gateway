@@ -196,7 +196,7 @@
   max-width: 100%;
 }
 .public-hub-toolbar .identity-button {
-  min-height: 40px;
+  min-height: var(--size-tap-target);
   display: flex;
   gap: 8px;
   align-items: center;

@@ -108,7 +108,7 @@
   align-items: end;
 }
 .saved-view-widget > .identity-button {
-  min-height: 38px;
+  min-height: var(--size-tap-target);
   padding: 0;
 }
 .saved-view-widgets > .identity-button {

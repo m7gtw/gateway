@@ -739,7 +739,7 @@ export function ConsoleUsersPage({
             onClose={() => setMFAUser(null)}
           />
         )}
-      <div className="panel">
+      <div className="panel console-users-list">
         <div className="panel-head">
           <h3>Users</h3>
           <span>

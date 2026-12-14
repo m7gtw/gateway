@@ -4,12 +4,16 @@
   gap: 6px;
   margin-bottom: 14px;
 }
+/* Each section is a 44 px target, as every other control of the console. */
 .evals-tabs button {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--size-tap-target);
   border: 1px solid var(--color-line-strong);
   background: transparent;
   color: inherit;
   border-radius: 999px;
-  padding: 6px 12px;
+  padding: 0 14px;
   font: inherit;
   font-size: 12px;
   cursor: pointer;

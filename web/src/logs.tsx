@@ -194,6 +194,12 @@ export function LogsPage({
   } | null>(null);
   const accessKey = inventoryAccessKey(config);
   const columnsEnabled = featureAvailable(config, "request_log_columns");
+  // The span store's settings (and the OTLP ingest's, which writes to it)
+  // are for global readers of the configuration.
+  const spanSettings =
+    featureAvailable(config, "span_store") &&
+    can(config, "config:read") &&
+    !["team_viewer", "team_admin", "user"].includes(config.admin_role);
   const evaluationsShown =
     featureAvailable(config, "evaluation_results") && can(config, "evals:read");
   const readable =
@@ -724,7 +730,7 @@ export function LogsPage({
           />
           <div className="logs-facet" aria-label="Facet counts">
             <label>
-              Count these rows by{" "}
+              Count these rows by
               <select
                 aria-label="Facet field"
                 value={facetField}
@@ -1229,17 +1235,6 @@ export function LogsPage({
             </button>
           </details>
         )}
-        {featureAvailable(config, "span_store") &&
-          can(config, "config:read") &&
-          !["team_viewer", "team_admin", "user"].includes(
-            config.admin_role,
-          ) && <SpanStorePanel config={config} csrf={csrf} />}
-        {featureAvailable(config, "otlp_ingest") &&
-          featureAvailable(config, "span_store") &&
-          can(config, "config:read") &&
-          !["team_viewer", "team_admin", "user"].includes(
-            config.admin_role,
-          ) && <OTLPIngestPanel config={config} csrf={csrf} />}
         {config.features.session_tracking && active.session_id?.trim() && (
           <SessionSummaryCard
             sessionID={active.session_id.trim()}
@@ -1303,6 +1298,17 @@ export function LogsPage({
           </button>
         </div>
       </div>
+      {spanSettings && (
+        // The span store and OTLP ingest settings are the page's settings,
+        // not results: their own panels after the list, never between the
+        // Results heading and its table.
+        <div className="log-settings">
+          <SpanStorePanel config={config} csrf={csrf} />
+          {featureAvailable(config, "otlp_ingest") && (
+            <OTLPIngestPanel config={config} csrf={csrf} />
+          )}
+        </div>
+      )}
     </>
   );
 }

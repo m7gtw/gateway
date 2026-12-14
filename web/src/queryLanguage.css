@@ -275,10 +275,20 @@
   flex-wrap: wrap;
   gap: 6px;
 }
+/* The label keeps the console's gap to its field, which is wide enough to
+   read the field names it offers. */
+.logs-facet label {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
 .logs-facet select {
   font: inherit;
-  font-size: 12px;
-  padding: 4px 6px;
+  font-size: 14px;
+  min-width: 200px;
+  min-height: var(--size-tap-target);
+  padding: 8px 14px;
   border: 1px solid var(--color-line-field);
   border-radius: 6px;
   background: var(--color-surface-raised);

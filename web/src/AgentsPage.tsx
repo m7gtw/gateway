@@ -130,7 +130,7 @@ export function AgentsPage({ config, csrf }: { config: Config; csrf: string }) {
   const off = agentProtocols.filter((p) => !protocols.includes(p));
   return (
     <>
-      <div className="page-head">
+      <div className="page-heading">
         <div>
           <div className="eyebrow violet">AGENTS / A2A · AG-UI</div>
           <h1>Agents</h1>
@@ -141,12 +141,6 @@ export function AgentsPage({ config, csrf }: { config: Config; csrf: string }) {
             <code>agents:invoke</code> scope and a team the agent allows; the
             agent's own credential stays on the server.
           </p>
-          {off.map((p) => (
-            <p className="table-note" key={p.id}>
-              {p.label} agents are off. Turn on <code>{p.flag}</code> in
-              Settings &amp; sources to serve them.
-            </p>
-          ))}
         </div>
         {canManage && (
           <button
@@ -161,7 +155,21 @@ export function AgentsPage({ config, csrf }: { config: Config; csrf: string }) {
           </button>
         )}
       </div>
-      {error && <p role="alert">{error}</p>}
+      {off.length > 0 && (
+        <div className="agents-off">
+          {off.map((p) => (
+            <p key={p.id}>
+              {p.label} agents are off. Turn on <code>{p.flag}</code> in
+              Settings &amp; sources to serve them.
+            </p>
+          ))}
+        </div>
+      )}
+      {error && (
+        <p className="error-banner" role="alert">
+          {error}
+        </p>
+      )}
       {draft && (
         <form
           className="panel"

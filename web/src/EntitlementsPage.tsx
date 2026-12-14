@@ -262,7 +262,7 @@ export function EntitlementsPage({
         </p>
       </div>
       {message && (
-        <p className="entitlements-error" role="alert">
+        <p className="error-banner" role="alert">
           {message}
         </p>
       )}

@@ -754,16 +754,23 @@ body:has(.public-registry) {
   line-height: 1.8;
   color: var(--color-text-soft);
 }
+/* Folded, the box is its 44 px summary with the box's side padding; open,
+   it keeps its padding. */
 .registry-policy {
   display: block;
   margin: 18px 0;
-  padding: 22px;
+  padding: 0 22px;
   border: 1px solid var(--color-line-strong);
   border-radius: 12px;
+}
+.registry-policy[open] {
+  padding-bottom: 22px;
 }
 .registry-policy summary {
   font-size: 13px;
   font-weight: 600;
+  line-height: 20px;
+  padding: 12px 0;
   cursor: pointer;
 }
 .registry-policy p,

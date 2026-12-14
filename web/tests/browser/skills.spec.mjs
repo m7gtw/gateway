@@ -1,6 +1,7 @@
 import { test, expect } from "./audited.mjs";
 import { fixtures } from "./fixtures.mjs";
 import { skillFixture } from "./skill-fixture.mjs";
+import { scrollPageTop } from "./page-scroll.mjs";
 async function setup(page, { role = "admin", enabled = true, handler } = {}) {
   const config = structuredClone(fixtures.config),
     scoped = ["user", "team_viewer", "team_admin"].includes(role),
@@ -104,7 +105,7 @@ for (const width of [1440, 390])
         exact: true,
       }),
     ).toBeVisible();
-    await page.evaluate(() => window.scrollTo(0, 0));
+    await scrollPageTop(page);
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBeLessThanOrEqual(width + 1);
@@ -124,7 +125,7 @@ for (const width of [1440, 390])
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBeLessThanOrEqual(width + 1);
-    await page.evaluate(() => window.scrollTo(0, 0));
+    await scrollPageTop(page);
     await page.screenshot({
       path: test.info().outputPath(`skill-form-${width}.png`),
       fullPage: true,

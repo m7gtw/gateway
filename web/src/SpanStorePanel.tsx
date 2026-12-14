@@ -131,7 +131,13 @@ export function SpanStorePanel({
     return (
       <section className="panel span-store-panel" aria-label="Span store">
         <h3>Span store</h3>
-        <p className="drawer-intro">{message || "Loading…"}</p>
+        {message ? (
+          <p className="error-banner" role="alert">
+            {message}
+          </p>
+        ) : (
+          <p className="drawer-intro">Loading…</p>
+        )}
       </section>
     );
   const spans = settings.spans;

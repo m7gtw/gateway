@@ -182,7 +182,11 @@ export function CustomRolesPanel({
           editing.
         </p>
       )}
-      {message && <p role="alert">{message}</p>}
+      {message && (
+        <p className="error-banner" role="alert">
+          {message}
+        </p>
+      )}
       {catalog && (
         <>
           <p>

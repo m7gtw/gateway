@@ -1,4 +1,5 @@
 import { test, expect } from "./audited.mjs";
+import { pageScrollWidth } from "./page-scroll.mjs";
 import {
   setupQuotas,
   quotaCatalog,
@@ -89,11 +90,9 @@ for (const width of [1440, 390])
         rates: [physical],
       },
     });
-    expect(
-      await page.evaluate(
-        () => document.documentElement.scrollWidth <= innerWidth,
-      ),
-    ).toBe(true);
+    expect(await pageScrollWidth(page)).toBeLessThanOrEqual(
+      page.viewportSize().width,
+    );
     const workspace = page.locator(".budget-workspace");
     // The inverse control needs a table wider than the viewport: long
     // fingerprints now wrap inside their cells, so widen it explicitly.
@@ -102,22 +101,18 @@ for (const width of [1440, 390])
       el.style.gridTemplateColumns = "auto";
       el.querySelector('[role="tabpanel"]').style.minWidth = "auto";
     });
-    expect(
-      await page.evaluate(
-        () => document.documentElement.scrollWidth > innerWidth,
-      ),
-    ).toBe(true);
+    expect(await pageScrollWidth(page)).toBeGreaterThan(
+      page.viewportSize().width,
+    );
     await workspace.evaluate((el) => {
       el.style.removeProperty("grid-template-columns");
       el.querySelector('[role="tabpanel"]').style.removeProperty("min-width");
     });
     // With the workspace constraints back, even the wide table scrolls
     // inside its own container, not the page.
-    expect(
-      await page.evaluate(
-        () => document.documentElement.scrollWidth <= innerWidth,
-      ),
-    ).toBe(true);
+    expect(await pageScrollWidth(page)).toBeLessThanOrEqual(
+      page.viewportSize().width,
+    );
     await workspace.evaluate((el) =>
       el.querySelector(".quota-table").style.removeProperty("min-width"),
     );

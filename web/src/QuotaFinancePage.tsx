@@ -254,7 +254,7 @@ export function QuotaFinancePage({
         </button>
       </section>
       {error && (
-        <div role="alert" className="quota-error">
+        <div role="alert" className="error-banner">
           {error}
         </div>
       )}

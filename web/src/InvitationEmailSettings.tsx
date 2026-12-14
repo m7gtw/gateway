@@ -317,7 +317,7 @@ export function InvitationEmailSettings({
           </button>
         </div>
       </div>
-      <div className="identity-form-foot">
+      <div className="identity-form-foot invitation-test">
         <label>
           Send a test message to
           <input

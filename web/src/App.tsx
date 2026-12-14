@@ -1,4 +1,5 @@
 import { BackgroundField } from "./BackgroundField";
+import { scrollPageToTop, scrollPageWithKeys } from "./shellScroll";
 import { ThemeSwitch } from "./ThemeSwitch";
 import { promptDelegationActions } from "./promptDelegations";
 import { SourceOfTruthBanner } from "./SourceOfTruthPanel";
@@ -751,8 +752,12 @@ function ConsoleApp() {
   }, [config?.features.console_branding]);
   useEffect(() => applyBranding(branding), [branding]);
   useEffect(() => {
-    window.scrollTo({ top: 0, left: 0 });
+    scrollPageToTop();
   }, [page]);
+  useEffect(() => {
+    window.addEventListener("keydown", scrollPageWithKeys);
+    return () => window.removeEventListener("keydown", scrollPageWithKeys);
+  }, []);
   function bootstrapSession() {
     setLoading(true);
     // 202 resumes a pending MFA sign-in (reload, SSO callback).
@@ -1583,7 +1588,17 @@ function ConsoleApp() {
           </div>
         </div>
         <GatewayMenu config={config} onNavigate={navigate} />
-        <nav>
+        {/* A menu scrolled from its top fades at its top edge too
+            (style.css); the attribute is set here, not by React, so a
+            scroll does not render the console again. */}
+        <nav
+          onScroll={(e) =>
+            e.currentTarget.toggleAttribute(
+              "data-scrolled",
+              e.currentTarget.scrollTop > 0,
+            )
+          }
+        >
           {nav.map((item, index) => (
             <React.Fragment key={item.label}>
               {item.group !== nav[index - 1]?.group && (
@@ -1715,479 +1730,489 @@ function ConsoleApp() {
             </div>
           </div>
         </header>
-        <main className="content">
-          <SourceOfTruthBanner config={config} />
-          {mfaRefused && (
-            <div className="error-banner" role="alert">
-              <CircleHelp size={18} />
-              {mfaRefusedText} Current session unchanged.
-              <button
-                aria-label="Dismiss MFA sign-in notice"
-                onClick={() => setMFARefused(false)}
-              >
-                <X size={16} />
-              </button>
-            </div>
-          )}
-          {signInFailed && (
-            <div className="error-banner" role="alert">
-              <CircleHelp size={18} />
-              Sign-in failed; current session unchanged.
-              <button
-                aria-label="Dismiss sign-in failure notice"
-                onClick={() => setSignInFailed(false)}
-              >
-                <X size={16} />
-              </button>
-            </div>
-          )}
-          <PageBoundary page={page}>
-            {allowed ? (
-              <>
-                {config && !config.can_manage && (
-                  <div className="success-banner">
-                    <ShieldCheck size={17} />{" "}
-                    {config.admin_role === "user" ||
-                    config.admin_role === "team_viewer" ||
-                    config.admin_role === "team_admin"
-                      ? `${config.admin_role === "team_admin" ? "Team administrator · team access" : "Team viewer · read-only access"} for ${config.viewer_team_ids.join(", ")}`
-                      : config.admin_role === "operator"
-                        ? "Operator · providers, models, MCP and rate policies; identity and governance changes require an administrator"
-                        : "Read-only viewer · changes require an administrator session"}
-                  </div>
-                )}
-                {error && (
-                  <div className="error-banner">
-                    <CircleHelp size={18} />
-                    {error}
-                    <button onClick={() => setError("")}>
-                      <X size={16} />
-                    </button>
-                  </div>
-                )}
-                {notice && (
-                  <div className="success-banner">
-                    <Check size={17} />
-                    {notice}
-                  </div>
-                )}
-                {inLogs && (
-                  <PageTabs
-                    label="Logs views"
-                    tabs={logTabs}
-                    page={page}
-                    onSelect={navigate}
-                  />
-                )}
-                {inEvals && (
-                  <PageTabs
-                    label="Evals views"
-                    tabs={evalTabs}
-                    page={page}
-                    onSelect={navigate}
-                  />
-                )}
-                {page === "topics" && config && (
-                  <TopicsPage
-                    config={config}
-                    csrf={csrf}
-                    onOpenTraces={
-                      explorerOn
-                        ? (query) => {
-                            setTraceSeed(query);
-                            window.history.pushState(
-                              null,
-                              "",
-                              `#/traces?q=${encodeURIComponent(query)}`,
-                            );
-                            setPage("traces");
-                          }
-                        : undefined
-                    }
-                    onOpenAlerts={
-                      pageAvailable(config, "alert_inbox") &&
-                      featureAvailable(config, "alert_rules")
-                        ? () => setPage("alert_inbox")
-                        : undefined
-                    }
-                    onEvaluatorDraft={
-                      featureAvailable(config, "evals") &&
-                      can(config, "evals:manage") &&
-                      pageAvailable(config, "evals")
-                        ? (draft) => {
-                            setEvaluatorSeed({
-                              ...draft.evaluator,
-                              filter: draft.rule_filter?.query,
-                            });
-                            window.history.pushState(null, "", "#/evals");
-                            setPage("evals");
-                          }
-                        : undefined
-                    }
-                  />
-                )}
-                {page === "analytics" && config && (
-                  <AnalyticsPage
-                    config={config}
-                    csrf={csrf}
-                    onInspectLogs={(filters) => {
-                      setLogSeed(filters);
-                      setPage("logs");
-                    }}
-                    onInspectTraces={
-                      explorerOn
-                        ? (a) => {
-                            const p = new URLSearchParams();
-                            if (a.scope !== "traces") p.set("scope", a.scope);
-                            if (a.q) p.set("q", a.q);
-                            p.set("from", a.from);
-                            p.set("to", a.to);
-                            setTraceSeed(undefined);
-                            window.history.pushState(null, "", `#/traces?${p}`);
-                            setPage("traces");
-                          }
-                        : undefined
-                    }
-                  />
-                )}
-                {page === "dashboards" && config && (
-                  <DashboardsPage config={config} csrf={csrf} />
-                )}
-                {page === "logs" &&
-                  config &&
-                  (featureAvailable(config, "request_logs") &&
-                  featureAvailable(config, "usage_analytics") ? (
-                    <LogsPage
+        <div className="page-scroll">
+          <main className="content">
+            <SourceOfTruthBanner config={config} />
+            {mfaRefused && (
+              <div className="error-banner" role="alert">
+                <CircleHelp size={18} />
+                {mfaRefusedText} Current session unchanged.
+                <button
+                  aria-label="Dismiss MFA sign-in notice"
+                  onClick={() => setMFARefused(false)}
+                >
+                  <X size={16} />
+                </button>
+              </div>
+            )}
+            {signInFailed && (
+              <div className="error-banner" role="alert">
+                <CircleHelp size={18} />
+                Sign-in failed; current session unchanged.
+                <button
+                  aria-label="Dismiss sign-in failure notice"
+                  onClick={() => setSignInFailed(false)}
+                >
+                  <X size={16} />
+                </button>
+              </div>
+            )}
+            <PageBoundary page={page}>
+              {allowed ? (
+                <>
+                  {config && !config.can_manage && (
+                    <div className="success-banner">
+                      <ShieldCheck size={17} />{" "}
+                      {config.admin_role === "user" ||
+                      config.admin_role === "team_viewer" ||
+                      config.admin_role === "team_admin"
+                        ? `${config.admin_role === "team_admin" ? "Team administrator · team access" : "Team viewer · read-only access"} for ${config.viewer_team_ids.join(", ")}`
+                        : config.admin_role === "operator"
+                          ? "Operator · providers, models, MCP and rate policies; identity and governance changes require an administrator"
+                          : "Read-only viewer · changes require an administrator session"}
+                    </div>
+                  )}
+                  {error && (
+                    <div className="error-banner">
+                      <CircleHelp size={18} />
+                      {error}
+                      <button onClick={() => setError("")}>
+                        <X size={16} />
+                      </button>
+                    </div>
+                  )}
+                  {notice && (
+                    <div className="success-banner">
+                      <Check size={17} />
+                      {notice}
+                    </div>
+                  )}
+                  {inLogs && (
+                    <PageTabs
+                      label="Logs views"
+                      tabs={logTabs}
+                      page={page}
+                      onSelect={navigate}
+                    />
+                  )}
+                  {inEvals && (
+                    <PageTabs
+                      label="Evals views"
+                      tabs={evalTabs}
+                      page={page}
+                      onSelect={navigate}
+                    />
+                  )}
+                  {page === "topics" && config && (
+                    <TopicsPage
                       config={config}
                       csrf={csrf}
-                      onSelect={setSelected}
-                      onOpenRequest={journeyOn ? openRequest : undefined}
-                      onOpenTrace={
-                        tracesOn
-                          ? (traceID) => setOpenTrace({ traceID })
+                      onOpenTraces={
+                        explorerOn
+                          ? (query) => {
+                              setTraceSeed(query);
+                              window.history.pushState(
+                                null,
+                                "",
+                                `#/traces?q=${encodeURIComponent(query)}`,
+                              );
+                              setPage("traces");
+                            }
                           : undefined
                       }
-                      seed={logSeed}
-                      onCreateAlert={createAlert}
+                      onOpenAlerts={
+                        pageAvailable(config, "alert_inbox") &&
+                        featureAvailable(config, "alert_rules")
+                          ? () => setPage("alert_inbox")
+                          : undefined
+                      }
+                      onEvaluatorDraft={
+                        featureAvailable(config, "evals") &&
+                        can(config, "evals:manage") &&
+                        pageAvailable(config, "evals")
+                          ? (draft) => {
+                              setEvaluatorSeed({
+                                ...draft.evaluator,
+                                filter: draft.rule_filter?.query,
+                              });
+                              window.history.pushState(null, "", "#/evals");
+                              setPage("evals");
+                            }
+                          : undefined
+                      }
                     />
-                  ) : (
-                    <Empty label="Request logs is disabled by configuration" />
-                  ))}
-                {page === "traces" &&
-                  config &&
-                  (explorerOn ? (
-                    (explorerScope === "sessions" &&
-                      featureAvailable(config, "session_explorer")) ||
-                    (explorerScope === "users" &&
-                      featureAvailable(config, "end_user_pages")) ? (
-                      <SessionsPage config={config} csrf={csrf} />
-                    ) : (
-                      <TracesPage
+                  )}
+                  {page === "analytics" && config && (
+                    <AnalyticsPage
+                      config={config}
+                      csrf={csrf}
+                      onInspectLogs={(filters) => {
+                        setLogSeed(filters);
+                        setPage("logs");
+                      }}
+                      onInspectTraces={
+                        explorerOn
+                          ? (a) => {
+                              const p = new URLSearchParams();
+                              if (a.scope !== "traces") p.set("scope", a.scope);
+                              if (a.q) p.set("q", a.q);
+                              p.set("from", a.from);
+                              p.set("to", a.to);
+                              setTraceSeed(undefined);
+                              window.history.pushState(
+                                null,
+                                "",
+                                `#/traces?${p}`,
+                              );
+                              setPage("traces");
+                            }
+                          : undefined
+                      }
+                    />
+                  )}
+                  {page === "dashboards" && config && (
+                    <DashboardsPage config={config} csrf={csrf} />
+                  )}
+                  {page === "logs" &&
+                    config &&
+                    (featureAvailable(config, "request_logs") &&
+                    featureAvailable(config, "usage_analytics") ? (
+                      <LogsPage
                         config={config}
                         csrf={csrf}
-                        seedQuery={traceSeed}
-                        onCreateAlert={createAlert}
+                        onSelect={setSelected}
                         onOpenRequest={journeyOn ? openRequest : undefined}
-                        onOpenEvaluators={
-                          featureAvailable(config, "evals") &&
-                          can(config, "evals:read")
-                            ? () => setPage("evals")
+                        onOpenTrace={
+                          tracesOn
+                            ? (traceID) => setOpenTrace({ traceID })
                             : undefined
                         }
-                        onOpenPage={(next) => {
-                          if (pageAvailable(config, next)) setPage(next);
+                        seed={logSeed}
+                        onCreateAlert={createAlert}
+                      />
+                    ) : (
+                      <Empty label="Request logs is disabled by configuration" />
+                    ))}
+                  {page === "traces" &&
+                    config &&
+                    (explorerOn ? (
+                      (explorerScope === "sessions" &&
+                        featureAvailable(config, "session_explorer")) ||
+                      (explorerScope === "users" &&
+                        featureAvailable(config, "end_user_pages")) ? (
+                        <SessionsPage config={config} csrf={csrf} />
+                      ) : (
+                        <TracesPage
+                          config={config}
+                          csrf={csrf}
+                          seedQuery={traceSeed}
+                          onCreateAlert={createAlert}
+                          onOpenRequest={journeyOn ? openRequest : undefined}
+                          onOpenEvaluators={
+                            featureAvailable(config, "evals") &&
+                            can(config, "evals:read")
+                              ? () => setPage("evals")
+                              : undefined
+                          }
+                          onOpenPage={(next) => {
+                            if (pageAvailable(config, next)) setPage(next);
+                          }}
+                        />
+                      )
+                    ) : (
+                      <Empty label="The trace explorer is disabled by configuration" />
+                    ))}
+                  {page === "agent_usage" &&
+                    config &&
+                    (agentUsageOn ? (
+                      <AgentUsagePage config={config} />
+                    ) : (
+                      <Empty label="The agents page is turned off. An administrator can turn on the agent_insights feature (it needs trace_explorer) under Settings, Features." />
+                    ))}
+                  {page === "agent_runs" &&
+                    config &&
+                    (agentRunsOn ? (
+                      <AgentRunsPage config={config} tracesOn={explorerOn} />
+                    ) : (
+                      <Empty label="Agent runs are disabled by configuration" />
+                    ))}
+                  {page === "audit" &&
+                    (config?.features.audit_explorer ? (
+                      <AuditExplorerPage
+                        canExport={Boolean(config.features.audit_export)}
+                      />
+                    ) : (
+                      <Empty label="Administrative audit is disabled by configuration" />
+                    ))}
+                  {page === "models" && (
+                    <ModelsPage
+                      config={config}
+                      csrf={csrf}
+                      setEditing={setEditing}
+                      openProviders={() => setPage("providers")}
+                      catalogSource={catalogSource}
+                      setCatalogSource={setCatalogSource}
+                    />
+                  )}
+                  {page === "providers" &&
+                    ((config?.features.provider_catalog &&
+                      can(config, "providers:read")) ||
+                    streamTimeoutEditorAvailable(config) ? (
+                      <ProvidersPage
+                        config={config}
+                        csrf={csrf}
+                        onChanged={async () => setConfig(await getConfig())}
+                        onAddModel={(id) => {
+                          setCatalogSource("connection:" + id);
+                          setPage("models");
                         }}
                       />
-                    )
-                  ) : (
-                    <Empty label="The trace explorer is disabled by configuration" />
-                  ))}
-                {page === "agent_usage" &&
-                  config &&
-                  (agentUsageOn ? (
-                    <AgentUsagePage config={config} />
-                  ) : (
-                    <Empty label="The agents page is turned off. An administrator can turn on the agent_insights feature (it needs trace_explorer) under Settings, Features." />
-                  ))}
-                {page === "agent_runs" &&
-                  config &&
-                  (agentRunsOn ? (
-                    <AgentRunsPage config={config} tracesOn={explorerOn} />
-                  ) : (
-                    <Empty label="Agent runs are disabled by configuration" />
-                  ))}
-                {page === "audit" &&
-                  (config?.features.audit_explorer ? (
-                    <AuditExplorerPage
-                      canExport={Boolean(config.features.audit_export)}
-                    />
-                  ) : (
-                    <Empty label="Administrative audit is disabled by configuration" />
-                  ))}
-                {page === "models" && (
-                  <ModelsPage
-                    config={config}
-                    csrf={csrf}
-                    setEditing={setEditing}
-                    openProviders={() => setPage("providers")}
-                    catalogSource={catalogSource}
-                    setCatalogSource={setCatalogSource}
-                  />
-                )}
-                {page === "providers" &&
-                  ((config?.features.provider_catalog &&
-                    can(config, "providers:read")) ||
-                  streamTimeoutEditorAvailable(config) ? (
-                    <ProvidersPage
+                    ) : (
+                      <Empty label="Provider catalog is disabled by configuration" />
+                    ))}
+                  {page === "keys" &&
+                    (config?.features.api_access_catalog ||
+                    config?.features.identity_management ? (
+                      <KeysPage
+                        config={config}
+                        csrf={csrf}
+                        onNavigate={setPage}
+                      />
+                    ) : (
+                      <Empty label="API access catalog is disabled by configuration" />
+                    ))}
+                  {page === "mcp" && (
+                    <MCPPage
                       config={config}
                       csrf={csrf}
                       onChanged={async () => setConfig(await getConfig())}
-                      onAddModel={(id) => {
-                        setCatalogSource("connection:" + id);
-                        setPage("models");
-                      }}
                     />
-                  ) : (
-                    <Empty label="Provider catalog is disabled by configuration" />
-                  ))}
-                {page === "keys" &&
-                  (config?.features.api_access_catalog ||
-                  config?.features.identity_management ? (
-                    <KeysPage
+                  )}
+                  {page === "usage_tags" && config && (
+                    <UsageTagsPage config={config} csrf={csrf} />
+                  )}
+                  {page === "attribution_groups" && config && (
+                    <AttributionGroupsPage config={config} csrf={csrf} />
+                  )}
+                  {page === "customer_portal" && config && (
+                    <CustomerPortalPage config={config} csrf={csrf} />
+                  )}
+                  {page === "skills" && config && (
+                    <SkillRegistryPage config={config} csrf={csrf} />
+                  )}
+                  {page === "prompts" && config && (
+                    <PromptRegistryPage config={config} csrf={csrf} />
+                  )}
+                  {page === "extensions" && config && (
+                    <ExtensionsPage config={config} csrf={csrf} />
+                  )}
+                  {page === "local_inference" && config && (
+                    <LocalInferencePage
                       config={config}
                       csrf={csrf}
-                      onNavigate={setPage}
+                      onChanged={async () => setConfig(await getConfig())}
                     />
-                  ) : (
-                    <Empty label="API access catalog is disabled by configuration" />
-                  ))}
-                {page === "mcp" && (
-                  <MCPPage
-                    config={config}
-                    csrf={csrf}
-                    onChanged={async () => setConfig(await getConfig())}
-                  />
-                )}
-                {page === "usage_tags" && config && (
-                  <UsageTagsPage config={config} csrf={csrf} />
-                )}
-                {page === "attribution_groups" && config && (
-                  <AttributionGroupsPage config={config} csrf={csrf} />
-                )}
-                {page === "customer_portal" && config && (
-                  <CustomerPortalPage config={config} csrf={csrf} />
-                )}
-                {page === "skills" && config && (
-                  <SkillRegistryPage config={config} csrf={csrf} />
-                )}
-                {page === "prompts" && config && (
-                  <PromptRegistryPage config={config} csrf={csrf} />
-                )}
-                {page === "extensions" && config && (
-                  <ExtensionsPage config={config} csrf={csrf} />
-                )}
-                {page === "local_inference" && config && (
-                  <LocalInferencePage
-                    config={config}
-                    csrf={csrf}
-                    onChanged={async () => setConfig(await getConfig())}
-                  />
-                )}
-                {page === "queues" && config && (
-                  <DurableQueuesPage config={config} csrf={csrf} />
-                )}
-                {page === "retention" && config && (
-                  <RetentionPage config={config} csrf={csrf} />
-                )}
-                {page === "data_governance" && config && (
-                  <DataGovernancePage config={config} csrf={csrf} />
-                )}
-                {page === "durability" && <DurabilityPage config={config} />}
-                {page === "quotas" && config && (
-                  <BudgetWorkspace config={config} csrf={csrf} />
-                )}
-                {page === "entitlements" && config && (
-                  <EntitlementsPage config={config} csrf={csrf} />
-                )}
-                {page === "teams" && <TeamsPage config={config} csrf={csrf} />}
-                {page === "content_capture" && config && (
-                  <ContentCapturePage config={config} csrf={csrf} />
-                )}
-                {page === "recycle_bin" && config && (
-                  <RecycleBinPage config={config} csrf={csrf} />
-                )}
-                {page === "guardrails" && config && (
-                  <GuardrailsPage config={config} csrf={csrf} />
-                )}
-                {page === "alerts" && config && (
-                  <AlertChannelsPage config={config} csrf={csrf} />
-                )}
-                {page === "alert_inbox" && config && (
-                  <AlertsPage
-                    config={config}
-                    csrf={csrf}
-                    seedRule={alertSeed}
-                    onSeedTaken={() => setAlertSeed(undefined)}
-                    onOpenRequest={journeyOn ? openRequest : undefined}
-                    onOpenTrace={
-                      tracesOn
-                        ? (traceID, spanID) => setOpenTrace({ traceID, spanID })
-                        : undefined
-                    }
-                    onInspectLogs={
-                      featureAvailable(config, "request_logs") &&
-                      featureAvailable(config, "usage_analytics") &&
-                      can(config, "logs:read")
-                        ? (filters) => {
-                            setLogSeed(filters);
-                            setPage("logs");
-                          }
-                        : undefined
-                    }
-                  />
-                )}
-                {page === "mcp_connections" && config && (
-                  <MCPConnectionsPage
-                    key={JSON.stringify(mcpNotice)}
-                    config={config}
-                    csrf={csrf}
-                    notice={mcpNotice}
-                  />
-                )}
-                {page === "mcp_team" && config && (
-                  <MCPTeamPage config={config} csrf={csrf} />
-                )}
-                {page === "mcp_servers" && config && (
-                  <MCPServersPage config={config} csrf={csrf} />
-                )}
-                {page === "ai_hub" && config && (
-                  <AIHubPage config={config} csrf={csrf} />
-                )}
-                {page === "agents" && config && (
-                  <AgentsPage config={config} csrf={csrf} />
-                )}
-                {page === "vector_stores" && config && (
-                  <VectorStoresPage config={config} csrf={csrf} />
-                )}
-                {page === "evals" && config && (
-                  <EvalsPage
-                    key={handoffScope + evalsLink}
-                    config={config}
-                    csrf={csrf}
-                    handoffOwner={handoffOwner}
-                    evaluatorSeed={evaluatorSeed}
-                    onEvaluatorSeedTaken={() => setEvaluatorSeed(undefined)}
-                    onOpenTrace={
-                      featureAvailable(config, "trace_explorer") &&
-                      featureAvailable(config, "span_store") &&
-                      can(config, "logs:read")
-                        ? (traceID, spanID) => setOpenTrace({ traceID, spanID })
-                        : undefined
-                    }
-                  />
-                )}
-                {page === "batches" && config && (
-                  <BatchesPage config={config} csrf={csrf} />
-                )}
-                {page === "fine_tuning" && config && (
-                  <FineTuningPage config={config} csrf={csrf} />
-                )}
-                {page === "containers" && config && (
-                  <ContainersPage config={config} csrf={csrf} />
-                )}
-                {page === "organizations" && config && (
-                  <OrganizationsPage config={config} csrf={csrf} />
-                )}
-                {page === "my_organization" && config && (
-                  <MyOrganizationPage config={config} csrf={csrf} />
-                )}
-                {page === "access_groups" && config && (
-                  <AccessGroupsPage
-                    config={config}
-                    csrf={csrf}
-                    onChanged={setConfig}
-                  />
-                )}
-                {page === "workloads" && config && (
-                  <WorkloadsPage config={config} csrf={csrf} />
-                )}
-                {page === "account_security" && config && (
-                  <AccountSecurityPage
-                    config={config}
-                    csrf={csrf}
-                    product={productName(branding)}
-                    onSignedOut={() => {
-                      setPlaygroundHandoffOwner(null);
-                      authRequest.current++;
-                      setCsrf("");
-                      setConfig(null);
-                      setPage("analytics");
-                      setSelected(null);
-                      setLogoutNotice(
-                        "Your factors changed and this session ended. Sign in again.",
-                      );
-                    }}
-                  />
-                )}
-                {page === "users" && config?.can_manage && (
-                  <ConsoleUsersPage config={config} csrf={csrf} />
-                )}
-                {page === "rate_policies" && (
-                  <RatePoliciesPage
-                    config={config}
-                    csrf={csrf}
-                    onChanged={setConfig}
-                  />
-                )}
-                {page === "access" &&
-                  (config?.features.endpoint_catalog ? (
-                    <EndpointsPage config={config} onNavigate={setPage} />
-                  ) : (
-                    <Empty label="API endpoint catalog is disabled by configuration" />
-                  ))}
-                {page === "playground" &&
-                  config?.features.playground &&
-                  can(config, "playground:use") && (
-                    <PlaygroundPage
-                      key={handoffScope}
+                  )}
+                  {page === "queues" && config && (
+                    <DurableQueuesPage config={config} csrf={csrf} />
+                  )}
+                  {page === "retention" && config && (
+                    <RetentionPage config={config} csrf={csrf} />
+                  )}
+                  {page === "data_governance" && config && (
+                    <DataGovernancePage config={config} csrf={csrf} />
+                  )}
+                  {page === "durability" && <DurabilityPage config={config} />}
+                  {page === "quotas" && config && (
+                    <BudgetWorkspace config={config} csrf={csrf} />
+                  )}
+                  {page === "entitlements" && config && (
+                    <EntitlementsPage config={config} csrf={csrf} />
+                  )}
+                  {page === "teams" && (
+                    <TeamsPage config={config} csrf={csrf} />
+                  )}
+                  {page === "content_capture" && config && (
+                    <ContentCapturePage config={config} csrf={csrf} />
+                  )}
+                  {page === "recycle_bin" && config && (
+                    <RecycleBinPage config={config} csrf={csrf} />
+                  )}
+                  {page === "guardrails" && config && (
+                    <GuardrailsPage config={config} csrf={csrf} />
+                  )}
+                  {page === "alerts" && config && (
+                    <AlertChannelsPage config={config} csrf={csrf} />
+                  )}
+                  {page === "alert_inbox" && config && (
+                    <AlertsPage
+                      config={config}
+                      csrf={csrf}
+                      seedRule={alertSeed}
+                      onSeedTaken={() => setAlertSeed(undefined)}
+                      onOpenRequest={journeyOn ? openRequest : undefined}
+                      onOpenTrace={
+                        tracesOn
+                          ? (traceID, spanID) =>
+                              setOpenTrace({ traceID, spanID })
+                          : undefined
+                      }
+                      onInspectLogs={
+                        featureAvailable(config, "request_logs") &&
+                        featureAvailable(config, "usage_analytics") &&
+                        can(config, "logs:read")
+                          ? (filters) => {
+                              setLogSeed(filters);
+                              setPage("logs");
+                            }
+                          : undefined
+                      }
+                    />
+                  )}
+                  {page === "mcp_connections" && config && (
+                    <MCPConnectionsPage
+                      key={JSON.stringify(mcpNotice)}
+                      config={config}
+                      csrf={csrf}
+                      notice={mcpNotice}
+                    />
+                  )}
+                  {page === "mcp_team" && config && (
+                    <MCPTeamPage config={config} csrf={csrf} />
+                  )}
+                  {page === "mcp_servers" && config && (
+                    <MCPServersPage config={config} csrf={csrf} />
+                  )}
+                  {page === "ai_hub" && config && (
+                    <AIHubPage config={config} csrf={csrf} />
+                  )}
+                  {page === "agents" && config && (
+                    <AgentsPage config={config} csrf={csrf} />
+                  )}
+                  {page === "vector_stores" && config && (
+                    <VectorStoresPage config={config} csrf={csrf} />
+                  )}
+                  {page === "evals" && config && (
+                    <EvalsPage
+                      key={handoffScope + evalsLink}
                       config={config}
                       csrf={csrf}
                       handoffOwner={handoffOwner}
+                      evaluatorSeed={evaluatorSeed}
+                      onEvaluatorSeedTaken={() => setEvaluatorSeed(undefined)}
+                      onOpenTrace={
+                        featureAvailable(config, "trace_explorer") &&
+                        featureAvailable(config, "span_store") &&
+                        can(config, "logs:read")
+                          ? (traceID, spanID) =>
+                              setOpenTrace({ traceID, spanID })
+                          : undefined
+                      }
                     />
                   )}
-                {page === "configuration" && (
-                  <ConfigurationPage
-                    config={config}
-                    csrf={csrf}
-                    onChanged={setConfig}
-                    onBrandingSaved={setBranding}
-                  />
-                )}
-              </>
-            ) : (
-              <Empty
-                label={
-                  !config
-                    ? "Loading permissions"
-                    : page === "traces" &&
-                        can(config, "logs:read") &&
-                        !explorerOn
-                      ? // A flag-gated screen names its flag.
-                        "The trace explorer is turned off. An administrator can turn on the trace_explorer feature (it needs span_store) under Settings, Features."
-                      : page === "agent_runs" &&
+                  {page === "batches" && config && (
+                    <BatchesPage config={config} csrf={csrf} />
+                  )}
+                  {page === "fine_tuning" && config && (
+                    <FineTuningPage config={config} csrf={csrf} />
+                  )}
+                  {page === "containers" && config && (
+                    <ContainersPage config={config} csrf={csrf} />
+                  )}
+                  {page === "organizations" && config && (
+                    <OrganizationsPage config={config} csrf={csrf} />
+                  )}
+                  {page === "my_organization" && config && (
+                    <MyOrganizationPage config={config} csrf={csrf} />
+                  )}
+                  {page === "access_groups" && config && (
+                    <AccessGroupsPage
+                      config={config}
+                      csrf={csrf}
+                      onChanged={setConfig}
+                    />
+                  )}
+                  {page === "workloads" && config && (
+                    <WorkloadsPage config={config} csrf={csrf} />
+                  )}
+                  {page === "account_security" && config && (
+                    <AccountSecurityPage
+                      config={config}
+                      csrf={csrf}
+                      product={productName(branding)}
+                      onSignedOut={() => {
+                        setPlaygroundHandoffOwner(null);
+                        authRequest.current++;
+                        setCsrf("");
+                        setConfig(null);
+                        setPage("analytics");
+                        setSelected(null);
+                        setLogoutNotice(
+                          "Your factors changed and this session ended. Sign in again.",
+                        );
+                      }}
+                    />
+                  )}
+                  {page === "users" && config?.can_manage && (
+                    <ConsoleUsersPage config={config} csrf={csrf} />
+                  )}
+                  {page === "rate_policies" && (
+                    <RatePoliciesPage
+                      config={config}
+                      csrf={csrf}
+                      onChanged={setConfig}
+                    />
+                  )}
+                  {page === "access" &&
+                    (config?.features.endpoint_catalog ? (
+                      <EndpointsPage config={config} onNavigate={setPage} />
+                    ) : (
+                      <Empty label="API endpoint catalog is disabled by configuration" />
+                    ))}
+                  {page === "playground" &&
+                    config?.features.playground &&
+                    can(config, "playground:use") && (
+                      <PlaygroundPage
+                        key={handoffScope}
+                        config={config}
+                        csrf={csrf}
+                        handoffOwner={handoffOwner}
+                      />
+                    )}
+                  {page === "configuration" && (
+                    <ConfigurationPage
+                      config={config}
+                      csrf={csrf}
+                      onChanged={setConfig}
+                      onBrandingSaved={setBranding}
+                    />
+                  )}
+                </>
+              ) : (
+                <Empty
+                  label={
+                    !config
+                      ? "Loading permissions"
+                      : page === "traces" &&
                           can(config, "logs:read") &&
-                          !agentRunsOn
-                        ? "Agent runs are turned off. An administrator can turn on the agent_recognition feature (it needs agent_sessions and span_store) under Settings, Features."
-                        : page === "topics" &&
-                            can(config, "topics:read") &&
-                            !topicsOn
-                          ? topicsOffText
-                          : "This page is outside your console permissions"
-                }
-              />
-            )}
-          </PageBoundary>
-        </main>
+                          !explorerOn
+                        ? // A flag-gated screen names its flag.
+                          "The trace explorer is turned off. An administrator can turn on the trace_explorer feature (it needs span_store) under Settings, Features."
+                        : page === "agent_runs" &&
+                            can(config, "logs:read") &&
+                            !agentRunsOn
+                          ? "Agent runs are turned off. An administrator can turn on the agent_recognition feature (it needs agent_sessions and span_store) under Settings, Features."
+                          : page === "topics" &&
+                              can(config, "topics:read") &&
+                              !topicsOn
+                            ? topicsOffText
+                            : "This page is outside your console permissions"
+                  }
+                />
+              )}
+            </PageBoundary>
+          </main>
+        </div>
       </div>
       {config && csrf && <AskAI config={config} csrf={csrf} />}
       {linkError && !selected && (

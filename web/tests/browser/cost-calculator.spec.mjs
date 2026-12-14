@@ -1,4 +1,5 @@
 import { test, expect } from "./audited.mjs";
+import { pageScrollWidth, scrollPageTop } from "./page-scroll.mjs";
 import { fixtures } from "./fixtures.mjs";
 
 function quote(body, mode = "available") {
@@ -251,7 +252,7 @@ for (const width of [1440, 390])
     expect(layout.columns).toBe(width === 390 ? 1 : 3);
     expect(layout.padding).toBeGreaterThanOrEqual(20);
     expect(layout.background).not.toBe("rgb(255, 255, 255)");
-    await page.evaluate(() => scrollTo(0, 0));
+    await scrollPageTop(page);
     await page.screenshot({
       path: `test-results/cost-calculator-${width}.png`,
       fullPage: true,
@@ -259,13 +260,9 @@ for (const width of [1440, 390])
     await panel.evaluate((el) =>
       el.style.setProperty("min-width", "1600px", "important"),
     );
-    expect(
-      await page.evaluate(() => document.documentElement.scrollWidth),
-    ).toBeGreaterThan(width);
+    expect(await pageScrollWidth(page)).toBeGreaterThan(width);
     await panel.evaluate((el) => el.style.removeProperty("min-width"));
-    expect(
-      await page.evaluate(() => document.documentElement.scrollWidth),
-    ).toBeLessThanOrEqual(width);
+    expect(await pageScrollWidth(page)).toBeLessThanOrEqual(width);
   });
 test("partial subtotal is visibly incomplete and malformed/unknown/conflict never become free", async ({
   page,

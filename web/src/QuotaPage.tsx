@@ -374,12 +374,12 @@ export function QuotaPage({ config, csrf }: { config: Config; csrf: string }) {
         </p>
       </div>
       {error && (
-        <div role="alert" className="quota-error">
+        <div role="alert" className="error-banner">
           {error}
         </div>
       )}
       {statusError && (
-        <div role="alert" className="quota-error">
+        <div role="alert" className="error-banner">
           {statusError}
         </div>
       )}

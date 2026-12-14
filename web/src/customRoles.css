@@ -1,9 +1,13 @@
+/* The panel's own padding holds its text, notices and rows: a panel has none
+   of its own, and they sat on its edge. */
 .custom-roles-panel {
   margin-bottom: 24px;
+  padding: 22px;
 }
 .custom-roles-panel .panel-head {
   align-items: flex-start;
   gap: 16px;
+  padding: 0;
 }
 .custom-roles-panel p {
   color: var(--color-text-soft);

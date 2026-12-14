@@ -2,6 +2,7 @@ import { skillFixture } from "./skill-fixture.mjs";
 import { test, expect } from "./audited.mjs";
 import { fixtures } from "./fixtures.mjs";
 import { quotaCatalog, quotaStatus, quotaLedger } from "./quota-fixture.mjs";
+import { pageScrollTop, scrollPageEnd } from "./page-scroll.mjs";
 
 const menus = [
   ["Usage", "Usage"],
@@ -770,7 +771,7 @@ for (const viewport of [
       await test.step(name, async () => {
         await navigate(page, name);
         await expectSoundLayout(page);
-        expect(await page.evaluate(() => scrollY)).toBe(0);
+        expect(await pageScrollTop(page)).toBe(0);
         if (name === "Settings & sources") {
           await expect(
             page.getByRole("region", { name: "Runtime logging", exact: true }),
@@ -1748,7 +1749,7 @@ test("agents menu is served by AG-UI alone and says what is off", async ({
     }),
   );
   await navigate(page, "Agents");
-  await expect(page.locator(".page-head")).toContainText(
+  await expect(page.locator(".agents-off")).toContainText(
     "A2A agents are off. Turn on a2a_agents in Settings & sources",
   );
   // Each agent that cannot answer says why, with the next step.
@@ -2061,7 +2062,7 @@ test("request and audit filters send exact parameters and empty states stay usab
     requests.filter((r) => r.path === "/logs").at(-1).query.request_id,
   ).toBe("request-exact");
   await expectSoundLayout(page);
-  await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
+  await scrollPageEnd(page);
   // Audit is a tab of Logs, with its own link.
   await page.getByRole("tab", { name: "Admin audit", exact: true }).click();
   await expect(page).toHaveURL(/#\/audit$/);

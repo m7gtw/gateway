@@ -1,5 +1,6 @@
 import { test, expect } from "./audited.mjs";
 import { fixtures } from "./fixtures.mjs";
+import { pageScrollTop, scrollPageTop } from "./page-scroll.mjs";
 const fakeKey = "synthetic-gateway-key-for-browser-test";
 async function openPlayground(
   page,
@@ -153,11 +154,8 @@ for (const width of [1440, 390])
     expect(await page.evaluate(() => window.__playgroundStorageWrites)).toEqual(
       [],
     );
-    await page.evaluate(() => {
-      window.scrollTo(0, 0);
-      document.querySelector("main")?.scrollTo(0, 0);
-    });
-    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+    await scrollPageTop(page);
+    await expect.poll(() => pageScrollTop(page)).toBe(0);
     await page.screenshot({
       path: `test-results/playground-${width}.png`,
       fullPage: true,
@@ -404,11 +402,8 @@ for (const width of [1440, 390])
         .closest(".playground-controls > div")
         .classList.add("playground-stream-control"),
     );
-    await page.evaluate(() => {
-      window.scrollTo(0, 0);
-      document.querySelector("main")?.scrollTo(0, 0);
-    });
-    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+    await scrollPageTop(page);
+    await expect.poll(() => pageScrollTop(page)).toBe(0);
     await page.screenshot({
       path: `test-results/playground-stream-${width}.png`,
       fullPage: true,

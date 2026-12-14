@@ -79,10 +79,23 @@ export function probeLayout(options) {
         path.unshift(n.className.trim().split(/\s+/)[0]);
     return path.length ? " in ." + path.join(" .") : "";
   };
+  // What scrolls the page: the document, or on desktop the console's content
+  // column, which is as tall as the window and holds the page while the
+  // document stays still (console-shell.spec.mjs). A page too wide widens
+  // that box, so it is measured there.
+  const pageRoot = (() => {
+    const column = document.querySelector(".main > .page-scroll");
+    const overflow = column && getComputedStyle(column).overflowY;
+    return overflow === "auto" || overflow === "scroll"
+      ? column
+      : document.documentElement;
+  })();
   // Against the width the page is laid out in: a classic scrollbar takes its
   // own from the window's.
-  out.scroll =
-    document.documentElement.scrollWidth - document.documentElement.clientWidth;
+  out.scroll = Math.max(
+    document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    pageRoot.scrollWidth - pageRoot.clientWidth,
+  );
 
   // Text cut off by its own box: hidden overflow with no ellipsis and no
   // scrolling ancestor of its own to reach the rest.
@@ -264,9 +277,12 @@ export function probeLayout(options) {
     const past = [...document.body.querySelectorAll("*")].filter((el) => {
       if (!visible(el) || el.getBoundingClientRect().right <= vw + 1)
         return false;
-      for (let n = el.parentElement; n; n = n.parentElement)
-        if (css(n).overflowX !== "visible" && n !== document.documentElement)
-          return false;
+      for (
+        let n = el.parentElement;
+        n && n !== pageRoot && n !== document.documentElement;
+        n = n.parentElement
+      )
+        if (css(n).overflowX !== "visible") return false;
       return true;
     });
     const set = new Set(past);
@@ -292,7 +308,8 @@ export function probeLayout(options) {
     for (let n = el; n && n !== document.documentElement; n = n.parentElement) {
       const s = css(n);
       // A scroll area brings the control back only if it really scrolls.
-      if (n !== el) {
+      // The page's own is the `scroll` finding.
+      if (n !== el && n !== pageRoot) {
         if (scrolls(s.overflowX) && n.scrollWidth - n.clientWidth > 1)
           scrollX = true;
         if (scrolls(s.overflowY) && n.scrollHeight - n.clientHeight > 1)
@@ -532,10 +549,16 @@ export function probeLayout(options) {
   //   (`rest`, kept from that pass for what is not rigid), already asked; it
   //   is asked again only if it sits at the height of the area's box, where
   //   what the area shows on top of it can change.
-  const root = document.scrollingElement;
+  const root =
+    pageRoot === document.documentElement
+      ? document.scrollingElement
+      : pageRoot;
   const rigidity = new Map();
+  // What is outside the content column does not move with it.
   const rigid = (el) => {
-    if (!el || el === document.documentElement) return true;
+    if (el === root) return true;
+    if (!el || el === document.documentElement)
+      return root === document.scrollingElement;
     let value = rigidity.get(el);
     if (value === undefined) {
       const position = css(el).position;
@@ -612,11 +635,12 @@ export function probeLayout(options) {
     }
   };
   // The window first, then each scroll area inside it, a screen at a time.
-  const areas = [document.scrollingElement];
+  const areas = [root];
   for (const el of document.querySelectorAll("*")) {
     if (areas.length > 8) break;
     if (el.scrollHeight - el.clientHeight < 40 || !visible(el)) continue;
-    if (el === document.scrollingElement || el === document.body) continue;
+    if (el === root || el === document.scrollingElement) continue;
+    if (el === document.body) continue;
     if (scrolls(css(el).overflowY)) areas.push(el);
   }
   for (const area of areas) {

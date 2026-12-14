@@ -12,6 +12,7 @@ import {
   totpBegin,
   userMFAStatus,
 } from "../nativeMFAFixtures.mjs";
+import { scrollBelow } from "./page-scroll.mjs";
 
 // Native console MFA against a synthetic, stateful server. The
 // Go handlers own the real checks; these tests cover the console contract:
@@ -829,9 +830,7 @@ test.describe("native MFA", () => {
       ).toBe(true);
       await p
         .getByRole("form", { name: "Console MFA policy editor" })
-        .evaluate((el) =>
-          scrollTo(0, scrollY + el.getBoundingClientRect().top - 80),
-        );
+        .evaluate(scrollBelow, 80);
       await page.screenshot({
         path: shotsDir
           ? join(shotsDir, `policy-editor-${width}.png`)

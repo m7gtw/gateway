@@ -1,4 +1,5 @@
 import { test, expect } from "./audited.mjs";
+import { pageScrollWidth, scrollPageTop } from "./page-scroll.mjs";
 import { fixtures } from "./fixtures.mjs";
 function snapshot() {
   return {
@@ -258,7 +259,7 @@ for (const width of [1440, 390])
     await expect(
       panel.getByLabel("Fetch timeout", { exact: true }),
     ).toHaveValue("30s");
-    await page.evaluate(() => scrollTo(0, 0));
+    await scrollPageTop(page);
     await page.screenshot({
       path: `test-results/model-rankings-${width}.png`,
       fullPage: true,
@@ -266,13 +267,9 @@ for (const width of [1440, 390])
     await panel.evaluate((el) =>
       el.style.setProperty("min-width", "1600px", "important"),
     );
-    expect(
-      await page.evaluate(() => document.documentElement.scrollWidth),
-    ).toBeGreaterThan(width);
+    expect(await pageScrollWidth(page)).toBeGreaterThan(width);
     await panel.evaluate((el) => el.style.removeProperty("min-width"));
-    expect(
-      await page.evaluate(() => document.documentElement.scrollWidth),
-    ).toBeLessThanOrEqual(width);
+    expect(await pageScrollWidth(page)).toBeLessThanOrEqual(width);
   });
 test("source errors, empty and malformed data have no fabricated ranking", async ({
   page,

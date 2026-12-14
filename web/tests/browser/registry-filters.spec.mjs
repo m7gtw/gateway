@@ -1,4 +1,5 @@
 import { test, expect } from "./audited.mjs";
+import { scrollPageTop } from "./page-scroll.mjs";
 import {
   facets,
   model,
@@ -151,7 +152,7 @@ for (const width of [1440, 390, 300])
         }),
       );
     expect(metricFits).toBe(true);
-    await page.evaluate(() => scrollTo(0, 0));
+    await scrollPageTop(page);
     await page.screenshot({
       path: `test-results/registry-filters-${width}.png`,
       fullPage: true,

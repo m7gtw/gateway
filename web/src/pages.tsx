@@ -694,7 +694,7 @@ export function ConfigurationPage({
                     feature.runtime_mutable && (
                       <>
                         <button
-                          className="feature-action"
+                          className="identity-button"
                           disabled={!!pending}
                           onClick={() =>
                             void changeFeature(feature.id, !feature.enabled)
@@ -708,7 +708,7 @@ export function ConfigurationPage({
                         </button>
                         {feature.source === "console" && (
                           <button
-                            className="feature-action"
+                            className="identity-button"
                             disabled={!!pending}
                             onClick={() => void changeFeature(feature.id)}
                           >

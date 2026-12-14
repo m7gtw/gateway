@@ -251,6 +251,16 @@ The card above **Sign out** and the badge at the top right show whether the gate
 
 Ready does not check PostgreSQL or providers, and behind a load balancer the answer may come from another replica than the one serving the page. Hover (or a screen reader) gives the time of the last check. The indicator does not refresh the data on the page.
 
+## Layout
+
+On a window 851 px wide or wider the console fills the window and the page itself never scrolls:
+
+- The menu on the left and the page on the right are both as tall as the window. A menu longer than the window scrolls on its own, with faded edges.
+- The top bar stays in place, and only the page area under it scrolls, so nothing on the page is ever drawn behind the bar or above it.
+- Page Up, Page Down, Home, End, Space and the arrow keys scroll the page when nothing is focused. Changing page starts at its top.
+
+At 850 px and below the menu is a drawer and the whole page scrolls. Every button, tab and field is at least 44 px tall, and an error looks the same on every page.
+
 ## How the menu is organized
 
 Each item appears only if its flag is on **and** the role has permission. Each page has its own URL (`#/logs`, `#/providers`), so reloading, sharing the link and the Back button all work.

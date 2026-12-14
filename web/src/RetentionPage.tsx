@@ -217,7 +217,7 @@ export function RetentionPage({
         </p>
       </div>
       {message && (
-        <p className="retention-error" role="alert">
+        <p className="error-banner" role="alert">
           {message}
         </p>
       )}

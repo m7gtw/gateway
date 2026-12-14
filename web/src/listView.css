@@ -80,7 +80,7 @@
 }
 .list-view-tools > .identity-button,
 .list-view-name .identity-button {
-  height: 36px;
+  min-height: var(--size-tap-target);
   display: inline-flex;
   align-items: center;
   gap: 6px;

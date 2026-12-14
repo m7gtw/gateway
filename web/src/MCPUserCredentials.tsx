@@ -93,7 +93,7 @@ export function MCPUserCredentials({
       </p>
       {message.text && (
         <div
-          className={message.ok ? "success-banner" : "identity-message"}
+          className={message.ok ? "success-banner" : "error-banner"}
           role="status"
         >
           {message.text}

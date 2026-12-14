@@ -2,6 +2,7 @@ import { test, expect } from "./audited.mjs";
 import { fixtures } from "./fixtures.mjs";
 import { trustedParameterCatalog } from "../../src/parameterCatalog.ts";
 import parameterCatalog from "../../src/parameterCatalog.generated.json" with { type: "json" };
+import { scrollBelow } from "./page-scroll.mjs";
 
 async function open(
   page,
@@ -166,10 +167,7 @@ for (const width of [1440, 390])
       panel.getByLabel("Credential 1 API key", { exact: true }),
     ).toHaveValue("");
     await expect(panel).toContainText("Loaded policy: yaml");
-    await panel.evaluate((e) => {
-      e.scrollIntoView({ block: "start" });
-      window.scrollBy(0, -88);
-    });
+    await panel.evaluate(scrollBelow, 88);
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,
@@ -373,10 +371,7 @@ for (const access of [
       const panel = form.getByRole("region", {
         name: "Provider credential pool",
       });
-      await panel.evaluate((e) => {
-        e.scrollIntoView({ block: "start" });
-        window.scrollBy(0, -88);
-      });
+      await panel.evaluate(scrollBelow, 88);
       expect(
         await page.evaluate(
           () => document.documentElement.scrollWidth <= innerWidth,

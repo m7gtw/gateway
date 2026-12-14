@@ -86,16 +86,18 @@
   letter-spacing: 0.05em;
   color: var(--color-text-faint);
 }
+/* The design system's filter field, at the tap-target height of every other
+   filter form. */
 .agent-runs-filters select,
 .agent-runs-filters input {
   font: inherit;
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 400;
   text-transform: none;
   letter-spacing: 0;
-  min-height: 34px;
+  min-height: var(--size-tap-target);
   width: 100%;
-  padding: 5px 8px;
+  padding: 8px 16px;
   border: 1px solid var(--color-line-field);
   border-radius: 6px;
   background: var(--color-surface-raised);
@@ -108,7 +110,7 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  min-height: 34px;
+  min-height: var(--size-tap-target);
 }
 .agent-runs-count {
   margin: 0 0 8px;
@@ -708,15 +710,8 @@
     flex: 1 1 100%;
     max-width: none;
   }
-  .agent-runs-filters select,
-  .agent-runs-filters input {
-    min-height: 40px;
-  }
   .agent-runs-filter-actions {
     flex: 1 1 100%;
-  }
-  .agent-runs-filter-actions .identity-button {
-    min-height: 40px;
   }
   /* A card per run: agent and badges, task, owner, counters, times. */
   .agent-runs-row > .agent-runs-td-agent,

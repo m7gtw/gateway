@@ -102,7 +102,13 @@ export function OTLPIngestPanel({
     return (
       <section className="panel span-store-panel" aria-label="OTLP ingest">
         <h3>OTLP ingest</h3>
-        <p className="drawer-intro">{message || "Loading…"}</p>
+        {message ? (
+          <p className="error-banner" role="alert">
+            {message}
+          </p>
+        ) : (
+          <p className="drawer-intro">Loading…</p>
+        )}
       </section>
     );
   const save = (revert: boolean) => {

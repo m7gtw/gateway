@@ -444,7 +444,8 @@ test("the Evals tabs stay on one row on a phone and every tab is reachable", asy
   await mockEvals(page, { width: 390 });
   const strip = page.getByRole("tablist", { name: "Evals sections" });
   const box = await strip.boundingBox();
-  expect(box.height).toBeLessThanOrEqual(40);
+  // One row of 44 px tabs; a second row would make it about twice that.
+  expect(box.height).toBeLessThanOrEqual(48);
   const tops = await page
     .getByRole("tab")
     .evaluateAll((els) =>

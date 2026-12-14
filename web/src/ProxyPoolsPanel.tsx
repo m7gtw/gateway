@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "./api";
+import "./providerNetwork.css";
 
 type Member = {
   id: string;
@@ -61,7 +62,7 @@ export function ProxyPoolsPanel({ refresh }: { refresh: string }) {
     return () => abort.abort();
   }, [refresh]);
   return (
-    <section className="panel" aria-label="Proxy pools">
+    <section className="panel proxy-pools-panel" aria-label="Proxy pools">
       <div className="panel-head">
         <h3>Proxy pools</h3>
       </div>
@@ -71,7 +72,11 @@ export function ProxyPoolsPanel({ refresh }: { refresh: string }) {
         connection failures eject a member for the cooldown. A call is never
         sent directly when no member can connect.
       </p>
-      {error && <p role="alert">{error}</p>}
+      {error && (
+        <p className="error-banner" role="alert">
+          {error}
+        </p>
+      )}
       {pools && !pools.length && <p>No proxy pool is configured.</p>}
       {pools?.map((p) => (
         <div key={p.id} className="table-scroll">

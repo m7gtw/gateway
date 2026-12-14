@@ -1,5 +1,6 @@
 import { test, expect } from "./audited.mjs";
 import { fixtures } from "./fixtures.mjs";
+import { scrollPageTop } from "./page-scroll.mjs";
 
 // The Agent runs screen. The list of recognized coding-agent
 // runs (agent, task by state, owner, counters, badges; filters and cursor
@@ -545,7 +546,7 @@ test.describe("agent runs: list", () => {
           expect(h, sel).toBeGreaterThanOrEqual(40);
         }
       }
-      await page.evaluate(() => window.scrollTo(0, 0));
+      await scrollPageTop(page);
       await page.screenshot({
         path: `test-results/agent-runs-list-${width}.png`,
         fullPage: true,
@@ -816,7 +817,7 @@ test.describe("agent runs: one run", () => {
             els.filter((el) => el.scrollWidth - el.clientWidth > 1).length,
         );
       expect(wide).toBe(0);
-      await page.evaluate(() => window.scrollTo(0, 0));
+      await scrollPageTop(page);
       await page.screenshot({
         path: `test-results/agent-runs-thread-${width}.png`,
         fullPage: true,
@@ -990,7 +991,7 @@ test.describe("agent runs: settings", () => {
             .evaluate((el) => el.getBoundingClientRect().height),
         ).toBeLessThan(40);
       }
-      await page.evaluate(() => window.scrollTo(0, 0));
+      await scrollPageTop(page);
       await page.screenshot({
         path: `test-results/agent-runs-settings-${width}.png`,
         fullPage: true,

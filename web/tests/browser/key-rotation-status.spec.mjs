@@ -1,5 +1,6 @@
 import { test, expect } from "./audited.mjs";
 import { fixtures } from "./fixtures.mjs";
+import { scrollBelow } from "./page-scroll.mjs";
 
 async function setup(
   page,
@@ -131,21 +132,7 @@ for (const width of [1440, 390])
     await expect(panel).toContainText("2030-01-01T00:00:00Z");
     await expect(panel).toContainText("no embedded expiry");
     await expect(panel.locator("input,button,form")).toHaveCount(0);
-    await panel.evaluate((element) => {
-      element.scrollIntoView({ block: "start" });
-      let parent = element.parentElement;
-      while (parent) {
-        if (
-          parent.scrollHeight > parent.clientHeight &&
-          ["auto", "scroll"].includes(getComputedStyle(parent).overflowY)
-        ) {
-          parent.scrollTop -= 88;
-          return;
-        }
-        parent = parent.parentElement;
-      }
-      window.scrollBy(0, -88);
-    });
+    await panel.evaluate(scrollBelow, 88);
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,

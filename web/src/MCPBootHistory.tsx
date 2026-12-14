@@ -58,7 +58,11 @@ export function MCPBootHistory({ serverID }: { serverID: string }) {
       onToggle={(e) => (e.currentTarget as HTMLDetailsElement).open && load()}
     >
       <summary>Discovery history</summary>
-      {error && <p className="mcp-execution-note">{error}</p>}
+      {error && (
+        <p className="error-banner" role="alert">
+          {error}
+        </p>
+      )}
       {snapshots && !snapshots.length && !error && (
         <p className="mcp-execution-note">
           No snapshot yet: a health check records one.

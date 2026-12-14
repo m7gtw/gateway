@@ -212,7 +212,7 @@ export function QuotaGovernancePage({
         </button>
       </header>
       {error && (
-        <p role="alert" className="quota-error">
+        <p role="alert" className="error-banner">
           {error}
         </p>
       )}

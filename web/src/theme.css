@@ -1025,7 +1025,10 @@ a:focus-visible {
 /* The field every page starts from: the fill, the text, the border
    and the size, at no specificity, so a page's own rule always wins. Before
    it, a field no page rule reached kept the browser's own gray fill, on
-   which the placeholder fell under 4.5:1 in the dark theme. */
+   which the placeholder fell under 4.5:1 in the dark theme. Its height is
+   the 44 px target: at 40 the fields of the forms no filter rule reaches
+   (Usage, Console users, Customer portal, Data governance, the MCP pages)
+   were a few pixels shorter than the buttons beside them. */
 :where(
   input:not(
     [type="checkbox"],
@@ -1041,7 +1044,7 @@ a:focus-visible {
   box-sizing: border-box;
   /* A select is as wide as its longest option: it stays inside its cell. */
   max-width: 100%;
-  min-height: 40px;
+  min-height: var(--size-tap-target);
   padding: 8px 14px;
   border: 1px solid var(--color-line-field);
   background: var(--color-surface);
@@ -1069,6 +1072,30 @@ a:focus-visible {
   border-radius: var(--radius-field);
   background: var(--color-surface);
 }
+/* A file field's button is the console's secondary button, as tall as
+   anything else a reader presses, not the browser's small gray one
+   (Playground, Customer portal). The selectors start at the type, not at
+   `input`: the specs find the base field rule as the last one that starts
+   with `:where(input`. */
+:where([type="file"]) {
+  color: var(--color-text-soft);
+  font-size: 13px;
+}
+:where([type="file"])::file-selector-button {
+  min-height: var(--size-tap-target);
+  margin-inline-end: 12px;
+  padding: 0 18px;
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-raised);
+  color: var(--color-text-high);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+:where([type="file"])::file-selector-button:hover {
+  border-color: var(--color-primary);
+}
 select option,
 select optgroup {
   background: var(--color-surface);
@@ -1089,6 +1116,8 @@ textarea {
 .durability-filter-grid select,
 .list-toolbar input,
 .list-toolbar select,
+.skill-toolbar input,
+.skill-toolbar select,
 .integration-search input,
 .filter-bar input,
 .filter-bar select,

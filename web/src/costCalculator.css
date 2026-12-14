@@ -48,7 +48,7 @@
   border: 1px solid var(--color-line-strong);
   padding: 10px 12px;
   border-radius: 8px;
-  min-height: 40px;
+  min-height: var(--size-tap-target);
 }
 .cost-calculator-fields input:focus-visible,
 .cost-calculator-fields select:focus-visible {

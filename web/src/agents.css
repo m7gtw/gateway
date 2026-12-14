@@ -17,3 +17,13 @@
   padding: 12px;
   font-size: 12px;
 }
+
+/* Which protocols are off, under the page's heading and before its list. */
+.agents-off {
+  margin: -8px 0 24px;
+  font-size: 13px;
+  color: var(--color-text-soft);
+}
+.agents-off p {
+  margin: 0 0 4px;
+}

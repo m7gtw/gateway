@@ -41,7 +41,7 @@ import {
 } from "./TraceChart";
 import { tabKeys } from "./tabKeys";
 import { QueryBar } from "./QueryBar";
-import { ScopeTabs } from "./SessionsPage";
+import { ScopeTabs, TracesHeading } from "./SessionsPage";
 import { SavedViewsMenu } from "./SavedViews";
 import {
   catalogueOf,
@@ -899,6 +899,7 @@ export function TracesPage({
           openRow(cursor);
       }}
     >
+      <TracesHeading />
       <div className="traces-head">
         <ScopeTabs
           config={config}

@@ -14,6 +14,11 @@
   margin: 8px 0;
   font-size: 22px;
 }
+/* A title straight in the panel (Team MCP) keeps the heading block's gap
+   to the form under it, not 8 px on its first label. */
+.mcp-execution > h2 {
+  margin-bottom: 20px;
+}
 .mcp-execution p {
   color: var(--color-text-soft);
   line-height: 1.55;
@@ -49,6 +54,11 @@
   resize: vertical;
   font-family: ui-monospace, monospace;
   line-height: 1.6;
+}
+/* A note is the console's small text wherever it is used, not the
+   browser's 16px outside the execution panel. */
+.mcp-execution-note {
+  font-size: 12px;
 }
 .mcp-execution .mcp-execution-note {
   font-size: 12px;

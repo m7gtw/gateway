@@ -278,8 +278,9 @@
   border: 1px solid var(--color-line-strong);
   background: transparent;
   color: inherit;
+  min-height: var(--size-tap-target);
   border-radius: 999px;
-  padding: 6px 10px;
+  padding: 0 12px;
   font: inherit;
   font-size: 12px;
   cursor: pointer;
@@ -298,9 +299,10 @@
   box-shadow: 0 6px 18px var(--color-shadow-a4d);
 }
 .tab-strip-menu button {
+  min-height: var(--size-tap-target);
   border: 0;
   border-radius: 6px;
-  padding: 8px 10px;
+  padding: 0 10px;
   background: transparent;
   color: var(--color-text);
   font: inherit;

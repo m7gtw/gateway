@@ -45,6 +45,17 @@
   color: var(--color-text-soft);
   margin-bottom: 14px;
 }
+/* A checkbox sits on its label's line, not above it, and the whole line is
+   the 44 px target. */
+.usage-tags-page label:has(> input[type="checkbox"]) {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--size-tap-target);
+}
+.usage-tags-page label > input[type="checkbox"] {
+  margin: 0;
+}
 /* The fact grids of the customer portal and the attribution groups hold
    fields too: without this they kept the browser's own look. */
 .usage-tags-page textarea,
@@ -54,7 +65,7 @@
 .usage-tag-facts textarea {
   width: 100%;
   min-width: 0;
-  min-height: 40px;
+  min-height: var(--size-tap-target);
   box-sizing: border-box;
   background: var(--color-surface);
   color: var(--color-text);

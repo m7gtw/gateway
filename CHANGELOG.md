@@ -4,6 +4,14 @@ Every notable change to m7gtw, in the [Keep a Changelog](https://keepachangelog.
 
 ## [Unreleased]
 
+## [0.1.7] - 2026-12-14
+
+### Changed
+
+- **The console's desktop frame fits the window.** From 851 px wide the document no longer scrolls: the navigation rail and the content column are both as tall as the window on every page, the top bar stays at the top, and only the content scrolls. Before, the document scrolled and a long page was taller than the rail beside it. Page Up, Page Down, Home, End, Space and the arrow keys scroll the content when nothing is focused. At 850 px and below nothing changes: the rail is a drawer and the document scrolls. ([console](https://m7gtw.com/docs/features/console/#layout))
+- **Console text no longer shows through the top bar.** On desktop a scrolled page ran under the top bar's glass and in the gap above it, so the bar's text sat over the page's; the page now scrolls in its own area below the bar. Errors look the same on every page (Agents, Agent usage, Budget & TPM, Plans & entitlements, Data governance, Metadata retention, Rate policies), Agent usage and Agents have the standard page heading, those governance pages use the console's body size, the Proxy pools, Custom role ceilings and My MCP credentials panels have their padding, the feature-flag list of Settings & sources takes the page's width with 44 px actions, the Evals sections, API reference groups, Agent runs filters, Skill registry search and Budget & TPM tabs are 44 px tall, the Model catalog's selects have their arrow, the Customer portal's checkboxes sit beside their labels, and the rail's menu fades at its top edge when scrolled. ([console](https://m7gtw.com/docs/features/console/#layout))
+- **Console controls that were smaller than the rest.** The scope switches of Traces and Agent runs, the view tabs of Traces, the "Count these rows by" field of Request logs and the sort, order and page-size fields of the identity lists are now 44 px tall like every other control. A file field (Playground, Customer portal) shows the console's secondary button instead of the browser's small gray one. The buttons under the MCP registry's discovery and execution-trail forms and Team MCP's proposal form no longer sit on the last field's border. Every field is now 44 px tall (it was 40 to 43 on Usage, Console users, Customer portal, Data governance, Team MCP, MCP registry, the Model catalog's calculator and Playground), and so are the icon buttons of Logs, Traces and Agent runs, the Reload buttons of Settings & sources, the row buttons of Usage, a request log row's open buttons, the folding heads of Logs, Model catalog and Settings & sources, and the Playground's actions. Traces and Agent runs open with the standard page heading, in a compact form; the Span store and OTLP ingest settings of Request logs are panels of their own after the results instead of sitting inside them; the invitation test address of Console users is labelled over its field like the rest of the form; Request logs' "Count these rows by" label and the Team MCP proposal title no longer touch the field under or beside them; and the Data governance legal hold button sits on its fields' line. ([console](https://m7gtw.com/docs/features/console/#layout))
+
 ## [0.1.6] - 2026-12-12
 
 ### Added
@@ -164,7 +172,8 @@ Every notable change to m7gtw, in the [Keep a Changelog](https://keepachangelog.
 - Community Edition under the Apache License 2.0; the Enterprise Edition (the code under `ee/`) under the m7gtw Enterprise License, with a licence key in production ([editions](https://m7gtw.com/docs/operate/editions/)).
 - A multi-platform container image (linux/amd64 and linux/arm64), signed keyless with its SBOM and build provenance attested, and the Helm chart at the same version ([verifying a release image](https://m7gtw.com/docs/operate/operations/#verifying-a-release-image)).
 
-[Unreleased]: https://github.com/m7gtw/gateway/compare/v0.1.6...HEAD
+[Unreleased]: https://github.com/m7gtw/gateway/compare/v0.1.7...HEAD
+[0.1.7]: https://github.com/m7gtw/gateway/compare/v0.1.6...v0.1.7
 [0.1.6]: https://github.com/m7gtw/gateway/compare/v0.1.5...v0.1.6
 [0.1.5]: https://github.com/m7gtw/gateway/compare/v0.1.4...v0.1.5
 [0.1.4]: https://github.com/m7gtw/gateway/compare/v0.1.0...v0.1.4

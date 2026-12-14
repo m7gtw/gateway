@@ -12,7 +12,12 @@
 /* Own static credentials; one row per server, wrapping on phones. */
 .mcp-user-credentials {
   margin-top: 18px;
+  /* A panel has no padding of its own: the title and notes sat on its edge. */
+  padding: 22px;
   min-width: 0;
+}
+.mcp-user-credentials h2 {
+  margin-top: 0;
 }
 .mcp-user-credential-row {
   display: flex;

@@ -250,6 +250,7 @@ for (const width of [1440, 390])
       for (const table of document.querySelectorAll(".table-scroll"))
         table.scrollLeft = 0;
       window.scrollTo(0, 0);
+      document.querySelector(".main > .page-scroll")?.scrollTo(0, 0);
     });
     await page.screenshot({
       path: `test-results/organization-entitlements-${width}.png`,

@@ -177,6 +177,16 @@ export function AgentRunsPage({
 
   return (
     <div className="traces-page agent-runs-page">
+      <div className="page-heading compact">
+        <div>
+          <div className="eyebrow violet">OBSERVABILITY / AGENTS</div>
+          <h1>Agent runs</h1>
+          <p>
+            Each run an agent made through the gateway, with its subagents, tool
+            calls, tokens and cost.
+          </p>
+        </div>
+      </div>
       <div className="traces-head agent-runs-head">
         <div
           className="span-toggle"

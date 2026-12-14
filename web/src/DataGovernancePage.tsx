@@ -126,6 +126,7 @@ export function auditChainIndicator(s: AuditChainStatus): {
 function AuditChainSection({ csrf }: { csrf: string }) {
   const [state, setState] = useState<AuditChainStatus | null>(null);
   const [message, setMessage] = useState(""),
+    [failed, setFailed] = useState(""),
     [busy, setBusy] = useState(false);
   const alive = useRef(true);
   async function load() {
@@ -133,7 +134,7 @@ function AuditChainSection({ csrf }: { csrf: string }) {
       const data = await api<AuditChainStatus>("/audit-chain");
       if (alive.current) setState(data);
     } catch (e) {
-      if (alive.current) setMessage((e as Error).message);
+      if (alive.current) setFailed((e as Error).message);
     }
   }
   useEffect(() => {
@@ -146,6 +147,7 @@ function AuditChainSection({ csrf }: { csrf: string }) {
   async function verify() {
     setBusy(true);
     setMessage("");
+    setFailed("");
     try {
       const r = await api<{
         status: string;
@@ -177,7 +179,7 @@ function AuditChainSection({ csrf }: { csrf: string }) {
       );
       await load();
     } catch (e) {
-      if (alive.current) setMessage((e as Error).message);
+      if (alive.current) setFailed((e as Error).message);
     } finally {
       if (alive.current) setBusy(false);
     }
@@ -208,6 +210,11 @@ function AuditChainSection({ csrf }: { csrf: string }) {
           <RefreshCw size={14} /> Verify now
         </button>
       </div>
+      {failed && (
+        <p className="error-banner" role="alert">
+          {failed}
+        </p>
+      )}
       {message && (
         <p className="retention-preview" role="status">
           {message}
@@ -287,14 +294,15 @@ function HoldsSection({
     [releasing, setReleasing] = useState(""),
     [releaseReason, setReleaseReason] = useState(""),
     [message, setMessage] = useState(""),
-    [busy, setBusy] = useState(false);
+    [busy, setBusy] = useState(false),
+    [failed, setFailed] = useState("");
   const alive = useRef(true);
   async function load() {
     try {
       const data = await api<{ holds: LegalHold[] }>("/legal-holds");
       if (alive.current) setHolds(data.holds);
     } catch (e) {
-      if (alive.current) setMessage((e as Error).message);
+      if (alive.current) setFailed((e as Error).message);
     }
   }
   useEffect(() => {
@@ -307,6 +315,7 @@ function HoldsSection({
   async function place() {
     setBusy(true);
     setMessage("");
+    setFailed("");
     try {
       await api(
         "/legal-holds",
@@ -321,7 +330,7 @@ function HoldsSection({
       await load();
       onChange();
     } catch (e) {
-      setMessage((e as Error).message);
+      setFailed((e as Error).message);
     } finally {
       setBusy(false);
     }
@@ -329,6 +338,7 @@ function HoldsSection({
   async function release(id: string) {
     setBusy(true);
     setMessage("");
+    setFailed("");
     try {
       await api(
         `/legal-holds/${id}/release`,
@@ -341,7 +351,7 @@ function HoldsSection({
       await load();
       onChange();
     } catch (e) {
-      setMessage((e as Error).message);
+      setFailed((e as Error).message);
     } finally {
       setBusy(false);
     }
@@ -361,6 +371,11 @@ function HoldsSection({
           </p>
         </div>
       </div>
+      {failed && (
+        <p className="error-banner" role="alert">
+          {failed}
+        </p>
+      )}
       {message && (
         <p className="retention-preview" role="status">
           {message}
@@ -501,6 +516,7 @@ function AuditRetentionSection({ csrf, tick }: { csrf: string; tick: number }) {
     [revert, setRevert] = useState(false),
     [confirmed, setConfirmed] = useState(false),
     [message, setMessage] = useState(""),
+    [failed, setFailed] = useState(""),
     [busy, setBusy] = useState(false);
   const alive = useRef(true);
   async function load() {
@@ -510,7 +526,7 @@ function AuditRetentionSection({ csrf, tick }: { csrf: string; tick: number }) {
       setView(data);
       setPreview(null);
     } catch (e) {
-      if (alive.current) setMessage((e as Error).message);
+      if (alive.current) setFailed((e as Error).message);
     }
   }
   useEffect(() => {
@@ -522,17 +538,19 @@ function AuditRetentionSection({ csrf, tick }: { csrf: string; tick: number }) {
   }, [tick]);
   async function inspect() {
     setMessage("");
+    setFailed("");
     try {
       const data = await api<AuditRetentionPreview>("/audit-retention/preview");
       if (alive.current) setPreview(data);
     } catch (e) {
-      if (alive.current) setMessage((e as Error).message);
+      if (alive.current) setFailed((e as Error).message);
     }
   }
   async function save() {
     if (!view || !draft) return;
     setBusy(true);
     setMessage("");
+    setFailed("");
     try {
       await api(
         "/audit-retention",
@@ -553,7 +571,7 @@ function AuditRetentionSection({ csrf, tick }: { csrf: string; tick: number }) {
       );
       await load();
     } catch (e) {
-      setMessage((e as Error).message);
+      setFailed((e as Error).message);
     } finally {
       setBusy(false);
     }
@@ -562,9 +580,9 @@ function AuditRetentionSection({ csrf, tick }: { csrf: string; tick: number }) {
     return (
       <section className="panel retention-panel" aria-label="Audit retention">
         <h2>Audit retention</h2>
-        {message ? (
-          <p className="retention-error" role="alert">
-            {message}
+        {failed ? (
+          <p className="error-banner" role="alert">
+            {failed}
           </p>
         ) : (
           <p role="status">Loading audit retention…</p>
@@ -644,6 +662,11 @@ function AuditRetentionSection({ csrf, tick }: { csrf: string; tick: number }) {
           </button>
         </div>
       </div>
+      {failed && (
+        <p className="error-banner" role="alert">
+          {failed}
+        </p>
+      )}
       {message && (
         <p className="retention-preview" role="status">
           {message}
@@ -784,7 +807,7 @@ function AuditRetentionSection({ csrf, tick }: { csrf: string; tick: number }) {
             </div>
           )}
           {problem && (
-            <p className="retention-error" role="alert">
+            <p className="error-banner" role="alert">
               {problem}
             </p>
           )}
@@ -867,6 +890,7 @@ function EndUserDeletionSection({
     [confirmed, setConfirmed] = useState(false),
     [jobs, setJobs] = useState<EndUserJob[] | null>(null),
     [message, setMessage] = useState(""),
+    [failed, setFailed] = useState(""),
     [busy, setBusy] = useState(false);
   const alive = useRef(true);
   async function load() {
@@ -874,7 +898,7 @@ function EndUserDeletionSection({
       const data = await api<{ jobs: EndUserJob[] }>("/end-user-deletions");
       if (alive.current) setJobs(data.jobs);
     } catch (e) {
-      if (alive.current) setMessage((e as Error).message);
+      if (alive.current) setFailed((e as Error).message);
     }
   }
   useEffect(() => {
@@ -893,6 +917,7 @@ function EndUserDeletionSection({
   async function submit(dryRun: boolean) {
     setBusy(true);
     setMessage("");
+    setFailed("");
     try {
       const out = await api<EndUserDryRun | EndUserJob>(
         "/end-user-deletions",
@@ -919,7 +944,7 @@ function EndUserDeletionSection({
         await load();
       }
     } catch (e) {
-      setMessage((e as Error).message);
+      setFailed((e as Error).message);
     } finally {
       setBusy(false);
     }
@@ -940,6 +965,11 @@ function EndUserDeletionSection({
           </p>
         </div>
       </div>
+      {failed && (
+        <p className="error-banner" role="alert">
+          {failed}
+        </p>
+      )}
       {message && (
         <p className="retention-preview" role="status">
           {message}
@@ -1028,7 +1058,7 @@ function EndUserDeletionSection({
             </div>
           </dl>
           {dry?.blocked_by_legal_hold ? (
-            <p className="retention-error" role="alert">
+            <p className="error-banner" role="alert">
               An active legal hold blocks deletion.
             </p>
           ) : (

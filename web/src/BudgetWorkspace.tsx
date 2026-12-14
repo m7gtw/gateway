@@ -54,18 +54,14 @@ function BudgetWorkspaceSession({
   ];
   return (
     <div className="budget-workspace">
-      <div
-        role="tablist"
-        aria-label="Budget workspace"
-        className="budget-workspace-tabs"
-      >
+      <div role="tablist" aria-label="Budget workspace" className="page-tabs">
         {tabs.map((item) => (
           <button
             key={item.id}
             type="button"
             role="tab"
             aria-selected={tab === item.id}
-            className={tab === item.id ? "selected" : ""}
+            className={tab === item.id ? "active" : ""}
             onClick={() => setTab(item.id)}
           >
             {item.label}

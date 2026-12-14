@@ -63,3 +63,17 @@
     padding: 14px;
   }
 }
+
+/* The proxy pools panel holds free text, a notice and tables: the panel's
+   padding, with its head and help inside it rather than on the edge, and
+   room before the tabs under it. */
+.proxy-pools-panel {
+  margin-bottom: 24px;
+  padding: 20px 22px 22px;
+}
+.proxy-pools-panel .panel-head {
+  padding: 0;
+}
+.proxy-pools-panel .feature-help {
+  margin: 8px 0 0;
+}

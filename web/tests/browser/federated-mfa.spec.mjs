@@ -1,6 +1,7 @@
 import { test, expect } from "./audited.mjs";
 import { fixtures } from "./fixtures.mjs";
 import { mfaCatalog } from "../federatedMFAFixtures.mjs";
+import { scrollBelow } from "./page-scroll.mjs";
 async function open(
   page,
   { mode = "success", viewer = false, drift = false } = {},
@@ -184,9 +185,7 @@ for (const width of [1440, 390])
         () => document.documentElement.scrollWidth <= innerWidth,
       ),
     ).toBe(true);
-    await row.evaluate((el) =>
-      scrollTo(0, scrollY + el.getBoundingClientRect().top - 90),
-    );
+    await row.evaluate(scrollBelow, 90);
     await page.screenshot({ path: info.outputPath(`mfa-editor-${width}.png`) });
     await p
       .getByRole("button", { name: "Save MFA requirements", exact: true })

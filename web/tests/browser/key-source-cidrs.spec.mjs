@@ -2,6 +2,7 @@ import { test, expect } from "./audited.mjs";
 import { openManage } from "./row-menu.mjs";
 import { fixtures } from "./fixtures.mjs";
 import parameterCatalog from "../../src/parameterCatalog.generated.json" with { type: "json" };
+import { scrollBelow } from "./page-scroll.mjs";
 
 async function open(
   page,
@@ -206,10 +207,7 @@ for (const width of [1440, 390])
       allowed_source_cidrs: ["2001:db8::/64"],
     });
     expect(writes[0].csrf).toBe("synthetic-csrf");
-    await panel.evaluate((e) => {
-      e.scrollIntoView({ block: "start" });
-      window.scrollBy(0, -88);
-    });
+    await panel.evaluate(scrollBelow, 88);
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,

@@ -161,7 +161,7 @@
   align-items: center;
   justify-content: center;
   gap: 7px;
-  min-height: 38px;
+  min-height: var(--size-tap-target);
   border-radius: 8px;
   padding: 9px 14px;
 }
@@ -590,6 +590,7 @@
   font-size: 13px;
 }
 .identity-message.ok {
+  border-color: var(--color-success-a66);
   background: var(--color-success-low);
   color: var(--color-success-text);
 }

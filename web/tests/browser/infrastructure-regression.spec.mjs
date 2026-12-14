@@ -8,6 +8,7 @@ const consoleCatalogVersion = /parameter_catalog_version=(\d+)/.exec(
   fs.readFileSync(new URL("../../src/api.ts", import.meta.url), "utf8"),
 )[1];
 import parameterCatalog from "../../src/parameterCatalog.generated.json" with { type: "json" };
+import { scrollBelow } from "./page-scroll.mjs";
 
 // The Infrastructure panel stays within 800 px. At 390 px only, the
 // database row's engine source (value and source) can wrap its detail
@@ -470,9 +471,11 @@ for (const width of [1440, 390]) {
       await infra.evaluate((element) => element.getBoundingClientRect().height),
     ).toBeLessThan(panelHeightBudget(page));
     if (width === 1440) {
+      // The flag list takes the page's width, the other panels follow it.
       const placement = await page
         .locator(".settings-grid")
         .evaluate((grid) => {
+          const box = grid.getBoundingClientRect();
           const flags = grid
             .querySelector(":scope > .settings-panel")
             .getBoundingClientRect();
@@ -480,12 +483,12 @@ for (const width of [1440, 390]) {
             .querySelector(".settings-side")
             .getBoundingClientRect();
           return {
-            topDifference: Math.abs(flags.top - side.top),
-            sideBeforeFlagsEnd: side.top < flags.bottom,
+            widthDifference: Math.abs(flags.width - box.width),
+            sideAfterFlags: side.top >= flags.bottom,
           };
         });
-      expect(placement.topDifference).toBeLessThan(2);
-      expect(placement.sideBeforeFlagsEnd).toBe(true);
+      expect(placement.widthDifference).toBeLessThan(2);
+      expect(placement.sideAfterFlags).toBe(true);
     }
     expect(await infra.innerText()).not.toMatch(
       /postgres:\/\/|redis:\/\/|\.rds\.amazonaws|DATABASE_URL|CA_FILE|\/run\/secrets/,
@@ -1002,9 +1005,7 @@ for (const width of [1440, 390]) {
         () => document.documentElement.scrollWidth <= innerWidth,
       ),
     ).toBe(true);
-    await infra.evaluate((el) =>
-      scrollTo(0, Math.floor(scrollY + el.getBoundingClientRect().top - 110)),
-    );
+    await infra.evaluate(scrollBelow, 110);
     await page.screenshot({
       path: testInfo.outputPath(`pool-zero-${width}.png`),
     });
@@ -1077,9 +1078,7 @@ for (const width of [1440, 390]) {
         await infra.evaluate((el) => el.getBoundingClientRect().height),
       ).toBeLessThan(panelHeightBudget(page));
     }
-    await infra.evaluate((el) =>
-      scrollTo(0, Math.floor(scrollY + el.getBoundingClientRect().top - 110)),
-    );
+    await infra.evaluate(scrollBelow, 110);
     await page.screenshot({
       path: testInfo.outputPath(`pool-unavailable-${width}.png`),
     });
@@ -1181,9 +1180,7 @@ for (const width of [1440, 390]) {
       await infra.evaluate((el) => el.getBoundingClientRect().height),
     ).toBeLessThan(panelHeightBudget(page));
     await expect(dialog).toHaveCount(0);
-    await infra.evaluate((el) =>
-      scrollTo(0, Math.floor(scrollY + el.getBoundingClientRect().top - 110)),
-    );
+    await infra.evaluate(scrollBelow, 110);
     await page.screenshot({
       path: testInfo.outputPath(`network-collapsed-${width}.png`),
     });
@@ -1573,9 +1570,7 @@ for (const width of [1440, 390]) {
       await infra.evaluate((el) => el.getBoundingClientRect().height),
     ).toBeLessThan(panelHeightBudget(page));
     await expect(dialog).toHaveCount(0);
-    await infra.evaluate((el) =>
-      scrollTo(0, Math.floor(scrollY + el.getBoundingClientRect().top - 110)),
-    );
+    await infra.evaluate(scrollBelow, 110);
     await page.screenshot({
       path: testInfo.outputPath(`postgres-collapsed-${width}.png`),
     });
@@ -2069,9 +2064,7 @@ for (const width of [1440, 390]) {
         exact: true,
       }),
     ).toHaveCount(1);
-    await infra.evaluate((el) =>
-      scrollTo(0, Math.floor(scrollY + el.getBoundingClientRect().top - 110)),
-    );
+    await infra.evaluate(scrollBelow, 110);
     await page.screenshot({
       path: testInfo.outputPath(`logging-inline-${width}.png`),
     });
@@ -2172,9 +2165,7 @@ for (const width of [1440, 390]) {
         ),
       ).toBe(true);
     }
-    await infra.evaluate((el) =>
-      scrollTo(0, Math.floor(scrollY + el.getBoundingClientRect().top - 110)),
-    );
+    await infra.evaluate(scrollBelow, 110);
     await page.screenshot({
       path: testInfo.outputPath(`logging-unavailable-${width}.png`),
     });
@@ -2529,9 +2520,7 @@ for (const width of [1440, 390]) {
         () => document.documentElement.scrollWidth <= innerWidth,
       ),
     ).toBe(true);
-    await infra.evaluate((el) =>
-      scrollTo(0, Math.floor(scrollY + el.getBoundingClientRect().top - 110)),
-    );
+    await infra.evaluate(scrollBelow, 110);
     await page.screenshot({
       path: testInfo.outputPath(`pool-registry-V3-${width}.png`),
     });
@@ -2692,9 +2681,7 @@ for (const width of [1440, 390]) {
         () => document.documentElement.scrollWidth <= innerWidth,
       ),
     ).toBe(true);
-    await infra.evaluate((el) =>
-      scrollTo(0, Math.floor(scrollY + el.getBoundingClientRect().top - 110)),
-    );
+    await infra.evaluate(scrollBelow, 110);
     await page.screenshot({
       path: testInfo.outputPath(`admission-registry-V5-${width}.png`),
     });

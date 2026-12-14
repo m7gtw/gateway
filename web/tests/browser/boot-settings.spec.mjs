@@ -8,6 +8,7 @@ const consoleCatalogVersion = /parameter_catalog_version=(\d+)/.exec(
   fs.readFileSync(new URL("../../src/api.ts", import.meta.url), "utf8"),
 )[1];
 import parameterCatalog from "../../src/parameterCatalog.generated.json" with { type: "json" };
+import { scrollBelow } from "./page-scroll.mjs";
 
 const rows = () => [
   {
@@ -334,9 +335,7 @@ for (const width of [1440, 390]) {
         () => document.documentElement.scrollWidth <= innerWidth,
       ),
     ).toBe(true);
-    await card.evaluate((el) =>
-      scrollTo(0, scrollY + el.getBoundingClientRect().top - 110),
-    );
+    await card.evaluate(scrollBelow, 110);
     const boxes = await card.locator("tbody tr").evaluateAll((elements) =>
       elements.map((el) => {
         const box = el.getBoundingClientRect();
@@ -445,9 +444,7 @@ for (const width of [1440, 390]) {
       }),
     ).toHaveCount(8);
     await expect(card).not.toContainText(/PRIVATE_|45s|Environment|YAML/);
-    await card.evaluate((el) =>
-      scrollTo(0, scrollY + el.getBoundingClientRect().top - 110),
-    );
+    await card.evaluate(scrollBelow, 110);
     await page.screenshot({
       path: testInfo.outputPath(`boot-settings-unavailable-${width}.png`),
     });
@@ -662,9 +659,7 @@ for (const width of [1440, 390]) {
         exact: true,
       }),
     ).toContainText("Derived from listen");
-    await card.evaluate((el) =>
-      scrollTo(0, Math.floor(scrollY + el.getBoundingClientRect().top - 110)),
-    );
+    await card.evaluate(scrollBelow, 110);
     const box = await card.evaluate((el) => {
       const r = el.getBoundingClientRect();
       return { top: r.top, bottom: r.bottom, left: r.left, right: r.right };
@@ -707,9 +702,7 @@ for (const width of [1440, 390]) {
           .getByRole("row", { name: /Shutdown timeout/ })
           .getByRole("cell", { name: sourceName, exact: true }),
       ).toHaveCount(1);
-      await card.evaluate((el) =>
-        scrollTo(0, Math.floor(scrollY + el.getBoundingClientRect().top - 110)),
-      );
+      await card.evaluate(scrollBelow, 110);
       await page.screenshot({
         path: testInfo.outputPath(`lifecycle-${source}-${width}.png`),
       });
@@ -796,9 +789,7 @@ for (const width of [1440, 390]) {
         }),
       ).toContainText("Derived from listen");
     }
-    await card.evaluate((el) =>
-      scrollTo(0, Math.floor(scrollY + el.getBoundingClientRect().top - 110)),
-    );
+    await card.evaluate(scrollBelow, 110);
     await page.screenshot({
       path: testInfo.outputPath(`lifecycle-unavailable-${width}.png`),
     });
@@ -875,9 +866,7 @@ for (const width of [1440, 390]) {
       ).toContainText("45s");
       // The summary itself is brought to the top: on a phone the four
       // stacked listener rows leave it below the first screen.
-      await summary.evaluate((el) =>
-        scrollTo(0, scrollY + el.getBoundingClientRect().top - 120),
-      );
+      await summary.evaluate(scrollBelow, 120);
       const box = await summary.evaluate((el) => {
         const r = el.getBoundingClientRect();
         return { top: r.top, bottom: r.bottom, left: r.left, right: r.right };
@@ -955,9 +944,7 @@ for (const width of [1440, 390]) {
         card.getByRole("row", { name: /Request read timeout/ }),
       ).toContainText("45s");
     }
-    await card.evaluate((el) =>
-      scrollTo(0, scrollY + el.getBoundingClientRect().top - 110),
-    );
+    await card.evaluate(scrollBelow, 110);
     await page.screenshot({
       path: testInfo.outputPath(`healthcheck-unavailable-${width}.png`),
     });
@@ -1033,9 +1020,7 @@ for (const width of [1440, 390]) {
         .getByRole("region", { name: "Lifecycle settings", exact: true })
         .getByRole("rowheader"),
     ).toHaveCount(2);
-    await card.evaluate((el) =>
-      scrollTo(0, Math.floor(scrollY + el.getBoundingClientRect().top - 110)),
-    );
+    await card.evaluate(scrollBelow, 110);
     const box = await card.evaluate((el) => {
       const r = el.getBoundingClientRect();
       return { top: r.top, bottom: r.bottom, left: r.left, right: r.right };
@@ -1097,9 +1082,7 @@ for (const width of [1440, 390]) {
           ? "Memory share is active"
           : "Memory share is retained and inactive",
       );
-      await card.evaluate((el) =>
-        scrollTo(0, Math.floor(scrollY + el.getBoundingClientRect().top - 110)),
-      );
+      await card.evaluate(scrollBelow, 110);
       await page.screenshot({
         path: testInfo.outputPath(`runtime-${name}-${width}.png`),
       });
@@ -1193,9 +1176,7 @@ for (const width of [1440, 390]) {
         page.getByRole("region", { name: "Lifecycle settings", exact: true }),
       ).toContainText("0s");
     }
-    await card.evaluate((el) =>
-      scrollTo(0, Math.floor(scrollY + el.getBoundingClientRect().top - 110)),
-    );
+    await card.evaluate(scrollBelow, 110);
     await page.screenshot({
       path: testInfo.outputPath(`runtime-unavailable-${width}.png`),
     });

@@ -1,6 +1,7 @@
 import { test, expect } from "./audited.mjs";
 import { fixtures } from "./fixtures.mjs";
 import { skillFixture } from "./skill-fixture.mjs";
+import { scrollPageTop } from "./page-scroll.mjs";
 async function setup(
   page,
   { admin = false, ceiling = true, empty = true } = {},
@@ -131,7 +132,7 @@ for (const width of [1440, 390])
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBeLessThanOrEqual(width + 1);
-    await page.evaluate(() => window.scrollTo(0, 0));
+    await scrollPageTop(page);
     await page.screenshot({
       path: test.info().outputPath(`empty-${width}.png`),
       fullPage: true,
@@ -174,7 +175,7 @@ for (const width of [1440, 390])
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBeLessThanOrEqual(width + 1);
-    await page.evaluate(() => window.scrollTo(0, 0));
+    await scrollPageTop(page);
     await page.screenshot({
       path: test.info().outputPath(`plan-${width}.png`),
       fullPage: true,

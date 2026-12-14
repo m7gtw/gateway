@@ -1,5 +1,6 @@
 import { test, expect } from "./audited.mjs";
 import { fixtures } from "./fixtures.mjs";
+import { scrollPageTop } from "./page-scroll.mjs";
 async function setup(page, { enabled = true, handler } = {}) {
   const config = structuredClone(fixtures.config);
   config.features.request_log_columns = enabled;
@@ -127,7 +128,7 @@ for (const width of [1440, 390])
         parseFloat(getComputedStyle(el).borderRadius),
       ),
     ).toBeGreaterThanOrEqual(8);
-    await page.evaluate(() => window.scrollTo(0, 0));
+    await scrollPageTop(page);
     await page.screenshot({
       path: test.info().outputPath(`log-columns-${width}.png`),
       fullPage: true,

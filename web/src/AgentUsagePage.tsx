@@ -109,8 +109,17 @@ export function AgentUsagePage({ config }: { config: Config }) {
   const valuation = usage?.valuation_shown ?? false;
   return (
     <div className="traces-page agents-page">
-      <div className="traces-head">
-        <h2 className="session-title">Agents</h2>
+      <div className="page-heading">
+        <div>
+          <div className="eyebrow violet">OBSERVABILITY / AGENTS</div>
+          <h1>Agent usage</h1>
+          <p>
+            Agents the client declared with <code>X-Gateway-Agent-Id</code> or a
+            recognized agent run named. A version is the client&apos;s{" "}
+            <code>X-Gateway-Agent-Version</code>, else a fingerprint of the
+            instructions, tools and model it sent.
+          </p>
+        </div>
         <div className="traces-range">
           <select
             aria-label="Time range"
@@ -125,13 +134,11 @@ export function AgentUsagePage({ config }: { config: Config }) {
           </select>
         </div>
       </div>
-      <p className="sessions-note">
-        Agents the client declared with <code>X-Gateway-Agent-Id</code> or a
-        recognized agent run named. A version is the client&apos;s{" "}
-        <code>X-Gateway-Agent-Version</code>, else a fingerprint of the
-        instructions, tools and model it sent.
-      </p>
-      {error && <p className="error-text">{error}</p>}
+      {error && (
+        <p className="error-banner" role="alert">
+          {error}
+        </p>
+      )}
       {usage && <UsageChart usage={usage} />}
       <section className="session-section" aria-label="Recent agents">
         <h3>Recent agents</h3>
@@ -393,7 +400,11 @@ function AgentPanel({
           View sessions
         </a>
       </div>
-      {error && <p className="error-text">{error}</p>}
+      {error && (
+        <p className="error-banner" role="alert">
+          {error}
+        </p>
+      )}
       <ul className="session-results" aria-label="Versions">
         {(versions ?? []).map((v) => (
           <li key={v.version} className="agents-version">

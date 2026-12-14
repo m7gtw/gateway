@@ -1,14 +1,20 @@
+/* The box is its 44 px summary when folded; open, its content keeps the
+   box's bottom padding. */
 .request-log-columns {
   margin: 0 22px 18px;
-  padding: 14px 16px;
+  padding: 0 16px;
   border: 1px solid var(--border);
   border-radius: 12px;
+}
+.request-log-columns[open] {
+  padding-bottom: 14px;
 }
 .request-log-columns summary {
   cursor: pointer;
   font-size: 12px;
   font-weight: 650;
-  padding: 3px 0;
+  line-height: 20px;
+  padding: 12px 0;
 }
 .request-log-columns p {
   font-size: 11px;
@@ -83,5 +89,9 @@
     display: flex;
     justify-content: flex-end;
     padding-top: 0;
+  }
+  /* The card has room for the whole target: no pull into the cell above. */
+  .request-log-table td.log-column-open .row-open {
+    margin: 0;
   }
 }

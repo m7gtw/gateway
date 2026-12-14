@@ -364,9 +364,11 @@ a {
   margin: 0;
   line-height: 1.6;
 }
+/* An icon button is a 44 px target like every other control (Logs,
+   Traces, Agent runs); its glyph stays small inside it. */
 .icon-button {
-  width: 35px;
-  height: 35px;
+  width: var(--size-tap-target);
+  height: var(--size-tap-target);
   display: grid;
   place-items: center;
   border: 1px solid var(--color-line-strong);
@@ -389,15 +391,14 @@ a {
   margin-bottom: 22px;
   flex-wrap: wrap;
 }
+/* The browser's own arrow stays: with `appearance: none` and no arrow drawn
+   in its place, a select read as a text field (Model catalog). */
 .filter-bar select {
-  appearance: none;
   min-width: 125px;
   background: var(--color-surface);
   border: 1px solid var(--color-line-strong);
   border-radius: 7px;
-  padding: 9px 28px 9px 11px;
   color: var(--color-text-body);
-  font-size: 11px;
 }
 .metric-grid {
   display: grid;
@@ -460,10 +461,16 @@ a {
   color: var(--color-text-faint);
   font-size: 10px;
 }
+/* Text inside a panel that no rule sizes reads at the console's body size,
+   13px, not the browser's 16px: notes and messages of some panels were a
+   size larger than the rest of the console (Console users, MCP registry,
+   Settings & sources). A heading left to the browser follows at about the
+   panel title's 19px. */
 .panel {
   background: var(--color-surface-raised);
   border: 1px solid var(--color-line);
   border-radius: 11px;
+  font-size: var(--font-size-xs);
 }
 .panel-head {
   display: flex;
@@ -472,6 +479,11 @@ a {
   padding: 20px 22px 0;
   gap: 14px;
   flex-wrap: wrap;
+}
+/* A panel that folds opens from its head: a 44 px target like any
+   control (Settings & sources). */
+summary.panel-head {
+  min-height: var(--size-tap-target);
 }
 .panel-head h3 {
   font-size: 14px;
@@ -567,10 +579,16 @@ tbody tr {
 tbody tr:hover {
   background: var(--color-surface-raised);
 }
+/* A row's open buttons are 44 px targets around a 16 px icon; the negative
+   margin keeps the row as tall as its text, inside the cell's padding. */
 .row-open {
   display: inline-grid;
   place-items: center;
+  min-width: var(--size-tap-target);
+  min-height: var(--size-tap-target);
+  margin: -12px 0;
   border: 0;
+  border-radius: 50%;
   background: transparent;
   color: var(--color-text-soft);
   padding: 2px;
@@ -805,10 +823,13 @@ code {
   color: var(--color-info-text);
   flex: none;
 }
+/* One column: the flag list is some ninety rows, and beside the shorter
+   panels it ran on at half the page's width below them. The panels follow
+   it at the full width. */
 .settings-grid {
   display: grid;
   gap: 18px;
-  grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr);
+  grid-template-columns: minmax(0, 1fr);
 }
 .settings-side {
   display: flex;
@@ -905,22 +926,6 @@ code {
   align-items: center;
   gap: 7px;
   flex: none;
-}
-.feature-action {
-  padding: 6px 9px;
-  color: var(--color-text-body);
-  background: var(--color-surface-strong);
-  border: 1px solid var(--color-line-strong);
-  border-radius: 8px;
-  font-size: 10px;
-  cursor: pointer;
-}
-.feature-action:hover:not(:disabled) {
-  background: var(--color-surface-strong);
-}
-.feature-action:disabled {
-  opacity: 0.5;
-  cursor: default;
 }
 .feature-rollout {
   color: var(--color-text-faint);
@@ -1035,6 +1040,17 @@ code {
   background: var(--color-danger-low);
   border: 1px solid var(--color-danger-a66);
   color: var(--color-danger-text);
+}
+/* A failure written as a bare paragraph with role="alert" is the same
+   callout, not plain text in the body's color. */
+.content p[role="alert"]:not([class]) {
+  padding: 12px 14px;
+  border: 1px solid var(--color-danger-a66);
+  border-radius: 8px;
+  background: var(--color-danger-low);
+  color: var(--color-danger-text);
+  font-size: 11px;
+  overflow-wrap: anywhere;
 }
 .success-banner {
   background: var(--color-success-low);
@@ -1584,6 +1600,41 @@ code {
   overflow-y: auto;
   min-height: 0;
   scrollbar-width: thin;
+  /* A wheel or a swipe that takes the menu to its end stops there instead of
+     moving the page beside it (the keys: shellScroll.ts). */
+  overscroll-behavior: contain;
+  /* When the menu is taller than the rail it scrolls: its edge above the
+     footer fades instead of cutting a label in half, and the room below
+     the last item lets that item scroll clear of the fade. Scrolled from
+     its top, its top edge fades the same way (App.tsx marks it); at the
+     top it does not, so the first label is drawn whole. */
+  padding-bottom: 24px;
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    var(--color-text) calc(100% - 24px),
+    transparent
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    var(--color-text) calc(100% - 24px),
+    transparent
+  );
+}
+.sidebar nav[data-scrolled] {
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    var(--color-text) 24px,
+    var(--color-text) calc(100% - 24px),
+    transparent
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    var(--color-text) 24px,
+    var(--color-text) calc(100% - 24px),
+    transparent
+  );
 }
 .sidebar-bottom {
   flex: none;
@@ -1709,6 +1760,15 @@ code {
 .log-pagination button:disabled {
   opacity: 0.4;
 }
+/* The request log's settings panels (span store, OTLP ingest), after the
+   list and its pages, with the page's gap between panels. */
+.log-settings {
+  display: grid;
+  gap: 16px;
+}
+.log-settings > .span-store-panel {
+  margin: 0;
+}
 .activity-panel .panel-head {
   padding-bottom: 18px;
 }
@@ -1767,6 +1827,11 @@ code {
 }
 .identity-actions {
   margin-bottom: 18px;
+}
+/* A form's buttons sit clear of the fields above them, not on the last
+   field's border (MCP registry, Team MCP). */
+.mcp-execution-grid + .identity-actions {
+  margin-top: 16px;
 }
 .identity-actions span,
 .identity-form-foot span {
@@ -1830,7 +1895,8 @@ code {
 }
 .identity-grid input,
 .identity-grid select,
-.identity-grid textarea {
+.identity-grid textarea,
+.invitation-test input {
   width: 100%;
   min-width: 0;
   border: 1px solid var(--color-line-strong);
@@ -1983,8 +2049,26 @@ fieldset.attribution-fields > small {
   padding-top: 17px;
   margin-top: 16px;
 }
+/* The invitation test's address is a field like the form's above it: its
+   label over it with the same gap, the button on the field's line. */
+.invitation-test {
+  align-items: flex-end;
+}
+.invitation-test label {
+  display: flex;
+  flex: 1 1 280px;
+  flex-direction: column;
+  gap: 7px;
+  max-width: 420px;
+  color: var(--color-text-soft);
+  font-size: 11px;
+  font-weight: 700;
+}
+/* The error box of the forms and lists draws the error banner's box: the
+   fill with its quiet border (error-states.md). */
 .identity-message {
   padding: 11px 14px;
+  border: 1px solid var(--color-danger-a66);
   border-radius: 8px;
   background: var(--color-danger-low);
   color: var(--color-danger-text);
@@ -2020,6 +2104,10 @@ fieldset.attribution-fields > small {
 }
 .identity-list {
   overflow: hidden;
+}
+/* The users list is followed by the Invitations panel, which it touched. */
+.console-users-list {
+  margin-bottom: 20px;
 }
 /* Header and rows read one column template: the header used
    plain fr tracks and the rows minmax(0, fr) ones with another last track,
@@ -2156,11 +2244,14 @@ fieldset.attribution-fields > small {
   margin: 6px 0 0;
 }
 .endpoint-tabs button {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--size-tap-target);
   border: 1px solid var(--color-line-strong);
   border-radius: 9px;
   background: var(--color-surface-raised);
   color: var(--color-text-soft);
-  padding: 10px 14px;
+  padding: 0 14px;
   font-size: 11px;
 }
 .endpoint-tabs button.active {
@@ -2367,14 +2458,10 @@ fieldset.attribution-fields > small {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
 }
+/* The search takes the row under the selects; its size, text and
+   placeholder are the filter field's (theme.css). */
 .external-catalog .filter-bar input {
   grid-column: 1 / -1;
-  background: var(--color-surface);
-  border: 1px solid var(--color-line-strong);
-  border-radius: 7px;
-  padding: 9px 11px;
-  color: var(--color-text-body);
-  font-size: 11px;
   min-width: 0;
 }
 .external-model-list {
@@ -2706,7 +2793,7 @@ fieldset.attribution-fields > small {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  min-height: 36px;
+  min-height: var(--size-tap-target);
   flex-shrink: 0;
 }
 .insight-description,
@@ -2725,6 +2812,7 @@ fieldset.attribution-fields > small {
   padding: 12px;
   border: 1px solid var(--color-danger-a66);
   border-radius: 8px;
+  background: var(--color-danger-low);
   color: var(--color-danger-text);
   font-size: 12px;
   line-height: 1.6;
@@ -3033,7 +3121,7 @@ fieldset.attribution-fields > small {
 .inventory-team-picker input[type="search"] {
   min-width: 0;
   max-width: 100%;
-  min-height: 36px;
+  min-height: var(--size-tap-target);
   padding: 8px 10px;
   border: 1px solid var(--color-line-strong);
   border-radius: 8px;
@@ -3926,6 +4014,15 @@ fieldset.attribution-fields > small {
 .page-heading h1 {
   margin: 16px 0 10px;
 }
+/* The compact heading of a dense explorer (Traces, Agent runs): the same
+   eyebrow, title and description, with less air around them, so the
+   explorer's controls and first results stay in the first screen. */
+.page-heading.compact {
+  margin-bottom: 16px;
+}
+.page-heading.compact h1 {
+  margin: 8px 0 6px;
+}
 .page-tabs {
   margin: 0 0 24px;
 }
@@ -3980,6 +4077,53 @@ fieldset.attribution-fields > small {
   }
   .live-indicator {
     display: none;
+  }
+}
+
+/* The desktop frame is the window. The document never scrolls: the rail and
+   the content column are both as tall as the window. The column is the top
+   bar over the page's scroll area, and only that area scrolls, so the page
+   starts below the bar and nothing scrolled is ever drawn behind the bar's
+   glass or in the gap above it. Before, the document scrolled and the rail
+   was a sticky box one window tall beside a page that could be several
+   (a long settings page: 1728px of page, 968px of rail); then the whole
+   column scrolled under a sticky bar, and the page's text showed through
+   the bar and above it. A box sticky at the top of the page sticks under
+   the bar now, not behind it. The shell clips instead of hiding: a clipped
+   box cannot be scrolled, not even by a focus call. The scroll area is as
+   wide as the column, so the wheel and the scrollbar work beside a page
+   narrower than the window, and the page keeps its own width inside it.
+   Below 851px the rail is a drawer and the document scrolls, as before,
+   and so does a printed page, which would otherwise end at the first sheet.
+   shellScroll.ts gives the scroll area the page keys when nothing is
+   focused. */
+@media screen and (min-width: 851px) {
+  .app-shell {
+    height: 100vh;
+    height: 100dvh;
+    min-height: 0;
+    overflow: clip;
+  }
+  .sidebar {
+    position: relative;
+    top: auto;
+    height: auto;
+  }
+  .main {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+  }
+  .topbar {
+    position: relative;
+    top: auto;
+    flex: none;
+  }
+  .page-scroll {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
   }
 }
 

@@ -4,6 +4,7 @@
   padding: 20px 22px;
 }
 .local-inference-page .identity-message.local-ok {
+  border-color: var(--color-success-a66);
   background: var(--color-success-low);
   color: var(--color-success-text);
 }
