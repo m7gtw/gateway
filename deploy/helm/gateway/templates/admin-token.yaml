@@ -1,0 +1,38 @@
+{{- /*
+gateway.adminToken.generate: the chart makes the console administrator's
+token when the operator brings none, and keeps it in its own Secret with the
+token (for the person signing in) and its SHA-256 (what the gateway reads).
+
+- An upgrade keeps the token (gateway.adminToken in _helpers.tpl reads it
+  back with lookup). helm template and a client-side dry run see no cluster,
+  so each of them shows a new one; a GitOps renderer that never runs lookup
+  would rotate it on every sync, and should bring its own token in
+  gateway.existingSecret.
+- It is a pre-install/pre-upgrade hook, before the migration Job, which
+  validates the same configuration and so needs the hash too: hooks run
+  before the release's own objects exist. Being a hook, it outlives helm
+  uninstall, so a reinstall in the namespace signs in with the same token.
+  before-hook-creation replaces it on every upgrade: a gateway container
+  that starts in that instant fails to read it and is started again.
+- Helm keeps hook manifests in the release record, so whoever can read the
+  release (helm get hooks, the record's Secret) can read the token.
+- The value is never printed: NOTES.txt gives a command that copies it to the
+  clipboard.
+*/ -}}
+{{- if .Values.gateway.adminToken.generate }}
+{{- $token := include "gateway.adminToken" . }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ include "gateway.adminTokenSecret" . }}
+  labels:
+    {{- include "gateway.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-20"
+    helm.sh/hook-delete-policy: before-hook-creation
+type: Opaque
+data:
+  token: {{ $token | b64enc | quote }}
+  sha256: {{ $token | sha256sum | b64enc | quote }}
+{{- end }}

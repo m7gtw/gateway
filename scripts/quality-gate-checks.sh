@@ -979,6 +979,10 @@ python3 scripts/test_check_public_tree.py
 python3 scripts/test_check_product_name.py
 python3 scripts/test_check_engine_names.py
 python3 scripts/test_bootstrap_local_secrets.py
+# The Compose install's last step, on a pseudo-terminal with stand-in
+# clipboard tools: the admin token reaches the clipboard on stdin only, never
+# the output or an argument (a quarter of a second).
+python3 scripts/test_console_sign_in.py
 python3 scripts/test_check_tracked_artifacts.py
 python3 scripts/test_check_pinned_deps.py
 python3 scripts/test_check_no_local_gate.py

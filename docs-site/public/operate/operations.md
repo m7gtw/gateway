@@ -192,6 +192,24 @@ Create the `gateway-secrets` Secret in the namespace first (as in [Installing wi
 
    You should see: the rollout complete, with every gateway Pod Ready. Then run the [checks in Verifying](#verifying).
 
+### Let the chart generate the admin token
+
+To sign in the first time without making a token yourself, install with `--set gateway.adminToken.generate=true`. Your Secret then needs no `GATEWAY_UI_ADMIN_SHA256`:
+
+- The chart writes a random token (`gw_admin_` and 64 hex digits) into the Secret `<release>-gateway-admin-token`, with the keys `token` and `sha256`, and the gateway and the migration Job read the hash from there. It wins over a `GATEWAY_UI_ADMIN_SHA256` in `gateway.existingSecret`, so turning it on for a release that already has a token of yours replaces it.
+- The variable that carries the hash is `admin.token_sha256_env` of the chart's YAML (`GATEWAY_UI_ADMIN_SHA256` in the shipped one). With `gateway.existingConfigMap` the chart cannot read the YAML: set `gateway.adminToken.sha256Env` to the name your ConfigMap uses, or the render fails and says so.
+- An upgrade keeps the token: the chart reads the Secret already in the cluster (Helm's `lookup`). `helm template`, a client-side dry run and GitOps tools that render without a cluster cannot read it and would make a new token on every render. **Do not use `generate` with Argo CD or any renderer without `lookup`:** every sync would restart the gateway with a new token. With them, bring your own token in `gateway.existingSecret`.
+- The Secret is a Helm hook, created before the migration Job. `helm uninstall` leaves it, so a reinstall in the namespace keeps the same token. To start over with a new token, `kubectl -n m7gtw delete secret gateway-gateway-admin-token`, then `helm upgrade`: the Pods roll by themselves (`checksum/admin-token`), since they read the hash only when they start. Between the two commands a restarting gateway Pod cannot start.
+- **Who can read it.** The token is never printed by the install, but Helm keeps hook manifests in the release record: anyone who can read the release (`helm get hooks`, or the record's own Secret in the namespace) can read the token. Keep the namespace's Secrets as private as the token, and do not use this option with Helm's `configmap` storage driver.
+- **Turning it off**, or a `helm rollback` to a revision from before it was on, removes the variable from the Pods: put `GATEWAY_UI_ADMIN_SHA256` of a token of yours in `gateway.existingSecret` first, or the gateway refuses to start (`ui admin token SHA-256 secret missing or invalid`).
+- The chart's notes print a line that copies the token to the clipboard, `kubectl ... -o go-template='{{.data.token | base64decode}}'` piped into the first usable clipboard tool (`pbcopy`, `wl-copy`, `xclip`, `xsel` or `clip.exe`; a PowerShell line uses `Set-Clipboard`), and the port-forward to reach the console. Over SSH, without a clipboard tool, or when `kubectl` reads nothing, the line copies nothing and says why; run the `kubectl` part alone to read the token.
+
+```sh
+helm upgrade --install gateway deploy/helm/gateway -n m7gtw --create-namespace --set gateway.adminToken.generate=true
+```
+
+The token is the shared administrator sign-in: create a named administrator, then turn token sign-in off ([turn off the shared token sign-in](/docs/features/console/#turn-off-the-shared-token-sign-in)). Until then the console shows a warning.
+
 | Value | What it is for |
 | --- | --- |
 | `image.repository`, `image.tag`, `image.digest` | The image; the digest takes precedence over the tag |
@@ -201,6 +219,8 @@ Create the `gateway-secrets` Secret in the namespace first (as in [Installing wi
 | `gateway.config` (`--set-file gateway.config=my.yaml`) | The whole YAML; the ConfigMap gets a checksum and forces a rollout |
 | `gateway.existingConfigMap` | Your own ConfigMap, with the `gateway.yaml` key (the rollout is up to you) |
 | `gateway.existingSecret` | An existing Secret |
+| `gateway.adminToken.generate` | `false`: the administrator token's SHA-256 comes from `gateway.existingSecret`. `true`: the chart generates the token into `<release>-gateway-admin-token`, keeps it across upgrades and prints a command that copies it ([above](#let-the-chart-generate-the-admin-token)) |
+| `gateway.adminToken.sha256Env` | `""`: with `generate`, the variable that carries the hash is `admin.token_sha256_env` of the chart's YAML. Required with `gateway.existingConfigMap`: the name your ConfigMap's `admin.token_sha256_env` uses |
 | `gateway.existingTrustSecret` | CAs and client certificates, mounted at `/var/run/gateway/trust` |
 | `database.engine` | The database engine, `postgres` (the only one today); the chart refuses any other value |
 | `database.bundled.enabled` | `false` uses your own database through `GATEWAY_DATABASE_URL` in the Secret, or through `database.external` |

@@ -24,8 +24,12 @@ services:
         target: /var/run/gateway/trust
         read_only: true
         bind: {create_host_path: false}
+    # Loopback only unless GATEWAY_BIND_ADDRESS says otherwise: the console
+    # takes the shared admin token, which should not be offered to the
+    # network before TLS and named users are in place. 0.0.0.0 publishes it
+    # on every interface.
     ports:
-      - "127.0.0.1:${GATEWAY_PORT:-8080}:8080"
+      - "${GATEWAY_BIND_ADDRESS:-127.0.0.1}:${GATEWAY_PORT:-8080}:8080"
     healthcheck:
       test: ["CMD", "/gateway", "healthcheck"]
       interval: 10s

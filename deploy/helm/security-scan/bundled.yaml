@@ -13,6 +13,8 @@ image:
 replicaCount: 2
 gateway:
   existingTrustSecret: gateway-trust
+  adminToken:
+    generate: true
 service:
   annotations:
     cloud.google.com/neg: '{"ingress": true}'

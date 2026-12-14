@@ -240,7 +240,23 @@ Get-Content gateway.env | ForEach-Object { $Name, $Value = $_ -split '=', 2; Set
 curl -s -o /dev/null -w "%{http_code}\n" http://localhost:8080/health/ready
 ```
 
-prints `200`. Open **http://localhost:8080/ui/** and sign in with the content of `admin.token`: that is the first administrator. From there you add providers, models, users and keys ([console](/docs/features/console/)), and the next steps of the [Quickstart](/docs/start/quickstart/#7-create-a-key-for-an-app) apply unchanged.
+prints `200`. Sign in with the administrator token in `admin.token`, without printing it: copy it to the clipboard, then open the console and paste it. On Linux and macOS:
+
+```sh
+sh -c 'IFS= read -r v; [ -n "$v" ] || { echo "no token read" >&2; exit 1; }; [ -z "$SSH_CONNECTION$SSH_TTY" ] || { echo "over SSH the clipboard would be the remote one: read the token instead" >&2; exit 1; }; for t in pbcopy wl-copy xclip xsel clip.exe; do case $t in wl-copy) [ -n "$WAYLAND_DISPLAY" ] || { t=; continue; };; xclip|xsel) [ -n "$DISPLAY" ] || { t=; continue; };; esac; command -v $t >/dev/null 2>&1 && break; t=; done; case $t in xclip) set -- -selection clipboard;; xsel) set -- --clipboard --input;; "") echo "no clipboard tool: pbcopy, wl-copy, xclip, xsel or clip.exe" >&2; exit 1;; *) set --;; esac; printf %s "$v" | $t "$@"' < admin.token
+open http://localhost:8080/ui/ 2>/dev/null || xdg-open http://localhost:8080/ui/
+```
+
+On Windows:
+
+```powershell
+Get-Content admin.token | Set-Clipboard
+Start-Process http://localhost:8080/ui/
+```
+
+The first line hands the file to the first clipboard tool found on its input, so the token never shows on the screen or in the process list. Over SSH (the clipboard would be the remote machine's), without a clipboard tool (`wl-copy` needs a Wayland session, `xclip` and `xsel` an X display), or with an empty file, it copies nothing and says why: the token is the content of `admin.token`.
+
+That token is the first administrator. From there you add providers, models, users and keys ([console](/docs/features/console/)), and the next steps of the [Quickstart](/docs/start/quickstart/#7-create-a-key-for-an-app) apply unchanged. Until you create a named administrator and turn the shared token off, the console shows a warning ([turn off the shared token sign-in](/docs/features/console/#turn-off-the-shared-token-sign-in)).
 
 The client key works at once. On Linux and macOS:
 

@@ -1057,6 +1057,31 @@ code {
   border: 1px solid var(--color-success-a66);
   color: var(--color-success-text);
 }
+/* A standing warning, not a failure: it stays until its cause is gone. */
+.warning-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  margin-bottom: 18px;
+  border-radius: 8px;
+  border: 1px solid var(--color-warning-a66);
+  background: var(--color-warning-low);
+  color: var(--color-warning-text);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.warning-banner svg {
+  flex: none;
+  margin-top: 1px;
+}
+.warning-banner p {
+  margin: 0;
+}
+.warning-banner a {
+  color: inherit;
+  text-decoration: underline;
+}
 .error-banner button {
   margin-left: auto;
   background: none;

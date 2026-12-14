@@ -7,6 +7,12 @@ locals {
   context_flag         = " --kubeconfig ${local.quote.kubeconfig}${var.kube_context == "" ? "" : " --context ${local.quote.context}"}"
   port_forward_command = "kubectl${local.context_flag} -n ${local.namespace} port-forward svc/${local.service_name} ${var.local_port}:${var.service_port}"
 
+  # Terraform runs provisioners without a terminal, so apply cannot offer to
+  # copy the token itself. This line does it afterwards: the token goes from
+  # terraform output to the first clipboard tool found on its standard input,
+  # never to the screen, an argument or a log.
+  admin_token_copy_command = "terraform output -raw admin_token | sh -c 'IFS= read -r v; [ -n \"$v\" ] || { echo \"no token read\" >&2; exit 1; }; [ -z \"$SSH_CONNECTION$SSH_TTY\" ] || { echo \"over SSH the clipboard would be the remote one: read the token instead\" >&2; exit 1; }; for t in pbcopy wl-copy xclip xsel clip.exe; do case $t in wl-copy) [ -n \"$WAYLAND_DISPLAY\" ] || { t=; continue; };; xclip|xsel) [ -n \"$DISPLAY\" ] || { t=; continue; };; esac; command -v $t >/dev/null 2>&1 && break; t=; done; case $t in xclip) set -- -selection clipboard;; xsel) set -- --clipboard --input;; \"\") echo \"no clipboard tool: pbcopy, wl-copy, xclip, xsel or clip.exe\" >&2; exit 1;; *) set --;; esac; printf %s \"$v\" | $t \"$@\"'"
+
   # Step 1 of next_steps: how the URLs below come to answer, per var.expose.
   reach = {
     "port-forward" = <<-EOT
@@ -80,12 +86,19 @@ output "client_token" {
   sensitive   = true
 }
 
+output "admin_token_copy_command" {
+  description = "Copies the console administrator's token to the clipboard without printing it (pbcopy, wl-copy, xclip, xsel or clip.exe). Run it in this folder."
+  value       = local.admin_token_copy_command
+}
+
 output "next_steps" {
   description = "What to do after the install."
   value       = <<-EOT
     1. ${trimspace(local.reach[var.expose])}
-    2. Open ${local.base_url}/ui/ and sign in with the token printed by:
-         terraform output -raw admin_token
+    2. Copy the administrator token to the clipboard, without printing it:
+         ${local.admin_token_copy_command}
+       then open ${local.base_url}/ui/ and paste it. Over SSH or without a
+       clipboard tool, the token is the sensitive output admin_token.
     3. Make a first call:
          curl ${local.base_url}/v1/chat/completions \
            -H "Authorization: Bearer $(terraform output -raw client_token)" \

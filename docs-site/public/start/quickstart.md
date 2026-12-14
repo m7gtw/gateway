@@ -225,19 +225,40 @@ The console is served by the gateway itself:
 curl -s -o /dev/null -w "%{http_code}\n" http://localhost:8080/ui/
 ```
 
-Open **http://localhost:8080/ui/** in a browser and sign in with the administrator token:
+Then sign in. This command never prints the administrator token: it says where the console is and where the token lives, and offers to copy the token and open the console:
 
-<!-- run: admin-token -->
+<!-- run: sign-in -->
 ```bash
-cut -d= -f2- deploy/docker/admin-token.env.local
+python3 scripts/console-sign-in.py --target docker
 ```
 
-**You should see:** `200` from the first command, and one line, the administrator token, from the second. Paste that token in the console's sign-in page.
+**You should see:** `200` from the first command, then a box with the console's address and the file that holds the token, and two choices:
+
+```text
++---------------------------------------------------------------+
+| m7gtw is running                                              |
+|                                                               |
+| Console:      http://localhost:8080/ui/                       |
+| Admin token:  deploy/docker/admin-token.env.local (mode 0600) |
++---------------------------------------------------------------+
+
+  1) Copy the admin token to the clipboard
+  2) Open the console in your browser
+Choose 1/2, or press Enter to finish:
+```
+
+Type `1`, then `2`, and paste the token in the console's sign-in page. The copy hands the token to your clipboard tool on its input (`pbcopy`, `wl-copy`, `xclip`, `xsel` or `clip.exe`, the first one found), so it never appears on the screen, in the process list or in a log.
+
+- **Over SSH, or without a clipboard tool,** the copy is not offered: the token is the value after `TOKEN=` in `deploy/docker/admin-token.env.local`. Over SSH the browser is not opened either: open the address from your own machine, through your SSH tunnel.
+- **Without a terminal** (a script, CI, a pipe) the command prints the box and ends.
+
+Until you create a named administrator, the console shows a warning: the shared admin token is meant for the first sign-in and for recovery ([turn off the shared token sign-in](/docs/features/console/#turn-off-the-shared-token-sign-in)).
 
 **If it fails:**
 
 - `404` with `feature_disabled` means the `ui` flag is off in the configuration you run; the example configuration turns it on.
-- The shipped configuration locks a client address out of token sign-in for 15 minutes after 10 wrong tokens within 10 minutes (`admin.login_lockout`), the right token included. Copy the token again from the file rather than retyping it.
+- `deploy/docker/admin-token.env.local does not exist` means step 3 did not run in this directory: run it, then this command again.
+- The shipped configuration locks a client address out of token sign-in for 15 minutes after 10 wrong tokens within 10 minutes (`admin.login_lockout`), the right token included. Copy the token again rather than retyping it.
 - The page says **Set up your gateway.** instead of asking for a token: this gateway was started with `GATEWAY_SETUP_TOKEN` and no admin token. Follow [first administrator with a setup token](/docs/features/setup-token/).
 
 In the console you:
@@ -409,14 +430,20 @@ terraform output api_base_url
 
 **Expected:** `"http://localhost:8080/ui/"` and `"http://localhost:8080/v1"`.
 
-Open **http://localhost:8080/ui/** and sign in with the administrator token. Terraform keeps it out of the plan and of the `apply` output; print it with:
+Terraform keeps the administrator token out of the plan and of the `apply` output. Copy it to the clipboard without printing it:
 
 <!-- no-run: needs a local Kubernetes cluster; scripts/check-terraform-local.py proves this section in k3d -->
 ```bash
-terraform output -raw admin_token
+eval "$(terraform output -raw admin_token_copy_command)"
 ```
 
-`terraform output -raw viewer_token` prints the read-only sign-in. `terraform output next_steps` repeats steps 3 and 4.
+Then open **http://localhost:8080/ui/** and paste it. The line pipes `terraform output -raw admin_token` into the first clipboard tool found (`pbcopy`, `wl-copy`, `xclip`, `xsel` or `clip.exe`), so the token never shows on the screen or in the process list.
+
+- Terraform runs its steps without a terminal, so `apply` cannot offer the copy itself as the Compose path does; this line is that step.
+- Over SSH, without a clipboard tool, or when `terraform output` reads an empty token, the line copies nothing and says why; in another folder, or with a state from before this output, `terraform output` itself names the problem: read the token with `terraform output -raw admin_token`.
+- On Windows PowerShell, `terraform output -raw admin_token | Set-Clipboard` does the same.
+
+`terraform output -raw viewer_token` gives the read-only sign-in. `terraform output next_steps` repeats steps 3 and 4.
 
 ### Step 4: make your first call
 
@@ -548,7 +575,7 @@ Every variable has a default, so `terraform apply` alone installs a working gate
 | `helm_timeout_seconds` | `600` | How long `apply` waits for the Pods before it rolls the install back |
 | `extra_values` | `[]` | More chart values as YAML documents, such as `[file("my-values.yaml")]`, applied after the module's own. The module sets `image.*`, `gateway.existingSecret` and `service.type`/`service.port`, and its URL and printed commands assume the default names: leave `nameOverride`, `fullnameOverride` and `database.bundled.*` names alone. Other values of [installing with Helm](/docs/operate/operations/#installing-with-helm) work |
 
-The outputs are `console_url`, `api_base_url`, `next_steps`, `port_forward_command`, `expose`, `local_cluster` (with `nodeport` or `loadbalancer`), `namespace`, and the sensitive `admin_token`, `viewer_token` and `client_token`.
+The outputs are `console_url`, `api_base_url`, `next_steps`, `admin_token_copy_command`, `port_forward_command`, `expose`, `local_cluster` (with `nodeport` or `loadbalancer`), `namespace`, and the sensitive `admin_token`, `viewer_token` and `client_token`.
 
 ### Common failures
 
@@ -592,6 +619,7 @@ Before production, read [security and trust](/docs/security/trust/) and [operati
 ### Ports
 
 - The gateway listens on `127.0.0.1:8080` only, so nothing outside your machine reaches it. `GATEWAY_PORT=9090` before the start command moves it to another port.
+- To reach it from other machines, publish it on every interface with `GATEWAY_BIND_ADDRESS=0.0.0.0` before the start command (or one address of the machine, such as `GATEWAY_BIND_ADDRESS=192.0.2.10`). Do it only once a named administrator exists and shared-token sign-in is off ([turn off the shared token sign-in](/docs/features/console/#turn-off-the-shared-token-sign-in)), behind HTTPS ([hardening](/docs/security/hardening/)): until then, anyone who reaches the port can try the admin token.
 - PostgreSQL publishes no port to the host.
 - Behind a reverse proxy or on another machine, serve HTTPS at the edge and set `admin.allow_insecure_http: false` ([hardening](/docs/security/hardening/)).
 
@@ -635,7 +663,7 @@ A rollback does not undo migrations: going back means restoring the backup taken
 - [What to configure where](/docs/reference/configuration-parity/): the YAML, the API and the console, and which one wins.
 - [Inference flags](/docs/reference/inference-flags/) and [edition defaults](/docs/operate/edition-defaults/): the feature flags and their defaults.
 - [CLI](/docs/reference/cli/): the commands and the process variables (`GATEWAY_CONFIG`, `GATEWAY_DATABASE_URL`, ...).
-- [Deployment modes](/docs/operate/deployment-modes/): the variables of each mode (`GATEWAY_IMAGE`, `GATEWAY_PORT`, `GATEWAY_CONFIG_FILE`, `GATEWAY_ENV_FILE`).
+- [Deployment modes](/docs/operate/deployment-modes/): the variables of each mode (`GATEWAY_IMAGE`, `GATEWAY_PORT`, `GATEWAY_BIND_ADDRESS`, `GATEWAY_CONFIG_FILE`, `GATEWAY_ENV_FILE`).
 
 ## Next steps
 

@@ -18,7 +18,17 @@ terraform apply
 terraform output next_steps
 ```
 
-prints where the gateway answers (`http://localhost:8080/ui/` for the console, `http://localhost:8080/v1` for clients), how to sign in with `terraform output -raw admin_token`, and a first call with `terraform output -raw client_token`. The tokens are sensitive outputs: the plan and `apply` never print them.
+prints where the gateway answers (`http://localhost:8080/ui/` for the console, `http://localhost:8080/v1` for clients), the line that copies the administrator token to the clipboard, and a first call with `terraform output -raw client_token`. The tokens are sensitive outputs: the plan and `apply` never print them.
+
+### Sign in without printing the token
+
+```bash
+eval "$(terraform output -raw admin_token_copy_command)"
+```
+
+copies the administrator token to the clipboard: `terraform output -raw admin_token` goes straight to the input of the first clipboard tool found (`pbcopy`, `wl-copy`, `xclip`, `xsel` or `clip.exe`), so the token never shows on the screen, in the process list or in a log. Then open the console and paste it. Terraform runs its provisioners without a terminal, so `apply` cannot ask whether to copy it; this line does it afterwards. Over SSH, without a clipboard tool, or when the output is empty, the line copies nothing and says why; the token is then the sensitive output `admin_token`. On Windows PowerShell: `terraform output -raw admin_token | Set-Clipboard`.
+
+The installers of m7gtw that generate the first administrator's token end this way: it is never printed, and is offered for the clipboard next to the console's address ([first sign-in](https://m7gtw.com/docs/features/console/#first-sign-in)).
 
 To add or change the OpenAI key later, set `TF_VAR_openai_api_key`, run `terraform apply` again, then `kubectl -n m7gtw rollout restart deployment/gateway-gateway` (with the `--kubeconfig`, and the `--context` when you set one, of `terraform output -raw port_forward_command`): the gateway reads the Secret when it starts. The port-forward reconnects to the new Pod by itself.
 

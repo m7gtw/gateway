@@ -110,7 +110,7 @@
     "scripts/check-compose.py": "d6c8e3288cd892a33a25e1764e32f39af1e2d3868d57a460507208ba9ab4e853",
     "internal/composecheck/check.go": "1d20e63f7c03fca73f877132d0e21329494ff14da5c8d11d12e21ac2afc27b52",
     "internal/composecheck/exceptions.go": "f038b08793320661a1180398abf0e01e98f4863d6098f6e0510f0c4e9b98fb06",
-    "deploy/helm/security-scan/bundled.yaml": "5e8c19f6b21651b2c92632b5208cd81a551ca5b0a94c22471b12cdbc09311389",
+    "deploy/helm/security-scan/bundled.yaml": "29d8a796f86a9362051a6c5ec958f88821d13f6f0421690d19188edbcfcd9e21",
     "deploy/helm/security-scan/external.yaml": "70e55418a4fa4f544393a07a54d598ec79e860680fe9afdbb05063ab91e53539",
     "scripts/offline_bundle.py": "379c6d66b787eb0957a86a361ae44171f1f7500dc923c3c58729261b26cc0a6c",
     "cmd/composecheck/main.go": "830c37075f9a40924e7529488fac256095ed685635b0148640b468959b0d94a7",
