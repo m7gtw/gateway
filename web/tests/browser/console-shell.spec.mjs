@@ -389,6 +389,10 @@ for (const choice of ["dark", "light"])
     await page.getByRole("button", { name: "Open navigation" }).click();
     await expect(rail).toHaveClass(/open/);
     await expect(rail).toBeInViewport();
-    await page.getByRole("button", { name: "Close navigation" }).click();
+    // The backdrop fills the window under the open drawer, so its middle is
+    // the drawer's: a reader taps the strip the drawer leaves uncovered.
+    await page
+      .getByRole("button", { name: "Close navigation" })
+      .click({ position: { x: 380, y: 422 } });
     await expect(rail).not.toHaveClass(/open/);
   });
