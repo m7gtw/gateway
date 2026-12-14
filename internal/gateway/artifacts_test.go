@@ -1551,6 +1551,13 @@ func TestArtifactsKeyRotationNeedsGrantorPostgres(t *testing.T) {
 // encodes it (each < and > escaped, about 3 MiB), are measured on the
 // whole process and bounded at ten times the message (measured: 8.9).
 func TestArtifactsLargePublishMemoryPostgres(t *testing.T) {
+	// Under the race detector sync.Pool drops a share of what it is given
+	// on purpose, so pooled buffers are allocated again and the ratio
+	// measures the detector (10.1 in the daily -race run, 2026-12-14),
+	// not the publish; every run without it keeps the bound.
+	if quotaRaceDetectorEnabled {
+		t.Skip("allocation ratio is not the code's under the race detector")
+	}
 	a := artFixture(t)
 	a.on(t, nil)
 	page := strings.Repeat("<p>row</p>", 100<<10)
