@@ -17,6 +17,8 @@ This page explains how the console shows failures: a field that will not validat
 
 The rest of the page keeps working: one failed panel never blanks the page.
 
+A message that something failed has one look wherever it appears, on the page or inside a panel: the `.error-banner` callout, the danger fill inside its quiet border. The error boxes of older components (`.journey-error`, `.identity-message`, `.insight-error`) draw the same box. A red outline alone or plain text in the body's color is not a second style of error; a confirmation that something worked is the `.success-banner` beside it, never the same box.
+
 ## Colors
 
 - **Text** of an error uses a failure color: `--color-danger-text` for new components (checked at 4.5:1 on the page and on its tint).

@@ -285,6 +285,15 @@ gate_documentation_site() {
     npm --prefix docs-site ci --offline --no-audit --no-fund || return
   fi
   npm --prefix docs-site run build || return
+  # The build writes the site's copies of docs/ (sync-docs.mjs), and they are
+  # versioned: a page changed in docs/ without them publishes the old text.
+  # Four design pages lagged that way for days (found 2026-12-14). The
+  # "docs site copies" fixer (scripts/gate_fix.py) writes them.
+  if ! git diff --quiet -- docs-site; then
+    git diff --stat -- docs-site >&2
+    echo "docs-site copies are stale: run node docs-site/scripts/sync-docs.mjs and commit them" >&2
+    return 1
+  fi
   # The search index is the same bytes however the file system lists the
   # pages: two index builds of a few pages compared, about a second.
   node --test docs-site/test/*.test.mjs || return

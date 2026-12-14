@@ -526,7 +526,20 @@ test("blocks are shown before they reach the middle of the screen", async ({
 }, info) => {
   const context = await touchPage(browser, browserName, info);
   const p = await context.newPage();
-  await p.goto("/");
+  // The page reveals blocks only when its script runs within 2.4 s of the
+  // navigation; later, it shows every block at once (site.ts), which is
+  // right on a slow phone but is not what this test checks. A cold headless
+  // WebKit on a busy runner took longer than that on the first load of a
+  // shard (daily run, 2026-12-12 to 12-14), so the page is loaded again,
+  // warm, at most twice more, until the reveal takes over.
+  for (let load = 0; load < 3; load++) {
+    await p.goto("/");
+    await p.waitForLoadState("load");
+    const on = await p.evaluate(() =>
+      document.documentElement.classList.contains("c-rv-on"),
+    );
+    if (on) break;
+  }
   await expect(p.locator("html")).toHaveClass(/c-rv-on/);
   for (const sel of [
     "#docs .c-dc",

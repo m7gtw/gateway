@@ -16,6 +16,7 @@ This page covers fields, selects and text areas in the console: how they look in
 | Radius | `--radius-field` (16px) |
 | Native controls (checkbox, radio, range) | `accent-color: var(--color-brand-strong)` |
 | Options of a select | `--color-text` on `--color-surface`, an opaque ground |
+| Button of a file field | The secondary button: `--color-surface-raised`, 1px `--color-line-strong`, `--radius-pill`, `--size-tap-target` tall |
 | Font | `--font-body` |
 
 The console's browser tests pin the computed values in both themes:
@@ -25,9 +26,9 @@ The console's browser tests pin the computed values in both themes:
 | Dark | `rgb(12, 24, 35)` | `--color-line-field` | `rgb(244, 248, 251)` |
 | Light | `rgb(255, 255, 255)` | `rgb(108, 131, 141)` | `rgb(8, 23, 30)` |
 
-Fields in filter forms, list toolbars, editors and the sign-in card are at least `--size-tap-target` (44px) tall, with 14px text. A search box or an input with an icon (`.searchbox`, `.input-wrap`) draws the border and fill on its wrapper, and the input inside stays bare.
+Every field is at least `--size-tap-target` (44px) tall, like every button beside it; fields in filter forms, list toolbars, editors and the sign-in card also take 14px text. A search box or an input with an icon (`.searchbox`, `.input-wrap`) draws the border and fill on its wrapper, and the input inside stays bare.
 
-Every field starts from one base rule in `web/src/theme.css`: the fill, the text color, the border, 40px of height, the padding and a width that never exceeds its container.
+Every field starts from one base rule in `web/src/theme.css`: the fill, the text color, the border, `--size-tap-target` (44px) of height, the padding and a width that never exceeds its container.
 
 - **No specificity:** the rule uses `:where()`, so a screen's own rule always wins where it sets a size or a tighter padding. A field no screen rule reaches still is the design system's field, never the browser's gray one.
 - **Border:** a second rule then gives every field the same border color and radius.

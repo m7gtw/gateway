@@ -7,7 +7,7 @@ This page describes how readers move through the console and the site: the rail 
 
 ## Console rail
 
-The rail is the console's sidebar: a floating panel `--size-rail-width` (204px) wide, 16px clear of the window edge, with radius `--radius-frame`.
+The rail is the console's sidebar: a floating panel `--size-rail-width` (204px) wide, 16px clear of the window edge, with radius `--radius-frame`. On desktop it is as tall as the window, less that 16px gap above and below, on every page: the content scrolls beside it and never past it. A menu taller than the rail scrolls inside it and fades at its lower edge; scrolled from its top, it fades at its upper edge too, so a label is never cut by either edge.
 
 - **Dark glass in both themes.** The rail does not follow the theme: it is `--color-console-bg` in dark and in light, so everything inside it reads the `console-` roles (`--color-console-text`, `--color-console-text-soft`, `--color-console-text-faint`, `--color-console-line`) instead of the theme's. It has a half-pixel ring and a drop (`--shadow-frame`) and a [rim light](/docs/design/cards/#rim-light) at its top-left corner. Under reduced transparency it becomes the opaque `--color-slab-deep` and loses the rim light. The rail declares `color-scheme: dark`, so its scrollbar is dark in the light theme too.
 - **Brand:** the live m7 at `--size-bot-rail` (22px) and the product name in the display font; a custom logo from Branding replaces m7.

@@ -227,9 +227,14 @@ CSS media queries cannot read custom properties, so these tokens are the documen
 
 ## Console layout
 
+- On desktop (851px and up) the console is a frame the size of the window. The document never scrolls: the rail and the content column are both as tall as the window on every page.
+- The column is the top bar over the page's scroll area, and only that area scrolls. The page starts below the bar, so nothing scrolled is ever drawn behind the bar's glass or in the gap above it, in either theme.
+- Page Up, Page Down, Home, End, Space and the arrow keys scroll that area when nothing is focused. At 850px and below the document scrolls.
 - A floating rail, `--size-rail-width` (204px) wide and 16px clear of the window edge, beside the content; at 850px and below it becomes a drawer, flush with the edge, opened by the **Open navigation** button in the top bar, and leaves the keyboard order while closed.
-- A sticky top bar, a floating pill at least `--size-nav-height` (60px) tall, 16px from the top, with breadcrumbs, `!panic`, the gateway status, the theme switch and the user's avatar. At 570px and below the gateway status leaves the bar; the rail still shows it.
+- A top bar at the top of the content column, above the page's scroll area, a floating pill at least `--size-nav-height` (60px) tall, 16px from the top, with breadcrumbs, `!panic`, the gateway status, the theme switch and the user's avatar. At 570px and below the gateway status leaves the bar; the rail still shows it.
 - Content in a single column, with 32px side gutters (16px at 850px and below): page heading, tabs, filters, then panels. The stats panel drops from four columns to two at 1150px and below.
+- Every page opens with the page heading: eyebrow, title and a one- or two-line description. A dense explorer (Traces, Agent runs) uses its compact form (`.page-heading.compact`), with less space around the same three parts, so its controls and first results stay in the first screen.
+- A page's settings panels are panels of their own after its list (Request logs: Span store, OTLP ingest), never inside the results panel between its heading and its table.
 - Everything a reader presses is at least `--size-tap-target` (44px) tall at every width.
 - Wide tables scroll inside their panel rather than squeezing columns (see [Tables](/docs/design/tables/)).
 
