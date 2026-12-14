@@ -370,9 +370,18 @@ for (const choice of ["dark", "light"])
     });
     // The page keys are the browser's own here.
     await page.keyboard.press("End");
+    // The browser animates a key's scroll: Home pressed while End's scroll
+    // still runs was overtaken by it, and the page stayed at the end (daily
+    // run, 2026-12-14). Home waits for End to arrive.
     await expect
-      .poll(() => page.evaluate(() => window.scrollY))
-      .toBeGreaterThan(1000);
+      .poll(() =>
+        page.evaluate(
+          () =>
+            window.scrollY >=
+            document.scrollingElement.scrollHeight - window.innerHeight - 1,
+        ),
+      )
+      .toBe(true);
     await page.keyboard.press("Home");
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
     const rail = page.locator(".sidebar");
