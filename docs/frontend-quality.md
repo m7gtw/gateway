@@ -82,6 +82,8 @@ The audit does not replace looking at the page.
 
 ## Running the tests
 
+Browser tests stay on Playwright, in JavaScript: the repository writes new tests in Go only where Go fits, and Go has no fitting equivalent for these ([AGENTS](../AGENTS.md), "New tests are written in Go where Go fits").
+
 This requires the frontend dependencies and a Playwright browser:
 
 ```sh

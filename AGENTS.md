@@ -56,6 +56,7 @@ A recurring kind of change has a skill under `skills/` that lists the cases it m
 
 These sharpen rules 4 and 12 with what other gateways' test suites taught us.
 
+- **New tests are written in Go where Go fits.** From now on a new test is a Go test wherever Go does the job well: in place of Python for the repository's tooling and its tests, and for everything the gateway's own code covers. Where Go has no fitting tool the test stays in that tool's language: the console's and the site's browser tests stay on Playwright (JavaScript), and the console's Node unit tests stay in JavaScript. Moving existing tests is a task of its own, never a side effect of another change.
 - **Red before green, recorded.** A defect fix starts with a test that fails for the defect's reason; the change records "fails N of N before, passes N of N after" with the commit it ran on. A test that passes before the fix means the diagnosis is wrong.
 - **Fix the class, not the instance.** A defect with siblings (the same mistake at other call sites) is a missing choke point: fix it in one place, add one class-level test, and add a gate check when the condition is mechanical.
 - **An independent oracle.** Expected values come from the contract, the wire or the stored state, never from restating the implementation. No test exists only to raise coverage.
