@@ -4,6 +4,31 @@ What each published version shipped: the image digests, the chart version, the d
 
 From the release after 0.0.1, each release also attaches the gateway as one executable for Linux, macOS and Windows (amd64 and arm64) to its GitHub page, with `SHA256SUMS`, keyless signatures and build provenance: see [install from a release binary](https://m7gtw.com/docs/start/install-binary/).
 
+## 0.1.7 (2026-12-14)
+
+Upgrade from 0.1.6 (or an earlier 0.1.x) by changing the image tag (or the chart version) to `0.1.7`. This release changes only the console's layout: no migrations, no new flags and no API change.
+
+| Item | Value |
+| --- | --- |
+| Tag and commit | `v0.1.7` on commit `8594606` |
+| Image | `ghcr.io/m7gtw/gateway:0.1.7`, linux/amd64 and linux/arm64 |
+| Index digest | `sha256:fa45bbc6817a6b76f58ad91f92a71567c41cec3c3463ab99be4921033e76c044` |
+| Platform digests | linux/amd64 `sha256:15cb2da181b1d84d3ad32da31f8bb0c4b50ad3ad52f11b4539cfb1c76e43ba58`, linux/arm64 `sha256:4691c9a817b2beefe7d4d5243ea08aad5dc437aaf47acbcb8a6d7a28338b6fd0` |
+| Signature | keyless; certificate identity `https://github.com/m7gtw/gateway/.github/workflows/release.yml@refs/tags/v0.1.7`, OIDC issuer `https://token.actions.githubusercontent.com` |
+| Attestations | CycloneDX SBOM on each platform manifest, SLSA build provenance on the index and on each executable |
+| Helm chart | `oci://ghcr.io/m7gtw/charts/gateway`, version `0.1.7` (digest `sha256:ea4e2d3df7496b14c582cd32b97ea268d62526807b8d4f5d97b5fc64affb8191`) |
+| Executables | six archives, the OpenAPI document and the SBOM on the [release page](https://github.com/m7gtw/gateway/releases/tag/v0.1.7); `SHA256SUMS` SHA-256 `3b6971e138dbe5123717dc2219d23e1bc649b9fbc6b27ce297a5bbfaa3538aa9`, signed keyless |
+| Database schema | no migration |
+| Gates | pull request run [49211918555](https://github.com/m7gtw/gateway/actions/runs/49211918555) on commit `8594606`; tag run [49213835191](https://github.com/m7gtw/gateway/actions/runs/49213835191) |
+
+```sh
+cosign verify \
+  --certificate-identity https://github.com/m7gtw/gateway/.github/workflows/release.yml@refs/tags/v0.1.7 \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  -a org.opencontainers.image.version=0.1.7 \
+  ghcr.io/m7gtw/gateway@sha256:fa45bbc6817a6b76f58ad91f92a71567c41cec3c3463ab99be4921033e76c044
+```
+
 ## 0.1.6 (2026-12-12)
 
 Upgrade from 0.1.5 (or an earlier 0.1.x) by changing the image tag (or the chart version) to `0.1.6`: the gateway applies migrations 445, 446 and 447 at start, which add columns with constant defaults or nullable columns to the managed keys, chat answer cache and usage events tables without rewriting them. Every new feature of this release is off by default.
