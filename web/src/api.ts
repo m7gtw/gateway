@@ -581,6 +581,12 @@ export type MCPExecutionView = {
     discovery_timeout_seconds: number;
     page_size: number;
   };
+  apps?: {
+    max_resource_bytes: number;
+    allowed_domains: string[];
+    permissions: string;
+    composed_app_only_tools: string;
+  };
   scheduled_health: {
     default_enabled: boolean;
     interval_seconds: number;
@@ -949,6 +955,7 @@ export type Page =
   | "mcp_connections"
   | "mcp_team"
   | "mcp_servers"
+  | "artifacts"
   | "vector_stores"
   | "agents"
   | "evals"
@@ -1139,6 +1146,8 @@ export type InferenceHttpSnapshot = {
     stream_cost?: boolean;
     // The cost also in the JSON body of a buffered answer.
     body_cost?: boolean;
+    // X-Gateway-Quota-Remaining-*: the caller's own quota left.
+    quota_remaining?: boolean;
   };
   client_keepalive?: {
     interval: string | null;

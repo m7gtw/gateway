@@ -21,7 +21,9 @@ type Workload struct {
 }
 
 // KeyOwner attributes requests to exactly one human console user or workload.
-// Ownership is attribution and responsibility; it never grants models or scopes.
+// Ownership is attribution and responsibility; it never grants models or
+// scopes. Only with the scope mcp:management, which a global administrator
+// grants, does a key act as its user, on the management MCP tools.
 type KeyOwner struct {
 	Kind string `yaml:"kind" json:"kind"`
 	ID   string `yaml:"id" json:"id"`

@@ -84,7 +84,7 @@ func (c *Client) clientMeta() map[string]any {
 	meta := map[string]any{
 		"io.modelcontextprotocol/protocolVersion":    ProtocolModern,
 		"io.modelcontextprotocol/clientInfo":         map[string]string{"name": "m7gtw", "version": "1"},
-		"io.modelcontextprotocol/clientCapabilities": map[string]any{},
+		"io.modelcontextprotocol/clientCapabilities": c.capabilities(),
 	}
 	// OpenTelemetry trace context in _meta (SEP-414), the same value as the
 	// traceparent header.
@@ -168,6 +168,7 @@ func (c *Client) discover(ctx context.Context) error {
 			c.version = ""
 			return err
 		}
+		c.resources = result.Capabilities["resources"] != nil
 		return c.choose(ctx, result.SupportedVersions, result.Capabilities["tools"] != nil)
 	case resp.StatusCode == http.StatusOK || resp.StatusCode == http.StatusBadRequest || resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusMethodNotAllowed:
 		// A JSON-RPC error with 200 is how a stateless legacy server answers

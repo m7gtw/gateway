@@ -139,8 +139,9 @@ type Span struct {
 	Links []SpanLink
 	// Attributes are extra attributes (string, bool, int, int64 or
 	// float64 values), and Events span events; both are set only by
-	// spans recorded after the fact, such as evaluation results,
-	// never on the request path.
+	// spans recorded after the fact, such as evaluation results, and by
+	// the MCP Apps resource operations (mcp_apps), never on the model
+	// request path.
 	Attributes map[string]any
 	Events     []SpanEvent
 	// identity is the request's identity as it was when the span was

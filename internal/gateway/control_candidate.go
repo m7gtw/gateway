@@ -231,6 +231,37 @@ func (s *Server) buildControlCandidate(snapshot controlrepo.Snapshot) (*config.C
 			return nil, "", err
 		}
 	}
+	// The MCP Apps policy applies only while mcp_apps is on, like the
+	// other managed policies; turning the flag off keeps the stored row.
+	if snapshot.MCPApps != nil && c.Features["mcp_apps"] {
+		c.MCPExecution.Apps, err = s.base.MCPExecution.Apps.WithPolicy(snapshot.MCPApps)
+		if err != nil {
+			return nil, "", err
+		}
+	}
+	// The management MCP policy applies only while management_mcp is on;
+	// turning the flag off keeps the stored row.
+	if snapshot.ManagementMCP != nil && c.Features["management_mcp"] {
+		c.ManagementMCP, err = s.base.ManagementMCP.WithPolicy(snapshot.ManagementMCP)
+		if err != nil {
+			return nil, "", err
+		}
+	}
+	// Likewise the artifacts policy, while artifacts serves its tools.
+	if snapshot.Artifacts != nil && artifactToolsOn(c) {
+		c.Artifacts, err = s.base.Artifacts.WithPolicy(snapshot.Artifacts)
+		if err != nil {
+			return nil, "", err
+		}
+	}
+	// The response headers policy is an operator setting with no flag: it
+	// applies whenever one is stored.
+	if snapshot.ResponseHeaders != nil {
+		c.Server.ResponseHeaders, err = s.base.Server.ResponseHeaders.WithPolicy(snapshot.ResponseHeaders)
+		if err != nil {
+			return nil, "", err
+		}
+	}
 	if snapshot.RealtimePolicy != nil && c.Features["realtime_management"] {
 		c.Realtime, err = c.Realtime.WithRuntimePolicy(snapshot.RealtimePolicy)
 		if err != nil {

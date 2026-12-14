@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -153,13 +154,13 @@ func TestSpanRequestEventsAndStatus(t *testing.T) {
 	quota := sealedRecorder("team-a")
 	quota.sealed = false
 	quota.req.status, quota.req.errorCode = 429, "quota_exceeded"
-	quota.add(spanStep{kind: stepQuota, startNS: time.Now().UnixNano(), a: "tiny-budget", b: "day", c: "US$0.000008", d: "2026-11-24T00:00:00Z"})
+	quota.add(spanStep{kind: stepQuota, startNS: time.Now().UnixNano(), a: "tiny-budget", b: "day", c: "US$0.000008", d: "2026-11-24T00:00:00Z", e: "quota_exceeded"})
 	rows = buildSpanRows(quota, p)
 	if len(rows) != 1 {
 		t.Fatal("a quota refusal is an event, not a span", len(rows))
 	}
 	ev = spanEvents(t, rows[0])
-	if len(ev) != 2 || ev[0].Name != "quota_refused" || ev[0].Attributes["policy_id"] != "tiny-budget" || ev[0].Attributes["limit"] != "US$0.000008" || ev[0].Attributes["resets_at"] != "2026-11-24T00:00:00Z" || ev[1].Name != "refused" {
+	if len(ev) != 2 || ev[0].Name != "quota_refused" || ev[0].Attributes["policy_id"] != "tiny-budget" || ev[0].Attributes["limit"] != "US$0.000008" || ev[0].Attributes["resets_at"] != "2026-11-24T00:00:00Z" || ev[0].Attributes["reason"] != "quota_exceeded" || ev[1].Name != "refused" {
 		t.Fatalf("quota refusal events %+v", ev)
 	}
 
@@ -212,7 +213,7 @@ func TestRoutingStrategyNameReportsApplied(t *testing.T) {
 func TestQuotaRefusalMessageNamesLimitAndReset(t *testing.T) {
 	resets := time.Date(2026, 11, 24, 0, 0, 0, 0, time.UTC)
 	w := httptest.NewRecorder()
-	quotaExceeded(w, httptest.NewRequest("GET", "/", nil), &store.QuotaExceeded{PolicyID: "tiny-budget", Dimension: "day", Limit: 8_000_000, ResetsAt: resets, RetryAfter: 60, Subject: "key"})
+	(&Server{}).quotaExceeded(w, httptest.NewRequest("GET", "/", nil), &store.QuotaExceeded{PolicyID: "tiny-budget", Dimension: "day", Limit: 8_000_000, ResetsAt: resets, RetryAfter: 60, Subject: "key"})
 	var body struct {
 		Error struct{ Code, Message string } `json:"error"`
 	}
@@ -236,6 +237,60 @@ func TestQuotaRefusalMessageNamesLimitAndReset(t *testing.T) {
 		got := quotaRefusalMessage(&store.QuotaExceeded{PolicyID: "global-monthly", Dimension: "month", Limit: 50_000_000_000_000_000, ResetsAt: resets, Subject: subject})
 		if strings.Contains(got, "US$") || got != "Budget limit exceeded: policy global-monthly; it resets at 2026-11-24T00:00:00Z" {
 			t.Fatal(subject, got)
+		}
+	}
+}
+
+// A reservation larger than the whole limit of the caller's own ceiling is a
+// final refusal: 422 with no Retry-After, naming the reservation, the limit
+// and the output limit to lower (for realtime, its own fields). The message
+// does not promise that no limit ever admits it: a raised limit, a
+// temporary budget increase included, can.
+func TestQuotaRefusalOverTheWholeLimitIsFinal(t *testing.T) {
+	resets := time.Date(2026, 11, 24, 0, 0, 0, 0, time.UTC)
+	w := httptest.NewRecorder()
+	(&Server{}).quotaExceeded(w, httptest.NewRequest("GET", "/", nil), &store.QuotaExceeded{PolicyID: "tpm", Dimension: "tokens", Limit: 1000, Reserved: 4096, ExceedsLimit: true, ResetsAt: resets, RetryAfter: 30, Subject: "team"})
+	var body struct {
+		Error struct{ Code, Message string } `json:"error"`
+	}
+	_ = json.Unmarshal(w.Body.Bytes(), &body)
+	want := "Request exceeds the token limit: policy tpm allows 1000 tokens per minute, and this request reserves at least 4096 tokens for its input estimate plus its output limit, so no window can admit it unless the policy's limit is raised; lower max_tokens (or max_output_tokens), or use a model whose target sets a smaller max_output_tokens"
+	if w.Code != 422 || body.Error.Code != "quota_request_exceeds_limit" || body.Error.Message != want || w.Header().Get("Retry-After") != "" || w.Header().Get("X-Gateway-Quota-Policy") != "tpm" || w.Header().Get("X-Gateway-Quota-Dimension") != "tokens" {
+		t.Fatalf("%d %v %q", w.Code, w.Header(), body.Error.Message)
+	}
+	budget := &store.QuotaExceeded{PolicyID: "daily", Dimension: "day", Limit: 1_000_000, Reserved: 2_000_000, ExceedsLimit: true, ResetsAt: resets, RetryAfter: 30, Subject: "key"}
+	if got := quotaRefusalMessage(budget); got != "Request exceeds the budget limit: policy daily allows US$0.000001 per UTC calendar day, and this request reserves at least US$0.000002 for its input estimate plus its output limit, so no window can admit it unless the limit is raised (a temporary budget increase included); lower max_tokens (or max_output_tokens), or use a model whose target sets a smaller max_output_tokens" {
+		t.Fatal(got)
+	}
+	// A realtime response names the session's and the response's fields.
+	if got := quotaRefusalMessageFor(&store.QuotaExceeded{PolicyID: "rt", Dimension: "tokens", Limit: 1000, Reserved: 8192, ExceedsLimit: true, Subject: "key"}, quotaRealtimeReservation); !strings.HasSuffix(got, "; lower max_output_tokens (or max_response_output_tokens) in the session or the response") || strings.Contains(got, "max_tokens") {
+		t.Fatal(got)
+	}
+	if quotaRefusalReason(&store.QuotaExceeded{ExceedsLimit: true, Subject: "key"}) != "quota_request_exceeds_limit" || quotaRefusalReason(&store.QuotaExceeded{}) != "quota_exceeded" {
+		t.Fatal("refusal reasons")
+	}
+}
+
+// Over the whole limit of a ceiling that is not the caller's own (the
+// gateway's, a provider's, a model's, an organization's, a customer's), the
+// answer is the ordinary 429 of a full window, byte for byte: same code,
+// same Retry-After, same message, no limit. A 422 there would let a key
+// holder bisect max_tokens to learn the operator's ceiling.
+func TestQuotaRefusalOverAnotherSubjectsWholeLimitRevealsNothing(t *testing.T) {
+	resets := time.Date(2026, 11, 24, 0, 0, 0, 0, time.UTC)
+	answer := func(e *store.QuotaExceeded) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		(&Server{}).quotaExceeded(w, httptest.NewRequest("GET", "/", nil), e)
+		return w
+	}
+	for _, subject := range []string{"global", "provider", "model", "organization", "customer", config.QuotaClientSubject} {
+		full := answer(&store.QuotaExceeded{PolicyID: "inventory", Dimension: "day", Limit: 1_000_000, Reserved: 900_000, ResetsAt: resets, RetryAfter: 30, Subject: subject})
+		over := answer(&store.QuotaExceeded{PolicyID: "inventory", Dimension: "day", Limit: 1_000_000, Reserved: 2_000_000, ExceedsLimit: true, ResetsAt: resets, RetryAfter: 30, Subject: subject})
+		if over.Code != 429 || over.Code != full.Code || over.Body.String() != full.Body.String() || over.Header().Get("Retry-After") != "30" || !reflect.DeepEqual(over.Header(), full.Header()) {
+			t.Fatalf("%s: over the whole limit %d %v %s; a full window %d %v %s", subject, over.Code, over.Header(), over.Body.String(), full.Code, full.Header(), full.Body.String())
+		}
+		if strings.Contains(over.Body.String(), "US$") || quotaRefusalReason(&store.QuotaExceeded{ExceedsLimit: true, Subject: subject}) != "quota_exceeded" {
+			t.Fatalf("%s: %s", subject, over.Body.String())
 		}
 	}
 }

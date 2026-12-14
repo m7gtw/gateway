@@ -25,6 +25,7 @@ func oidcLogin(t *testing.T, s *Server, f *gatewaytest.FakeOIDC, code string) *h
 	}
 	location, _ := url.Parse(start.Header().Get("Location"))
 	f.Nonce = location.Query().Get("nonce")
+	f.Scope = location.Query().Get("scope")
 	f.Challenge = location.Query().Get("code_challenge")
 	callback := httptest.NewRequest("GET", "http://localhost:8080/api/v1/admin/auth/oidc/callback?code="+code+"&state="+location.Query().Get("state"), nil)
 	callback.AddCookie(start.Result().Cookies()[0])

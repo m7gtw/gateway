@@ -178,6 +178,22 @@ var controlSnapshotSteps = []controlSnapshotStep{
 		return err
 	},
 	func(ctx context.Context, tx pgx.Tx, snap *ControlSnapshot) (err error) {
+		snap.MCPApps, err = mcpAppsOverride(ctx, tx)
+		return err
+	},
+	func(ctx context.Context, tx pgx.Tx, snap *ControlSnapshot) (err error) {
+		snap.ManagementMCP, err = managementMCPOverride(ctx, tx)
+		return err
+	},
+	func(ctx context.Context, tx pgx.Tx, snap *ControlSnapshot) (err error) {
+		snap.Artifacts, err = artifactsOverride(ctx, tx)
+		return err
+	},
+	func(ctx context.Context, tx pgx.Tx, snap *ControlSnapshot) (err error) {
+		snap.ResponseHeaders, err = responseHeadersOverride(ctx, tx)
+		return err
+	},
+	func(ctx context.Context, tx pgx.Tx, snap *ControlSnapshot) (err error) {
 		snap.SAML, err = samlSettingsOverride(ctx, tx)
 		return err
 	},

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"github.com/m7gtw/gateway/internal/identityrepo"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -28,6 +29,27 @@ type lockedRotationKey struct {
 	expires *time.Time
 	owner   *config.KeyOwner
 	tags    map[string]string
+}
+
+// GatewayToolScopeError refuses a rotation, or a change of owner, of a key
+// that holds Scope, one of the scopes that let a key act as its owner on
+// the gateway's own tools, for an actor who could not grant it. It is
+// decided after the actor's reach: a key outside it is ErrIdentityNotFound
+// whatever it holds, so a refusal never tells such an actor what a key it
+// cannot see holds.
+type GatewayToolScopeError struct{ Scope string }
+
+func (e *GatewayToolScopeError) Error() string { return "the key holds " + e.Scope }
+
+// refuseGatewayToolScope is the GatewayToolScopeError of the first scope of
+// refuse a key holds, nil for none.
+func refuseGatewayToolScope(scopes, refuse []string) error {
+	for _, scope := range refuse {
+		if slices.Contains(scopes, scope) {
+			return &GatewayToolScopeError{Scope: scope}
+		}
+	}
+	return nil
 }
 
 // Lock order matches membership edits and team deletion: named user, team, key.
@@ -86,6 +108,9 @@ func (s *Store) RotateManagedKey(ctx context.Context, in RotateManagedKeyInput) 
 	defer tx.Rollback(ctx)
 	key, err := lockRotationKey(ctx, tx, in.KeyID, in.UserID)
 	if err != nil {
+		return out, err
+	}
+	if err = refuseGatewayToolScope(key.scopes, in.RefuseScopes); err != nil {
 		return out, err
 	}
 	if key.version != in.Version {

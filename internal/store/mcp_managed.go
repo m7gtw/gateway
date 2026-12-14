@@ -38,6 +38,12 @@ type MCPSnapshotTool struct {
 	// Findings names what the review-time scan matched in the tool's name
 	// and whole description (sorted detector names, never the text).
 	Findings []string `json:"findings,omitempty"`
+	// ReadOnlyHint and DestructiveHint are the tool's annotations as the
+	// server declared them, read with mcp_request_replay on (nil:
+	// undeclared, or not read). A review approves them with the rest of
+	// the snapshot, and a replayed call is checked against them.
+	ReadOnlyHint    *bool `json:"read_only_hint,omitempty"`
+	DestructiveHint *bool `json:"destructive_hint,omitempty"`
 }
 
 type MCPToolSnapshot struct {

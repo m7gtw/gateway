@@ -267,6 +267,9 @@ func TestConfigurationInventoryFrozenReachableYAMLContract(t *testing.T) {
 		{Path: "admin.oidc_providers[].group_policy.claim", Type: "string", Owner: "OIDCGroupPolicy", Source: "internal/config/oidc_groups.go", Shape: "scalar", Terminal: true},
 		{Path: "admin.oidc_providers[].group_policy.match", Type: "string", Owner: "OIDCGroupPolicy", Source: "internal/config/oidc_groups.go", Shape: "scalar", Terminal: true},
 		{Path: "admin.oidc_providers[].group_policy.required_groups", Type: "[]string", Owner: "OIDCGroupPolicy", Source: "internal/config/oidc_groups.go", Shape: "list", Terminal: true},
+		// The scope request of an OIDC sign-in.
+		{Path: "admin.oidc.scopes", Type: "[]string", Owner: "OIDC", Source: "internal/config/oidc.go", Shape: "list", Terminal: true},
+		{Path: "admin.oidc_providers[].scopes", Type: "[]string", Owner: "OIDC", Source: "internal/config/oidc.go", Shape: "list", Terminal: true},
 		{Path: "prompt_delegations", Type: "PromptDelegations", Owner: "Config", Source: "internal/config/config.go", Shape: "list"},
 		{Path: "prompt_delegations[].team", Type: "string", Owner: "PromptDelegation", Source: "internal/config/prompt_delegations.go", Shape: "scalar", Terminal: true},
 		{Path: "prompt_delegations[].actions", Type: "[]string", Owner: "PromptDelegation", Source: "internal/config/prompt_delegations.go", Shape: "list", Terminal: true},
@@ -667,6 +670,12 @@ func TestConfigurationInventoryFrozenReachableYAMLContract(t *testing.T) {
 		{Path: "mcp_execution.composition.servers", Type: "[]string", Owner: "MCPCompositionConfig", Source: "internal/config/mcp_composition.go", Shape: "list", Terminal: true},
 		{Path: "mcp_execution.composition.discovery_timeout_seconds", Type: "int", Owner: "MCPCompositionConfig", Source: "internal/config/mcp_composition.go", Shape: "scalar", Terminal: true},
 		{Path: "mcp_execution.composition.page_size", Type: "int", Owner: "MCPCompositionConfig", Source: "internal/config/mcp_composition.go", Shape: "scalar", Terminal: true},
+		// MCP Apps content policy.
+		{Path: "mcp_execution.apps", Type: "MCPAppsConfig", Owner: "MCPExecutionConfig", Source: "internal/config/mcp_execution.go", Shape: "object"},
+		{Path: "mcp_execution.apps.max_resource_bytes", Type: "int", Owner: "MCPAppsConfig", Source: "internal/config/mcp_apps.go", Shape: "scalar", Terminal: true},
+		{Path: "mcp_execution.apps.allowed_domains", Type: "[]string", Owner: "MCPAppsConfig", Source: "internal/config/mcp_apps.go", Shape: "list", Terminal: true},
+		{Path: "mcp_execution.apps.permissions", Type: "string", Owner: "MCPAppsConfig", Source: "internal/config/mcp_apps.go", Shape: "scalar", Terminal: true},
+		{Path: "mcp_execution.apps.composed_app_only_tools", Type: "string", Owner: "MCPAppsConfig", Source: "internal/config/mcp_apps.go", Shape: "scalar", Terminal: true},
 		// Consented credential reuse.
 		{Path: "mcp_execution.servers[].oauth.audience", Type: "string", Owner: "MCPOAuthClient", Source: "internal/config/mcp_execution.go", Shape: "scalar", Terminal: true},
 		{Path: "mcp_execution.servers[].oauth.reuse_from", Type: "string", Owner: "MCPOAuthClient", Source: "internal/config/mcp_execution.go", Shape: "scalar", Terminal: true},
@@ -856,6 +865,8 @@ func TestConfigurationInventoryFrozenReachableYAMLContract(t *testing.T) {
 		{Path: "server.response_headers.stream_cost", Type: "bool", Owner: "ResponseHeaders", Source: "internal/config/response_headers.go", Shape: "scalar", Terminal: true},
 		// Cost in the body of a buffered answer.
 		{Path: "server.response_headers.body_cost", Type: "bool", Owner: "ResponseHeaders", Source: "internal/config/response_headers.go", Shape: "scalar", Terminal: true},
+		// The caller's own quota left on admitted answers.
+		{Path: "server.response_headers.quota_remaining", Type: "bool", Owner: "ResponseHeaders", Source: "internal/config/response_headers.go", Shape: "scalar", Terminal: true},
 		// Teams whose keys may add a guardrail to one request.
 		{Path: "guardrails[].selectable_teams", Type: "[]string", Owner: "Guardrail", Source: "internal/config/guardrails.go", Shape: "list", Terminal: true},
 		// Webhook signing secret rotation.
@@ -1490,6 +1501,41 @@ func TestConfigurationInventoryFrozenReachableYAMLContract(t *testing.T) {
 		{Path: "admin.setup_token_env", Type: "string", Owner: "Admin", Source: "internal/config/config.go", Shape: "scalar", Terminal: true},
 		// The protocol an agent speaks (A2A or AG-UI).
 		{Path: "agents[].protocol", Type: "string", Owner: "Agent", Source: "internal/config/agents.go", Shape: "scalar", Terminal: true},
+		// Management MCP: the admin API as the gateway's own MCP tools.
+		{Path: "management_mcp", Type: "ManagementMCPConfig", Owner: "Config", Source: "internal/config/config.go", Shape: "object"},
+		{Path: "management_mcp.tools", Type: "[]string", Owner: "ManagementMCPConfig", Source: "internal/config/management_mcp.go", Shape: "list", Terminal: true},
+		{Path: "management_mcp.writes", Type: "string", Owner: "ManagementMCPConfig", Source: "internal/config/management_mcp.go", Shape: "scalar", Terminal: true},
+		{Path: "management_mcp.max_result_bytes", Type: "int", Owner: "ManagementMCPConfig", Source: "internal/config/management_mcp.go", Shape: "scalar", Terminal: true},
+		{Path: "management_mcp.calls_per_minute", Type: "int", Owner: "ManagementMCPConfig", Source: "internal/config/management_mcp.go", Shape: "scalar", Terminal: true},
+		{Path: "management_mcp.proposal_ttl_seconds", Type: "int", Owner: "ManagementMCPConfig", Source: "internal/config/management_mcp.go", Shape: "scalar", Terminal: true},
+		// Artifacts: pages agents publish over MCP.
+		{Path: "artifacts", Type: "ArtifactsConfig", Owner: "Config", Source: "internal/config/config.go", Shape: "object"},
+		{Path: "artifacts.public_links", Type: "bool", Owner: "ArtifactsConfig", Source: "internal/config/artifacts.go", Shape: "scalar", Terminal: true},
+		{Path: "artifacts.max_content_bytes", Type: "int", Owner: "ArtifactsConfig", Source: "internal/config/artifacts.go", Shape: "scalar", Terminal: true},
+		{Path: "artifacts.max_title_chars", Type: "int", Owner: "ArtifactsConfig", Source: "internal/config/artifacts.go", Shape: "scalar", Terminal: true},
+		{Path: "artifacts.max_per_user", Type: "int", Owner: "ArtifactsConfig", Source: "internal/config/artifacts.go", Shape: "scalar", Terminal: true},
+		{Path: "artifacts.max_invites", Type: "*int", Owner: "ArtifactsConfig", Source: "internal/config/artifacts.go", Shape: "scalar", Terminal: true},
+		{Path: "artifacts.max_audience", Type: "string", Owner: "ArtifactsConfig", Source: "internal/config/artifacts.go", Shape: "scalar", Terminal: true},
+		{Path: "artifacts.audience_caps", Type: "ArtifactAudienceCaps", Owner: "ArtifactsConfig", Source: "internal/config/artifacts.go", Shape: "object"},
+		{Path: "artifacts.audience_caps.organizations", Type: "map[string]string", Owner: "ArtifactAudienceCaps", Source: "internal/config/artifacts.go", Shape: "map", Terminal: true},
+		{Path: "artifacts.audience_caps.teams", Type: "map[string]string", Owner: "ArtifactAudienceCaps", Source: "internal/config/artifacts.go", Shape: "map", Terminal: true},
+		{Path: "artifacts.calls_per_minute", Type: "int", Owner: "ArtifactsConfig", Source: "internal/config/artifacts.go", Shape: "scalar", Terminal: true},
+		{Path: "artifacts.public_views_per_minute", Type: "int", Owner: "ArtifactsConfig", Source: "internal/config/artifacts.go", Shape: "scalar", Terminal: true},
+		{Path: "artifacts.max_concurrent_large_publishes", Type: "int", Owner: "ArtifactsConfig", Source: "internal/config/artifacts.go", Shape: "scalar", Terminal: true},
+		{Path: "artifacts.max_large_publishes_per_key", Type: "int", Owner: "ArtifactsConfig", Source: "internal/config/artifacts.go", Shape: "scalar", Terminal: true},
+		{Path: "artifacts.storage", Type: "ArtifactStorage", Owner: "ArtifactsConfig", Source: "internal/config/artifacts.go", Shape: "object"},
+		{Path: "artifacts.storage.location", Type: "string", Owner: "ArtifactStorage", Source: "internal/config/artifacts.go", Shape: "scalar", Terminal: true},
+		{Path: "artifacts.storage.object_store", Type: "ArtifactObjectStore", Owner: "ArtifactStorage", Source: "internal/config/artifacts.go", Shape: "object"},
+		{Path: "artifacts.storage.object_store.engine", Type: "string", Owner: "ArtifactObjectStore", Source: "internal/config/artifacts.go", Shape: "scalar", Terminal: true},
+		{Path: "artifacts.storage.object_store.bucket", Type: "string", Owner: "ArtifactObjectStore", Source: "internal/config/artifacts.go", Shape: "scalar", Terminal: true},
+		{Path: "artifacts.storage.object_store.region", Type: "string", Owner: "ArtifactObjectStore", Source: "internal/config/artifacts.go", Shape: "scalar", Terminal: true},
+		{Path: "artifacts.storage.object_store.prefix", Type: "string", Owner: "ArtifactObjectStore", Source: "internal/config/artifacts.go", Shape: "scalar", Terminal: true},
+		{Path: "artifacts.storage.object_store.credential", Type: "string", Owner: "ArtifactObjectStore", Source: "internal/config/artifacts.go", Shape: "scalar", Terminal: true},
+		{Path: "artifacts.storage.object_store.profile", Type: "string", Owner: "ArtifactObjectStore", Source: "internal/config/artifacts.go", Shape: "scalar", Terminal: true},
+		{Path: "artifacts.storage.object_store.account_url", Type: "string", Owner: "ArtifactObjectStore", Source: "internal/config/artifacts.go", Shape: "scalar", Terminal: true},
+		{Path: "artifacts.storage.object_store.container", Type: "string", Owner: "ArtifactObjectStore", Source: "internal/config/artifacts.go", Shape: "scalar", Terminal: true},
+		{Path: "artifacts.storage.object_store.endpoint", Type: "string", Owner: "ArtifactObjectStore", Source: "internal/config/artifacts.go", Shape: "scalar", Terminal: true},
+		{Path: "artifacts.storage.object_store.allow_insecure_http", Type: "bool", Owner: "ArtifactObjectStore", Source: "internal/config/artifacts.go", Shape: "scalar", Terminal: true},
 	}
 	deltaPaths := map[string]bool{}
 	for _, f := range delta {
@@ -1527,7 +1573,7 @@ func TestConfigurationInventoryFrozenReachableYAMLContract(t *testing.T) {
 		}
 	}
 	expected := map[string]int{"server-lifecycle": 5, "network-connections": 9, "network-storage": 3, "storage": 9, "admission-runtime": 11, "stream-clocks-resilience": 25, "cache": 28, "observability-limits": 84, "bootstrap-trust-providers": 74, "routing-guardrails-finance": 150, "entity-schemas-presentation": 121, "registry-closure": 1}
-	if len(current) != 1635 || len(roots) != 43 || len(terminal) != 439 || containers != 81 || !reflect.DeepEqual(groups, expected) {
+	if len(current) != 1676 || len(roots) != 43 || len(terminal) != 439 || containers != 81 || !reflect.DeepEqual(groups, expected) {
 		t.Fatal("finite registered inventory partition changed")
 	}
 	b, err := json.Marshal(ParameterDefinitionsV11())

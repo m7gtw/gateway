@@ -416,14 +416,21 @@ func (s *Server) serverGenAI(c *config.Config, u *usageState, status int, firstC
 
 // nonModelOperations reach a provider but are not model calls: their
 // spans and request events carry no GenAI attributes.
-var nonModelOperations = map[string]bool{"containers": true, "conversations": true, "fine_tuning": true, "vector_stores": true, "mcp_tools_call": true, "mcp_tools_list": true}
+var nonModelOperations = map[string]bool{"containers": true, "conversations": true, "fine_tuning": true, "vector_stores": true, "mcp_tools_call": true, "mcp_tools_list": true, "mcp_resources_list": true, "mcp_resources_read": true}
 
-func mcpOperationName(op string) bool { return op == "mcp_tools_call" || op == "mcp_tools_list" }
+func mcpOperationName(op string) bool {
+	return op == "mcp_tools_call" || op == "mcp_tools_list" || op == "mcp_resources_list" || op == "mcp_resources_read"
+}
 
 // mcpOperation is the request log operation of an MCP execution.
-func mcpOperation(call bool) string {
-	if call {
+func mcpOperation(op mcpOp) string {
+	switch op.kind {
+	case mcpCallTool:
 		return "mcp_tools_call"
+	case mcpListAppResources:
+		return "mcp_resources_list"
+	case mcpReadAppResource:
+		return "mcp_resources_read"
 	}
 	return "mcp_tools_list"
 }

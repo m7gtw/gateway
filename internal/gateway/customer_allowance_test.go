@@ -66,13 +66,17 @@ func TestCustomerModelAllowanceFallbackPostgres(t *testing.T) {
 		t.Fatal("the relayed request must not count twice for the customer", outer, err)
 	}
 	// Without a fallback the allowance refuses before any provider call.
+	// The request's reservation alone is larger than the whole allowance,
+	// but a customer's allowance is not the caller's own ceiling: the
+	// refusal is the 429 of a full window, so its size is not disclosed.
 	put(`{"model_allowances":[{"model":"public","budget_usd":"0.000003","budget_period":"day"}]}`, 2)
 	before = f.calls.Load()
 	w = customerCall(f.s, testToken, request, headers)
-	if w.Code != 429 || w.Header().Get("X-Gateway-Quota-Policy") != "customer:model:member" || f.calls.Load() != before {
+	if w.Code != 429 || !strings.Contains(w.Body.String(), `"quota_exceeded"`) || w.Header().Get("Retry-After") == "" || w.Header().Get("X-Gateway-Quota-Policy") != "customer:model:member" || f.calls.Load() != before {
 		t.Fatal("no fallback", w.Code, w.Header(), w.Body.String())
 	}
-	// A fallback alias the key may not use is refused, with the original 429.
+	// A fallback alias the key may not use is refused, with the original
+	// refusal.
 	editLiveConfig(f.s, func(cfg *liveConfig) { cfg.Keys[0].AllowedModels = []string{"public"} })
 	put(`{"model_allowances":[{"model":"public","budget_usd":"0.000003","budget_period":"day","fallback_model":"cheap"}]}`, 3)
 	w = customerCall(f.s, testToken, request, headers)
@@ -95,10 +99,13 @@ func TestCustomerModelAllowanceFallbackPostgres(t *testing.T) {
 	if w := f.admin("PUT", "/organizations/"+f.team+"/acme/members/alias-allowance", `{"model_allowances":[{"model":"public-alt","budget_usd":"1"}]}`); w.Code != 422 {
 		t.Fatal("an allowance on an alias_of name", w.Code, w.Body.String())
 	}
+	// A one-token ceiling is below the request's reservation alone; a
+	// customer's ceiling is not the caller's own, so the answer is the 429
+	// of a full window.
 	put(`{"tpm":1}`, 4)
 	before = f.calls.Load()
 	w = customerCall(f.s, testToken, request, headers)
-	if w.Code != 429 || w.Header().Get("X-Gateway-Quota-Policy") != "customer:member" || w.Header().Get("X-Gateway-Quota-Dimension") != "tokens" || f.calls.Load() != before {
+	if w.Code != 429 || w.Header().Get("Retry-After") == "" || w.Header().Get("X-Gateway-Quota-Policy") != "customer:member" || w.Header().Get("X-Gateway-Quota-Dimension") != "tokens" || f.calls.Load() != before {
 		t.Fatal("member TPM", w.Code, w.Header())
 	}
 	for name, body := range map[string]string{

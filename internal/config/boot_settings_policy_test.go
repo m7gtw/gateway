@@ -2,7 +2,9 @@ package config
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
+	"time"
 )
 
 func TestHTTPBootPolicyStrictAndCapturedPrecedence(t *testing.T) {
@@ -50,6 +52,52 @@ func TestHTTPBootPolicyStrictAndCapturedPrecedence(t *testing.T) {
 	}
 	if _, err = (ServerConfig{}).SelectHTTPBootPolicy(&p); err == nil {
 		t.Fatal("unowned capture accepted")
+	}
+}
+
+// GATEWAY_HTTP_IDLE_TIMEOUT overrides server.idle_timeout for one process,
+// so an image started with its built-in configuration behind a load
+// balancer can keep connections open longer than the balancer does. It wins
+// over the YAML and a console policy, like the read timeout's override, has
+// the YAML field's bounds and never echoes a refused value. The frozen
+// catalogs keep the field's sources; the settings row says environment.
+func TestHTTPIdleTimeoutEnvironmentOverride(t *testing.T) {
+	env := func(value string) func(string) string {
+		return func(k string) string {
+			if k == IdleTimeoutEnvironment {
+				return value
+			}
+			return ""
+		}
+	}
+	s, err := (ServerConfig{IdleTimeout: "2m"}).Capture(env("330s"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	limits, _ := s.AppliedHTTP()
+	values, sources := s.HTTPBootState()
+	if limits.IdleTimeout != 330*time.Second || values.IdleTimeout != "5m30s" || sources.IdleTimeout != "environment" || s.IdleTimeout != "2m" {
+		t.Fatal(limits, values, sources)
+	}
+	if row := s.Settings()[2]; row.Source == nil || *row.Source != "environment" || *row.Value != "5m30s" {
+		t.Fatal(row)
+	}
+	selected, err := s.SelectHTTPBootPolicy(&HTTPBootPolicy{"30s", "5s", "1m", 0})
+	if err != nil {
+		t.Fatal(err)
+	}
+	values, sources = selected.HTTPBootState()
+	if values.IdleTimeout != "5m30s" || sources.IdleTimeout != "environment" || sources.ReadTimeout != "console" {
+		t.Fatal("a console policy replaced the environment's idle timeout", values, sources)
+	}
+	if empty, err := (ServerConfig{IdleTimeout: "2m"}).Capture(env("")); err != nil || empty.boot.sources[2] != "yaml" {
+		t.Fatal("an empty variable is not an override", err)
+	}
+	for _, bad := range []string{"-7s", "31m", "soon"} {
+		_, err := (ServerConfig{}).Capture(env(bad))
+		if err == nil || strings.Contains(err.Error(), bad) {
+			t.Fatal("accepted or echoed", bad, err)
+		}
 	}
 }
 

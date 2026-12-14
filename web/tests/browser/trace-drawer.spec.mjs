@@ -149,14 +149,20 @@ const policy = {
 
 async function setup(
   page,
-  { width, traces = { [traceID]: trace }, engine = undefined },
+  {
+    width,
+    traces = { [traceID]: trace },
+    engine = undefined,
+    event = fixtures.event,
+    journey = true,
+  },
 ) {
   const options = { engine };
   await page.setViewportSize({ width, height: 900 });
   const config = structuredClone(fixtures.config);
   Object.assign(config.features, {
     span_store: true,
-    request_journey: true,
+    request_journey: journey,
     request_logs: true,
     usage_analytics: true,
   });
@@ -170,7 +176,7 @@ async function setup(
     if (path === "/analytics") return route.fulfill({ json: fixtures.report });
     if (path === "/logs")
       return route.fulfill({
-        json: { items: [fixtures.event], has_more: false, next_offset: 0 },
+        json: { items: [event], has_more: false, next_offset: 0 },
       });
     const traceMatch = /^\/traces\/([0-9a-f]{32})$/.exec(path);
     if (traceMatch) {
@@ -211,8 +217,8 @@ async function setup(
         json: {
           request_id: fixtures.event.request_id,
           permalink: `/#/logs/request/${fixtures.event.request_id}`,
-          event: fixtures.event,
-          events: [fixtures.event],
+          event,
+          events: [event],
           events_truncated: false,
           stages: [{ id: "received", state: "recorded", facts: [] }],
           trace: { trace_id: traceID, related: [], truncated: false },
@@ -436,6 +442,117 @@ for (const width of [1440, 390])
     });
     await drawer.getByRole("button", { name: "Close trace" }).click();
     await expect(drawer).toHaveCount(0);
+  });
+
+// An MCP Apps document read (mcp_apps) is a request log row of operation
+// mcp_resources_read, and its trace holds the read as a tool span of the
+// server with its outcome and size; nothing of the document.
+const mcpRead = {
+  ...fixtures.event,
+  operation: "mcp_resources_read",
+  model: "",
+  provider: "",
+  input_tokens: 0,
+  output_tokens: 0,
+};
+const mcpReadTrace = {
+  ...trace,
+  summary: {
+    ...trace.summary,
+    root_name: "POST /v1/mcp/servers/{id}/mcp",
+    spans: 2,
+    llm_calls: 0,
+    tool_calls: 1,
+    errors: 0,
+    fell_back: false,
+    cost_state: "none",
+    cost_usd: undefined,
+    input_tokens: 0,
+    output_tokens: 0,
+    models: [],
+  },
+  spans: [
+    {
+      ...base,
+      span_id: "aaaaaaaaaaaaaaa1",
+      parent_span_id: "00f067aa0ba902b7",
+      kind: "request",
+      subkind: "mcp_resources_read",
+      name: "POST /v1/mcp/servers/{id}/mcp",
+      started_at: at(0),
+      duration_us: 41000,
+      status: "ok",
+      http_status: 200,
+      cost_state: "none",
+      attributes: {
+        route: "POST /v1/mcp/servers/{id}/mcp",
+        operation: "mcp_resources_read",
+      },
+    },
+    {
+      ...base,
+      span_id: "aaaaaaaaaaaaaaa2",
+      parent_span_id: "aaaaaaaaaaaaaaa1",
+      kind: "tool",
+      name: "resources/read",
+      started_at: at(2),
+      duration_us: 35000,
+      status: "ok",
+      http_status: 200,
+      cost_state: "none",
+      attributes: {
+        server: "weather",
+        status: 200,
+        method: "resources/read",
+        outcome: "served",
+        bytes: 4096,
+      },
+    },
+  ],
+};
+
+for (const width of [1440, 390])
+  test(`an MCP Apps document read in the request log and its trace at ${width}px`, async ({
+    page,
+  }) => {
+    await setup(page, {
+      width,
+      event: mcpRead,
+      traces: { [traceID]: mcpReadTrace },
+      journey: false,
+    });
+    await page.goto("/ui/");
+    await page.locator(".app-shell").waitFor();
+    await select(page, "Logs");
+    const row = page.getByRole("row").filter({ hasText: "checkout-service" });
+    await expect(row).toContainText("mcp_resources_read");
+    // The request details name the operation.
+    await row.click();
+    const details = page
+      .locator(".drawer")
+      .filter({ hasText: "Request details" });
+    await expect(details).toContainText("mcp_resources_read");
+    await details.getByRole("button", { name: "Close" }).click();
+    await page
+      .getByRole("button", {
+        name: `Open trace of request ${fixtures.event.request_id}`,
+      })
+      .click();
+    const drawer = page.getByRole("dialog", { name: "Trace" });
+    const tree = drawer.getByRole("tree", { name: "Spans" });
+    await expect(tree.getByRole("treeitem")).toHaveCount(2);
+    const read = tree
+      .getByRole("treeitem")
+      .filter({ hasText: "resources/read" });
+    await expect(read).toHaveAttribute("aria-level", "2");
+    await read.click();
+    const panel = drawer.getByRole("region", { name: "Span details" });
+    await expect(panel.getByText("served").first()).toBeVisible();
+    await expect(panel.getByText("4096").first()).toBeVisible();
+    await expect(panel.getByText("weather").first()).toBeVisible();
+    const g = await geometry(page);
+    expect(g.page, "page scrolls sideways").toBeLessThanOrEqual(0);
+    expect(g.treeOverflow, "tree overflows").toBeLessThanOrEqual(0);
   });
 
 for (const width of [1440, 390])

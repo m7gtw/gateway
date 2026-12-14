@@ -16,6 +16,7 @@ import (
 	"github.com/m7gtw/gateway/internal/config"
 	"github.com/m7gtw/gateway/internal/corekit"
 	"github.com/m7gtw/gateway/internal/lazyregexp"
+	"github.com/m7gtw/gateway/internal/telemetry"
 )
 
 // Ask AI tools. Every tool is read-only and reaches data only
@@ -42,11 +43,20 @@ type askCaller struct {
 	// context when ask_ai_actions offers propose_* tools.
 	tools   []askToolDef
 	actions *askActions
+	// requestID, when set, is the request ID of each console read, and the
+	// reads join the caller's trace (the gateway's own MCP tools).
+	requestID string
 }
 
 func (c askCaller) get(ctx context.Context, target string) (int, []byte) {
 	req := httptest.NewRequest("GET", target, nil).WithContext(ctx)
 	req.RemoteAddr = c.r.RemoteAddr
+	if c.requestID != "" {
+		req.Header.Set("X-Request-Id", c.requestID)
+		if parent := telemetry.FromContext(ctx); parent.TraceID != "" {
+			req.Header.Set("traceparent", parent.Traceparent())
+		}
+	}
 	rec := httptest.NewRecorder()
 	handler, _ := c.s.self.Load().(http.Handler)
 	if handler == nil {
@@ -684,9 +694,13 @@ func redactAskValue(key string, v any) any {
 
 // compactAskJSON fits a result into the prompt budget by halving the
 // longest list until it fits, and says so.
-func compactAskJSON(v any) string {
+func compactAskJSON(v any) string { return compactJSONWithin(v, askToolMaxBytes) }
+
+// compactJSONWithin fits a result into limit bytes of JSON by halving the
+// longest list until it fits, and says so.
+func compactJSONWithin(v any, limit int) string {
 	out, _ := json.Marshal(v)
-	if len(out) <= askToolMaxBytes {
+	if len(out) <= limit {
 		return string(out)
 	}
 	// Typed lists ([]map[string]string from a search) are not []any:
@@ -694,7 +708,7 @@ func compactAskJSON(v any) string {
 	if json.Unmarshal(out, &v) != nil {
 		return `{"error":"result_too_large","message":"Narrow the query: fewer groups, rows or fields"}`
 	}
-	for i := 0; i < 40 && len(out) > askToolMaxBytes; i++ {
+	for i := 0; i < 40 && len(out) > limit; i++ {
 		// The sample lists (matches, items, rows, data) are cut first: the
 		// tallies beside them (count_by, extracted, files) cover every match
 		// and are what the answer counts with.
@@ -713,7 +727,7 @@ func compactAskJSON(v any) string {
 		}
 		out, _ = json.Marshal(v)
 	}
-	if len(out) > askToolMaxBytes {
+	if len(out) > limit {
 		return `{"error":"result_too_large","message":"Narrow the query: fewer groups, rows or fields"}`
 	}
 	return string(out)

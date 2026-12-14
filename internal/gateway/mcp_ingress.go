@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -213,16 +212,22 @@ func (s *Server) mcpIngressPost(w http.ResponseWriter, r *http.Request, serverID
 	// takes no concurrency slot.
 	r = deferSlot(r)
 	k := s.mcpIngressCaller(w, r, serverID)
-	if k == nil {
+	if k == nil || !s.decideMCPApps(w, r, k) {
 		return
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, 72<<10)
-	raw, err := io.ReadAll(r.Body)
-	trimmed := bytes.TrimSpace(raw)
+	// A message is read up to 72 KiB before it is counted; only an
+	// artifact_publish is read past that, once counted (artifacts.go).
+	raw, err := readPrefix(r.Body, mcpMessageBytes)
+	oversized := err == nil && len(raw) > mcpMessageBytes
+	var trimmed []byte
 	var msg rpcMessage
-	var extra any
-	d := json.NewDecoder(bytes.NewReader(trimmed))
-	decoded := err == nil && d.Decode(&msg) == nil && d.Decode(&extra) == io.EOF
+	decoded := false
+	if err == nil && !oversized {
+		// One JSON value and nothing after it; Unmarshal reads the message
+		// in place, with no copy of its own.
+		trimmed = bytes.TrimSpace(raw)
+		decoded = json.Unmarshal(trimmed, &msg) == nil
+	}
 	// Every message counts in the key's limits, a malformed one
 	// included: a slot of its concurrency caps, then one request in its
 	// RPM counters. notifications/cancelled counts in RPM and takes no
@@ -234,6 +239,34 @@ func (s *Server) mcpIngressPost(w http.ResponseWriter, r *http.Request, serverID
 		}
 	} else if !s.countCaller(w, r, k, false) {
 		return
+	}
+	if oversized {
+		limit := s.mcpMessageLimit(r, k, serverID)
+		if limit <= mcpMessageBytes || !mayPublish(raw, true, mcpPublishTool(serverID)) {
+			r.Close = true
+			writeRPC(w, 413, nil, nil, &rpcError{Code: rpcInvalidRequest, Message: "Message exceeds 72 KiB; only a tools/call of artifact_publish, from a key that holds mcp:artifacts and naming the tool before its arguments, may be larger"})
+			return
+		}
+		release := s.acquireLargeBody(r, k)
+		if release == nil {
+			r.Close = true
+			w.Header().Set("Retry-After", "1")
+			writeRPC(w, http.StatusServiceUnavailable, nil, nil, &rpcError{Code: rpcUnavailable, Message: largeBodyBusy, Data: map[string]any{"code": "artifact_publish_busy", "http_status": http.StatusServiceUnavailable}})
+			return
+		}
+		defer release()
+		if raw, err = readRest(w, r, raw, limit); err != nil {
+			r.Close = true
+			writeRPC(w, 413, nil, nil, &rpcError{Code: rpcInvalidRequest, Message: "Message exceeds the artifact_publish bound: " + artifactBoundText(mcpMessageBytes)})
+			return
+		}
+		trimmed = bytes.TrimSpace(raw)
+		decoded = json.Unmarshal(trimmed, &msg) == nil
+		if decoded && mcpOversized(trimmed, msg, serverID) {
+			r.Close = true
+			writeRPC(w, 413, nil, nil, &rpcError{Code: rpcInvalidRequest, Message: "Message exceeds 72 KiB; only a tools/call of artifact_publish, from a key that holds mcp:artifacts and naming the tool before its arguments, may be larger"})
+			return
+		}
 	}
 	if err != nil {
 		r.Close = true
@@ -361,6 +394,15 @@ func (s *Server) mcpIngressPost(w http.ResponseWriter, r *http.Request, serverID
 			e = &rpcError{Code: rpcCancelled, Message: "Request cancelled"}
 		}
 		relay.finish(w, 200, msg.ID, result, e)
+	case "resources/list", "resources/templates/list", "resources/read":
+		if !s.mcpAppsOn(r) {
+			// The flag off, or a plan without mcp_apps: as before the
+			// feature existed.
+			writeRPC(w, 200, msg.ID, nil, &rpcError{Code: rpcMethodNotFound, Message: "Method not supported: this endpoint serves tools only"})
+			return
+		}
+		result, e := s.mcpIngressAppResources(r, k, serverID, session, msg.Method, msg.Params)
+		writeRPC(w, 200, msg.ID, result, e)
 	default:
 		writeRPC(w, 200, msg.ID, nil, &rpcError{Code: rpcMethodNotFound, Message: "Method not supported: this endpoint serves tools only"})
 	}
@@ -409,6 +451,7 @@ func (s *Server) mcpIngressInitialize(w http.ResponseWriter, r *http.Request, k 
 			Name    string `json:"name"`
 			Version string `json:"version"`
 		} `json:"clientInfo"`
+		Capabilities json.RawMessage `json:"capabilities"`
 	}
 	if json.Unmarshal(msg.Params, &params) != nil || params.ProtocolVersion == "" {
 		writeRPC(w, 200, msg.ID, nil, &rpcError{Code: rpcInvalidParams, Message: "initialize needs protocolVersion"})
@@ -420,6 +463,9 @@ func (s *Server) mcpIngressInitialize(w http.ResponseWriter, r *http.Request, k 
 	}
 	cfg := s.base.MCPExecution.Ingress.Effective()
 	session := store.MCPIngressSession{KeyID: k.ID, TeamID: k.Team, ServerID: serverID, ProtocolVersion: mcpIngressProtocol, ClientName: boundedClientText(params.ClientInfo.Name), ClientVersion: boundedClientText(params.ClientInfo.Version), RequestID: requestIDOf(r)}
+	// What the client declared is kept with the session: the 2025-11-25
+	// revision sends capabilities once, and app-only tools follow them.
+	session.Apps = s.mcpAppsOn(r) && declaresApps(params.Capabilities)
 	if len(session.RequestID) > 128 {
 		session.RequestID = ""
 	}
@@ -443,7 +489,7 @@ func (s *Server) mcpIngressInitialize(w http.ResponseWriter, r *http.Request, k 
 	// cannot speak it disconnects (protocol version negotiation).
 	writeRPC(w, 200, msg.ID, map[string]any{
 		"protocolVersion": mcpIngressProtocol,
-		"capabilities":    map[string]any{"tools": map[string]any{"listChanged": false}},
+		"capabilities":    s.mcpIngressCapabilities(r),
 		"serverInfo":      map[string]any{"name": "m7gtw", "title": "m7gtw", "version": "1"},
 		"instructions":    "Tools are filtered to what this key may run; calls are never retried. Session " + opened.ID + ".",
 	}, nil)
@@ -493,10 +539,49 @@ func (c *mcpCapture) Write(b []byte) (int, error) {
 // memory.
 func (c *mcpCapture) SetReadDeadline(time.Time) error { return nil }
 
+// mcpInnerCall is a tools/call the ingress hands to the REST facade
+// handler already decoded, in the inner request's context: the handler
+// reads no body for it.
+type mcpInnerCall struct {
+	name string
+	args json.RawMessage
+	// sent is the size of the arguments as the client sent them, before
+	// they were compacted: what the REST facade's body bound counts.
+	sent int
+}
+
+type mcpInnerCallKey struct{}
+
+// mcpInnerCallBytes is the size of the REST facade body that carries the
+// same call as the client sent it, {"name":...,"arguments":...}: the bound
+// an inner call keeps. A tool name is plain ASCII
+// (config.ValidMCPToolName), so it needs no escape.
+func mcpInnerCallBytes(call *mcpInnerCall) int {
+	return len(`{"name":"","arguments":}`) + len(call.name) + max(call.sent, len(call.args))
+}
+
+// mcpInnerCallOf is the decoded call of an inner request, or nil.
+func mcpInnerCallOf(ctx context.Context) *mcpInnerCall {
+	call, _ := ctx.Value(mcpInnerCallKey{}).(*mcpInnerCall)
+	return call
+}
+
 // mcpIngressInner runs the REST facade handler for one operation of the
-// session, with the session as its audited surface.
-func (s *Server) mcpIngressInner(r *http.Request, session store.MCPIngressSession, serverID string, call bool, body []byte) *mcpCapture {
-	ctx := context.WithValue(r.Context(), mcpSurfaceKey{}, mcpSurface{Surface: "mcp", SessionID: session.ID, ProtocolVersion: session.ProtocolVersion})
+// session, with the session as its audited surface; call is the decoded
+// tools/call of a call operation.
+func (s *Server) mcpIngressInner(r *http.Request, session store.MCPIngressSession, serverID string, op mcpOp, call *mcpInnerCall) *mcpCapture {
+	// A client that declared the extension renders apps. App-only tools
+	// reach it on the endpoint of their own server: the extension allows
+	// an app to call them on its own server's connection only, and the
+	// composed endpoint is one connection to several servers.
+	// composed_app_only_tools: allow lifts that for /v1/mcp.
+	apps := session.Apps && s.mcpAppsOn(r)
+	appOnly := apps && (session.ServerID != "" || s.mcpAppsPolicy(r).ComposedAppOnlyTools == config.MCPAppsComposedAllow)
+	ctx := context.WithValue(r.Context(), mcpSurfaceKey{}, mcpSurface{Surface: "mcp", SessionID: session.ID, ProtocolVersion: session.ProtocolVersion, Apps: apps, AppOnly: appOnly})
+	var outcome string
+	if op.resources() {
+		ctx = context.WithValue(ctx, appOutcomeKey{}, &outcome)
+	}
 	inner := r.Clone(ctx)
 	inner.Header = r.Header.Clone()
 	for _, h := range []string{"Mcp-Session-Id", "MCP-Protocol-Version", "Content-Length", "Accept", "Mcp-Method", "Mcp-Name"} {
@@ -510,13 +595,17 @@ func (s *Server) mcpIngressInner(r *http.Request, session store.MCPIngressSessio
 		}
 	}
 	inner.Header.Set("Content-Type", "application/json")
-	if call {
+	if op.kind == mcpCallTool {
+		inner = inner.WithContext(context.WithValue(inner.Context(), mcpInnerCallKey{}, call))
 		inner.Method = http.MethodPost
 		inner.URL.Path = "/v1/mcp/servers/" + serverID + "/tools/call"
 		inner.Pattern = "POST /v1/mcp/servers/{id}/tools/call"
-		inner.Body = io.NopCloser(bytes.NewReader(body))
-		inner.ContentLength = int64(len(body))
+		inner.Body = http.NoBody
+		inner.ContentLength = 0
 	} else {
+		// A listing, and the resource operations of MCP Apps, which have
+		// no REST route of their own: the request only carries the server
+		// and the caller, and the operation says what runs.
 		inner.Method = http.MethodGet
 		inner.URL.Path = "/v1/mcp/servers/" + serverID + "/tools"
 		inner.Pattern = "GET /v1/mcp/servers/{id}/tools"
@@ -527,7 +616,24 @@ func (s *Server) mcpIngressInner(r *http.Request, session store.MCPIngressSessio
 	inner.URL.RawQuery = ""
 	inner.SetPathValue("id", serverID)
 	out := newMCPCapture()
-	s.mcpExecute(out, inner, call)
+	s.mcpExecute(out, inner, op)
+	if op.resources() {
+		// Counted once, here, whether the operation was served, refused
+		// by the policy or ended before it reached the server's resources.
+		if outcome == "" {
+			outcome = appEarlyOutcome(out)
+		}
+		if (outcome == "upstream_failed" || outcome == "refused") && clientCanceled(r.Context()) {
+			// The client went away: whatever failed after that failed
+			// because of it.
+			outcome = "cancelled"
+		}
+		operation := "list"
+		if op.kind == mcpReadAppResource {
+			operation = "read"
+		}
+		s.metrics.MCPAppResource(operation, outcome)
+	}
 	return out
 }
 
@@ -560,8 +666,13 @@ func mcpInnerError(c *mcpCapture, call bool) *rpcError {
 		code = rpcInvalidParams
 	case status == 404:
 		code = rpcUnavailable
-	case status == 401 || status == 403 || status == 409 || status == 429 || p.Error.Code == "mcp_busy" || p.Error.Code == "mcp_audit_unavailable" || p.Error.Code == "quota_profile_unsupported":
-		// Refused before anything was sent.
+	case status == 401 || status == 403 || status == 409 || status == 429 || p.Error.Code == "mcp_busy" || p.Error.Code == "mcp_audit_unavailable" || p.Error.Code == "quota_profile_unsupported" || p.Error.Code == quotaRequestExceedsLimit:
+		// Refused before anything was sent; data keeps the code and the
+		// status, which tell a final refusal (422) from one to retry later.
+		code = rpcRefused
+	case strings.HasPrefix(p.Error.Code, "mcp_app_"):
+		// The content policy refused an app document (mcp_execution.apps):
+		// nothing of it is served.
 		code = rpcRefused
 	case status == 499:
 		code = rpcCancelled
@@ -596,7 +707,7 @@ func (s *Server) mcpIngressList(r *http.Request, k *config.Key, serverID string,
 	if cursor != "" {
 		return nil, &rpcError{Code: rpcInvalidParams, Message: "Unknown cursor: this server's tools fit one page"}
 	}
-	c := s.mcpIngressInner(r, session, serverID, false, nil)
+	c := s.mcpIngressInner(r, session, serverID, mcpOp{kind: mcpListTools}, nil)
 	if c.status != http.StatusOK {
 		return nil, mcpInnerError(c, false)
 	}
@@ -623,12 +734,18 @@ func (s *Server) mcpIngressCallServer(r *http.Request, session store.MCPIngressS
 	if !config.ValidMCPToolName(name) {
 		return nil, &rpcError{Code: rpcInvalidParams, Message: "Unknown tool"}
 	}
-	body := map[string]any{"name": name}
+	call := &mcpInnerCall{name: name, sent: len(args)}
 	if len(args) > 0 && string(args) != "null" {
-		body["arguments"] = args
+		// The arguments as the REST facade's body carried them, compacted:
+		// one copy, where re-encoding the body and reading it back made
+		// four of a page's size.
+		compact := bytes.NewBuffer(make([]byte, 0, len(args)))
+		if json.Compact(compact, args) != nil {
+			return nil, &rpcError{Code: rpcInvalidParams, Message: "Invalid tools/call arguments"}
+		}
+		call.args = compact.Bytes()
 	}
-	raw, _ := json.Marshal(body)
-	c := s.mcpIngressInner(r, session, serverID, true, raw)
+	c := s.mcpIngressInner(r, session, serverID, mcpOp{kind: mcpCallTool}, call)
 	if c.status != http.StatusOK {
 		return nil, mcpInnerError(c, true)
 	}

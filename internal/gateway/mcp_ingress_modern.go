@@ -119,7 +119,8 @@ func (s *Server) mcpIngressModern(w http.ResponseWriter, r *http.Request, k *con
 		return
 	}
 	s.metrics.MCPProtocol("ingress", config.MCPProtocolModern, "")
-	session := store.MCPIngressSession{KeyID: k.ID, TeamID: k.Team, ServerID: serverID, ProtocolVersion: config.MCPProtocolModern}
+	// A stateless request carries its client capabilities itself.
+	session := store.MCPIngressSession{KeyID: k.ID, TeamID: k.Team, ServerID: serverID, ProtocolVersion: config.MCPProtocolModern, Apps: s.mcpAppsOn(r) && declaresApps(meta[metaClientCapabilities])}
 	switch msg.Method {
 	case "server/discover":
 		if !s.mcpIngressReachable(r, k, serverID) {
@@ -129,7 +130,7 @@ func (s *Server) mcpIngressModern(w http.ResponseWriter, r *http.Request, k *con
 		writeRPC(w, 200, msg.ID, map[string]any{
 			"resultType":        "complete",
 			"supportedVersions": servedList,
-			"capabilities":      map[string]any{"tools": map[string]any{"listChanged": false}},
+			"capabilities":      s.mcpIngressCapabilities(r),
 			"instructions":      "Tools are filtered to what this key may run; calls are never retried.",
 			"ttlMs":             0,
 			"cacheScope":        "private",
@@ -205,9 +206,69 @@ func (s *Server) mcpIngressModern(w http.ResponseWriter, r *http.Request, k *con
 			return
 		}
 		relay.finish(w, 200, msg.ID, modernResult(result), nil)
+	case "resources/list", "resources/templates/list", "resources/read":
+		if !s.mcpAppsOn(r) {
+			// The flag off, or a plan without mcp_apps: as before the
+			// feature existed.
+			writeRPC(w, 404, msg.ID, nil, &rpcError{Code: rpcMethodNotFound, Message: "Method not found: this endpoint serves server/discover, tools/list and tools/call"})
+			return
+		}
+		if msg.Method == "resources/read" {
+			// A read mirrors its URI in Mcp-Name, as a call its tool name
+			// (SEP-2243); a read without a URI is refused further on.
+			var params struct {
+				URI string `json:"uri"`
+			}
+			if json.Unmarshal(msg.Params, &params) == nil && params.URI != "" {
+				names := r.Header.Values("Mcp-Name")
+				if len(names) != 1 {
+					s.metrics.MCPAppResource("read", "header_mismatch")
+					writeRPC(w, 400, msg.ID, nil, &rpcError{Code: mcpclient.CodeHeaderMismatch, Message: "Header mismatch: Mcp-Name is required for resources/read"})
+					return
+				}
+				if uri, ok := mcpclient.DecodeHeaderValue(names[0]); !ok || uri != params.URI {
+					s.metrics.MCPAppResource("read", "header_mismatch")
+					writeRPC(w, 400, msg.ID, nil, &rpcError{Code: mcpclient.CodeHeaderMismatch, Message: "Header mismatch: Mcp-Name does not match params.uri"})
+					return
+				}
+			}
+		}
+		if !s.mcpIngressReachable(r, k, serverID) {
+			// Counted as a resource the key cannot read, as on the
+			// composed endpoint of either revision.
+			if operation, counted := appOperation(msg.Method); counted {
+				s.metrics.MCPAppResource(operation, "not_found")
+			}
+			writeRPC(w, 404, msg.ID, nil, &rpcError{Code: rpcModernUnavailable, Message: "MCP server unavailable"})
+			return
+		}
+		result, e := s.mcpIngressAppResources(r, k, serverID, session, msg.Method, msg.Params)
+		if e != nil {
+			if e.Code == rpcUnavailable && e.Data["code"] == "not_found" {
+				// -32002 is reserved in this revision: an unknown
+				// resource is an invalid parameter of the read.
+				e.Code = rpcInvalidParams
+			}
+			writeModernError(w, msg.ID, e)
+			return
+		}
+		result["resultType"] = "complete"
+		// Resources are filtered per key and read live: nothing here may
+		// be cached by a shared intermediary.
+		result["ttlMs"] = 0
+		result["cacheScope"] = "private"
+		answerMeta := modernServerMeta()
+		if existing, ok := result["_meta"].(map[string]any); ok {
+			for name, value := range existing {
+				answerMeta[name] = value
+			}
+		}
+		result["_meta"] = answerMeta
+		writeRPC(w, 200, msg.ID, result, nil)
 	default:
-		// ping, logging/setLevel, resources, prompts, subscriptions/listen
-		// and the rest: this endpoint serves tools only.
+		// ping, logging/setLevel, prompts, subscriptions/listen and the
+		// rest: this endpoint serves tools, and app resources with
+		// mcp_apps.
 		writeRPC(w, 404, msg.ID, nil, &rpcError{Code: rpcMethodNotFound, Message: "Method not found: this endpoint serves server/discover, tools/list and tools/call"})
 	}
 }
@@ -324,6 +385,7 @@ func (s *Server) mcpExecutionView(c *config.Config) map[string]any {
 		"audit":            x.Audit.Effective(),
 		"ingress":          x.Ingress.Effective(),
 		"composition":      x.Composition.Effective(),
+		"apps":             c.MCPExecution.Apps.Effective(),
 		"scheduled_health": x.ScheduledHealthDefaults.Effective(),
 		"servers":          servers,
 		// Public by design: the metadata document URL is the client_id

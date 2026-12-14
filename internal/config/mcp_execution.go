@@ -36,6 +36,8 @@ type MCPExecutionConfig struct {
 	Ingress MCPIngressConfig `yaml:"ingress" json:"ingress"`
 	// Composition lists the servers behind /v1/mcp.
 	Composition MCPCompositionConfig `yaml:"composition" json:"composition"`
+	// Apps is the content policy of relayed app documents (mcp_apps).
+	Apps MCPAppsConfig `yaml:"apps" json:"apps"`
 	// ScheduledHealthDefaults bounds the background health and discovery
 	// checks (mcp_scheduled_health).
 	ScheduledHealthDefaults MCPScheduledHealthConfig `yaml:"scheduled_health" json:"scheduled_health"`
@@ -284,6 +286,21 @@ func (c *Config) ValidateMCPExecution() error {
 		return fmt.Errorf("mcp_composition requires mcp_ingress")
 	}
 	if err := c.MCPExecution.Composition.validate(); err != nil {
+		return err
+	}
+	if c.Features["mcp_apps"] && !c.Features["mcp_ingress"] {
+		return fmt.Errorf("mcp_apps requires mcp_ingress")
+	}
+	if err := c.MCPExecution.Apps.validate(); err != nil {
+		return err
+	}
+	if err := c.validateManagementMCP(); err != nil {
+		return err
+	}
+	if err := c.validateArtifacts(); err != nil {
+		return err
+	}
+	if err := c.validateGatewayServerID(); err != nil {
 		return err
 	}
 	if c.Features["mcp_discovery_history"] && !c.Features["mcp_connect"] {

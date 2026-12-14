@@ -103,10 +103,10 @@ The execution trust:
 With `mcp_connect` (requires `mcp_execution`, `mcp_registry`, `ui`, and PostgreSQL), the **MCP servers** screen and the `/api/v1/admin/mcp/managed-servers` API follow a cycle:
 
 1. **Register or import.** Every server starts as `draft`. The import reads `mcpServers` from Claude Desktop, Cursor, or VS Code: entries with a `url` become drafts; stdio entries are refused, because the gateway does not execute commands; static headers are not imported.
-2. **Test.** `initialize` + `tools/list` records a snapshot with the hash of each tool's `inputSchema`. Tools with a schema outside the [supported subset](#supported-schemas) become `unsupported` and cannot be approved.
+2. **Test.** `initialize` + `tools/list` records a snapshot with the hash of each tool's `inputSchema`. Tools with a schema outside the [supported subset](#supported-schemas) become `unsupported` and cannot be approved. With [`mcp_request_replay`](/docs/features/trace-explorer/#mcp_request_replay-flag) on, the snapshot also records each tool's `readOnlyHint` and `destructiveHint`, which the approval pins for [replay](/docs/features/trace-explorer/#replay-an-mcp-operation).
 3. **Approve** tools from that snapshot for explicit teams (no `*`).
 4. **Execute.** Only `active` servers, and only for keys of teams with an approval.
-5. **Drift.** If the served schema changes, the tool disappears from the listing and the call responds `409 mcp_tool_quarantined`; the server stays `drift_pending` until a new test and a new approval.
+5. **Drift.** If the served schema changes, the tool disappears from the listing and the call responds `409 mcp_tool_quarantined`; the server stays `drift_pending` until a new test and a new approval. Turning [`mcp_apps`](/docs/features/mcp-ingress/#mcp_apps-flag) on or off changes what every test and call declares to the server, and a server may list other tools then: test and approve again after changing it.
 
 Changing the endpoint or the authentication sends the server back to `draft` and deletes the approvals. An `active` server must be deactivated before it can be deleted. The network of a console server reaches only the endpoint's origin; private networks and loopback still depend on the boot policy.
 
@@ -131,6 +131,10 @@ A key needs all of the following at once:
 4. and, with [plans](/docs/features/entitlements/), the `mcp_execution` entitlement.
 
 `team_admin` does not issue keys with MCP scopes. A forbidden tool is denied before any connection; a nonexistent one never receives `tools/call`.
+
+These routes serve models and scripts, so a tool whose `_meta.ui.visibility` leaves out `"model"` (an app-only tool of [MCP Apps](/docs/features/mcp-ingress/#visibility-and-app-only-tools)) is never listed here, and a call answers `404` as for a tool that does not exist. That holds with `mcp_apps` on or off, and a tool whose `_meta.ui` the gateway cannot read counts as app-only.
+
+While `mcp_apps` is on these routes declare MCP Apps to the server, as every operation does, so a server lists the same tools here as to an app host; a listed tool carries no `_meta.ui`, and a tool with an app that models may see is listed and called as any other, its result carrying the text fallback the extension requires.
 
 **In the console:** the **MCP tools** panel lists and calls tools with a key that lives only in the page's memory, and asks you to confirm each call after you review the name and arguments. Nothing is called when the screen opens. Results appear as escaped text.
 
@@ -460,11 +464,15 @@ Not accepted: `$ref`, `$defs`, regex, `format`, and combinators anywhere but the
 
 ### MCP calls in the request log and usage reports
 
-Each authorized call or listing is also a row of the request log (with `usage_analytics`), operation `mcp_tools_call` or `mcp_tools_list`. Its request ID opens its journey and, with the [span store](/docs/features/traces/), its trace: a `tool` span under the request, which names the server.
+Each authorized call or listing is also a row of the request log (with `usage_analytics`), operation `mcp_tools_call` or `mcp_tools_list` (`mcp_resources_list` or `mcp_resources_read` for the [app resources](/docs/features/mcp-ingress/#mcp-apps) of the ingress). Its request ID opens its journey and, with the [span store](/docs/features/traces/), its trace: a `tool` span under the request, which names the server.
 
 It calls no model provider: the row has no provider, zero model tokens and no valuation. It counts as a request and as `not_valued` in usage and customer reports, never as an unknown cost.
 
 For a durable per-execution record, turn on the [execution audit trail](/docs/features/mcp-execution-audit/) (`mcp_execution_audit`).
+
+### Replay an MCP operation
+
+With [`mcp_request_replay`](/docs/features/trace-explorer/#mcp_request_replay-flag) on, an operator can [replay](/docs/features/trace-explorer/#replay-an-mcp-operation) a recorded MCP operation from its request log row or trace. A listing or a resource read replays always. A tool call replays only when the server declares the tool read-only and not destructive, when it was called and now; otherwise the replay is refused before the server sees a call. The replay runs through this same path, as the operator's request in the team.
 
 ## Feature flags for MCP tools
 

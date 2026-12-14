@@ -42,8 +42,16 @@ type Snapshot struct {
 	// SpanStore is the span store's runtime policy override.
 	SpanStore *config.SpanStorePolicy
 	// OTLPIngest is the OTLP ingest policy override.
-	OTLPIngest     *config.OTLPIngestPolicy
-	RealtimePolicy *config.RealtimePolicy
+	OTLPIngest *config.OTLPIngestPolicy
+	// MCPApps is the runtime policy of mcp_execution.apps.
+	MCPApps *config.MCPAppsPolicy
+	// ManagementMCP is the runtime policy of management_mcp.
+	ManagementMCP *config.ManagementMCPPolicy
+	// Artifacts is the runtime policy of artifacts.
+	Artifacts *config.ArtifactsPolicy
+	// ResponseHeaders is the runtime policy of server.response_headers.
+	ResponseHeaders *config.ResponseHeadersPolicy
+	RealtimePolicy  *config.RealtimePolicy
 	// AskAI is m7 ai's model settings override.
 	AskAI             *config.AskAISettings
 	LoggingLevel      *string

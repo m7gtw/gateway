@@ -128,7 +128,14 @@ func (m *module) decodeOIDCProviderInput(w http.ResponseWriter, r *http.Request,
 	}
 	if replace {
 		var p map[string]json.RawMessage
-		if json.Unmarshal(fields["provider"], &p) != nil || len(p) != 5 {
+		// scopes is optional: a client written before it existed sends the
+		// five fields and keeps the default request (openid).
+		if json.Unmarshal(fields["provider"], &p) != nil {
+			m.h.Problem(w, 400, "invalid_request", "Complete named OIDC access policy is required")
+			return in, false
+		}
+		scopes, hasScopes := p["scopes"]
+		if len(p) != 5 && !(len(p) == 6 && hasScopes) || hasScopes && string(scopes) == "null" {
 			m.h.Problem(w, 400, "invalid_request", "Complete named OIDC access policy is required")
 			return in, false
 		}

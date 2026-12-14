@@ -38,6 +38,11 @@ type FakeOIDC struct {
 	Exchanges        int
 	// extra claims override the defaults of every issued ID token.
 	Extra map[string]any
+	// Scope is the scope parameter of the authorize request the test
+	// followed; ScopedClaims are claims the provider adds only for a scope
+	// it names, as Dex adds groups only for the groups scope.
+	Scope        string
+	ScopedClaims map[string]map[string]any
 }
 
 // NewFakeOIDC starts the identity provider; it stops with the test.
@@ -82,6 +87,11 @@ func (f *FakeOIDC) Claims(nonce string) map[string]any {
 	claims := map[string]any{"iss": f.Server.URL, "sub": "subject-one", "aud": "gateway", "exp": time.Now().Add(time.Hour).Unix(), "iat": time.Now().Unix(), "nonce": nonce}
 	for k, v := range f.Extra {
 		claims[k] = v
+	}
+	for _, scope := range strings.Fields(f.Scope) {
+		for k, v := range f.ScopedClaims[scope] {
+			claims[k] = v
+		}
 	}
 	return claims
 }

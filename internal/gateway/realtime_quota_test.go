@@ -103,6 +103,8 @@ func TestRealtimeBudgetPerResponsePostgres(t *testing.T) {
 
 // A response the provider starts on its own (server VAD) over budget is
 // cancelled upstream and the client is told why; its usage is recorded.
+// Its reservation alone is larger than the whole budget, so the refusal is
+// the final quota_request_exceeds_limit, recorded as 422.
 func TestRealtimeAutomaticResponseOverBudgetIsCancelledPostgres(t *testing.T) {
 	provider := newRTProvider(t)
 	s, addr := rtTestServer(t, provider)
@@ -113,7 +115,7 @@ func TestRealtimeAutomaticResponseOverBudgetIsCancelledPostgres(t *testing.T) {
 	}
 	upstream.send(rtCreated("r9"))
 	client.expect("response.created")
-	if e := client.expect("error"); e["error"].(map[string]any)["code"] != "budget_exceeded" {
+	if e := client.expect("error"); e["error"].(map[string]any)["code"] != "quota_request_exceeds_limit" || e["error"].(map[string]any)["retry_after"] != nil {
 		t.Fatal(e)
 	}
 	if c := upstream.expect("response.cancel"); c["response_id"] != "r9" {
@@ -122,7 +124,7 @@ func TestRealtimeAutomaticResponseOverBudgetIsCancelledPostgres(t *testing.T) {
 	upstream.send(rtDone("r9", "cancelled", rtUsageBlock(5, 0, 0, 0, 0)))
 	client.expect("response.done")
 	rtEventually(t, "usage of the cancelled response", func() bool {
-		return rtInt(t, db, `SELECT count(*) FROM gateway_usage_events WHERE status=429 AND input_tokens=5`) == 1
+		return rtInt(t, db, `SELECT count(*) FROM gateway_usage_events WHERE status=422 AND input_tokens=5`) == 1
 	})
 	if n := rtInt(t, db, `SELECT count(*) FROM gateway_quota_reservations`); n != 0 {
 		t.Fatal("refused response reserved")
@@ -359,7 +361,7 @@ func TestRealtimeRPMPerResponsePostgres(t *testing.T) {
 func TestRealtimeTPMWindowPostgres(t *testing.T) {
 	provider := newRTProvider(t)
 	s, addr := rtTestServer(t, provider)
-	_, db := rtQuota(t, s, []string{"tpm_limits"}, config.QuotaPolicy{ID: "rt_tpm", Subject: "key", SubjectID: "test", TPM: 8300})
+	_, db := rtQuota(t, s, []string{"tpm_limits"}, config.QuotaPolicy{ID: "rt_tpm", Subject: "key", SubjectID: "test", TPM: 8500})
 	rtSameMinute()
 	client, upstream, _ := rtConnect(t, addr, provider)
 	client.send(map[string]any{"type": "response.create"})
@@ -374,12 +376,34 @@ func TestRealtimeTPMWindowPostgres(t *testing.T) {
 	rtEventually(t, "settlement", func() bool {
 		return rtInt(t, db, `SELECT used FROM gateway_quota_counters WHERE dimension='tokens'`) == 180
 	})
-	// 180 + (180 + 4096) + 4096 > 8300.
+	// 180 + (180 + 4096) + 4096 > 8500, while the reservation alone
+	// (8372) fits the whole limit: the window is full, retry later.
 	client.send(map[string]any{"type": "response.create"})
 	if e := client.expect("error")["error"].(map[string]any); e["code"] != "tpm_exceeded" || e["retry_after"].(float64) < 1 {
 		t.Fatal(e)
 	}
 	upstream.quiet(100 * time.Millisecond)
+}
+
+// A response whose reservation alone (8192 tokens) is larger than the whole
+// limit can never be admitted: the error event is
+// quota_request_exceeds_limit with no retry_after, naming the realtime
+// fields to lower, and nothing is sent.
+func TestRealtimeResponseOverTheWholeLimitPostgres(t *testing.T) {
+	provider := newRTProvider(t)
+	s, addr := rtTestServer(t, provider)
+	_, db := rtQuota(t, s, []string{"tpm_limits"}, config.QuotaPolicy{ID: "rt_small", Subject: "key", SubjectID: "test", TPM: 5000})
+	client, upstream, _ := rtConnect(t, addr, provider)
+	client.send(map[string]any{"type": "response.create", "event_id": "c1"})
+	e := client.expect("error")["error"].(map[string]any)
+	message, _ := e["message"].(string)
+	if e["code"] != "quota_request_exceeds_limit" || e["retry_after"] != nil || e["type"] != "invalid_request_error" || !strings.Contains(message, "rt_small") || !strings.Contains(message, "8192 tokens") || !strings.Contains(message, "max_response_output_tokens") || strings.Contains(message, "max_tokens") {
+		t.Fatal(e)
+	}
+	upstream.quiet(100 * time.Millisecond)
+	if n := rtInt(t, db, `SELECT count(*) FROM gateway_quota_reservations`); n != 0 {
+		t.Fatalf("reservations %d", n)
+	}
 }
 
 // A second response.create while one is in flight is forwarded without a

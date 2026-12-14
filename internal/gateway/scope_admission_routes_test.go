@@ -60,6 +60,7 @@ var uncountedRoutes = map[string]string{
 	"/health/":                              "anonymous probes",
 	"/api/":                                 "the console and admin API authenticate a session or an admin credential, not a client key",
 	"/scim/":                                "the provisioning token, not a client key",
+	"/artifacts/":                           "the artifact viewer: a console session, or a public link with its own per-address limiter, not a client key",
 	"/v1/registry/":                         "anonymous catalog",
 	"/registry/":                            "anonymous catalog",
 	"/v1/hub/":                              "anonymous catalog",

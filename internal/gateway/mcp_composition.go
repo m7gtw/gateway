@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -67,12 +68,10 @@ func (s *Server) mcpComposedList(r *http.Request, k *config.Key, session store.M
 		owner = "k:" + k.ID
 	}
 	if cursor != "" {
-		raw, err := base64.RawURLEncoding.DecodeString(cursor)
-		var c composedCursor
-		if err != nil || len(raw) > 512 || json.Unmarshal(raw, &c) != nil || c.Session != owner || c.After == "" {
-			return nil, &rpcError{Code: rpcInvalidParams, Message: "Invalid cursor for this session"}
+		var e *rpcError
+		if after, e = composedCursorAfter(cursor, owner); e != nil {
+			return nil, e
 		}
-		after = c.After
 	}
 	cfg := s.base.MCPExecution.Composition.Effective()
 	servers := s.composedServers(r, k)
@@ -108,7 +107,15 @@ func (s *Server) mcpComposedList(r *http.Request, k *config.Key, session store.M
 	}
 	entries := []entry{}
 	count := map[string]int{}
-	unavailable, omitted := []string{}, []string{}
+	unavailable := []string{}
+	omitted := map[string]bool{}
+	// A client that declared MCP Apps also calls a tool by its server's own
+	// name, but an own name that reads as a composed one goes to that
+	// server (mcpComposedCall). Such a tool is still listed and called by
+	// its composed name; the listing names it in shadowed, so the host knows
+	// its own name reaches another server.
+	ownNames := session.Apps && s.mcpAppsOn(r)
+	shadowed := []string{}
 	snapshotMeta := s.current(r).Features["mcp_composition_snapshot"]
 	for i, id := range servers {
 		if parts[i].err != nil {
@@ -138,14 +145,20 @@ func (s *Server) mcpComposedList(r *http.Request, k *config.Key, session store.M
 			if !config.ValidMCPToolName(name) {
 				// Too long once namespaced: never shortened, which could
 				// collide; left out and reported.
-				omitted = append(omitted, name)
+				omitted[name] = true
 				continue
+			}
+			if _, _, other := composedReading(servers, original); ownNames && other {
+				shadowed = append(shadowed, name)
 			}
 			tool["name"] = name
 			meta, _ := tool["_meta"].(map[string]any)
 			if meta == nil {
 				meta = map[string]any{}
 			}
+			// The app resource a tool names is offered under this
+			// endpoint's own URI for it (mcp_apps).
+			namespaceToolUI(meta, id)
 			meta["m7gtw/server"] = id
 			meta["m7gtw/tool"] = original
 			if snapshot > 0 {
@@ -161,7 +174,7 @@ func (s *Server) mcpComposedList(r *http.Request, k *config.Key, session store.M
 	for _, e := range entries {
 		if count[e.name] > 1 {
 			// A duplicate composed name is ambiguous: neither is offered.
-			omitted = append(omitted, e.name)
+			omitted[e.name] = true
 			continue
 		}
 		unique = append(unique, e)
@@ -174,8 +187,7 @@ func (s *Server) mcpComposedList(r *http.Request, k *config.Key, session store.M
 			continue
 		}
 		if len(page) == cfg.PageSize {
-			raw, _ := json.Marshal(composedCursor{Session: owner, After: lastComposedName(page)})
-			next = base64.RawURLEncoding.EncodeToString(raw)
+			next = composedCursorFor(owner, lastComposedName(page))
 			break
 		}
 		page = append(page, e.raw)
@@ -184,18 +196,57 @@ func (s *Server) mcpComposedList(r *http.Request, k *config.Key, session store.M
 	if next != "" {
 		result["nextCursor"] = next
 	}
-	if len(unavailable) > 0 || len(omitted) > 0 {
-		sort.Strings(omitted)
+	if len(unavailable) > 0 || len(omitted) > 0 || len(shadowed) > 0 {
 		meta := map[string]any{}
 		if len(unavailable) > 0 {
 			meta["m7gtw/unavailable_servers"] = unavailable
 		}
 		if len(omitted) > 0 {
-			meta["m7gtw/omitted_tools"] = dedupe(omitted)
+			names := make([]string, 0, len(omitted))
+			for name := range omitted {
+				names = append(names, name)
+			}
+			sort.Strings(names)
+			meta["m7gtw/omitted_tools"] = names
 		}
-		result["_meta"] = meta
+		if len(shadowed) > 0 {
+			// A duplicate is offered under no name, so it shadows nothing.
+			listed := shadowed[:0]
+			for _, name := range shadowed {
+				if !omitted[name] {
+					listed = append(listed, name)
+				}
+			}
+			if len(listed) > 0 {
+				sort.Strings(listed)
+				meta["m7gtw/shadowed_own_names"] = listed
+			}
+		}
+		if len(meta) > 0 {
+			result["_meta"] = meta
+		}
 	}
 	return result, nil
+}
+
+// composedCursorFor is the cursor after the entry named after, bound to its
+// owner: the session, or the key of a stateless listing.
+func composedCursorFor(owner, after string) string {
+	raw, _ := json.Marshal(composedCursor{Session: owner, After: after})
+	return base64.RawURLEncoding.EncodeToString(raw)
+}
+
+// composedCursorAfter reads a cursor of this owner back.
+func composedCursorAfter(cursor, owner string) (string, *rpcError) {
+	raw, err := base64.RawURLEncoding.DecodeString(cursor)
+	var c composedCursor
+	// A composed resource URI is longer than a tool name: up to 1024 bytes
+	// of the server's address, its server segment and a slash, which JSON
+	// may write with six-byte escapes (<, >, &). 8 KiB holds the longest.
+	if err != nil || len(raw) > 8<<10 || json.Unmarshal(raw, &c) != nil || c.Session != owner || c.After == "" {
+		return "", &rpcError{Code: rpcInvalidParams, Message: "Invalid cursor for this session"}
+	}
+	return c.After, nil
 }
 
 func lastComposedName(page []json.RawMessage) string {
@@ -206,30 +257,29 @@ func lastComposedName(page []json.RawMessage) string {
 	return tool.Name
 }
 
-func dedupe(sorted []string) []string {
-	out := []string{}
-	for i, v := range sorted {
-		if i == 0 || sorted[i-1] != v {
-			out = append(out, v)
-		}
-	}
-	return out
+// composedReading splits a composed name into a server among servers and
+// its tool; ok is false when the name has no such reading.
+func composedReading(servers []string, name string) (server, tool string, ok bool) {
+	server, tool, ok = strings.Cut(name, config.MCPToolSeparator)
+	ok = ok && tool != "" && config.ValidMCPToolName(name) && config.ComposableServerID(server) && slices.Contains(servers, server)
+	return server, tool, ok
 }
 
 func (s *Server) mcpComposedCall(r *http.Request, k *config.Key, session store.MCPIngressSession, name string, args json.RawMessage) (any, *rpcError) {
-	server, tool, ok := strings.Cut(name, config.MCPToolSeparator)
-	if !ok || tool == "" || !config.ValidMCPToolName(name) || !config.ComposableServerID(server) {
-		return nil, &rpcError{Code: rpcInvalidParams, Message: "Unknown tool"}
-	}
 	// An unlisted server and a listed one the key cannot use answer alike,
 	// so the composition list cannot be probed.
-	reachable := false
-	for _, id := range s.composedServers(r, k) {
-		reachable = reachable || id == server
+	servers := s.composedServers(r, k)
+	if server, tool, ok := composedReading(servers, name); ok {
+		// A composed name goes to its server alone, for every client: the
+		// per-server path applies that server's trust and grants again, and
+		// what it answers (an unknown tool, a server that failed, a
+		// connection the user must make) is the answer.
+		return s.mcpIngressCallServer(r, session, server, tool, args)
 	}
-	if !reachable {
-		return nil, &rpcError{Code: rpcInvalidParams, Message: "Unknown tool"}
+	if session.Apps && s.mcpAppsOn(r) && config.ValidMCPToolName(name) {
+		// A name with no composed reading may be a server's own name, as
+		// the HTML of an app calls it (mcp_apps.go).
+		return s.mcpComposedOwnName(r, k, session, servers, name, args)
 	}
-	// The per-server path applies that server's trust and grants again.
-	return s.mcpIngressCallServer(r, session, server, tool, args)
+	return nil, &rpcError{Code: rpcInvalidParams, Message: "Unknown tool"}
 }

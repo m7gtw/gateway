@@ -96,6 +96,7 @@ If it fails, the most common errors are:
 | `OIDC requires HTTPS except explicit loopback development` | Use `https://` URLs, or follow [Local development](#local-development) |
 | `OIDC URL must be absolute and have no credentials, query or fragment` | Remove the user, `?query` or `#fragment` part from the URL |
 | `OIDC requires 1–1000 explicit subject mappings (or scim, or federated_jit)` | Add at least one `subject_users` entry, or turn on `scim` or `federated_jit` |
+| `OIDC scopes must include openid` (or `must be unique`, `allow at most 16 entries`, `an OIDC scope is 1–64 RFC 6749 scope-token characters`) | Fix `scopes`: name `openid`, list each scope once, at most 16, without spaces or quotes |
 | `OIDC mapping requires immutable subject and existing usr_ ID` | Each value must be a `usr_` followed by 32 lowercase hex characters, and each subject 1–255 bytes |
 | `400 invalid_origin` ("OIDC origin does not match configured redirect") | Open the console on the host of `redirect_url` |
 
@@ -115,8 +116,25 @@ Every key is boot trust: set it in the YAML and roll the gateway out.
 | `allow_loopback_http` | `false` | `true`, `false` | Allows `http://localhost` for local development only; also requires `admin.allow_insecure_http: true` and a loopback redirect |
 | `subject_users` | `{}` | 1–1000 entries of subject (1–255 bytes) to `usr_` + 32 hex; may be empty when `scim` or `federated_jit` links users | Map of the provider's immutable `sub` to an existing `usr_…` ID |
 | `session_epoch` | empty | 1–64 characters of `A-Z a-z 0-9 _ -` | Changing it ends every console session this provider created |
+| `scopes` | `[]`, which asks for `openid` | up to 16 unique [scope tokens](#scopes) of 1–64 printable ASCII characters without space, `"` or `\`; must include `openid` | The whole scope request of the sign-in. Changing it ends every console session this provider created |
 
 The `group_policy` key of `admin.oidc` is described in [Groups](oidc-groups.md).
+
+### Scopes
+
+By default the sign-in asks for the `openid` scope alone, plus `email` when [JIT provisioning](jit-provisioning.md) admits by e-mail domain. Some providers put a claim in the ID token only when its scope is asked for: Dex sends `groups` only for the `groups` scope, which [IdP groups to teams](idp-team-sync.md) and [group restrictions](oidc-groups.md) read. List the whole request in `scopes`:
+
+```yaml
+admin:
+  oidc:
+    scopes: [openid, profile, email, groups]
+```
+
+- **The list is the whole request.** It must include `openid`, without which the provider issues no ID token. `email` is still added when JIT admits by e-mail domain and the list lacks it.
+- **Bounds.** At most 16 scopes, each 1–64 characters of RFC 6749's scope-token syntax (printable ASCII without space, `"` or `\`), each once. `gateway validate` refuses anything else.
+- **A scope is a request, not a grant.** The provider decides what it releases; no claim gives a local role.
+- **It is part of the client.** Changing it ends the console sessions this provider created, as a client change does.
+- **Where to set it.** `admin.oidc` is boot trust: the YAML, then a rollout. A [named provider's](oidc-providers.md#what-can-change-without-restart) `scopes` can also be replaced from the console or the API.
 
 ### Keycloak
 
@@ -137,7 +155,7 @@ allowed_endpoint_origins:
   - https://www.googleapis.com
 ```
 
-Allow only the origins that discovery publishes (token and JWKS live on other hosts). Domain wildcards are not accepted. The gateway requests only the `openid` scope.
+Allow only the origins that discovery publishes (token and JWKS live on other hosts). Domain wildcards are not accepted. The gateway requests only the `openid` scope unless [`scopes`](#scopes) says otherwise.
 
 ### authentik and Auth0
 

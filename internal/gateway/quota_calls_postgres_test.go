@@ -193,7 +193,7 @@ func newCallBudgetFixture(t *testing.T) *callBudgetFixture {
 		c.Agents = append(c.Agents, config.Agent{ID: id, Name: id, Protocol: config.AgentProtocolAGUI, URL: base + "/agui", Teams: teams})
 	}
 	grants := []config.MCPToolGrant{}
-	for _, name := range []string{"lookup", "free", "unpriced"} {
+	for _, name := range []string{"lookup", "free", "unpriced", "costly"} {
 		grants = append(grants, config.MCPToolGrant{Name: name, AllowedTeamIDs: teams})
 	}
 	c.MCP = []config.MCPServer{{ID: "tools", Name: "Tools", URL: base + "/mcp", Transport: "streamable_http"}}
@@ -225,7 +225,7 @@ func newCallBudgetFixture(t *testing.T) *callBudgetFixture {
 		},
 		Rates: []config.QuotaRate{
 			agent("echo", "0.25"), agent("echo-free", "0"), agent("run", "0.25"), agent("run-free", "0"),
-			tool("lookup", "0.25"), tool("free", "0"),
+			tool("lookup", "0.25"), tool("free", "0"), tool("costly", "2"),
 			provider(config.QuotaUnitFineTuningJob, "ft-base", "supervised", "0.25"), provider(config.QuotaUnitFineTuningJob, "ft-free", "supervised", "0"),
 			provider(config.QuotaUnitContainer, "container", "1g", "0.25"), provider(config.QuotaUnitContainer, "container", "4g", "0"),
 		},
@@ -419,6 +419,30 @@ func TestPerCallBudgetsPostgres(t *testing.T) {
 				t.Fatalf("the counters drifted from the ledger:\n%s", strings.Join(drift, "\n"))
 			}
 		})
+	}
+}
+
+// A call whose approved per-call price alone is larger than the whole
+// budget of the organization is refused before the upstream. The
+// organization's budget is not the caller's own ceiling, so the answer is
+// the 429 of a full window, naming neither the limit nor the price; a
+// key's own budget gets the final 422
+// (TestManagementMCPToolPricedOverTheWholeBudgetPostgres).
+func TestPerCallPriceOverAnOrganizationsWholeBudgetPostgres(t *testing.T) {
+	f := newCallBudgetFixture(t)
+	billed, reserved := f.upstream.billed.Load(), f.reservations(t)
+	w := f.post(acmeCallToken, "/v1/mcp/servers/tools/tools/call", `{"name":"costly","arguments":{}}`)
+	var body struct {
+		Error struct{ Code, Message string } `json:"error"`
+	}
+	if w.Code != 429 || json.Unmarshal(w.Body.Bytes(), &body) != nil || body.Error.Code != "quota_exceeded" || w.Header().Get("Retry-After") == "" || w.Header().Get("X-Gateway-Quota-Policy") != "acme" {
+		t.Fatalf("%d %v %s", w.Code, w.Header(), w.Body.String())
+	}
+	if strings.Contains(body.Error.Message, "US$") || strings.Contains(body.Error.Message, "per-call rate") {
+		t.Fatal(body.Error.Message)
+	}
+	if f.upstream.billed.Load() != billed || f.reservations(t) != reserved {
+		t.Fatal("a call over the whole budget reached the upstream or held a reservation")
 	}
 }
 

@@ -203,7 +203,7 @@ func TestKeyLifecycleMetadataProspectiveRepairAndPolicyCASPostgres(t *testing.T)
 func TestKeyLifecycleInvalidOwnerBlocksAndDoesNotStarvePostgres(t *testing.T) {
 	s, c, ctx, k := lifecycleFixture(t)
 	ownerID := ownershipUser(t, s, ctx, "admin")
-	if _, e := s.SetManagedKeyOwner(ctx, k.ID, &config.KeyOwner{Kind: "user", ID: ownerID}, 0, "owner-bind"); e != nil {
+	if _, e := s.SetManagedKeyOwner(ctx, k.ID, &config.KeyOwner{Kind: "user", ID: ownerID}, 0, nil, "owner-bind"); e != nil {
 		t.Fatal(e)
 	}
 	hashB := sha256.Sum256([]byte("valid-later-key"))

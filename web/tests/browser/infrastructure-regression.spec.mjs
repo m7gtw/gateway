@@ -3193,6 +3193,93 @@ test("log writes row never echoes malformed values", async ({ page }) => {
   await expect(infra).not.toContainText("<b>");
 });
 
+test("response headers are edited at run time, with their sources", async ({
+  page,
+}) => {
+  const parts = {
+    provider_rate_limits: false,
+    attempts: false,
+    served_target: false,
+    cost: false,
+    stream_cost: false,
+    body_cost: false,
+    quota_remaining: false,
+  };
+  const sourced = (source) =>
+    Object.fromEntries(Object.keys(parts).map((k) => [k, source]));
+  let view = {
+    version: 7,
+    response_headers: parts,
+    override: null,
+    yaml: parts,
+    sources: sourced("default"),
+    restart_required: false,
+    applies_to: "next_request",
+  };
+  const sent = [];
+  await fixture(page);
+  await page.route(
+    "**/api/v1/admin/response-headers/settings",
+    async (route) => {
+      const request = route.request();
+      if (request.method() === "GET") return route.fulfill({ json: view });
+      const body = request.postDataJSON();
+      sent.push({
+        method: request.method(),
+        csrf: request.headers()["x-csrf-token"],
+        body,
+      });
+      view =
+        request.method() === "PUT"
+          ? {
+              ...view,
+              version: 8,
+              response_headers: body.response_headers,
+              override: body.response_headers,
+              sources: sourced("console"),
+            }
+          : {
+              ...view,
+              version: 9,
+              response_headers: parts,
+              override: null,
+              sources: sourced("default"),
+            };
+      return route.fulfill({ status: 204 });
+    },
+  );
+  await navigate(page, "Settings & sources");
+  const form = page.getByRole("form", { name: "Response header settings" });
+  await expect(form).toContainText("YAML server.response_headers block");
+  await expect(
+    form.getByRole("button", { name: "Revert to YAML" }),
+  ).toHaveCount(0);
+  await form
+    .getByLabel("Quota remaining (X-Gateway-Quota-Remaining-*)")
+    .check();
+  await form.getByRole("button", { name: "Save" }).click();
+  await expect(form.getByRole("status")).toHaveText(
+    "Saved; applies from the next request.",
+  );
+  expect(sent[0]).toEqual({
+    method: "PUT",
+    csrf: "synthetic-csrf",
+    body: { version: 7, response_headers: { ...parts, quota_remaining: true } },
+  });
+  await expect(form).toContainText("console override");
+  await expect(
+    form.getByLabel("Quota remaining (X-Gateway-Quota-Remaining-*)"),
+  ).toBeChecked();
+  await form.getByRole("button", { name: "Revert to YAML" }).click();
+  await expect(form.getByRole("status")).toHaveText("Reverted to YAML.");
+  expect(sent[1]).toEqual({
+    method: "DELETE",
+    csrf: "synthetic-csrf",
+    body: { version: 8 },
+  });
+  await expect(form).toContainText("YAML server.response_headers block");
+});
+
 test("older gateway without log_writes shows no log writes row", async ({
   page,
 }) => {
@@ -3226,6 +3313,7 @@ for (const width of [1440, 390])
           attempts: false,
           served_target: true,
           cost: true,
+          quota_remaining: true,
         },
         cors: {
           enabled: true,
@@ -3258,7 +3346,7 @@ for (const width of [1440, 390])
       "Stream keepalive every 15s of silence · YAML. network.client_keepalive_interval, 1s–5m0s.",
     );
     await expect(infra.getByLabel("Response headers")).toHaveText(
-      "Response headers: provider rate limits, served model, cost. server.response_headers; each part is off by default.",
+      "Response headers: provider rate limits, served model, cost, quota remaining. server.response_headers; each part is off by default and edited below.",
     );
     await expect(infra.getByLabel("CORS", { exact: true })).toHaveText(
       "CORS for https://app.example.com, https://admin.example.com, http://localhost:5173 +1 more · headers Authorization · preflight cache 10m0s · credentials. server.cors; inference API only, never the console.",

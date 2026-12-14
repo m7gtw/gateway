@@ -1,13 +1,18 @@
 package scim
 
 import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/m7gtw/gateway/internal/config"
 	"github.com/m7gtw/gateway/internal/eehooks"
 	"github.com/m7gtw/gateway/internal/lazyregexp"
 	"github.com/m7gtw/gateway/internal/store"
@@ -161,14 +166,20 @@ func (m *module) scimCreateGroup(w http.ResponseWriter, r *http.Request) {
 		scimError(w, 400, "invalidValue", "displayName is required (1-255 printable characters)")
 		return
 	}
-	g, err := m.h.Store().CreateSCIMGroup(r.Context(), in.DisplayName, in.ExternalID, memberIDs(in.Members), m.h.RequestID(r))
+	// The group change and its team sync are one admin store step, under
+	// its named bound.
+	step, cancel := m.h.AdminStoreContext(r.Context(), 5*time.Second)
+	defer cancel()
+	sync, ok := m.scimTeamSync(step, w, r)
+	if !ok {
+		return
+	}
+	g, err := m.h.Store().CreateSCIMGroup(step, in.DisplayName, in.ExternalID, memberIDs(in.Members), m.h.RequestID(r), sync)
 	if err != nil {
 		m.scimGroupFailure(w, r, err)
 		return
 	}
-	if !m.scimTeamSync(w, r, nil, g.Members) {
-		return
-	}
+	m.logSCIMTeamSync(r, sync)
 	scimJSON(w, 201, scimGroupResource(g, true))
 }
 
@@ -184,16 +195,20 @@ func (m *module) scimPutGroup(w http.ResponseWriter, r *http.Request) {
 		scimError(w, 400, "invalidValue", "displayName is required")
 		return
 	}
-	members := memberIDs(in.Members)
-	before := m.scimGroupMembers(r)
-	g, err := m.h.Store().UpdateSCIMGroup(r.Context(), r.PathValue("id"), &in.DisplayName, members, nil, nil, m.h.RequestID(r))
+	// The group change and its team sync are one admin store step, under
+	// its named bound.
+	step, cancel := m.h.AdminStoreContext(r.Context(), 5*time.Second)
+	defer cancel()
+	sync, ok := m.scimTeamSync(step, w, r)
+	if !ok {
+		return
+	}
+	g, err := m.h.Store().UpdateSCIMGroup(step, r.PathValue("id"), &in.DisplayName, memberIDs(in.Members), nil, nil, m.h.RequestID(r), sync)
 	if err != nil {
 		m.scimGroupFailure(w, r, err)
 		return
 	}
-	if !m.scimTeamSync(w, r, before, g.Members) {
-		return
-	}
+	m.logSCIMTeamSync(r, sync)
 	scimJSON(w, 200, scimGroupResource(g, true))
 }
 
@@ -216,8 +231,31 @@ func (m *module) scimPatchGroup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var displayName *string
-	var replace []string
-	var add, remove []string
+	// Operations apply in order (RFC 7644 section 3.5.2). Until one sets the whole
+	// list, members holds what each touched member ends as (true: in the
+	// group) on top of the stored list; once one does, set is the list and
+	// later operations change it.
+	members := map[string]bool{}
+	var set map[string]bool
+	replaceAll := func(ids []string) {
+		set = map[string]bool{}
+		for _, id := range ids {
+			set[id] = true
+		}
+		clear(members)
+	}
+	apply := func(in bool, ids ...string) {
+		for _, id := range ids {
+			switch {
+			case set == nil:
+				members[id] = in
+			case in:
+				set[id] = true
+			default:
+				delete(set, id)
+			}
+		}
+	}
 	readMembers := func(raw json.RawMessage) ([]string, bool) {
 		var list []scimMember
 		if len(raw) == 0 || string(raw) == "null" {
@@ -237,7 +275,11 @@ func (m *module) scimPatchGroup(w http.ResponseWriter, r *http.Request) {
 		path := strings.TrimSpace(op.Path)
 		switch {
 		case kind == "remove" && scimMemberPath.MatchString(path):
-			remove = append(remove, scimMemberPath.FindStringSubmatch(path)[1])
+			apply(false, scimMemberPath.FindStringSubmatch(path)[1])
+		case kind == "remove" && strings.EqualFold(path, "members") && (len(op.Value) == 0 || string(op.Value) == "null"):
+			// No value and no filter on a multi-valued attribute: every
+			// member is removed (RFC 7644 section 3.5.2.2).
+			replaceAll(nil)
 		case strings.EqualFold(path, "members"):
 			ids, ok := readMembers(op.Value)
 			if !ok {
@@ -246,11 +288,11 @@ func (m *module) scimPatchGroup(w http.ResponseWriter, r *http.Request) {
 			}
 			switch kind {
 			case "add":
-				add = append(add, ids...)
+				apply(true, ids...)
 			case "remove":
-				remove = append(remove, ids...)
+				apply(false, ids...)
 			case "replace":
-				replace = ids
+				replaceAll(ids)
 			default:
 				scimError(w, 400, "invalidSyntax", "op must be add, remove or replace")
 				return
@@ -285,7 +327,7 @@ func (m *module) scimPatchGroup(w http.ResponseWriter, r *http.Request) {
 					scimError(w, 400, "invalidValue", "members must be a list of {value}")
 					return
 				}
-				replace = ids
+				replaceAll(ids)
 			}
 		case strings.EqualFold(path, "externalId"):
 			// Accepted and kept stable: the externalId set at creation is
@@ -295,45 +337,51 @@ func (m *module) scimPatchGroup(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if replace != nil {
-		// A replace sets the list; later adds and removes apply to it.
-		set := map[string]bool{}
-		for _, id := range replace {
-			set[id] = true
-		}
-		for _, id := range add {
-			set[id] = true
-		}
-		for _, id := range remove {
-			delete(set, id)
-		}
-		replace = replace[:0]
+	var replace, add, remove []string
+	if set != nil {
+		replace = make([]string, 0, len(set))
 		for id := range set {
 			replace = append(replace, id)
 		}
-		add, remove = nil, nil
 	}
-	before := m.scimGroupMembers(r)
-	g, err := m.h.Store().UpdateSCIMGroup(r.Context(), r.PathValue("id"), displayName, replace, add, remove, m.h.RequestID(r))
+	for id, in := range members {
+		if in {
+			add = append(add, id)
+		} else {
+			remove = append(remove, id)
+		}
+	}
+	// The group change and its team sync are one admin store step, under
+	// its named bound.
+	step, cancel := m.h.AdminStoreContext(r.Context(), 5*time.Second)
+	defer cancel()
+	sync, ok := m.scimTeamSync(step, w, r)
+	if !ok {
+		return
+	}
+	g, err := m.h.Store().UpdateSCIMGroup(step, r.PathValue("id"), displayName, replace, add, remove, m.h.RequestID(r), sync)
 	if err != nil {
 		m.scimGroupFailure(w, r, err)
 		return
 	}
-	if !m.scimTeamSync(w, r, before, g.Members) {
-		return
-	}
+	m.logSCIMTeamSync(r, sync)
 	scimJSON(w, 200, scimGroupResource(g, true))
 }
 
 func (m *module) scimDeleteGroup(w http.ResponseWriter, r *http.Request) {
-	before := m.scimGroupMembers(r)
-	if err := m.h.Store().DeleteSCIMGroup(r.Context(), r.PathValue("id"), m.h.RequestID(r)); err != nil {
+	// The group change and its team sync are one admin store step, under
+	// its named bound.
+	step, cancel := m.h.AdminStoreContext(r.Context(), 5*time.Second)
+	defer cancel()
+	sync, ok := m.scimTeamSync(step, w, r)
+	if !ok {
+		return
+	}
+	if err := m.h.Store().DeleteSCIMGroup(step, r.PathValue("id"), m.h.RequestID(r), sync); err != nil {
 		m.scimGroupFailure(w, r, err)
 		return
 	}
-	if !m.scimTeamSync(w, r, before, nil) {
-		return
-	}
+	m.logSCIMTeamSync(r, sync)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -384,26 +432,39 @@ func (m *module) adminBindSCIMGroup(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// scimGroupMembers lists the members of the group a request changes, before
-// the change, so IdP team sync also reconciles the users it drops.
-func (m *module) scimGroupMembers(r *http.Request) []string {
+// scimTeamSync is the team sync a SCIM group change runs in its own
+// transaction: nil when idp_team_sync is off or the mapping's source is not
+// scim. A sync that fails rolls the group change back and answers 503, so
+// the IdP's retry of the same change does all of it again.
+func (m *module) scimTeamSync(ctx context.Context, w http.ResponseWriter, r *http.Request) (*store.SCIMTeamSync, bool) {
 	if !m.h.Config(r).Features["idp_team_sync"] {
-		return nil
+		return nil, true
 	}
-	g, err := m.h.Store().SCIMGroupByID(r.Context(), r.PathValue("id"))
+	policy, _, _, err := m.idpTeamMapping(ctx)
 	if err != nil {
-		return nil
+		m.scimFailure(w, r, 503, "Team membership could not be synchronized", err)
+		return nil, false
 	}
-	return g.Members
+	if policy.Source != "scim" {
+		return nil, true
+	}
+	return &store.SCIMTeamSync{Origin: "scim", Mapping: idpTeamMappingID(policy), Desired: func(groups []string) map[string]string { return desiredIdPTeams(policy, groups) }}, true
 }
 
-// scimTeamSync reconciles the idp: memberships of every user a SCIM group
-// change touched. A failure answers 503 so the IdP retries the idempotent
-// change and the sync with it.
-func (m *module) scimTeamSync(w http.ResponseWriter, r *http.Request, before, after []string) bool {
-	if err := m.syncSCIMTeams(r.Context(), m.h.Config(r), append(append([]string{}, before...), after...), m.h.RequestID(r)); err != nil {
-		m.scimFailure(w, r, 503, "Team membership could not be synchronized", err)
-		return false
+// idpTeamMappingID names a mapping by what it maps, in any order of its
+// lines: the same ID gives every user the same teams.
+func idpTeamMappingID(policy config.IdPTeamSync) string {
+	lines := make([]string, 0, len(policy.Mappings))
+	for _, mapping := range policy.Mappings {
+		lines = append(lines, mapping.Group+"\x00"+mapping.Team)
 	}
-	return true
+	sort.Strings(lines)
+	sum := sha256.Sum256([]byte(strings.Join(lines, "\x01")))
+	return hex.EncodeToString(sum[:])
+}
+
+func (m *module) logSCIMTeamSync(r *http.Request, sync *store.SCIMTeamSync) {
+	if sync != nil && sync.Added+sync.Removed > 0 {
+		m.h.Log().InfoContext(r.Context(), "idp_team_sync", "request_id", m.h.RequestID(r), "origin", "scim", "added", sync.Added, "removed", sync.Removed)
+	}
 }

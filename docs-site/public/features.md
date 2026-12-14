@@ -95,6 +95,7 @@ Every feature flag on one page, with its defaults: [All variables](/docs/referen
 - [Just-in-time user provisioning](/docs/features/jit-provisioning/): With federated_jit, the first OIDC or SAML login of a person who has no local user creates one, as long as the identity is on an allowlist.
 - [Invitations by e-mail](/docs/features/invitation-email/): With invitation_email, a console invitation can go straight to the invitee over SMTP.
 - [IdP groups to team membership](/docs/features/idp-team-sync/): With idp_team_sync, exact group IDs from your identity provider decide part of each user's team memberships: an OIDC claim, a SAML attribute or SCIM groups.
+- [LDAP and Active Directory groups](/docs/features/ldap-groups/): Sync LDAP or Active Directory groups to team memberships through the identity provider that already reads your directory: the provider passes the groups on, and idp_team_sync maps…
 - [Provisioning with SCIM](/docs/features/scim/): The IdP (Entra ID, Okta, authentik, Keycloak with an extension) creates and deactivates console users on its own.
 - [Organizations](/docs/features/organizations/): An organization sits above teams: a business unit, a customer, a subsidiary.
 - [Organization admins](/docs/features/organization-admins/): With organization_admins, the gateway runs in a multi-tenant mode: the org_admin console role administers exactly one organization and nothing outside it.
@@ -181,6 +182,8 @@ Every feature flag on one page, with its defaults: [All variables](/docs/referen
 - [MCP ingress](/docs/features/mcp-ingress/): The MCP ingress makes the gateway an MCP server, so any MCP client connects to /v1/mcp/servers/{id}/mcp with a gateway key and uses the tools that key may run on that server.
 - [MCP protocol revision 2026-07-28](/docs/features/mcp-protocol-2026-07-28/): The gateway can speak MCP revision 2026-07-28, the stateless revision, beside 2025-11-25, behind one operator flag.
 - [MCP composition](/docs/features/mcp-composition/): Composition publishes one governed MCP endpoint, /v1/mcp, over several upstream MCP servers.
+- [Management MCP](/docs/features/management-mcp/): Management MCP lets an MCP client such as Claude Code or Cursor read the gateway's own administration: models, providers, flags, keys, teams, usage, request logs, MCP servers,…
+- [Artifacts](/docs/features/artifacts/): Artifacts let an agent publish a page: a self-contained HTML report, a dashboard or a Markdown document.
 - [MCP execution trail](/docs/features/mcp-execution-audit/): The execution trail keeps one durable PostgreSQL record for every authorized MCP operation: each tool listing and each tool call, through the REST tool facade or the MCP ingress.
 - [Scheduled MCP health and discovery](/docs/features/mcp-scheduled-health/): Scheduled checks run the MCP health check (reachability and tool discovery) in the background for the servers that opt in.
 - [MCP discovery history](/docs/features/mcp-discovery-history/): Discovery history makes the recorded tool lists of an MCP server reviewable, so an administrator can see what changed before approving tools again.

@@ -16,8 +16,18 @@ import (
 	"github.com/m7gtw/gateway/internal/netlisten"
 )
 
+// readTimeoutEnv sets only GATEWAY_HTTP_READ_TIMEOUT.
+func readTimeoutEnv(value string) func(string) string {
+	return func(k string) string {
+		if k == "GATEWAY_HTTP_READ_TIMEOUT" {
+			return value
+		}
+		return ""
+	}
+}
+
 func TestHTTPOptionsConsumeCapturedBudgets(t *testing.T) {
-	options, err := loadHTTPOptions(func(string) string { return "45s" }, config.ServerConfig{ReadTimeout: "30s", ReadHeaderTimeout: "8s", IdleTimeout: "2m"})
+	options, err := loadHTTPOptions(readTimeoutEnv("45s"), config.ServerConfig{ReadTimeout: "30s", ReadHeaderTimeout: "8s", IdleTimeout: "2m"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -114,7 +124,7 @@ keys: [{id: local, kind: virtual, principal: app, sha256: %q, allowed_models: [p
 }
 
 func TestHTTPRestartPolicySelectedOptionsReachActualServer(t *testing.T) {
-	captured, err := (config.ServerConfig{ReadTimeout: "45s", ReadHeaderTimeout: "8s", IdleTimeout: "2m"}).Capture(func(string) string { return "50s" })
+	captured, err := (config.ServerConfig{ReadTimeout: "45s", ReadHeaderTimeout: "8s", IdleTimeout: "2m"}).Capture(readTimeoutEnv("50s"))
 	if err != nil {
 		t.Fatal(err)
 	}

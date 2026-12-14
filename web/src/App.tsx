@@ -128,7 +128,7 @@ import {
 } from "./RequestJourneyPanel";
 import { RequestTrace, TraceDrawer } from "./TraceDrawer";
 import { TraceDetail } from "./TraceDetail";
-import { RequestReplay, replayAllowed } from "./ReplayRequest";
+import { RequestReplay, isMCPOperation, replayAllowed } from "./ReplayRequest";
 import { TracesPage } from "./TracesPage";
 import { SessionsPage, useExplorerScope } from "./SessionsPage";
 import { AgentUsagePage } from "./AgentUsagePage";
@@ -139,6 +139,7 @@ import type { EvaluatorDraft } from "./TopicDetail";
 import { topicsHash } from "./topicsModel.ts";
 import { AuditExplorerPage } from "./audit";
 import { MCPPage, ProvidersPage } from "./catalogPages";
+import { ArtifactsPage } from "./ArtifactsPage";
 import { KeysPage, TeamsPage } from "./identityPages";
 import { WorkloadsPage } from "./WorkloadsPage";
 import { AccessGroupsPage } from "./AccessGroupsPage";
@@ -174,6 +175,7 @@ import { RatePoliciesPage } from "./ratePoliciesPage";
 import { ConsoleUsersPage } from "./consoleUsersPage";
 import { BrandMark } from "./BrandingEditor";
 import { AskAI } from "./AskAI";
+import { PendingAgentChanges } from "./ManagementMCPPanel";
 import { useGatewayStatus } from "./gatewayStatus";
 import { applyBranding, productName, type Branding } from "./branding";
 import { NativeMFALogin } from "./NativeMFALogin";
@@ -225,6 +227,8 @@ const menuPermissions: Record<Page, string> = {
   organizations: "organizations:read",
   my_organization: "teams:read",
   mcp_servers: "mcp_connect:read",
+  // The library reads only the pages the session may open.
+  artifacts: "session:read",
   vector_stores: "vector_stores:read",
   agents: "providers:read",
   evals: "evals:read",
@@ -275,6 +279,7 @@ const pageFeatures: Partial<Record<Page, string>> = {
   prompts: "prompt_registry",
   mcp: "mcp_registry",
   mcp_servers: "mcp_connect",
+  artifacts: "artifacts",
   vector_stores: "vector_stores",
   batches: "batches",
   fine_tuning: "fine_tuning",
@@ -1342,6 +1347,13 @@ function ConsoleApp() {
       show: featureAvailable(config, "mcp_connect"),
     },
     {
+      id: "artifacts",
+      label: "Artifacts",
+      icon: <Boxes size={18} />,
+      group: "GATEWAY",
+      show: featureAvailable(config, "artifacts"),
+    },
+    {
       id: "agents",
       label: "Agents",
       icon: <Link2 size={18} />,
@@ -1757,6 +1769,9 @@ function ConsoleApp() {
                 </button>
               </div>
             )}
+            {config?.features.management_mcp && csrf && (
+              <PendingAgentChanges csrf={csrf} />
+            )}
             <PageBoundary page={page}>
               {allowed ? (
                 <>
@@ -2083,6 +2098,9 @@ function ConsoleApp() {
                   {page === "mcp_servers" && config && (
                     <MCPServersPage config={config} csrf={csrf} />
                   )}
+                  {page === "artifacts" && config && (
+                    <ArtifactsPage config={config} csrf={csrf} />
+                  )}
                   {page === "ai_hub" && config && (
                     <AIHubPage config={config} csrf={csrf} />
                   )}
@@ -2320,15 +2338,17 @@ function ConsoleApp() {
                   }
                 />
               )}
-              {replayAllowed(config) && selected.request_id && (
-                <RequestReplay
-                  key={selected.request_id}
-                  requestID={selected.request_id}
-                  teamID={selected.team || undefined}
-                  csrf={csrf}
-                  onOpenTrace={(traceID) => setOpenTrace({ traceID })}
-                />
-              )}
+              {replayAllowed(config, isMCPOperation(selected.operation)) &&
+                selected.request_id && (
+                  <RequestReplay
+                    key={selected.request_id}
+                    requestID={selected.request_id}
+                    teamID={selected.team || undefined}
+                    mcp={isMCPOperation(selected.operation)}
+                    csrf={csrf}
+                    onOpenTrace={(traceID) => setOpenTrace({ traceID })}
+                  />
+                )}
               <Detail label="Key ID" value={selected.key_id} />
               <Detail label="Team" value={selected.team || "Unassigned"} />
               {config?.features.usage_tags &&

@@ -239,7 +239,7 @@ A request that counts in a key's limits leaves one usage row, with `usage_analyt
 | `traces:read`, `traces:write` | `traces` |
 | `skills:install` | `skills` |
 | `agents:invoke` | `agents` (an agent call names its protocol, `a2a` or `ag_ui`) |
-| `mcp:execute` | `mcp` (a tool call or listing names `mcp_tools_call` or `mcp_tools_list`) |
+| `mcp:execute` | `mcp` (a tool call or listing names `mcp_tools_call` or `mcp_tools_list`; a listing or read of [app resources](/docs/features/mcp-ingress/#mcp-apps) names `mcp_resources_list` or `mcp_resources_read`) |
 | `vector_store:read`, `vector_store:write` | `vector_stores`, as before |
 
 The row carries the key, team and organization like any other, no model and no provider, and zero tokens measured (not "unknown"). It has no valuation: a control request is neither a known nor an unknown cost, so no screen shows a cost of zero for it. A handler that names its own operation keeps it.

@@ -6,10 +6,19 @@
 // link to the request it replays. Behind its own flag (request_replay) and
 // permission (requests:replay); it never reuses the original caller's key,
 // IDs or budget. When the content was not captured, the replay says so.
+//
+// With mcp_request_replay it also replays captured MCP operations: a read
+// (tools/list, resources/list, resources/read) always, and a tools/call
+// only of a tool its server declared read-only and not destructive, when it
+// was called and when it is replayed (mcpReplayable, mcpReplayRefusal).
+// Otherwise the replay is refused with the reason, before anything reaches
+// the server; there is no override.
 package requestreplay
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -18,10 +27,16 @@ import (
 
 	"github.com/m7gtw/gateway/internal/corekit"
 	"github.com/m7gtw/gateway/internal/eehooks"
+	"github.com/m7gtw/gateway/internal/mcpclient"
 	"github.com/m7gtw/gateway/internal/store"
 )
 
-const flag = "request_replay"
+const (
+	flag    = "request_replay"
+	mcpFlag = "mcp_request_replay"
+	// mcpDialect names the sent view of a captured MCP operation.
+	mcpDialect = "mcp"
+)
 
 var errNoStorage = errors.New("no database configured")
 
@@ -35,6 +50,8 @@ func init() {
 	eehooks.TraceReplays = func(h eehooks.ReplayHost, r *http.Request, spans []store.SpanRow) []store.RequestReplay {
 		return (&module{h: h}).traceReplays(r, spans)
 	}
+	eehooks.MCPReplayRefusal = mcpReplayRefusal
+	eehooks.MCPReplayFlag = mcpFlag
 }
 
 // routes maps the API shape of a captured sent view to the route a replay
@@ -162,32 +179,65 @@ func (m *module) replayRequest(w http.ResponseWriter, r *http.Request) {
 		refuse("its captured request was cut at the policy's max_bytes")
 		return
 	}
-	route, ok := routes[sent.Dialect]
+	var dispatch func() (eehooks.ReplayResult, error)
+	if sent.Dialect == mcpDialect {
+		// An MCP operation (mcp_request_replay): a read always, a tool
+		// call only of a tool declared read-only when it was called; the
+		// execution path checks the tool as it is now before sending it.
+		if !c.Features[mcpFlag] || !m.h.KeyTeamFeature(r, meta.TeamID, mcpFlag) {
+			m.h.Problem(w, 404, "feature_disabled", "Replaying an MCP operation needs mcp_request_replay")
+			return
+		}
+		var op eehooks.MCPReplayOperation
+		if json.Unmarshal(sent.Body, &op) != nil || op.Server == "" {
+			refuse("its captured MCP operation cannot be read")
+			return
+		}
+		if reason := mcpReplayable(op); reason != "" {
+			refuse(reason)
+			return
+		}
+		// The stored content redaction rewrote the record: resending it
+		// would call the tool with markers in place of the values sent.
+		if sent.Redacted {
+			refuse("arguments were redacted at capture")
+			return
+		}
+		dispatch = func() (eehooks.ReplayResult, error) { return m.h.MCPReplayDispatch(base, r, meta.TeamID, id, op) }
+	} else {
+		route, ok := routes[sent.Dialect]
+		if !ok {
+			refuse("replay covers Chat Completions, Messages and Responses requests and, with mcp_request_replay, MCP operations, and this one is " + corekit.BoundText(sent.Dialect, 40))
+			return
+		}
+		if sent.MediaApart {
+			refuse("its captured request holds images or audio kept apart from the body")
+			return
+		}
+		// A replay answers in one piece: the stream flag is cleared,
+		// nothing else of the request changes.
+		var fields map[string]json.RawMessage
+		if json.Unmarshal(sent.Body, &fields) != nil {
+			refuse("its captured request is not a JSON object")
+			return
+		}
+		delete(fields, "stream")
+		delete(fields, "stream_options")
+		body, err := json.Marshal(fields)
+		if err != nil {
+			refuse("its captured request cannot be rebuilt")
+			return
+		}
+		dispatch = func() (eehooks.ReplayResult, error) { return m.h.ReplayDispatch(base, r, meta.TeamID, id, route, body) }
+	}
+	// An Idempotency-Key is claimed before anything is sent: the same key
+	// again never replays twice.
+	claim, ok := m.claim(w, r, meta.TeamID, id)
 	if !ok {
-		refuse("replay covers Chat Completions, Messages and Responses requests, and this one is " + corekit.BoundText(sent.Dialect, 40))
 		return
 	}
-	if sent.MediaApart {
-		refuse("its captured request holds images or audio kept apart from the body")
-		return
-	}
-	// A replay answers in one piece: the stream flag is cleared, nothing
-	// else of the request changes.
-	var fields map[string]json.RawMessage
-	if json.Unmarshal(sent.Body, &fields) != nil {
-		refuse("its captured request is not a JSON object")
-		return
-	}
-	delete(fields, "stream")
-	delete(fields, "stream_options")
-	body, err := json.Marshal(fields)
-	if err != nil {
-		refuse("its captured request cannot be rebuilt")
-		return
-	}
-	out, err := m.h.ReplayDispatch(base, r, meta.TeamID, id, route, body)
-	if err != nil {
-		m.h.Fail(w, r, 503, "replay_unavailable", "Inference handler unavailable", err)
+	out, ok := m.send(w, r, claim, dispatch)
+	if !ok {
 		return
 	}
 	replayID := out.Header.Get("X-Request-Id")
@@ -208,12 +258,30 @@ func (m *module) replayRequest(w http.ResponseWriter, r *http.Request) {
 		}
 		cancel()
 	}
+	if sent.Dialect == mcpDialect && out.Status == http.StatusConflict {
+		// The tool as the server lists it now, or as its review approved
+		// it, is not read-only: nothing was sent, and the replay is
+		// refused like one the record alone refuses. Its request is
+		// recorded and linked above, so the trace shows the attempt.
+		var p struct {
+			Error struct {
+				Code    string `json:"code"`
+				Message string `json:"message"`
+			} `json:"error"`
+		}
+		if json.Unmarshal(out.Body, &p) == nil && p.Error.Code == "mcp_replay_refused" {
+			refuse(corekit.BoundText(p.Error.Message, 300))
+			return
+		}
+	}
 	answer := out.Body
 	if len(answer) > 1<<20 {
 		answer = answer[:1<<20]
 	}
 	result := map[string]any{"replay_of": map[string]string{"request_id": id, "trace_id": originalTrace, "team_id": meta.TeamID}, "request_id": replayID, "trace_id": replayTrace, "status": out.Status, "origin": "replay"}
 	if out.Status < 400 {
+		// A replayed MCP operation's answer is shown as text: the tool's
+		// text, the names listed, never an app document.
 		result["output"] = corekit.BoundText(m.h.AnswerText(sent.Dialect, answer), 16<<10)
 	} else {
 		var p struct {
@@ -273,4 +341,154 @@ func (m *module) traceReplays(r *http.Request, spans []store.SpanRow) []store.Re
 		}
 	}
 	return kept
+}
+
+// claim takes the request's Idempotency-Key, when it names one, for the
+// operator in the team. nil with ok means no key; ok false means the
+// response is already written: a key used before is refused, naming the
+// replay it ran, and nothing is sent.
+func (m *module) claim(w http.ResponseWriter, r *http.Request, team, original string) (*store.ReplayClaim, bool) {
+	values := r.Header.Values("Idempotency-Key")
+	if len(values) == 0 {
+		return nil, true
+	}
+	if len(values) != 1 || !validIdempotencyKey(values[0]) {
+		m.h.Problem(w, 400, "invalid_idempotency_key", "Idempotency-Key must be one header of 1-128 visible ASCII characters")
+		return nil, false
+	}
+	sum := sha256.Sum256([]byte(values[0]))
+	claim := store.ReplayClaim{TeamID: team, Actor: m.h.ConsoleActor(r), KeySHA256: hex.EncodeToString(sum[:]), OriginalRequestID: original}
+	ctx, cancel := m.h.AdminStoreContext(r.Context(), 3*time.Second)
+	defer cancel()
+	claimed, earlier, err := m.h.Store().ClaimReplay(ctx, claim)
+	if err != nil {
+		m.h.Fail(w, r, 503, "storage_unavailable", "Replay storage unavailable", err)
+		return nil, false
+	}
+	if !claimed {
+		what := "of request " + earlier.OriginalRequestID
+		if earlier.ReplayRequestID != "" {
+			what += ", answered as request " + earlier.ReplayRequestID
+		}
+		m.h.Problem(w, 409, "replay_already_attempted", "A replay with this Idempotency-Key was already attempted ("+what+"); it was not sent again")
+		return nil, false
+	}
+	return &claim, true
+}
+
+// send runs a claimed replay and records what it ran under its claim. ok is
+// false when nothing was sent and the response is written: the operator's
+// connection dropped before the dispatch, or the dispatch failed before
+// sending. The claim is then released, so a retry with the same key
+// replays; once dispatched, the claim stays whatever the answer.
+func (m *module) send(w http.ResponseWriter, r *http.Request, claim *store.ReplayClaim, dispatch func() (eehooks.ReplayResult, error)) (eehooks.ReplayResult, bool) {
+	var out eehooks.ReplayResult
+	err := r.Context().Err()
+	if err == nil {
+		out, err = dispatch()
+	}
+	actx, cancel := m.h.AdminStoreContext(context.WithoutCancel(r.Context()), 3*time.Second)
+	defer cancel()
+	if err != nil {
+		if claim != nil {
+			if rerr := m.h.Store().ReleaseReplayClaim(actx, *claim); rerr != nil {
+				m.h.Log().ErrorContext(r.Context(), "request_replay_claim_not_released", "request_id", m.h.RequestID(r), "error", rerr)
+			}
+		}
+		m.h.Fail(w, r, 503, "replay_unavailable", "Inference handler unavailable", err)
+		return out, false
+	}
+	if claim != nil {
+		claim.ReplayRequestID, claim.Status = out.Header.Get("X-Request-Id"), out.Status
+		if err := m.h.Store().FinishReplayClaim(actx, *claim); err != nil {
+			m.h.Log().ErrorContext(r.Context(), "request_replay_claim_not_recorded", "request_id", m.h.RequestID(r), "error", err)
+		}
+	}
+	return out, true
+}
+
+// validIdempotencyKey is 1 to 128 visible ASCII characters.
+func validIdempotencyKey(v string) bool {
+	if v == "" || len(v) > 128 {
+		return false
+	}
+	for i := 0; i < len(v); i++ {
+		if v[i] < 0x21 || v[i] > 0x7e {
+			return false
+		}
+	}
+	return true
+}
+
+// mcpReplayable says, from the record alone, why a captured MCP operation
+// may not be replayed: a read may, a tool call only of a tool its server
+// declared read-only and not destructive when it was called. Empty allows
+// it; the execution path then checks the tool as it is now.
+func mcpReplayable(op eehooks.MCPReplayOperation) string {
+	switch op.Method {
+	case "tools/list", "resources/list":
+		return ""
+	case "resources/read":
+		if op.URI == "" {
+			return "its captured resource read names no resource"
+		}
+		return ""
+	case "tools/call":
+		if op.Tool == "" {
+			return "its captured tool call names no tool"
+		}
+		if op.Annotations == nil {
+			return "the tool's annotations were not recorded with the call"
+		}
+		if reason := hintsRefusal(*op.Annotations, "when it was called"); reason != "" {
+			return reason
+		}
+		if len(op.OmittedBytes) > 0 {
+			return "its captured arguments keep only the size of some values"
+		}
+		return ""
+	}
+	return "replay covers tools/list, tools/call, resources/list and resources/read, and this one is " + corekit.BoundText(op.Method, 40)
+}
+
+// hintsRefusal is why hints do not make a tool replayable: it must be
+// declared read-only (readOnlyHint true) and not declared destructive.
+// MCP reads an absent readOnlyHint as false.
+func hintsRefusal(h mcpclient.Hints, when string) string {
+	switch {
+	case h.ReadOnly != mcpclient.HintTrue:
+		return "the tool was not declared read-only (readOnlyHint) " + when
+	case h.Destructive == mcpclient.HintTrue:
+		return "the tool was declared destructive (destructiveHint) " + when
+	}
+	return ""
+}
+
+// mcpReplayRefusal checks a replayed tool call before it is sent: the
+// tool declared read-only when it was called, as its server lists it now
+// and, for a console-managed server, as its review approved it, with the
+// same annotations in all of them. A changed annotation is drift.
+func mcpReplayRefusal(c eehooks.MCPReplayCheck) string {
+	if reason := hintsRefusal(c.Captured, "when it was called"); reason != "" {
+		return reason
+	}
+	if reason := hintsRefusal(c.Live, "by its server now"); reason != "" {
+		return reason
+	}
+	if c.Live != c.Captured {
+		return "the tool's annotations changed since it was called"
+	}
+	if !c.Reviewed {
+		return ""
+	}
+	if c.Approved == nil {
+		return "the tool is not in the snapshot its review approved"
+	}
+	if reason := hintsRefusal(*c.Approved, "in the snapshot its review approved (review the server again with mcp_request_replay on to approve its annotations)"); reason != "" {
+		return reason
+	}
+	if *c.Approved != c.Live {
+		return "the tool's annotations changed since its review approved them: review the server again"
+	}
+	return ""
 }

@@ -44,6 +44,10 @@ type MCPIngressSession struct {
 	TerminatedBy      string     `json:"terminated_by,omitempty"`
 	TerminationReason string     `json:"termination_reason,omitempty"`
 	RequestID         string     `json:"request_id,omitempty"`
+	// Apps is whether the client declared the MCP Apps extension when it
+	// initialized. It decides only whether app-only tools are listed to
+	// it and callable by it, and is not part of the session's public view.
+	Apps bool `json:"-"`
 }
 
 // v152: ingress sessions.
@@ -91,11 +95,11 @@ func randomHex(n int) (string, error) {
 	return hex.EncodeToString(b), nil
 }
 
-const mcpSessionColumns = `id,key_id,team_id,user_id,server_id,protocol_version,client_name,client_version,created_at,last_seen_at,expires_at,terminated_at,terminated_by,termination_reason,request_id`
+const mcpSessionColumns = `id,key_id,team_id,user_id,server_id,protocol_version,client_name,client_version,created_at,last_seen_at,expires_at,terminated_at,terminated_by,termination_reason,request_id,apps`
 
 func scanMCPSession(row pgx.Row) (MCPIngressSession, error) {
 	var m MCPIngressSession
-	err := row.Scan(&m.ID, &m.KeyID, &m.TeamID, &m.UserID, &m.ServerID, &m.ProtocolVersion, &m.ClientName, &m.ClientVersion, &m.CreatedAt, &m.LastSeenAt, &m.ExpiresAt, &m.TerminatedAt, &m.TerminatedBy, &m.TerminationReason, &m.RequestID)
+	err := row.Scan(&m.ID, &m.KeyID, &m.TeamID, &m.UserID, &m.ServerID, &m.ProtocolVersion, &m.ClientName, &m.ClientVersion, &m.CreatedAt, &m.LastSeenAt, &m.ExpiresAt, &m.TerminatedAt, &m.TerminatedBy, &m.TerminationReason, &m.RequestID, &m.Apps)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return m, ErrIdentityNotFound
 	}
@@ -129,9 +133,9 @@ func (s *Store) CreateMCPIngressSession(ctx context.Context, m MCPIngressSession
 	if open >= maxPerKey {
 		return m, "", ErrMCPSessionLimit
 	}
-	out, err := scanMCPSession(tx.QueryRow(ctx, `INSERT INTO gateway_mcp_ingress_sessions(id,token_sha256,key_id,team_id,user_id,server_id,protocol_version,client_name,client_version,request_id,expires_at)
-VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,clock_timestamp()+make_interval(secs=>$11)) RETURNING `+mcpSessionColumns,
-		"mcs_"+idHex, MCPSessionTokenHash(token), m.KeyID, m.TeamID, m.UserID, m.ServerID, m.ProtocolVersion, m.ClientName, m.ClientVersion, m.RequestID, ttl.Seconds()))
+	out, err := scanMCPSession(tx.QueryRow(ctx, `INSERT INTO gateway_mcp_ingress_sessions(id,token_sha256,key_id,team_id,user_id,server_id,protocol_version,client_name,client_version,request_id,expires_at,apps)
+VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,clock_timestamp()+make_interval(secs=>$11),$12) RETURNING `+mcpSessionColumns,
+		"mcs_"+idHex, MCPSessionTokenHash(token), m.KeyID, m.TeamID, m.UserID, m.ServerID, m.ProtocolVersion, m.ClientName, m.ClientVersion, m.RequestID, ttl.Seconds(), m.Apps))
 	if err != nil {
 		return m, "", err
 	}
@@ -218,7 +222,7 @@ func (s *Store) ListMCPIngressSessions(ctx context.Context, f MCPSessionFilter) 
 	for rows.Next() {
 		var m MCPIngressSession
 		var expired bool
-		if err := rows.Scan(&m.ID, &m.KeyID, &m.TeamID, &m.UserID, &m.ServerID, &m.ProtocolVersion, &m.ClientName, &m.ClientVersion, &m.CreatedAt, &m.LastSeenAt, &m.ExpiresAt, &m.TerminatedAt, &m.TerminatedBy, &m.TerminationReason, &m.RequestID, &expired); err != nil {
+		if err := rows.Scan(&m.ID, &m.KeyID, &m.TeamID, &m.UserID, &m.ServerID, &m.ProtocolVersion, &m.ClientName, &m.ClientVersion, &m.CreatedAt, &m.LastSeenAt, &m.ExpiresAt, &m.TerminatedAt, &m.TerminatedBy, &m.TerminationReason, &m.RequestID, &m.Apps, &expired); err != nil {
 			return nil, "", err
 		}
 		if expired {

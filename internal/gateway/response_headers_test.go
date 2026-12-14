@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"io"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -9,6 +10,8 @@ import (
 	"testing"
 
 	"github.com/m7gtw/gateway/internal/config"
+	"github.com/m7gtw/gateway/internal/quotarepo"
+	"github.com/m7gtw/gateway/internal/store"
 )
 
 // rateLimitedUpstream answers chat with the provider's budget headers and
@@ -146,5 +149,42 @@ func TestResponseHeadersRelayAllowlistAttemptsTargetAndCost(t *testing.T) {
 	resp, _ = post(`{"model":"public","messages":[{"role":"user","content":"hi"}]}`)
 	if _, declared := resp.Trailer[http.CanonicalHeaderKey(costHeader)]; declared || resp.Header.Get(attemptsHeader) != "1" || resp.Header.Get("X-Ratelimit-Limit-Requests") != "" || resp.Header.Get(servedModelHeader) != "" {
 		t.Fatalf("attempts only: %v", resp.Header)
+	}
+}
+
+// The remaining headers report only the caller's own counters, the least
+// of them per dimension, never below zero; another subject's counter, a
+// soft budget's internal ceiling and a reservation with no counters add
+// nothing.
+func TestQuotaRemainingReportsOnlyTheCallersOwnCounters(t *testing.T) {
+	h := http.Header{}
+	setQuotaRemaining(h, &store.QuotaReservation{})
+	if len(h) != 0 {
+		t.Fatal("headers without counters", h)
+	}
+	setQuotaRemaining(h, &store.QuotaReservation{Remaining: []quotarepo.QuotaRemaining{
+		{Subject: "key", Dimension: "tokens", Limit: 1000, Used: 100},
+		{Subject: "team", Dimension: "tokens", Limit: 500, Used: 100},
+		{Subject: config.QuotaChildSubject, Dimension: "tokens_day", Limit: 50, Used: 70},
+		{Subject: "user", Dimension: "week", Limit: 2_000_000_000_000, Used: 500_000_000_000},
+		{Subject: "end_user", Dimension: "lifetime", Limit: math.MaxInt64, Used: 1},
+		{Subject: "global", Dimension: "tokens", Limit: 10, Used: 9},
+		{Subject: config.TenantSubject, Dimension: "month", Limit: 5, Used: 1},
+		{Subject: "provider", Dimension: "day", Limit: 5, Used: 1},
+		{Subject: config.QuotaClientSubject, Dimension: "year", Limit: 5, Used: 1},
+		{Subject: config.QuotaCustomerOrgSubject, Dimension: "quarter", Limit: 5, Used: 1},
+	}})
+	want := map[string]string{
+		"X-Gateway-Quota-Remaining-Tokens-Minute": "400",
+		"X-Gateway-Quota-Remaining-Tokens-Day":    "0",
+		"X-Gateway-Quota-Remaining-USD-Week":      "1.5",
+	}
+	if len(h) != len(want) {
+		t.Fatal(h)
+	}
+	for name, value := range want {
+		if h.Get(name) != value {
+			t.Fatalf("%s = %q, want %q", name, h.Get(name), value)
+		}
 	}
 }

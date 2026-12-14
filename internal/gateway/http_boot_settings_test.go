@@ -61,7 +61,12 @@ func TestHTTPBootSettingsSurviveVersionedVisibilityPostgres(t *testing.T) {
 	t.Setenv("HTTP_BOOT_DATABASE", dsn)
 	s.base.Storage.DatabaseURLEnv = "HTTP_BOOT_DATABASE"
 	s.base.Features["boot_settings_view"], s.base.Features["feature_management"] = true, true
-	captured, err := (config.ServerConfig{ReadTimeout: "30s", ReadHeaderTimeout: "7s", IdleTimeout: "60s", ListenBacklog: 300}).Capture(func(string) string { return "45s" })
+	captured, err := (config.ServerConfig{ReadTimeout: "30s", ReadHeaderTimeout: "7s", IdleTimeout: "60s", ListenBacklog: 300}).Capture(func(k string) string {
+		if k == "GATEWAY_HTTP_READ_TIMEOUT" {
+			return "45s"
+		}
+		return ""
+	})
 	if err != nil {
 		t.Fatal(err)
 	}

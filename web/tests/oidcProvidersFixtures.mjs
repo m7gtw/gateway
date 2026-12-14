@@ -8,6 +8,8 @@ export const oidcLimits = {
   max_groups: 20,
   group_max_bytes: 256,
   group_claim_max_bytes: 64,
+  max_scopes: 16,
+  scope_max_bytes: 64,
 };
 export const oidcPolicy = () => ({
   label: "Work Keycloak",

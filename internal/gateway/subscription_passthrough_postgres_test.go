@@ -198,13 +198,14 @@ func TestSubscriptionPassthroughPostgres(t *testing.T) {
 		t.Fatalf("%d rows with a list price", listed)
 	}
 
-	// A dollar budget the team has already spent refuses the keyed alias
-	// and does not count, or refuse, the request the person's plan pays.
+	// A dollar budget smaller than the keyed request's reservation refuses
+	// the keyed alias for good (422) and does not count, or refuse, the
+	// request the person's plan pays.
 	team := l.acmeTeam
 	if got := l.putQuota(l.admin, l.csrf, "acme-usd", `{"id":"acme-usd","subject":"team","subject_id":"`+team+`","budget_usd":"0.000001","budget_period":"month"}`); got.Code != 200 {
 		t.Fatal("team budget", got.Code, got.Body.String())
 	}
-	if got := keyed(testToken, "subscription-acme-keyed-over"); got.Code != 429 || !strings.Contains(got.Body.String(), "quota_exceeded") {
+	if got := keyed(testToken, "subscription-acme-keyed-over"); got.Code != 422 || !strings.Contains(got.Body.String(), "quota_request_exceeds_limit") {
 		t.Fatal("keyed over the budget", got.Code, got.Body.String())
 	}
 	if got := plan(testToken, planTokenAlex, "subscription-acme-budget"); got.Code != 200 {
@@ -213,12 +214,13 @@ func TestSubscriptionPassthroughPostgres(t *testing.T) {
 	if n := l.count(`SELECT count(*) FROM gateway_quota_reservations WHERE request_id='subscription-acme-budget'`); n != 0 {
 		t.Fatalf("a covered request holds %d budget reservations", n)
 	}
-	// A token ceiling counts it like any request.
+	// A token ceiling counts it like any request: one token is below its
+	// reservation alone, so the refusal is the final 422.
 	if got := l.putQuota(l.admin, l.csrf, "acme-tpm", `{"id":"acme-tpm","subject":"team","subject_id":"`+team+`","tpm":1}`); got.Code != 200 {
 		t.Fatal("team tpm", got.Code, got.Body.String())
 	}
 	before := upstream.count()
-	if got := plan(testToken, planTokenAlex, "subscription-acme-tpm"); got.Code != 429 || got.Header().Get("X-Gateway-Quota-Policy") != "acme-tpm" || upstream.count() != before {
+	if got := plan(testToken, planTokenAlex, "subscription-acme-tpm"); got.Code != 422 || got.Header().Get("X-Gateway-Quota-Policy") != "acme-tpm" || upstream.count() != before {
 		t.Fatal("plan over the token ceiling", got.Code, got.Header(), got.Body.String())
 	}
 	// Globex has neither policy.
@@ -375,7 +377,7 @@ func TestCodeAssistPassthroughPostgres(t *testing.T) {
 		t.Fatal("team tpm", got.Code, got.Body.String())
 	}
 	before := upstream.count()
-	if got := call(stream, testToken, "code-assist-acme-tpm"); got.Code != 429 || got.Header().Get("X-Gateway-Quota-Policy") != "acme-tpm" || upstream.count() != before {
+	if got := call(stream, testToken, "code-assist-acme-tpm"); got.Code != 422 || got.Header().Get("X-Gateway-Quota-Policy") != "acme-tpm" || upstream.count() != before {
 		t.Fatal("plan over the token ceiling", got.Code, got.Header(), got.Body.String())
 	}
 	// The route flag off: 404, nothing sent, the other routes as before.

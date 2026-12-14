@@ -79,6 +79,15 @@ var customSavedViewActions = map[string][]string{
 	"dashboards:share": {"team_admin"},
 }
 
+// customArtifactActions are the artifacts permissions a ceiling may keep:
+// publishing and sharing one's own pages, for the member and the team
+// administrator. artifacts:manage, like every :manage permission, is in no
+// ceiling.
+var customArtifactActions = map[string][]string{
+	"artifacts:publish": {"user", "team_admin"},
+	"artifacts:share":   {"user", "team_admin"},
+}
+
 // customReviewActions are the review permissions a ceiling may keep:
 // reviewing items, for the member and the team administrator;
 // assigning items and calibrating, for the team administrator; reading the
@@ -108,6 +117,11 @@ func CustomRolePermissionAllowed(base, permission string) bool {
 		}
 	}
 	for _, allowed := range customSavedViewActions[permission] {
+		if allowed == base {
+			return true
+		}
+	}
+	for _, allowed := range customArtifactActions[permission] {
 		if allowed == base {
 			return true
 		}

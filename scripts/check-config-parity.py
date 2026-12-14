@@ -92,6 +92,10 @@ CONNECTION_STATEMENT = ("connection trust of a log destination: docs/observabili
                         "operator's YAML declarations. ... Runtime requests cannot select another endpoint, reference a new "
                         "environment variable, or rebind infrastructure identity. The API returns only template ID, one of "
                         "the six existing types and a sanitized target label'")
+ARTIFACT_STORAGE_STATEMENT = ("connection trust of the artifacts' object store: docs/artifacts.md, 'artifacts.storage "
+                              "is read at start; a restart applies a change': it names the egress endpoint and the "
+                              "credential source of a bucket that holds content, so a runtime request must not point "
+                              "the gateway at another; the API and the console show its location and engine")
 REDACTION_SERVICE_STATEMENT = ("connection trust of the detection service that receives clear text: "
                                "docs/content-capture.md, 'The service sees the clear text. Run it in your own network, "
                                "next to the gateway'; a runtime request must not redirect personal data to another "
@@ -114,6 +118,7 @@ EXCEPTIONS = [
         "admin.oidc.label",
         "admin.oidc.post_logout_redirect_url",
         "admin.oidc.redirect_url",
+        "admin.oidc.scopes",
         "admin.oidc.session_epoch",
         "admin.oidc.subject_users",
         "admin.session_previous_key_valid_until",
@@ -162,6 +167,7 @@ EXCEPTIONS = [
         "admin.oidc.issuer_url",
         "admin.oidc.post_logout_redirect_url",
         "admin.oidc.redirect_url",
+        "admin.oidc.scopes",
         "admin.oidc.session_epoch",
         "admin.oidc.subject_users",
         "admin.session_previous_key_valid_until",
@@ -423,6 +429,30 @@ EXCEPTIONS = [
         "mcp_execution.servers[].tools[].allowed_key_ids",
         "secret_manager.ca_file",
     ], TRUST_STATEMENT),
+    ("api", [
+        "artifacts.storage.object_store.account_url",
+        "artifacts.storage.object_store.allow_insecure_http",
+        "artifacts.storage.object_store.bucket",
+        "artifacts.storage.object_store.container",
+        "artifacts.storage.object_store.credential",
+        "artifacts.storage.object_store.endpoint",
+        "artifacts.storage.object_store.engine",
+        "artifacts.storage.object_store.prefix",
+        "artifacts.storage.object_store.profile",
+        "artifacts.storage.object_store.region",
+    ], ARTIFACT_STORAGE_STATEMENT),
+    ("console", [
+        "artifacts.storage.object_store.account_url",
+        "artifacts.storage.object_store.allow_insecure_http",
+        "artifacts.storage.object_store.bucket",
+        "artifacts.storage.object_store.container",
+        "artifacts.storage.object_store.credential",
+        "artifacts.storage.object_store.endpoint",
+        "artifacts.storage.object_store.engine",
+        "artifacts.storage.object_store.prefix",
+        "artifacts.storage.object_store.profile",
+        "artifacts.storage.object_store.region",
+    ], ARTIFACT_STORAGE_STATEMENT),
     ("api", [
         "log_destinations[].account_url",
         "log_destinations[].bucket",

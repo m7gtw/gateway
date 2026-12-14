@@ -8,7 +8,7 @@ import { eachTab, everything, routeFixtures } from "./layout-probe.mjs";
 // content column are both as tall as the window, the top bar stays at the top
 // of the content column and only the page's scroll area under the bar
 // scrolls. Before, the document scrolled beside a rail that was sticky and
-// one window tall: the page as a whole (a long settings page, 1728 px) ran
+// one window tall: the page as a whole (Artifacts / Settings, 1728 px) ran
 // some 700 px past it. Then the whole column scrolled under a sticky glass
 // bar, and a scrolled page's text showed through the bar and in the gap
 // above it. Below 851 px nothing changed: the rail is a drawer and the

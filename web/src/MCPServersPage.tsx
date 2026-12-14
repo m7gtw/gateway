@@ -636,6 +636,13 @@ export function MCPServersPage({
                 {time(review.server.latest_snapshot.captured_at)}. Only checked
                 teams can call a tool; unchecked tools never run.
               </p>
+              {config.features.mcp_apps && (
+                <p className="mcp-review-hint">
+                  MCP Apps is on: tests and calls declare it to the server,
+                  which may list other tools than without it. After turning
+                  mcp_apps on or off, test and review again.
+                </p>
+              )}
               {history && (
                 <MCPDiscoveryHistory
                   serverID={review.server.id}
@@ -855,9 +862,13 @@ export function MCPServersPage({
                           () =>
                             post(
                               `/mcp/managed-servers/${encodeURIComponent(m.id)}/test`,
-                            ) as Promise<{ tools: SnapshotTool[] }>,
+                            ) as Promise<{
+                              tools: SnapshotTool[];
+                              mcp_apps_declared?: boolean;
+                            }>,
                           (r) =>
-                            `${m.id}: ${r.tools.length} tool(s) recorded in a new snapshot`,
+                            `${m.id}: ${r.tools.length} tool(s) recorded in a new snapshot` +
+                            (r.mcp_apps_declared ? " (MCP Apps declared)" : ""),
                         )
                       }
                     >

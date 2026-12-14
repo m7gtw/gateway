@@ -177,7 +177,9 @@ func validateOwnerTx(ctx context.Context, tx pgx.Tx, teamID string, owner *confi
 		return err
 	}
 	// Team-scoped roles may own keys only in their own teams; global console
-	// roles have no memberships, and ownership still grants nothing to them.
+	// roles have no memberships. Ownership grants nothing by itself; with
+	// the scope mcp:management the key acts as its owner on the management
+	// MCP tools, which check the membership again on every call.
 	scoped := role == "user" || role == "team_viewer" || role == "team_admin"
 	if !active || (scoped && !member) {
 		return ErrOwnerInvalid
@@ -357,7 +359,7 @@ func (s *Store) RevokeWorkloadKeys(ctx context.Context, id, requestID string) ([
 
 // SetManagedKeyOwner rebinds attribution for future requests only. Events and
 // receipts already persisted keep the owner captured when they were accepted.
-func (s *Store) SetManagedKeyOwner(ctx context.Context, keyID string, owner *config.KeyOwner, version int64, requestID string) (ManagedKey, error) {
+func (s *Store) SetManagedKeyOwner(ctx context.Context, keyID string, owner *config.KeyOwner, version int64, refuse []string, requestID string) (ManagedKey, error) {
 	var k ManagedKey
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -388,11 +390,17 @@ func (s *Store) SetManagedKeyOwner(ctx context.Context, keyID string, owner *con
 		return k, err
 	}
 	var current int64
-	err = tx.QueryRow(ctx, `SELECT owner_version FROM gateway_managed_keys WHERE id=$1 AND team_id=$2 AND deleted_at IS NULL FOR UPDATE`, keyID, team).Scan(&current)
+	var scopes []string
+	err = tx.QueryRow(ctx, `SELECT owner_version,scopes FROM gateway_managed_keys WHERE id=$1 AND team_id=$2 AND deleted_at IS NULL FOR UPDATE`, keyID, team).Scan(&current, &scopes)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return k, ErrIdentityNotFound
 	}
 	if err != nil {
+		return k, err
+	}
+	// A key that acts as its owner on the gateway's own tools is rebound
+	// only by who could grant its scope (refuse is empty for them).
+	if err = refuseGatewayToolScope(scopes, refuse); err != nil {
 		return k, err
 	}
 	if current != version {

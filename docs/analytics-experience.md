@@ -237,7 +237,7 @@ The tab reads the tool spans the [span store](traces.md) already keeps:
 - an MCP tool the gateway ran for a request (`execute_tool <tool>`, with its MCP server, status and duration);
 - a tool a client reported running (`client tool`: its name is conversation structure and stays in the span's attributes, so these are one row).
 
-An MCP listing (`MCP operation`) is a tool span but not a tool call, and is left out. It shows, for the Usage screen's range and team:
+An MCP listing (`MCP operation`) and an MCP Apps resource operation (`resources/list`, `resources/read`) are tool spans but not tool calls, and are left out. It shows, for the Usage screen's range and team:
 
 - **Tiles:** tool calls and how many tools, the average latency of the calls with a duration (a client-reported tool has none), the success rate (calls whose span is not an error) and the failed calls with the error rate.
 - **Tool performance:** one row per tool and server, most called first: calls (failed in brackets), success rate, error rate and average latency. A tool name opens the Traces screen on that tool's spans of the range.

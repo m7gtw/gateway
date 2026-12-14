@@ -13,12 +13,15 @@ type Server = { id: string; name: string; execution_trusted?: boolean };
 export function MCPIngressPanel({
   enabled,
   composed,
+  apps_enabled,
   servers,
   mcp_execution,
   protocol,
 }: {
   enabled: boolean;
   composed: boolean;
+  // The mcp_apps flag: the policy line shows only when it is on.
+  apps_enabled: boolean;
   servers: Server[];
   mcp_execution?: MCPExecutionView;
   // Served revisions: 2025-11-25 alone unless the
@@ -29,6 +32,7 @@ export function MCPIngressPanel({
   // The mcp_execution.ingress and .composition boot blocks, read-only.
   const ingress = mcp_execution?.ingress;
   const composition = mcp_execution?.composition;
+  const apps = apps_enabled ? mcp_execution?.apps : undefined;
   if (!enabled) return null;
   const versions = protocol?.ingress_versions?.length
     ? protocol.ingress_versions
@@ -131,6 +135,15 @@ export function MCPIngressPanel({
               Configured revisions {ingress.protocol_versions.join(", ")};
               closed sessions are kept {ingress.session_retention_days} days
               (mcp_execution.ingress, restart required to change).
+            </p>
+          )}
+          {apps && (
+            <p className="mcp-execution-note" aria-label="MCP Apps policy">
+              MCP Apps (mcp_apps): max_resource_bytes {apps.max_resource_bytes},
+              allowed_domains {apps.allowed_domains.join(", ") || "none"},
+              permissions {apps.permissions}, composed_app_only_tools{" "}
+              {apps.composed_app_only_tools} (mcp_execution.apps; edited below,
+              applies from the next request).
             </p>
           )}
           <pre

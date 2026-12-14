@@ -97,12 +97,29 @@ test("policy drafts clone nested authority and validate exact UTF8/group/subject
   assert.equal(p.group_policy.required_groups.length, 1);
   assert.equal(p.subject_users["immutable-sub"], "usr_" + "b".repeat(32));
   assert.equal(oidcPolicyError(p, oidcLimits), "");
+  // A scope list is optional; one that names openid once is accepted, and
+  // a clone keeps it apart from the original.
+  const scoped = { ...p, scopes: ["openid", "profile", "email", "groups"] };
+  assert.equal(oidcPolicyError(scoped, oidcLimits), "");
+  assert.equal(oidcPolicyError({ ...p, scopes: [] }, oidcLimits), "");
+  const scopedClone = cloneOIDCPolicy(scoped);
+  scopedClone.scopes.push("offline_access");
+  assert.equal(scoped.scopes.length, 4);
+  assert.equal("scopes" in cloneOIDCPolicy(p), false);
   for (const change of [
     (v) => (v.label = "é".repeat(41)),
     (v) => (v.session_epoch = ""),
     (v) => v.group_policy.required_groups.push("engineering"),
     (v) => (v.subject_users = { "bad\nsubject": "usr_" + "b".repeat(32) }),
     (v) => (v.extra = true),
+    (v) => (v.scopes = ["profile", "groups"]),
+    (v) => (v.scopes = ["openid", "openid"]),
+    (v) => (v.scopes = ["openid", "two words"]),
+    (v) => (v.scopes = ["openid", 'quo"te']),
+    (v) => (v.scopes = ["openid", "x".repeat(65)]),
+    (v) =>
+      (v.scopes = ["openid", ...Array.from({ length: 16 }, (_, i) => "s" + i)]),
+    (v) => (v.scopes = null),
   ]) {
     const q = structuredClone(p);
     change(q);

@@ -95,7 +95,7 @@ admin:
 
 ### `admin.oidc_providers` keys
 
-Each entry of `admin.oidc_providers` (at most 8) takes these keys. Trust keys are boot-only; the access policy keys (`label`, `disabled`, `session_epoch`, `subject_users`, `group_policy`) can also be replaced from the console or the API, see below.
+Each entry of `admin.oidc_providers` (at most 8) takes these keys. Trust keys are boot-only; the access policy keys (`label`, `disabled`, `session_epoch`, `subject_users`, `group_policy`, `scopes`) can also be replaced from the console or the API, see below.
 
 | Parameter | Default | Allowed values | Effect |
 | --- | --- | --- | --- |
@@ -112,6 +112,7 @@ Each entry of `admin.oidc_providers` (at most 8) takes these keys. Trust keys ar
 | `session_epoch` | required | 1–64 ASCII letters, digits, `_` or `-` | Security generation; changing it ends the provider's sessions (policy key) |
 | `subject_users` | `{}` | up to 1,000 links of subject (at most 255 UTF-8 bytes) to `usr_` + 32 hex; at least one when `disabled: false` | Explicit links from the IdP's immutable `sub` to local users (policy key) |
 | `group_policy` | `null` | `null`, or `claim`, `match` (`any` or `all`) and `required_groups` | Optional [group sign-in restriction](oidc-groups.md); required on every active provider when `oidc_group_policy` is on (policy key) |
+| `scopes` | `[]`, which asks for `openid` | up to 16 unique scope tokens of 1–64 printable ASCII characters without space, `"` or `\`; must include `openid` | The whole scope request of the provider's sign-in, as for [the legacy profile](oidc.md#scopes); changing it ends the provider's sessions (policy key) |
 
 ### Take a staged provider live
 
@@ -164,13 +165,14 @@ Endpoint origins are exact HTTPS origins, not wildcard domains. Discovery, token
 
 | Fields | Change procedure |
 | --- | --- |
-| `label`, `disabled`, `session_epoch`, `subject_users`, `group_policy` | Complete versioned policy replacement through console/API, or reviewed YAML baseline |
+| `label`, `disabled`, `session_epoch`, `subject_users`, `group_policy`, `scopes` | Complete versioned policy replacement through console/API, or reviewed YAML baseline |
 | ID, issuer, client ID, secret reference, redirect, endpoint origins, loopback and post-logout redirect | Boot trust: edit YAML and restart; shown read-only/restart-required in the console/API |
 | Secret value | Operator-owned Secret/ENV; never returned by a read or export |
 
-A policy replacement supplies all five mutable fields:
+A policy replacement supplies all five mutable fields, and `scopes` when the provider asks for more than `openid`:
 
 - `group_policy: null` explicitly clears it; otherwise it contains `claim`, `match` (`any` or `all`) and `required_groups`.
+- `scopes` absent or `[]` asks for `openid` alone; `null`, a list without `openid`, a duplicate or more than 16 scopes is refused with `400`. In the console it is **Requested scopes**, space separated.
 - An enabled provider requires at least one valid explicit local-user link.
 - With `oidc_group_policy` enabled, every active named provider also needs its explicit valid group restriction.
 

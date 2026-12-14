@@ -42,6 +42,25 @@ features:
 | Requires | `content_capture`, `span_store` and `evaluation_tracing`; with any of them off the route answers `404 feature_disabled`. A tenant action: with `feature_plan_entitlements` the plan of the request's team decides |
 | Change it | YAML; at run time from the console (**Settings & sources**) or `PUT /api/v1/admin/features/request_replay` when `feature_management` is on |
 
+### `mcp_request_replay` flag
+
+| Field | Value |
+| --- | --- |
+| What it does | [Replay of MCP operations](#replay-an-mcp-operation): reads always, a tool call only of a tool its server declares read-only |
+| Edition | [Enterprise](editions.md) |
+| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| When on | The MCP operations of a team whose [capture policy](content-capture.md#mcp-operations) keeps the `sent` view are recorded for replay: the operation as sent and the tool's annotations, never the answer. **Replay** on an MCP operation sends it again through the MCP execution path, or refuses it with the reason. MCP listings read each tool's `readOnlyHint` and `destructiveHint`, and a console server's review approves them |
+| When off | No MCP operation is recorded for replay, listings read no annotations, and a replay of an MCP operation answers `404 feature_disabled`. Records and replays already made stay |
+| Requires | `request_replay` and `mcp_execution`; a replay also needs `content_capture_evaluation` and a policy that keeps the `sent` view. A tenant action: with `feature_plan_entitlements` the plan of the operation's team decides |
+| Change it | YAML; at run time from the console (**Settings & sources**) or `PUT /api/v1/admin/features/mcp_request_replay` when `feature_management` is on |
+
+```yaml
+features:
+  request_replay: true
+  mcp_execution: true
+  mcp_request_replay: true
+```
+
 Do it in this order:
 
 1. Turn on `span_store` first and let it collect for a while (see [Traces and the span store](traces.md)); the explorer lists nothing that was served before spans were stored.
@@ -270,7 +289,7 @@ With `request_replay` on, an operator can send a stored request again. **Replay*
 | Limits and policy | Everything a request of that team goes through: team policy, plan, rate limits, quotas, budgets, guardrails, capture, the ledger and cost |
 | How it is recorded | Origin **replay** on the request log row and the span (`origin:replay` in the explorer and in Usage and Cost by origin), `parent_request_id` the original, `replay_of` on the replay's request span, and a link both ways on the two traces |
 | Audit | The read of the captured content (`content_capture.read`, `view:replay`) before anything is decrypted, and the replay itself (`request.replay`, with the original and the new request) |
-| What it covers | Chat Completions, Messages and Responses requests |
+| What it covers | Chat Completions, Messages and Responses requests; with [`mcp_request_replay`](#replay-an-mcp-operation), MCP operations |
 
 A replay is refused with the reason, and nothing is sent, when:
 
@@ -279,10 +298,18 @@ A replay is refused with the reason, and nothing is sent, when:
 | `409 content_not_captured` | No captured record of this request among the teams you read. The gateway never replays invented input |
 | `409 content_not_replayable` | The record keeps no sent view (the policy keeps the received view only), was cut at the policy's `max_bytes`, holds images or audio kept apart from the body, or is another kind of request. The message says which |
 | `409 replay_team_required` | Two teams you read have a request with this ID: name the team (`team_id`) |
+| `409 replay_already_attempted` | You already sent a replay with this `Idempotency-Key` in this team. The message names the request it replayed and the replay's own request; nothing is sent again |
+| `400 invalid_idempotency_key` | The `Idempotency-Key` header is repeated, empty, longer than 128 characters or not visible ASCII |
 | `403 role_forbidden`, `content_read_forbidden`, `team_forbidden` | No `requests:replay`, no `content_sent:read` of the team, or a session that may not run calls as that team (a reader of a team's content through a `content:read` grant who is not a member of it, or a global role narrowed by a custom role: the button shows by permission, the server decides by team). The shared API token and scoped credentials never replay |
 | `404 feature_disabled` | `request_replay`, `content_capture` or `evaluation_tracing` is off, or the team's plan does not include replay |
 
 A replay that was sent and then refused by a guardrail, a limit or the provider is a replay like any other: `200` with the new request's own `status` and error.
+
+To retry a replay safely, send an `Idempotency-Key` header (1 to 128 visible ASCII characters). A second replay with the same key, by you in the same team within 24 hours, is refused with `409 replay_already_attempted` and sends nothing, whatever the first one's outcome.
+
+The one exception is a replay that sent nothing: a `503 replay_unavailable`, or your connection dropping before the replay was sent, releases the key, so the same key replays. The gateway keeps a digest of the key, never the key, and removes it after 24 hours, with its team's deletion, or with an end-user deletion that erases the request it names.
+
+The console sends one key per replay dialog. After a refusal that sent nothing (a `4xx` such as `409 content_not_replayable`, or a `503` the gateway answered) it takes a new key, so the next **Replay now** replays; after a replay, a `409 replay_already_attempted` or no answer at all, it keeps the key, so clicking again never replays twice.
 
 | Role | `requests:replay` |
 | --- | --- |
@@ -292,6 +319,49 @@ A replay that was sent and then refused by a guardrail, a limit or the provider 
 | Operator, viewer, team viewer, user | No |
 
 A [custom role ceiling](custom-roles.md) can withhold `requests:replay` and never grants it beyond the base role.
+
+## Replay an MCP operation
+
+With [`mcp_request_replay`](#mcp_request_replay-flag) on, **Replay** also works on MCP operations: the request log rows and traces of operation `mcp_tools_list`, `mcp_tools_call`, `mcp_resources_list` or `mcp_resources_read`. The permissions are the same (`requests:replay` and `content_sent:read` of the team), and so is the identity: the replay is your request in the team, linked to the original.
+
+| Operation | Replayed |
+| --- | --- |
+| `tools/list`, `resources/list`, `resources/read` | Always: they only read |
+| `tools/call` | Only when the server declares the tool read-only (`readOnlyHint: true`) and not destructive (`destructiveHint` absent or `false`) |
+
+A tool call is checked twice, before anything is sent to the server:
+
+1. Against the tool's annotations as they were recorded with the call it replays.
+2. Against the tool's annotations now: as the server lists the tool and, for a server added from the console, as the snapshot its review approved pins them. A change between the call and now, or since the review, is drift.
+
+If either check fails, the replay answers `409 content_not_replayable` with the reason, such as "the tool was not declared read-only (readOnlyHint) when it was called", and the server sees no call. There is no override: a tool without the annotations is never replayed. Annotations are what a server says about its own tool, so the gateway uses them only to refuse. A refusal by the tool as it is now is a request of its own, linked to the original, so the trace shows the attempt.
+
+The replay runs through the MCP execution path like any MCP operation: the server's grants as they are today, quarantine of a drifted tool, the server's guardrails, the [execution audit trail](mcp-execution-audit.md), your rate limits and concurrency, and the gateway's MCP operation slots. A tool call is priced under a budget like any other.
+
+The replay is authorized by the team's grants. A team that lost the grant, or a tool granted to the original key by its ID rather than to the team, gets a replay answered with its own `404`, and the server sees nothing.
+
+### The gateway's own MCP server
+
+Operations on the gateway's own server, `m7gtw` ([Management MCP](management-mcp.md)), replay like any other, and run as you: your console user, through the role and team checks your console sign-in passes now, whoever's key made the original call. You need no key with `mcp:management`, and you get only what your user gets: a team administrator replaying an administrator's `list_teams` sees its own teams, and a tool your role cannot use answers `404`.
+
+The read tools declare `readOnlyHint: true` and `destructiveHint: false`, so their calls replay. The proposal tools declare `readOnlyHint: false`, so a replayed proposal is refused with `409 content_not_replayable` and stores nothing.
+
+The [artifact tools](artifacts.md#tools) follow the same rule, with no `mcp:artifacts` key needed: a replayed `artifact_list` or `artifact_find` lists the pages you may open, never the original caller's private ones; `artifact_publish`, `artifact_share` and `artifact_delete` declare `readOnlyHint: false`, so their replays are refused and no page changes.
+
+### What an MCP operation's record keeps
+
+The record is written under the team's [capture policy](content-capture.md#mcp-operations) when the policy keeps the `sent` view for audit. It keeps the operation as the gateway sent it: the server, the method, the tool and its arguments after the input guardrails, or the address of an app resource, and for a tool call the tool's `readOnlyHint` and `destructiveHint` as the server listed them. It never keeps the answer: no tool result, and never an app document. An `artifact_publish` keeps the page's size, never the page.
+
+The steps of a [code mode](mcp-code-mode.md) run are not recorded, so they are not replayed one by one: the steps share the run's request ID, and the run is a program, not an operation a replay sends again.
+
+The replay's answer shows the text the tool returned, the names a listing returned, or the number and size of the app documents read, never the document itself.
+
+| Refusal | Why |
+| --- | --- |
+| `404 feature_disabled` | `mcp_request_replay` is off, or the team's plan leaves it out |
+| `409 content_not_replayable` | A tool not declared read-only, or declared destructive, when it was called or now; annotations that changed since the call or the review; a console server reviewed while `mcp_request_replay` was off, whose approved snapshot pins no annotations (test and approve it again); a tool generated from an API description; arguments the [stored content redaction](content-capture.md#redaction-of-stored-content-stored_content_redaction) rewrote ("arguments were redacted at capture"): resending them would call the tool with markers in place of the values sent |
+
+App-only tools, and the resources only they name, are not replayed: the replay is not an app host, so it gets the answer any other caller gets.
 
 ## Links both ways
 
@@ -317,7 +387,7 @@ The explorer's routes need `trace_explorer`, `span_store`, `usage_analytics` and
 | `GET /api/v1/admin/traces/facets` | The exact `total` and the facet counts of the same `scope`, `q`, `from` and `to`. `field` limits it to one facet (or `evaluation`); `histogram=true` adds the count over time in at most 60 buckets; `stats=true` adds `stats`: `rows`, `duration_p50_us`, `duration_p95_us`, `duration_avg_us`, `input_tokens`, `output_tokens`, `errors` and, for a reader who sees cost, `cost_usd` |
 | `GET /api/v1/admin/traces/chart` | One metric by one breakdown for the same `scope`, `q`, `from` and `to`: `metric` (`count`, `errors`, `duration`, `tokens`, `cost`), `by` (`none`, `status`, `origin`, `team`, `model`). `series` has at most the eight largest groups and `other`, each with its `total` and one point per interval of `step_seconds` |
 | `GET /api/v1/admin/traces/{trace_id}/configuration?span_id=` | [Configuration at the time](#configuration-at-the-time) of a request span against now |
-| `POST /api/v1/admin/requests/{id}/replay` | [Replay](#replay-a-request). Optional JSON body: `team_id` (when two teams you read have a request with this ID) and `capture_id` (the record, when one team used the ID more than once; the console sends the one the trace names). Needs `request_replay`, `requests:replay`, `content_sent:read` and the CSRF token |
+| `POST /api/v1/admin/requests/{id}/replay` | [Replay](#replay-a-request), and with `mcp_request_replay` an [MCP operation's](#replay-an-mcp-operation). Optional JSON body: `team_id` (when two teams you read have a request with this ID) and `capture_id` (the record, when one team used the ID more than once; the console sends the one the trace names). Optional header `Idempotency-Key`. Needs `request_replay`, `requests:replay`, `content_sent:read` and the CSRF token |
 | `GET /api/v1/admin/traces/fields` | The fields you may use, with their type, values, scopes and a line of help; the syntax, examples and limits |
 | `GET /api/v1/admin/traces/{trace_id}/records` | The Logs tab: `scope=trace`, or `scope=span` with `span_id`; `records`, `counts` for both scopes, `truncated` and `log_link` |
 
@@ -449,7 +519,7 @@ The database is enough while the ranges your readers open hold up to a few hundr
 - A facet lists 50 values; the detail shows the first 2,000 spans of a trace; the Logs tab lists 200 records of each kind.
 - The chart draws the five largest groups of a breakdown and sums the rest; the route answers eight and marks the series that sums the others (`folded`). A trace that used several models counts once under each of them in the model breakdown, as in the model facet. The percentiles are discrete and the same on both span engines.
 - A span stored before `trace_explorer` was on has no fingerprint.
-- Replay covers Chat Completions, Messages and Responses requests whose sent view was captured whole and holds no image or audio; a replay is answered in one piece even when the original streamed.
+- Replay covers Chat Completions, Messages and Responses requests whose sent view was captured whole and holds no image or audio; a replay is answered in one piece even when the original streamed. With `mcp_request_replay`, it covers MCP reads and the calls of read-only tools.
 - `OR`, `NOT`, parentheses, lists, ranges, span fields on a trace, text search over captured content and saved views need [`trace_query`](query-language.md). Sessions and users as scopes are not part of this screen yet.
 
 ## Overhead and turning it off

@@ -1,6 +1,7 @@
 package gateway
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -47,6 +48,11 @@ func (s *Server) mcpExecutionAccess(w http.ResponseWriter, r *http.Request) (*co
 		return nil, nil
 	}
 	id := r.PathValue("id")
+	if id == config.GatewayMCPServerID && gatewayToolsOn(c) {
+		// The reserved ID is the gateway's own server while a flag that
+		// serves it is on; validation keeps every upstream off it then.
+		return s.gatewayToolsAccess(w, r, k)
+	}
 	for _, registry := range c.MCP {
 		if registry.ID != id || registry.Disabled || registry.Transport != "streamable_http" {
 			continue
@@ -81,9 +87,28 @@ func (s *Server) mcpExecutionAccess(w http.ResponseWriter, r *http.Request) (*co
 	problem(w, 404, "not_found", "MCP server unavailable")
 	return nil, nil
 }
-func (s *Server) mcpTools(w http.ResponseWriter, r *http.Request)    { s.mcpExecute(w, r, false) }
-func (s *Server) mcpCallTool(w http.ResponseWriter, r *http.Request) { s.mcpExecute(w, r, true) }
-func (s *Server) mcpExecute(w http.ResponseWriter, r *http.Request, call bool) {
+func (s *Server) mcpTools(w http.ResponseWriter, r *http.Request) {
+	op := mcpOp{kind: mcpListTools}
+	if replay := mcpReplayOf(r.Context()); replay != nil && replay.op.kind != mcpCallTool {
+		// A replayed listing, or a resource operation of MCP Apps, which
+		// has no route of its own (mcp_replay.go).
+		op = replay.op
+	}
+	s.mcpExecute(w, r, op)
+}
+func (s *Server) mcpCallTool(w http.ResponseWriter, r *http.Request) {
+	s.mcpExecute(w, r, mcpOp{kind: mcpCallTool})
+}
+func (s *Server) mcpExecute(w http.ResponseWriter, r *http.Request, op mcpOp) {
+	call := op.kind == mcpCallTool
+	// The record kept for replay (mcp_request_replay) is written last, once
+	// the operation's slot, charge and execution record are released.
+	var captured *mcpCaptured
+	defer func() {
+		if captured != nil {
+			s.storeMCPCapture(r, op, captured)
+		}
+	}()
 	w.Header().Set("Cache-Control", "private, no-store")
 	controller := http.NewResponseController(w)
 	bodyComplete := r.Body == nil || r.Body == http.NoBody
@@ -99,7 +124,7 @@ func (s *Server) mcpExecute(w http.ResponseWriter, r *http.Request, call bool) {
 		}
 	}()
 	k, trust := s.mcpExecutionAccess(w, r)
-	if k == nil {
+	if k == nil || !s.decideMCPApps(w, r, k) {
 		if !bodyComplete {
 			closeInput()
 		}
@@ -150,11 +175,57 @@ func (s *Server) mcpExecute(w http.ResponseWriter, r *http.Request, call bool) {
 			Name      string          `json:"name"`
 			Arguments json.RawMessage `json:"arguments"`
 		}
-		r.Body = http.MaxBytesReader(w, r.Body, 70<<10)
-		decoder := json.NewDecoder(r.Body)
-		decoder.DisallowUnknownFields()
-		var extra any
-		if decoder.Decode(&body) != nil || decoder.Decode(&extra) != io.EOF || !config.ValidMCPToolName(body.Name) {
+		invalid := false
+		largeOK := trust.Kind == config.MCPKindGateway && artifactToolsOn(s.current(r)) && gatewayToolScoped(ctx, k, artifactsScope)
+		switch inner := mcpInnerCallOf(ctx); {
+		case inner != nil:
+			// A call of the MCP ingress, decoded there: no body to read. It
+			// keeps the bound this facade's own body has: an ingress message
+			// may be up to 72 KiB, but the call it carries no more than
+			// mcpCallBytes unless it publishes a page.
+			body.Name, body.Arguments = inner.name, inner.args
+			ctx = context.WithValue(ctx, mcpInnerCallKey{}, (*mcpInnerCall)(nil))
+			r = r.WithContext(ctx)
+			if mcpInnerCallBytes(inner) > mcpCallBytes && !(largeOK && inner.name == artifactPublishTool) {
+				// Refused by the bound it exceeds, as the facade's own
+				// body is, not as a malformed call.
+				closeInput()
+				problem(w, 400, "invalid_request", "The call exceeds 70 KiB; only artifact_publish may be larger")
+				return
+			}
+		case largeOK:
+			// Only artifact_publish on the gateway's own server may carry
+			// more than mcpCallBytes: a page, read on under s.largeBodies.
+			raw, err := readPrefix(r.Body, mcpCallBytes)
+			if err == nil && len(raw) > mcpCallBytes {
+				if !mayPublish(raw, false, artifactPublishTool) {
+					closeInput()
+					problem(w, 400, "invalid_request", "The call exceeds 70 KiB; only artifact_publish, named before its arguments, may be larger")
+					return
+				}
+				release := s.acquireLargeBody(r, k)
+				if release == nil {
+					closeInput()
+					w.Header().Set("Retry-After", "1")
+					// gateway:problem-policy a bounded number of large messages are read at once; the next waits, then is refused
+					problem(w, http.StatusServiceUnavailable, "artifact_publish_busy", largeBodyBusy)
+					return
+				}
+				defer release()
+				raw, err = readRest(w, r, raw, artifactMessageBytes(s.current(r), mcpCallBytes))
+			}
+			decoder := json.NewDecoder(bytes.NewReader(raw))
+			decoder.DisallowUnknownFields()
+			var extra any
+			invalid = err != nil || decoder.Decode(&body) != nil || decoder.Decode(&extra) != io.EOF || len(raw) > mcpCallBytes && body.Name != artifactPublishTool
+		default:
+			// Every other call is decoded as it is read, within mcpCallBytes.
+			decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, mcpCallBytes))
+			decoder.DisallowUnknownFields()
+			var extra any
+			invalid = decoder.Decode(&body) != nil || decoder.Decode(&extra) != io.EOF
+		}
+		if invalid || !config.ValidMCPToolName(body.Name) {
 			closeInput()
 			problem(w, 400, "invalid_request", "Expected a tool name and JSON object arguments")
 			return
@@ -184,7 +255,7 @@ func (s *Server) mcpExecute(w http.ResponseWriter, r *http.Request, call bool) {
 	// model tokens (measured: none are used) and no valuation row.
 	if u := usageFor(r); u != nil {
 		zero := int64(0)
-		u.operation, u.inputTokens, u.outputTokens = mcpOperation(call), &zero, &zero
+		u.operation, u.inputTokens, u.outputTokens = mcpOperation(op), &zero, &zero
 	}
 	// A tool call is priced under a budget; a listing is discovery and
 	// stays free, through every entry point (REST, ingress, composition,
@@ -203,7 +274,7 @@ func (s *Server) mcpExecute(w http.ResponseWriter, r *http.Request, call bool) {
 		argsBytes = len(args)
 	}
 	audited := &mcpAuditWriter{ResponseWriter: w}
-	r, record, proceed := s.beginMCPAudit(audited, r, k, trust, call, name, argsBytes)
+	r, record, proceed := s.beginMCPAudit(audited, r, k, trust, op.method(), name, argsBytes)
 	if !proceed {
 		return
 	}
@@ -231,8 +302,42 @@ func (s *Server) mcpExecute(w http.ResponseWriter, r *http.Request, call bool) {
 			return
 		}
 	}
+	// With mcp_request_replay the operation, as it is sent, is kept for
+	// replay under the team's capture policy (mcp_replay.go).
+	if mcpReplayOn(s.current(r)) {
+		captured = s.mcpCaptureStart(r, k, trust, op, name, args, audited)
+	}
+	replay := mcpReplayOf(ctx)
+	// The extension is declared to the server whenever mcp_apps is on, on
+	// every surface, so the variant the server serves (and the drift of a
+	// reviewed server) never depends on the caller (mcp_apps.go). The
+	// caller decides what is passed on: surface.Apps keeps _meta.ui,
+	// surface.AppOnly admits app-only tools.
+	surface := mcpSurfaceOf(ctx)
+	if op.resources() && !s.mcpAppsOn(r) {
+		// Only the ingress asks for resources, and only when the request's
+		// decision is on.
+		problem(w, 404, "feature_disabled", "MCP Apps is disabled")
+		return
+	}
 	if trust.Kind == "openapi" {
+		if replay != nil && call {
+			// A generated API tool declares what its method implies, not
+			// what a server says of itself: its calls are not replayed.
+			// gateway:problem-client a replayed call that may not be sent again is refused before anything is sent
+			problem(w, http.StatusConflict, "mcp_replay_refused", "a tool generated from an API description is not replayed")
+			return
+		}
+		if op.resources() {
+			// Generated API tools have no app resources.
+			noteAppOutcome(ctx, mcpNoAppResources(w, op))
+			return
+		}
 		s.openAPIExecute(w, r, k, trust, call, name, args, charge)
+		return
+	}
+	if trust.Kind == config.MCPKindGateway {
+		s.gatewayToolsExecute(w, r, k, trust, op, name, args, charge)
 		return
 	}
 	var credential string
@@ -310,9 +415,15 @@ func (s *Server) mcpExecute(w http.ResponseWriter, r *http.Request, call bool) {
 	headers.Set("traceparent", span.Traceparent())
 	session := mcpclient.New(trust.EndpointURL, credential, client, headers)
 	session.SetMode(s.mcpUpstreamMode(r, trust))
+	session.SetApps(s.mcpAppsDeclared(r))
+	// The annotations are read whenever replay is on, so the variant a
+	// listing decodes never depends on who calls.
+	session.SetHints(mcpReplayOn(s.current(r)))
 	defer session.Close(ctx)
 	started := time.Now()
 	status := http.StatusBadGateway
+	// The outcome and size of a resource operation, for its span.
+	appOutcome, appSize := "", 0
 	defer func() {
 		s.log.InfoContext(r.Context(), "mcp_operation", "request_id", requestIDOf(r), "trace_id", span.TraceID, "server_id", trust.ID, "tool", name, "key_id", k.ID, "team_id", k.Team, "http_status", status)
 		// execute_tool of the GenAI conventions: the configured
@@ -326,15 +437,36 @@ func (s *Server) mcpExecute(w http.ResponseWriter, r *http.Request, call bool) {
 				recorded.GenAI.ConversationID = u.sessionID
 			}
 		}
+		if op.resources() {
+			// A resource operation's span names the server, the method, the
+			// outcome gateway_mcp_app_resources_total counts and the size
+			// served, never the resource's address or its document.
+			if appOutcome == "" {
+				appOutcome = appStatusOutcome(status)
+			}
+			recorded.Name = op.method()
+			recorded.GenAI = &telemetry.GenAI{Operation: mcpOperation(op), ProviderID: trust.ID, ErrorType: genAIErrorType(r.Context(), status, nil)}
+			if u := usageFor(r); u != nil {
+				recorded.GenAI.ConversationID = u.sessionID
+			}
+			sizeKey := "gateway.mcp.resource.count"
+			if op.kind == mcpReadAppResource {
+				sizeKey = "gateway.mcp.resource.bytes"
+			}
+			recorded.Attributes = map[string]any{"mcp.method.name": op.method(), "gateway.mcp.server": trust.ID, "gateway.mcp.outcome": appOutcome, sizeKey: appSize}
+		}
 		s.tracer.Record(recorded)
 		// The span store keeps the tool under the exported span id; only a
 		// configured, safe tool name is recorded.
-		if recorded.GenAI != nil {
+		switch {
+		case op.resources():
+			spanAppResource(r, span, started, status, trust.ID, op.method(), appOutcome, appSize)
+		case recorded.GenAI != nil:
 			spanTool(r, span, started, status, trust.ID, name)
-		} else {
+		default:
 			spanTool(r, span, started, status, trust.ID, "")
 		}
-		if recorded.GenAI != nil {
+		if recorded.GenAI != nil && !op.resources() {
 			s.noteToolStep(r, k, trust.ID, name, status, started)
 		}
 	}()
@@ -373,13 +505,41 @@ func (s *Server) mcpExecute(w http.ResponseWriter, r *http.Request, call bool) {
 		}
 	}
 	w.Header().Set("Content-Type", "application/json")
+	if op.resources() {
+		status, appOutcome, appSize = s.mcpAppResources(w, r, session, trust, permitted, op)
+		noteAppOutcome(ctx, appOutcome)
+		return
+	}
+	// An app-only tool reaches only a client that declared MCP Apps: it is
+	// neither listed to nor callable from any other surface (mcp_apps.go),
+	// with the flag on or off. A surface that does not render apps gets no
+	// app metadata; its UI tools that models may see stay listed.
+	appClient := surface.AppOnly
 	if !call {
 		status = 200
-		_ = json.NewEncoder(w).Encode(map[string]any{"protocol_version": mcpclient.ProtocolVersion, "upstream_protocol_version": session.Negotiated(), "data": permitted})
+		listed := permitted
+		hidden := !appClient && slices.ContainsFunc(permitted, mcpclient.Tool.AppOnly)
+		if hidden || !surface.Apps && slices.ContainsFunc(permitted, func(t mcpclient.Tool) bool { return t.Meta != nil }) {
+			listed = make([]mcpclient.Tool, 0, len(permitted))
+			for _, tool := range permitted {
+				if tool.AppOnly() && !appClient {
+					continue
+				}
+				if !surface.Apps {
+					tool.Meta = nil
+				}
+				listed = append(listed, tool)
+			}
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"protocol_version": mcpclient.ProtocolVersion, "upstream_protocol_version": session.Negotiated(), "data": listed})
 		return
 	}
 	for _, tool := range permitted {
-		if tool.Name == name {
+		if tool.Name == name && (appClient || !tool.AppOnly()) {
+			if captured != nil {
+				hints := tool.Hints()
+				captured.sent.Annotations = &hints
+			}
 			// Arguments are checked before the call is recorded as sent.
 			if e := tool.ValidateArguments(ctx, args); e != nil {
 				status = 400
@@ -394,6 +554,16 @@ func (s *Server) mcpExecute(w http.ResponseWriter, r *http.Request, call bool) {
 				// gateway:problem-client the adjacent assignment bounds this validation status to 400 409 or 404
 				problem(w, status, "mcp_header_mismatch", "Mcp-Param headers do not match the tool arguments")
 				return
+			}
+			// A replayed call is sent again only for a tool declared
+			// read-only, when it was called and now (mcp_replay.go).
+			if replay != nil {
+				if reason := s.mcpReplayRefusal(ctx, trust, tool.Name, tool.Hints(), replay); reason != "" {
+					status = http.StatusConflict
+					// gateway:problem-client a replayed call that may not be sent again is refused before anything is sent; the reason is the gateway's own fixed text
+					problem(w, status, "mcp_replay_refused", reason)
+					return
+				}
 			}
 			if e := record.dispatch(ctx, schemaHash(tool.InputSchema)); e != nil {
 				status = 503

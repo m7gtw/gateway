@@ -46,7 +46,13 @@ func TestHTTPServerCapturePrecedenceAndPrivacy(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			calls := 0
 			current := tc.env
-			captured, err := tc.raw.Capture(func(string) string { calls++; return current })
+			captured, err := tc.raw.Capture(func(k string) string {
+				if k != "GATEWAY_HTTP_READ_TIMEOUT" {
+					return ""
+				}
+				calls++
+				return current
+			})
 			if err != nil {
 				t.Fatal(err)
 			}

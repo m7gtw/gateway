@@ -24,6 +24,9 @@ type OIDC struct {
 	// PostLogoutRedirectURL is where the identity provider returns the
 	// browser after RP-initiated logout; it must be on the console origin.
 	PostLogoutRedirectURL string `yaml:"post_logout_redirect_url" json:"-"`
+	// Scopes is the whole scope request of the sign-in (oidc_scopes.go);
+	// empty asks for openid, as before the setting existed.
+	Scopes []string `yaml:"scopes,omitempty" json:"-"`
 }
 
 // OIDCURL validates an absolute trusted URL. HTTP is permitted only for explicit
@@ -85,6 +88,9 @@ func (c *Config) validateOIDC() error {
 	}
 	if len(o.AllowedEndpointOrigins) > 8 {
 		return errors.New("OIDC allows at most 8 additional endpoint origins")
+	}
+	if err := ValidateOIDCScopes(o.Scopes); err != nil {
+		return err
 	}
 	for _, raw := range o.AllowedEndpointOrigins {
 		u, err := OIDCURL(raw, o.AllowLoopbackHTTP)

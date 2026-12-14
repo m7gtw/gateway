@@ -116,6 +116,7 @@ The `error` event follows the provider's format:
 | `code` | Meaning |
 | --- | --- |
 | `budget_exceeded`, `tpm_exceeded`, `tpd_exceeded` | A quota policy has no room; `retry_after` in seconds |
+| `quota_request_exceeds_limit` | The response's reservation alone is larger than the whole limit of a quota policy on the caller's own key, team, user or end user, so no window admits it unless that limit is raised; no `retry_after`. Lower `max_output_tokens` (or `max_response_output_tokens`) in the session or the response. Over another subject's limit the response gets `budget_exceeded`, `tpm_exceeded` or `tpd_exceeded` with `retry_after` instead ([why](/docs/features/budgets-and-tpm/#over-the-whole-limit)) |
 | `rate_limit_exceeded` | A [request rate policy](/docs/features/rate-limits/#failure-reset-and-operations) is full; `message` names it (ID, limit, window and UTC reset), `retry_after` in seconds |
 | `quota_profile_unsupported` | The response cannot be reserved (input estimate above the profile limit, rate missing) |
 | `quota_unavailable`, `rate_limit_unavailable`, `durable_usage_unavailable` | Storage failed; nothing was sent (`type: server_error`) |

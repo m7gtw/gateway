@@ -163,6 +163,10 @@ type Server struct {
 	// baseView is base for the Enterprise modules' workers, which read it
 	// from their own goroutines (serverHost.Base); setBase keeps the two equal.
 	baseView atomic.Pointer[config.Config]
+	// artifactsLoaded is when this process loaded the public-link policy of
+	// its YAML artifacts block (serverHost.ArtifactsPolicyLoaded): at start,
+	// then at each change of base that changes that policy.
+	artifactsLoaded atomic.Pointer[artifactsPolicyLoad]
 	// databaseBounds are the database step bounds (admissionContext,
 	// adminStoreContext, backgroundStoreContext), captured at boot like every
 	// storage.database setting; databaseBoundsDesired is the stored console
@@ -269,8 +273,11 @@ type Server struct {
 	admissionInitErr error
 	realtimeState    realtimeRegistry
 	heavyLimit       chan struct{}
-	logs             *logSinks
-	queues           queueRuntime
+	// largeBodies bounds the artifact_publish messages past 72 KiB read at
+	// once (artifacts.max_concurrent_large_publishes).
+	largeBodies largeBodyGate
+	logs        *logSinks
+	queues      queueRuntime
 	// analyticsStore is the optional ClickHouse read store, built
 	// once from the boot block; nil when not configured or not opened.
 	analyticsStore *clickhousestore.Store
@@ -469,6 +476,7 @@ func newServer(c *config.Config, log *slog.Logger, limits config.AdmissionLimits
 	// timeout-policy:outbound catalogClient fetches the public model and pricing catalogs, one GET each; network.* configures the provider clients, not these fetches
 	s := &Server{latency: newLatencyRouter(), adaptive: newAdaptiveRouter(), affinity: newAffinityRouter(), canary: newCanaryRouter(), routingState: newSharedRoutingState(), providerMetrics: telemetry.NewProviderMetrics(), routing: newRoutingManager(), admission: newDestinationAdmission(), breakers: newCircuitBreakers(), base: c, log: telemetry.WithContextLogger(log), client: &http.Client{Transport: &http.Transport{MaxIdleConns: 100, MaxIdleConnsPerHost: 20, ResponseHeaderTimeout: c.Network.HeaderTimeout()}}, catalogCache: map[string]catalogSnapshot{}, catalogClient: &http.Client{Timeout: 5 * time.Second}, inference: newInferenceGate(c.Network.InflightLimit(), limits.BufferedRequestBytes, c.Network.AdmissionWait()), heavyLimit: make(chan struct{}, 4), logs: &logSinks{}, loginBodyLimit: make(chan struct{}, 4), metrics: telemetry.NewMetrics(), opsAlerts: newOperationalMonitor(), alertRules: newAlertRuleEngine(), evaluations: telemetry.NewEvaluationMetrics(), monitors: newMonitorEngine()}
 	s.baseView.Store(c)
+	s.noteArtifactsPolicy(c)
 	if id := c.Telemetry.ProcessInstanceID(); id != "" {
 		// The identity the boot drew for this process, which the
 		// exported resource's service.instance.id names too, so a
@@ -967,6 +975,11 @@ func (s *Server) Handler() http.Handler {
 	s.adminRoutes(mux)
 	s.invitationEmailRoutes(mux)
 	for _, route := range eehooks.SCIMRoutes {
+		mux.HandleFunc(route.Pattern, route.Handler(serverHost{s}))
+	}
+	// The artifact viewer (artifacts): pages served outside the console's
+	// bundle, each in a sandboxed frame.
+	for _, route := range eehooks.ArtifactViewRoutes {
 		mux.HandleFunc(route.Pattern, route.Handler(serverHost{s}))
 	}
 	var root http.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -1677,4 +1690,26 @@ func serverSpanName(method, route string) string {
 func (s *Server) setBase(c *config.Config) {
 	s.base = c
 	s.baseView.Store(c)
+	s.noteArtifactsPolicy(c)
+}
+
+// artifactsPolicyLoad is a public-link policy of the YAML artifacts block
+// (config.ArtifactsPolicy.LinkPolicyID) and when this process loaded it.
+type artifactsPolicyLoad struct {
+	id string
+	at time.Time
+}
+
+// noteArtifactsPolicy records when the YAML base c brings a public-link
+// policy this process did not run: a policy loaded after another was
+// deployed is a deploy that goes back to it, and becomes the newest
+// (store.ReportArtifactLinkPolicy). A base that keeps the policy keeps the
+// time it was loaded, so another change of the boot settings is not taken
+// for one.
+func (s *Server) noteArtifactsPolicy(c *config.Config) {
+	id := c.Artifacts.Base().LinkPolicyID()
+	if loaded := s.artifactsLoaded.Load(); loaded != nil && loaded.id == id {
+		return
+	}
+	s.artifactsLoaded.Store(&artifactsPolicyLoad{id: id, at: time.Now()})
 }

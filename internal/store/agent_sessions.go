@@ -191,7 +191,7 @@ func (s *Store) AgentSessionGraph(ctx context.Context, sessionID string, teams [
 		LEFT JOIN gateway_agent_steps a ON a.kind='usage' AND a.request_id=e.request_id AND a.trace_id=e.trace_id AND a.key_id=e.key_id AND a.event_at=e.occurred_at AND a.session_id=e.session_id
 		WHERE e.session_id=$1 AND `+agentUsageScope+` AND e.occurred_at>=$3 AND e.occurred_at<$4
 		-- An MCP execution's request log row is its tool step below.
-		AND e.operation NOT IN ('mcp_tools_call','mcp_tools_list')
+		AND e.operation NOT IN ('mcp_tools_call','mcp_tools_list','mcp_resources_list','mcp_resources_read')
 		UNION ALL
 		SELECT 'tool',a.observed_at,0,a.request_id,a.trace_id,a.key_id,a.principal,a.team,'mcp','','',a.status,a.duration_ms,NULL::bigint,NULL::bigint,
 			true,coalesce(a.parent_session_id,''),coalesce(a.agent_id,''),coalesce(a.turn_id,''),a.span_id,a.parent_span_id,a.finish_reasons,coalesce(a.tool_name,''),coalesce(a.tool_server,'')

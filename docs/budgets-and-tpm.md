@@ -87,7 +87,7 @@ These four flags turn enforcement and its management on. The flags of one featur
 | What it does | Reserves USD before a call reaches the provider and settles the reservation against the usage the provider reports, shared by every replica through PostgreSQL |
 | Edition | [Community](editions.md) |
 | Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
-| When on | Every applicable policy with `budget_usd` is enforced: a call that does not fit answers `429 quota_exceeded`, and a call without an [approved rate](#approved-rates) or a protected profile answers `422 quota_profile_unsupported`, both before the provider is called. Reservations and settlements are kept in the PostgreSQL ledger |
+| When on | Every applicable policy with `budget_usd` is enforced: a call that does not fit answers `429 quota_exceeded` (or [`422 quota_request_exceeds_limit`](#responses), with no `Retry-After`, when its reservation alone is larger than the whole budget of the caller's own ceiling), and a call without an [approved rate](#approved-rates) or a protected profile answers `422 quota_profile_unsupported`, both before the provider is called. Reservations and settlements are kept in the PostgreSQL ledger |
 | When off | USD is not enforced: new calls go through without a USD reservation, earlier commitments stay recorded, and calls made while it is off are not charged later. `tpm` and `tpd` still apply when their flags are on |
 | Requires | `durable_usage` (startup refuses `budget_limits requires durable_usage`) and the PostgreSQL store; an approved rate in `quotas.rates` for each connection and model a budget prices |
 | Change it | YAML; restart only |
@@ -114,7 +114,7 @@ features:
 | What it does | Reserves tokens per UTC minute before a call reaches the provider and settles them against the reported usage, shared by every replica through PostgreSQL |
 | Edition | [Community](editions.md) |
 | Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
-| When on | Every applicable policy with `tpm` is enforced: a call that does not fit answers `429 quota_exceeded` with `X-Gateway-Quota-Dimension`, before the provider is called |
+| When on | Every applicable policy with `tpm` is enforced: a call that does not fit answers `429 quota_exceeded` with `X-Gateway-Quota-Dimension`, before the provider is called; a call whose reservation alone is larger than the whole limit of the caller's own ceiling answers [`422 quota_request_exceeds_limit`](#responses) with no `Retry-After` |
 | When off | `tpm` is not enforced, and neither is `tpd`, which counts on the same reservation; USD budgets still apply when `budget_limits` is on |
 | Requires | `durable_usage` (startup refuses `tpm_limits requires durable_usage`) and the PostgreSQL store |
 | Change it | YAML; restart only |
@@ -884,7 +884,7 @@ Four kinds of call spend money that no token count measures: a call to an [A2A](
 
 3. Check it: a call under the budget answers with an `X-Gateway-Quota-Reservation` header, and the reservation appears in the quota ledger with its unit.
 
-The API accepts an `agent_call` rate only for an existing agent of that protocol, a `tool_call` rate only for a trusted server that grants that tool, and `fine_tuning_job` and `container` rates only on an OpenAI connection, each at its current fingerprint. An approval is stored by provider, model and revision, so the rates of one model that differ only in variant (the container's memory limits) each need their own `revision`.
+The API accepts an `agent_call` rate only for an existing agent of that protocol, a `tool_call` rate only for a trusted server that grants that tool or a tool the gateway's own server `m7gtw` serves, and `fine_tuning_job` and `container` rates only on an OpenAI connection, each at its current fingerprint. An approval is stored by provider, model and revision, so the rates of one model that differ only in variant (the container's memory limits) each need their own `revision`.
 
 An ID the `provider_id` form cannot hold cannot be priced: an agent ID that starts with a digit or has one character, an MCP server ID with capitals or dots. Under a budget, calls to it answer 422; rename the agent or server to price it.
 
@@ -894,6 +894,7 @@ An ID the `provider_id` form cannot hold cannot be priced: an agent ID that star
 | --- | --- |
 | A budget applies and the rate exists | Reserved before anything is sent to the agent, server or provider |
 | The budget is spent | `429 quota_exceeded`, with `X-Gateway-Quota-Policy`; nothing is sent |
+| The rate alone is larger than the budget's whole limit | On the caller's own ceiling, `422 quota_request_exceeds_limit`, with `X-Gateway-Quota-Policy` and no `Retry-After`: no window admits the call unless the policy's limit is raised (a temporary increase included) or the rate changes; nothing is sent. On another subject's ceiling, the `429 quota_exceeded` of a full window ([why](#over-the-whole-limit)). On the MCP endpoint, a JSON-RPC refusal (`-32001`) whose `data` holds `code: quota_request_exceeds_limit` and `http_status: 422` |
 | A budget applies and no rate prices the call | `422 quota_profile_unsupported`; nothing is sent |
 | Nothing was sent (a fine-tuning file copy failed, an MCP server could not be initialized, the tool's arguments failed validation) | Released |
 | The upstream answered with success and the answer was received whole | Settled at one call |
@@ -911,6 +912,8 @@ An unknown reservation stays held until an audited [manual release](quota-financ
 The call counts in every budget that applies to the key: its key, team, organization, user, end user, customer and attribution group, and the global budget. It also counts in the provider-scoped budget of its `provider_id`; an agent or MCP server whose ID equals a provider's shares that provider's scope, so give agents and servers IDs no provider uses.
 
 Token ceilings (TPM, TPD) do not apply: a call has no tokens. A policy over a model sees the request's model: `agent:<id>` for an agent, the alias for a fine-tuning job or a container created with one, `mcp:<server>/<tool>` for a tool, `container` for a container created without an alias.
+
+The tools of the gateway's own MCP server ([Management MCP](management-mcp.md), [Artifacts](artifacts.md)) are priced like any server's: `provider_id: m7gtw`, the tool's name as `model`, and the fingerprint the connections list gives for `m7gtw` (protocol `gateway`), listed while `management_mcp` or `artifacts` is on. Under a budget, each of its tools a budgeted key calls needs a rate, as any server's does.
 
 Listing an agent's card, reading or cancelling a task, and listing MCP tools are not priced: they are discovery and control, and no agent or server bills them.
 
@@ -1170,6 +1173,7 @@ A [realtime](realtime.md) session is not reserved as a whole: **each response in
 
 - The connection checks only that quota storage answers (`503 quota_unavailable` otherwise) and, under a budget, that the model's approved rate has `audio_input_usd_per_million` and `audio_output_usd_per_million` (`422 quota_profile_unsupported` otherwise).
 - Each `response.create` (or each `response.created` the provider starts by itself) is reserved with the estimate described in [realtime](realtime.md#the-reservation), priced at the higher of the text and audio prices. A refusal drops the request (or cancels the provider's response) and sends the client an `error` event with `budget_exceeded`, `tpm_exceeded` or `tpd_exceeded` and `retry_after`; the session stays open.
+- A response whose reservation alone is larger than the whole limit of the caller's own ceiling gets `quota_request_exceeds_limit` with no `retry_after`, since waiting cannot admit it; over another subject's limit it gets the ordinary code and `retry_after`.
 - `response.done` settles it: TPM with the token totals, the budget with text and audio tokens each at its own approved price. Cached input is charged at the full price.
 - A response cut by the end of the session keeps its reservation, like an HTTP answer cut mid-stream.
 
@@ -1177,10 +1181,24 @@ A [realtime](realtime.md) session is not reserved as a whole: **each response in
 
 | Situation | Response |
 | --- | --- |
-| Limit exceeded | `429 quota_exceeded`, with `Retry-After`, `X-Gateway-Quota-Policy` and `X-Gateway-Quota-Dimension`; the message names the policy and when it resets and, for the caller's own ceiling (its key, team, user, end user or a per-child counter), the exact limit: `Budget limit exceeded: policy tiny-budget allows US$0.000008 per UTC calendar day; it resets at 2026-11-24T00:00:00Z` (`Token limit exceeded: policy tpm allows 1000 tokens per minute; …`; a lifetime budget says it never resets). A global, provider, model, organization or customer ceiling is the operator's financial inventory: its refusal names the policy and the reset only (`Budget limit exceeded: policy global-monthly; it resets at …`). With [`span_store`](traces.md) the request span has a `quota_refused` event with the same policy, dimension, reset and, under the same rule, limit |
+| Limit exceeded | `429 quota_exceeded`, with `Retry-After`, `X-Gateway-Quota-Policy` and `X-Gateway-Quota-Dimension`; the message names the policy and when it resets and, for the caller's own ceiling (its key, team, user, end user or a per-child counter), the exact limit: `Budget limit exceeded: policy tiny-budget allows US$0.000008 per UTC calendar day; it resets at 2026-11-24T00:00:00Z` (`Token limit exceeded: policy tpm allows 1000 tokens per minute; …`; a lifetime budget says it never resets). A global, provider, model, organization or customer ceiling is the operator's financial inventory: its refusal names the policy and the reset only (`Budget limit exceeded: policy global-monthly; it resets at …`). With [`span_store`](traces.md) the request span has a `quota_refused` event with the same policy, dimension, reset, `reason` (`quota_exceeded`, or `quota_request_exceeds_limit` for the row below) and, under the same rule, limit; `gateway_quota_refusals_total{dimension,reason}` counts both ([metrics](observability.md#metrics-prometheus)) |
+| Request larger than the whole limit of the caller's own ceiling | `422 quota_request_exceeds_limit`, with `X-Gateway-Quota-Policy` and `X-Gateway-Quota-Dimension` and **no `Retry-After`**, before the provider (or a moderation guardrail) is called. The request's own reservation, its input estimate plus its output limit, is larger than the whole limit of a policy on its key, team, user, end user or a per-child counter, in that dimension (tokens per minute or per day, a budget), so no window admits it at that limit and the OpenAI and Anthropic SDKs, which retry `429`, do not retry it. The message names the policy, the limit and the reservation: `Request exceeds the token limit: policy tpm allows 1000 tokens per minute, and this request reserves at least 4096 tokens for its input estimate plus its output limit, so no window can admit it unless the policy's limit is raised; lower max_tokens (or max_output_tokens), or use a model whose target sets a smaller max_output_tokens`. A budget's message adds that a temporary increase can raise the limit. Lower the request's output limit, or the target's `max_output_tokens` when the request sets none |
+| Request larger than the whole limit of another ceiling | The `429 quota_exceeded` of a full window, with its `Retry-After` and the same message, never the `422` ([why](#over-the-whole-limit)) |
 | Profile or rate without coverage | `422 quota_profile_unsupported`, before sending to the provider |
 | Database unavailable or configuration base diverged | `503` |
-| Realtime response over a limit | An `error` event inside the session (`budget_exceeded`, `tpm_exceeded`, `tpd_exceeded`), not an HTTP status |
+| Realtime response over a limit | An `error` event inside the session (`budget_exceeded`, `tpm_exceeded`, `tpd_exceeded`, or `quota_request_exceeds_limit` with no `retry_after` when the response's reservation alone is larger than the whole limit of the caller's own ceiling), not an HTTP status |
+
+### Over the whole limit
+
+Only the caller's own ceilings (its key, team, user, end user or a per-child counter, the same set the quota-remaining headers report) get the final `422`. A global, provider, model, organization, customer or client ceiling is the operator's inventory, and the boundary between "does not fit now" and "larger than the whole limit" would show where its limit lies: a key holder could halve `max_tokens` request after request, for free, until the answer changed.
+
+So a request larger than the whole limit of such a ceiling takes the path of one that only meets a full window: the same `429 quota_exceeded`, `Retry-After` and message, and, with a moderation guardrail, the same steps before the answer.
+
+On a token-per-minute ceiling the moderation check runs first in both cases, because the precheck leaves such a window to the admission; on a budget both are refused before it, or both after it when the window ends before the guardrails would. Neither the answer nor its timing tells the two apart.
+
+What this protects is narrower than the limit itself: the refusal tells the caller nothing an admitted request would not, namely that this request does not fit now. A caller can still learn where a ceiling lies from the requests that are admitted, and pays for each of them.
+
+The tradeoff: its SDK retries a request that cannot fit until the policy changes, and the span event and `gateway_quota_refusals_total` record it with the reason `quota_exceeded`, as answered. Operators find such requests by the policy in `X-Gateway-Quota-Policy` and in the request log.
 
 ## Console and API
 

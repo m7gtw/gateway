@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -853,6 +854,45 @@ func TestAWSCertificateSwitch(t *testing.T) {
 	}
 }
 
+// TestAWSGatewayClosesIdleConnectionsLast: the side in front must close an
+// idle connection first, or the load balancer reuses a connection the
+// gateway just closed and answers 502. For every idle_timeout_seconds the
+// variable accepts, the gateway's idle timeout (GATEWAY_HTTP_IDLE_TIMEOUT)
+// is longer than the load balancer's and than CloudFront's keep-alive, and
+// within server.idle_timeout's 30-minute maximum.
+func TestAWSGatewayClosesIdleConnectionsLast(t *testing.T) {
+	main := hclCode(t, "deploy/platforms/aws/main.tf")
+	variables := hclCode(t, "deploy/platforms/aws/variables.tf")
+	number := func(body, pattern string) []int {
+		t.Helper()
+		m := regexp.MustCompile(pattern).FindStringSubmatch(body)
+		if m == nil {
+			t.Fatalf("no %s", pattern)
+		}
+		var out []int
+		for _, v := range m[1:] {
+			n, err := strconv.Atoi(v)
+			if err != nil {
+				t.Fatal(err)
+			}
+			out = append(out, n)
+		}
+		return out
+	}
+	formula := number(main, `gateway_idle_timeout_seconds = max\(var\.idle_timeout_seconds, (\d+)\) \+ (\d+)\n`)
+	keepalive := number(main, `origin_keepalive_timeout = (\d+)\n`)[0]
+	bounds := number(variables, `condition = var\.idle_timeout_seconds >= (\d+) && var\.idle_timeout_seconds <= (\d+)\n`)
+	if !strings.Contains(main, `{ name = "GATEWAY_HTTP_IDLE_TIMEOUT", value = "${local.gateway_idle_timeout_seconds}s" },`) {
+		t.Fatal("the task definition does not set the gateway's idle timeout")
+	}
+	for idle := bounds[0]; idle <= bounds[1]; idle++ {
+		gateway := max(idle, formula[0]) + formula[1]
+		if gateway <= idle || gateway <= keepalive || gateway > 1800 {
+			t.Fatalf("idle_timeout_seconds %d: gateway %d s, CloudFront keep-alive %d s", idle, gateway, keepalive)
+		}
+	}
+}
+
 var spaces = regexp.MustCompile(`[ \t]+`)
 
 // hclCode is a Terraform file without its comments and with single spaces.
@@ -898,7 +938,7 @@ func TestCloudTerraformTemplates(t *testing.T) {
 		var keys []string
 		for _, name := range envName.FindAllString(main, -1) {
 			// Settings, not secrets: neither is in the required set.
-			if name != "GATEWAY_ADMIN_ALLOW_INSECURE_HTTP" && name != config.MigrationTimeoutEnvironment && !seen[name] {
+			if name != "GATEWAY_ADMIN_ALLOW_INSECURE_HTTP" && name != config.MigrationTimeoutEnvironment && name != config.IdleTimeoutEnvironment && !seen[name] {
 				seen[name] = true
 				keys = append(keys, name)
 			}

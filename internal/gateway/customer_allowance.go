@@ -72,7 +72,7 @@ func (s *Server) customerAllowanceFallback(w http.ResponseWriter, r *http.Reques
 		s.refuseFallback(w, r, kind, corekit.ProblemCodeOf(rec.Body.Bytes()))
 		return false
 	}
-	relayed := append([]string{"Content-Type", "X-Gateway-Provider", "Retry-After", servedModelHeader, attemptsHeader, "X-Gateway-Quota-Reservation"}, config.ProviderRateLimitHeaders...)
+	relayed := append(append([]string{"Content-Type", "X-Gateway-Provider", "Retry-After", servedModelHeader, attemptsHeader, "X-Gateway-Quota-Reservation"}, config.ProviderRateLimitHeaders...), quotaRemainingHeaders[:]...)
 	for _, h := range relayed {
 		if v := rec.Header().Get(h); v != "" {
 			w.Header().Set(h, v)

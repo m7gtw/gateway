@@ -851,6 +851,18 @@
   "class": "free",
   "evidence": "integrity audit, shipped: same data; budget: same data"
  },
+ "artifacts": {
+  "class": "free",
+  "evidence": "gateway tests on PostgreSQL with the flag on and off: off, the artifact tools are not listed, the viewer and settings routes answer 404 and nothing is written; on, an artifact tool call is one request row (operation mcp_tools_call, content never stored, only its size in the execution record), one execution record (server kind gateway) and one count in the key's RPM, concurrency and MCP slot; a publish writes the page row and its audit row only. The flag adds operations on its own tables; it changes no recorded usage or cost value. scripts/flag-integrity-audit.py was not run: it starts its own PostgreSQL with docker run, and the isolated runner has no Docker daemon"
+ },
+ "management_mcp": {
+  "class": "free",
+  "evidence": "gateway tests on PostgreSQL with the flag on and off: off, the reserved server answers as any unknown server did and nothing is listed; on, a management tool call is one request row (operation mcp_tools_call), one execution record (server kind gateway) and one count in the key's RPM, concurrency and MCP slot, and it reads through the console's own routes, which record nothing; a proposal writes only the proposal row and its audit row. The flag adds operations; it changes no recorded usage or cost value. scripts/flag-integrity-audit.py was not run: it starts its own PostgreSQL with docker run, and the isolated runner has no Docker daemon"
+ },
+ "mcp_apps": {
+  "class": "free",
+  "evidence": "gateway tests on PostgreSQL with the flag on and off: off, the ingress advertises and lists what it did before and the resource methods answer as before; on, a resource listing or read writes its own execution record (operation resources/list or resources/read) and counts once in the key's RPM, a refused document records its refusal code, and tool calls record what they did before. The flag adds operations; it changes no recorded usage or cost value. scripts/flag-integrity-audit.py was not run: it starts its own PostgreSQL with docker run, and the isolated runner has no Docker daemon"
+ },
  "mcp_argument_conditions": {
   "class": "free",
   "evidence": "gateway tests on PostgreSQL with the flag on and off: it gates whether a grant may carry argument conditions; a refused call is answered 403 before anything is sent, its reservation is released as no attempt and its request row records the refusal; no recorded usage or cost value changes"
@@ -934,6 +946,10 @@
  "mcp_registry": {
   "class": "free",
   "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "mcp_request_replay": {
+  "class": "free",
+  "evidence": "gateway tests on PostgreSQL with the flag on and off: off, MCP operations write no capture record and listings decode no annotations, as before; on, an MCP operation writes one audit record of its sent view (no answer, no app document) and a replay is a new request with origin replay, its own usage event at zero tokens and no valuation row, counted in the operator's RPM; a replay its record refuses sends nothing and records no usage, and one the tool's current annotations refuse records its own request (status 409) and sends no call. The flag adds records and requests; it changes no recorded usage or cost value. scripts/flag-integrity-audit.py was not run: it starts its own PostgreSQL with docker run, and the isolated runner has no Docker daemon"
  },
  "mcp_scheduled_health": {
   "class": "free",

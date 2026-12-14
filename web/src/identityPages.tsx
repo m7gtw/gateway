@@ -249,6 +249,8 @@ export function KeysPage({
   const [mcpExecute, setMcpExecute] = useState(false);
   // The /metrics scrape scope, granted by global administrators only.
   const [metricsRead, setMetricsRead] = useState(false);
+  const [managementKey, setManagementKey] = useState(false);
+  const [artifactsKey, setArtifactsKey] = useState(false);
   useEffect(() => {
     if (scopedIssuer || !config?.features.metrics_auth) setMetricsRead(false);
   }, [config?.admin_role, config?.features.metrics_auth]);
@@ -414,6 +416,10 @@ export function KeysPage({
         scopes.push("mcp:execute");
       if (metricsRead && !scopedIssuer && config?.features.metrics_auth)
         scopes.push("metrics:read");
+      if (managementKey && !scopedIssuer && config?.features.management_mcp)
+        scopes.push("mcp:management");
+      if (artifactsKey && !scopedIssuer && config?.features.artifacts)
+        scopes.push("mcp:artifacts");
       const result = await api<{ key: ManagedKey; secret: string }>(
         "/keys",
         {
@@ -1183,6 +1189,32 @@ export function KeysPage({
                 </label>
               </div>
             )}
+            {config?.features.management_mcp && !scopedIssuer && (
+              <div className="identity-checks">
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={managementKey}
+                    onChange={(e) => setManagementKey(e.target.checked)}
+                  />{" "}
+                  Management MCP (mcp:management): with an owner, this key acts
+                  as that user on the gateway's own management tools
+                </label>
+              </div>
+            )}
+            {config?.features.artifacts && !scopedIssuer && (
+              <div className="identity-checks">
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={artifactsKey}
+                    onChange={(e) => setArtifactsKey(e.target.checked)}
+                  />{" "}
+                  Artifacts (mcp:artifacts): with an owner, this key publishes
+                  pages as that user
+                </label>
+              </div>
+            )}
             <div className="identity-form-foot">
               <span>
                 {(profile === "custom"
@@ -1192,6 +1224,8 @@ export function KeysPage({
                 {mcp ? ", mcp:read" : ""}
                 {mcp && mcpExecute ? ", mcp:execute" : ""}
                 {metricsRead ? ", metrics:read" : ""}
+                {managementKey ? ", mcp:management" : ""}
+                {artifactsKey ? ", mcp:artifacts" : ""}
               </span>
               <button
                 className="identity-button primary"

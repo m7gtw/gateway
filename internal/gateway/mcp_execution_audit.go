@@ -26,6 +26,16 @@ type mcpSurface struct {
 	SessionID string
 	// ProtocolVersion is the revision the ingress client spoke.
 	ProtocolVersion string
+	// Apps is whether the ingress client declared the MCP Apps extension
+	// under a request whose decision on MCP Apps is on: it renders apps, so
+	// it gets each tool's _meta.ui. What the server is told does not depend
+	// on it (mcp_apps.go).
+	Apps bool
+	// AppOnly is whether app-only tools, and the resources only they name,
+	// reach this client: a client that declared the extension, on its
+	// server's own endpoint or on /v1/mcp with composed_app_only_tools:
+	// allow.
+	AppOnly bool
 }
 
 func mcpSurfaceOf(ctx context.Context) mcpSurface {
@@ -90,13 +100,13 @@ func (a *mcpAuditRecord) finish(ctx context.Context, w *mcpAuditWriter) {
 // beginMCPAudit opens the record of an authorized operation. It returns the
 // request to continue with (carrying the record) and false when it already
 // answered: a refused duplicate, or an unavailable required trail.
-func (s *Server) beginMCPAudit(w http.ResponseWriter, r *http.Request, k *config.Key, trust *config.MCPExecutionServer, call bool, tool string, argsBytes int) (*http.Request, *mcpAuditRecord, bool) {
+func (s *Server) beginMCPAudit(w http.ResponseWriter, r *http.Request, k *config.Key, trust *config.MCPExecutionServer, operation, tool string, argsBytes int) (*http.Request, *mcpAuditRecord, bool) {
 	if eehooks.BeginMCPExecution == nil || !s.current(r).Features["mcp_execution_audit"] || s.store == nil {
 		// The header is ignored, and not validated, while the trail is off.
 		return r, nil, true
 	}
 	surface := mcpSurfaceOf(r.Context())
-	opened, ok := eehooks.BeginMCPExecution(serverHost{s}, w, r, eehooks.MCPExecutionStart{Key: k, Server: trust, Call: call, Tool: tool, ArgumentsBytes: argsBytes, Surface: surface.Surface, SessionID: surface.SessionID, ProtocolVersion: surface.ProtocolVersion, TraceID: telemetry.FromContext(r.Context()).TraceID})
+	opened, ok := eehooks.BeginMCPExecution(serverHost{s}, w, r, eehooks.MCPExecutionStart{Key: k, Server: trust, Operation: operation, Tool: tool, ArgumentsBytes: argsBytes, Surface: surface.Surface, SessionID: surface.SessionID, ProtocolVersion: surface.ProtocolVersion, TraceID: telemetry.FromContext(r.Context()).TraceID})
 	if !ok || opened == nil {
 		return r, nil, ok
 	}

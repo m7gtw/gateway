@@ -7,6 +7,7 @@ import (
 	_ "github.com/m7gtw/gateway/ee/agentevals"
 	_ "github.com/m7gtw/gateway/ee/agentsimulation"
 	_ "github.com/m7gtw/gateway/ee/aliasevaluators"
+	_ "github.com/m7gtw/gateway/ee/artifacts"
 	_ "github.com/m7gtw/gateway/ee/attribution"
 	_ "github.com/m7gtw/gateway/ee/auditchain"
 	_ "github.com/m7gtw/gateway/ee/auditexplorer"

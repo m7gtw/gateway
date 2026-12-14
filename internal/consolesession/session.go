@@ -25,6 +25,10 @@ type Session struct {
 	// credential; its audit actor is the credential ID.
 	CredentialID     string
 	CredentialAccess string
+	// KeyID is set when the session is a console user's identity taken
+	// from a key bound to them (the gateway's own MCP tools), not a
+	// sign-in: it carries no CSRF token, so it runs no write route.
+	KeyID string
 	// MFAMethod is the native factor that completed this session.
 	MFAMethod string
 	// The original first-factor marker, expiry and native epoch let an MFA

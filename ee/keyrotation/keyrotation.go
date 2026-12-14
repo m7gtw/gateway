@@ -92,7 +92,7 @@ func (m *module) rotateKey(w http.ResponseWriter, r *http.Request) {
 	if expiry != nil {
 		expiresAt = *expiry
 	}
-	result, err := m.h.Store().RotateManagedKey(ctx, store.RotateManagedKeyInput{KeyID: keyID, Version: *input.Version, OverlapSeconds: *input.OverlapSeconds, ExpiresAt: expiresAt, ExpiresIn: expiresIn, Digest: digest[:], UserID: userID, RequestID: m.h.RequestID(r), BasePolicies: m.h.Config(r).TeamPolicies, PolicyEnabled: m.h.Config(r).Features["team_policy_enforcement"]})
+	result, err := m.h.Store().RotateManagedKey(ctx, store.RotateManagedKeyInput{KeyID: keyID, Version: *input.Version, OverlapSeconds: *input.OverlapSeconds, ExpiresAt: expiresAt, ExpiresIn: expiresIn, Digest: digest[:], UserID: userID, RequestID: m.h.RequestID(r), BasePolicies: m.h.Config(r).TeamPolicies, PolicyEnabled: m.h.Config(r).Features["team_policy_enforcement"], RefuseScopes: m.h.GatewayToolScopesRefused(r)})
 	m.h.ForgetUnknownKeys()
 	if m.rotationProblem(w, r, err) {
 		return
@@ -191,7 +191,22 @@ func (m *module) retireKeyCredential(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// scopeRefused answers a rotation of a key that holds a scope only a
+// global administrator grants (store.GatewayToolScopeError) with 403
+// rotation_forbidden; false for any other error.
+func (m *module) scopeRefused(w http.ResponseWriter, err error) bool {
+	var refused *store.GatewayToolScopeError
+	if !errors.As(err, &refused) {
+		return false
+	}
+	m.h.Problem(w, http.StatusForbidden, "rotation_forbidden", "Only global administrators rotate a key that holds "+refused.Scope)
+	return true
+}
+
 func (m *module) rotationProblem(w http.ResponseWriter, r *http.Request, err error) bool {
+	if m.scopeRefused(w, err) {
+		return true
+	}
 	if errors.Is(err, store.ErrOwnerInvalid) || errors.Is(err, store.ErrKeySchedulePending) || errors.Is(err, store.ErrKeyExpiry) || errors.Is(err, store.ErrKeyPolicy) || errors.Is(err, store.ErrKeyFeatureDisabled) || errors.Is(err, store.ErrKeyPlanForbidden) || errors.Is(err, store.ErrEntitlementLicense) {
 		return m.h.KeyLifecycleProblem(w, r, err)
 	}
@@ -308,9 +323,9 @@ func (m *module) prepareKeyRotationSchedule(w http.ResponseWriter, r *http.Reque
 	if expiry != nil {
 		expiresAt = *expiry
 	}
-	v, err := m.h.Store().PrepareManagedKeyRotation(ctx, store.PrepareManagedKeyRotationInput{KeyID: id, Version: *in.Version, CredentialVersion: *in.CredentialVersion, ActivateAt: at.UTC(), OverlapSeconds: *in.Overlap, ExpiresAt: expiresAt, ExpiresIn: relative, Digest: digest[:], ConfirmationDigest: confirmation[:], UserID: userID, RequestID: m.h.RequestID(r), TraceID: telemetry.FromContext(r.Context()).TraceID, SpanID: telemetry.FromContext(r.Context()).SpanID})
+	v, err := m.h.Store().PrepareManagedKeyRotation(ctx, store.PrepareManagedKeyRotationInput{KeyID: id, Version: *in.Version, CredentialVersion: *in.CredentialVersion, ActivateAt: at.UTC(), OverlapSeconds: *in.Overlap, ExpiresAt: expiresAt, ExpiresIn: relative, Digest: digest[:], ConfirmationDigest: confirmation[:], UserID: userID, RequestID: m.h.RequestID(r), TraceID: telemetry.FromContext(r.Context()).TraceID, SpanID: telemetry.FromContext(r.Context()).SpanID, RefuseScopes: m.h.GatewayToolScopesRefused(r)})
 	if err != nil {
-		if m.h.KeyLifecycleProblem(w, r, err) {
+		if m.scopeRefused(w, err) || m.h.KeyLifecycleProblem(w, r, err) {
 			return
 		}
 		m.h.Fail(w, r, 503, "storage_unavailable", "Rotation preparation unavailable; reload before restaging", err)
@@ -374,11 +389,13 @@ func (m *module) changeKeyRotationSchedule(w http.ResponseWriter, r *http.Reques
 	if cancelSchedule {
 		result, err = m.h.Store().CancelManagedKeyRotation(ctx, id, *in.Version, userID, m.h.RequestID(r), telemetry.FromContext(r.Context()).TraceID)
 	} else {
+		// Arming a schedule is a rotation to come; cancelling one rotates
+		// nothing.
 		digest := sha256.Sum256([]byte(in.Nonce))
-		result, err = m.h.Store().ConfirmManagedKeyRotation(ctx, store.ConfirmManagedKeyRotationInput{KeyID: id, Version: *in.Version, Digest: digest[:], UserID: userID, RequestID: m.h.RequestID(r), TraceID: telemetry.FromContext(r.Context()).TraceID, SpanID: telemetry.FromContext(r.Context()).SpanID})
+		result, err = m.h.Store().ConfirmManagedKeyRotation(ctx, store.ConfirmManagedKeyRotationInput{KeyID: id, Version: *in.Version, Digest: digest[:], UserID: userID, RequestID: m.h.RequestID(r), TraceID: telemetry.FromContext(r.Context()).TraceID, SpanID: telemetry.FromContext(r.Context()).SpanID, RefuseScopes: m.h.GatewayToolScopesRefused(r)})
 	}
 	if err != nil {
-		if m.h.KeyLifecycleProblem(w, r, err) {
+		if m.scopeRefused(w, err) || m.h.KeyLifecycleProblem(w, r, err) {
 			return
 		}
 		m.h.Fail(w, r, 503, "storage_unavailable", "Rotation schedule update unavailable; reload before retrying", err)

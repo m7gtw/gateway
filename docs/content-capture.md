@@ -373,6 +373,14 @@ Two neighbouring cases:
 - Batch input files are kept by the Files API under its own lifecycle.
 - Playground calls use a client key and are captured like any other request of its team.
 
+### MCP operations
+
+With [`mcp_request_replay`](trace-explorer.md#mcp_request_replay-flag) on, the MCP operations of a team are recorded too, so they can be [replayed](trace-explorer.md#replay-an-mcp-operation): operation `mcp_tools_list`, `mcp_tools_call`, `mcp_resources_list` or `mcp_resources_read`, through the REST routes, the ingress and composition. The steps of a code mode run are not recorded: they share the run's request ID, and a replay resends operations, never a step of a program.
+
+- A record is written when the team's policy keeps the `sent` view for the `audit` purpose (with `content_capture_evaluation`), under its `keys`, `sample_rate`, `max_bytes`, `retention_days` and redaction, and when the team's plan includes `mcp_request_replay`. A policy narrowed to some `models` or some `operations` keeps no MCP operation, which names neither.
+- It keeps the sent view only, in the `mcp` dialect: the server, the method, the tool and its arguments after the input guardrails, the address of an app resource, and the called tool's `readOnlyHint` and `destructiveHint`. An [`artifact_publish`](artifacts.md#tools) keeps its other arguments and the page's size in bytes (`omitted_bytes`), never the page.
+- It never keeps the answer: no tool result and never an app document. A record is for audit only, never for evaluation.
+
 ### The task of an agent run
 
 With [`agent_recognition`](agent-recognition.md#task-capture) and `agent_recognition.task_capture` set to `preview` or `full`, the first 200 or 2,000 characters of the text a user typed to start a coding-agent run are kept with the run.

@@ -8,7 +8,9 @@ import { Identifier } from "./Identifier";
 // captured sent view of a request again as a new request of their own.
 // The action shows only with the flag, requests:replay and
 // content_sent:read; the server decides again, and refuses with the
-// reason when the content was not captured or cannot be replayed.
+// reason when the content was not captured or cannot be replayed. An MCP
+// operation (mcp_request_replay) replays when it only reads, or calls a
+// tool its server declares read-only; the server's refusal says why.
 
 type ReplayAnswer = {
   request_id: string;
@@ -18,14 +20,36 @@ type ReplayAnswer = {
   error?: { code: string; message: string };
 };
 
-export function replayAllowed(config: Config | null): boolean {
+// nothingSent says a replay's error is the gateway's definite answer that
+// nothing was sent: a refusal before the replay ran (a 4xx), or a 503 it
+// answered itself (the replay could not be dispatched, and its key was
+// released). An outcome that may have sent the replay is not: no answer at
+// all (the connection dropped), another 5xx, or replay_already_attempted.
+function nothingSent(e: unknown): boolean {
+  const { status, body } = e as {
+    status?: number;
+    body?: { error?: { code?: string } } | null;
+  };
+  const code = body?.error?.code;
+  if (!status || !code || code === "replay_already_attempted") return false;
+  if (status === 503)
+    return code === "replay_unavailable" || code === "storage_unavailable";
+  return status >= 400 && status < 500 && status !== 408 && status !== 499;
+}
+
+export function replayAllowed(config: Config | null, mcp = false): boolean {
   return (
     !!config &&
     featureAvailable(config, "request_replay") &&
+    (!mcp || featureAvailable(config, "mcp_request_replay")) &&
     can(config, "requests:replay") &&
     can(config, "content_sent:read")
   );
 }
+
+/** Whether a request log operation is an MCP operation. */
+export const isMCPOperation = (operation?: string) =>
+  !!operation && operation.startsWith("mcp_");
 
 export function ReplayButton({ onClick }: { onClick: () => void }) {
   return (
@@ -44,12 +68,15 @@ export function ReplayDialog({
   requestID,
   teamID,
   captureID,
+  mcp,
   csrf,
   onOpenTrace,
   onClose,
   onDone,
 }: {
   requestID: string;
+  // An MCP operation: the dialog says which ones replay.
+  mcp?: boolean;
   // The captured record the trace's request span names, so a request ID a
   // team used twice replays the request on screen.
   captureID?: string;
@@ -65,6 +92,12 @@ export function ReplayDialog({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [done, setDone] = useState<ReplayAnswer | null>(null);
+  // One key per attempt: a retried click never replays twice. A new key
+  // only after an error that sent nothing (nothingSent), so the next click
+  // can replay.
+  const [idempotencyKey, setIdempotencyKey] = useState(() =>
+    crypto.randomUUID(),
+  );
   return (
     <div
       className="trace-replay"
@@ -74,12 +107,22 @@ export function ReplayDialog({
     >
       {!done ? (
         <>
-          <p>
-            <strong>Replay this request?</strong> The content captured for
-            request <Identifier value={requestID} max={22} /> is sent again as a
-            new request. It runs as you, on your own limits, it is recorded with
-            origin replay and linked to this one, and it spends.
-          </p>
+          {mcp ? (
+            <p>
+              <strong>Replay this MCP operation?</strong> The operation captured
+              for request <Identifier value={requestID} max={22} /> is sent
+              again to its MCP server as a new request of yours, on your own
+              limits. A listing or a read replays; a tool call replays only when
+              its server declares the tool read-only, then and now.
+            </p>
+          ) : (
+            <p>
+              <strong>Replay this request?</strong> The content captured for
+              request <Identifier value={requestID} max={22} /> is sent again as
+              a new request. It runs as you, on your own limits, it is recorded
+              with origin replay and linked to this one, and it spends.
+            </p>
+          )}
           {error && (
             <p className="journey-error" role="alert">
               {error}
@@ -98,6 +141,7 @@ export function ReplayDialog({
                     `/requests/${encodeURIComponent(requestID)}/replay`,
                     {
                       method: "POST",
+                      headers: { "Idempotency-Key": idempotencyKey },
                       body: JSON.stringify({
                         ...(teamID ? { team_id: teamID } : {}),
                         ...(captureID ? { capture_id: captureID } : {}),
@@ -109,6 +153,7 @@ export function ReplayDialog({
                   onDone?.();
                 } catch (e) {
                   setError((e as Error).message);
+                  if (nothingSent(e)) setIdempotencyKey(crypto.randomUUID());
                 } finally {
                   setBusy(false);
                 }
@@ -170,11 +215,13 @@ export function ReplayDialog({
 export function RequestReplay({
   requestID,
   teamID,
+  mcp,
   csrf,
   onOpenTrace,
 }: {
   requestID: string;
   teamID?: string;
+  mcp?: boolean;
   csrf: string;
   onOpenTrace?: (traceID: string) => void;
 }) {
@@ -184,6 +231,7 @@ export function RequestReplay({
     <ReplayDialog
       requestID={requestID}
       teamID={teamID}
+      mcp={mcp}
       csrf={csrf}
       onOpenTrace={onOpenTrace}
       onClose={() => setOpen(false)}

@@ -118,6 +118,7 @@ GATEWAY_CONFIG=config/gateway.yaml gateway validate
 |---|---|
 | `GATEWAY_CONFIG` | Path to the YAML |
 | `GATEWAY_HTTP_READ_TIMEOUT` | Request read timeout (default 30 s, from 5 s to 5 min) |
+| `GATEWAY_HTTP_IDLE_TIMEOUT` | Keep-alive idle timeout, `server.idle_timeout` (default 60 s, from 1 s to 30 min); behind a load balancer, longer than its idle timeout |
 | `GATEWAY_DRAIN_DELAY`, `GATEWAY_SHUTDOWN_TIMEOUT` | Overrides for [lifecycle YAML](shutdown.md): drain delay and HTTP shutdown budget; both checked by validate |
 | `GATEWAY_PARENT_LIFELINE_FD` | Set by the NPX launcher on macOS and Linux, never by default and not for you to set: the number of an inherited pipe whose end, when the launcher dies (even by SIGKILL), starts the [drain](shutdown.md#stop-it-from-a-terminal-or-a-process-manager). The gateway reads it once at start, removes it from its environment and keeps the pipe from the processes it starts (a secret manager's CLI). A value that is not the readable end of a pipe or of a connected socket, 3 or above, fails the start and validate |
 | `GOGC`, `GOMEMLIMIT` | Go runtime variables, initialized before every command reaches `main`; [precedence and diagnostics](runtime-configuration.md#environment-precedence-and-go-startup) |

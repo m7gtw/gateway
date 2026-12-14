@@ -300,6 +300,9 @@ func (h serverHost) KeyTeamAction(r *http.Request, team, action string) bool {
 func (h serverHost) KeyTeamFeature(r *http.Request, team, feature string) bool {
 	return h.s.keyTeamFeature(r, team, feature)
 }
+func (h serverHost) GatewayToolScopesRefused(r *http.Request) []string {
+	return h.s.gatewayToolScopesRefused(r)
+}
 
 var _ eehooks.OrganizationAdminHost = serverHost{}
 
@@ -358,7 +361,17 @@ func (h serverHost) ReplayDispatch(base context.Context, r *http.Request, team, 
 	return eehooks.ReplayResult{Status: out.Code, Header: out.Header(), Body: out.Body.Bytes()}, nil
 }
 func (h serverHost) AnswerText(operation string, body []byte) string {
+	if operation == mcpReplayDialect {
+		return mcpAnswerText(body)
+	}
 	return answerText(operation, body)
+}
+func (h serverHost) MCPReplayDispatch(base context.Context, r *http.Request, team, original string, op eehooks.MCPReplayOperation) (eehooks.ReplayResult, error) {
+	out, err := h.s.mcpReplayDispatch(base, r, team, original, op)
+	if err != nil {
+		return eehooks.ReplayResult{}, err
+	}
+	return eehooks.ReplayResult{Status: out.Code, Header: out.Header(), Body: out.Body.Bytes()}, nil
 }
 
 var _ eehooks.MCPAuditHost = serverHost{}
@@ -521,4 +534,49 @@ func (h serverHost) EvaluationSeries() *telemetry.EvaluationMetrics { return h.s
 func (h serverHost) MetricModel(c *config.Config, id string) string { return metricModel(c, id) }
 func (h serverHost) EvaluationMetricsOn(c *config.Config) bool {
 	return evaltypes.EvaluationMetricsOn(c)
+}
+
+var _ eehooks.ArtifactsHost = serverHost{}
+
+func (h serverHost) ArtifactSession(r *http.Request) (eehooks.ArtifactActor, bool, error) {
+	session, ok := h.s.readSession(r)
+	if !ok {
+		if u := usageFor(r); u != nil && u.sessionStorageUnavailable != nil {
+			return eehooks.ArtifactActor{}, false, u.sessionStorageUnavailable
+		}
+		return eehooks.ArtifactActor{}, false, nil
+	}
+	return artifactActor(session, nil), true, nil
+}
+func (h serverHost) ClientAddress(r *http.Request) string { return bearerClient(r) }
+func (h serverHost) PublicOrigin() string {
+	return h.s.base.MCPExecution.Ingress.Effective().Origin()
+}
+func (h serverHost) Published() (*config.Config, int64) {
+	h.s.controlMu.Lock()
+	defer h.s.controlMu.Unlock()
+	return h.s.config.Load(), h.s.version.Load()
+}
+func (h serverHost) ValidCandidate(change func(*config.Config) error) error {
+	h.s.controlMu.Lock()
+	base := h.s.config.Load()
+	h.s.controlMu.Unlock()
+	candidate, err := cloneConfig(base)
+	if err != nil {
+		return err
+	}
+	if err = change(candidate); err != nil {
+		return err
+	}
+	return candidate.ValidateCandidate()
+}
+func (h serverHost) ArtifactView(access, outcome string) { h.s.metrics.ArtifactView(access, outcome) }
+func (h serverHost) ArtifactObjects(pending, failed, orphaned int64) {
+	h.s.metrics.ArtifactObjects(pending, failed, orphaned)
+}
+func (h serverHost) ArtifactsPolicyLoaded() time.Duration {
+	if loaded := h.s.artifactsLoaded.Load(); loaded != nil {
+		return time.Since(loaded.at)
+	}
+	return 0
 }

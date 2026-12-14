@@ -134,6 +134,10 @@ func (s ServerConfig) SelectHTTPBootPolicy(p *HTTPBootPolicy) (ServerConfig, err
 		values.ReadTimeout = s.boot.limits.ReadTimeout
 		sources[0] = "environment"
 	}
+	if s.boot.sources[2] == "environment" {
+		values.IdleTimeout = s.boot.limits.IdleTimeout
+		sources[2] = "environment"
+	}
 	s.boot = httpBoot{captured: true, limits: values, sources: sources}
 	return s, nil
 }

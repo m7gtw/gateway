@@ -3,9 +3,12 @@ package gateway
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"github.com/m7gtw/gateway/internal/config"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -367,5 +370,35 @@ func TestMCPExecutionOutputGuardrails(t *testing.T) {
 	refused := mcpExecutionCall(s, "POST", "/v1/mcp/servers/internal/tools/call", testToken, `{"name":"lookup","arguments":{"city":"x"}}`)
 	if refused.Code != 200 || refused.Body.String() != `{"protocol_version":"2025-11-25","result":{"content":[{"text":"Withheld by policy.","type":"text"}],"isError":true},"upstream_protocol_version":"2025-11-25"}` {
 		t.Fatal(refused.Code, refused.Body.String())
+	}
+}
+
+// BenchmarkMCPToolCallBody serves one REST facade tools/call of a tool the
+// key is not granted: the call is admitted, its body read and decoded, then
+// refused before anything is sent. It measures what reading a call costs
+// on the path every upstream server's calls take, where only the
+// gateway's own artifact_publish may be read into memory whole.
+func BenchmarkMCPToolCallBody(b *testing.B) {
+	hash := sha256.Sum256([]byte(testToken))
+	upstream := "http://127.0.0.1:9"
+	c := &config.Config{Version: 1, Features: map[string]bool{"mcp_registry": true, "mcp_execution": true},
+		Keys: []config.Key{{ID: "test", Principal: "app", Kind: "service_account", SHA256: hex.EncodeToString(hash[:]), Team: "platform", Scopes: []string{"mcp:read", "mcp:execute"}}},
+		MCP:  []config.MCPServer{{ID: "internal", Name: "Internal", URL: upstream, Transport: "streamable_http", Scopes: []string{"team:platform"}}},
+		MCPExecution: config.MCPExecutionConfig{ProtocolVersion: "2025-11-25", AllowedOrigins: []string{upstream}, AllowLoopbackHTTP: true,
+			Servers: []config.MCPExecutionServer{{ID: "internal", EndpointURL: upstream, CredentialEnv: "TEST_MCP_SECRET", Tools: []config.MCPToolGrant{{Name: "lookup", AllowedKeyIDs: []string{"test"}}}}}}}
+	b.Setenv("TEST_MCP_SECRET", "synthetic-mcp-upstream-credential")
+	s := New(c, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	h := s.Handler()
+	body := `{"name":"forbidden","arguments":{"city":"` + strings.Repeat("a", 1024) + `"}}`
+	b.ReportAllocs()
+	for b.Loop() {
+		r := httptest.NewRequest("POST", "/v1/mcp/servers/internal/tools/call", strings.NewReader(body))
+		r.Header.Set("Authorization", "Bearer "+testToken)
+		r.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(mcpExecutionRecorder{w}, r)
+		if w.Code != 404 {
+			b.Fatalf("status %d %s", w.Code, w.Body.String())
+		}
 	}
 }

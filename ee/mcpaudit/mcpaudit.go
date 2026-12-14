@@ -112,6 +112,8 @@ func serverKind(trust *config.MCPExecutionServer) string {
 	switch {
 	case trust.Kind == "openapi":
 		return "openapi"
+	case trust.Kind == config.MCPKindGateway:
+		return "gateway"
 	case trust.Managed:
 		return "managed"
 	}
@@ -132,22 +134,23 @@ func (m *module) begin(w http.ResponseWriter, r *http.Request, start eehooks.MCP
 	c := m.h.Config(r)
 	k, trust := start.Key, start.Server
 	idempotency := ""
-	if start.Call {
+	call := start.Operation == "tools/call"
+	if call {
 		var valid bool
 		if idempotency, valid = idempotencyKey(r); !valid {
 			m.h.Problem(w, 400, "invalid_idempotency_key", "Idempotency-Key must be one header of 1-128 visible ASCII characters")
 			return nil, false
 		}
 	}
-	e := store.MCPExecution{RequestID: m.h.RequestID(r), TraceID: start.TraceID, Surface: start.Surface, SessionID: start.SessionID, Operation: "tools/list", ServerID: trust.ID, ServerKind: serverKind(trust), KeyID: k.ID, TeamID: k.Team, CredentialSource: "none", ArgumentsBytes: start.ArgumentsBytes}
+	e := store.MCPExecution{RequestID: m.h.RequestID(r), TraceID: start.TraceID, Surface: start.Surface, SessionID: start.SessionID, Operation: start.Operation, ServerID: trust.ID, ServerKind: serverKind(trust), KeyID: k.ID, TeamID: k.Team, CredentialSource: "none", ArgumentsBytes: start.ArgumentsBytes}
 	if start.ProtocolVersion == config.MCPProtocolLegacy || start.ProtocolVersion == config.MCPProtocolModern {
 		e.ProtocolVersion = start.ProtocolVersion
 	}
 	if !validTraceHex(e.TraceID) {
 		e.TraceID = ""
 	}
-	if start.Call {
-		e.Operation, e.ToolName = "tools/call", start.Tool
+	if call {
+		e.ToolName = start.Tool
 	} else {
 		idempotency = ""
 	}
@@ -173,7 +176,7 @@ func (m *module) begin(w http.ResponseWriter, r *http.Request, start eehooks.MCP
 		return nil, true
 	}
 	w.Header().Set("X-MCP-Execution-Id", opened.ID)
-	return &record{m: m, id: opened.ID, requestID: m.h.RequestID(r), call: start.Call}, true
+	return &record{m: m, id: opened.ID, requestID: m.h.RequestID(r), call: call}, true
 }
 
 // Finish closes the record from what the operation answered. A sent call

@@ -396,6 +396,11 @@ func (s *Store) processEndUserBatch(ctx context.Context, id string, batch int, s
 			}
 			n.EvalAnnotations += tag.RowsAffected()
 		}
+		// Replay keys naming an erased request, as replayed or as the
+		// replay (replay_claims.go).
+		if _, err = tx.Exec(ctx, `DELETE FROM gateway_request_replay_claims WHERE team_id=$1 AND (original_request_id=ANY($2::text[]) OR replay_request_id=ANY($2::text[]))`, team, requests); err != nil {
+			return j, false, err
+		}
 		if tag, err = tx.Exec(ctx, `DELETE FROM gateway_request_client_sources c USING unnest($1::text[],$2::text[],$3::text[]) AS k(request_id,trace_id,key_id) WHERE c.team=$4 AND c.request_id=k.request_id AND c.trace_id=k.trace_id AND c.key_id=k.key_id`, requests, traces, keys, team); err != nil {
 			return j, false, err
 		}

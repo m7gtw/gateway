@@ -324,24 +324,38 @@ var controlRoutePermissions = map[string]string{
 	"DELETE /api/admin/dashboards/{id}":                          "dashboards:save",
 	"POST /api/admin/dashboards/{id}/versions/{version}/restore": "dashboards:save",
 	// The widget library and the copy of a dashboard.
-	"GET /api/admin/dashboard-widgets":                                 "dashboards:read",
-	"GET /api/admin/dashboard-widgets/{widget}":                        "dashboards:read",
-	"POST /api/admin/dashboard-widgets":                                "dashboards:save",
-	"PUT /api/admin/dashboard-widgets/{widget}":                        "dashboards:save",
-	"DELETE /api/admin/dashboard-widgets/{widget}":                     "dashboards:save",
-	"POST /api/admin/dashboards/{id}/copy":                             "dashboards:save",
-	"GET /api/admin/traces/chart":                                      "logs:read",
-	"GET /api/admin/traces/tools":                                      "logs:read",
-	"GET /api/admin/traces/{trace_id}/configuration":                   "logs:read",
-	"POST /api/admin/requests/{id}/replay":                             permRequestReplay,
-	"GET /api/admin/traces/{trace_id}/records":                         "logs:read",
-	"GET /api/admin/traces/{trace_id}/spans/{span_id}":                 "logs:read",
-	"GET /api/admin/span-store":                                        "config:read",
-	"GET /api/admin/span-store/settings":                               "config:read",
-	"PUT /api/admin/span-store/settings":                               "features:manage",
-	"DELETE /api/admin/span-store/settings":                            "features:manage",
-	"GET /api/admin/otlp-ingest/settings":                              "config:read",
-	"PUT /api/admin/otlp-ingest/settings":                              "features:manage",
+	"GET /api/admin/dashboard-widgets":                 "dashboards:read",
+	"GET /api/admin/dashboard-widgets/{widget}":        "dashboards:read",
+	"POST /api/admin/dashboard-widgets":                "dashboards:save",
+	"PUT /api/admin/dashboard-widgets/{widget}":        "dashboards:save",
+	"DELETE /api/admin/dashboard-widgets/{widget}":     "dashboards:save",
+	"POST /api/admin/dashboards/{id}/copy":             "dashboards:save",
+	"GET /api/admin/traces/chart":                      "logs:read",
+	"GET /api/admin/traces/tools":                      "logs:read",
+	"GET /api/admin/traces/{trace_id}/configuration":   "logs:read",
+	"POST /api/admin/requests/{id}/replay":             permRequestReplay,
+	"GET /api/admin/traces/{trace_id}/records":         "logs:read",
+	"GET /api/admin/traces/{trace_id}/spans/{span_id}": "logs:read",
+	"GET /api/admin/span-store":                        "config:read",
+	"GET /api/admin/span-store/settings":               "config:read",
+	"PUT /api/admin/span-store/settings":               "features:manage",
+	"DELETE /api/admin/span-store/settings":            "features:manage",
+	"GET /api/admin/otlp-ingest/settings":              "config:read",
+	"PUT /api/admin/otlp-ingest/settings":              "features:manage",
+	"GET /api/admin/mcp/apps/settings":                 "config:read",
+	"PUT /api/admin/mcp/apps/settings":                 "features:manage",
+	"DELETE /api/admin/mcp/apps/settings":              "features:manage",
+	"GET /api/admin/response-headers/settings":         "config:read",
+	"PUT /api/admin/response-headers/settings":         "features:manage",
+	"DELETE /api/admin/response-headers/settings":      "features:manage",
+	"GET /api/admin/management-mcp/settings":           "config:read",
+	"PUT /api/admin/management-mcp/settings":           "features:manage",
+	"DELETE /api/admin/management-mcp/settings":        "features:manage",
+	// The signed-in user's own pending management proposals; deciding one
+	// runs its admin route, which checks the route's own permission.
+	"GET /api/admin/management-mcp/proposals":                          "session:read",
+	"POST /api/admin/management-mcp/proposals/{id}/confirm":            "session:read",
+	"POST /api/admin/management-mcp/proposals/{id}/cancel":             "session:read",
 	"DELETE /api/admin/otlp-ingest/settings":                           "features:manage",
 	"GET /api/admin/evaluations/retention":                             "config:read",
 	"POST /api/admin/traces/summaries/rebuild":                         "analytics:rebuild",
@@ -781,6 +795,23 @@ var controlRoutePermissions = map[string]string{
 	// The manual release of an unknown reservation, its review list
 	// and its finance trail are one permission, held by the global
 	// administrator and, for its own organization, the organization admin.
+	// Artifacts (artifacts): the library reads only the pages the session
+	// may open, so every console role reaches it; sharing and deleting
+	// check the page's owner or manager in the handler.
+	"GET /api/admin/artifacts":              "session:read",
+	"GET /api/admin/artifacts/{id}":         "session:read",
+	"PUT /api/admin/artifacts/{id}/sharing": permArtifactsShare,
+	"DELETE /api/admin/artifacts/{id}":      permArtifactsPublish,
+	"GET /api/admin/artifacts/settings":     "config:read",
+	"PUT /api/admin/artifacts/settings":     "features:manage",
+	"DELETE /api/admin/artifacts/settings":  "features:manage",
+	// The object store's pending objects name pages and stores of every
+	// organization: listed, deleted and adopted by the global operator who
+	// edits the settings, never by a session scoped to a team or an
+	// organization.
+	"GET /api/admin/artifacts/objects":                  "features:manage",
+	"DELETE /api/admin/artifacts/objects":               "features:manage",
+	"POST /api/admin/artifacts/objects/adopt":           "features:manage",
 	"GET /api/admin/quota-finance/unknown-reservations": permQuotaReservationsRelease,
 	"GET /api/admin/quota-finance/manual-releases":      permQuotaReservationsRelease,
 	"POST /api/admin/quota-finance/release-unknown":     permQuotaReservationsRelease,
@@ -816,6 +847,9 @@ func consolePermissions(role string) map[string]bool {
 		// The monitors of every team. No route names this
 		// permission either.
 		add("monitors:global")
+		// Every page of every organization: list, restrict, delete.
+		// No route names this permission either.
+		add(permArtifactsManage)
 	case "viewer":
 		// The read-only role reads how the judges agree with
 		// the reviewers; it writes nothing.
@@ -903,6 +937,11 @@ func consolePermissions(role string) map[string]bool {
 		}
 		add("prompts:read")
 		add("mcp_oauth:self")
+		// Publishing and sharing one's own pages (artifacts); a team
+		// viewer reads what is shared with it and publishes nothing.
+		if role != "team_viewer" {
+			add(permArtifactsPublish, permArtifactsShare)
+		}
 		// Alerts and rules of the session's teams, scoped in the
 		// handlers and again in each store statement.
 		add("alert_rules:read")

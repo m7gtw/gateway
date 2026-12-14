@@ -288,7 +288,9 @@ func (s *Store) ListMCPExecutions(ctx context.Context, f MCPExecutionFilter, ope
 		case "refused":
 			where = append(where, "(state='refused' OR state='started' AND operation='tools/call' AND "+stale+")")
 		case "failed":
-			where = append(where, "(state='failed' OR state='started' AND operation='tools/list' AND "+stale+")")
+			// Everything that is not a tool call: a listing or a
+			// resource read.
+			where = append(where, "(state='failed' OR state='started' AND operation<>'tools/call' AND "+stale+")")
 		case "started", "dispatched":
 			args = append(args, f.State)
 			where = append(where, "(state=$"+strconv.Itoa(len(args))+" AND NOT "+stale+")")

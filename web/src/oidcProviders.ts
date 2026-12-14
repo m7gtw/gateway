@@ -10,6 +10,8 @@ export type OIDCPolicy = {
   session_epoch: string;
   subject_users: Record<string, string>;
   group_policy: OIDCGroupPolicy | null;
+  // Absent: the provider asks for openid alone.
+  scopes?: string[];
 };
 export type OIDCLimits = {
   max_providers: number;
@@ -21,6 +23,8 @@ export type OIDCLimits = {
   max_groups: number;
   group_max_bytes: number;
   group_claim_max_bytes: number;
+  max_scopes: number;
+  scope_max_bytes: number;
 };
 export type OIDCTrust = {
   issuer_url: string;
@@ -86,16 +90,41 @@ const reservedClaims = [
   "realm_access",
   "resource_access",
 ];
+// RFC 6749 scope-token, as the gateway checks it.
+const scopeToken = /^[\x21\x23-\x5B\x5D-\x7E]+$/;
+// The scope list's problem, or "": absent or empty keeps openid alone; a
+// list is the whole request and names openid once.
+function oidcScopesError(v: unknown, l: OIDCLimits): string {
+  if (v === undefined || (Array.isArray(v) && v.length === 0)) return "";
+  if (
+    !Array.isArray(v) ||
+    v.length > l.max_scopes ||
+    new Set(v).size !== v.length ||
+    v.some(
+      (x) =>
+        typeof x !== "string" ||
+        x.length > l.scope_max_bytes ||
+        !scopeToken.test(x),
+    ) ||
+    !v.includes("openid")
+  )
+    return `Scopes are up to ${l.max_scopes} unique tokens without spaces or quotes, and include openid.`;
+  return "";
+}
+const policyFields = [
+  "label",
+  "disabled",
+  "session_epoch",
+  "subject_users",
+  "group_policy",
+];
 export function oidcPolicyError(v: unknown, l: OIDCLimits): string {
   if (
     !obj(v) ||
-    !keys(v, [
-      "label",
-      "disabled",
-      "session_epoch",
-      "subject_users",
-      "group_policy",
-    ]) ||
+    !(
+      keys(v, policyFields) ||
+      (Object.hasOwn(v, "scopes") && keys(v, [...policyFields, "scopes"]))
+    ) ||
     !str(v.label, l.label_max_bytes) ||
     !(v.label as string).trim() ||
     v.label !== (v.label as string).trim() ||
@@ -136,7 +165,7 @@ export function oidcPolicyError(v: unknown, l: OIDCLimits): string {
     )
       return "Use a nonreserved group claim, any/all match and unique required groups.";
   }
-  return "";
+  return oidcScopesError(v.scopes, l);
 }
 export function cloneOIDCPolicy(p: OIDCPolicy): OIDCPolicy {
   return {
@@ -150,6 +179,7 @@ export function cloneOIDCPolicy(p: OIDCPolicy): OIDCPolicy {
           required_groups: [...p.group_policy.required_groups],
         }
       : null,
+    ...(p.scopes?.length ? { scopes: [...p.scopes] } : {}),
   };
 }
 function trust(v: unknown, id: string): v is OIDCTrust {
@@ -234,6 +264,8 @@ export function readOIDCProviders(v: unknown): OIDCProviderCatalog | null {
       "max_groups",
       "group_max_bytes",
       "group_claim_max_bytes",
+      "max_scopes",
+      "scope_max_bytes",
     ]) ||
     Object.values(v.limits).some(
       (x) => !Number.isSafeInteger(x) || Number(x) < 1 || Number(x) > 1000,
@@ -253,7 +285,9 @@ export function readOIDCProviders(v: unknown): OIDCProviderCatalog | null {
     l.subject_max_bytes > 255 ||
     l.max_groups > 20 ||
     l.group_max_bytes > 256 ||
-    l.group_claim_max_bytes > 64
+    l.group_claim_max_bytes > 64 ||
+    l.max_scopes > 16 ||
+    l.scope_max_bytes > 64
   )
     return null;
   for (const p of v.items) {

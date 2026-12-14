@@ -35,6 +35,17 @@ type Metrics struct {
 	mcpProtocol map[string]uint64
 	// mcpScheduled counts background MCP checks by fixed outcome.
 	mcpScheduled map[string]uint64
+	// mcpApps counts MCP Apps resource operations by operation and fixed
+	// outcome.
+	mcpApps map[string]uint64
+	// gatewayTools counts the calls of the gateway's own MCP tools by tool
+	// (a fixed catalog) and fixed outcome.
+	gatewayTools map[string]uint64
+	// artifactViews counts artifact viewer openings by access and fixed
+	// outcome; artifactObjects holds the object store's pending, failed
+	// and orphaned objects once the artifacts module reported them.
+	artifactViews   map[string]uint64
+	artifactObjects *[3]int64
 	// alertRules and alertScans count the alerts of alert rules and their
 	// scheduled scans; every label is a fixed word.
 	alertRules map[string]uint64
@@ -42,6 +53,9 @@ type Metrics struct {
 	// wouldLimit counts requests past an observe-mode rate policy by its
 	// configured ID.
 	wouldLimit map[string]uint64
+	// quotaRefusals counts quota refusals by dimension and reason; both
+	// are fixed words.
+	quotaRefusals map[string]uint64
 	// topicUnits counts the units Topics assigned by facet, topic and
 	// origin, and topicFits the fits by outcome. The topic label
 	// is a topic's name only for the largest topics the operator opted in
@@ -110,7 +124,7 @@ func NewMetrics() *Metrics {
 			deferredDrops[record+"\x00"+reason] = 0
 		}
 	}
-	return &Metrics{deferredDrops: deferredDrops, requests: map[string]*requestSeries{}, attempts: map[string]uint64{}, guardrails: map[string]uint64{}, alerts: map[string]uint64{}, mcpHealth: map[string]uint64{}, mcpProtocol: map[string]uint64{}, mcpScheduled: map[string]uint64{}, alertRules: map[string]uint64{}, alertScans: map[string]uint64{}, topicUnits: map[string]uint64{}, wouldLimit: map[string]uint64{}, topicFits: map[string]uint64{}, semanticCache: map[string]uint64{}, semanticSavedTokens: map[string]uint64{}, semanticSavedCost: map[string]float64{}, semanticSavedMS: map[string]uint64{}, exactLookups: map[string]uint64{}, exactStores: map[string]uint64{}, cacheBackendOp: map[string]*cacheOpSeries{}, adminBearer: map[string]uint64{}, consoleLogin: map[string]uint64{}, tokens: map[string]uint64{}, costUSD: map[string]float64{}, inference: map[string]*requestSeries{}, pricingCoverage: map[string]uint64{}, firstToken: map[string]*requestSeries{}, providerLatency: map[string]*requestSeries{}, fallbacks: map[string]uint64{}, providerErrors: map[string]uint64{}}
+	return &Metrics{deferredDrops: deferredDrops, requests: map[string]*requestSeries{}, attempts: map[string]uint64{}, guardrails: map[string]uint64{}, alerts: map[string]uint64{}, mcpHealth: map[string]uint64{}, mcpProtocol: map[string]uint64{}, mcpScheduled: map[string]uint64{}, mcpApps: map[string]uint64{}, gatewayTools: map[string]uint64{}, artifactViews: map[string]uint64{}, alertRules: map[string]uint64{}, alertScans: map[string]uint64{}, topicUnits: map[string]uint64{}, wouldLimit: map[string]uint64{}, quotaRefusals: map[string]uint64{}, topicFits: map[string]uint64{}, semanticCache: map[string]uint64{}, semanticSavedTokens: map[string]uint64{}, semanticSavedCost: map[string]float64{}, semanticSavedMS: map[string]uint64{}, exactLookups: map[string]uint64{}, exactStores: map[string]uint64{}, cacheBackendOp: map[string]*cacheOpSeries{}, adminBearer: map[string]uint64{}, consoleLogin: map[string]uint64{}, tokens: map[string]uint64{}, costUSD: map[string]float64{}, inference: map[string]*requestSeries{}, pricingCoverage: map[string]uint64{}, firstToken: map[string]*requestSeries{}, providerLatency: map[string]*requestSeries{}, fallbacks: map[string]uint64{}, providerErrors: map[string]uint64{}}
 }
 
 // MaxSeriesPerFamily caps the label sets of each family. Past it, a new
@@ -306,6 +320,16 @@ func observe(family map[string]*requestSeries, key string, elapsed time.Duration
 func (m *Metrics) RateLimitWouldLimit(policy string) {
 	m.mu.Lock()
 	m.wouldLimit[boundedKey(m.wouldLimit, policy, OverflowLabel)]++
+	m.mu.Unlock()
+}
+
+// QuotaRefusal counts one request a quota policy refused, by the refusing
+// dimension (tokens, tokens_day, day ... lifetime) and reason:
+// quota_exceeded (it does not fit now) or quota_request_exceeds_limit (its
+// reservation alone is larger than the whole limit).
+func (m *Metrics) QuotaRefusal(dimension, reason string) {
+	m.mu.Lock()
+	m.quotaRefusals[boundedKey(m.quotaRefusals, dimension+"\x00"+reason, OverflowLabel+"\x00"+OverflowLabel)]++
 	m.mu.Unlock()
 }
 
@@ -645,6 +669,45 @@ func (m *Metrics) MCPScheduled(outcome string) {
 	m.mu.Unlock()
 }
 
+// MCPAppResource counts one MCP Apps resource operation: operation is list
+// or read, outcome is served or the fixed reason it was not (not_found, a
+// content-policy refusal, guardrail_blocked, upstream_failed, auth_required,
+// cancelled, header_mismatch, refused). Neither the server nor the resource
+// is a label.
+func (m *Metrics) MCPAppResource(operation, outcome string) {
+	m.mu.Lock()
+	m.mcpApps[operation+"\x00"+outcome]++
+	m.mu.Unlock()
+}
+
+// MCPGatewayTool counts one call of a tool the gateway serves itself on
+// the MCP ingress (management_mcp): tool is a name of the fixed catalog,
+// outcome ok, proposed, refused (the route refused the user), failed,
+// invalid_arguments or rate_limited. No key, user or team is a label.
+func (m *Metrics) MCPGatewayTool(tool, outcome string) {
+	m.mu.Lock()
+	m.gatewayTools[tool+"\x00"+outcome]++
+	m.mu.Unlock()
+}
+
+// ArtifactView counts one opening of the artifact viewer (artifacts): access
+// is signed_in or public, outcome served, not_found, signed_out,
+// rate_limited or unavailable. No page, user or address is a label.
+func (m *Metrics) ArtifactView(access, outcome string) {
+	m.mu.Lock()
+	m.artifactViews[access+"\x00"+outcome]++
+	m.mu.Unlock()
+}
+
+// ArtifactObjects sets the objects the artifacts' object store still has
+// to delete (pending), those whose deletion failed at least once, and those
+// left in a store the gateway no longer configures (orphaned).
+func (m *Metrics) ArtifactObjects(pending, failed, orphaned int64) {
+	m.mu.Lock()
+	m.artifactObjects = &[3]int64{pending, failed, orphaned}
+	m.mu.Unlock()
+}
+
 // AlertRuleAlert counts one alert transition of the alert rules:
 // opened, repeated (an occurrence added to an active alert), notified,
 // acknowledged, resolved or dropped (a match that could not be queued), by
@@ -822,6 +885,14 @@ func (m *Metrics) Write(w io.Writer) {
 			fmt.Fprintf(w, "gateway_rate_limit_would_limit_total{policy=%q} %d\n", key, m.wouldLimit[key])
 		}
 	}
+	if len(m.quotaRefusals) > 0 {
+		fmt.Fprintln(w, "# HELP gateway_quota_refusals_total Requests a quota policy refused, by dimension and reason: quota_exceeded (does not fit the window now; retry after it resets) or quota_request_exceeds_limit (the reservation alone is larger than the whole limit; never admitted).")
+		fmt.Fprintln(w, "# TYPE gateway_quota_refusals_total counter")
+		for _, key := range sortedKeys(m.quotaRefusals) {
+			p := strings.Split(key, "\x00")
+			fmt.Fprintf(w, "gateway_quota_refusals_total{dimension=%q,reason=%q} %d\n", p[0], p[1], m.quotaRefusals[key])
+		}
+	}
 	fmt.Fprintln(w, "# HELP gateway_guardrail_findings_total Guardrail findings by guardrail and outcome.")
 	fmt.Fprintln(w, "# TYPE gateway_guardrail_findings_total counter")
 	for _, key := range sortedKeys(m.guardrails) {
@@ -936,6 +1007,31 @@ func (m *Metrics) Write(w io.Writer) {
 	fmt.Fprintln(w, "# TYPE gateway_mcp_scheduled_checks_total counter")
 	for _, key := range sortedKeys(m.mcpScheduled) {
 		fmt.Fprintf(w, "gateway_mcp_scheduled_checks_total{outcome=%q} %d\n", key, m.mcpScheduled[key])
+	}
+	fmt.Fprintln(w, "# HELP gateway_mcp_app_resources_total MCP Apps resource operations by operation and outcome.")
+	fmt.Fprintln(w, "# TYPE gateway_mcp_app_resources_total counter")
+	for _, key := range sortedKeys(m.mcpApps) {
+		p := strings.SplitN(key, "\x00", 2)
+		fmt.Fprintf(w, "gateway_mcp_app_resources_total{operation=%q,outcome=%q} %d\n", p[0], p[1], m.mcpApps[key])
+	}
+	fmt.Fprintln(w, "# HELP gateway_mcp_gateway_tool_calls_total Calls of the gateway's own MCP tools by tool and outcome.")
+	fmt.Fprintln(w, "# TYPE gateway_mcp_gateway_tool_calls_total counter")
+	for _, key := range sortedKeys(m.gatewayTools) {
+		p := strings.SplitN(key, "\x00", 2)
+		fmt.Fprintf(w, "gateway_mcp_gateway_tool_calls_total{tool=%q,outcome=%q} %d\n", p[0], p[1], m.gatewayTools[key])
+	}
+	fmt.Fprintln(w, "# HELP gateway_artifact_views_total Openings of the artifact viewer by access and outcome.")
+	fmt.Fprintln(w, "# TYPE gateway_artifact_views_total counter")
+	for _, key := range sortedKeys(m.artifactViews) {
+		p := strings.SplitN(key, "\x00", 2)
+		fmt.Fprintf(w, "gateway_artifact_views_total{access=%q,outcome=%q} %d\n", p[0], p[1], m.artifactViews[key])
+	}
+	if m.artifactObjects != nil {
+		fmt.Fprintln(w, "# HELP gateway_artifact_pending_objects Objects the artifacts' object store still has to delete, those whose deletion failed, and those orphaned in a store the gateway no longer configures.")
+		fmt.Fprintln(w, "# TYPE gateway_artifact_pending_objects gauge")
+		fmt.Fprintf(w, "gateway_artifact_pending_objects{state=\"pending\"} %d\n", m.artifactObjects[0])
+		fmt.Fprintf(w, "gateway_artifact_pending_objects{state=\"failed\"} %d\n", m.artifactObjects[1])
+		fmt.Fprintf(w, "gateway_artifact_pending_objects{state=\"orphaned\"} %d\n", m.artifactObjects[2])
 	}
 	fmt.Fprintln(w, "# HELP gateway_alert_rule_alerts_total Alert transitions of the alert rules by transition, severity, scope and source.")
 	fmt.Fprintln(w, "# TYPE gateway_alert_rule_alerts_total counter")

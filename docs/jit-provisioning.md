@@ -2,7 +2,7 @@
 
 With `federated_jit`, the first [OIDC](oidc.md) or [SAML](saml.md) login of a person who has no local user creates one, as long as the identity is on an allowlist. The new user waits for an administrator: until approved, the login says the account is pending and nothing else.
 
-It is created with the `user` role and **no teams**, exactly as [SCIM](scim.md) creates users; nothing the identity provider sends grants a role or a team.
+It is created with the `user` role and **no teams**, exactly as [SCIM](scim.md) creates users; nothing the identity provider sends grants a role or a team. Team memberships from IdP groups, including LDAP and Active Directory groups the provider reads, come from [`idp_team_sync`](idp-team-sync.md) ([LDAP and Active Directory groups](ldap-groups.md)).
 
 ## `federated_jit` flag
 

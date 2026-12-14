@@ -53,7 +53,7 @@ A record holds identifiers and outcome metadata only. Tool arguments, tool resul
 | `session_id` | The ingress session that carried the call; empty for the REST facade |
 | `protocol_version` | The MCP revision the ingress client spoke (`2025-11-25` or `2026-07-28`); empty for the REST facade ([revision 2026-07-28](/docs/features/mcp-protocol-2026-07-28/)) |
 | `upstream_protocol_version` | The revision negotiated with the server; empty when no session was opened |
-| `operation` | `tools/list` or `tools/call` |
+| `operation` | `tools/list` or `tools/call`; with [`mcp_apps`](/docs/features/mcp-ingress/#mcp-apps), also `resources/list` and `resources/read` (a listing or a read of a server's app resources; the document and its address are not stored) |
 | `server_id`, `server_kind` | The server and where its trust comes from: `boot` (YAML), `managed` (console-approved) or `openapi` (an approved OpenAPI source) |
 | `tool_name`, `schema_sha256` | For a call, the tool and the hash of the input schema the arguments were validated against |
 | `key_id`, `team_id`, `user_id` | The calling key, its team and, for a user-owned key, the console user |

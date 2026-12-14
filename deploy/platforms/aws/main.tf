@@ -29,6 +29,11 @@ locals {
   # With your own certificate the load balancer is public and serves HTTPS
   # itself; without one it stays internal, behind CloudFront.
   own_certificate = var.certificate_arn != ""
+  # The side that closes an idle connection must be the one in front: the
+  # gateway keeps idle connections 30 s longer than the load balancer and
+  # than CloudFront's 60 s keep-alive. Otherwise the gateway closes a pooled
+  # connection the balancer then reuses, and the client gets a 502.
+  gateway_idle_timeout_seconds = max(var.idle_timeout_seconds, 60) + 30
   address = local.own_certificate ? (
     var.domain != "" ? var.domain : aws_lb.gateway.dns_name
   ) : aws_cloudfront_distribution.gateway[0].domain_name
@@ -276,6 +281,8 @@ resource "aws_ecs_task_definition" "gateway" {
       { name = "PORT", value = "8080" },
       # CloudFront serves HTTPS only: console cookies always carry Secure.
       { name = "GATEWAY_ADMIN_ALLOW_INSECURE_HTTP", value = "false" },
+      # server.idle_timeout, longer than the load balancer's idle timeout.
+      { name = "GATEWAY_HTTP_IDLE_TIMEOUT", value = "${local.gateway_idle_timeout_seconds}s" },
     ]
     secrets = [for key in sort(tolist(local.secret_names)) : { name = key, valueFrom = aws_ssm_parameter.gateway[key].arn }]
     logConfiguration = {
@@ -426,7 +433,9 @@ resource "aws_cloudfront_distribution" "gateway" {
     vpc_origin_config {
       vpc_origin_id = aws_cloudfront_vpc_origin.gateway[0].id
       # The longest CloudFront waits for the first byte and between bytes.
-      origin_read_timeout      = var.response_timeout_seconds
+      origin_read_timeout = var.response_timeout_seconds
+      # Below the gateway's idle timeout (gateway_idle_timeout_seconds),
+      # so CloudFront closes an idle connection before the gateway does.
       origin_keepalive_timeout = 60
     }
   }

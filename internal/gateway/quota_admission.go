@@ -351,7 +351,7 @@ func (s *Server) prepareQuotaWire(w http.ResponseWriter, r *http.Request, m *con
 					s.refuseFallback(w, r, "allowance", "ingress_unsupported")
 				}
 			}
-			quotaExceeded(w, r, exceeded)
+			s.quotaExceeded(w, r, exceeded)
 		case customerQuotaError(w, e):
 		case errors.Is(e, store.ErrQuotaProfile):
 			// The reason names the field family that left the profile, so an
@@ -377,6 +377,7 @@ func (s *Server) prepareQuotaWire(w http.ResponseWriter, r *http.Request, m *con
 	if reservation != nil {
 		u.quota = &quotaRequest{reservation: reservation, profile: capability, images: a.Images > 0, requestedTier: a.ServiceTier, imageTokens: a.ImageOutputs > 0, background: background}
 		w.Header().Set("X-Gateway-Quota-Reservation", reservation.ID)
+		setQuotaRemaining(w.Header(), reservation)
 	}
 	return true
 }
@@ -453,6 +454,7 @@ func (s *Server) quotaIdentity(r *http.Request, u *usageState, m *config.Model, 
 		a.CanonicalModel = m.ID
 	}
 	applyQuotaFlags(c, a)
+	a.ReportRemaining = c.Server.ResponseHeaders.QuotaRemaining
 }
 
 // applyQuotaFlags sets the enforced dimensions and the operator controls of
@@ -474,10 +476,20 @@ func applyQuotaFlags(c *config.Config, a *store.QuotaAdmission) {
 
 // quotaExceeded answers a reservation over a quota policy, naming the
 // policy, its ceiling and when its window resets, and records the refusal
-// on the request span.
-func quotaExceeded(w http.ResponseWriter, r *http.Request, exceeded *store.QuotaExceeded) {
+// on the request span and in the refusal metric. A request whose own
+// reservation is larger than the whole limit of one of the caller's own
+// ceilings is final (quotaFinal): it is answered 422
+// quota_request_exceeds_limit with no Retry-After, so a client SDK does not
+// retry it; 429 quota_exceeded is for a request that does not fit now.
+func (s *Server) quotaExceeded(w http.ResponseWriter, r *http.Request, exceeded *store.QuotaExceeded) {
+	s.quotaRefused(w, r, exceeded, quotaRefusalMessage(exceeded))
+}
+
+// quotaRefused is quotaExceeded with the message the caller built.
+func (s *Server) quotaRefused(w http.ResponseWriter, r *http.Request, exceeded *store.QuotaExceeded, message string) {
 	spanQuotaRefusal(r, exceeded)
-	if exceeded.RetryAfter > 0 {
+	s.countQuotaRefusal(exceeded)
+	if exceeded.RetryAfter > 0 && !quotaFinal(exceeded) {
 		w.Header().Set("Retry-After", strconv.Itoa(exceeded.RetryAfter))
 	}
 	w.Header().Set("X-Gateway-Quota-Policy", exceeded.PolicyID)
@@ -491,7 +503,44 @@ func quotaExceeded(w http.ResponseWriter, r *http.Request, exceeded *store.Quota
 		// ceiling, not the subject's total.
 		w.Header().Set("X-Gateway-Quota-Scope", "client")
 	}
-	problem(w, 429, "quota_exceeded", quotaRefusalMessage(exceeded))
+	if quotaFinal(exceeded) {
+		problem(w, 422, quotaRequestExceedsLimit, message)
+		return
+	}
+	problem(w, 429, "quota_exceeded", message)
+}
+
+// quotaFinal says a refusal is final: the request's own reservation is
+// larger than the whole limit of one of the caller's own ceilings (its key,
+// team, user, end user or a per-child counter), so it is answered 422
+// quota_request_exceeds_limit with no Retry-After. Over another subject's
+// whole limit (global, provider, model, organization, customer, a client's)
+// the answer is the ordinary 429 quota_exceeded with the window's
+// Retry-After and no limit: a boundary between the two would let a key
+// holder bisect max_tokens, for free, to learn a ceiling the operator does
+// not disclose. Every answer, span event and metric asks this, never
+// ExceedsLimit alone.
+func quotaFinal(exceeded *store.QuotaExceeded) bool {
+	return exceeded.ExceedsLimit && ownQuotaSubject(exceeded)
+}
+
+// quotaRequestExceedsLimit is the code of the final refusal of a request
+// whose reservation alone is larger than a policy's whole limit.
+const quotaRequestExceedsLimit = "quota_request_exceeds_limit"
+
+// quotaRefusalReason is a refusal's error code, the reason its span event
+// and gateway_quota_refusals_total carry.
+func quotaRefusalReason(exceeded *store.QuotaExceeded) string {
+	if quotaFinal(exceeded) {
+		return quotaRequestExceedsLimit
+	}
+	return "quota_exceeded"
+}
+
+func (s *Server) countQuotaRefusal(exceeded *store.QuotaExceeded) {
+	if s.metrics != nil {
+		s.metrics.QuotaRefusal(exceeded.Dimension, quotaRefusalReason(exceeded))
+	}
 }
 
 // quotaWindowText describes a quota dimension's window for a message.
@@ -528,20 +577,24 @@ func quotaLimitText(exceeded *store.QuotaExceeded) string {
 }
 
 func ownQuotaSubject(exceeded *store.QuotaExceeded) bool {
-	if exceeded.Child {
-		return true
-	}
-	switch exceeded.Subject {
-	case "key", "team", "user", "end_user":
-		return true
-	}
-	return false
+	return quotarepo.OwnSubject(exceeded.Subject, exceeded.Child)
 }
 
 // quotaRefusalMessage tells the client which policy refused, what it allows
 // and when it resets. Everything in it is operator configuration or the
-// database clock (the policy id is already in X-Gateway-Quota-Policy).
+// database clock (the policy id is already in X-Gateway-Quota-Policy). A
+// final refusal (quotaFinal) of a model request names its reservation and
+// the output limit to lower.
 func quotaRefusalMessage(exceeded *store.QuotaExceeded) string {
+	return quotaRefusalMessageFor(exceeded, quotaRequestReservation)
+}
+
+// quotaRefusalMessageFor is quotaRefusalMessage with what the request's
+// reservation is made of, for a final refusal.
+func quotaRefusalMessageFor(exceeded *store.QuotaExceeded, made quotaReservation) string {
+	if quotaFinal(exceeded) {
+		return quotaOverWholeLimitMessage(exceeded, made)
+	}
 	kind := "Budget"
 	if quotarepo.TokenDimension(exceeded.Dimension) {
 		kind = "Token"
@@ -563,6 +616,43 @@ func quotaRefusalMessage(exceeded *store.QuotaExceeded) string {
 		msg += "; a lifetime budget never resets"
 	}
 	return msg
+}
+
+// quotaReservation is what a final refusal's reservation is made of and how
+// the caller can make the request fit.
+type quotaReservation struct{ madeOf, hint string }
+
+// A model request reserves its input estimate plus its output limit, set by
+// a field of the request (or of a realtime session or response); a priced
+// call (quota_calls.go) its approved per-call price, which no request field
+// lowers.
+var (
+	quotaRequestReservation  = quotaReservation{" for its input estimate plus its output limit", "lower max_tokens (or max_output_tokens), or use a model whose target sets a smaller max_output_tokens"}
+	quotaRealtimeReservation = quotaReservation{" for its input estimate plus its output limit", "lower max_output_tokens (or max_response_output_tokens) in the session or the response"}
+	quotaCallReservation     = quotaReservation{" at its approved per-call rate", "lower the call's approved rate"}
+)
+
+// quotaOverWholeLimitMessage explains a final refusal: the request's own
+// reservation (at least this much when the guardrail precheck refused it)
+// is larger than the whole limit. The limit is named only when it is the
+// caller's own (quotaLimitText). No window admits the request at that
+// limit, but a raised limit can, a temporary budget increase included, so
+// the message says so instead of promising it never fits.
+func quotaOverWholeLimitMessage(exceeded *store.QuotaExceeded, made quotaReservation) string {
+	kind, reserved, raised := "budget", "US$"+config.QuotaUSD(exceeded.Reserved), "unless the limit is raised (a temporary budget increase included)"
+	if quotarepo.TokenDimension(exceeded.Dimension) {
+		kind, reserved, raised = "token", strconv.FormatInt(exceeded.Reserved, 10)+" tokens", "unless the policy's limit is raised"
+	}
+	msg := "Request exceeds the " + kind + " limit: policy " + exceeded.PolicyID
+	if exceeded.Child {
+		msg += " (per child)"
+	}
+	if limit := quotaLimitText(exceeded); limit != "" {
+		msg += " allows " + limit + " " + quotaWindowText(exceeded.Dimension) + ", and this request reserves at least " + reserved
+	} else {
+		msg += " has a smaller limit than this request reserves (at least " + reserved + ")"
+	}
+	return msg + made.madeOf + ", so no window can admit it " + raised + "; " + made.hint
 }
 
 // guardrailQuotaPrecheck runs right before a moderation guardrail's first
@@ -629,7 +719,7 @@ func (s *Server) precheckQuota(w http.ResponseWriter, r *http.Request, m *config
 	if s.log != nil {
 		s.log.InfoContext(r.Context(), "quota_precheck_refused", "request_id", requestIDOf(r), "policy_id", exceeded.PolicyID, "dimension", exceeded.Dimension)
 	}
-	quotaExceeded(w, r, exceeded)
+	s.quotaExceeded(w, r, exceeded)
 	return false
 }
 

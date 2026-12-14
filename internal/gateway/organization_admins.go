@@ -23,6 +23,9 @@ var organizationAdminRoutes = map[string]string{
 	"PUT /api/admin/users/{id}":    "users:manage",
 	"DELETE /api/admin/users/{id}": "users:manage",
 	"GET /api/admin/audit":         "audit:read",
+	// Every page of the organization (artifacts): list, restrict and
+	// delete; the store confines it to pages the organization owns.
+	"PUT /api/admin/artifacts/{id}/sharing": permArtifactsManage,
 	// People operations inside the organization: invitations (by e-mail
 	// with invitation_email), bulk import, JIT decisions on users routed to
 	// it, and the paginated inventory and detail of its users.

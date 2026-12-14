@@ -6,6 +6,20 @@ import (
 	"time"
 )
 
+// OwnSubject says a counter of this subject is the caller's own (its key,
+// team, user, end user or a per-child counter): its ceiling a refusal may
+// name, server.response_headers.quota_remaining may report, and a request
+// over its whole limit is refused as final. Any other subject's ceiling
+// (global, provider, model, organization, customer, a client's) is the
+// operator's, which a refusal never tells apart from a full window.
+func OwnSubject(subject string, child bool) bool {
+	switch subject {
+	case "key", "team", "user", "end_user", config.QuotaChildSubject:
+		return true
+	}
+	return child
+}
+
 // RateLimitExceeded names the enforced request-rate policy that refused a
 // request, so the 429 answer can say which ceiling the caller hit. Limit,
 // Window and ResetsAt are zero when a repository does not report them.
@@ -90,6 +104,12 @@ type QuotaExceeded struct {
 	// window (zero for a lifetime budget, which never resets).
 	Limit    int64
 	ResetsAt time.Time
+	// ExceedsLimit is set when the request's own reservation (Reserved, in
+	// the same unit as Limit) is larger than the whole limit: no window
+	// admits it at that limit. RetryAfter still names the window's reset;
+	// the gateway decides whether the answer is final.
+	ExceedsLimit bool
+	Reserved     int64
 	// Subject is the refusing counter's subject (key, team, global, ...):
 	// only the caller's own ceilings are named in a refusal message.
 	Subject           string
@@ -135,6 +155,10 @@ type QuotaAdmission struct {
 	CanonicalModel                        string
 	InputTokens, OutputTokens             int64
 	EnforceTPM, EnforceTPD, EnforceBudget bool
+	// ReportRemaining asks the admission to return what each counter it
+	// charged has left (server.response_headers.quota_remaining); off, the
+	// reservation carries none and costs nothing more.
+	ReportRemaining bool
 	// CalendarBudgetsEnabled and LifetimeBudgetsEnabled are operator controls, never client supplied.
 	TemporaryBudgetIncreasesEnabled bool
 	GlobalBudgetsEnabled            bool
@@ -250,6 +274,18 @@ type QuotaReservation struct {
 	// PartRates are the rates of the parts of a request that reaches more
 	// than one model; empty otherwise.
 	PartRates []QuotaPartRate `json:"part_rates,omitempty"`
+	// Remaining is, with QuotaAdmission.ReportRemaining, each counter the
+	// reservation charged, read in the admission's own transaction after
+	// the charge; nil otherwise.
+	Remaining []QuotaRemaining `json:"-"`
+}
+
+// QuotaRemaining is one charged counter after a reservation: its policy,
+// subject, dimension, ceiling (tokens or 1e-12 US$ units) and what it holds
+// now, this reservation included.
+type QuotaRemaining struct {
+	PolicyID, Subject, Dimension string
+	Limit, Used                  int64
 }
 
 type QuotaAccount struct {

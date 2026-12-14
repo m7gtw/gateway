@@ -269,9 +269,10 @@ func sameAnswer(t *testing.T, guarded, reference *httptest.ResponseRecorder) {
 
 // Before a moderation guardrail calls its provider, a guarded request that
 // the quota admission is certain to refuse is refused with that admission's
-// own 429: an exhausted budget or token-per-day counter on the
-// key or the team, or a token ceiling below anything the request could
-// reserve. No moderation or chat call is made, for an enforcing or a monitor
+// own refusal: 429 for an exhausted budget or token-per-day counter on the
+// key or the team, the final 422 quota_request_exceeds_limit for a token
+// ceiling below anything the request could reserve. No moderation or chat
+// call is made, for an enforcing or a monitor
 // guardrail. A budget with room behaves as before: the check runs and the
 // request is served and settled.
 func TestModerationGuardrailQuotaPrecheckRefusesBeforeTheCheckWithPostgres(t *testing.T) {
@@ -316,7 +317,11 @@ func TestModerationGuardrailQuotaPrecheckRefusesBeforeTheCheckWithPostgres(t *te
 			want := reference.chat(tc.requestID)
 			sameAnswer(t, got, want)
 			if tc.refused {
-				if got.Code != 429 || !strings.Contains(got.Body.String(), "quota_exceeded") || got.Header().Get("X-Gateway-Quota-Policy") != tc.policy.ID || guarded.moderations.Load() != 0 || guarded.chats.Load() != 0 {
+				status, code := 429, `"quota_exceeded"`
+				if tc.policy.TPM != 0 {
+					status, code = 422, `"quota_request_exceeds_limit"`
+				}
+				if got.Code != status || !strings.Contains(got.Body.String(), code) || got.Header().Get("X-Gateway-Quota-Policy") != tc.policy.ID || guarded.moderations.Load() != 0 || guarded.chats.Load() != 0 {
 					t.Fatalf("certain refusal: %d moderations=%d chats=%d %v %s", got.Code, guarded.moderations.Load(), guarded.chats.Load(), got.Header(), got.Body.String())
 				}
 				return
@@ -523,5 +528,29 @@ func TestModerationGuardrailQuotaPrecheckKeepsProfileRefusalsWithPostgres(t *tes
 	got, want := guarded.post("/v1/chat/completions", body), reference.post("/v1/chat/completions", body)
 	if got.Code != 422 || want.Code != 422 || got.Body.String() != want.Body.String() || !strings.Contains(got.Body.String(), "item_limit") {
 		t.Fatalf("over the item limit under a spent budget: guarded %d %s, without the guardrail %d %s", got.Code, got.Body.String(), want.Code, want.Body.String())
+	}
+}
+
+// A request over the whole limit of a ceiling that is not the caller's own
+// takes the path of a full window, step for step: on a token ceiling the
+// moderation check runs, then the admission refuses both with the same 429.
+// Before, the precheck refused the request over the whole limit without the
+// check, which told the two apart by timing and by the moderation call. (The
+// two answers' bodies are compared in
+// TestQuotaRefusalOverAnotherSubjectsWholeLimitRevealsNothing.)
+func TestModerationGuardrailOverAnotherSubjectsWholeLimitTakesTheFullWindowPathWithPostgres(t *testing.T) {
+	for name, tc := range map[string]struct{ tpm, used int64 }{"over the whole limit": {100, 0}, "a full window": {100000, 100000}} {
+		t.Run(name, func(t *testing.T) {
+			g := newModerationGuard(t, []string{"tpm_limits"}, func(c *config.Config) {
+				c.Quotas = config.QuotaConfig{Policies: []config.QuotaPolicy{{ID: "model_tpm", Subject: "model", SubjectID: "public", TPM: tc.tpm}}}
+			})
+			if tc.used > 0 {
+				g.fillQuota(t, "model", "public", "tokens", tc.used)
+			}
+			got := g.chat("model-tpm")
+			if got.Code != 429 || !strings.Contains(got.Body.String(), `"quota_exceeded"`) || got.Header().Get("X-Gateway-Quota-Policy") != "model_tpm" || g.moderations.Load() != 1 || g.chats.Load() != 0 {
+				t.Fatalf("%d moderations=%d chats=%d %v %s", got.Code, g.moderations.Load(), g.chats.Load(), got.Header(), got.Body.String())
+			}
+		})
 	}
 }

@@ -53,6 +53,8 @@ Listing a server grants nothing: each still needs its execution trust and per-to
 - A server the key cannot use contributes no tool and is not named.
 - `initialize` answers 404 when the key can use none of the listed servers.
 
+With `management_mcp` or `artifacts` on, the list may also name `m7gtw`, the gateway's own server: its tools are composed as `m7gtw__<tool>` for keys bound to a console user, each under that user's permissions. No upstream server may take that ID then. See [Management MCP](/docs/features/management-mcp/) and [Artifacts](/docs/features/artifacts/).
+
 ## Names
 
 A composed tool is named `<server>__<tool>`, for example `weather__forecast`. The server part never contains `__` (configuration refuses such an ID), so a name splits at its first `__` without ambiguity, even when the tool's own name contains `__`.
@@ -84,7 +86,9 @@ The snapshot is read right after that server's discovery, within the listing's 3
 Discovery is partial by design:
 
 - a server that fails, times out or is not reached within the 30-second budget is left out of that page and named in `_meta["m7gtw/unavailable_servers"]`;
-- tools left out by length or duplication are named in `_meta["m7gtw/omitted_tools"]`;
+- tools left out are named in `_meta["m7gtw/omitted_tools"]`: a name over 128 characters once namespaced, and a duplicate;
+- for a client that declared MCP Apps, `_meta["m7gtw/shadowed_own_names"]` names the listed tools whose own name reads as another composed server's tool (see [MCP Apps on the composed endpoint](/docs/features/mcp-ingress/#on-the-composed-endpoint));
+- both name tools of every page, not only those of the page they come with;
 - a console-managed tool whose schema drifted since approval stays quarantined, as on its own endpoint.
 
 Tools are sorted by name and paged by `page_size`; `nextCursor` is bound to the session (another session's cursor is refused with -32602). Each page discovers again, so a page reflects grants and quarantine at that moment.
@@ -102,6 +106,12 @@ These names answer -32602 and nothing is sent:
 - a composed name over 128 characters.
 
 The first two answer identically, so the list cannot be probed.
+
+## App resources
+
+With [`mcp_apps`](/docs/features/mcp-ingress/#mcp-apps) on, `/v1/mcp` also serves the `ui://` app resources of the composed servers, each under an address that starts with its server (`ui://<server>/...`), and rewrites the address each composed tool names to match.
+
+A composed name goes to its server alone, as for any client. A client that declared the extension may also call a tool by its server's own name, when that name has no composed reading, only one composed server has the tool and every composed server answered the lookup. App-only tools and each app's `_meta.ui.domain` stay with their own server's endpoint by default (`mcp_execution.apps.composed_app_only_tools`). See [MCP Apps on the composed endpoint](/docs/features/mcp-ingress/#on-the-composed-endpoint).
 
 ## Configuration
 

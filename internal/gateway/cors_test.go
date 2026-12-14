@@ -84,7 +84,7 @@ func TestCORSPreflightAndAnswersOnTheInferenceAPI(t *testing.T) {
 	// The answer to an allowed origin; the key is still required.
 	got := corsRequest(s, "POST", "/v1/chat/completions", appOrigin, testToken)
 	h := got.Header()
-	if got.Code != 200 || h.Get("Access-Control-Allow-Origin") != appOrigin || !strings.Contains(h.Get("Access-Control-Expose-Headers"), "X-Request-Id") || !strings.Contains(h.Get("Access-Control-Expose-Headers"), "X-Ratelimit-Remaining-Tokens") {
+	if got.Code != 200 || h.Get("Access-Control-Allow-Origin") != appOrigin || !strings.Contains(h.Get("Access-Control-Expose-Headers"), "X-Request-Id") || !strings.Contains(h.Get("Access-Control-Expose-Headers"), "X-Ratelimit-Remaining-Tokens") || !strings.Contains(h.Get("Access-Control-Expose-Headers"), "X-Gateway-Quota-Remaining-USD-Lifetime") {
 		t.Fatalf("allowed answer: %d %v", got.Code, h)
 	}
 	if got := corsRequest(s, "POST", "/v1/chat/completions", appOrigin, ""); got.Code != 401 || got.Header().Get("Access-Control-Allow-Origin") != appOrigin {

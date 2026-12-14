@@ -532,6 +532,7 @@ func (s *Store) reserveQuota(ctx context.Context, base config.QuotaConfig, a Quo
 		byPolicy[p.ID] = p
 	}
 	ordered := []quotaCharge{}
+	var remaining []quotarepo.QuotaRemaining
 	for _, key := range keys {
 		c := charges[key]
 		used := lockedUsage[key]
@@ -545,7 +546,7 @@ func (s *Store) reserveQuota(ctx context.Context, base config.QuotaConfig, a Quo
 		}
 
 		if backfillAt == nil && (used > limits[key] || c.Reserved > limits[key]-used) {
-			refusal := &QuotaExceeded{PolicyID: policyIDs[key], Dimension: c.Dimension, Child: c.Subject == config.QuotaChildSubject, RetryAfter: quotaRetryAfter(now, resets[key]), Limit: limits[key], ResetsAt: resets[key], Subject: c.Subject}
+			refusal := quotaRefusal(c, key, limits, policyIDs, resets, now)
 			if !refusal.Child {
 				// A child counter has no temporary increase: the parent's
 				// decision would misdescribe this refusal.
@@ -555,6 +556,9 @@ func (s *Store) reserveQuota(ctx context.Context, base config.QuotaConfig, a Quo
 		}
 		if _, e = tx.Exec(ctx, `UPDATE gateway_quota_counters SET used=used+$1 WHERE subject=$2 AND subject_id=$3 AND dimension=$4 AND window_start=$5`, c.Reserved, c.Subject, c.SubjectID, c.Dimension, c.Window); e != nil {
 			return nil, e
+		}
+		if a.ReportRemaining {
+			remaining = append(remaining, quotarepo.QuotaRemaining{PolicyID: policyIDs[key], Subject: c.Subject, Dimension: c.Dimension, Limit: limits[key], Used: used + c.Reserved})
 		}
 		ordered = append(ordered, c)
 	}
@@ -581,6 +585,7 @@ func (s *Store) reserveQuota(ctx context.Context, base config.QuotaConfig, a Quo
 		}
 	}
 	r.Unit, r.Variant, r.ReservedMeasurement, r.Attribution = a.Unit, a.Variant, a.UnitCount, &attribution
+	r.Remaining = remaining
 	return r, tx.Commit(ctx)
 }
 
@@ -590,13 +595,22 @@ func (s *Store) reserveQuota(ctx context.Context, base config.QuotaConfig, a Quo
 // and without the open reservations charged to it (a missing counter holds
 // nothing). Open reservations of a window were created in it, so the
 // created_at bound only narrows the scan.
+//
+// A request larger than the whole limit of one of the caller's own ceilings
+// (quotarepo.OwnSubject) is refused at once. Over another subject's whole
+// limit it takes the path of a full window, step for step (a token window
+// or one about to reset is left to the admission, after the guardrails;
+// any other is refused after its counter is read), so neither the answer
+// nor its timing, a moderation call included, tells a ceiling the caller
+// may not see from a window that is merely full.
 func quotaPrecheckTx(ctx context.Context, tx pgx.Tx, keys []string, charges map[string]quotaCharge, limits map[string]int64, policyIDs map[string]string, resets map[string]time.Time, now time.Time, margin time.Duration) error {
 	for _, key := range keys {
 		c := charges[key]
 		limit := limits[key]
-		retry := &QuotaExceeded{PolicyID: policyIDs[key], Dimension: c.Dimension, Child: c.Subject == config.QuotaChildSubject, RetryAfter: quotaRetryAfter(now, resets[key]), Limit: limits[key], ResetsAt: resets[key], Subject: c.Subject}
-		if c.Reserved > limit {
-			// Over the limit by the amount alone: every window refuses it.
+		retry := quotaRefusal(c, key, limits, policyIDs, resets, now)
+		if retry.ExceedsLimit && quotarepo.OwnSubject(c.Subject, retry.Child) {
+			// Over the caller's own limit by the amount alone: every window
+			// refuses it.
 			return retry
 		}
 		if c.Dimension == "tokens" || (!resets[key].IsZero() && resets[key].Sub(now) < margin) {
@@ -1002,6 +1016,16 @@ func (s *Store) QuotaLedger(ctx context.Context, limit, offset int) ([]QuotaRese
 
 // A permanent ceiling has no retry clock. Zero is private absence, never a
 // promise that an operator edit or reconciliation will happen in one second.
+// quotaRefusal is the refusal of counter key for charge c. A reservation
+// larger than the whole limit is refused in every window at that limit:
+// ExceedsLimit. Every refusal carries its window's RetryAfter all the same:
+// the gateway answers a final refusal only over the caller's own ceiling,
+// and over another subject's the ordinary retryable one, which must not
+// differ from a refusal of a window that is merely full.
+func quotaRefusal(c quotaCharge, key string, limits map[string]int64, policyIDs map[string]string, resets map[string]time.Time, now time.Time) *QuotaExceeded {
+	return &QuotaExceeded{PolicyID: policyIDs[key], Dimension: c.Dimension, Child: c.Subject == config.QuotaChildSubject, Limit: limits[key], ResetsAt: resets[key], Subject: c.Subject, Reserved: c.Reserved, ExceedsLimit: c.Reserved > limits[key], RetryAfter: quotaRetryAfter(now, resets[key])}
+}
+
 func quotaRetryAfter(now, end time.Time) int {
 	if end.IsZero() {
 		return 0

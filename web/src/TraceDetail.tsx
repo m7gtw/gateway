@@ -633,6 +633,8 @@ export function TraceDetail({
 
   const sum = trace?.summary;
   const root = trace?.spans.find((s) => !s.parent_span_id) ?? trace?.spans[0];
+  // An MCP operation's request span is named by its route (mcp_request_replay).
+  const rootMCP = !!root?.name.includes("/v1/mcp/");
   const all = trace?.evaluations ?? [];
   const counters = {
     failed: all.filter((r) => r.assessment === "fail" && r.status === "ok")
@@ -817,9 +819,11 @@ export function TraceDetail({
                 Create evaluator from this span
               </a>
             )}
-          {trace?.team_id && root?.request_id && replayAllowed(config) && (
-            <ReplayButton onClick={() => setReplayOpen(true)} />
-          )}
+          {trace?.team_id &&
+            root?.request_id &&
+            replayAllowed(config, rootMCP) && (
+              <ReplayButton onClick={() => setReplayOpen(true)} />
+            )}
           {mode === "drawer" && (
             <a
               className="identity-button"
@@ -905,6 +909,7 @@ export function TraceDetail({
         <ReplayDialog
           requestID={root.request_id}
           teamID={trace.team_id}
+          mcp={rootMCP}
           captureID={
             typeof root.attributes?.capture_id === "string"
               ? root.attributes.capture_id

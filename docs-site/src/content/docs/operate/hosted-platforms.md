@@ -207,7 +207,7 @@ sh ../verify.sh "$(terraform output -raw url)"
 | `deletion_protection` | `true` | Refuses to delete the database and keeps a final snapshot |
 | `certificate_arn` | empty | Your certificate's ARN; when set, a public load balancer with HTTPS replaces CloudFront |
 | `domain` | empty | With `certificate_arn`: the name the certificate covers, used in the printed address |
-| `idle_timeout_seconds` | `300` | How long the load balancer keeps a silent connection; 1 to 4000 |
+| `idle_timeout_seconds` | `300` | How long the load balancer keeps a silent connection; 1 to 1770. The gateway keeps idle connections 30 seconds longer (`GATEWAY_HTTP_IDLE_TIMEOUT`, at least 90 seconds), so the load balancer and CloudFront close first ([behind a load balancer](/docs/operate/http-input-limits/#behind-a-load-balancer)) |
 | `response_timeout_seconds` | `60` | Without `certificate_arn`: how long CloudFront waits for the first byte and between bytes; 1 to 60 |
 
 To remove everything: apply and then destroy with `-var deletion_protection=false`, then `sh audit.sh`.

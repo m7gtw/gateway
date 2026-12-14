@@ -212,7 +212,7 @@ func (s *Server) adminRoutingStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c := s.current(r)
-	if !c.Features["weighted_routing"] && !c.Features["routing_strategies"] && !c.Features["destination_limits"] && !c.Features["latency_routing"] && !c.Features["adaptive_routing"] && !c.Features["routing_affinity"] && !c.Features["shared_routing_state"] && !c.Features["canary_routing"] && !c.Features["tool_aware_routing"] && !c.Features["auto_route_session_hold"] {
+	if !routingStatusOn(c) {
 		problem(w, 404, "feature_disabled", "Routing controls are disabled")
 		return
 	}
@@ -317,4 +317,15 @@ func (s *Server) writeRoutingStateMetrics(w io.Writer, c *config.Config) {
 	_, _ = fmt.Fprintln(w, "# TYPE gateway_routing_state_sync_total counter")
 	_, _ = fmt.Fprintf(w, "gateway_routing_state_sync_total{result=\"ok\"} %d\n", st.Syncs)
 	_, _ = fmt.Fprintf(w, "gateway_routing_state_sync_total{result=\"failed\"} %d\n", st.Failures)
+}
+
+// routingStatusOn reports whether GET /api/admin/routing-status answers:
+// one of the routing controls it reports on is on.
+func routingStatusOn(c *config.Config) bool {
+	for _, f := range []string{"weighted_routing", "routing_strategies", "destination_limits", "latency_routing", "adaptive_routing", "routing_affinity", "shared_routing_state", "canary_routing", "tool_aware_routing", "auto_route_session_hold"} {
+		if c.Features[f] {
+			return true
+		}
+	}
+	return false
 }

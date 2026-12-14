@@ -68,9 +68,16 @@ func TestEndUserDeletionCoverageIsolationAndFinancePostgres(t *testing.T) {
 	for i := 0; i < 3; i++ {
 		f.request("alpha", "alice@example.test", "1 hour")
 	}
-	f.request("alpha", "bob", "1 hour")
-	f.request("beta", "alice@example.test", "1 hour") // same value, other team
+	bob := f.request("alpha", "bob", "1 hour")
+	betaAlice := f.request("beta", "alice@example.test", "1 hour") // same value, other team
 	recent := f.request("alpha", "alice@example.test", "1 minute")
+	// Replay keys: one naming alice's request goes with it; those naming
+	// another end user's request, or another team's, stay.
+	for i, c := range [][2]string{{"alpha", recent}, {"alpha", bob}, {"beta", betaAlice}} {
+		if _, err := s.pool.Exec(ctx, `INSERT INTO gateway_request_replay_claims(team_id,actor,key_sha256,original_request_id) VALUES($1,'console:ana',$2,$3)`, c[0], fmt.Sprintf("%064x", i), c[1]); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if _, err := s.pool.Exec(ctx, `INSERT INTO gateway_quota_counters(subject,subject_id,dimension,window_start,used) VALUES('end_user','alpha/alice@example.test','day',date_trunc('day',now()),18)`); err != nil {
 		t.Fatal(err)
 	}
@@ -112,6 +119,9 @@ func TestEndUserDeletionCoverageIsolationAndFinancePostgres(t *testing.T) {
 	}
 	if f.scalar(`SELECT count(*) FROM gateway_usage_events WHERE end_user='alice@example.test' AND team='alpha'`) != 0 {
 		t.Fatal("events still attributed")
+	}
+	if f.scalar(`SELECT count(*) FROM gateway_request_replay_claims WHERE original_request_id=$1`, recent) != 0 || f.scalar(`SELECT count(*) FROM gateway_request_replay_claims`) != 2 {
+		t.Fatal("replay keys: the erased request's kept, or another's removed")
 	}
 	// Other team and other end user untouched; tokens and fingerprints kept.
 	if f.scalar(`SELECT count(*) FROM gateway_usage_events WHERE team='beta' AND end_user='alice@example.test'`) != 1 || f.scalar(`SELECT count(*) FROM gateway_content_captures WHERE team_id='beta'`) != 1 || f.scalar(`SELECT count(*) FROM gateway_usage_events WHERE end_user='bob'`) != 1 {

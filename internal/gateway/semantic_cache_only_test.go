@@ -65,12 +65,17 @@ func newCacheOnlyFixture(t *testing.T, flag bool) *cacheOnlyFixture {
 
 // record sends body as an ordinary request of the second key, which the
 // provider answers, and waits for the answer to be stored: the write is
-// off the request path.
+// off the request path. The writes an earlier request left in flight land
+// before the count it starts from: one landing after it would pass for this
+// answer's, and the replay that follows would miss.
 func (f *cacheOnlyFixture) record(t *testing.T, body string, header ...string) {
 	t.Helper()
 	var before int
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
+	if err := f.s.semanticWrites.wait(ctx); err != nil {
+		t.Fatal(err)
+	}
 	if err := f.conn.QueryRow(ctx, `SELECT count(*) FROM gateway_semantic_cache`).Scan(&before); err != nil {
 		t.Fatal(err)
 	}

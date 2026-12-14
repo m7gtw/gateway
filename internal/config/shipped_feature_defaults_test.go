@@ -34,6 +34,10 @@ var shippedDisabledFeatureDefaults = []string{
 	"mcp_aws_sigv4",
 	"responses_cache_options",
 	"budget_fallbacks",
+	"mcp_apps",
+	"management_mcp",
+	"artifacts",
+	"mcp_request_replay",
 }
 
 // The shipped configuration starts with one shared console token: the

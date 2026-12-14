@@ -57,7 +57,7 @@ sh ../verify.sh "$(terraform output -raw url)"
 | `deletion_protection` | `true` | Refuses to delete the database, and keeps a final snapshot when it is deleted |
 | `certificate_arn` | empty | The ARN of your own certificate in AWS Certificate Manager, in the same region. When set, a public load balancer serves HTTPS with it and CloudFront is not created: see [Your own certificate](#your-own-certificate) |
 | `domain` | empty | With `certificate_arn`: the name the certificate covers. It only changes the address the folder prints |
-| `idle_timeout_seconds` | `300` | How long the load balancer keeps a silent connection open, 1 to 4000. With `certificate_arn` it is the limit of a model call that sends nothing |
+| `idle_timeout_seconds` | `300` | How long the load balancer keeps a silent connection open, 1 to 1770. With `certificate_arn` it is the limit of a model call that sends nothing. The gateway keeps idle connections 30 seconds longer (`GATEWAY_HTTP_IDLE_TIMEOUT`, at least 90 seconds, above CloudFront's 60-second keep-alive), so the load balancer always closes an idle connection first and never reuses one the gateway closed (a `502`) |
 | `response_timeout_seconds` | `60` | Without `certificate_arn`: how long CloudFront waits for the first byte of an answer, and between bytes of a streamed one, before it answers `504`. 1 to 60; AWS refuses a longer wait (`InvalidOriginReadTimeout`) until you ask for a [quota increase](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/cloudfront-limits.html) |
 
 Behind CloudFront, a model call that sends nothing for longer than `response_timeout_seconds` ends with CloudFront's `504`. Streamed answers are not affected while tokens keep arriving. For longer silent calls, use your own certificate.

@@ -19,14 +19,14 @@ type Repository interface {
 	CreateManagedKeyWithTeamPolicy(ctx context.Context, k ManagedKey, digest []byte, requestID string, expectedVersion int64, userID string, basePolicy *config.TeamPolicy, policyEnabled bool) error
 	CreateOIDCFederatedSession(ctx context.Context, session OIDCFederatedSession) error
 	CreateOrganization(ctx context.Context, name string, restricted bool, models []string, requestID string) (Organization, error)
-	CreateSCIMGroup(ctx context.Context, displayName, externalID string, members []string, requestID string) (SCIMGroup, error)
+	CreateSCIMGroup(ctx context.Context, displayName, externalID string, members []string, requestID string, sync *SCIMTeamSync) (SCIMGroup, error)
 	CreateSCIMUser(ctx context.Context, userName, externalID string, digest []byte, requestID string) (SCIMUser, error)
 	CreateTeam(ctx context.Context, name, requestID string) (Team, error)
 	CreateTeamInOrganization(ctx context.Context, name, organizationID, requestID string) (Team, error)
 	CreateWorkload(ctx context.Context, id, teamID string, in WorkloadInput, requestID string) (WorkloadRecord, error)
 	DeleteManagedKey(ctx context.Context, id, requestID string, scopedUserID ...string) error
 	DeleteOrganization(ctx context.Context, id string, version int64, requestID string) error
-	DeleteSCIMGroup(ctx context.Context, id, requestID string) error
+	DeleteSCIMGroup(ctx context.Context, id, requestID string, sync *SCIMTeamSync) error
 	DeleteTeam(ctx context.Context, id, requestID string) error
 	DeleteTeamPolicyOverride(ctx context.Context, teamID string, expectedVersion int64, requestID string) (int64, error)
 	DeleteWorkload(ctx context.Context, id, requestID string) error
@@ -79,7 +79,7 @@ type Repository interface {
 	DecideFederatedUser(ctx context.Context, userID string, approve bool, actor, requestID string) error
 	SetEntitlementPlan(ctx context.Context, base config.PlanEntitlementsConfig, in config.EntitlementPlan, expected int64, revert bool, userID, requestID string) (int64, error)
 	SetJWTBinding(ctx context.Context, fingerprint string, in JWTBinding, revert bool, userID, requestID string, base []config.JWTSubjectBinding) (JWTBinding, error)
-	SetManagedKeyOwner(ctx context.Context, keyID string, owner *config.KeyOwner, version int64, requestID string) (ManagedKey, error)
+	SetManagedKeyOwner(ctx context.Context, keyID string, owner *config.KeyOwner, version int64, refuse []string, requestID string) (ManagedKey, error)
 	SetTeamEntitlement(ctx context.Context, base config.PlanEntitlementsConfig, in config.TeamPlanBinding, expected int64, revert bool, userID, requestID string) (int64, error)
 	SetTeamMemberPermissions(ctx context.Context, teamID string, actions []string, requestID, scopedUserID string) error
 	SetTeamPolicy(ctx context.Context, p config.TeamPolicy, expectedVersion int64, requestID string) (int64, error)
@@ -91,7 +91,7 @@ type Repository interface {
 	UpdateConsoleUser(ctx context.Context, id, name, role string, teamIDs []string, expectedVersion int64, actor, requestID string) (ConsoleUser, error)
 	UpdateConsoleUserWithRoles(ctx context.Context, id, name, role string, teamIDs []string, roles map[string]string, expectedVersion int64, actor, requestID string) (ConsoleUser, error)
 	UpdateOrganization(ctx context.Context, id, name string, restricted bool, models []string, version int64, requestID string) (Organization, error)
-	UpdateSCIMGroup(ctx context.Context, id string, displayName *string, members []string, add, remove []string, requestID string) (SCIMGroup, error)
+	UpdateSCIMGroup(ctx context.Context, id string, displayName *string, members []string, add, remove []string, requestID string, sync *SCIMTeamSync) (SCIMGroup, error)
 	UpdateTeam(ctx context.Context, id, name string, version int64, requestID string) (Team, error)
 	UpdateWorkload(ctx context.Context, id string, in WorkloadInput, version int64, requestID string) (WorkloadRecord, error)
 	Workload(ctx context.Context, id string, teamIDs []string) (WorkloadRecord, []ManagedKey, error)

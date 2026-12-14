@@ -122,6 +122,11 @@ func (s *Server) quotaCatalog(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	// The gateway's own server: its tools are priced like any server's
+	// (gatewayToolNames).
+	if gatewayToolsOn(c) && !slices.ContainsFunc(servers, func(b config.MCPExecutionServer) bool { return b.ID == config.GatewayMCPServerID }) {
+		servers = append(servers, *gatewayToolsTrust())
+	}
 	for _, trust := range servers {
 		kind := trust.Kind
 		if kind == "" {
@@ -597,8 +602,8 @@ func (s *Server) quotaRatesRevert(w http.ResponseWriter, r *http.Request) {
 }
 
 // quotaRateCaller approves a per-call rate of an agent or an MCP tool: the
-// agent of that ID and protocol, or a trusted server of that ID granting
-// that tool, at its current endpoint.
+// agent of that ID and protocol, a trusted server of that ID granting that
+// tool, at its current endpoint, or a tool the gateway's own server serves.
 func (s *Server) quotaRateCaller(r *http.Request, rate config.QuotaRate) bool {
 	switch rate.Unit {
 	case config.QuotaUnitAgentCall:
@@ -608,6 +613,9 @@ func (s *Server) quotaRateCaller(r *http.Request, rate config.QuotaRate) bool {
 			}
 		}
 	case config.QuotaUnitToolCall:
+		if c := s.current(r); rate.ProviderID == config.GatewayMCPServerID && gatewayToolsOn(c) {
+			return rate.Connection == config.QuotaToolConnection(*gatewayToolsTrust()) && slices.Contains(gatewayToolNames(c), rate.Model)
+		}
 		var trust *config.MCPExecutionServer
 		for i := range s.base.MCPExecution.Servers {
 			if s.base.MCPExecution.Servers[i].ID == rate.ProviderID {

@@ -121,7 +121,11 @@ func (s *Server) snapshotOf(tools, unsupported []mcpclient.Tool) []store.MCPSnap
 		if utf8.RuneCountInString(desc) > 300 {
 			desc = string([]rune(desc)[:300])
 		}
-		tool := store.MCPSnapshotTool{Name: t.Name, Description: desc, SchemaSHA256: schemaHash(t.InputSchema), Unsupported: unsupported}
+		// The annotations are there only when the session read them
+		// (mcp_request_replay); the snapshot of a session without them is
+		// what it was before.
+		hints := t.Hints()
+		tool := store.MCPSnapshotTool{Name: t.Name, Description: desc, SchemaSHA256: schemaHash(t.InputSchema), Unsupported: unsupported, ReadOnlyHint: hintValue(hints.ReadOnly), DestructiveHint: hintValue(hints.Destructive)}
 		if scan {
 			tool.Findings = mcpToolFindings(t.Name, t.Description)
 		}
@@ -203,6 +207,11 @@ func (s *Server) managedProblem(w http.ResponseWriter, r *http.Request, err erro
 func (s *Server) validManaged(w http.ResponseWriter, id, name, endpoint, auth string) bool {
 	if !managedID.MatchString(id) {
 		problem(w, 400, "invalid_mcp_server", "ID must be lowercase, 2-64 characters")
+		return false
+	}
+	if id == config.GatewayMCPServerID {
+		// The gateway's own MCP server answers at this ID (management_mcp).
+		problem(w, 409, "mcp_server_exists", "This ID is reserved for the gateway's own MCP tools")
 		return false
 	}
 	for _, b := range s.base.MCP {
@@ -414,6 +423,13 @@ func (s *Server) testMCPManaged(w http.ResponseWriter, r *http.Request) {
 	headers.Set("traceparent", telemetry.FromContext(r.Context()).Child().Traceparent())
 	mcp := mcpclient.New(trust.EndpointURL, credential, client, headers)
 	mcp.SetMode(s.mcpUpstreamMode(r, trust))
+	// The review sees the variant every call will get: with mcp_apps on,
+	// the one a server lists to a host that declares MCP Apps (mcp_apps.go).
+	declared := s.current(r).Features["mcp_apps"]
+	mcp.SetApps(declared)
+	// With mcp_request_replay the review also sees, and approves, each
+	// tool's annotations, which a replayed call is checked against.
+	mcp.SetHints(mcpReplayOn(s.current(r)))
 	defer mcp.Close(ctx)
 	if err = mcp.Initialize(ctx); err != nil {
 		s.mcpUpstreamProblem(w, r, err, "MCP initialization failed (private or unreachable address, wrong URL, or unsupported profile)")
@@ -432,7 +448,7 @@ func (s *Server) testMCPManaged(w http.ResponseWriter, r *http.Request) {
 		s.managedProblem(w, r, err)
 		return
 	}
-	corekit.WriteManagedJSON(w, 200, map[string]any{"snapshot_id": id, "tools": snapshot, "protocol_version": mcp.Negotiated(), "protocol_fallback": mcp.Fallback()})
+	corekit.WriteManagedJSON(w, 200, map[string]any{"snapshot_id": id, "tools": snapshot, "protocol_version": mcp.Negotiated(), "protocol_fallback": mcp.Fallback(), "mcp_apps_declared": declared})
 }
 
 func (s *Server) approveMCPManaged(w http.ResponseWriter, r *http.Request) {

@@ -67,6 +67,9 @@ func (s *Store) PrepareManagedKeyRotation(ctx context.Context, in PrepareManaged
 	if e != nil {
 		return out, e
 	}
+	if e = refuseGatewayToolScope(key.scopes, in.RefuseScopes); e != nil {
+		return out, e
+	}
 	if e = keySecurityAction(ctx, tx, key.team, "scheduled_key_rotation"); e != nil {
 		return out, e
 	}
@@ -155,6 +158,9 @@ func (s *Store) ConfirmManagedKeyRotation(ctx context.Context, in ConfirmManaged
 	defer tx.Rollback(ctx)
 	key, e := lockRotationKey(ctx, tx, in.KeyID, in.UserID)
 	if e != nil {
+		return out, e
+	}
+	if e = refuseGatewayToolScope(key.scopes, in.RefuseScopes); e != nil {
 		return out, e
 	}
 	if e = keySecurityAction(ctx, tx, key.team, "scheduled_key_rotation"); e != nil {

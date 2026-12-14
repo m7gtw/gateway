@@ -19,6 +19,19 @@ import (
 
 type SCIMGroup = identityrepo.SCIMGroup
 
+// SCIMTeamSync is the team sync a SCIM group change runs in its own
+// transaction (syncSCIMGroupTeams).
+type SCIMTeamSync = identityrepo.SCIMTeamSync
+
+// scimGroupIdentity is the name a group's idp: memberships carry: its
+// externalId, or its displayName when the IdP sent none.
+func scimGroupIdentity(externalID, displayName string) string {
+	if externalID != "" {
+		return externalID
+	}
+	return displayName
+}
+
 var (
 	ErrSCIMGroupConflict = identityrepo.ErrSCIMGroupConflict
 	ErrSCIMGroupNotFound = identityrepo.ErrSCIMGroupNotFound
@@ -114,7 +127,7 @@ func uniqueSorted(in []string) []string {
 	return out
 }
 
-func (s *Store) CreateSCIMGroup(ctx context.Context, displayName, externalID string, members []string, requestID string) (SCIMGroup, error) {
+func (s *Store) CreateSCIMGroup(ctx context.Context, displayName, externalID string, members []string, requestID string, sync *SCIMTeamSync) (SCIMGroup, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return SCIMGroup{}, err
@@ -137,6 +150,9 @@ func (s *Store) CreateSCIMGroup(ctx context.Context, displayName, externalID str
 	if err = setSCIMGroupMembers(ctx, tx, id, members); err != nil {
 		return SCIMGroup{}, err
 	}
+	if err = syncSCIMGroupTeams(ctx, tx, sync, id, []string{scimGroupIdentity(externalID, displayName)}, nil, members, requestID); err != nil {
+		return SCIMGroup{}, err
+	}
 	if err = s.auditIdentity(ctx, tx, "scim_group_create", id, requestID); err != nil {
 		return SCIMGroup{}, err
 	}
@@ -148,8 +164,9 @@ func (s *Store) CreateSCIMGroup(ctx context.Context, displayName, externalID str
 }
 
 // UpdateSCIMGroup applies a PUT (members non-nil replaces them) or the
-// operations of a PATCH (add and remove).
-func (s *Store) UpdateSCIMGroup(ctx context.Context, id string, displayName *string, members []string, add, remove []string, requestID string) (SCIMGroup, error) {
+// operations of a PATCH (add and remove), and the team sync, if any, of
+// every user it touched in the same transaction.
+func (s *Store) UpdateSCIMGroup(ctx context.Context, id string, displayName *string, members []string, add, remove []string, requestID string, sync *SCIMTeamSync) (SCIMGroup, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return SCIMGroup{}, err
@@ -194,6 +211,16 @@ func (s *Store) UpdateSCIMGroup(ctx context.Context, id string, displayName *str
 	if err = setSCIMGroupMembers(ctx, tx, id, next); err != nil {
 		return SCIMGroup{}, err
 	}
+	// A new displayName is a new identity only for a group without an
+	// externalId (scimGroupIdentity): its memberships then carry a new tag,
+	// and every member is synced.
+	identities := []string{scimGroupIdentity(current.ExternalID, current.DisplayName)}
+	if displayName != nil {
+		identities = append(identities, scimGroupIdentity(current.ExternalID, *displayName))
+	}
+	if err = syncSCIMGroupTeams(ctx, tx, sync, id, identities, current.Members, next, requestID); err != nil {
+		return SCIMGroup{}, err
+	}
 	if _, err = tx.Exec(ctx, `UPDATE gateway_scim_groups SET updated_at=clock_timestamp() WHERE id=$1`, id); err != nil {
 		return SCIMGroup{}, err
 	}
@@ -207,18 +234,23 @@ func (s *Store) UpdateSCIMGroup(ctx context.Context, id string, displayName *str
 	return g, tx.Commit(ctx)
 }
 
-func (s *Store) DeleteSCIMGroup(ctx context.Context, id, requestID string) error {
+// DeleteSCIMGroup deletes a group and runs the team sync, if any, of its
+// members in the same transaction.
+func (s *Store) DeleteSCIMGroup(ctx context.Context, id, requestID string, sync *SCIMTeamSync) error {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback(ctx)
-	tag, err := tx.Exec(ctx, `DELETE FROM gateway_scim_groups WHERE id=$1`, id)
+	current, err := scanSCIMGroup(tx.QueryRow(ctx, `SELECT `+scimGroupColumns+` FROM gateway_scim_groups g WHERE g.id=$1 FOR UPDATE`, id))
 	if err != nil {
 		return err
 	}
-	if tag.RowsAffected() == 0 {
-		return ErrSCIMGroupNotFound
+	if _, err = tx.Exec(ctx, `DELETE FROM gateway_scim_groups WHERE id=$1`, id); err != nil {
+		return err
+	}
+	if err = syncSCIMGroupTeams(ctx, tx, sync, "", []string{scimGroupIdentity(current.ExternalID, current.DisplayName)}, current.Members, nil, requestID); err != nil {
+		return err
 	}
 	if err = s.auditIdentity(ctx, tx, "scim_group_delete", id, requestID); err != nil {
 		return err

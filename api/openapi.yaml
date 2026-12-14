@@ -5003,7 +5003,8 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
-          $ref: '#/components/responses/Forbidden'
+          description: "Forbidden. rotation_forbidden: the key holds mcp:management or mcp:artifacts, which let it act as its owner on the gateway's own tools, and the session is not a global administrator without a custom role (a delegated keys:rotate or an organization admin included). Decided after the session's reach: a key outside it is the 404 of a missing key, whatever it holds."
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
         '404':
           description: Feature/managed key/override not found, or key outside current scope.
         '409':
@@ -5116,7 +5117,8 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
-          $ref: '#/components/responses/Forbidden'
+          description: "Forbidden. rotation_forbidden: the key holds mcp:management or mcp:artifacts, which let it act as its owner on the gateway's own tools, and the session is not a global administrator without a custom role (a delegated keys:rotate or an organization admin included). Decided after the session's reach: a key outside it is the 404 of a missing key, whatever it holds."
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
         '404':
           description: Feature/managed key/override not found, or key outside current scope.
         '409':
@@ -7867,9 +7869,10 @@ paths:
       tags: [Request logs]
       operationId: replayRequest
       security: [{adminSession: []}]
-      description: "Request replay (flag request_replay, off by default; requires content_capture, span_store and evaluation_tracing). Sends the captured sent view of a stored request (the request after the input guardrails, as the capture policy kept it) again as a new request: a new request ID and trace, origin replay, parent_request_id the request it replays, and a link both ways (replays on GET /traces/{trace_id}; replay_of on the replay's request span). The new request runs under the operator's own identity in the request's team (key ID replay:<team>:<user>, the console user as principal and key owner), so rate limits, quotas, budgets, guardrails, capture, the ledger and cost are the operator's and the team's, never the original caller's key; it is answered in one piece (stream is cleared) and it spends. Requires a console session with CSRF (never the shared API token or a scoped credential), requests:replay (administrator, organization admin, team administrator; a custom role ceiling can withhold it), content_sent:read of the request's team, and that the session may run calls as that team. The read of the captured content is audited (content_capture.read, view:replay) before anything is decrypted, and the replay itself as request.replay in the identity audit. Covers Chat Completions, Messages and Responses requests. A JSON body is optional: team_id names the team when two teams the session reads have a request with this ID (counted in the query, however many records each has), and capture_id the record when one team used the ID more than once."
+      description: "Request replay (flag request_replay, off by default; requires content_capture, span_store and evaluation_tracing). Sends the captured sent view of a stored request (the request after the input guardrails, as the capture policy kept it) again as a new request: a new request ID and trace, origin replay, parent_request_id the request it replays, and a link both ways (replays on GET /traces/{trace_id}; replay_of on the replay's request span). The new request runs under the operator's own identity in the request's team (key ID replay:<team>:<user>, the console user as principal and key owner), so rate limits, quotas, budgets, guardrails, capture, the ledger and cost are the operator's and the team's, never the original caller's key; it is answered in one piece (stream is cleared) and it spends. Requires a console session with CSRF (never the shared API token or a scoped credential), requests:replay (administrator, organization admin, team administrator; a custom role ceiling can withhold it), content_sent:read of the request's team, and that the session may run calls as that team. The read of the captured content is audited (content_capture.read, view:replay) before anything is decrypted, and the replay itself as request.replay in the identity audit. Covers Chat Completions, Messages and Responses requests and, with flag mcp_request_replay (Enterprise, off by default; requires request_replay and mcp_execution; plan right mcp_request_replay), recorded MCP operations: tools/list, resources/list and resources/read always, and tools/call only of a tool its server declares read-only (readOnlyHint true) and not destructive (destructiveHint not true), both in the annotations recorded with the call and in the tool as the server lists it now (and, for a console-managed server, as its approved snapshot pins them); anything else is refused with content_not_replayable and the reason before the server sees a call. An MCP replay runs through the MCP execution path as the operator's request in the team (today's grants, quarantine, guardrails, the execution trail, rate limits and MCP slots); an operation on the gateway's own server m7gtw (management_mcp) runs as the operator's console user, through that user's role and team checks, and its read tools replay (readOnlyHint true) while its proposal tools never do; its output is the tool's text, the names a listing returned, or the number and size of app documents read, never a document. A JSON body is optional: team_id names the team when two teams the session reads have a request with this ID (counted in the query, however many records each has), and capture_id the record when one team used the ID more than once. An Idempotency-Key header makes the replay safe to retry: a second replay with the same key by the same operator in the same team within 24 hours is refused with replay_already_attempted and sends nothing, whatever the first one's outcome, except a replay that sent nothing (503 replay_unavailable, or a connection dropped before it), which releases the key; only a digest of the key is kept, for 24 hours, and it is removed with its team's deletion or an end-user deletion that erases the request it names. A recorded MCP operation keeps the page of an artifact_publish by size only, and the steps of a code mode run are not recorded."
       parameters:
         - {name: id, in: path, required: true, schema: {type: string, pattern: '^[A-Za-z0-9._:-]{1,128}$'}}
+        - {name: Idempotency-Key, in: header, required: false, description: "1 to 128 visible ASCII characters; a key the operator already used in the team within 24 hours is refused with 409 replay_already_attempted and nothing is sent", schema: {type: string, minLength: 1, maxLength: 128, pattern: '^[!-~]{1,128}$'}}
       requestBody:
         required: false
         content:
@@ -7901,18 +7904,18 @@ paths:
                   trace_id: {type: string}
                   status: {type: integer}
                   origin: {type: string, enum: [replay]}
-                  output: {type: string, maxLength: 16384, description: "The answer's text, when the replay was answered"}
+                  output: {type: string, maxLength: 16384, description: "The answer's text, when the replay was answered; for an MCP operation the tool's text, the names a listing returned, or the number and size of the app documents read, never a document"}
                   error:
                     type: object
                     properties:
                       code: {type: string}
                       message: {type: string}
-        '400': {description: "invalid_request_id or invalid_request"}
+        '400': {description: "invalid_request_id, invalid_request or invalid_idempotency_key"}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {description: "role_forbidden (no requests:replay, the shared token, a scoped credential), content_read_forbidden (no content_sent:read of the team), team_forbidden or a missing CSRF token"}
-        '404': {description: "request_replay, content_capture or evaluation_tracing disabled, or not in the team's plan (feature_disabled)"}
-        '409': {description: "content_not_captured (no captured record of this request among the teams the session reads: nothing is invented), content_not_replayable (the record keeps no sent view, was cut at max_bytes, holds images or audio kept apart from the body, or is not a Chat Completions, Messages or Responses request; the message says which) or replay_team_required"}
-        '503': {description: "storage_unavailable, encryption_unavailable or replay_unavailable"}
+        '404': {description: "request_replay, content_capture or evaluation_tracing disabled, or not in the team's plan; for an MCP operation, mcp_request_replay disabled or not in the team's plan (feature_disabled)"}
+        '409': {description: "content_not_captured (no captured record of this request among the teams the session reads: nothing is invented), content_not_replayable (the record keeps no sent view, was cut at max_bytes, holds images or audio kept apart from the body, or is another kind of request; for an MCP tool call, a tool not declared read-only or declared destructive when it was called or now, annotations changed since the call or the review, a tool generated from an API description, or arguments the stored content redaction rewrote (arguments were redacted at capture); the message says which), replay_team_required or replay_already_attempted (the Idempotency-Key was used before; nothing was sent)"}
+        '503': {description: "storage_unavailable, encryption_unavailable or replay_unavailable (the replay could not be dispatched: nothing was sent, and its Idempotency-Key is released)"}
   /api/v1/admin/traces:
     get:
       tags: [Request logs]
@@ -13106,6 +13109,86 @@ paths:
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/FeatureDisabled'}
         '503': {description: storage_unavailable}
+  /api/v1/admin/response-headers/settings:
+    get:
+      tags: [Infrastructure]
+      operationId: responseHeadersSettings
+      security: [{adminSession: []}]
+      description: "Response header settings (server.response_headers). Requires config:read. The block in force (response_headers), the stored override or null, the YAML block (yaml), the source of each part (default, yaml or console; a part the YAML leaves false reports default, its value) and the current control version for an update. A change applies from the next request on every replica after its configuration refresh, with no restart."
+      responses:
+        '200':
+          description: Effective settings and their sources; no-store.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [version, response_headers, override, yaml, sources, restart_required, applies_to]
+                properties:
+                  version: {type: integer, minimum: 0}
+                  response_headers: {$ref: '#/components/schemas/ResponseHeadersPolicy'}
+                  override:
+                    anyOf:
+                      - {$ref: '#/components/schemas/ResponseHeadersPolicy'}
+                      - {type: 'null'}
+                  yaml: {$ref: '#/components/schemas/ResponseHeadersPolicy'}
+                  sources:
+                    type: object
+                    additionalProperties: {type: string, enum: [default, yaml, console]}
+                  restart_required: {type: boolean, const: false}
+                  applies_to: {type: string, const: next_request}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '503': {description: Configuration storage unavailable.}
+    put:
+      tags: [Infrastructure]
+      operationId: setResponseHeadersSettings
+      security: [{adminSession: []}]
+      description: "Save the whole server.response_headers block as an override (global features:manage, CSRF, the version read, atomic audit response_headers.set). Every part is required and a boolean; stream_cost and body_cost require cost. Applies from the next request on every replica after its configuration refresh. Idempotent: saving the block already stored changes nothing (no version, no audit row), whatever version it carries, so a retried save is recorded once."
+      parameters:
+        - {$ref: '#/components/parameters/CSRFToken'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [version, response_headers]
+              properties:
+                version: {type: integer, minimum: 0}
+                response_headers: {$ref: '#/components/schemas/ResponseHeadersPolicy'}
+      responses:
+        '204': {description: "Block committed with version and audit, or already stored."}
+        '400': {description: "invalid_response_headers_settings: a missing, extra, null or non-boolean part, or stream_cost or body_cost without cost, named in the message", content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {description: Current control version does not match and the block differs from the stored one; no mutation committed.}
+        '503': {description: Configuration storage unavailable.}
+    delete:
+      tags: [Infrastructure]
+      operationId: revertResponseHeadersSettings
+      security: [{adminSession: []}]
+      description: "Remove the override and return to the YAML server.response_headers block (global features:manage, CSRF, the version read, audit response_headers.revert). With no override stored it changes nothing and answers 204."
+      parameters:
+        - {$ref: '#/components/parameters/CSRFToken'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [version]
+              properties:
+                version: {type: integer, minimum: 0}
+      responses:
+        '204': {description: "Override removed with version and audit, or none was stored."}
+        '400': {description: "invalid_response_headers_settings: a body other than the version alone; invalid_request for a body that is not one JSON object", content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {description: Current control version does not match; no mutation committed.}
+        '503': {description: Configuration storage unavailable.}
   /api/v1/admin/queues:
     get:
       tags: [Infrastructure]
@@ -14162,9 +14245,595 @@ paths:
                   tools: {type: array, items: {$ref: '#/components/schemas/MCPSnapshotTool'}}
                   protocol_version: {type: string, enum: ['2025-11-25', '2026-07-28'], description: "MCP revision the test negotiated"}
                   protocol_fallback: {type: string, description: "Empty, legacy_server or server_advertised: why an auto test used 2025-11-25"}
+                  mcp_apps_declared: {type: boolean, description: "Whether the test declared the MCP Apps extension to the server: true while the mcp_apps flag is on, as every call then does. A server may list other tools either way, so turning mcp_apps on or off can show drift on a reviewed server; test and review again after changing it"}
         '404': {description: "Feature disabled or server not found"}
         '502': {description: "mcp_upstream_unauthorized, mcp_upstream_unreachable or mcp_upstream_failed (private address, wrong URL or unsupported profile)"}
         '504': {description: "mcp_upstream_timeout"}
+  /api/v1/admin/mcp/apps/settings:
+    get:
+      tags: [MCP administration]
+      operationId: mcpAppsSettings
+      security: [{adminSession: []}]
+      description: "MCP Apps content policy (mcp_execution.apps). Requires mcp_apps and config:read. The policy in force (apps), the stored override or null, the YAML base with defaults (yaml), the source of each setting (default, yaml or console) and the current control version for an update. A change applies from the next request, with no restart."
+      responses:
+        '200':
+          description: Effective settings and their sources; no-store.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [version, apps, override, yaml, sources, restart_required, applies_to]
+                properties:
+                  version: {type: integer, minimum: 0}
+                  apps: {$ref: '#/components/schemas/MCPAppsConfig'}
+                  override:
+                    anyOf:
+                      - {$ref: '#/components/schemas/MCPAppsConfig'}
+                      - {type: 'null'}
+                  yaml: {$ref: '#/components/schemas/MCPAppsConfig'}
+                  sources:
+                    type: object
+                    additionalProperties: {type: string, enum: [default, yaml, console]}
+                  restart_required: {type: boolean, const: false}
+                  applies_to: {type: string, const: next_request}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/FeatureDisabled'}
+        '503': {description: Configuration storage unavailable.}
+    put:
+      tags: [MCP administration]
+      operationId: setMCPAppsSettings
+      security: [{adminSession: []}]
+      description: "Save the whole MCP Apps content policy as an override (mcp_apps, global features:manage, CSRF, the version read, atomic audit mcp_apps.set). Every member is required; extra, null or out-of-bound members are refused with the setting named. Applies from the next request on every replica after its configuration refresh; a request already running keeps the policy it started with. Idempotent: saving the policy already stored changes nothing (no version, no audit row), whatever version it carries, so a retried save is recorded once."
+      parameters:
+        - {$ref: '#/components/parameters/CSRFToken'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [version, apps]
+              properties:
+                version: {type: integer, minimum: 0}
+                apps: {$ref: '#/components/schemas/MCPAppsConfig'}
+      responses:
+        '204': {description: "Policy committed with version and audit, or already stored."}
+        '400': {description: "invalid_mcp_apps_settings: a missing, extra, null or out-of-bound setting, named in the message"}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/FeatureDisabled'}
+        '409': {description: Current control version does not match and the policy differs from the stored one; no mutation committed.}
+        '503': {description: Configuration storage unavailable.}
+    delete:
+      tags: [MCP administration]
+      operationId: revertMCPAppsSettings
+      security: [{adminSession: []}]
+      description: "Remove the override and return to the YAML mcp_execution.apps block (mcp_apps, global features:manage, CSRF, the version read, audit mcp_apps.revert). With no override stored it changes nothing and answers 204."
+      parameters:
+        - {$ref: '#/components/parameters/CSRFToken'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [version]
+              properties:
+                version: {type: integer, minimum: 0}
+      responses:
+        '204': {description: "Override removed with version and audit, or none was stored."}
+        '400': {description: "invalid_mcp_apps_settings: a body other than the version alone, such as a missing or negative version or an apps member; invalid_request for a body that is not one JSON object", content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/FeatureDisabled'}
+        '409': {description: Current control version does not match; no mutation committed.}
+        '503': {description: Configuration storage unavailable.}
+  /api/v1/admin/artifacts:
+    get:
+      tags: [MCP administration]
+      operationId: listArtifacts
+      security: [{adminSession: []}]
+      description: "The artifacts library (artifacts, Enterprise): the pages the signed-in console user may open, newest first, as metadata only. view mine (the user's own, the default), shared (pages others own that the user may open: invited, the page's team, or its organization) or managed (every page the session manages: a global administrator every page, an organization admin its organization's; needs artifacts:manage). q matches titles, case folded, among the pages the session may open. A page of another organization is never listed, counted or found. Requires artifacts and session:read."
+      parameters:
+        - {name: view, in: query, required: false, schema: {type: string, enum: [mine, shared, managed, all]}, description: "mine (default), shared, managed, or all (mine and shared; the default with q)"}
+        - {name: q, in: query, required: false, schema: {type: string, maxLength: 200}}
+        - {name: limit, in: query, required: false, schema: {type: integer, minimum: 1, maximum: 200, default: 50}}
+      responses:
+        '200':
+          description: Pages; no-store.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [artifacts, view]
+                properties:
+                  artifacts: {type: array, items: {$ref: '#/components/schemas/Artifact'}}
+                  view: {type: string}
+        '400': {description: "invalid_view, invalid_limit or invalid_query", content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {description: "permission_denied: the managed view without artifacts:manage", content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '404': {$ref: '#/components/responses/FeatureDisabled'}
+        '503': {description: Artifact storage unavailable.}
+  /api/v1/admin/artifacts/settings:
+    get:
+      tags: [MCP administration]
+      operationId: artifactsSettings
+      security: [{adminSession: []}]
+      description: "Artifacts settings (artifacts). Requires artifacts and config:read. The policy in force (artifacts), the stored override or null, the YAML base with defaults (yaml), the source of each setting (default, yaml or console), the storage (read at start: a change of artifacts.storage needs a restart); with global features:manage only, since they span every organization, the ID of the store it reaches, the object store's objects still to delete (pending), those whose deletion failed, those left in a store the gateway no longer configures (orphaned) and the pages whose object is in such a store (other_store_pages); the tools, the key scope, the endpoint and the control version for an update. A change applies from the next request, with no restart."
+      responses:
+        '200':
+          description: Effective settings and their sources; no-store.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [version, artifacts, override, yaml, sources, storage, tools, scope, endpoint, restart_required, applies_to]
+                properties:
+                  version: {type: integer, minimum: 0}
+                  artifacts: {$ref: '#/components/schemas/ArtifactsPolicy'}
+                  override:
+                    anyOf:
+                      - {$ref: '#/components/schemas/ArtifactsPolicy'}
+                      - {type: 'null'}
+                  yaml: {$ref: '#/components/schemas/ArtifactsPolicy'}
+                  sources:
+                    type: object
+                    additionalProperties: {type: string, enum: [default, yaml, console]}
+                  storage:
+                    type: object
+                    additionalProperties: false
+                    required: [location, engine, restart_required]
+                    properties:
+                      location: {type: string, enum: [database, object_store]}
+                      engine: {type: string, description: "s3, gcs or azure_blob with object_store; empty with database"}
+                      store: {type: string, description: "With features:manage only. The ID of the bucket or container the configuration reaches, the same for every spelling of it (32 hex digits); empty with database. Objects and pages are recorded with it."}
+                      restart_required: {type: boolean, const: true}
+                  objects:
+                    type: object
+                    description: "With features:manage only: counts of every organization's objects"
+                    additionalProperties: false
+                    required: [pending, failed, orphaned, other_store_pages]
+                    properties:
+                      pending: {type: integer, minimum: 0, description: "Objects the configured object store still has to delete: content an update replaced, a deleted page's content, or a write whose page was never committed"}
+                      failed: {type: integer, minimum: 0, description: "Of those, the ones whose deletion failed at least once; the sweep retries them every minute"}
+                      orphaned: {type: integer, minimum: 0, description: "Objects of an object store the gateway no longer configures (another bucket, or location database): never deleted from another store nor dropped; an operator deletes them in that store, or adopts them once copied (POST /api/v1/admin/artifacts/objects/adopt)"}
+                      other_store_pages: {type: integer, minimum: 0, description: "Pages whose object was written to a store the gateway no longer configures. They are read from the store configured now, so they open only once their objects were copied there; adopting that store binds them to it"}
+                  tools: {type: array, items: {type: string, enum: [artifact_publish, artifact_list, artifact_find, artifact_share, artifact_delete]}}
+                  scope: {type: string, const: 'mcp:artifacts'}
+                  endpoint: {type: string, description: "The gateway's own MCP server, /v1/mcp/servers/m7gtw/mcp, absolute when mcp_execution.ingress.public_url is set"}
+                  restart_required: {type: boolean, const: false}
+                  applies_to: {type: string, const: next_request}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/FeatureDisabled'}
+        '503': {description: Configuration storage unavailable.}
+    put:
+      tags: [MCP administration]
+      operationId: setArtifactsSettings
+      security: [{adminSession: []}]
+      description: "Save the whole artifacts policy as an override (artifacts, global features:manage, CSRF, the version read, atomic audit artifacts.set). In the same transaction, the stored public links the policy no longer allows (public_links off, or a cap below public) are revoked, each audited as artifacts.public_link_revoked, so turning it back revives none; DELETE does the same for the YAML block it returns to. Every member is required; extra, null or out-of-bound members are refused with the setting named. artifacts.storage is not part of it: it is read at start. Applies from the next request on every replica after its configuration refresh. Idempotent: saving the policy already stored changes nothing (no version, no audit row), whatever version it carries."
+      parameters:
+        - {$ref: '#/components/parameters/CSRFToken'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [version, artifacts]
+              properties:
+                version: {type: integer, minimum: 0}
+                artifacts: {$ref: '#/components/schemas/ArtifactsPolicy'}
+      responses:
+        '204': {description: "Policy committed with version and audit, or already stored."}
+        '400': {description: "invalid_artifacts_settings: a missing, extra, null or out-of-bound setting, named in the message", content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/FeatureDisabled'}
+        '409': {description: Current control version does not match and the policy differs from the stored one; no mutation committed.}
+        '503': {description: Configuration storage unavailable.}
+    delete:
+      tags: [MCP administration]
+      operationId: revertArtifactsSettings
+      security: [{adminSession: []}]
+      description: "Remove the override and return to the YAML artifacts block (artifacts, global features:manage, CSRF, the version read, audit artifacts.revert). With no override stored it changes nothing and answers 204."
+      parameters:
+        - {$ref: '#/components/parameters/CSRFToken'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [version]
+              properties:
+                version: {type: integer, minimum: 0}
+      responses:
+        '204': {description: "Override removed with version and audit, or none was stored."}
+        '400': {description: "invalid_artifacts_settings: a body other than the version alone", content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/FeatureDisabled'}
+        '409': {description: Current control version does not match; no mutation committed.}
+        '503': {description: Configuration storage unavailable.}
+  /api/v1/admin/artifacts/objects:
+    get:
+      tags: [MCP administration]
+      operationId: listArtifactObjects
+      security: [{adminSession: []}]
+      description: "The object store's objects waiting for deletion, of every store and every organization, oldest first, 200 a page (artifacts, global features:manage): each object's name, the ID of the store that holds it, its size in bytes (null for one recorded before sizes were), why it waits (write, replace or delete), its failed attempts and last error class, since when, and its state: pending or failed in the store configured now (deleted by the sweep, or at once with DELETE), or orphaned in a store the gateway no longer configures (deleted there by an operator, or adopted once copied). An object recorded before stores were has an empty store and belongs to the store configured now."
+      parameters:
+        - {name: cursor, in: query, required: false, schema: {type: string, maxLength: 600}, description: "The previous page's next"}
+      responses:
+        '200':
+          description: Objects; no-store.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [objects, store, other_stores, next]
+                properties:
+                  objects:
+                    type: array
+                    maxItems: 200
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [name, store, size_bytes, reason, attempts, last_error, since, state]
+                      properties:
+                        name: {type: string, maxLength: 512}
+                        store: {type: string}
+                        size_bytes: {anyOf: [{type: integer, minimum: 0}, {type: 'null'}]}
+                        reason: {type: string, enum: [write, replace, delete]}
+                        attempts: {type: integer, minimum: 0}
+                        last_error: {type: string, description: "A fixed class (credential, timeout, transport, rejected_<status>), never a URL or a credential"}
+                        since: {type: string, format: date-time}
+                        state: {type: string, enum: [pending, failed, orphaned]}
+                  store: {type: string, description: "The store configured now, empty with database"}
+                  other_stores:
+                    type: array
+                    maxItems: 100
+                    description: "The stores other than the one configured now that pages or objects waiting for deletion are recorded in, with how many of each: the stores to adopt once copied, or to clean up"
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [store, pages, objects]
+                      properties:
+                        store: {type: string}
+                        pages: {type: integer, minimum: 0}
+                        objects: {type: integer, minimum: 0}
+                  next: {anyOf: [{type: string}, {type: 'null'}], description: "The cursor of the next page, null on the last"}
+        '400': {description: "invalid_cursor", content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/FeatureDisabled'}
+        '503': {description: Artifact storage unavailable.}
+    delete:
+      tags: [MCP administration]
+      operationId: deleteArtifactObject
+      security: [{adminSession: []}]
+      description: "Delete one object waiting for deletion from the store configured now, at once instead of at the sweep (artifacts, global features:manage, CSRF), audited as artifacts.object_deleted. An object a page still holds stays in the store and its record is only forgotten (forgotten true), audited as artifacts.object_forgotten. The audit row is written in the statement that clears the record. Idempotent: an object already gone answers deleted and forgotten false."
+      parameters:
+        - {name: name, in: query, required: true, schema: {type: string, minLength: 1, maxLength: 512}, description: "The object's name, as the list gives it"}
+        - {$ref: '#/components/parameters/CSRFToken'}
+      responses:
+        '200':
+          description: Deleted, forgotten, or already gone.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [name, deleted, forgotten]
+                properties:
+                  name: {type: string}
+                  deleted: {type: boolean, description: "The object was deleted from the store"}
+                  forgotten: {type: boolean, description: "A page still holds the object: it stays in the store, and only its record was dropped"}
+        '400': {description: "invalid_object", content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/FeatureDisabled'}
+        '409': {description: "object_in_other_store: the object is in a store the gateway no longer configures (delete it there, or adopt it once copied); object_write_in_flight: a publish's write recorded less than five minutes ago, which may still commit", content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '503': {description: "Artifact storage unavailable, or object_store_unavailable: the store did not delete it (the attempt is recorded and the sweep retries it)."}
+  /api/v1/admin/artifacts/objects/adopt:
+    post:
+      tags: [MCP administration]
+      operationId: adoptArtifactObjects
+      security: [{adminSession: []}]
+      description: "Adopt another store's objects once an operator copied them to the store configured now (artifacts, global features:manage, CSRF): the pages and the objects waiting for deletion recorded in store are bound to the store configured now, a batch of 1,000 rows a transaction, each batch audited as artifacts.objects_adopted (target the store adopted, version the rows it bound). The pages then read from the store configured now as before, and the sweep deletes the adopted objects waiting for deletion from it (one never copied is already gone). Idempotent: a second call adopts nothing and writes nothing."
+      parameters:
+        - {$ref: '#/components/parameters/CSRFToken'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [store]
+              properties:
+                store: {type: string, pattern: '^[0-9a-f]{32}$', description: "The store to adopt, as the objects list gives it"}
+      responses:
+        '200':
+          description: Adopted.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [store, pages, objects]
+                properties:
+                  store: {type: string}
+                  pages: {type: integer, minimum: 0}
+                  objects: {type: integer, minimum: 0}
+        '400': {description: "invalid_store: not a store ID, or the store configured now", content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/FeatureDisabled'}
+        '409': {description: "no_object_store: artifacts.storage keeps content in the database", content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '503': {description: "Artifact storage unavailable; what was adopted stays, and the same call adopts the rest."}
+  /api/v1/admin/artifacts/{id}:
+    get:
+      tags: [MCP administration]
+      operationId: getArtifact
+      security: [{adminSession: []}]
+      description: "One page's metadata, when the signed-in user may open it: its owner, a manager, an invited user, a member of its team (team) or of its organization (organization, public), while its audience is within its caps. Anything else, a missing page included, is the same 404. Requires artifacts and session:read."
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, pattern: '^art_[0-9a-f]{24}$'}}
+      responses:
+        '200': {description: The page; no-store., content: {application/json: {schema: {$ref: '#/components/schemas/Artifact'}}}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {description: "not_found: no page, or one the user may not open; feature_disabled with artifacts off", content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '503': {description: Artifact storage unavailable.}
+    delete:
+      tags: [MCP administration]
+      operationId: deleteArtifact
+      security: [{adminSession: []}]
+      description: "Delete a page: its owner (artifacts:publish), a global administrator, or an organization admin for its organization's pages (artifacts:manage). Its links stop at once; its invitations and idempotency keys go with it; with an object store its object is deleted, and a failed deletion is retried by the sweep and reported by the settings. Audited as artifacts.delete. Anyone else, and a page already deleted, gets the 404 of a missing page. CSRF required."
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - {$ref: '#/components/parameters/CSRFToken'}
+      responses:
+        '200':
+          description: Deleted.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [id, deleted]
+                properties:
+                  id: {type: string}
+                  deleted: {type: boolean, const: true}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {description: "not_found: no page, or one the user may not delete", content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '503': {description: Artifact storage unavailable.}
+  /api/v1/admin/artifacts/{id}/sharing:
+    put:
+      tags: [MCP administration]
+      operationId: shareArtifact
+      security: [{adminSession: []}]
+      description: "Change who a page reaches: its owner with artifacts:share, or a manager (artifacts:manage), who may only narrow a page it does not own. visibility private (the owner and invited users), team, organization or public (a link anyone can open; refused with 403 public_links_disabled while artifacts.public_links is false). add_users and remove_users name console users of the page's organization by e-mail or user ID (400 unknown_user otherwise, the same for a user of another organization), at most artifacts.max_invites in all. A share over the audience cap of the page's organization or team is refused with 403 audience_over_cap. version, when sent, refuses a page changed since it was read (409). Audited as artifacts.share; a change that leaves the page as it was writes nothing. CSRF required."
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - {$ref: '#/components/parameters/CSRFToken'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                visibility: {type: string, enum: [private, team, organization, public]}
+                add_users: {type: array, maxItems: 1000, items: {type: string, maxLength: 320}}
+                remove_users: {type: array, maxItems: 1000, items: {type: string, maxLength: 320}}
+                version: {type: integer, minimum: 1}
+      responses:
+        '200': {description: The page as shared., content: {application/json: {schema: {$ref: '#/components/schemas/Artifact'}}}}
+        '400': {description: "invalid_visibility, unknown_user, too_many_invites or nothing_to_change", content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {description: "permission_denied, public_links_disabled, audience_over_cap or manager_widens", content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '404': {description: "not_found: no page, or one the user may not change", content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '409': {description: "version_conflict", content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '503': {description: Artifact storage unavailable.}
+  /artifacts/view/{id}:
+    get:
+      tags: [MCP administration]
+      operationId: viewArtifact
+      security: [{adminSession: []}]
+      description: "The artifact viewer (artifacts): a page, for a signed-in console user who may open it. The answer is a shell with no script of its own that frames the page twice (an outer srcdoc frame holding only a meta Content-Security-Policy, and an inner frame sandboxed with allow-scripts and no-referrer), so the page runs with an opaque origin, no network, no cookies, no forms, popups, top navigation or nested frames. A Markdown page is rendered as text, its HTML escaped, in a frame that runs no script. Without a session the answer is 401 with a link that continues (a link opened from another site arrives without the console's SameSite=Strict cookie); a missing page and one the user may not open are the same 404. Counted in gateway_artifact_views_total."
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: "The viewer. Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; base-uri 'none'; form-action 'none'; frame-src 'none'; frame-ancestors 'none'; sandbox allow-scripts. X-Frame-Options DENY, Referrer-Policy no-referrer, Cache-Control private, no-store."
+          content: {text/html: {schema: {type: string}}}
+        '401': {description: "No console session: a script-free page with a link to continue or sign in.", content: {text/html: {schema: {type: string}}}}
+        '404': {description: "No page, one the user may not open, or artifacts off.", content: {text/html: {schema: {type: string}}}}
+        '503': {description: Artifact storage or the object store unavailable.}
+  /artifacts/public/{token}:
+    get:
+      tags: [MCP administration]
+      operationId: viewPublicArtifact
+      security: []
+      description: "A public link (artifacts with artifacts.public_links): the page in the same viewer, without a session, while its visibility is public, public links are on and the caps of its organization and team still allow the public. Each view is counted on the page; at most artifacts.public_views_per_minute views per client (an IPv4 address or an IPv6 /64) per minute on each replica (429 with Retry-After past it); past 100,000 clients in a minute the oldest is forgotten, so a new one is never refused for that. The address is kept only in memory for the minute. A link revoked when public_links went off or a cap dropped below public never opens again. Anything else is the same 404."
+      parameters:
+        - {name: token, in: path, required: true, schema: {type: string, pattern: '^[0-9a-f]{64}$'}}
+      responses:
+        '200': {description: "The viewer, with the headers of viewArtifact.", content: {text/html: {schema: {type: string}}}}
+        '404': {description: "Not a public page now.", content: {text/html: {schema: {type: string}}}}
+        '429': {description: "Too many views from this address in the minute; Retry-After.", content: {text/html: {schema: {type: string}}}}
+        '503': {description: Artifact storage or the object store unavailable.}
+  /api/v1/admin/management-mcp/settings:
+    get:
+      tags: [MCP administration]
+      operationId: managementMCPSettings
+      security: [{adminSession: []}]
+      description: "Management MCP settings (management_mcp). Requires management_mcp and config:read. The policy in force (management_mcp), the stored override or null, the YAML base with defaults (yaml), the source of each setting (default, yaml or console), every management tool with its group and whether the policy offers it, the reserved server ID (m7gtw), the endpoint and the current control version for an update. A change applies from the next request, with no restart."
+      responses:
+        '200':
+          description: Effective settings and their sources; no-store.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [version, management_mcp, override, yaml, sources, tools, server_id, endpoint, restart_required, applies_to]
+                properties:
+                  version: {type: integer, minimum: 0}
+                  management_mcp: {$ref: '#/components/schemas/ManagementMCPPolicy'}
+                  override:
+                    anyOf:
+                      - {$ref: '#/components/schemas/ManagementMCPPolicy'}
+                      - {type: 'null'}
+                  yaml: {$ref: '#/components/schemas/ManagementMCPPolicy'}
+                  sources:
+                    type: object
+                    additionalProperties: {type: string, enum: [default, yaml, console]}
+                  tools:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [name, group, offered]
+                      properties:
+                        name: {type: string}
+                        group: {type: string, enum: [read, propose]}
+                        offered: {type: boolean, description: "Whether the policy offers the tool; a key's user still gets it only where the user's role passes the admin route it wraps"}
+                  server_id: {type: string, const: m7gtw}
+                  endpoint: {type: string, description: "The gateway's own MCP server, /v1/mcp/servers/m7gtw/mcp, absolute when mcp_execution.ingress.public_url is set"}
+                  restart_required: {type: boolean, const: false}
+                  applies_to: {type: string, const: next_request}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/FeatureDisabled'}
+        '503': {description: Configuration storage unavailable.}
+    put:
+      tags: [MCP administration]
+      operationId: setManagementMCPSettings
+      security: [{adminSession: []}]
+      description: "Save the whole management MCP policy as an override (management_mcp, global features:manage, CSRF, the version read, atomic audit management_mcp.set). Every member is required; extra, null or out-of-bound members are refused with the setting named. Applies from the next request on every replica after its configuration refresh. Idempotent: saving the policy already stored changes nothing (no version, no audit row), whatever version it carries, so a retried save is recorded once."
+      parameters:
+        - {$ref: '#/components/parameters/CSRFToken'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [version, management_mcp]
+              properties:
+                version: {type: integer, minimum: 0}
+                management_mcp: {$ref: '#/components/schemas/ManagementMCPPolicy'}
+      responses:
+        '204': {description: "Policy committed with version and audit, or already stored."}
+        '400': {description: "invalid_management_mcp_settings: a missing, extra, null or out-of-bound setting, named in the message"}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/FeatureDisabled'}
+        '409': {description: Current control version does not match and the policy differs from the stored one; no mutation committed.}
+        '503': {description: Configuration storage unavailable.}
+    delete:
+      tags: [MCP administration]
+      operationId: revertManagementMCPSettings
+      security: [{adminSession: []}]
+      description: "Remove the override and return to the YAML management_mcp block (management_mcp, global features:manage, CSRF, the version read, audit management_mcp.revert). With no override stored it changes nothing and answers 204."
+      parameters:
+        - {$ref: '#/components/parameters/CSRFToken'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [version]
+              properties:
+                version: {type: integer, minimum: 0}
+      responses:
+        '204': {description: "Override removed with version and audit, or none was stored."}
+        '400': {description: "invalid_management_mcp_settings: a body other than the version alone; invalid_request for a body that is not one JSON object", content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/FeatureDisabled'}
+        '409': {description: Current control version does not match; no mutation committed.}
+        '503': {description: Configuration storage unavailable.}
+  /api/v1/admin/management-mcp/proposals:
+    get:
+      tags: [MCP administration]
+      operationId: listManagementMCPProposals
+      security: [{adminSession: []}]
+      description: "The changes the signed-in user's management MCP keys proposed and that wait for the user's decision, oldest first (at most 20; a user holds at most 20 pending proposals). Only the user's own, never another user's; a console sign-in only (an admin bearer gets 404). Requires management_mcp with management_mcp.writes propose and session:read."
+      responses:
+        '200':
+          description: Pending proposals; no-store.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, action, method, path, card, state, expires_at]
+                      properties:
+                        id: {type: string, pattern: '^askp_[0-9a-f]{32}$'}
+                        action: {type: string, enum: [key_create, key_revoke, team_create, budget_set, team_member_add, team_member_remove]}
+                        method: {type: string, enum: [POST, PUT]}
+                        path: {type: string}
+                        body: {type: object, additionalProperties: true}
+                        card: {type: object, additionalProperties: true, description: "What the change does: title, target, each field with its current and new value, notes"}
+                        state: {type: string, const: pending}
+                        expires_at: {type: string, format: date-time}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/FeatureDisabled'}
+        '503': {description: Proposal storage unavailable.}
+  /api/v1/admin/management-mcp/proposals/{id}/confirm:
+    post:
+      tags: [MCP administration]
+      operationId: confirmManagementMCPProposal
+      security: [{adminSession: []}]
+      description: 'Runs one management MCP proposal, once, as the confirming user. Only the user whose key made it can decide it, from a console sign-in (never an admin bearer or a key); another user''s proposal answers 404. The claim is atomic on the database: a second confirmation, a replay or a concurrent click answers 409 proposal_decided, and a proposal past its expiry on the database clock 410 proposal_expired. The stored request (the server built it from typed tool arguments) then runs through the existing admin route with this session, CSRF token and request ID <request_id>.ask-action, so that route authorizes it with the user''s live permissions and team scope, validates it, carries its version check and writes its own audit row; the claim itself is audited as management_mcp.<action>.confirm with this request''s ID. The answer is that route''s status and JSON (a created key''s secret appears here once, with no-store, never to the MCP client) plus proposal: id, action, state (executed or failed) and result_status; a 204 becomes 200. Requires management_mcp with management_mcp.writes propose and session:read, plus whatever the change''s own route requires.'
+      parameters:
+        - {in: path, name: id, required: true, schema: {type: string, pattern: '^askp_[0-9a-f]{32}$'}}
+        - {$ref: '#/components/parameters/CSRFToken'}
+      responses:
+        '200': {description: "Ran; the change's own answer plus proposal"}
+        '201': {description: "Ran and created a key or team; the change's own answer plus proposal"}
+        '400': {description: "The change's route refused the stored request (proposal state failed)"}
+        '403': {description: "CSRF check failed, or the change's route refused this user (proposal state failed)"}
+        '404': {description: "Feature or writes off, or no such proposal for this user"}
+        '409': {description: "proposal_decided, or the change's route reported a version conflict (proposal state failed)"}
+        '410': {description: "proposal_expired"}
+  /api/v1/admin/management-mcp/proposals/{id}/cancel:
+    post:
+      tags: [MCP administration]
+      operationId: cancelManagementMCPProposal
+      security: [{adminSession: []}]
+      description: 'Declines a management MCP proposal: nothing runs, the proposal becomes cancelled and the decision is audited as management_mcp.<action>.cancel. An expired proposal can still be cancelled. Only the user whose key made it, as for confirm; 409 proposal_decided once confirmed or cancelled. Requires management_mcp with management_mcp.writes propose and session:read.'
+      parameters:
+        - {in: path, name: id, required: true, schema: {type: string, pattern: '^askp_[0-9a-f]{32}$'}}
+        - {$ref: '#/components/parameters/CSRFToken'}
+      responses:
+        '200': {description: "Cancelled"}
+        '403': {description: "CSRF check failed"}
+        '404': {description: "Feature or writes off, or no such proposal for this user"}
+        '409': {description: "proposal_decided"}
   /api/v1/admin/mcp/managed-servers/{id}/approve:
     post:
       tags: [MCP administration]
@@ -14866,7 +15535,7 @@ paths:
                   minItems: 1
                   items:
                     type: string
-                  description: Explicit route:<capability>, route:models, route:* or mcp:read/mcp:execute scopes; metrics:read (the /metrics scrape with metrics_auth) only from a global administrator
+                  description: Explicit route:<capability>, route:models, route:* or mcp:read/mcp:execute scopes; metrics:read (the /metrics scrape with metrics_auth) mcp:management (the key acts as its owner on the management MCP tools) and mcp:artifacts (the key acts as its owner on the artifact tools) only from a global administrator without a custom role
                 allowed_source_cidrs:
                   $ref: '#/components/schemas/SourceCIDRList'
                   description: Optional independent source ceiling. Omitted or [] is unrestricted. May be staged while
@@ -14946,7 +15615,7 @@ paths:
       parameters:
         - {name: id, in: path, required: true, schema: {type: string, pattern: '^(vk|sa)_'}}
         - {$ref: '#/components/parameters/CSRFToken'}
-      description: Global admin binds, changes or clears the attribution owner of a managed key. Requires identity_ownership and the current owner_version. Affects only requests accepted afterwards; persisted events and durable receipts keep the owner captured at acceptance. Ownership never grants models, routes, membership or console roles. YAML key owners are changed in configuration.
+      description: Global admin binds, changes or clears the attribution owner of a managed key. Requires identity_ownership and the current owner_version. Affects only requests accepted afterwards; persisted events and durable receipts keep the owner captured at acceptance. Ownership never grants models, routes, membership or console roles; only together with the key scope mcp:management or mcp:artifacts does a key act as its owner on the gateway's own MCP tools, and the owner of a key that holds either scope is changed only by a global administrator without a custom role (403 owner_forbidden). YAML key owners are changed in configuration.
       requestBody:
         required: true
         content:
@@ -18324,6 +18993,14 @@ paths:
             X-Gateway-Provider: {schema: {type: string}}
             X-Gateway-Dropped-Parameters: {schema: {type: string}, description: "request_parameter_policy: comma-separated request fields the answering attempt removed (drop_parameters, unsupported_parameters drop); absent when none"}
             X-Gateway-Quota-Reservation: {schema: {type: string}, description: Server-generated admission reservation ID when a quota applies}
+            X-Gateway-Quota-Remaining-Tokens-Minute: {schema: {type: string}, description: "With server.response_headers.quota_remaining: the least the caller's own policies have left of tokens per minute (integer) after this request's reservation; every inference route the quota reserves and every priced call carries it"}
+            X-Gateway-Quota-Remaining-Tokens-Day: {schema: {type: string}, description: "With server.response_headers.quota_remaining: the least the caller's own policies have left of tokens per UTC day (integer) after this request's reservation; every inference route the quota reserves and every priced call carries it"}
+            X-Gateway-Quota-Remaining-USD-Day: {schema: {type: string}, description: "With server.response_headers.quota_remaining: the least the caller's own policies have left of a daily budget (US$ decimal) after this request's reservation; every inference route the quota reserves and every priced call carries it"}
+            X-Gateway-Quota-Remaining-USD-Week: {schema: {type: string}, description: "With server.response_headers.quota_remaining: the least the caller's own policies have left of a weekly budget (US$ decimal) after this request's reservation; every inference route the quota reserves and every priced call carries it"}
+            X-Gateway-Quota-Remaining-USD-Month: {schema: {type: string}, description: "With server.response_headers.quota_remaining: the least the caller's own policies have left of a monthly budget (US$ decimal) after this request's reservation; every inference route the quota reserves and every priced call carries it"}
+            X-Gateway-Quota-Remaining-USD-Quarter: {schema: {type: string}, description: "With server.response_headers.quota_remaining: the least the caller's own policies have left of a quarterly budget (US$ decimal) after this request's reservation; every inference route the quota reserves and every priced call carries it"}
+            X-Gateway-Quota-Remaining-USD-Year: {schema: {type: string}, description: "With server.response_headers.quota_remaining: the least the caller's own policies have left of a yearly budget (US$ decimal) after this request's reservation; every inference route the quota reserves and every priced call carries it"}
+            X-Gateway-Quota-Remaining-USD-Lifetime: {schema: {type: string}, description: "With server.response_headers.quota_remaining: the least the caller's own policies have left of a lifetime budget (US$ decimal) after this request's reservation; every inference route the quota reserves and every priced call carries it"}
           content:
             application/json:
               schema: {type: object, additionalProperties: true}
@@ -18332,7 +19009,7 @@ paths:
         '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
-        '422': {description: Protected request profile or approved exact rate is unsupported}
+        '422': {$ref: '#/components/responses/InferenceUnprocessable'}
         '502': {$ref: '#/components/responses/UpstreamError'}
         '503': {description: Local admission unavailable or shared quota storage/base unavailable before provider call}
         '504': {description: "request_timeout, or cache_miss_only_if_cached: with cache_only_requests, a cache-only request (Cache-Control: only-if-cached, or a key with cache_only) found no cached answer; X-Gateway-Cache is miss and no provider was called. Sent before any byte of a stream."}
@@ -18419,7 +19096,7 @@ paths:
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/FeatureDisabled'}
-        '422': {$ref: '#/components/responses/CapabilityUnsupported'}
+        '422': {$ref: '#/components/responses/InferenceUnprocessable'}
         '502': {$ref: '#/components/responses/UpstreamError'}
         '503': {$ref: '#/components/responses/Overloaded'}
         default: {$ref: '#/components/responses/OperationResponse'}
@@ -18867,7 +19544,7 @@ paths:
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/FeatureDisabled'}
-        '422': {$ref: '#/components/responses/CapabilityUnsupported'}
+        '422': {$ref: '#/components/responses/InferenceUnprocessable'}
         '502': {$ref: '#/components/responses/UpstreamError'}
         '503': {$ref: '#/components/responses/Overloaded'}
         default: {$ref: '#/components/responses/OperationResponse'}
@@ -18907,6 +19584,7 @@ paths:
                 stream: {type: boolean, default: false}
       responses:
         '429': {$ref: '#/components/responses/RateLimited'}
+        '422': {$ref: '#/components/responses/InferenceUnprocessable'}
         '200':
           description: Native Anthropic response or SSE stream
           content:
@@ -18953,6 +19631,7 @@ paths:
                 contents: {type: array, minItems: 1, items: {type: object}}
       responses:
         '429': {$ref: '#/components/responses/RateLimited'}
+        '422': {$ref: '#/components/responses/InferenceUnprocessable'}
         '200': {description: "Native Gemini JSON response"}
         '400': {$ref: '#/components/responses/GuardrailBadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
@@ -18994,6 +19673,7 @@ paths:
                 contents: {type: array, minItems: 1, items: {type: object}}
       responses:
         '429': {$ref: '#/components/responses/RateLimited'}
+        '422': {$ref: '#/components/responses/InferenceUnprocessable'}
         '200': {description: "Native Gemini SSE events", content: {text/event-stream: {schema: {type: string}}}}
         '400': {$ref: '#/components/responses/GuardrailBadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
@@ -19023,7 +19703,7 @@ paths:
         '400': {$ref: '#/components/responses/GuardrailBadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
-        '422': {$ref: '#/components/responses/CapabilityUnsupported'}
+        '422': {$ref: '#/components/responses/InferenceUnprocessable'}
         '502': {$ref: '#/components/responses/UpstreamError'}
         '503': {$ref: '#/components/responses/Overloaded'}
         default: {$ref: '#/components/responses/OperationResponse'}
@@ -19048,7 +19728,7 @@ paths:
         '400': {$ref: '#/components/responses/GuardrailBadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
-        '422': {$ref: '#/components/responses/CapabilityUnsupported'}
+        '422': {$ref: '#/components/responses/InferenceUnprocessable'}
         '502': {$ref: '#/components/responses/UpstreamError'}
         '503': {$ref: '#/components/responses/Overloaded'}
         default: {$ref: '#/components/responses/OperationResponse'}
@@ -19106,7 +19786,7 @@ paths:
         '400': {$ref: '#/components/responses/GuardrailBadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
-        '422': {$ref: '#/components/responses/CapabilityUnsupported'}
+        '422': {$ref: '#/components/responses/InferenceUnprocessable'}
         '502': {$ref: '#/components/responses/UpstreamError'}
         '503': {$ref: '#/components/responses/Overloaded'}
         default: {$ref: '#/components/responses/OperationResponse'}
@@ -19141,7 +19821,7 @@ paths:
         '400': {$ref: '#/components/responses/GuardrailBadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
-        '422': {$ref: '#/components/responses/CapabilityUnsupported'}
+        '422': {$ref: '#/components/responses/InferenceUnprocessable'}
         '502': {$ref: '#/components/responses/UpstreamError'}
         '503': {$ref: '#/components/responses/Overloaded'}
         default: {$ref: '#/components/responses/OperationResponse'}
@@ -19216,7 +19896,7 @@ paths:
         '400': {$ref: '#/components/responses/GuardrailBadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
-        '422': {$ref: '#/components/responses/CapabilityUnsupported'}
+        '422': {$ref: '#/components/responses/InferenceUnprocessable'}
         '502': {$ref: '#/components/responses/UpstreamError'}
         '503': {$ref: '#/components/responses/Overloaded'}
         default: {$ref: '#/components/responses/OperationResponse'}
@@ -19256,7 +19936,7 @@ paths:
         '400': {$ref: '#/components/responses/GuardrailBadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
-        '422': {$ref: '#/components/responses/CapabilityUnsupported'}
+        '422': {$ref: '#/components/responses/InferenceUnprocessable'}
         '502': {$ref: '#/components/responses/UpstreamError'}
         '503': {$ref: '#/components/responses/Overloaded'}
         default: {$ref: '#/components/responses/OperationResponse'}
@@ -19281,7 +19961,7 @@ paths:
         '400': {$ref: '#/components/responses/GuardrailBadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
-        '422': {$ref: '#/components/responses/CapabilityUnsupported'}
+        '422': {$ref: '#/components/responses/InferenceUnprocessable'}
         '502': {$ref: '#/components/responses/UpstreamError'}
         '503': {$ref: '#/components/responses/Overloaded'}
         default: {$ref: '#/components/responses/OperationResponse'}
@@ -19328,7 +20008,7 @@ paths:
         '400': {$ref: '#/components/responses/GuardrailBadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
-        '422': {$ref: '#/components/responses/CapabilityUnsupported'}
+        '422': {$ref: '#/components/responses/InferenceUnprocessable'}
         '502': {$ref: '#/components/responses/UpstreamError'}
         '503': {$ref: '#/components/responses/Overloaded'}
         default: {$ref: '#/components/responses/OperationResponse'}
@@ -19427,7 +20107,7 @@ paths:
         '404': {$ref: '#/components/responses/FeatureDisabled'}
         '413': {$ref: '#/components/responses/RequestTooLarge'}
         '415': {$ref: '#/components/responses/UnsupportedMediaType'}
-        '422': {$ref: '#/components/responses/CapabilityUnsupported'}
+        '422': {$ref: '#/components/responses/InferenceUnprocessable'}
         '502': {$ref: '#/components/responses/UpstreamError'}
         '503': {$ref: '#/components/responses/Overloaded'}
   /v1beta/decisions:
@@ -19505,7 +20185,7 @@ paths:
         '404': {$ref: '#/components/responses/FeatureDisabled'}
         '413': {$ref: '#/components/responses/RequestTooLarge'}
         '415': {$ref: '#/components/responses/UnsupportedMediaType'}
-        '422': {$ref: '#/components/responses/CapabilityUnsupported'}
+        '422': {$ref: '#/components/responses/InferenceUnprocessable'}
         '502': {$ref: '#/components/responses/UpstreamError'}
         '503': {$ref: '#/components/responses/Overloaded'}
   /v1beta/interactions:
@@ -19548,7 +20228,7 @@ paths:
         '404': {$ref: '#/components/responses/FeatureDisabled'}
         '413': {$ref: '#/components/responses/RequestTooLarge'}
         '415': {$ref: '#/components/responses/UnsupportedMediaType'}
-        '422': {$ref: '#/components/responses/CapabilityUnsupported'}
+        '422': {$ref: '#/components/responses/InferenceUnprocessable'}
         '429': {$ref: '#/components/responses/RateLimited'}
         '502': {$ref: '#/components/responses/UpstreamError'}
         '503': {$ref: '#/components/responses/Overloaded'}
@@ -19592,7 +20272,7 @@ paths:
         '404': {$ref: '#/components/responses/FeatureDisabled'}
         '413': {$ref: '#/components/responses/RequestTooLarge'}
         '415': {$ref: '#/components/responses/UnsupportedMediaType'}
-        '422': {$ref: '#/components/responses/CapabilityUnsupported'}
+        '422': {$ref: '#/components/responses/InferenceUnprocessable'}
         '429': {$ref: '#/components/responses/RateLimited'}
         '502': {$ref: '#/components/responses/UpstreamError'}
         '503': {$ref: '#/components/responses/Overloaded'}
@@ -22492,7 +23172,8 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
-          $ref: '#/components/responses/Forbidden'
+          description: "Forbidden. rotation_forbidden: the key holds mcp:management or mcp:artifacts, which let it act as its owner on the gateway's own tools, and the session is not a global administrator without a custom role (a delegated keys:rotate or an organization admin included). Decided after the session's reach: a key outside it is the 404 of a missing key, whatever it holds."
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
         '404':
           $ref: '#/components/responses/FeatureDisabled'
         '409':
@@ -22932,7 +23613,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/MCPToolResult'
         '400':
-          description: 'Invalid request or interval beyond 90 days; guardrail_blocked when an input guardrail covering mcp:<server_id> (an empty models list covers every server) blocked a string of the arguments, nothing was sent. With guardrails, a mask rewrites the arguments the server gets, and the output guardrails read the result''s text items, an embedded resource''s text and every string of structuredContent; X-Gateway-Guardrails and X-Gateway-Guardrails-Output carry the counts, and an output guardrail with a refusal answers 200 with a result marked isError whose only content is the refusal'
+          description: 'Invalid request or interval beyond 90 days; invalid_request for a body over 70 KiB that is not an artifact_publish call naming the tool before its arguments (through the MCP ingress too, as the client sent the call); guardrail_blocked when an input guardrail covering mcp:<server_id> (an empty models list covers every server) blocked a string of the arguments, nothing was sent. With guardrails, a mask rewrites the arguments the server gets, and the output guardrails read the result''s text items, an embedded resource''s text and every string of structuredContent; X-Gateway-Guardrails and X-Gateway-Guardrails-Output carry the counts, and an output guardrail with a refusal answers 200 with a result marked isError whose only content is the refusal'
         '401': {description: "Missing key, or mcp_auth_required with connect_url when the server is per_user_oauth and the key owner has not connected (never falls back to a team credential)"}
         '403':
           description: "Resource or team forbidden. mcp_argument_denied: the tool grant carries argument conditions (mcp_argument_conditions) and the call's arguments are outside them: a conditioned argument is absent, repeated, of another JSON type or outside its list or ceiling. The message names the argument, never the value; nothing was sent and no budget is charged. Through the MCP ingress: JSON-RPC -32001 with data.code mcp_argument_denied."
@@ -22940,7 +23621,7 @@ paths:
           description: Feature disabled or resource unavailable
         '409': {description: "mcp_tool_quarantined: a console-managed tool whose schema changed since approval; an administrator must review it again. mcp_call_already_attempted: the Idempotency-Key was already used by this key; X-MCP-Execution-Id names the earlier record and nothing was sent"}
         '503':
-          description: Storage unavailable, mcp_busy when every MCP operation slot stayed taken for the admission wait (three seconds), mcp_audit_unavailable when mcp_execution_audit is on with require_record and the execution record could not be written (nothing was sent), or guardrail_unavailable when a guardrail service with on_error block could not check the arguments or the answer
+          description: Storage unavailable, artifact_publish_busy (with Retry-After) when an artifact_publish call over 70 KiB found artifacts.max_concurrent_large_publishes others being read, or artifacts.max_large_publishes_per_key of the same key's (at most half of max_concurrent_large_publishes, rounded up), for the admission wait, mcp_busy when every MCP operation slot stayed taken for the admission wait (three seconds), mcp_audit_unavailable when mcp_execution_audit is on with require_record and the execution record could not be written (nothing was sent), or guardrail_unavailable when a guardrail service with on_error block could not check the arguments or the answer
         '502':
           description: 'Upstream failed; never retried. mcp_upstream_unauthorized (the server refused the gateway credential, HTTP 401/403), mcp_upstream_unreachable (connection refused or name not resolved), mcp_upstream_failed (any other failure or a protocol violation); guardrail_blocked_output (an output guardrail without a refusal blocked the answer; the tool ran) or guardrail_output_unavailable (the answer could not be read by the output guardrails)'
         '504': {description: "mcp_upstream_timeout: the server did not answer within 30 seconds"}
@@ -22964,7 +23645,7 @@ paths:
     post:
       tags: [MCP]
       operationId: mcpComposedMessage
-      description: 'Composed MCP ingress (flag mcp_composition with mcp_ingress; plan right mcp_composition besides mcp_execution and mcp_ingress). The same protocol, session and error contract as POST /v1/mcp/servers/{id}/mcp, over the servers listed in mcp_execution.composition.servers. initialize answers 404 when the key can use none of them. tools/list merges the tools each listed server grants the key, named <server>__<tool> (a name longer than 128 characters once namespaced, or a duplicate, is left out and named in _meta.m7gtw/omitted_tools), sorted by name and paged by page_size with a nextCursor bound to the session; each tool carries _meta m7gtw/server and m7gtw/tool. A server that fails or exceeds discovery_timeout_seconds is left out of that page and named in _meta.m7gtw/unavailable_servers. tools/call splits the name at the first __ and runs exactly the per-server call under that server''s grants, once. A server the key cannot use never contributes a tool.'
+      description: 'Composed MCP ingress (flag mcp_composition with mcp_ingress; plan right mcp_composition besides mcp_execution and mcp_ingress). The same protocol, session and error contract as POST /v1/mcp/servers/{id}/mcp, over the servers listed in mcp_execution.composition.servers. initialize answers 404 when the key can use none of them. tools/list merges the tools each listed server grants the key, named <server>__<tool> (a name longer than 128 characters once namespaced, or a duplicate, is left out and named in _meta.m7gtw/omitted_tools), sorted by name and paged by page_size with a nextCursor bound to the session; each tool carries _meta m7gtw/server and m7gtw/tool. A server that fails or exceeds discovery_timeout_seconds is left out of that page and named in _meta.m7gtw/unavailable_servers. tools/call splits the name at the first __ and runs exactly the per-server call under that server''s grants, once. A server the key cannot use never contributes a tool. With flag mcp_apps, each composed server''s ui:// app resources are offered as ui://<server>/<rest> (resources/list paged like tools, each entry with _meta m7gtw/server and m7gtw/resource), each tool''s _meta.ui.resourceUri is rewritten to that form and resources/read translates it back (the scheme compares without case), and _meta.ui.domain is removed from listed and read resources. tools/call sends a name that splits into a composed server the key can use and a tool to that server alone, for every client, and its answer is that server''s (data.connect_url included). For a client that declared the io.modelcontextprotocol/ui extension, a name with no such reading is a server''s own tool name, looked up after listing every composed server the key can use, among the tools this endpoint offers: exactly one match is called; none answers -32602 Unknown tool; two or more answer -32602 with data.code mcp_tool_ambiguous and data.tools (callable composed names); a composed server whose listing failed or that the discovery budget did not reach makes the name unresolved, -32002 (-31002 in a 2026-07-28 request) with data.code mcp_tool_unresolved and data.unavailable_servers. The tools/list of such a client still lists, by its composed name, a tool whose own name reads as another composed server''s tool, and names it in _meta.m7gtw/shadowed_own_names: that own name reaches the other server. App-only tools (a _meta.ui.visibility without model) are neither listed nor callable here unless mcp_execution.apps.composed_app_only_tools is allow (default refuse); the per-server endpoint serves them.'
       requestBody:
         required: true
         content:
@@ -23008,7 +23689,7 @@ paths:
     post:
       tags: [MCP]
       operationId: mcpIngressMessage
-      description: 'MCP ingress (flag mcp_ingress with mcp_execution and mcp_registry; plan rights mcp_execution and mcp_ingress). The gateway is an MCP server for protocol revision 2025-11-25 over Streamable HTTP; the body is one JSON-RPC 2.0 message (batches refused) of at most 72 KiB, and every request is answered with one application/json message. Supported: initialize (creates a session owned by the calling key and returns it in Mcp-Session-Id; capabilities are tools only), notifications/initialized, ping, tools/list (the tools the key may run, exactly as GET /v1/mcp/servers/{id}/tools), tools/call (exactly as POST /v1/mcp/servers/{id}/tools/call, never retried, priced under a budget at the tool''s tool_call rate; a budget refusal, spent or without an approved rate, is JSON-RPC -32001 with data.code quota_exceeded or quota_profile_unsupported; Idempotency-Key is honored as there) and notifications/cancelled (cancels an in-flight call of the same session on the same replica). Any other method gets JSON-RPC error -32601; resources, prompts, sampling, completion, logging and elicitation are not advertised. After initialize every message needs Mcp-Session-Id and MCP-Protocol-Version 2025-11-25 and the same key; a session of another key, terminated or expired answers 404. Requires key scopes mcp:read and mcp:execute; Origin must match the host. Errors of an operation are JSON-RPC errors - -32602 for invalid params or a tool the key may not run, -32001 for a refusal (401/403/409/429 of the REST route, with data.connect_url for per-user OAuth), -32002 for an unavailable server, -32003 when a guardrail of the server blocked the arguments (nothing sent) or the answer (with data.guardrail and data.stage input or output), -32603 for an upstream failure, -32800 for a cancelled call - with data.code (the REST problem code), data.http_status and data.execution_id when the execution trail is on. With flag mcp_protocol_2026_07_28 the endpoint is dual-era: a request whose params._meta carries io.modelcontextprotocol/protocolVersion (or that has no Mcp-Session-Id and no 2025-11-25 header) is served statelessly under revision 2026-07-28, which mcp_execution.ingress.protocol_versions must list. Such a request needs _meta io.modelcontextprotocol/protocolVersion and clientCapabilities (else 400 with -32602), MCP-Protocol-Version equal to it and Mcp-Method equal to the method (else 400 with -32020 HeaderMismatch), and for tools/call Mcp-Name equal to params.name plus every Mcp-Param-{Name} header the tool''s x-mcp-header annotations require, matching the arguments (else 400 with -32020 and nothing is sent). An unserved version answers 400 with -32022 and data.supported. Served methods are server/discover (supportedVersions, tools capability, ttlMs 0, cacheScope private), tools/list (resultType complete, ttlMs 0, cacheScope private) and tools/call (resultType complete); every result carries _meta io.modelcontextprotocol/serverInfo. Other methods (ping, logging/setLevel, subscriptions/listen, resources, prompts) answer 404 with -32601. The gateway codes become -31001 (refused), -31002 (unavailable) and -31003 (guardrail), outside the JSON-RPC reserved range. No session is created; each request is authenticated, authorized and audited alone, and closing the connection cancels the call. When the flag is on and 2025-11-25 is not listed, initialize answers 400 with -32022 naming the served versions.'
+      description: 'MCP ingress (flag mcp_ingress with mcp_execution and mcp_registry; plan rights mcp_execution and mcp_ingress). The gateway is an MCP server for protocol revision 2025-11-25 over Streamable HTTP; the body is one JSON-RPC 2.0 message (batches refused) of at most 72 KiB, and every request is answered with one application/json message. Supported: initialize (creates a session owned by the calling key and returns it in Mcp-Session-Id; capabilities are tools only, plus resources and the MCP Apps extension with mcp_apps), notifications/initialized, ping, tools/list (the tools the key may run, exactly as GET /v1/mcp/servers/{id}/tools), tools/call (exactly as POST /v1/mcp/servers/{id}/tools/call, never retried, priced under a budget at the tool''s tool_call rate; a budget refusal, spent or without an approved rate, is JSON-RPC -32001 with data.code quota_exceeded or quota_profile_unsupported; Idempotency-Key is honored as there) and notifications/cancelled (cancels an in-flight call of the same session on the same replica). Any other method gets JSON-RPC error -32601; prompts, sampling, completion, logging and elicitation are not advertised, nor are resources without mcp_apps. With flag mcp_apps, when the calling key''s team (and organization) plan includes the right mcp_apps, the endpoint also serves MCP Apps (extension io.modelcontextprotocol/ui, specification 2026-01-26) in both revisions: initialize and server/discover advertise resources and the extension, tools/list keeps each tool''s _meta.ui for a client that declared the extension (the gateway declares the extension to every upstream server on every operation while mcp_apps is on, whoever calls, so a server lists the same tools to every caller; every other caller gets no _meta.ui, and a tool with an app that models may see stays listed to it), and resources/list, resources/templates/list (always empty) and resources/read serve the ui:// HTML resources that a tool the key may run names; any other resource, and one the key may not read, answers -32002 (-32602 in a 2026-07-28 request). Without the flag or without the plan right the endpoint behaves as before the feature: the resource methods are JSON-RPC errors -32601 (404 with -32601 in a 2026-07-28 request), never an HTTP problem. A document is served only as text/html;profile=mcp-app text within mcp_execution.apps (max_resource_bytes, allowed_domains for its _meta.ui.csp, permissions); a refusal is -32001 (-31001 in a 2026-07-28 request) with data.code mcp_app_too_large, mcp_app_mime_refused, mcp_app_content_invalid or mcp_app_domain_refused. A tool whose _meta.ui.visibility leaves out model (app-only), or whose _meta.ui cannot be read, is listed to and callable by only a client that declared the extension, with the flag on, and so is a resource only such tools name; it is hidden from every other client, from REST and from code mode, with the flag on or off. After initialize every message needs Mcp-Session-Id and MCP-Protocol-Version 2025-11-25 and the same key; a session of another key, terminated or expired answers 404. Requires key scopes mcp:read and mcp:execute; Origin must match the host. Errors of an operation are JSON-RPC errors - -32602 for invalid params or a tool the key may not run, -32001 for a refusal (401/403/409/429 of the REST route, with data.connect_url for per-user OAuth), -32002 for an unavailable server, -32003 when a guardrail of the server blocked the arguments (nothing sent) or the answer (with data.guardrail and data.stage input or output), -32603 for an upstream failure, -32800 for a cancelled call - with data.code (the REST problem code), data.http_status and data.execution_id when the execution trail is on. With flag mcp_protocol_2026_07_28 the endpoint is dual-era: a request whose params._meta carries io.modelcontextprotocol/protocolVersion (or that has no Mcp-Session-Id and no 2025-11-25 header) is served statelessly under revision 2026-07-28, which mcp_execution.ingress.protocol_versions must list. Such a request needs _meta io.modelcontextprotocol/protocolVersion and clientCapabilities (else 400 with -32602), MCP-Protocol-Version equal to it and Mcp-Method equal to the method (else 400 with -32020 HeaderMismatch), and for tools/call Mcp-Name equal to params.name plus every Mcp-Param-{Name} header the tool''s x-mcp-header annotations require, matching the arguments (else 400 with -32020 and nothing is sent); for resources/read (with mcp_apps) Mcp-Name equal to params.uri, Base64 sentinel decoded (else 400 with -32020 and nothing is read). An unserved version answers 400 with -32022 and data.supported. Served methods are server/discover (supportedVersions, tools capability, ttlMs 0, cacheScope private), tools/list (resultType complete, ttlMs 0, cacheScope private) and tools/call (resultType complete), and with mcp_apps resources/list, resources/templates/list and resources/read (resultType complete, ttlMs 0, cacheScope private); every result carries _meta io.modelcontextprotocol/serverInfo. Other methods (ping, logging/setLevel, subscriptions/listen, prompts, and resources without mcp_apps) answer 404 with -32601. The gateway codes become -31001 (refused), -31002 (unavailable) and -31003 (guardrail), outside the JSON-RPC reserved range. No session is created; each request is authenticated, authorized and audited alone, and closing the connection cancels the call. When the flag is on and 2025-11-25 is not listed, initialize answers 400 with -32022 naming the served versions.'
       parameters:
         - {name: id, in: path, required: true, schema: {type: string, maxLength: 128}}
         - {name: Mcp-Session-Id, in: header, schema: {type: string, maxLength: 128}, description: Required after initialize}
@@ -23035,9 +23716,9 @@ paths:
         '401': {description: 'Missing or invalid key; WWW-Authenticate carries resource_metadata when mcp_execution.ingress.public_url is set'}
         '403': {description: 'Scope, plan right or cross-origin request forbidden'}
         '404': {description: 'Feature disabled, server unavailable to the key (initialize), or unknown/expired/foreign session'}
-        '413': {description: Message larger than 72 KiB}
+        '413': {description: "Message larger than 72 KiB, read no further: past 72 KiB only a tools/call of artifact_publish from a key that holds mcp:artifacts is read on, and only when its first 72 KiB name the method and then the tool, before its arguments; or such a message larger than 6 × artifacts.max_content_bytes + 72 KiB. The JSON-RPC message names which bound"}
         '429': {description: 'The key already has mcp_execution.ingress.max_sessions_per_key open sessions'}
-        '503': {description: Session storage unavailable}
+        '503': {description: "Session storage unavailable, or artifact_publish_busy (JSON-RPC -32002, with Retry-After): artifacts.max_concurrent_large_publishes messages over 72 KiB are already being read on this replica, or artifacts.max_large_publishes_per_key of the same key's"}
     get:
       tags: [MCP]
       operationId: mcpIngressStream
@@ -36481,7 +37162,7 @@ components:
           type: object
           additionalProperties: false
           required: [request_body, restart_required]
-          description: Inference HTTP settings as read at startup; changing them requires a rollout.
+          description: Inference HTTP settings as read at startup; changing them requires a rollout, except response_headers, which shows the block in force and is edited at run time (/api/v1/admin/response-headers/settings).
           properties:
             restart_required: {type: boolean, const: true}
             cors:
@@ -36497,9 +37178,9 @@ components:
                 allow_credentials: {type: boolean}
             response_headers:
               type: object
-              required: [provider_rate_limits, attempts, served_target, cost, stream_cost, body_cost]
+              required: [provider_rate_limits, attempts, served_target, cost, stream_cost, body_cost, quota_remaining]
               additionalProperties: false
-              description: "Server.response_headers, each part off by default. provider_rate_limits relays the provider's six x-ratelimit-* budget headers; attempts adds X-Gateway-Attempts; served_target adds X-Gateway-Served-Model (plain model names only); cost adds X-Gateway-Cost-USD when the valued cost is known (a header on a held answer, else an HTTP trailer), never an estimate."
+              description: "server.response_headers in force (the YAML block or a console override, edited at run time through /api/v1/admin/response-headers/settings), each part off by default. provider_rate_limits relays the provider's six x-ratelimit-* budget headers; attempts adds X-Gateway-Attempts; served_target adds X-Gateway-Served-Model (plain model names only); cost adds X-Gateway-Cost-USD when the valued cost is known (a header on a held answer, else an HTTP trailer), never an estimate."
               properties:
                 provider_rate_limits: {type: boolean}
                 attempts: {type: boolean}
@@ -36507,6 +37188,7 @@ components:
                 cost: {type: boolean}
                 stream_cost: {type: boolean, description: "Also writes the cost on a stream's final usage event (the usage-only Chat Completions chunk, response.completed or response.incomplete, the Messages message_delta) as the top-level member gateway_cost_usd, a decimal string, for clients that cannot read HTTP trailers. Same value and unknown rule as the trailer: absent when not known. Requires cost."}
                 body_cost: {type: boolean, description: "Also writes the cost in the JSON body of a buffered (non-streaming) inference answer as the top-level member gateway_cost_usd, a decimal string, and names it in the response header X-Gateway-Body-Cost. Same value and unknown rule as X-Gateway-Cost-USD: absent when not known. Only a successful application/json answer that is one object of at most 64 KiB is written; a body that already has that member is left unchanged, without the header. Requires cost."}
+                quota_remaining: {type: boolean, description: "Adds X-Gateway-Quota-Remaining-Tokens-Minute, -Tokens-Day, -USD-Day, -USD-Week, -USD-Month, -USD-Quarter, -USD-Year and -USD-Lifetime to every answer the quota admitted: per dimension, the least that the caller's own policies (its key, team, user, end user, a per-child counter) have left after this request's reservation, tokens as an integer and money as an exact US$ decimal. A global, provider, model, organization or customer budget never appears. Read in the admission's own transaction."}
             client_keepalive:
               type: object
               required: [interval, source, min, max]
@@ -42059,7 +42741,7 @@ components:
         key_id: {type: string}
         team: {type: string}
         organization_id: {type: string, description: "The team's organization when the request resolved it (organizations on), stored on the row; omitted otherwise"}
-        operation: {type: string, description: "The request's operation (chat, embeddings, ...; mcp_tools_call and mcp_tools_list for MCP executions; files, batches, prompts, evals, evaluations, evaluators, reviews, scores, traces, skills, agents and mcp for the control requests a key counts, with measured zero tokens and no valuation)"}
+        operation: {type: string, description: "The request's operation (chat, embeddings, ...; mcp_tools_call and mcp_tools_list for MCP executions, mcp_resources_list and mcp_resources_read for MCP Apps resources; files, batches, prompts, evals, evaluations, evaluators, reviews, scores, traces, skills, agents and mcp for the control requests a key counts, with measured zero tokens and no valuation)"}
         model: {type: string}
         provider: {type: string}
         status: {type: integer}
@@ -45185,6 +45867,18 @@ components:
         inputSchema:
           type: object
           description: Bounded validated JSON Schema subset; see MCP execution profile
+        _meta:
+          type: object
+          description: 'Only for an MCP ingress client that declared the MCP Apps extension, with flag mcp_apps: the tool''s MCP Apps metadata and nothing else of the server''s _meta. ui.resourceUri is the ui:// resource the tool renders its results in and ui.visibility who may see it (model, app; app for a tool whose _meta.ui the gateway cannot read); the deprecated flat ui/resourceUri is kept where the server sends it. This route lists no _meta; while mcp_apps is on it declares the extension upstream, as every operation does, so the server lists the same tools here as to an app host. A tool whose visibility leaves out model (app-only), or whose _meta.ui cannot be read, is never listed on this route, nor callable (404), with the flag on or off.'
+          properties:
+            ui:
+              type: object
+              properties:
+                resourceUri: {type: string, maxLength: 1024}
+                visibility:
+                  type: array
+                  items: {type: string, enum: [model, app]}
+            ui/resourceUri: {type: string, maxLength: 1024}
     MCPToolList:
       type: object
       required:
@@ -45568,6 +46262,8 @@ components:
         description: {type: string}
         schema_sha256: {type: string}
         unsupported: {type: boolean}
+        read_only_hint: {type: boolean, description: "With mcp_request_replay: the tool's readOnlyHint annotation as the server declared it; absent when undeclared or when the snapshot was recorded with the flag off. An approval of the snapshot pins it for replay"}
+        destructive_hint: {type: boolean, description: "With mcp_request_replay: the tool's destructiveHint annotation as the server declared it; absent when undeclared or when the snapshot was recorded with the flag off"}
         findings: {type: array, uniqueItems: true, items: {type: string, enum: [hidden_characters, hidden_instruction, private_key, prompt_injection, secret_key, sensitive_path, tool_redirection]}, description: "With mcp_tool_scan: what the listing scan matched in the tool's name and whole description when the snapshot was recorded, sorted. Detector names only, never the matched text; advisory, it decides nothing. Absent when nothing matched or the scan was off."}
     MCPToolApproval:
       type: object
@@ -45665,7 +46361,7 @@ components:
       type: object
       additionalProperties: false
       description: The mcp_execution boot settings, effective and read-only; a configuration rollout changes them. The trust half of the block is not served and stays in the YAML - endpoint_url, oauth, token_exchange, tools[] grants and credential names of every server, allowed_origins, allowed_private_cidrs, allow_loopback_http and oauth_redirect_url - so servers lists only what is safe to read.
-      required: [protocol_version, tool_search, openapi, audit, ingress, composition, scheduled_health, servers, client_identity]
+      required: [protocol_version, tool_search, openapi, audit, ingress, composition, apps, scheduled_health, servers, client_identity]
       properties:
         client_identity: {$ref: '#/components/schemas/MCPClientIdentityView'}
         protocol_version: {type: string, enum: ['2025-11-25', '2026-07-28', auto], description: 'mcp_execution.protocol_version: the revision spoken to upstream servers. Values other than 2025-11-25 take effect only with the flag mcp_protocol_2026_07_28; GET /config mcp_protocol shows the policy actually in force.'}
@@ -45674,6 +46370,7 @@ components:
         audit: {$ref: '#/components/schemas/MCPAuditConfig'}
         ingress: {$ref: '#/components/schemas/MCPIngressConfig'}
         composition: {$ref: '#/components/schemas/MCPCompositionConfig'}
+        apps: {$ref: '#/components/schemas/MCPAppsConfig'}
         scheduled_health: {$ref: '#/components/schemas/MCPScheduledHealthConfig'}
         servers:
           type: array
@@ -45767,6 +46464,105 @@ components:
         servers: {type: array, items: {type: string}, description: 'mcp_execution.composition.servers: the servers composed behind /v1/mcp.'}
         discovery_timeout_seconds: {type: integer, description: 'mcp_execution.composition.discovery_timeout_seconds (default 10): a server slower than this is left out of one listing.'}
         page_size: {type: integer, description: 'mcp_execution.composition.page_size (default 100): tools in one listing page.'}
+    ArtifactsPolicy:
+      type: object
+      additionalProperties: false
+      required: [public_links, max_content_bytes, max_title_chars, max_per_user, max_invites, max_audience, audience_caps, calls_per_minute, public_views_per_minute, max_concurrent_large_publishes, max_large_publishes_per_key]
+      description: "The artifacts policy, whole: the YAML block with defaults, or a console override. artifacts.storage is not part of it: it is read at start."
+      properties:
+        public_links: {type: boolean, description: "Allows the public visibility, a link anyone opens without signing in (default false). Off, a page cannot be made public and every stored public link is revoked: turning it on again brings none back, and an owner shares a page as public again for a new link. Members of the page's organization still open it."}
+        max_content_bytes: {type: integer, minimum: 1024, maximum: 10485760, description: "UTF-8 bytes of one page's content (default 3145728, 3 MiB). An MCP message that publishes a page may be up to six times this plus 72 KiB, so any JSON encoding of the content fits; it is read past 72 KiB only for a key that holds mcp:artifacts, after its limits counted it, under max_concurrent_large_publishes."}
+        max_title_chars: {type: integer, minimum: 1, maximum: 1000, description: "Characters of a title (default 200)"}
+        max_per_user: {type: integer, minimum: 1, maximum: 100000, description: "Pages one console user owns (default 200)"}
+        max_invites: {type: integer, minimum: 0, maximum: 1000, description: "Users one page is shared with (default 100)"}
+        max_audience: {type: string, enum: [none, users, team, organization, public], description: "The widest audience of any page (default organization); public applies only with public_links"}
+        audience_caps:
+          type: object
+          additionalProperties: false
+          required: [organizations, teams]
+          description: "Narrower caps by organization ID and team ID. A share over the cap is refused; a page already over a cap set later stops opening for everyone but its owner and its managers."
+          properties:
+            organizations: {type: object, maxProperties: 1000, additionalProperties: {type: string, enum: [none, users, team, organization, public]}}
+            teams: {type: object, maxProperties: 1000, additionalProperties: {type: string, enum: [none, users, team, organization, public]}}
+        calls_per_minute: {type: integer, minimum: 1, maximum: 10000, description: "Artifact tool calls per key per minute, all replicas together, on top of the key's own limits (default 60)"}
+        public_views_per_minute: {type: integer, minimum: 1, maximum: 100000, description: "Views of public links per client (an IPv4 address or an IPv6 /64) per minute, on each replica (default 60)"}
+        max_concurrent_large_publishes: {type: integer, minimum: 1, maximum: 64, description: "artifact_publish messages over 72 KiB one replica reads at once (default 4); one more waits briefly, then is refused with 503 artifact_publish_busy. The memory large publishes take on a replica is at most this many messages of six times max_content_bytes plus 72 KiB each, with their decoded arguments."}
+        max_large_publishes_per_key: {type: integer, minimum: 1, maximum: 32, description: "Of those, how many one key holds at once on a replica (default 2), and never more than half of max_concurrent_large_publishes, rounded up: one key's publishes never take every slot. One more of the same key's waits briefly, then is refused with 503 artifact_publish_busy."}
+    Artifact:
+      type: object
+      description: "A page as the console and the tools show it: metadata, never content. invites, invitees, public_url and public_views only for its owner and its managers."
+      required: [id, title, format, visibility, audience, owner_user_id, owner_name, team_id, organization_id, size_bytes, content_sha256, version, created_at, updated_at, invited_users, link, max_audience, over_cap]
+      properties:
+        id: {type: string, pattern: '^art_[0-9a-f]{24}$'}
+        title: {type: string}
+        format: {type: string, enum: [html, markdown]}
+        visibility: {type: string, enum: [private, team, organization, public]}
+        audience: {type: string, enum: [none, users, team, organization, public]}
+        owner_user_id: {type: string}
+        owner_name: {type: string}
+        team_id: {type: string}
+        organization_id: {type: string}
+        size_bytes: {type: integer, minimum: 0}
+        content_sha256: {type: string}
+        version: {type: integer, minimum: 1}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+        invited_users: {type: integer, minimum: 0}
+        invites: {type: array, items: {type: string}, description: "The invited users' IDs"}
+        invitees:
+          type: array
+          description: "The invited users, with their names, in the order of invites"
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, name]
+            properties:
+              id: {type: string}
+              name: {type: string}
+        public_url: {type: string}
+        public_views: {type: integer, minimum: 0}
+        link: {type: string, description: "The viewer, /artifacts/view/{id}, absolute when mcp_execution.ingress.public_url is set"}
+        resource_uri: {type: string, description: "ui://artifacts/{id}, with mcp_apps on"}
+        max_audience: {type: string, enum: [none, users, team, organization, public]}
+        over_cap: {type: boolean, description: "The page reaches more than its caps allow now: it opens only for its owner and its managers"}
+    ResponseHeadersPolicy:
+      type: object
+      additionalProperties: false
+      required: [provider_rate_limits, attempts, served_target, cost, stream_cost, body_cost, quota_remaining]
+      description: "The server.response_headers block, whole: the YAML block, or a console override. Each part is off by default; see infrastructure.inference_http.response_headers for what each adds."
+      properties:
+        provider_rate_limits: {type: boolean}
+        attempts: {type: boolean}
+        served_target: {type: boolean}
+        cost: {type: boolean}
+        stream_cost: {type: boolean, description: Requires cost.}
+        body_cost: {type: boolean, description: Requires cost.}
+        quota_remaining: {type: boolean}
+    ManagementMCPPolicy:
+      type: object
+      additionalProperties: false
+      required: [tools, writes, max_result_bytes, calls_per_minute, proposal_ttl_seconds]
+      description: "The management_mcp policy, whole: the YAML block with defaults, or a console override."
+      properties:
+        tools:
+          type: array
+          maxItems: 21
+          description: "Allowlist of groups (read, propose) and management tool names; [] offers none"
+          items: {type: string, enum: [read, propose, whoami, list_models, list_providers, list_feature_flags, list_keys, list_teams, usage_report, usage_query, search_request_logs, get_request, list_mcp_servers, list_guardrails, provider_health, propose_create_key, propose_revoke_key, propose_create_team, propose_set_budget, propose_add_team_member, propose_remove_team_member]}
+        writes: {type: string, enum: ['off', propose], description: "off: no proposal tool. propose: a write tool stores a proposal the key's own user confirms in the console"}
+        max_result_bytes: {type: integer, minimum: 4096, maximum: 1048576, description: "Bytes of JSON per tool result (default 65536)"}
+        calls_per_minute: {type: integer, minimum: 1, maximum: 10000, description: "Management tool calls per key per minute, all replicas together (default 60)"}
+        proposal_ttl_seconds: {type: integer, minimum: 60, maximum: 86400, description: "Seconds a proposal waits for its confirmation (default 900)"}
+    MCPAppsConfig:
+      type: object
+      additionalProperties: false
+      description: mcp_execution.apps, defaults applied, or its runtime override. The content policy of the app documents (ui:// HTML resources of MCP Apps) the ingress serves with flag mcp_apps. GET, PUT and DELETE /api/v1/admin/mcp/apps/settings read and replace it at run time.
+      required: [max_resource_bytes, allowed_domains, permissions, composed_app_only_tools]
+      properties:
+        max_resource_bytes: {type: integer, minimum: 1024, maximum: 2097152, description: 'mcp_execution.apps.max_resource_bytes (default 1048576): the largest HTML document served, measured on the decoded text.'}
+        allowed_domains: {type: array, maxItems: 64, items: {type: string}, description: 'mcp_execution.apps.allowed_domains (default empty): the origins a document may declare in its _meta.ui.csp, such as https://api.example.com or https://*.example.com. A document that declares an origin outside the list is refused; empty allows no external origin.'}
+        permissions: {type: string, enum: [strip, pass], description: 'mcp_execution.apps.permissions (default strip): strip removes the browser permissions a document asks for in _meta.ui.permissions, pass relays them to the host.'}
+        composed_app_only_tools: {type: string, enum: [refuse, allow], description: 'mcp_execution.apps.composed_app_only_tools (default refuse): whether the composed endpoint /v1/mcp lists and calls app-only tools (a _meta.ui.visibility without model) for a client that declared the extension. The extension blocks cross-server calls of app-only tools and /v1/mcp is one connection to several servers, so refuse keeps them to /v1/mcp/servers/{id}/mcp; allow serves them on /v1/mcp too, where an app of one server can then call the app-only tools of the others.'}
     MCPScheduledHealthConfig:
       type: object
       additionalProperties: false
@@ -46029,7 +46825,7 @@ components:
         request_id: {type: string}
         trace_id: {type: string}
         surface: {type: string, enum: [rest, mcp, code_mode]}
-        operation: {type: string, enum: [tools/list, tools/call]}
+        operation: {type: string, enum: [tools/list, tools/call, resources/list, resources/read], description: 'The MCP method recorded; resources/list and resources/read are the app resource operations of the ingress (flag mcp_apps).'}
         server_id: {type: string}
         server_kind: {type: string, enum: [boot, managed, openapi]}
         tool_name: {type: string}
@@ -46336,7 +47132,7 @@ components:
           type:
           - array
           - 'null'
-          maxItems: 109
+          maxItems: 111
           uniqueItems: true
           items:
             type: string
@@ -46388,11 +47184,13 @@ components:
             - judge_guardrails
             - key_metadata_tags
             - latency_routing
+            - mcp_apps
             - mcp_code_mode
             - mcp_composition
             - mcp_execution
             - mcp_ingress
             - mcp_registry
+            - mcp_request_replay
             - mcp_tool_search
             - model_info
             - moderations
@@ -46504,7 +47302,7 @@ components:
           type:
           - array
           - 'null'
-          maxItems: 109
+          maxItems: 111
           uniqueItems: true
           items:
             type: string
@@ -46556,11 +47354,13 @@ components:
             - judge_guardrails
             - key_metadata_tags
             - latency_routing
+            - mcp_apps
             - mcp_code_mode
             - mcp_composition
             - mcp_execution
             - mcp_ingress
             - mcp_registry
+            - mcp_request_replay
             - mcp_tool_search
             - model_info
             - moderations
@@ -46757,11 +47557,13 @@ components:
             - judge_guardrails
             - key_metadata_tags
             - latency_routing
+            - mcp_apps
             - mcp_code_mode
             - mcp_composition
             - mcp_execution
             - mcp_ingress
             - mcp_registry
+            - mcp_request_replay
             - mcp_tool_search
             - model_info
             - moderations
@@ -51272,6 +52074,18 @@ components:
           oneOf:
           - $ref: '#/components/schemas/NamedOIDCGroupPolicy'
           - type: 'null'
+        scopes:
+          type: array
+          maxItems: 16
+          uniqueItems: true
+          items:
+            type: string
+            pattern: ^[\x21\x23-\x5B\x5D-\x7E]{1,64}$
+          description: "The whole scope request of the provider's sign-in, which must include openid; RFC 6749 scope-tokens\
+            \ of 1 to 64 printable ASCII characters without space, quote or backslash, at most 16, no duplicates. Absent\
+            \ (or empty) asks for openid alone, as before the setting existed. A provider such as Dex sends the groups claim\
+            \ only for the groups scope. Changing it is a security change: the provider's generation moves and its sessions\
+            \ end."
     NamedOIDCTrust:
       type: object
       additionalProperties: false
@@ -51356,6 +52170,8 @@ components:
       - max_groups
       - group_max_bytes
       - group_claim_max_bytes
+      - max_scopes
+      - scope_max_bytes
       properties:
         max_providers:
           type: integer
@@ -51382,6 +52198,12 @@ components:
           type: integer
           const: 256
         group_claim_max_bytes:
+          type: integer
+          const: 64
+        max_scopes:
+          type: integer
+          const: 16
+        scope_max_bytes:
           type: integer
           const: 64
     NamedOIDCCatalog:
@@ -51528,7 +52350,10 @@ components:
         application/json:
           schema: {type: object, additionalProperties: true}
     CallRateRequired:
-      description: "quota_profile_unsupported: a budget policy applies to this call and no approved per-call rate prices it (reason approved_agent_call_rate_required, approved_tool_call_rate_required, approved_fine_tuning_job_rate_required or approved_container_rate_required), or the call names a fine-tuning method or a container memory limit no rate can price (reason fine_tuning_method_not_priced or container_memory_limit_not_priced). Approve a rate in quotas.rates, the quota rates API or the console; a unit_usd of 0 declares the call free. Nothing was sent."
+      description: "quota_profile_unsupported: a budget policy applies to this call and no approved per-call rate prices it (reason approved_agent_call_rate_required, approved_tool_call_rate_required, approved_fine_tuning_job_rate_required or approved_container_rate_required), or the call names a fine-tuning method or a container memory limit no rate can price (reason fine_tuning_method_not_priced or container_memory_limit_not_priced). Approve a rate in quotas.rates, the quota rates API or the console; a unit_usd of 0 declares the call free. quota_request_exceeds_limit: the call's approved per-call price alone is larger than a budget's whole limit, so no window can ever admit it; there is no Retry-After, X-Gateway-Quota-Policy names the budget, and the policy's limit or the call's rate must change. This holds for the tools of the gateway's own MCP server (m7gtw) too. Nothing was sent."
+      headers:
+        X-Gateway-Quota-Policy: {description: "The refusing budget policy, for quota_request_exceeds_limit", schema: {type: string}}
+        X-Gateway-Quota-Dimension: {description: "The refusing budget's period, for quota_request_exceeds_limit", schema: {type: string, enum: [day, week, month, quarter, year, lifetime]}}
       content:
         application/json:
           schema: {$ref: '#/components/schemas/Error'}
@@ -51559,8 +52384,17 @@ components:
     UpstreamError: {description: "Provider unavailable", content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
     CapabilityUnsupported: {description: "Model does not support this operation", content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
     Overloaded: {description: "Local concurrency limit reached", content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+    InferenceUnprocessable:
+      description: "Refused before any provider call. capability_unsupported: the model does not support this operation. quota_profile_unsupported: a token or USD quota applies and the request has no protected profile or approved exact rate. quota_request_exceeds_limit: the request's own reservation (its input estimate plus its output limit) is larger than a token or USD policy's whole limit, so no window can ever admit it; there is no Retry-After, and the message names the policy, the reservation and, for the caller's own ceiling, the limit. Lower max_tokens (or max_output_tokens), or use a target with a smaller max_output_tokens."
+      headers:
+        X-Gateway-Quota-Policy: {description: "The refusing quota policy ID, for quota_request_exceeds_limit", schema: {type: string}}
+        X-Gateway-Quota-Dimension: {description: "The refusing quota dimension, for quota_request_exceeds_limit", schema: {type: string, enum: [tokens, tokens_day, day, week, month, quarter, year, lifetime]}}
+        X-Gateway-Quota-Scope: {description: "child or client, as for 429", schema: {type: string, enum: [child, client]}}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
     RateLimited:
-      description: Gateway RPM, key or team concurrency cap (concurrency_limit_exceeded) or applicable token/USD quota ceiling reached; the request was not forwarded upstream.
+      description: "Gateway RPM, key or team concurrency cap (concurrency_limit_exceeded) or applicable token/USD quota ceiling reached (quota_exceeded: the request does not fit what the window has left); the request was not forwarded upstream. A request whose reservation alone is larger than the whole limit gets 422 quota_request_exceeds_limit instead, with no Retry-After."
       headers:
         Retry-After: {description: "Seconds until the rejecting fixed UTC minute, day or month window resets; 1 for concurrency_limit_exceeded, which frees when a request of the key or team ends", schema: {type: integer, minimum: 1}}
         X-Gateway-Quota-Policy: {description: Rejecting quota policy ID when a token/USD quota applies, schema: {type: string}}

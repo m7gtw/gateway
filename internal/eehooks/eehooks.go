@@ -15,6 +15,7 @@ import (
 	"github.com/m7gtw/gateway/internal/clickhousestore"
 	"github.com/m7gtw/gateway/internal/config"
 	"github.com/m7gtw/gateway/internal/identityrepo"
+	"github.com/m7gtw/gateway/internal/mcpclient"
 	"github.com/m7gtw/gateway/internal/querylang"
 	"github.com/m7gtw/gateway/internal/store"
 	"github.com/m7gtw/gateway/internal/telemetry"
@@ -433,6 +434,13 @@ type KeyRotationHost interface {
 	// key action, or use a key feature, in a team.
 	KeyTeamAction(r *http.Request, team, action string) bool
 	KeyTeamFeature(r *http.Request, team, feature string) bool
+	// GatewayToolScopesRefused are the scopes a key may not hold for the
+	// session to rotate it, now or on a schedule: a key that holds a scope
+	// only a global administrator grants (mcp:management, mcp:artifacts)
+	// acts as its owner on the gateway's own tools, so only one rotates it.
+	// The store refuses them after the session's reach
+	// (store.GatewayToolScopeError); none for that administrator.
+	GatewayToolScopesRefused(r *http.Request) []string
 }
 
 type KeyRotationRoute struct {
@@ -522,8 +530,11 @@ var PromptDelegationRoutes []PromptDelegationRoute
 // body cannot be rebuilt (images or audio kept apart from it).
 type ReplaySent struct {
 	Kept, Truncated, MediaApart bool
-	Dialect                     string
-	Body                        []byte
+	// Redacted is set when the stored content redaction wrote a marker
+	// into the record: what it keeps is not what was sent.
+	Redacted bool
+	Dialect  string
+	Body     []byte
 }
 
 // ReplayResult is what the gateway answered a replay.
@@ -562,7 +573,48 @@ type ReplayHost interface {
 	RecordedOrganization(ctx context.Context, team string) (string, error)
 	// AnswerText is the text of an answer of the operation.
 	AnswerText(operation string, body []byte) string
+	// MCPReplayDispatch runs a captured MCP operation (mcp_request_replay)
+	// through the MCP execution path as the operator's own new request in
+	// the team, linked to the original.
+	MCPReplayDispatch(base context.Context, r *http.Request, team, original string, op MCPReplayOperation) (ReplayResult, error)
 }
+
+// MCPReplayOperation is the sent view of a captured MCP operation (dialect
+// mcp): the server, the method and what was sent with it. Annotations are
+// the called tool's, as the server listed it then; a call that never
+// reached the listing records none.
+type MCPReplayOperation struct {
+	Server      string           `json:"server"`
+	Method      string           `json:"method"`
+	Tool        string           `json:"name,omitempty"`
+	Arguments   json.RawMessage  `json:"arguments,omitempty"`
+	URI         string           `json:"uri,omitempty"`
+	Annotations *mcpclient.Hints `json:"annotations,omitempty"`
+	// OmittedBytes names the arguments the record keeps only the size of,
+	// in UTF-8 bytes: the page an artifact_publish carries, which the
+	// record never holds. A call with one is never replayed.
+	OmittedBytes map[string]int `json:"omitted_bytes,omitempty"`
+}
+
+// MCPReplayCheck is what a replayed tool call is checked against before
+// it is sent: the tool's annotations recorded with the call, as the server
+// lists it now and, for a console-managed server (Reviewed), as the
+// snapshot its review approved pins them (Approved; nil when that snapshot
+// does not list the tool).
+type MCPReplayCheck struct {
+	Captured, Live mcpclient.Hints
+	Reviewed       bool
+	Approved       *mcpclient.Hints
+}
+
+// MCPReplayRefusal says why a replayed tool call may not be sent, or
+// empty when it may. Set by ee/requestreplay; nil refuses every one.
+var MCPReplayRefusal func(MCPReplayCheck) string
+
+// MCPReplayFlag names the flag of replay of MCP operations. Set by
+// ee/requestreplay; empty means the feature is not in the build, and no
+// MCP operation is captured for it nor annotation read.
+var MCPReplayFlag string
 
 // ReplayRoute is one request replay route.
 type ReplayRoute struct {
@@ -585,8 +637,10 @@ const MCPAuditOpenAfter = time.Minute
 type MCPExecutionStart struct {
 	Key    *config.Key
 	Server *config.MCPExecutionServer
-	// Call is a tools/call (else tools/list) of Tool with ArgumentsBytes.
-	Call           bool
+	// Operation is the MCP method the record names: tools/list, tools/call
+	// (of Tool, with ArgumentsBytes), or the resources/list and
+	// resources/read of MCP Apps.
+	Operation      string
 	Tool           string
 	ArgumentsBytes int
 	// Surface, SessionID and ProtocolVersion describe the client surface.

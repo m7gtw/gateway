@@ -21,6 +21,7 @@ import (
 
 	"github.com/m7gtw/gateway/internal/config"
 	"github.com/m7gtw/gateway/internal/corekit"
+	"github.com/m7gtw/gateway/internal/eehooks"
 	"github.com/m7gtw/gateway/internal/store"
 )
 
@@ -528,6 +529,10 @@ type contentPlain struct {
 	// the attachments taken out of the request and the answer.
 	Reasoning *contentSide                `json:"reasoning,omitempty"`
 	Media     []evaltypes.ContentMediaRef `json:"media,omitempty"`
+	// Redaction is what the stored content redaction did to the record
+	// (written by ee/contentredaction); a replay reads whether it wrote a
+	// marker.
+	Redaction *eehooks.RedactionReport `json:"redaction,omitempty"`
 }
 
 type contentSide struct {
@@ -1257,8 +1262,9 @@ func (s *Server) contentPolicies(ctx context.Context, c *config.Config) (map[str
 // 20,000 expired records; a pass that leaves more starts the next at once.
 var contentPurgeEvery = time.Minute
 
-// contentPurgeLoop deletes captured content past its retention. It runs
-// whatever the flag says (turning capture off must not keep content) and
+// contentPurgeLoop deletes captured content past its retention, and the
+// replay keys past their 24 hours (store.PurgeReplayClaims). It runs
+// whatever the flags say (turning capture off must not keep content) and
 // also in panic mode, which stops traffic, not data hygiene.
 func (s *Server) contentPurgeLoop(ctx context.Context) {
 	tick := time.NewTicker(contentPurgeEvery)
@@ -1283,6 +1289,21 @@ func (s *Server) contentPurgeLoop(ctx context.Context) {
 			}
 			if n > 0 {
 				s.log.InfoContext(ctx, "content_captures_purged", "count", n)
+			}
+			if !more {
+				break
+			}
+		}
+		for pass := 0; pass < 10 && ctx.Err() == nil && !s.stopping(); pass++ {
+			n, more, err := s.store.PurgeReplayClaims(ctx)
+			if err != nil {
+				if ctx.Err() == nil {
+					s.log.ErrorContext(ctx, "replay_claims_purge_failed", "error", err)
+				}
+				break
+			}
+			if n > 0 {
+				s.log.InfoContext(ctx, "replay_claims_purged", "count", n)
 			}
 			if !more {
 				break

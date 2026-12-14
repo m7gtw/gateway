@@ -387,6 +387,38 @@ func TestSpanRecorderBoundsSpansPerRequest(t *testing.T) {
 	}
 }
 
+// An MCP Apps resource operation is stored as a tool span of its server,
+// named by its method, with its outcome and the size served; a tool call
+// keeps its own name.
+func TestSpanStoreKeepsMCPAppResourceOperations(t *testing.T) {
+	rec := newSpanRecorder(8)
+	root := telemetry.NewRoot("")
+	r := httptest.NewRequest("GET", "/", nil).WithContext(context.WithValue(context.Background(), usageContextKey{}, &usageState{spans: rec}))
+	spanAppResource(r, root.Child(), time.Now(), 200, "alpha", "resources/read", "served", 4096)
+	spanAppResource(r, root.Child(), time.Now(), 404, "alpha", "resources/list", "not_found", 0)
+	spanTool(r, root.Child(), time.Now(), 200, "alpha", "show")
+	rec.req.traceID, rec.req.spanID, rec.req.team = root.TraceID, root.SpanID, "t1"
+	rows := buildSpanRows(rec, config.SpansConfig{}.Base())
+	got := map[string]string{}
+	for _, row := range rows[1:] {
+		got[row.Name] = row.Kind + " " + string(row.Attributes)
+	}
+	for name, want := range map[string][]string{
+		"resources/read":    {"tool ", `"server":"alpha"`, `"method":"resources/read"`, `"outcome":"served"`, `"bytes":4096`},
+		"resources/list":    {"tool ", `"outcome":"not_found"`, `"resources":0`},
+		"execute_tool show": {"tool ", `"tool":"show"`},
+	} {
+		for _, part := range want {
+			if !strings.Contains(got[name], part) {
+				t.Fatalf("%s: %q lacks %s", name, got[name], part)
+			}
+		}
+	}
+	if strings.Contains(got["execute_tool show"], "outcome") {
+		t.Fatalf("a tool call carries a resource outcome: %s", got["execute_tool show"])
+	}
+}
+
 func TestSpanAttributesStayWithinBound(t *testing.T) {
 	m := map[string]any{"route": strings.Repeat("r", 600), "status": 200, "operation": "chat", "requested_model": strings.Repeat("m", 300)}
 	b := corekit.BoundAttributes(m, 256)

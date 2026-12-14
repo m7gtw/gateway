@@ -131,7 +131,7 @@ func TestOwnershipPostgresRebindVersionAndKillSwitch(t *testing.T) {
 		wg.Add(1)
 		go func(owner *config.KeyOwner) {
 			defer wg.Done()
-			_, e := s.SetManagedKeyOwner(ctx, "sa_one", owner, 0, "req-race")
+			_, e := s.SetManagedKeyOwner(ctx, "sa_one", owner, 0, nil, "req-race")
 			results <- e
 		}(owner)
 	}
@@ -151,11 +151,11 @@ func TestOwnershipPostgresRebindVersionAndKillSwitch(t *testing.T) {
 	if wins != 1 || conflicts != 1 {
 		t.Fatal("rebind race", wins, conflicts)
 	}
-	k, err := s.SetManagedKeyOwner(ctx, "sa_one", nil, 1, "req-clear")
+	k, err := s.SetManagedKeyOwner(ctx, "sa_one", nil, 1, nil, "req-clear")
 	if err != nil || k.Owner != nil || k.OwnerVersion != 2 {
 		t.Fatal("clear owner", k, err)
 	}
-	if _, err = s.SetManagedKeyOwner(ctx, "sa_one", &config.KeyOwner{Kind: "user", ID: member}, 2, "req-user"); err != nil {
+	if _, err = s.SetManagedKeyOwner(ctx, "sa_one", &config.KeyOwner{Kind: "user", ID: member}, 2, nil, "req-user"); err != nil {
 		t.Fatal(err)
 	}
 	if err = s.DeleteWorkload(ctx, w.ID, "req-del"); !errors.Is(err, ErrWorkloadInUse) {

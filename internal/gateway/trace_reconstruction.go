@@ -423,33 +423,11 @@ func replayOf(ctx context.Context) string {
 	return v
 }
 
-// replayDispatch sends a replay through the gateway's own handler as the
-// operator's request in the team: the session Playground's identity (its
-// own key ID, principal and owner, so quotas, rate limits, caches and the
-// ledger are the operator's), origin=replay and the link to the original.
+// replayDispatch sends a replay of an inference request through the
+// gateway's own handler as the operator's request in the team
+// (replayThrough).
 func (s *Server) replayDispatch(base context.Context, r *http.Request, team, original, route string, body []byte) (*httptest.ResponseRecorder, error) {
-	handler, _ := s.self.Load().(http.Handler)
-	if handler == nil {
-		return nil, errNoStorage
-	}
-	session, _ := s.readSession(r)
-	actor := corekit.ConsoleActor(session)
-	caller := &config.Key{ID: corekit.BoundText("replay:"+team+":"+actor, 128), Principal: actor, Team: team, Kind: "virtual", AllowedModels: []string{"*"}, Scopes: []string{"route:*"}}
-	if session.UserID != "" {
-		caller.Owner = &config.KeyOwner{Kind: "user", ID: session.UserID}
-	}
-	ctx := context.WithValue(base, playgroundCallerKey{}, caller)
-	ctx = context.WithValue(ctx, callLinkKey{}, &callLink{origin: "replay", parent: original})
-	ctx = context.WithValue(ctx, replayOfKey{}, original)
-	inner, err := http.NewRequestWithContext(ctx, "POST", route, bytes.NewReader(body))
-	if err != nil {
-		return nil, err
-	}
-	inner.RemoteAddr, inner.Host, inner.RequestURI = r.RemoteAddr, r.Host, route
-	inner.Header.Set("Content-Type", "application/json")
-	out := httptest.NewRecorder()
-	handler.ServeHTTP(out, inner)
-	return out, nil
+	return s.replayThrough(base, r, team, original, http.MethodPost, route, body, []string{"route:*"}, nil)
 }
 
 // replaySent reveals a captured record for a replay (audited as such) and
@@ -501,6 +479,7 @@ func (s *Server) replaySent(w http.ResponseWriter, r *http.Request, all bool, re
 		return sent, true, true
 	}
 	sent.Kept, sent.Truncated, sent.Dialect = true, side.Truncated, side.Dialect
+	sent.Redacted = doc.Redaction != nil && len(doc.Redaction.Counts) > 0
 	body, err := sideBytes(side)
 	if err != nil || bytes.Contains(body, []byte(contentMediaScheme)) {
 		sent.MediaApart = true

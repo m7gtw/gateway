@@ -47,6 +47,7 @@ updates:
       - /site/landing
       - /clients/typescript
       - /extensions/examples/assemblyscript-guardrail
+      - /internal/gateway/testdata/mcp-apps-sdk
     schedule:
       interval: weekly
       day: monday

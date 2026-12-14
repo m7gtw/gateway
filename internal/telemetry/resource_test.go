@@ -131,12 +131,14 @@ func TestNewMetricsFamiliesAreInitialized(t *testing.T) {
 	m := NewMetrics()
 	m.InferenceRequest("p", "m", false, OutcomeOK, 0)
 	m.RateLimitWouldLimit("policy")
+	m.QuotaRefusal("tokens", "quota_request_exceeds_limit")
 	m.CostBySource("p", "m", PriceSourceCatalog, 1)
 	var exposition strings.Builder
 	m.Write(&exposition)
 	for _, line := range []string{
 		`gateway_inference_requests_total{provider="p",model="m",streaming="false",outcome="ok"} 1`,
 		`gateway_rate_limit_would_limit_total{policy="policy"} 1`,
+		`gateway_quota_refusals_total{dimension="tokens",reason="quota_request_exceeds_limit"} 1`,
 		`gateway_cost_usd_total{provider="p",model="m",price_source="catalog"} 1`,
 	} {
 		if !strings.Contains(exposition.String(), line+"\n") {

@@ -63,12 +63,15 @@ var askActionRoutes = map[string]struct {
 	"team_member_remove": {"PUT", lazyregexp.New(`^/api/admin/users/usr_[a-f0-9]{32}$`)},
 }
 
-// askActions is one question's proposal context.
+// askActions is one question's proposal context, or one management MCP
+// call's (origin management_mcp, its own binding and time to live).
 type askActions struct {
 	session   adminSession
 	actor     string
 	binding   string
 	requestID string
+	origin    string
+	ttl       time.Duration
 	proposals []askProposalView
 }
 
@@ -98,6 +101,9 @@ type askProposalView struct {
 	Card      askCard         `json:"card"`
 	State     string          `json:"state"`
 	ExpiresAt time.Time       `json:"expires_at"`
+	// Reused says a retried management MCP call got the proposal already
+	// waiting, not a new one.
+	Reused bool `json:"-"`
 }
 
 type askDraft struct {
@@ -124,12 +130,13 @@ func askSessionBinding(session adminSession) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// askRouteAllowed is the role check the admin route itself applies, so a
-// tool is offered and a proposal made only when the change could pass it.
-func askRouteAllowed(session adminSession, pattern string) bool {
+// sessionRouteAllowed is the role check requireSession applies to a route,
+// for its pattern: a tool is offered, and a proposal made, only when the
+// route it runs would let the session through.
+func sessionRouteAllowed(session adminSession, pattern string) bool {
 	method, path, _ := strings.Cut(pattern, " ")
 	r := &http.Request{Method: method, URL: &url.URL{Path: path}, Pattern: pattern}
-	return consoleRouteAllowed(session.Role, r) && customRouteAllowed(session, r)
+	return (consoleRouteAllowed(session.Role, r) || organizationAdminRouteAllowed(session, r)) && customRouteAllowed(session, r)
 }
 
 func askActionsEnabled(c *config.Config) bool {
@@ -144,7 +151,7 @@ func (s *Server) askActionTools(c *config.Config, session adminSession) []askToo
 	}
 	out := []askToolDef{}
 	for _, spec := range askActionSpecs() {
-		ok := askRouteAllowed(session, spec.pattern)
+		ok := sessionRouteAllowed(session, spec.pattern)
 		for _, f := range spec.features {
 			ok = ok && c.Features[f]
 		}
@@ -164,39 +171,59 @@ func askRefusal(status int, code, message string) *askToolResult {
 }
 
 func (s *Server) runAskProposal(ctx context.Context, c askCaller, spec askActionSpec, args map[string]any) askToolResult {
-	a := c.actions
-	if a == nil || !askRouteAllowed(a.session, spec.pattern) {
-		return *askRefusal(403, "role_forbidden", "This user cannot make this change")
-	}
-	if len(a.proposals) >= askMaxProposals {
-		return *askRefusal(400, "too_many_proposals", fmt.Sprintf("At most %d proposals per question", askMaxProposals))
-	}
-	draft, refused := spec.build(ctx, c, args)
+	view, refused := s.storeAskProposal(ctx, c, spec, args)
 	if refused != nil {
 		return *refused
 	}
+	return askToolResult{status: 200, summary: "proposed: " + view.Card.Title + " (awaiting confirmation)", body: map[string]any{
+		"proposal_id": view.ID, "status": "awaiting_confirmation", "expires_at": view.ExpiresAt, "card": view.Card,
+		"note": "Nothing has changed yet. The console shows this change to the user with Confirm and Cancel; tell the user to review and confirm it there. Never say it was done.",
+	}}
+}
+
+// storeAskProposal builds the change from typed arguments, checks the
+// session may make it and stores it pending; nothing runs. A proposal of an
+// origin (management MCP) that is already pending is returned again, not
+// stored twice.
+func (s *Server) storeAskProposal(ctx context.Context, c askCaller, spec askActionSpec, args map[string]any) (askProposalView, *askToolResult) {
+	a := c.actions
+	if a == nil || !sessionRouteAllowed(a.session, spec.pattern) {
+		return askProposalView{}, askRefusal(403, "role_forbidden", "This user cannot make this change")
+	}
+	if len(a.proposals) >= askMaxProposals {
+		return askProposalView{}, askRefusal(400, "too_many_proposals", fmt.Sprintf("At most %d proposals per question", askMaxProposals))
+	}
+	draft, refused := spec.build(ctx, c, args)
+	if refused != nil {
+		return askProposalView{}, refused
+	}
 	if route, ok := askActionRoutes[spec.action]; !ok || route.method != draft.method || !route.path.MatchString(draft.path) {
-		return *askRefusal(500, "invalid_proposal", "The proposal could not be built")
+		return askProposalView{}, askRefusal(500, "invalid_proposal", "The proposal could not be built")
 	}
 	var body json.RawMessage
 	if draft.body != nil {
 		body, _ = json.Marshal(draft.body)
 	}
 	card, _ := json.Marshal(draft.card)
-	p, err := s.store.CreateAskProposal(ctx, store.AskProposal{ID: "askp_" + corekit.RandomHex(16), Actor: a.actor, Binding: a.binding, Action: spec.action, Method: draft.method, Path: draft.path, Body: body, Card: card, RequestID: a.requestID}, askProposalTTL, askMaxPendingProposals)
+	ttl := a.ttl
+	if ttl == 0 {
+		ttl = askProposalTTL
+	}
+	stored := store.AskProposal{ID: "askp_" + corekit.RandomHex(16), Actor: a.actor, Binding: a.binding, Action: spec.action, Method: draft.method, Path: draft.path, Body: body, Card: card, RequestID: a.requestID, Origin: a.origin}
+	if a.origin == "" && a.session.UserID != "" {
+		stored.Apart = managementProposalBinding(a.session.UserID)
+	}
+	p, err := s.store.CreateAskProposal(ctx, stored, ttl, askMaxPendingProposals)
 	if errors.Is(err, store.ErrAskProposalLimit) {
-		return *askRefusal(429, "too_many_pending_proposals", fmt.Sprintf("This user already has %d proposals waiting; confirm or cancel them first", askMaxPendingProposals))
+		return askProposalView{}, askRefusal(429, "too_many_pending_proposals", fmt.Sprintf("This user already has %d proposals waiting; confirm or cancel them first", askMaxPendingProposals))
 	}
 	if err != nil {
 		s.log.ErrorContext(ctx, "ask_ai_proposal_failed", "request_id", a.requestID, "action", spec.action, "error", err)
-		return *askRefusal(503, "storage_unavailable", "The proposal could not be stored")
+		return askProposalView{}, askRefusal(503, "storage_unavailable", "The proposal could not be stored")
 	}
-	view := askProposalView{ID: p.ID, Action: p.Action, Method: p.Method, Path: p.Path, Body: body, Card: draft.card, State: p.State, ExpiresAt: p.ExpiresAt.UTC()}
+	view := askProposalView{ID: p.ID, Action: p.Action, Method: p.Method, Path: p.Path, Body: body, Card: draft.card, State: p.State, ExpiresAt: p.ExpiresAt.UTC(), Reused: p.Reused}
 	a.proposals = append(a.proposals, view)
-	return askToolResult{status: 200, summary: "proposed: " + draft.card.Title + " (awaiting confirmation)", body: map[string]any{
-		"proposal_id": p.ID, "status": "awaiting_confirmation", "expires_at": view.ExpiresAt, "card": draft.card,
-		"note": "Nothing has changed yet. The console shows this change to the user with Confirm and Cancel; tell the user to review and confirm it there. Never say it was done.",
-	}}
+	return view, nil
 }
 
 // askGetJSON reads a console endpoint as the asker into dst.
@@ -638,14 +665,24 @@ func buildAskMembership(ctx context.Context, c askCaller, args map[string]any, a
 	return askDraft{method: "PUT", path: "/api/admin/users/" + user.ID, body: body, card: card}, nil
 }
 
-// confirmAskProposal runs a proposal once, as the confirming user.
+// confirmAskProposal runs a proposal m7 ai made once, as the confirming
+// user; confirmManagementProposal one a management MCP key made.
 func (s *Server) confirmAskProposal(w http.ResponseWriter, r *http.Request) {
-	session, id, ok := s.askProposalRequest(w, r)
+	s.confirmProposal(w, r, "ask_ai")
+}
+
+func (s *Server) confirmManagementProposal(w http.ResponseWriter, r *http.Request) {
+	s.confirmProposal(w, r, managementMCPOrigin)
+}
+
+// confirmProposal runs a proposal of origin once, as the confirming user.
+func (s *Server) confirmProposal(w http.ResponseWriter, r *http.Request, origin string) {
+	session, id, bindings, ok := s.askProposalRequest(w, r, origin)
 	if !ok {
 		return
 	}
 	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
-	p, err := s.store.ClaimAskProposal(ctx, id, corekit.ConsoleActor(session), askSessionBinding(session), requestIDOf(r))
+	p, err := s.store.ClaimAskProposal(ctx, id, corekit.ConsoleActor(session), requestIDOf(r), bindings)
 	cancel()
 	if !s.askProposalDecision(w, r, p, err) {
 		return
@@ -680,14 +717,23 @@ func (s *Server) confirmAskProposal(w http.ResponseWriter, r *http.Request) {
 	corekit.WriteManagedJSON(w, status, out)
 }
 
-// cancelAskProposal declines a proposal; nothing runs.
+// cancelAskProposal declines a proposal m7 ai made, and
+// cancelManagementProposal one a management MCP key made; nothing runs.
 func (s *Server) cancelAskProposal(w http.ResponseWriter, r *http.Request) {
-	session, id, ok := s.askProposalRequest(w, r)
+	s.cancelProposal(w, r, "ask_ai")
+}
+
+func (s *Server) cancelManagementProposal(w http.ResponseWriter, r *http.Request) {
+	s.cancelProposal(w, r, managementMCPOrigin)
+}
+
+func (s *Server) cancelProposal(w http.ResponseWriter, r *http.Request, origin string) {
+	session, id, bindings, ok := s.askProposalRequest(w, r, origin)
 	if !ok {
 		return
 	}
 	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
-	p, err := s.store.CancelAskProposal(ctx, id, corekit.ConsoleActor(session), askSessionBinding(session), requestIDOf(r))
+	p, err := s.store.CancelAskProposal(ctx, id, corekit.ConsoleActor(session), requestIDOf(r), bindings)
 	cancel()
 	if !s.askProposalDecision(w, r, p, err) {
 		return
@@ -695,25 +741,41 @@ func (s *Server) cancelAskProposal(w http.ResponseWriter, r *http.Request) {
 	corekit.WriteManagedJSON(w, 200, map[string]any{"proposal": map[string]any{"id": id, "action": p.Action, "state": p.State}})
 }
 
-func (s *Server) askProposalRequest(w http.ResponseWriter, r *http.Request) (adminSession, string, bool) {
+func (s *Server) askProposalRequest(w http.ResponseWriter, r *http.Request, origin string) (adminSession, string, []store.ProposalBinding, bool) {
 	if !s.requireSession(w, r, true) {
-		return adminSession{}, "", false
+		return adminSession{}, "", nil, false
 	}
-	if !askActionsEnabled(s.current(r)) {
-		problem(w, 404, "feature_disabled", "m7 ai actions are disabled")
-		return adminSession{}, "", false
+	session, _ := s.readSession(r)
+	bindings := s.proposalBindings(r, session, origin)
+	if len(bindings) == 0 {
+		problem(w, 404, "feature_disabled", "These proposals are disabled, or this session cannot decide them")
+		return adminSession{}, "", nil, false
 	}
 	if s.store == nil {
 		s.fail(w, r, 503, "storage_unavailable", "Proposal storage unavailable", errNoStorage)
-		return adminSession{}, "", false
+		return adminSession{}, "", nil, false
 	}
 	id := r.PathValue("id")
 	if !safeAskProposalID.MatchString(id) {
 		problem(w, 404, "proposal_not_found", "Proposal not found")
-		return adminSession{}, "", false
+		return adminSession{}, "", nil, false
 	}
-	session, _ := s.readSession(r)
-	return session, id, true
+	return session, id, bindings, true
+}
+
+// proposalBindings are the proposals of origin a session may decide: those
+// m7 ai made in this session (ask_ai_actions), or those its user's
+// management MCP keys made (management_mcp with writes: propose), which a
+// signed-in console session decides, never an admin API bearer or a key.
+func (s *Server) proposalBindings(r *http.Request, session adminSession, origin string) []store.ProposalBinding {
+	c := s.current(r)
+	switch {
+	case origin == "ask_ai" && askActionsEnabled(c):
+		return []store.ProposalBinding{{Value: askSessionBinding(session), Audit: "ask_ai"}}
+	case origin == managementMCPOrigin && managementProposalsOn(c) && !session.Bearer && session.KeyID == "" && session.UserID != "":
+		return []store.ProposalBinding{{Value: managementProposalBinding(session.UserID), Audit: managementMCPOrigin}}
+	}
+	return nil
 }
 
 func (s *Server) askProposalDecision(w http.ResponseWriter, r *http.Request, p store.AskProposal, err error) bool {
@@ -748,7 +810,7 @@ func (s *Server) dropAskProposals(r *http.Request, a *askActions) {
 	ctx, cancel := s.adminStoreContext(context.WithoutCancel(r.Context()), 5*time.Second)
 	defer cancel()
 	for _, p := range a.proposals {
-		if _, err := s.store.CancelAskProposal(ctx, p.ID, a.actor, a.binding, a.requestID); err != nil {
+		if _, err := s.store.CancelAskProposal(ctx, p.ID, a.actor, a.requestID, []store.ProposalBinding{{Value: a.binding, Audit: "ask_ai"}}); err != nil {
 			s.log.ErrorContext(r.Context(), "ask_ai_proposal_drop_failed", "request_id", a.requestID, "proposal_id", p.ID, "error", err)
 		}
 	}

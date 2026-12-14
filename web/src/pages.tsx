@@ -5,6 +5,7 @@ import { SAMLSettings } from "./SAMLSettings";
 import { LicenseEditor } from "./LicenseEditor";
 import { DomainSettingsDetails } from "./DomainSettingsDetails";
 import { InfrastructurePanel } from "./InfrastructurePanel";
+import { ResponseHeadersSettings } from "./InferenceHttpSettings";
 import { BootPolicyControl } from "./BootPolicyControl";
 import { DatabaseBoundsControl } from "./DatabaseBoundsControl";
 import { DestinationPolicyControl } from "./DestinationPolicyControl";
@@ -515,6 +516,9 @@ export function ConfigurationPage({
           config.features.boot_settings_view === true
         }
       />
+      {config?.features.ui === true && can(config, "config:read") && (
+        <ResponseHeadersSettings config={config} csrf={csrf} />
+      )}
       {config?.features.ui === true &&
         config.features.boot_settings_view === true &&
         ["admin", "viewer"].includes(config.admin_role) &&

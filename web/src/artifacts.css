@@ -1,0 +1,365 @@
+/* The Artifacts page uses the console's own components, as Virtual keys
+   does: page-heading, page-tabs, list-toolbar, panel identity-list rows,
+   RowMenu, identity-button, setting-row and count-pill badges. This file
+   only sets the columns of its lists, its settings form, its code blocks
+   and the share dialog, and raises every control to the design system's
+   tap target. Tokens only. */
+.artifacts-page {
+  min-width: 0;
+}
+.artifacts-page .page-tabs button,
+.artifacts-page .identity-button,
+.artifacts-page .row-menu-toggle,
+.artifacts-page .list-toolbar input,
+.artifacts-page .list-toolbar select,
+.artifacts-dialog .identity-button {
+  min-height: var(--size-tap-target);
+}
+.artifacts-page .row-menu-toggle {
+  min-width: var(--size-tap-target);
+}
+.artifacts-page .page-tabs button[aria-selected="true"] {
+  font-weight: 700;
+}
+.artifacts-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+.artifacts-page .muted,
+.artifacts-dialog .muted {
+  color: var(--color-text-soft);
+  font-size: 12px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.artifacts-message {
+  margin: 0 0 var(--space-4);
+  color: var(--color-text-body);
+  font-size: var(--font-size-sm);
+  overflow-wrap: anywhere;
+}
+
+/* The lists: the console's identity rows with columns of their own. */
+.artifacts-list {
+  margin-bottom: var(--space-5);
+  --identity-columns: minmax(0, 2fr) minmax(0, 1.1fr) minmax(0, 0.8fr)
+    minmax(0, 1fr) minmax(88px, auto);
+}
+.artifacts-objects {
+  --identity-columns: minmax(0, 2.4fr) minmax(0, 0.8fr) minmax(0, 1fr)
+    minmax(0, 0.6fr) minmax(88px, auto);
+}
+.artifacts-title {
+  min-width: 0;
+}
+.artifacts-title a,
+.artifacts-title code {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text);
+  font-size: 12px;
+  font-weight: 650;
+  line-height: var(--size-tap-target);
+}
+.artifacts-title code {
+  font-family: var(--font-mono);
+  font-weight: 400;
+}
+.artifacts-title small {
+  margin-top: 0;
+}
+.artifacts-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+@media (max-width: 900px) {
+  .artifacts-list .identity-row > .artifacts-title {
+    grid-column: 1 / -1;
+  }
+  .artifacts-actions {
+    justify-content: flex-start;
+  }
+}
+.artifacts-empty {
+  display: grid;
+  gap: var(--space-2);
+  padding: 22px;
+  margin-bottom: var(--space-5);
+  color: var(--color-text-body);
+  font-size: var(--font-size-sm);
+}
+.artifacts-empty p {
+  margin: 0;
+  color: var(--color-text-soft);
+}
+
+/* Settings and storage panels. */
+.artifacts-panel {
+  display: grid;
+  gap: var(--space-4);
+  padding: 22px;
+  margin-bottom: var(--space-5);
+  min-width: 0;
+}
+.artifacts-panel h2 {
+  margin: 0;
+  font-size: 14px;
+  letter-spacing: -0.02em;
+  color: var(--color-text-high);
+}
+.artifacts-panel .muted {
+  margin: 0;
+}
+.artifacts-panel fieldset {
+  display: grid;
+  gap: var(--space-5);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.artifacts-values {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: var(--space-4);
+  margin: 0;
+}
+.artifacts-values dt {
+  color: var(--color-text-soft);
+  font-size: 11px;
+}
+.artifacts-values dd {
+  margin: var(--space-1) 0 0;
+  color: var(--color-text-high);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.artifacts-orphans {
+  display: grid;
+  gap: var(--space-3);
+}
+.artifacts-orphans .setting-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.artifacts-orphans strong,
+.artifacts-orphans small {
+  display: block;
+}
+.artifacts-orphans small {
+  margin-top: var(--space-1);
+  color: var(--color-text-soft);
+}
+.artifacts-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
+  align-items: start;
+  gap: var(--space-4) var(--space-5);
+}
+.artifacts-grid.wide {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 24rem), 1fr));
+}
+.artifacts-field {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+  color: var(--color-text-body);
+  font-size: 12px;
+  font-weight: 650;
+}
+/* A setting's name and its source badge share one row. */
+.artifacts-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.artifacts-label > span:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.artifacts-page .count-pill {
+  flex: none;
+}
+.artifacts-field input,
+.artifacts-field select,
+.artifacts-field textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: var(--size-tap-target);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-line-strong);
+  border-radius: 8px;
+  background: var(--color-surface);
+  color: var(--color-text-high);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 400;
+}
+.artifacts-field textarea {
+  min-height: 92px;
+  padding: var(--space-2) var(--space-3);
+  resize: vertical;
+  font-family: var(--font-mono);
+}
+/* A checkbox sits right next to its label, in a row as tall as a tap
+   target. */
+.artifacts-check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--size-tap-target);
+  width: max-content;
+  max-width: 100%;
+  color: var(--color-text-body);
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.artifacts-check input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--color-primary);
+}
+.artifacts-actions-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+/* A command to paste: its name and Copy above a code block. */
+.artifacts-snippet {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.artifacts-snippet > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  color: var(--color-text-body);
+  font-size: 12px;
+  font-weight: 650;
+}
+.artifacts-snippet small {
+  color: var(--color-text-soft);
+}
+.artifacts-snippet pre {
+  margin: 0;
+  padding: 14px 18px;
+  border-radius: var(--radius-field);
+  background: var(--color-bg-deep);
+  color: var(--color-text);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-2xs);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.artifacts-snippet pre:focus-visible {
+  outline: 2px solid var(--color-text);
+  outline-offset: 2px;
+}
+
+/* The share dialog: a native modal <dialog>. */
+.artifacts-dialog {
+  box-sizing: border-box;
+  width: min(560px, calc(100vw - 24px));
+  max-width: none;
+  max-height: calc(100dvh - 24px);
+  margin: auto;
+  padding: 24px 28px;
+  border: 0;
+  border-radius: var(--radius-panel);
+  color: var(--color-text);
+  background: var(--color-surface);
+  box-shadow:
+    var(--shadow-glass),
+    inset 0 0 0 1px var(--color-line-strong);
+  overflow: auto;
+}
+.artifacts-dialog::backdrop {
+  background: var(--color-bg-deep-ab3);
+}
+.artifacts-dialog form {
+  display: grid;
+  gap: var(--space-5);
+}
+.artifacts-dialog-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--space-4);
+  min-width: 0;
+}
+.artifacts-dialog h2 {
+  display: -webkit-box;
+  margin: 0;
+  min-width: 0;
+  font-family: var(--font-display);
+  font-weight: var(--font-weight-regular);
+  font-size: var(--font-size-2xl);
+  line-height: 1.25;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+.artifacts-close {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--size-tap-target);
+  height: var(--size-tap-target);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--color-glass-tint-clear);
+  color: var(--color-text-soft);
+}
+.artifacts-dialog .muted {
+  margin: 0;
+}
+.artifacts-invitees {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+.artifacts-invitees li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-width: 0;
+  color: var(--color-text-body);
+  font-size: 12px;
+  font-weight: 400;
+}
+.artifacts-invitees li > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.artifacts-invitees li.removed > span {
+  color: var(--color-text-soft);
+  text-decoration: line-through;
+}

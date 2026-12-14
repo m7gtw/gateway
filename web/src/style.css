@@ -4086,7 +4086,7 @@ fieldset.attribution-fields > small {
    starts below the bar and nothing scrolled is ever drawn behind the bar's
    glass or in the gap above it. Before, the document scrolled and the rail
    was a sticky box one window tall beside a page that could be several
-   (a long settings page: 1728px of page, 968px of rail); then the whole
+   (Artifacts / Settings: 1728px of page, 968px of rail); then the whole
    column scrolled under a sticky bar, and the page's text showed through
    the bar and above it. A box sticky at the top of the page sticks under
    the bar now, not behind it. The shell clips instead of hiding: a clipped

@@ -23,9 +23,12 @@ BUILD_ONLY_OK = SHIPPED_OK | {"LGPL-3.0-or-later", "LGPL-3.0-only"}
 # This project's own modules and packages: the gateway, the console, the
 # site, the Go prompt client and the benchmark kit's stream probe.
 OWN = {"github.com/m7gtw/gateway", "m7gtw", "gateway-console", "m7gtw-docs"}
-# The later own Go modules by exact purl prefix, so a dependency of another
-# ecosystem with the same name is never skipped.
-OWN_PURLS = ("pkg:golang/github.com/m7gtw/gateway/clients/go", "pkg:golang/streamprobe", "pkg:npm/m7gtw-landing")
+# The later own Go modules and npm packages by their exact purl without
+# version, so a dependency of another ecosystem with the same name is never
+# skipped; the last is the private package of the MCP SDK interop tests'
+# fixture.
+OWN_PURLS = ("pkg:golang/github.com/m7gtw/gateway/clients/go", "pkg:golang/streamprobe", "pkg:npm/m7gtw-landing",
+             "pkg:npm/mcp-apps-sdk-interop")
 # Lock files of static sites whose build tools never ship (see above).
 BUILD_ONLY_ROOTS = ("/docs-site/", "/site/landing/")
 # Licenses checked by hand where syft reports none, by exact purl: a new

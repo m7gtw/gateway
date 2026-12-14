@@ -143,6 +143,25 @@ type JWTBinding struct {
 	Source   string `json:"source"`
 }
 
+// SCIMTeamSync makes a SCIM group change reconcile, in its own transaction,
+// the idp: team memberships of every user it touches (IdP team sync
+// with source scim). A failed sync then rolls the group change back, so the IdP's
+// retry does the whole work again instead of finding the group already
+// changed and syncing nobody.
+type SCIMTeamSync struct {
+	// Desired maps the SCIM group identities a user is in (externalId, or
+	// displayName without one) to team ID -> the group that maps it.
+	Desired func(groups []string) map[string]string
+	// Origin names the sync in the audit trail (idp:<group>@<origin>).
+	Origin string
+	// Mapping names the mapping Desired applies (64 hex digits): a group
+	// last synced under another one has every member synced.
+	Mapping string
+	// Added and Removed count, once the change committed, the memberships
+	// the sync added and removed.
+	Added, Removed int
+}
+
 type SCIMGroup struct {
 	ID          string    `json:"id"`
 	DisplayName string    `json:"displayName"`
@@ -193,6 +212,10 @@ type RotateManagedKeyInput struct {
 	RequestID      string
 	BasePolicies   []config.TeamPolicy
 	PolicyEnabled  bool
+	// RefuseScopes are the scopes a key may not hold for this actor to
+	// rotate it (GatewayToolScopeError), checked once the actor's reach
+	// was: nil for a global administrator.
+	RefuseScopes []string
 }
 
 type KeyRotationResult struct {
@@ -398,10 +421,14 @@ type PrepareManagedKeyRotationInput struct {
 	ExpiresIn                          string
 	Digest, ConfirmationDigest         []byte
 	UserID, RequestID, TraceID, SpanID string
+	// RefuseScopes is RotateManagedKeyInput's.
+	RefuseScopes []string
 }
 type ConfirmManagedKeyRotationInput struct {
 	KeyID                              string
 	Version                            int64
 	Digest                             []byte
 	UserID, RequestID, TraceID, SpanID string
+	// RefuseScopes is RotateManagedKeyInput's.
+	RefuseScopes []string
 }

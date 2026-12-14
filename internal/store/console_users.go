@@ -200,6 +200,12 @@ func (s *Store) UpdateConsoleUserWithRoles(ctx context.Context, id, name, role s
 	if _, err := tx.Exec(ctx, `UPDATE gateway_console_users SET name=$2,role=$3,organization_id=NULLIF($4,''),organization_admin=$5,version=version+1 WHERE id=$1`, id, name, dbRole, org, orgAdmin); err != nil {
 		return u, err
 	}
+	// An invitation to a page reaches its invitee only inside the page's
+	// organization (artifactInviteeSQL): a user who leaves it keeps none,
+	// so a later return does not revive one.
+	if _, err := tx.Exec(ctx, `DELETE FROM gateway_artifact_invites ai USING gateway_artifacts a WHERE ai.artifact_id=a.id AND ai.user_id=$1 AND a.organization_id<>$2`, id, org); err != nil {
+		return u, err
+	}
 	// Memberships synced from IdP groups (idp_team_sync) belong to the
 	// sync while it is on and the role is one it manages: an edit then
 	// replaces only manual rows. Otherwise (flag off, team admin, global

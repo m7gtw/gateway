@@ -207,7 +207,11 @@ func (s *Server) codeInner(ctx context.Context, r *http.Request, runID, serverID
 	inner.URL.RawQuery = ""
 	inner.SetPathValue("id", serverID)
 	out := newMCPCapture()
-	s.mcpExecute(out, inner, call)
+	op := mcpOp{kind: mcpListTools}
+	if call {
+		op.kind = mcpCallTool
+	}
+	s.mcpExecute(out, inner, op)
 	return out
 }
 

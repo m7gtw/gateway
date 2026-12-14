@@ -400,16 +400,60 @@ func lastLine(b []byte) []byte {
 	return []byte(lines[len(lines)-1])
 }
 
-// Through the MCP ingress, a tool call a budget refused (spent, or without
-// an approved per-call rate) is a refusal before anything was sent, as the
-// REST route's 429 and 422 say.
+// Through the MCP ingress, a tool call a budget refused (spent, without an
+// approved per-call rate, or priced above the whole budget) is a refusal
+// before anything was sent, as the REST route's 429 and 422 say, and its
+// data keeps the code and the status that tell a final refusal from one
+// worth retrying.
 func TestIngressBudgetRefusalIsRefusedBeforeSending(t *testing.T) {
-	for status, code := range map[int]string{429: "quota_exceeded", 422: "quota_profile_unsupported"} {
+	for _, refusal := range []struct {
+		status int
+		code   string
+	}{{429, "quota_exceeded"}, {422, "quota_profile_unsupported"}, {422, quotaRequestExceedsLimit}} {
 		c := newMCPCapture()
-		c.status = status
-		c.body.WriteString(`{"error":{"code":"` + code + `","message":"refused"}}`)
-		if got := mcpInnerError(c, true); got.Code != rpcRefused {
-			t.Errorf("%s answered JSON-RPC %d, want %d", code, got.Code, rpcRefused)
+		c.status = refusal.status
+		c.body.WriteString(`{"error":{"code":"` + refusal.code + `","message":"refused"}}`)
+		got := mcpInnerError(c, true)
+		if got.Code != rpcRefused || got.Data["code"] != refusal.code || got.Data["http_status"] != refusal.status {
+			t.Errorf("%s answered JSON-RPC %d %v, want %d", refusal.code, got.Code, got.Data, rpcRefused)
 		}
+	}
+}
+
+// A tools/call through the ingress keeps the REST facade's bound on the call
+// it carries: a message of 70 to 72 KiB, which the ingress reads, holds a
+// call the facade refuses past 70 KiB (here padded with whitespace, which a
+// compacted copy would hide), and the ingress refuses it too, without
+// calling the server; a call within the bound is served.
+func TestMCPIngressCallKeepsTheFacadeBoundPostgres(t *testing.T) {
+	s := ingressFixture(t)
+	ctx := context.Background()
+	session := initSession(t, s, testToken)
+	call := func(padding int) (rpcReply, string) {
+		params := `{"name":"lookup","arguments":{"city":"Lisbon"` + strings.Repeat(" ", padding) + `}}`
+		return decodeRPC(t, rpcCall(s, ctx, "POST", ingressPath, testToken, session, `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":`+params+`}`)), params
+	}
+	over, body := call(71 << 10)
+	if len(body) <= mcpCallBytes || len(body)+64 > mcpMessageBytes {
+		t.Fatal("the message is not between the two bounds:", len(body))
+	}
+	if over.Error == nil || strings.Contains(string(over.Result), "synthetic-private-tool-result") {
+		t.Fatalf("a call over 70 KiB through the ingress: %s", over.Result)
+	}
+	// The refusal names the bound, as the facade's does, and not a
+	// malformed call the client would look for in vain.
+	if !strings.Contains(over.Error.Message, "70 KiB") {
+		t.Fatalf("a call over 70 KiB through the ingress was refused without naming the bound: %+v", over.Error)
+	}
+	rest := httptest.NewRequest("POST", "/v1/mcp/servers/internal/tools/call", strings.NewReader(body))
+	rest.Header.Set("Authorization", "Bearer "+testToken)
+	rest.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	s.Handler().ServeHTTP(mcpExecutionRecorder{rec}, rest)
+	if rec.Code != 400 {
+		t.Fatalf("the same call through the REST facade: %d %s", rec.Code, rec.Body.String())
+	}
+	if within, _ := call(60 << 10); within.Error != nil || !strings.Contains(string(within.Result), "synthetic-private-tool-result") {
+		t.Fatalf("a call within the bound: %s %+v", within.Result, within.Error)
 	}
 }

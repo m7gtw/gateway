@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"sort"
 	"time"
 
 	"github.com/m7gtw/gateway/internal/config"
@@ -223,29 +222,6 @@ func (m *module) syncIdPTeams(ctx context.Context, c *config.Config, userID, ori
 	}
 	if len(added)+len(removed) > 0 {
 		m.h.Log().InfoContext(ctx, "idp_team_sync", "request_id", requestID, "user_id", userID, "origin", origin, "added", len(added), "removed", len(removed))
-	}
-	return nil
-}
-
-// syncSCIMTeams reconciles every listed user from its SCIM group data.
-func (m *module) syncSCIMTeams(ctx context.Context, c *config.Config, userIDs []string, requestID string) error {
-	if !c.Features["idp_team_sync"] || m.h.Store() == nil {
-		return nil
-	}
-	seen := map[string]bool{}
-	sort.Strings(userIDs)
-	for _, id := range userIDs {
-		if seen[id] {
-			continue
-		}
-		seen[id] = true
-		groups, err := m.h.Store().SCIMUserGroupIDs(ctx, id)
-		if err != nil {
-			return err
-		}
-		if err := m.syncIdPTeams(ctx, c, id, "scim", groups, requestID); err != nil {
-			return err
-		}
 	}
 	return nil
 }

@@ -158,7 +158,7 @@ Credentials come from environment variables, or from files with the [`secret_fil
 
 ### HTTP listener budgets
 
-All modes consume the same three `server` duration settings, `server.read_timeout` (default `30s`), `server.read_header_timeout` (`5s`) and `server.idle_timeout` (`60s`), and the optional legacy read-timeout override `GATEWAY_HTTP_READ_TIMEOUT`. Compose/base Kubernetes no longer impose a read-timeout default through the environment.
+All modes consume the same three `server` duration settings, `server.read_timeout` (default `30s`), `server.read_header_timeout` (`5s`) and `server.idle_timeout` (`60s`), the optional legacy read-timeout override `GATEWAY_HTTP_READ_TIMEOUT` and the idle-timeout override `GATEWAY_HTTP_IDLE_TIMEOUT`, which a template behind a load balancer sets longer than the balancer's idle timeout ([behind a load balancer](http-input-limits.md#behind-a-load-balancer)). Compose/base Kubernetes no longer impose a read-timeout default through the environment.
 
 Helm `gateway.httpReadTimeoutSeconds: null` leaves the YAML in charge; an explicit 5–300 value remains an override in seconds. The optional [`boot_settings_view` flag](http-input-limits.md#boot_settings_view-flag) exposes safe captured metadata, not an infrastructure writer. See [HTTP input budgets](http-input-limits.md) for the bounds of each setting.
 

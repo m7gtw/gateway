@@ -647,7 +647,7 @@ func (rs *rtSession) onResponseCreated(id string) *rtRefusal {
 		status := 429
 		if refusal.server {
 			status = 503
-		} else if refusal.code == "quota_profile_unsupported" {
+		} else if refusal.code == "quota_profile_unsupported" || refusal.code == quotaRequestExceedsLimit {
 			status = 422
 		}
 		resp = &rtResponse{started: time.Now(), internalID: corekit.RandomHex(16), refused: true, refusedStatus: status}

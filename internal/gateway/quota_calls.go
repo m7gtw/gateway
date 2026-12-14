@@ -108,7 +108,7 @@ func (s *Server) reserveCall(w http.ResponseWriter, r *http.Request, describe fu
 		switch {
 		case errors.As(e, &exceeded):
 			s.logQuotaTemporaryDenial(r.Context(), exceeded)
-			quotaExceeded(w, r, exceeded)
+			s.quotaRefused(w, r, exceeded, quotaRefusalMessageFor(exceeded, quotaCallReservation))
 		case customerQuotaError(w, e):
 		case errors.As(e, &limit):
 			problem(w, 422, "quota_profile_unsupported", "Protected calls require an approved per-call rate (reason: "+limit.Reason+")")
@@ -127,6 +127,7 @@ func (s *Server) reserveCall(w http.ResponseWriter, r *http.Request, describe fu
 		return nil, true
 	}
 	w.Header().Set("X-Gateway-Quota-Reservation", reservation.ID)
+	setQuotaRemaining(w.Header(), reservation)
 	return &callCharge{reservation: reservation}, true
 }
 

@@ -69,9 +69,22 @@ type Tool struct {
 	Description string          `json:"description,omitempty"`
 	InputSchema json.RawMessage `json:"inputSchema"`
 	schema      *Schema
+	// Meta is the tool's _meta. It is decoded as the server wrote it and
+	// read only when it is there; Tools leaves in it the MCP Apps members a
+	// session with SetApps keeps, and nothing for a session without it, so
+	// a listing without the extension stays as it was before the gateway
+	// knew it.
+	Meta json.RawMessage `json:"_meta,omitempty"`
+	// appURI and appOnly are what the _meta says about the tool's app: the
+	// ui:// resource it renders in, and a visibility that leaves the model
+	// out. appOnly is read with or without SetApps.
+	appURI  string
+	appOnly bool
 	// params are the x-mcp-header annotations of a tool listed by a
 	// 2026-07-28 server, mirrored into Mcp-Param-* headers on each call.
 	params []headerParam
+	// hints are the tool's annotations, read by a session with SetHints.
+	hints Hints
 }
 type Client struct {
 	endpoint, credential, session string
@@ -91,6 +104,15 @@ type Client struct {
 	// progress is the listener of the tools/call in flight that asked for
 	// progress (WithProgress); nil otherwise.
 	progress *progressState
+	// apps declares the MCP Apps extension to the server and keeps the
+	// tools' app metadata (SetApps); resources is whether the server
+	// advertised the resources capability.
+	apps, resources bool
+	// hints makes Tools read each tool's annotations (SetHints).
+	hints bool
+	// allowance is how far the bounded reads of this session may take it
+	// past maxSessionBytes.
+	allowance int
 }
 
 // New creates one operation-local session. It must never be shared across callers.
@@ -152,12 +174,13 @@ func (c *Client) initializeLegacy(ctx context.Context) error {
 		ProtocolVersion string                     `json:"protocolVersion"`
 		Capabilities    map[string]json.RawMessage `json:"capabilities"`
 	}
-	if e := c.rpc(ctx, "initialize", map[string]any{"protocolVersion": ProtocolVersion, "capabilities": map[string]any{}, "clientInfo": map[string]string{"name": "m7gtw", "version": "1"}}, &result); e != nil {
+	if e := c.rpc(ctx, "initialize", map[string]any{"protocolVersion": ProtocolVersion, "capabilities": c.capabilities(), "clientInfo": map[string]string{"name": "m7gtw", "version": "1"}}, &result); e != nil {
 		return e
 	}
 	if result.ProtocolVersion != ProtocolVersion || result.Capabilities["tools"] == nil {
 		return ErrProtocol
 	}
+	c.resources = result.Capabilities["resources"] != nil
 	if e := c.notify(ctx, "notifications/initialized", nil); e != nil {
 		return e
 	}
@@ -193,6 +216,24 @@ func (c *Client) notify(ctx context.Context, method string, params any) error {
 	return nil
 }
 func (c *Client) rpc(ctx context.Context, method string, params any, out any) error {
+	return c.rpcBounded(ctx, method, params, out, maxResponse)
+}
+
+// rpcBounded is rpc with its own bound on the answer: an app document is
+// larger than any listing or tool result, and its bound is the operator's.
+func (c *Client) rpcBounded(ctx context.Context, method string, params any, out any, limit int) error {
+	value, e := c.rpcValue(ctx, method, params, limit)
+	if e != nil {
+		return e
+	}
+	if json.Unmarshal(value, out) != nil {
+		return ErrProtocol
+	}
+	return nil
+}
+
+// rpcValue sends one request and returns its checked result, undecoded.
+func (c *Client) rpcValue(ctx context.Context, method string, params any, limit int) (json.RawMessage, error) {
 	id := c.next
 	c.next++
 	if c.modern() {
@@ -201,7 +242,7 @@ func (c *Client) rpc(ctx context.Context, method string, params any, out any) er
 	body, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": id, "method": method, "params": params})
 	req, e := c.request(ctx, http.MethodPost, body)
 	if e != nil {
-		return e
+		return nil, e
 	}
 	if method == "initialize" {
 		req.Header.Del("MCP-Protocol-Version")
@@ -217,14 +258,14 @@ func (c *Client) rpc(ctx context.Context, method string, params any, out any) er
 		if ctx.Err() != nil && method != "initialize" {
 			c.cancelRequest(ctx, id)
 		}
-		return transportError(ctx, e)
+		return nil, transportError(ctx, e)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != 200 {
 		if c.modern() {
-			return modernStatusError(resp)
+			return nil, modernStatusError(resp)
 		}
-		return statusError(resp.StatusCode)
+		return nil, statusError(resp.StatusCode)
 	}
 	if c.modern() {
 		// A stateless server mints no session; a header it sends anyway is
@@ -232,57 +273,62 @@ func (c *Client) rpc(ctx context.Context, method string, params any, out any) er
 	} else if method == "initialize" {
 		session := resp.Header.Get("Mcp-Session-Id")
 		if !validSession(session) {
-			return ErrProtocol
+			return nil, ErrProtocol
 		}
 		c.session = session
 	} else if session := resp.Header.Get("Mcp-Session-Id"); session != "" && session != c.session {
-		return ErrProtocol
+		return nil, ErrProtocol
 	}
 	media, _, e := mime.ParseMediaType(resp.Header.Get("Content-Type"))
 	if e != nil {
-		return ErrProtocol
+		return nil, ErrProtocol
 	}
-	limited := io.LimitReader(resp.Body, maxResponse+1)
+	if limit > maxResponse {
+		c.allowance += limit - maxResponse
+	}
+	limited := io.LimitReader(resp.Body, int64(limit)+1)
 	var raw []byte
 	switch media {
 	case "application/json":
 		raw, e = io.ReadAll(limited)
 	case "text/event-stream":
-		raw, e = c.readSSE(ctx, limited, id)
+		raw, e = c.readSSE(ctx, limited, id, limit)
 	default:
-		return ErrProtocol
+		return nil, ErrProtocol
 	}
 	if e != nil {
 		resp.Body.Close()
 		if ctx.Err() != nil && method != "initialize" {
 			c.cancelRequest(ctx, id)
 		}
-		return transportError(ctx, e)
+		if errors.Is(e, ErrLimit) && ctx.Err() == nil {
+			// An event stream past its bound is the same refusal as a
+			// JSON answer past it, not a transport failure.
+			return nil, ErrLimit
+		}
+		return nil, transportError(ctx, e)
 	}
 	if c.credential != "" && bytes.Contains(raw, []byte(c.credential)) {
-		return ErrProtocol
+		return nil, ErrProtocol
 	}
 	c.bytes += len(raw)
-	if len(raw) > maxResponse || c.bytes > maxSessionBytes {
-		return ErrLimit
+	if len(raw) > limit || c.bytes > maxSessionBytes+c.allowance {
+		return nil, ErrLimit
 	}
 	value, done, e := rpcResult(raw, id)
 	if e == nil && done {
 		decoded, parseErr := decodeJSON(value)
 		if parseErr != nil || containsSecret(decoded, c.credential, c.session) {
-			return ErrProtocol
+			return nil, ErrProtocol
 		}
 	}
 	if e != nil || !done {
-		return ErrProtocol
+		return nil, ErrProtocol
 	}
 	if e = checkResultType(value); e != nil {
-		return e
+		return nil, e
 	}
-	if e = json.Unmarshal(value, out); e != nil {
-		return ErrProtocol
-	}
-	return nil
+	return value, nil
 }
 func (c *Client) cancelRequest(ctx context.Context, id int) {
 	if c.modern() {
@@ -402,9 +448,15 @@ func splitSSE(data []byte, atEOF bool) (advance int, token []byte, err error) {
 	}
 	return 0, nil, nil
 }
-func (c *Client) readSSE(ctx context.Context, r io.Reader, id int) ([]byte, error) {
+func (c *Client) readSSE(ctx context.Context, r io.Reader, id, limit int) ([]byte, error) {
+	// One event carries at most 128 KiB, except the answer of a bounded
+	// read, whose document arrives in one event of up to its own bound.
+	event := 128 << 10
+	if limit > maxResponse {
+		event = limit
+	}
 	scanner := bufio.NewScanner(r)
-	scanner.Buffer(make([]byte, 4096), 128<<10)
+	scanner.Buffer(make([]byte, 4096), event)
 	scanner.Split(splitSSE)
 	var data []byte
 	events := 0
@@ -416,7 +468,7 @@ func (c *Client) readSSE(ctx context.Context, r io.Reader, id int) ([]byte, erro
 		}
 		line := scanner.Bytes()
 		total += len(line) + 1
-		if total > maxResponse || c.bytes+total > maxSessionBytes {
+		if total > limit || c.bytes+total > maxSessionBytes+c.allowance {
 			return nil, ErrLimit
 		}
 		if first {
@@ -451,12 +503,16 @@ func (c *Client) readSSE(ctx context.Context, r io.Reader, id int) ([]byte, erro
 		field, value, _ := bytes.Cut(line, []byte{':'})
 		value = bytes.TrimPrefix(value, []byte{' '})
 		if string(field) == "data" {
-			if len(data)+len(value) > 128<<10 {
+			if len(data)+len(value) > event {
 				return nil, ErrLimit
 			}
 			data = append(data, value...)
 			data = append(data, '\n')
 		}
+	}
+	if errors.Is(scanner.Err(), bufio.ErrTooLong) {
+		// One line past the event bound is an answer past its limit.
+		return nil, ErrLimit
 	}
 	if scanner.Err() != nil {
 		return nil, scanner.Err()
@@ -479,12 +535,18 @@ func (c *Client) Tools(ctx context.Context) ([]Tool, error) {
 		if cursor != "" {
 			params["cursor"] = cursor
 		}
-		var result struct {
-			Tools      []Tool `json:"tools"`
-			NextCursor string `json:"nextCursor"`
-		}
-		if e := c.rpc(ctx, "tools/list", params, &result); e != nil {
+		value, e := c.rpcValue(ctx, "tools/list", params, maxResponse)
+		if e != nil {
 			return nil, e
+		}
+		var result toolsPage
+		if decodeToolsPage(value, &result) != nil {
+			return nil, ErrProtocol
+		}
+		// The annotations are read only when asked for, so a listing
+		// without them costs what it did before.
+		if c.hints && readPageHints(value, result.Tools) != nil {
+			return nil, ErrProtocol
 		}
 		if len(result.Tools)+len(names) > 256 {
 			return nil, ErrLimit
@@ -494,6 +556,7 @@ func (c *Client) Tools(ctx context.Context) ([]Tool, error) {
 				return nil, ErrProtocol
 			}
 			names[tool.Name] = true
+			c.reduceToolMeta(&tool)
 			compiled, e := compileSchema(ctx, tool.InputSchema, c.modern())
 			if ctx.Err() != nil {
 				return nil, ctx.Err()

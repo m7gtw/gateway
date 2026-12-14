@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 func hierarchyAdmission(key, team string) QuotaAdmission {
@@ -264,5 +265,101 @@ func TestQuotaHierarchyChargeCapacityPostgres(t *testing.T) {
 	var charges, size int
 	if e = s.pool.QueryRow(ctx, `SELECT jsonb_array_length(charges),octet_length(charges::text) FROM gateway_quota_reservations WHERE id=$1`, a.ID).Scan(&charges, &size); e != nil || charges != 132 || size > 65536 {
 		t.Fatal("hierarchical charge profile", charges, size, e)
+	}
+}
+
+// A reservation larger than a policy's whole limit can never be admitted at
+// that limit, whatever the window holds: the refusal says so (ExceedsLimit,
+// with the reservation and the limit), in the admission and in the
+// precheck, for every dimension that reserves. It still carries its
+// window's RetryAfter (none for a lifetime budget), so that the gateway can
+// answer it as an ordinary refusal when the ceiling is not the caller's
+// own. A reservation that fits the limit but not what is left of the window
+// stays retryable.
+func TestQuotaReservationOverTheWholeLimitPostgres(t *testing.T) {
+	s, ctx := inventoryTestStore(t)
+	admission := func(key string, input, output int64) QuotaAdmission {
+		a := hierarchyAdmission(key, "acme")
+		a.InputTokens, a.OutputTokens = input, output
+		a.EnforceTPD, a.CalendarBudgetsEnabled = true, true
+		return a
+	}
+	// At 1 USD per million input tokens and 0 per output token, only input
+	// is priced: a budget's case sets an input above its ceiling.
+	cases := []struct {
+		name, dimension string
+		policy          config.QuotaPolicy
+		input           int64
+		limit, reserved int64
+	}{
+		{"tpm", "tokens", config.QuotaPolicy{ID: "whole_tpm", Subject: "key", SubjectID: "k_whole", TPM: 1000}, 10, 1000, 2010},
+		{"tpd", "tokens_day", config.QuotaPolicy{ID: "whole_tpd", Subject: "key", SubjectID: "k_whole", TPD: 1000}, 10, 1000, 2010},
+		{"day budget", "day", config.QuotaPolicy{ID: "whole_day", Subject: "key", SubjectID: "k_whole", BudgetUSD: "0.001", BudgetPeriod: "day"}, 2000, 1_000_000_000, 2_000_000_000},
+		{"lifetime budget", "lifetime", config.QuotaPolicy{ID: "whole_life", Subject: "key", SubjectID: "k_whole", BudgetUSD: "0.001", BudgetPeriod: "lifetime"}, 2000, 1_000_000_000, 2_000_000_000},
+		{"child tpm", "tokens", config.QuotaPolicy{ID: "whole_child", Subject: "team", SubjectID: "acme", Child: &config.QuotaChildTemplate{Selector: "key", TPM: 1000}}, 10, 1000, 2010},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			q := hierarchyQuota(tc.policy)
+			if err := config.ValidateQuotaConfig(q); err != nil {
+				t.Fatal(err)
+			}
+			a := admission("k_whole", tc.input, 2000)
+			for _, step := range []string{"admission", "precheck"} {
+				var err error
+				if step == "admission" {
+					_, err = s.ReserveQuota(ctx, q, a)
+				} else {
+					err = s.PrecheckQuota(ctx, q, a, time.Minute)
+				}
+				var exceeded *QuotaExceeded
+				if !errors.As(err, &exceeded) || exceeded.PolicyID != tc.policy.ID || exceeded.Dimension != tc.dimension {
+					t.Fatalf("%s: %v", step, err)
+				}
+				if !exceeded.ExceedsLimit || (exceeded.RetryAfter == 0) != (tc.dimension == "lifetime") || exceeded.Limit != tc.limit || exceeded.Reserved != tc.reserved {
+					t.Fatalf("%s: a request over the whole limit is refused as retryable: %+v", step, *exceeded)
+				}
+			}
+		})
+	}
+	// Fits the limit, not what the window has left: still the retryable
+	// refusal. A yearly window keeps the two calls in one window.
+	q := hierarchyQuota(config.QuotaPolicy{ID: "busy_year", Subject: "key", SubjectID: "k_busy", BudgetUSD: "0.001", BudgetPeriod: "year"})
+	if _, err := s.ReserveQuota(ctx, q, admission("k_busy", 600, 1)); err != nil {
+		t.Fatal(err)
+	}
+	_, err := s.ReserveQuota(ctx, q, admission("k_busy", 600, 1))
+	var exceeded *QuotaExceeded
+	if !errors.As(err, &exceeded) || exceeded.ExceedsLimit || exceeded.RetryAfter < 1 {
+		t.Fatalf("a request that fits the limit but not the window: %v", err)
+	}
+}
+
+// A reservation reports its counters, read after the charge in its own
+// transaction, only when the admission asks (quota_remaining); otherwise it
+// carries none. Per-day limits keep both calls in one window.
+func TestQuotaReservationReportsRemainingOnlyWhenAskedPostgres(t *testing.T) {
+	s, ctx := inventoryTestStore(t)
+	q := hierarchyQuota(config.QuotaPolicy{ID: "key_tpd", Subject: "key", SubjectID: "k_left", TPD: 10_000}, config.QuotaPolicy{ID: "team_tpd", Subject: "team", SubjectID: "acme", TPD: 20_000})
+	a := hierarchyAdmission("k_left", "acme")
+	a.InputTokens, a.OutputTokens, a.EnforceBudget, a.EnforceTPD = 100, 900, false, true
+	r, err := s.ReserveQuota(ctx, q, a)
+	if err != nil || r.Remaining != nil {
+		t.Fatal("remaining reported unasked", r, err)
+	}
+	a = hierarchyAdmission("k_left", "acme")
+	a.InputTokens, a.OutputTokens, a.EnforceBudget, a.EnforceTPD, a.ReportRemaining = 100, 900, false, true, true
+	if r, err = s.ReserveQuota(ctx, q, a); err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]int64{}
+	for _, c := range r.Remaining {
+		if c.Dimension != "tokens_day" {
+			t.Fatal("unexpected counter", c)
+		}
+		got[c.PolicyID+"/"+c.Subject] = c.Limit - c.Used
+	}
+	if len(got) != 2 || got["key_tpd/key"] != 8_000 || got["team_tpd/team"] != 18_000 {
+		t.Fatal(got)
 	}
 }

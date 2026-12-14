@@ -3,6 +3,7 @@ package gateway
 import (
 	"context"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -121,57 +122,21 @@ func scopedReadFeatures(r *http.Request) []string {
 	return rights
 }
 func (s *Server) admitScopedFeaturePlan(w http.ResponseWriter, r *http.Request, session adminSession) (adminSession, bool) {
-	if !s.current(r).Features["feature_plan_entitlements"] || !corekit.ScopedConsoleRole(session.Role) {
+	if !scopedPlanApplies(s.current(r), session) {
 		return session, true
 	}
-	reader, ok := s.identityRepository().(corekit.ScopedFeatureReader)
-	if !ok {
-		s.fail(w, r, 503, "entitlement_unavailable", "Scoped feature plans unavailable", errNoStorage)
-		return session, false
-	}
-	ctx, cancel := s.adminStoreContext(r.Context(), 2*time.Second)
-	defer cancel()
-	rows, err := reader.TeamFeatureAccess(ctx, s.current(r).EntitlementPolicy(), session.TeamIDs)
+	access, err := s.scopedFeatureAccess(r.Context(), r, session)
 	if err != nil {
 		s.fail(w, r, 503, "entitlement_unavailable", "Scoped feature plans unavailable", err)
 		return session, false
 	}
-	access := &scopedFeatureRights{teams: map[string]map[string]bool{}}
-	for team, rights := range rows {
-		access.teams[team] = map[string]bool{}
-		for _, right := range rights {
-			access.teams[team][right] = true
-		}
-	}
 	required := scopedReadFeatures(r)
-	if session.OrganizationID != "" {
-		// Fails closed: no organization plan, no read by organization.
-		access.organization = map[string]bool{}
-		if orgs, ok := s.identityRepository().(organizationFeatureReader); ok {
-			if access.organization, err = orgs.OrganizationFeatureRights(ctx, s.current(r).EntitlementPolicy(), session.OrganizationID); err != nil {
-				s.fail(w, r, 503, "entitlement_unavailable", "Scoped feature plans unavailable", err)
-				return session, false
-			}
-		}
-		access.organizationReads = true
-		for _, right := range required {
-			access.organizationReads = access.organizationReads && access.organization[right]
-		}
-	}
+	access.organizationReads = organizationReads(access, session, required)
 	*r = *r.WithContext(context.WithValue(r.Context(), scopedFeatureKey{}, access))
 	if len(required) == 0 {
 		return session, true
 	}
-	filtered := []string{}
-	for _, team := range session.TeamIDs {
-		allow := true
-		for _, right := range required {
-			allow = allow && access.teams[team][right]
-		}
-		if allow {
-			filtered = append(filtered, team)
-		}
-	}
+	filtered := planTeams(access, session, required)
 	access.teamsDropped = len(filtered) < len(session.TeamIDs)
 	for _, team := range session.TeamIDs {
 		if !corekit.ContainsString(filtered, team) {
@@ -196,6 +161,89 @@ func (s *Server) admitScopedFeaturePlan(w http.ResponseWriter, r *http.Request, 
 	}
 	session.AdminTeamIDs = admins
 	return session, true
+}
+
+// scopedPlanApplies reports whether team and organization plans bound what
+// the session reads: feature_plan_entitlements is on and the role is
+// scoped to teams.
+func scopedPlanApplies(c *config.Config, session adminSession) bool {
+	return c.Features["feature_plan_entitlements"] && corekit.ScopedConsoleRole(session.Role)
+}
+
+// scopedFeatureAccess reads the plan rights of the session's teams and, for
+// an organization administrator, of its organization.
+func (s *Server) scopedFeatureAccess(ctx context.Context, r *http.Request, session adminSession) (*scopedFeatureRights, error) {
+	reader, ok := s.identityRepository().(corekit.ScopedFeatureReader)
+	if !ok {
+		return nil, errNoStorage
+	}
+	ctx, cancel := s.adminStoreContext(ctx, 2*time.Second)
+	defer cancel()
+	rows, err := reader.TeamFeatureAccess(ctx, s.current(r).EntitlementPolicy(), session.TeamIDs)
+	if err != nil {
+		return nil, err
+	}
+	access := &scopedFeatureRights{teams: map[string]map[string]bool{}}
+	for team, rights := range rows {
+		access.teams[team] = map[string]bool{}
+		for _, right := range rights {
+			access.teams[team][right] = true
+		}
+	}
+	if session.OrganizationID != "" {
+		// Fails closed: no organization plan, no read by organization.
+		access.organization = map[string]bool{}
+		if orgs, ok := s.identityRepository().(organizationFeatureReader); ok {
+			if access.organization, err = orgs.OrganizationFeatureRights(ctx, s.current(r).EntitlementPolicy(), session.OrganizationID); err != nil {
+				return nil, err
+			}
+		}
+	}
+	return access, nil
+}
+
+// organizationReads reports whether the plan of an organization
+// administrator's organization includes every right required.
+func organizationReads(access *scopedFeatureRights, session adminSession, required []string) bool {
+	if session.OrganizationID == "" {
+		return false
+	}
+	for _, right := range required {
+		if !access.organization[right] {
+			return false
+		}
+	}
+	return true
+}
+
+// planTeams are the session's teams whose plan includes every right
+// required.
+func planTeams(access *scopedFeatureRights, session adminSession, required []string) []string {
+	filtered := []string{}
+	for _, team := range session.TeamIDs {
+		allow := true
+		for _, right := range required {
+			allow = allow && access.teams[team][right]
+		}
+		if allow {
+			filtered = append(filtered, team)
+		}
+	}
+	return filtered
+}
+
+// planAdmitsRoute reports whether the plans in access admit the session to
+// the route pattern, as admitScopedFeaturePlan would for a request to it:
+// a team of the session, or an organization administrator's organization,
+// whose plan includes the route's rights. A nil access (plans do not
+// apply) admits every route.
+func planAdmitsRoute(access *scopedFeatureRights, session adminSession, pattern string) bool {
+	if access == nil {
+		return true
+	}
+	method, path, _ := strings.Cut(pattern, " ")
+	required := scopedReadFeatures(&http.Request{Method: method, URL: &url.URL{Path: path}, Pattern: pattern})
+	return len(required) == 0 || len(planTeams(access, session, required)) > 0 || organizationReads(access, session, required)
 }
 func scopedFeatureProjection(r *http.Request) map[string]bool {
 	access, _ := r.Context().Value(scopedFeatureKey{}).(*scopedFeatureRights)

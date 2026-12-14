@@ -34,6 +34,9 @@ type OIDCProviderPolicy struct {
 	SessionEpoch string            `yaml:"session_epoch" json:"session_epoch"`
 	SubjectUsers map[string]string `yaml:"subject_users" json:"subject_users"`
 	GroupPolicy  *OIDCGroupPolicy  `yaml:"group_policy,omitempty" json:"group_policy"`
+	// Scopes is omitted while empty (openid alone), so the fingerprints of
+	// providers stored before the setting existed stay as they were.
+	Scopes []string `yaml:"scopes,omitempty" json:"scopes,omitempty"`
 }
 type OIDCProviderLimitValues struct {
 	MaxProviders         int `json:"max_providers"`
@@ -45,10 +48,12 @@ type OIDCProviderLimitValues struct {
 	MaxGroups            int `json:"max_groups"`
 	GroupMaxBytes        int `json:"group_max_bytes"`
 	GroupClaimMaxBytes   int `json:"group_claim_max_bytes"`
+	MaxScopes            int `json:"max_scopes"`
+	ScopeMaxBytes        int `json:"scope_max_bytes"`
 }
 
 func OIDCProviderLimits() OIDCProviderLimitValues {
-	return OIDCProviderLimitValues{8, 64, 80, 64, 1000, 255, 20, 256, 64}
+	return OIDCProviderLimitValues{8, 64, 80, 64, 1000, 255, 20, 256, 64, MaxOIDCScopes, OIDCScopeMaxBytes}
 }
 func ValidNamedOIDCID(id string) bool {
 	return namedOIDCID.MatchString(id) && id != "oidc" && id != "saml"
@@ -59,14 +64,18 @@ func CloneOIDCProviderPolicy(p OIDCProviderPolicy) OIDCProviderPolicy {
 		p.SubjectUsers = map[string]string{}
 	}
 	p.GroupPolicy = CloneOIDCGroupPolicy(p.GroupPolicy)
+	p.Scopes = slices.Clone(p.Scopes)
+	if len(p.Scopes) == 0 {
+		p.Scopes = nil
+	}
 	return p
 }
 func (p NamedOIDCProvider) Policy() OIDCProviderPolicy {
-	return CloneOIDCProviderPolicy(OIDCProviderPolicy{p.Label, p.Disabled, p.SessionEpoch, p.SubjectUsers, p.GroupPolicy})
+	return CloneOIDCProviderPolicy(OIDCProviderPolicy{p.Label, p.Disabled, p.SessionEpoch, p.SubjectUsers, p.GroupPolicy, p.Scopes})
 }
 func (p NamedOIDCProvider) WithPolicy(v OIDCProviderPolicy) NamedOIDCProvider {
 	v = CloneOIDCProviderPolicy(v)
-	p.Label, p.Disabled, p.SessionEpoch, p.SubjectUsers, p.GroupPolicy = v.Label, v.Disabled, v.SessionEpoch, v.SubjectUsers, v.GroupPolicy
+	p.Label, p.Disabled, p.SessionEpoch, p.SubjectUsers, p.GroupPolicy, p.Scopes = v.Label, v.Disabled, v.SessionEpoch, v.SubjectUsers, v.GroupPolicy, v.Scopes
 	return p
 }
 func CloneNamedOIDCProviders(p []NamedOIDCProvider) []NamedOIDCProvider {
@@ -86,6 +95,9 @@ func ValidateOIDCProviderPolicy(p OIDCProviderPolicy) error {
 		if sub == "" || len(sub) > 255 || !utf8.ValidString(sub) || strings.ContainsFunc(sub, unicode.IsControl) || !samlUserID.MatchString(id) {
 			return bad
 		}
+	}
+	if ValidateOIDCScopes(p.Scopes) != nil {
+		return bad
 	}
 	if p.GroupPolicy != nil {
 		return ValidateOIDCGroupPolicy(p.GroupPolicy)
@@ -181,7 +193,13 @@ func (c *Config) ValidateNamedOIDCProviders() error {
 // Typed finite JSON is also used for persisted boot contexts; it contains only
 // a secret reference, never resolved client secret material.
 func (p NamedOIDCProvider) MarshalJSON() ([]byte, error) {
-	return json.Marshal(map[string]any{"id": p.ID, "label": p.Label, "disabled": p.Disabled, "session_epoch": p.SessionEpoch, "subject_users": p.Policy().SubjectUsers, "group_policy": p.GroupPolicy, "issuer_url": p.IssuerURL, "client_id": p.ClientID, "client_secret_env": p.ClientSecretEnv, "redirect_url": p.RedirectURL, "allowed_endpoint_origins": append([]string{}, p.AllowedEndpointOrigins...), "allow_loopback_http": p.AllowLoopbackHTTP, "post_logout_redirect_url": p.PostLogoutRedirectURL})
+	v := map[string]any{"id": p.ID, "label": p.Label, "disabled": p.Disabled, "session_epoch": p.SessionEpoch, "subject_users": p.Policy().SubjectUsers, "group_policy": p.GroupPolicy, "issuer_url": p.IssuerURL, "client_id": p.ClientID, "client_secret_env": p.ClientSecretEnv, "redirect_url": p.RedirectURL, "allowed_endpoint_origins": append([]string{}, p.AllowedEndpointOrigins...), "allow_loopback_http": p.AllowLoopbackHTTP, "post_logout_redirect_url": p.PostLogoutRedirectURL}
+	// Only when set: a stored base body written before the setting reads
+	// back, and fingerprints, the same.
+	if len(p.Scopes) > 0 {
+		v["scopes"] = slices.Clone(p.Scopes)
+	}
+	return json.Marshal(v)
 }
 
 func oidcProviderObject(raw []byte, fields map[string]any, required ...string) error {
@@ -238,7 +256,7 @@ func oidcProviderObject(raw []byte, fields map[string]any, required ...string) e
 }
 func (p *OIDCProviderPolicy) UnmarshalJSON(raw []byte) error {
 	var v OIDCProviderPolicy
-	if e := oidcProviderObject(raw, map[string]any{"label": &v.Label, "disabled": &v.Disabled, "session_epoch": &v.SessionEpoch, "subject_users": &v.SubjectUsers, "group_policy": &v.GroupPolicy}, "label", "disabled", "session_epoch", "subject_users", "group_policy"); e != nil {
+	if e := oidcProviderObject(raw, map[string]any{"label": &v.Label, "disabled": &v.Disabled, "session_epoch": &v.SessionEpoch, "subject_users": &v.SubjectUsers, "group_policy": &v.GroupPolicy, "scopes": &v.Scopes}, "label", "disabled", "session_epoch", "subject_users", "group_policy"); e != nil {
 		return e
 	}
 	if e := ValidateOIDCProviderPolicy(v); e != nil {
@@ -249,7 +267,7 @@ func (p *OIDCProviderPolicy) UnmarshalJSON(raw []byte) error {
 }
 func (p *NamedOIDCProvider) UnmarshalJSON(raw []byte) error {
 	var v NamedOIDCProvider
-	if e := oidcProviderObject(raw, map[string]any{"id": &v.ID, "label": &v.Label, "disabled": &v.Disabled, "session_epoch": &v.SessionEpoch, "subject_users": &v.SubjectUsers, "group_policy": &v.GroupPolicy, "issuer_url": &v.IssuerURL, "client_id": &v.ClientID, "client_secret_env": &v.ClientSecretEnv, "redirect_url": &v.RedirectURL, "allowed_endpoint_origins": &v.AllowedEndpointOrigins, "allow_loopback_http": &v.AllowLoopbackHTTP, "post_logout_redirect_url": &v.PostLogoutRedirectURL}, "id", "label", "session_epoch", "subject_users", "issuer_url", "client_id", "client_secret_env", "redirect_url"); e != nil {
+	if e := oidcProviderObject(raw, map[string]any{"id": &v.ID, "label": &v.Label, "disabled": &v.Disabled, "session_epoch": &v.SessionEpoch, "subject_users": &v.SubjectUsers, "group_policy": &v.GroupPolicy, "issuer_url": &v.IssuerURL, "client_id": &v.ClientID, "client_secret_env": &v.ClientSecretEnv, "redirect_url": &v.RedirectURL, "allowed_endpoint_origins": &v.AllowedEndpointOrigins, "allow_loopback_http": &v.AllowLoopbackHTTP, "post_logout_redirect_url": &v.PostLogoutRedirectURL, "scopes": &v.Scopes}, "id", "label", "session_epoch", "subject_users", "issuer_url", "client_id", "client_secret_env", "redirect_url"); e != nil {
 		return e
 	}
 	if !ValidNamedOIDCID(v.ID) {

@@ -1015,6 +1015,11 @@ func (c *Config) GuardrailTargets(models map[string]bool) map[string]bool {
 	for _, m := range c.MCP {
 		out[GuardrailMCPPrefix+m.ID] = true
 	}
+	// The gateway's own server, while a flag serves it: a guardrail can
+	// read what agents publish through the artifact tools.
+	if c.GatewayToolsOn() {
+		out[GuardrailMCPPrefix+GatewayMCPServerID] = true
+	}
 	return out
 }
 

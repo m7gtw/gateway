@@ -422,6 +422,11 @@ func (rs *rtSession) admit(override *int64, overrideSet bool, eventID string) (*
 			switch {
 			case errors.As(err, &exceeded):
 				rs.s.logQuotaTemporaryDenial(rs.r.Context(), exceeded)
+				rs.s.countQuotaRefusal(exceeded)
+				if quotaFinal(exceeded) {
+					// No window can admit it: a final refusal, no retry_after.
+					return nil, &rtRefusal{code: quotaRequestExceedsLimit, message: quotaRefusalMessageFor(exceeded, quotaRealtimeReservation)}
+				}
 				code := "budget_exceeded"
 				switch exceeded.Dimension {
 				case "tokens":

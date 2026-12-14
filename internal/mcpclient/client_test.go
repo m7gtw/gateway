@@ -18,7 +18,7 @@ import (
 
 const fakeCredential = "mcp-upstream-test-credential"
 
-func testMCPClient(t *testing.T, handler http.HandlerFunc) (*Client, *httptest.Server) {
+func testMCPClient(t testing.TB, handler http.HandlerFunc) (*Client, *httptest.Server) {
 	t.Helper()
 	server := httptest.NewServer(handler)
 	httpClient, e := NewHTTPClient(server.URL, NetworkPolicy{AllowedOrigins: []string{server.URL}, AllowLoopbackHTTP: true})

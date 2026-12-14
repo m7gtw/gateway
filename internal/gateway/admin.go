@@ -139,6 +139,9 @@ func (s *Server) adminRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/admin/requests/{id}/journey", s.requestJourney)
 	s.spanStoreRoutes(mux)
 	s.otlpIngestRoutes(mux)
+	s.mcpAppsSettingsRoutes(mux)
+	s.managementMCPRoutes(mux)
+	s.responseHeadersRoutes(mux)
 	s.traceExplorerRoutes(mux)
 	s.sessionExplorerRoutes(mux)
 	s.agentInsightsRoutes(mux)
@@ -341,6 +344,9 @@ func (s *Server) adminRoutes(mux *http.ServeMux) {
 	for _, route := range eehooks.GuardrailRoutes {
 		mux.HandleFunc(route.Pattern, route.Handler(serverHost{s}))
 	}
+	for _, route := range eehooks.ArtifactAdminRoutes {
+		mux.HandleFunc(route.Pattern, route.Handler(serverHost{s}))
+	}
 	mux.HandleFunc("GET /api/admin/end-user-deletions", s.listEndUserDeletions)
 	mux.HandleFunc("POST /api/admin/end-user-deletions", s.requestEndUserDeletion)
 	mux.HandleFunc("GET /api/admin/end-user-deletions/{id}", s.getEndUserDeletion)
@@ -494,21 +500,11 @@ func (s *Server) readSession(r *http.Request) (adminSession, bool) {
 			return adminSession{}, false
 		}
 		if strings.HasPrefix(role, "usr_") {
-			userID = role
-			if !s.current(r).Features["console_users"] || s.identityRepository() == nil {
-				return adminSession{}, false
-			}
-			ctx, cancel := s.adminStoreContext(r.Context(), 2*time.Second)
-			cancel = s.watchStep(ctx, "console_session_user", cancel)
-			user, err := s.identityRepository().GetActiveConsoleUser(s.customRoleContext(ctx), userID)
-			cancel()
+			user, notBefore, err := s.consoleUserSession(r, role)
 			if err != nil {
 				// A database that did not answer is a 503, not a
 				// signed-out session (requireSession, refuseSession).
 				s.noteSessionStorage(r, err)
-				return adminSession{}, false
-			}
-			if !corekit.CustomRoleUserAllowed(s.current(r), user) {
 				return adminSession{}, false
 			}
 			// Every console session lasts 8h, so its issue time is the expiry
@@ -518,28 +514,11 @@ func (s *Server) readSession(r *http.Request) (adminSession, bool) {
 			if !samlIssuedAt.IsZero() {
 				issuedAt = samlIssuedAt
 			}
-			if user.SessionsNotBefore != nil && issuedAt.Before(*user.SessionsNotBefore) {
+			if notBefore != nil && issuedAt.Before(*notBefore) {
 				return adminSession{}, false
 			}
-			role = user.Role
-			customRoleID = user.CustomRoleID
-			customPermissions = append([]string{}, user.CustomPermissions...)
-			if !consoleRoleEnabled(s.current(r), role) {
-				return adminSession{}, false
-			}
-			teamIDs = user.TeamIDs
-			adminTeamIDs = user.AdminTeamIDs
-			if role == "org_admin" {
-				// A team administrator over its organization's teams,
-				// possibly none yet; the organization is reread every request.
-				if !corekit.OrganizationAdminsEnabled(s.current(r)) || !s.current(r).Features["team_scoped_console"] || !s.current(r).Features["team_admin_console"] || user.OrganizationID == "" {
-					return adminSession{}, false
-				}
-				role, organizationID = "team_admin", user.OrganizationID
-				adminTeamIDs = append([]string{}, teamIDs...)
-			} else if corekit.ScopedConsoleRole(role) && (!s.current(r).Features["team_scoped_console"] || len(teamIDs) == 0 || (role == "team_admin" && !s.current(r).Features["team_admin_console"])) {
-				return adminSession{}, false
-			}
+			userID, role, customRoleID, customPermissions = user.UserID, user.Role, user.CustomRoleID, user.CustomPermissions
+			teamIDs, adminTeamIDs, organizationID = user.TeamIDs, user.AdminTeamIDs, user.OrganizationID
 		} else if role != "admin" && role != "viewer" {
 			return adminSession{}, false
 		}
@@ -572,6 +551,52 @@ func (s *Server) readSession(r *http.Request) (adminSession, bool) {
 		session.MFAMethod, session.NativeEpoch = native.method, native.epoch
 	}
 	return session, true
+}
+
+// errConsoleUserRefused is a named console user who may not hold a session
+// now: unknown or disabled, a role or custom role that is off, or a
+// team-scoped role without its teams.
+var errConsoleUserRefused = errors.New("console user may not hold a session")
+
+// consoleUserSession reads a named console user's live record and returns
+// the identity a session of theirs carries: role, custom role, teams and,
+// for an organization admin, a team administrator over its organization.
+// It is the one place that turns a user into a session, for a console
+// cookie (readSession) and for a key bound to the user (the gateway's own
+// MCP tools), so neither can hold more than the other. notBefore is the
+// user's sessions_not_before, which only a cookie's issue time is checked
+// against. An error other than errConsoleUserRefused is a storage failure.
+func (s *Server) consoleUserSession(r *http.Request, userID string) (adminSession, *time.Time, error) {
+	c := s.current(r)
+	if !c.Features["console_users"] || s.identityRepository() == nil {
+		return adminSession{}, nil, errConsoleUserRefused
+	}
+	ctx, cancel := s.adminStoreContext(r.Context(), 2*time.Second)
+	cancel = s.watchStep(ctx, "console_session_user", cancel)
+	user, err := s.identityRepository().GetActiveConsoleUser(s.customRoleContext(ctx), userID)
+	cancel()
+	if err != nil {
+		if store.Unavailable(err) {
+			return adminSession{}, nil, err
+		}
+		return adminSession{}, nil, errConsoleUserRefused
+	}
+	if !corekit.CustomRoleUserAllowed(c, user) || !consoleRoleEnabled(c, user.Role) {
+		return adminSession{}, nil, errConsoleUserRefused
+	}
+	session := adminSession{UserID: userID, Role: user.Role, CustomRoleID: user.CustomRoleID, CustomPermissions: append([]string{}, user.CustomPermissions...), TeamIDs: user.TeamIDs, AdminTeamIDs: user.AdminTeamIDs}
+	if user.Role == "org_admin" {
+		// A team administrator over its organization's teams, possibly none
+		// yet; the organization is reread every request.
+		if !corekit.OrganizationAdminsEnabled(c) || !c.Features["team_scoped_console"] || !c.Features["team_admin_console"] || user.OrganizationID == "" {
+			return adminSession{}, nil, errConsoleUserRefused
+		}
+		session.Role, session.OrganizationID = "team_admin", user.OrganizationID
+		session.AdminTeamIDs = append([]string{}, session.TeamIDs...)
+	} else if corekit.ScopedConsoleRole(user.Role) && (!c.Features["team_scoped_console"] || len(session.TeamIDs) == 0 || (user.Role == "team_admin" && !c.Features["team_admin_console"])) {
+		return adminSession{}, nil, errConsoleUserRefused
+	}
+	return session, user.SessionsNotBefore, nil
 }
 
 func scopedTeam(w http.ResponseWriter, session adminSession, requested string) (string, bool) {
@@ -649,6 +674,9 @@ func (s *Server) requireSession(w http.ResponseWriter, r *http.Request, write bo
 		usage.adminAuth = "cookie"
 		if session.Bearer {
 			usage.adminAuth = "bearer"
+		}
+		if session.KeyID != "" {
+			usage.adminAuth = "key"
 		}
 	}
 	if write && !s.requireLicenseWrite(w, r) {

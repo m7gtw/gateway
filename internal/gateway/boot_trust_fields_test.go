@@ -126,7 +126,12 @@ var topicsSentinelBudget = 2.5
 
 func TestCloneBootTrustPrivateFieldInventory(t *testing.T) {
 	telemetry := config.Telemetry{OTLP: config.OTLPEndpoints{LogsEndpoint: "http://127.0.0.1:4318/v1/logs", TracesEndpoint: "http://127.0.0.1:4318/v1/traces"}}.Capture(true, true, func(string) string { return "http://127.0.0.1:54321/private-signal" })
-	serverBoot, err := (config.ServerConfig{ReadTimeout: "45s", ReadHeaderTimeout: "7s", IdleTimeout: "2m"}).Capture(func(string) string { return "50s" })
+	serverBoot, err := (config.ServerConfig{ReadTimeout: "45s", ReadHeaderTimeout: "7s", IdleTimeout: "2m"}).Capture(func(k string) string {
+		if k == "GATEWAY_HTTP_READ_TIMEOUT" {
+			return "50s"
+		}
+		return ""
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -140,6 +145,11 @@ func TestCloneBootTrustPrivateFieldInventory(t *testing.T) {
 		}
 		return ""
 	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The MCP Apps policy's run-time override is not serialized either.
+	apps, err := config.MCPAppsConfig{MaxResourceBytes: 4096}.WithPolicy(&config.MCPAppsPolicy{MaxResourceBytes: 2048, AllowedDomains: []string{"https://private.example"}, Permissions: "pass", ComposedAppOnlyTools: "allow"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -169,7 +179,7 @@ func TestCloneBootTrustPrivateFieldInventory(t *testing.T) {
 		"Prompts":          []config.PromptDefinition{{ID: "private-prompt", Messages: []config.PromptMessage{{Role: "user", Content: "sentinel"}}}},
 		"PlanEntitlements": config.PlanEntitlementsConfig{Plans: []config.EntitlementPlan{{ID: "private-plan", Rights: []string{"exact_cache"}}}, TeamBindings: []config.TeamPlanBinding{{TeamID: "team", PlanID: "private-plan"}}},
 		"DocsSite":         config.DocsSite{Dir: "private-docs-dir"}, "JWTAuth": &config.JWTAuthConfig{IssuerURL: "https://private.example", Algorithms: []string{"RS256"}, Bindings: []config.JWTSubjectBinding{{Subject: "private", KeyID: "key"}}},
-		"MCPExecution":          config.MCPExecutionConfig{ProtocolVersion: "2025-11-25", Servers: []config.MCPExecutionServer{{ID: "private-mcp", ApprovedSchemas: map[string]string{"tool": "private-hash"}, OAuth: &config.MCPOAuthClient{ClientID: "private-client", Scopes: []string{"tool:read"}}}}},
+		"MCPExecution":          config.MCPExecutionConfig{ProtocolVersion: "2025-11-25", Apps: apps, Servers: []config.MCPExecutionServer{{ID: "private-mcp", ApprovedSchemas: map[string]string{"tool": "private-hash"}, OAuth: &config.MCPOAuthClient{ClientID: "private-client", Scopes: []string{"tool:read"}}}}},
 		"ExternalAuthorization": config.ExternalAuthorization{Endpoint: "https://private-decisions.example/v1/data/authz/allow", Timeout: "70ms", BearerTokenEnv: "CLONE_PRIVATE_DECISION_TOKEN"},
 		"VectorStores":          config.VectorStoresConfig{MaxDocuments: 13, Stores: []config.DeclaredVectorStore{{ID: "private-store", SharedWith: []string{"team"}}}},
 		"PriceBookSource":       "console", "ResiliencySource": "yaml", "SecretManager": config.SecretManagerConfig{Kind: "vault", Names: []string{"CLONE_PRIVATE_NAME"}},

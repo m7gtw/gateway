@@ -26,6 +26,7 @@ server:
     cost: false # X-Gateway-Cost-USD when the valued cost is known (header, or trailer after a stream)
     stream_cost: false # also gateway_cost_usd on a stream's final usage event, for browser clients; requires cost
     body_cost: false # also gateway_cost_usd in the JSON body of a buffered answer, with X-Gateway-Body-Cost; requires cost
+    quota_remaining: false # X-Gateway-Quota-Remaining-*: what the caller's own quota policies have left
   cors: # browser apps on other origins calling /v1/* (never the console or admin API); off while allowed_origins is empty (https://m7gtw.com/docs/operate/cors/)
     allowed_origins: [] # exact origins such as https://app.example.com, or ["*"] without allow_credentials
     allowed_headers: [] # empty: Authorization, Content-Type, the gateway's client headers and the official SDKs' browser headers; Prefix-* allowed
@@ -132,6 +133,7 @@ features:
   span_structural_items: false # Operator control: the request span and the exported OTLP server span record the shape of the conversation without any text (message count and roles, declared tools and tool calls by name, attachment counts, token split), bounded; for teams that capture no content; shown with content_structure:read; see https://m7gtw.com/docs/features/content-capture/
   trace_explorer: false # Tenant read: the Traces screen. A list of traces and of spans over one query bar (field:value terms, time range, facets, cursor pages) with lenses overview, evaluations and feedback, on either span engine; a trace opens as a tree, a time-ruled waterfall and an agent graph with span tabs Span, Evaluations, Feedback, Logs and Annotations; captured content by permission, images and audio inline for readers with content_media:read; requires span_store
   request_replay: false # Tenant action: an operator with requests:replay and content_sent:read of the team resends the captured sent view of a request (Chat Completions, Messages, Responses) as a new request under their own identity and limits, origin=replay, linked both ways to the request it replays; it spends; requires content_capture, span_store and evaluation_tracing
+  mcp_request_replay: false # Tenant action: with request_replay, an operator also replays captured MCP operations: reads (tools/list, resources/list, resources/read) always, a tools/call only of a tool its server declares read-only (readOnlyHint true, destructiveHint not true) when it was called and at replay time (a reviewed console server: as its review approved it); anything else is refused (409) before reaching the server; MCP operations are captured for it under the team's content capture policy (sent view, no answer, never an app document); requires request_replay and mcp_execution
   trace_query: false # Tenant read: one query language for the Traces screen, the request log (q), evaluator rule filters and alert rules (AND, OR, NOT, groups, lists, ranges, child. and parent. terms, the gateway's own facts, evaluation results), facet counts of any field, text search over captured content for readers with content_sent:read (bounded by the trace_query block, audited), and saved views per person, team or organization (saved_views:read, saved_views:save, saved_views:share); requires request_logs. Off: the Traces query bar keeps terms joined by AND (https://m7gtw.com/docs/features/query-language/)
   custom_dashboards: false # Tenant read: custom dashboards, pages of widgets (a time series as lines or bars, a single figure, a Markdown note) over the usage query and the query language of the trace explorer, private, of a team or of an organization, every widget answered with the reader's own authorization, every save a version (the dashboards block; dashboards:read, dashboards:save, dashboards:share); requires usage_analytics (https://m7gtw.com/docs/features/dashboards/)
   review_multi_annotator: false # Tenant action: review queues take traces and spans and show each item as the trace view does, with the judges' results; several people review one item, each under their own lock, and the item then carries every reviewer's values, the final value of each field and whether they differed; item assignment, required fields, skip, drafts, export and calibration of each judge against the reviewers; permissions reviews:annotate, reviews:assign, review_queues:manage and reviews:calibrate; requires evals (https://m7gtw.com/docs/features/human-review/)
@@ -418,7 +420,10 @@ features:
   mcp_execution: false # Requires explicit boot trust and per-tool grants.
   mcp_ingress: false # MCP 2025-11-25 over Streamable HTTP at /v1/mcp/servers/{id}/mcp with key-owned sessions, tools only; bounds in mcp_execution.ingress; requires mcp_execution; see https://m7gtw.com/docs/features/mcp-ingress/
   mcp_progress_relay: false # Relay upstream notifications/progress on tools/call to a caller that sent _meta.progressToken; requires mcp_ingress; see https://m7gtw.com/docs/features/mcp-ingress/
+  mcp_apps: false # MCP Apps on the MCP ingress: tool _meta.ui kept and ui:// HTML resources served to the keys whose tools name them, under the content policy in mcp_execution.apps; requires mcp_ingress; see https://m7gtw.com/docs/features/mcp-ingress/#mcp-apps
   mcp_composition: false # One MCP endpoint /v1/mcp over mcp_execution.composition.servers, tools named server__tool under each server's grants; requires mcp_ingress; see https://m7gtw.com/docs/features/mcp-composition/
+  management_mcp: false # The admin API as MCP tools at /v1/mcp/servers/m7gtw/mcp (and m7gtw__ on /v1/mcp when m7gtw is listed in mcp_execution.composition.servers), only to keys bound to a console user, each tool only where the user's role passes the admin route it wraps; read only unless management_mcp.writes is propose, and then a write is a proposal the user confirms in the console; requires mcp_ingress, console_users and identity_ownership; see https://m7gtw.com/docs/features/management-mcp/
+  artifacts: false # Enterprise. Agents publish HTML or Markdown pages with five tools of the gateway's own MCP server (m7gtw), only through keys bound to a console user that hold mcp:artifacts; pages are stored in the database or a private object store and open in a sandboxed viewer behind the console sign-in; a public link needs artifacts.public_links; requires mcp_ingress, console_users and identity_ownership; see https://m7gtw.com/docs/features/artifacts/
   mcp_execution_audit: false # Durable MCP execution trail without arguments/results; bounds in mcp_execution.audit; requires mcp_execution and PostgreSQL; see https://m7gtw.com/docs/features/mcp-execution-audit/
   asset_discovery: false # GET /v1/assets: private discovery of the aliases, MCP servers, OpenAPI sources, tools and skills a key may use; grants nothing; see https://m7gtw.com/docs/features/asset-discovery/
   mcp_tool_search: false # POST /v1/mcp/tools/search over the tools the key may run; bounds in mcp_execution.tool_search; requires mcp_execution; see https://m7gtw.com/docs/features/mcp-tool-search/
@@ -1098,6 +1103,36 @@ provider_request_labels: # Features.provider_request_labels; read on every reque
 #   max_traces_per_request: 64 # 1-1000 traces one upload touches
 #   max_concurrent_uploads: 8 # 1-256 uploads one replica stores at once; past it 503 ingest_busy with Retry-After
 #   keep: genai_and_ancestors # genai | genai_and_ancestors. genai_and_ancestors also keeps the non-GenAI spans that connect GenAI spans (and gateway spans) as connectors without attributes
+# management_mcp: # features.management_mcp; the base of a runtime policy (console or PUT /api/v1/admin/management-mcp/settings replaces it as a whole), read on every MCP request, no restart (https://m7gtw.com/docs/features/management-mcp/)
+#   tools: [read, propose] # allowlist of groups (read, propose) and tool names such as list_keys or usage_query; absent: every tool; [] offers none
+#   writes: "off" # "off" | propose. off: no proposal tool is offered. propose: a write tool stores a proposal the key's own user confirms in the console; nothing runs before that
+#   max_result_bytes: 65536 # 4096-1048576 bytes of JSON per tool result; a larger result has its longest lists halved and says so
+#   calls_per_minute: 60 # 1-10000 management tool calls per key per minute, all replicas together, on top of the key's own limits
+#   proposal_ttl_seconds: 900 # 60-86400 seconds a proposal waits for its confirmation
+# artifacts: # features.artifacts; the base of a runtime policy (console or PUT /api/v1/admin/artifacts/settings replaces it as a whole, storage excepted), read on every request, no restart (https://m7gtw.com/docs/features/artifacts/)
+#   public_links: false # true allows the public visibility: a link anyone can open without signing in; false refuses it and revokes every existing public link (turning it on again brings none back)
+#   max_content_bytes: 3145728 # 1024-10485760 UTF-8 bytes of one page's content (default 3 MiB)
+#   max_title_chars: 200 # 1-1000 characters of a title
+#   max_per_user: 200 # 1-100000 pages one console user owns
+#   max_invites: 100 # 0-1000 users one page is shared with
+#   max_audience: organization # none | users | team | organization | public: the widest audience of any page; public applies only with public_links
+#   audience_caps: # narrower caps per organization and team, by ID; a share over the cap is refused, and an existing one stops opening for everyone but its owner and administrators
+#     organizations: {} # e.g. {org_acme: team}
+#     teams: {} # e.g. {team_payments: users}
+#   calls_per_minute: 60 # 1-10000 artifact tool calls per key per minute, all replicas together, on top of the key's own limits
+#   public_views_per_minute: 60 # 1-100000 views of public links per client address (an IPv6 client by its /64) per minute, on each replica
+#   max_concurrent_large_publishes: 4 # 1-64 artifact_publish messages past 72 KiB one replica reads at once; one more waits briefly, then gets 503 artifact_publish_busy
+#   max_large_publishes_per_key: 2 # 1-32 of those one key holds at once on a replica, never more than half of max_concurrent_large_publishes rounded up
+#   storage: # read at start; a restart applies a change. Each page records where its content is, so a change applies to new content only
+#     location: database # database | object_store
+#     object_store: # only with location object_store; the bucket stays private and every read goes through the gateway
+#       engine: s3 # s3 (with endpoint for an S3-compatible store) | gcs | azure_blob
+#       bucket: artifacts-bucket # s3 and gcs
+#       region: us-east-1 # s3
+#       prefix: artifacts/ # optional object name prefix
+#       credential: auto # s3: auto | env | web_identity | container | cli; azure_blob: auto | client_secret | workload_identity | managed_identity
+#       # account_url: https://account.blob.core.windows.net # azure_blob, with container
+#       # endpoint: https://s3.example.internal # optional; http only on loopback with allow_insecure_http: true
 content_capture:
   # Per-team capture policies; nothing is captured without one, even with the flag on.
   # Each entry: team, capture (request | response | both), sample_rate (0-1], retention_days (1-3650, default 30),

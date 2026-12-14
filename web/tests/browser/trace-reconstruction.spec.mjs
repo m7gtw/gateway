@@ -8,6 +8,8 @@ import { fixtures } from "./fixtures.mjs";
 
 const T1 = "1".repeat(32);
 const T2 = "2".repeat(32);
+// An MCP tool call (mcp_request_replay).
+const T3 = "3".repeat(32);
 const start = Date.parse("2026-11-24T12:00:00Z");
 const at = (ms) => new Date(start + ms).toISOString();
 
@@ -118,6 +120,31 @@ const traces = {
     replays: [replayLink],
   },
 };
+traces[T3] = {
+  trace_id: T3,
+  team_id: "team-a",
+  summary: {
+    ...summary(T3, "req-mcp"),
+    root_name: "POST /v1/mcp/servers/weather/tools/call",
+  },
+  spans: [
+    requestSpan(T3, "req-mcp", {
+      name: "POST /v1/mcp/servers/weather/tools/call",
+      model: undefined,
+      provider: undefined,
+      attributes: {
+        route: "POST /v1/mcp/servers/{id}/tools/call",
+        capture_state: "audit_only",
+        capture_id: "cc_mcp",
+      },
+    }),
+  ],
+  truncated: false,
+  retained: false,
+  valuation_shown: true,
+  links: {},
+  source: "database",
+};
 const rows = [
   {
     team_id: "team-a",
@@ -155,7 +182,13 @@ const chartSeries = (metric, to) =>
 
 async function setup(
   page,
-  { width, replay = true, permission = true, configRead = true } = {},
+  {
+    width,
+    replay = true,
+    mcpReplay = false,
+    permission = true,
+    configRead = true,
+  } = {},
 ) {
   await page.setViewportSize({ width, height: 900 });
   const config = structuredClone(fixtures.config);
@@ -169,6 +202,7 @@ async function setup(
     evaluation_results: true,
     content_capture: true,
     request_replay: replay,
+    mcp_request_replay: mcpReplay,
   });
   config.permissions = [
     ...new Set([
@@ -325,6 +359,25 @@ async function setup(
         body: route.request().postDataJSON(),
         csrf: route.request().headers()["x-csrf-token"],
       });
+      calls.keys = [
+        ...(calls.keys ?? []),
+        route.request().headers()["idempotency-key"],
+      ];
+      // A scripted answer for this attempt: none at all, or one status.
+      const next = calls.next?.shift();
+      if (next?.abort) return route.abort("connectionreset");
+      if (next) return route.fulfill(next);
+      if (replayPath[1] === "req-mcp")
+        return route.fulfill({
+          status: 409,
+          json: {
+            error: {
+              code: "content_not_replayable",
+              message:
+                "This request cannot be replayed: the tool was not declared read-only (readOnlyHint) when it was called",
+            },
+          },
+        });
       if (calls.refuse)
         return route.fulfill({
           status: 409,
@@ -563,6 +616,76 @@ for (const width of [1440, 390]) {
     await expect(page).toHaveURL(new RegExp(`#/traces/${T1}`));
   });
 }
+
+test("an MCP operation replays only with mcp_request_replay, and a refusal says why", async ({
+  page,
+}) => {
+  await setup(page, { width: 1440 });
+  await page.goto(`/ui/#/traces/${T3}`);
+  const detail = page.locator(".trace-detail");
+  await expect(
+    detail.getByText("POST /v1/mcp/servers/weather/tools/call").first(),
+  ).toBeVisible();
+  // request_replay alone does not offer it on an MCP operation.
+  await expect(
+    detail.getByRole("button", { name: "Replay", exact: true }),
+  ).toHaveCount(0);
+  await page.unrouteAll({ behavior: "wait" });
+  const calls = await setup(page, { width: 1440, mcpReplay: true });
+  await page.goto("/ui/#/traces");
+  await page.goto(`/ui/#/traces/${T3}`);
+  await page.reload();
+  await detail.getByRole("button", { name: "Replay", exact: true }).click();
+  const ask = detail.getByRole("group", { name: "Replay request" });
+  await expect(ask).toContainText("Replay this MCP operation?");
+  await expect(ask).toContainText(
+    "a tool call replays only when its server declares the tool read-only",
+  );
+  await ask.getByRole("button", { name: "Replay now" }).click();
+  await expect(ask.getByRole("alert")).toContainText(
+    "the tool was not declared read-only (readOnlyHint) when it was called",
+  );
+  await ask.getByRole("button", { name: "Replay now" }).click();
+  await expect.poll(() => calls.replay.length).toBe(2);
+  expect(calls.replay[0]).toEqual({
+    id: "req-mcp",
+    body: { team_id: "team-a", capture_id: "cc_mcp" },
+    csrf: "synthetic-csrf",
+  });
+  // A refusal that sent nothing gets a new Idempotency-Key, so the next
+  // click can replay.
+  expect(calls.keys[0]).toMatch(/^[0-9a-f-]{36}$/);
+  expect(calls.keys[1]).toMatch(/^[0-9a-f-]{36}$/);
+  expect(calls.keys[1]).not.toBe(calls.keys[0]);
+  // An outcome that may have sent the replay keeps the key, so clicking
+  // again never replays twice: no answer at all, a replay already
+  // attempted under it, a 5xx the gateway did not answer itself.
+  calls.next = [
+    { abort: true },
+    {
+      status: 409,
+      json: {
+        error: {
+          code: "replay_already_attempted",
+          message:
+            "A replay with this Idempotency-Key was already attempted (of request req-mcp); it was not sent again",
+        },
+      },
+    },
+    { status: 502, body: "Bad gateway" },
+  ];
+  for (const n of [3, 4, 5, 6]) {
+    await ask.getByRole("button", { name: "Replay now" }).click();
+    await expect.poll(() => calls.replay.length).toBe(n);
+    await expect(ask.getByRole("button", { name: "Replay now" })).toBeEnabled();
+  }
+  await expect(ask.getByRole("alert")).toContainText("read-only");
+  expect(calls.keys[3]).toBe(calls.keys[2]);
+  expect(calls.keys[4]).toBe(calls.keys[2]);
+  expect(calls.keys[5]).toBe(calls.keys[2]);
+  expect(calls.keys[2]).not.toBe(calls.keys[1]);
+  expectNoOverflow(await overflow(page, [".trace-detail", ".trace-replay"]));
+});
 
 test("replay is hidden without the flag or the permission, and the sections without config:read", async ({
   page,

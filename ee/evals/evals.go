@@ -1272,13 +1272,20 @@ func judgeStatusError(who string, code int, problem string) error {
 
 // judgeBudgetRefusal is the budget refusal of a judge call: a customer's
 // exhausted ceiling, or a quota that refuses for good, does not lift in
-// seconds, so the judgement is refused instead of retried. nil otherwise.
-// The LLM and the decision judge both ask it before any retry.
+// seconds, so the judgement is refused instead of retried. A judge request
+// whose reservation alone is larger than a policy's whole limit (422
+// quota_request_exceeds_limit) fits no window at all, so it is always one.
+// nil otherwise. The LLM and the decision judge both ask it before any
+// retry.
 func (s *module) judgeBudgetRefusal(ctx context.Context, who string, code int, body []byte) error {
+	problem := corekit.ProblemCodeOf(body)
+	if code == 422 && problem == "quota_request_exceeds_limit" {
+		return &judgeError{who: who, status: code, problem: problem, refused: true, budget: true}
+	}
 	customer := s.HasInternalCustomer(ctx)
 	final, _ := ctx.Value(quotaRefusesKey{}).(bool)
-	if (customer || final) && code == 429 && corekit.ProblemCodeOf(body) == "quota_exceeded" {
-		return &judgeError{who: who, status: code, problem: "quota_exceeded", refused: true, budget: true}
+	if (customer || final) && code == 429 && problem == "quota_exceeded" {
+		return &judgeError{who: who, status: code, problem: problem, refused: true, budget: true}
 	}
 	return nil
 }

@@ -34,3 +34,10 @@ npm:wrangler unscored The hosting provider's own deploy tool, run only by the si
 npm:@fontsource-variable/jetbrains-mono unscored Holds font files and a stylesheet and no JavaScript, so nothing in it can run; the build copies the files and the console serves them under a policy that allows fonts from its own origin only.
 npm:@fontsource-variable/manrope unscored Holds font files and a stylesheet and no JavaScript, so nothing in it can run; the build copies the files and the console serves them under a policy that allows fonts from its own origin only.
 npm:@fontsource-variable/space-grotesk unscored Holds font files and a stylesheet and no JavaScript, so nothing in it can run; the build copies the files and the console serves them under a policy that allows fonts from its own origin only.
+
+# The official MCP SDKs of the opt-in interop tests; the Scorecard API
+# answers 404 for both repositories (read 2026-12-14).
+npm:@modelcontextprotocol/client unscored The protocol's official TypeScript SDK, the reference the MCP ingress is tested against; used only by the opt-in interop tests of internal/gateway/testdata/mcp-apps-sdk, installed from its lockfile with integrity hashes and install scripts off, and absent from the gateway binary and image.
+npm:@modelcontextprotocol/core unscored The shared core of the same official TypeScript SDK repository as the client, under the same conditions: the opt-in interop tests only, locked by integrity hash, install scripts off, absent from the gateway.
+npm:@modelcontextprotocol/server unscored The server half of the same official TypeScript SDK repository, under the same conditions: the opt-in interop tests only, locked by integrity hash, install scripts off, absent from the gateway.
+npm:@modelcontextprotocol/ext-apps unscored The official MCP Apps SDK, the reference of the extension the ingress implements; the opt-in interop tests only, locked by integrity hash, install scripts off, absent from the gateway binary and image.

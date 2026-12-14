@@ -76,13 +76,13 @@ variable "domain" {
 }
 
 variable "idle_timeout_seconds" {
-  description = "How long the load balancer keeps a silent connection open. With certificate_arn this is the limit of a model call that sends nothing; behind CloudFront, response_timeout_seconds is reached first."
+  description = "How long the load balancer keeps a silent connection open. With certificate_arn this is the limit of a model call that sends nothing; behind CloudFront, response_timeout_seconds is reached first. The gateway keeps idle connections 30 seconds longer (server.idle_timeout, at most 30 minutes), so the load balancer always closes first."
   type        = number
   default     = 300
 
   validation {
-    condition     = var.idle_timeout_seconds >= 1 && var.idle_timeout_seconds <= 4000
-    error_message = "idle_timeout_seconds is 1 to 4000."
+    condition     = var.idle_timeout_seconds >= 1 && var.idle_timeout_seconds <= 1770
+    error_message = "idle_timeout_seconds is 1 to 1770: the gateway's idle timeout, 30 seconds longer, is at most 30 minutes."
   }
 }
 

@@ -26,6 +26,10 @@
   "npm:@fontsource-variable/jetbrains-mono": "github.com/fontsource/font-files",
   "npm:@fontsource-variable/manrope": "github.com/fontsource/font-files",
   "npm:@fontsource-variable/space-grotesk": "github.com/fontsource/font-files",
+  "npm:@modelcontextprotocol/client": "github.com/modelcontextprotocol/typescript-sdk",
+  "npm:@modelcontextprotocol/core": "github.com/modelcontextprotocol/typescript-sdk",
+  "npm:@modelcontextprotocol/ext-apps": "github.com/modelcontextprotocol/ext-apps",
+  "npm:@modelcontextprotocol/server": "github.com/modelcontextprotocol/typescript-sdk",
   "npm:@playwright/test": "github.com/microsoft/playwright",
   "npm:@types/react": "github.com/DefinitelyTyped/DefinitelyTyped",
   "npm:@types/react-dom": "github.com/DefinitelyTyped/DefinitelyTyped",
@@ -40,7 +44,8 @@
   "npm:typescript": "github.com/microsoft/TypeScript",
   "npm:vite": "github.com/vitejs/vite",
   "npm:wrangler": "github.com/cloudflare/workers-sdk",
-  "npm:yaml": "github.com/eemeli/yaml"
+  "npm:yaml": "github.com/eemeli/yaml",
+  "npm:zod": "github.com/colinhacks/zod"
  },
  "repositories": {
   "github.com/AssemblyScript/assemblyscript": {
@@ -122,6 +127,19 @@
    }
   },
   "github.com/cloudflare/workers-sdk": null,
+  "github.com/colinhacks/zod": {
+   "date": "2026-11-30",
+   "score": 5.5,
+   "archived": false,
+   "checks": {
+    "Maintained": 10,
+    "Dangerous-Workflow": 10,
+    "Code-Review": 0,
+    "Branch-Protection": 3,
+    "Signed-Releases": -1,
+    "Binary-Artifacts": 10
+   }
+  },
   "github.com/coreos/go-oidc": {
    "date": "2026-11-30",
    "score": 4.1,
@@ -283,6 +301,8 @@
     "Vulnerabilities": 10
    }
   },
+  "github.com/modelcontextprotocol/ext-apps": null,
+  "github.com/modelcontextprotocol/typescript-sdk": null,
   "github.com/prettier/prettier": {
    "date": "2026-11-30",
    "score": 6,

@@ -78,7 +78,7 @@ Pin a server to `2026-07-28` when it must never be spoken to with the older revi
 On a stateless session the gateway sends:
 
 - `MCP-Protocol-Version: 2026-07-28` and `Mcp-Method` on every POST;
-- `Mcp-Name` on `tools/call`;
+- `Mcp-Name` on `tools/call` (the tool's name) and on `resources/read` (the resource's URI, with [`mcp_apps`](mcp-ingress.md#mcp-apps));
 - the `_meta` protocol fields (`protocolVersion`, `clientInfo`, empty `clientCapabilities`, and `traceparent`).
 
 It never sends `Mcp-Session-Id`, never `DELETE`, and never `notifications/cancelled` (closing the request is the cancellation).
@@ -94,6 +94,7 @@ A POST is served statelessly when its `params._meta` names `io.modelcontextproto
 | The version is 2026-07-28 and `protocol_versions` lists it | 400, `-32022` with `data.supported` and `data.requested` |
 | One `Mcp-Method` header equal to the method | 400, `-32020` |
 | `tools/call`: one `Mcp-Name` equal to `params.name` (Base64 sentinel decoded) | 400, `-32020` |
+| `resources/read` (with `mcp_apps`): one `Mcp-Name` equal to `params.uri` (Base64 sentinel decoded) | 400, `-32020`; nothing is read upstream |
 | `tools/call`: every `Mcp-Param-{Name}` the tool's `x-mcp-header` annotations require, equal to the argument (an integer as a canonical decimal, no sign, exponent or leading zero), and none for an absent argument | 400, `-32020`; nothing is sent upstream |
 
 | Method | Answer |

@@ -111,8 +111,19 @@ func (s ServerConfig) Validate() error {
 	return nil
 }
 
-// Capture validates raw YAML even when ENV overrides it, then selects the one
-// existing nonempty ENV override. Errors contain no input values or ENV names.
+// IdleTimeoutEnvironment overrides server.idle_timeout for one process. An
+// image started with its built-in configuration behind a load balancer (the
+// AWS template) has no other way to keep idle connections open longer than
+// the balancer does, which it must: otherwise the gateway closes a pooled
+// connection the balancer then reuses, and the client gets a 502. The
+// released parameter catalogs are frozen, so the definition's sources stay
+// default and yaml; the settings row reports "environment" when this
+// variable set the value, as GATEWAY_DATABASE_MIGRATION_TIMEOUT's does.
+const IdleTimeoutEnvironment = "GATEWAY_HTTP_IDLE_TIMEOUT"
+
+// Capture validates raw YAML even when ENV overrides it, then selects the
+// nonempty ENV overrides (read and idle timeouts). Errors contain no input
+// values or ENV names.
 func (s ServerConfig) Capture(getenv func(string) string) (ServerConfig, error) {
 	if err := s.Validate(); err != nil {
 		return ServerConfig{}, err
@@ -136,6 +147,13 @@ func (s ServerConfig) Capture(getenv func(string) string) (ServerConfig, error) 
 				return ServerConfig{}, err
 			}
 			values[0], sources[0] = d, "environment"
+		}
+		if value := getenv(IdleTimeoutEnvironment); value != "" {
+			d, err := parseHTTPDuration(2, value)
+			if err != nil {
+				return ServerConfig{}, err
+			}
+			values[2], sources[2] = d, "environment"
 		}
 	}
 	s.boot = httpBoot{captured: true, limits: HTTPServerLimits{values[0], values[1], values[2], backlog}, sources: sources}

@@ -95,7 +95,7 @@ for (const width of [1440, 390])
     await expect(
       form.getByText("OIDC_WORK_SECRET", { exact: true }),
     ).toBeVisible();
-    expect(await form.locator("input").count()).toBe(6);
+    expect(await form.locator("input").count()).toBe(7);
     await form
       .getByRole("textbox", { name: "Provider label", exact: true })
       .fill("Reviewed work login");
@@ -288,4 +288,55 @@ test("OIDC revert and reviewed adoption send only their current CAS guards and r
   } finally {
     await other.close();
   }
+});
+
+test("requested scopes travel in the policy and a list without openid is refused", async ({
+  page,
+}) => {
+  const f = await open(page);
+  const panel = page.getByRole("region", {
+    name: "Named OIDC providers",
+    exact: true,
+  });
+  await panel
+    .getByRole("button", { name: "Review OIDC work", exact: true })
+    .click();
+  const form = page.getByRole("form", {
+    name: "Named OIDC access policy",
+    exact: true,
+  });
+  const scopes = form.getByRole("textbox", {
+    name: "Requested scopes · space separated",
+    exact: true,
+  });
+  const save = form.getByRole("button", {
+    name: "Save OIDC access policy",
+    exact: true,
+  });
+  await expect(scopes).toHaveValue("");
+  await scopes.fill("profile groups");
+  await expect(save).toBeDisabled();
+  await expect(form.getByRole("status")).toContainText("include openid");
+  // Typed with a trailing space, as a person types the next scope.
+  await scopes.fill("openid profile email groups ");
+  await expect(scopes).toHaveValue("openid profile email groups ");
+  await save.click();
+  await expect(panel.getByRole("alert")).toContainText(
+    "Reviewed OIDC version conflict",
+  );
+  const put = f.requests.find((r) => r.method === "PUT");
+  expect(put.body.provider.scopes).toEqual([
+    "openid",
+    "profile",
+    "email",
+    "groups",
+  ]);
+  expect(Object.keys(put.body.provider).sort()).toEqual([
+    "disabled",
+    "group_policy",
+    "label",
+    "scopes",
+    "session_epoch",
+    "subject_users",
+  ]);
 });

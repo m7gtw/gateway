@@ -240,6 +240,10 @@ func (s *Store) DeleteTeam(ctx context.Context, id, requestID string) error {
 	if _, err = tx.Exec(ctx, `UPDATE gateway_workloads SET deleted_at=now(),version=version+1,updated_at=now() WHERE team_id=$1 AND deleted_at IS NULL`, id); err != nil {
 		return err
 	}
+	// The team's replay keys go with it (replay_claims.go).
+	if _, err = tx.Exec(ctx, `DELETE FROM gateway_request_replay_claims WHERE team_id=$1`, id); err != nil {
+		return err
+	}
 	if _, err = tx.Exec(ctx, `INSERT INTO gateway_identity_audit (action,target_id,actor,request_id) VALUES ('team.delete',$1,$2,$3)`, id, auditActor(ctx), requestID); err != nil {
 		return err
 	}

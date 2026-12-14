@@ -23,6 +23,8 @@ import { MCPToolSearchPanel } from "./MCPToolSearchPanel";
 import { AssetDiscoveryPanel } from "./AssetDiscoveryPanel";
 import { MCPExecutionAuditPanel } from "./MCPExecutionAuditPanel";
 import { MCPIngressPanel } from "./MCPIngressPanel";
+import { MCPAppsPolicyPanel } from "./MCPAppsPolicyPanel";
+import { ManagementMCPPanel } from "./ManagementMCPPanel";
 import { MCPTeamCredentials } from "./MCPTeamCredentials";
 import { RoutingStatusPanel } from "./RoutingStatusPanel";
 import {
@@ -1986,10 +1988,17 @@ export function MCPPage({
           config?.features.mcp_registry,
         )}
         composed={Boolean(config?.features.mcp_composition)}
+        apps_enabled={Boolean(config?.features.mcp_apps)}
         servers={config?.mcp_servers || []}
         mcp_execution={config?.mcp_execution}
         protocol={config?.mcp_protocol}
       />
+      {config?.features.mcp_apps && config.features.mcp_ingress && (
+        <MCPAppsPolicyPanel config={config} csrf={csrf} />
+      )}
+      {config?.features.management_mcp && can(config, "config:read") && (
+        <ManagementMCPPanel config={config} csrf={csrf} />
+      )}
       <MCPExecutionAuditPanel
         enabled={Boolean(
           config?.features.mcp_execution_audit &&

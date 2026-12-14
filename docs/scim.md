@@ -129,6 +129,7 @@ The effect is decided in the console:
 3. From then on, the group's members are **members** of that team. A group never grants the admin role.
 
 - Removing someone from the group in the IdP revokes access immediately, without touching teams assigned by hand.
+- A `PATCH` applies its operations in order, as RFC 7644 specifies. `{"op":"remove","path":"members"}` with no `value` (or `"value": null`) removes every member: `remove` then `add` of a member keeps only that member, and `add` then `remove` with no value leaves none. Sending the same `PATCH` again leaves the same members.
 - Teams assigned by hand take precedence over group teams; an `admin` membership only exists when assigned by hand.
 - A group does not bring into the team a user created by hand in the console (`400 invalidValue`).
 - A group links to one team.

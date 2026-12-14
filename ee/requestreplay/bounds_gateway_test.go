@@ -2,7 +2,10 @@ package requestreplay
 
 import (
 	"context"
+	"errors"
+	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -35,5 +38,67 @@ func TestRequestReplayStepsFollowTheDatabaseBoundsPostgres(t *testing.T) {
 	}
 	if took < 3*time.Second {
 		t.Fatal("the read did not wait for the held links", took)
+	}
+}
+
+// A replay claim stays only for a replay that was sent. A dispatch that
+// fails before sending (503 replay_unavailable), or an operator whose
+// connection dropped before the dispatch, releases it, so the retry with
+// the same Idempotency-Key replays; a dispatched replay keeps it, whatever
+// its answer. Before, a failure that sent nothing kept the claim, and the
+// retry was refused with replay_already_attempted for 24 hours.
+func TestReplayClaimReleasedWhenNothingWasSentPostgres(t *testing.T) {
+	s, db, _ := gatewaytest.OwnershipFixture(t, gateway.New, "http://127.0.0.1:1")
+	m := &module{h: gatewaytest.Host(s).(eehooks.ReplayHost)}
+	ctx := context.Background()
+	claim := store.ReplayClaim{TeamID: "platform", Actor: "console:admin", KeySHA256: strings.Repeat("cd", 32), OriginalRequestID: "req_original"}
+	take := func() bool {
+		t.Helper()
+		claimed, _, err := db.ClaimReplay(ctx, claim)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return claimed
+	}
+	dispatched := 0
+	failing := func() (eehooks.ReplayResult, error) {
+		dispatched++
+		return eehooks.ReplayResult{}, errors.New("no handler")
+	}
+	answered := func() (eehooks.ReplayResult, error) {
+		dispatched++
+		return eehooks.ReplayResult{Status: 502, Header: http.Header{"X-Request-Id": {"req_replay"}}}, nil
+	}
+
+	if !take() {
+		t.Fatal("first claim")
+	}
+	w := httptest.NewRecorder()
+	if _, ok := m.send(w, httptest.NewRequest("POST", "/", nil), &claim, failing); ok || w.Code != 503 || !strings.Contains(w.Body.String(), "replay_unavailable") {
+		t.Fatal("a failed dispatch", ok, w.Code, w.Body.String())
+	}
+	if !take() {
+		t.Fatal("a dispatch that sent nothing kept its claim")
+	}
+
+	gone, cancel := context.WithCancel(ctx)
+	cancel()
+	w = httptest.NewRecorder()
+	if _, ok := m.send(w, httptest.NewRequest("POST", "/", nil).WithContext(gone), &claim, answered); ok || dispatched != 1 {
+		t.Fatal("a dropped connection dispatched", ok, dispatched)
+	}
+	if !take() {
+		t.Fatal("a connection dropped before the dispatch kept its claim")
+	}
+
+	w = httptest.NewRecorder()
+	if out, ok := m.send(w, httptest.NewRequest("POST", "/", nil), &claim, answered); !ok || out.Status != 502 || dispatched != 2 {
+		t.Fatal("a dispatched replay", ok, out.Status, dispatched)
+	}
+	if take() {
+		t.Fatal("a dispatched replay released its claim")
+	}
+	if _, earlier, _ := db.ClaimReplay(ctx, claim); earlier.ReplayRequestID != "req_replay" || earlier.Status != 502 {
+		t.Fatalf("the replay the claim ran: %+v", earlier)
 	}
 }

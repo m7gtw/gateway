@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -387,6 +388,17 @@ func (s *Server) createKey(w http.ResponseWriter, r *http.Request) {
 		if scope == metricsReadScope && !seen["scope:"+scope] {
 			if session.Role != "admin" {
 				problem(w, 403, "scope_forbidden", "Only global administrators grant metrics:read")
+				return
+			}
+			seen["scope:"+scope] = true
+			continue
+		}
+		// mcp:management and mcp:artifacts let the key act as its owner on
+		// the gateway's own tools: global admins only, without a custom
+		// role's ceiling.
+		if slices.Contains(gatewayToolScopes, scope) && !seen["scope:"+scope] {
+			if session.Role != "admin" || session.CustomRoleID != "" {
+				problem(w, 403, "scope_forbidden", "Only global administrators grant "+scope)
 				return
 			}
 			seen["scope:"+scope] = true

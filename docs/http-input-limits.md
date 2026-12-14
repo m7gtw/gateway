@@ -25,16 +25,29 @@ This is a partial configuration example. The three durations are consumed by the
 | --- | --- | --- | --- | --- |
 | `server.read_timeout` | `30s` | `5s` to `5m` | Budget for reading one whole request, headers and body | YAML; environment `GATEWAY_HTTP_READ_TIMEOUT`; Helm `gateway.httpReadTimeoutSeconds`; console restart-required settings |
 | `server.read_header_timeout` | `5s` | `1s` to `1m` | Deadline while the request headers arrive | YAML; console restart-required settings |
-| `server.idle_timeout` | `60s` | `1s` to `30m` | How long a keepalive connection may stay idle between requests | YAML; console restart-required settings |
+| `server.idle_timeout` | `60s` | `1s` to `30m` | How long a keepalive connection may stay idle between requests. Behind a load balancer or CDN, set it **longer than the balancer's idle timeout** ([below](#behind-a-load-balancer)) | YAML; environment `GATEWAY_HTTP_IDLE_TIMEOUT`; console restart-required settings |
 | `server.listen_backlog` | `4096` | `200` to `65535`; raw `0` selects the default | Length of the operating system's accept queue (honored on Windows only, [below](#listen-backlog-accept-queue)) | YAML; console restart-required settings |
 
 All four take effect at the next start of each replica.
 
 Omission or an empty duration uses its default; an explicit zero, negative, malformed or out-of-range duration is rejected, including when the view flag is off.
 
-Nonempty `GATEWAY_HTTP_READ_TIMEOUT` overrides the YAML read budget; an empty variable leaves the YAML/default in effect. `gateway validate` checks YAML and captured environment inputs offline without starting a listener or checking persisted console policy. Errors do not echo the invalid value.
+Nonempty `GATEWAY_HTTP_READ_TIMEOUT` overrides the YAML read budget, and nonempty `GATEWAY_HTTP_IDLE_TIMEOUT` the YAML idle timeout, both also over a console policy; an empty variable leaves the YAML/default in effect. The settings view shows `environment` as the source of a value a variable set. `gateway validate` checks YAML and captured environment inputs offline without starting a listener or checking persisted console policy. Errors do not echo the invalid value.
 
 A backlog outside `200` to `65535` (or negative) is rejected the same way; it is not clamped.
+
+### Behind a load balancer
+
+The side in front must close an idle connection first. When the gateway closes a pooled connection at the moment the load balancer reuses it for a new request, the balancer answers `502` and the gateway never sees the request. Set `server.idle_timeout` longer than the idle timeout of everything in front of it:
+
+| In front of the gateway | Its idle timeout | `server.idle_timeout` |
+| --- | --- | --- |
+| AWS Application Load Balancer | `idle_timeout`, 60 s by default (300 s in the [AWS template](hosted-platforms.md#aws-with-ecs-on-fargate)) | At least 30 s longer, for example `330s` for 300 s |
+| Amazon CloudFront origin | `origin_keepalive_timeout`, 5 s by default, at most 60 s without a quota increase | Longer than it, for example `90s` |
+| Google Cloud external Application Load Balancer | 600 s, fixed | Longer, for example `620s` |
+| NGINX `upstream` keepalive | `keepalive_timeout`, 60 s by default | Longer, for example `90s` |
+
+The AWS template already sets `GATEWAY_HTTP_IDLE_TIMEOUT` to its load balancer's idle timeout plus 30 seconds, and at least 90 seconds. Cloud Run and Azure Container Apps manage the connection to the container themselves; their templates set nothing.
 
 **If validation fails,** `gateway validate` and the startup print a message that names the key and its range, for example:
 

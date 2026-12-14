@@ -134,10 +134,12 @@ func TestResponsesCompactBudgetPostgres(t *testing.T) {
 	if got.Code != 422 || !strings.Contains(got.Body.String(), "output_limit_required") || calls.Load() != before {
 		t.Errorf("no output maximum: %d %s", got.Code, got.Body.String())
 	}
-	// Another organization's spent budget refuses it with the budget's
-	// 429, before any call; the first organization's budget is untouched.
+	// Another organization's budget, smaller than the compaction's
+	// reservation alone, refuses it before any call, as the 429 of a full
+	// window (an organization's budget is not the caller's own ceiling);
+	// the first organization's budget is untouched.
 	got = send("compact-budget-3", `{"model":"resp","input":"plan a picnic"}`, "gw_globex_token_with_enough_entropy_for_auth")
-	if got.Code != 429 || calls.Load() != before {
+	if got.Code != 429 || !strings.Contains(got.Body.String(), `"quota_exceeded"`) || got.Header().Get("Retry-After") == "" || calls.Load() != before {
 		t.Errorf("spent budget: %d %s", got.Code, got.Body.String())
 	}
 	var open int

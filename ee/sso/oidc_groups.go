@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 
 	"github.com/coreos/go-oidc/v3/oidc"
@@ -35,11 +36,15 @@ func oidcConfigFingerprint(c *config.Config) string {
 	return hex.EncodeToString(digest[:16])
 }
 
-// oidcScopes is openid, plus email when JIT provisioning admits by e-mail
-// domain: providers such as Google send the e-mail only for that scope.
+// oidcScopes is admin.oidc.scopes (openid when unset), plus email when JIT
+// provisioning admits by e-mail domain and the list lacks it: providers such
+// as Google send the e-mail only for that scope.
 func oidcScopes(c *config.Config) []string {
 	scopes := []string{oidc.ScopeOpenID}
-	if c.Features["federated_jit"] && c.Admin.JIT != nil && len(c.Admin.JIT.AllowedEmailDomains) > 0 {
+	if c.Admin.OIDC != nil {
+		scopes = c.Admin.OIDC.RequestedScopes()
+	}
+	if c.Features["federated_jit"] && c.Admin.JIT != nil && len(c.Admin.JIT.AllowedEmailDomains) > 0 && !slices.Contains(scopes, "email") {
 		scopes = append(scopes, "email")
 	}
 	return scopes

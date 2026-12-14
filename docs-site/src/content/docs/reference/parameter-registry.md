@@ -27,7 +27,7 @@ The catalog describes the settings that Go validation, the startup capture and t
 | --- | --- | --- | --- |
 | `server.read_timeout` | `30s` | `5s`–`5m` | `GATEWAY_HTTP_READ_TIMEOUT` |
 | `server.read_header_timeout` | `5s` | `1s`–`1m` | None |
-| `server.idle_timeout` | `1m` | `1s`–`30m` | None |
+| `server.idle_timeout` | `1m` | `1s`–`30m` | `GATEWAY_HTTP_IDLE_TIMEOUT` (the catalog's `sources` keep `default` and `yaml`; the settings row says `environment`) |
 | `server.listen_backlog` | `4096` | `200`–`65535`; raw YAML `0` selects the default | None |
 | `lifecycle.drain_delay` | `2s` (`10s` in a Kubernetes Pod) | `0s`–`30s` | `GATEWAY_DRAIN_DELAY` |
 | `lifecycle.shutdown_timeout` | `2m10s` | `1s`–`5m` | `GATEWAY_SHUTDOWN_TIMEOUT` |

@@ -294,3 +294,251 @@ func TestBatchLinesPassTheBudgetCheckPostgres(t *testing.T) {
 		t.Fatalf("message batch under a spent budget: %+v, provider calls %d", message, calls.Load())
 	}
 }
+
+// A batch line is admitted like a direct request: one whose reservation
+// alone is larger than the budget's whole limit gets the final 422
+// quota_request_exceeds_limit in its result, never the retryable 429, and
+// its provider is not called; a line that fits runs. Both batch formats.
+func TestBatchLineOverTheWholeLimitIsFinalPostgres(t *testing.T) {
+	var calls atomic.Int32
+	upstream := messageBatchUpstream(t, &calls)
+	s, _, admin := ownershipFixture(t, upstream.URL)
+	csrf := strings.Split(admin, ".")[1]
+	write := func(method, path, body string) *httptest.ResponseRecorder {
+		return adminProviderRequest(s, method, path, admin, csrf, body)
+	}
+	var team store.Team
+	json.Unmarshal(write("POST", "/api/admin/teams", `{"name":"Queue"}`).Body.Bytes(), &team)
+	editLiveConfig(s, func(c *config.Config) {
+		for _, f := range []string{"chat_completions", "anthropic_messages", "batches", "message_batches", "budget_limits", "durable_usage"} {
+			c.Features[f] = true
+		}
+		c.Providers[0].ID, c.Models[0].Targets[0].Provider = "upstream", "upstream"
+		c.Models = append(c.Models, config.Model{ID: "good", Capabilities: []string{"chat", "messages"}, Targets: []config.Target{{Provider: "upstream", Model: "good-model"}}})
+		// US$0.02 at US$1 per million tokens: 20,000 tokens a day, room for
+		// both lines that fit (each holds its reservation, about 5,200
+		// tokens, since this upstream's usage proves nothing) and never for
+		// one that reserves 30,000 output tokens.
+		c.Quotas = config.QuotaConfig{
+			Policies: []config.QuotaPolicy{{ID: "small", Subject: "team", SubjectID: team.ID, BudgetUSD: "0.02", BudgetPeriod: "day"}},
+			Rates:    []config.QuotaRate{{ProviderID: "upstream", Model: "good-model", Connection: config.QuotaConnection(c.Providers[0]), InputUSDPerMillion: "1", OutputUSDPerMillion: "1", Revision: "small-v1"}},
+		}
+	})
+	created := write("POST", "/api/admin/keys", `{"alias":"queue","kind":"service_account","principal":"svc","team":"`+team.ID+`","allowed_models":["good"],"scopes":["batches:write","route:chat","route:messages"]}`)
+	var k struct{ Secret string }
+	json.Unmarshal(created.Body.Bytes(), &k)
+	if k.Secret == "" {
+		t.Fatal(created.Code, created.Body.String())
+	}
+	do := func(method, path string, body []byte, contentType string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, path, bytes.NewReader(body))
+		r.Header.Set("Authorization", "Bearer "+k.Secret)
+		if contentType != "" {
+			r.Header.Set("Content-Type", contentType)
+		}
+		w := httptest.NewRecorder()
+		s.Handler().ServeHTTP(w, r)
+		return w
+	}
+	fits := `{"model":"good","max_tokens":8,"messages":[{"role":"user","content":"hello"}]}`
+	over := `{"model":"good","max_tokens":30000,"messages":[{"role":"user","content":"hello"}]}`
+
+	var buf bytes.Buffer
+	mw := multipart.NewWriter(&buf)
+	_ = mw.WriteField("purpose", "batch")
+	fw, _ := mw.CreateFormFile("file", "in.jsonl")
+	_, _ = fw.Write([]byte(`{"custom_id":"fits","method":"POST","url":"/v1/chat/completions","body":` + fits + "}\n"))
+	_, _ = fw.Write([]byte(`{"custom_id":"over","method":"POST","url":"/v1/chat/completions","body":` + over + "}\n"))
+	_ = mw.Close()
+	var file struct{ ID string }
+	up := do("POST", "/v1/files", buf.Bytes(), mw.FormDataContentType())
+	json.Unmarshal(up.Body.Bytes(), &file)
+	if up.Code != 200 || file.ID == "" {
+		t.Fatal(up.Code, up.Body.String())
+	}
+	var batch struct{ ID string }
+	made := do("POST", "/v1/batches", []byte(`{"input_file_id":"`+file.ID+`","endpoint":"/v1/chat/completions","completion_window":"24h"}`), "application/json")
+	json.Unmarshal(made.Body.Bytes(), &batch)
+	if made.Code != 200 || batch.ID == "" {
+		t.Fatal(made.Code, made.Body.String())
+	}
+	var done map[string]any
+	waitFor(t, "the batch to end", func() bool {
+		json.Unmarshal(do("GET", "/v1/batches/"+batch.ID, nil, "").Body.Bytes(), &done)
+		return done["status"] == "completed" || done["status"] == "failed"
+	})
+	counts, _ := done["request_counts"].(map[string]any)
+	errorFile, _ := done["error_file_id"].(string)
+	out := do("GET", "/v1/files/"+errorFile+"/content", nil, "").Body.String()
+	if counts["failed"] != float64(1) || counts["completed"] != float64(1) || calls.Load() != 1 {
+		t.Fatalf("batch: %+v, provider calls %d, errors %s", done, calls.Load(), out)
+	}
+	if !strings.Contains(out, `"custom_id":"over"`) || !strings.Contains(out, `"status_code":422`) || !strings.Contains(out, "quota_request_exceeds_limit") || strings.Contains(out, "quota_exceeded") || strings.Contains(out, `"status_code":429`) {
+		t.Fatalf("batch error file: %s", out)
+	}
+
+	requests := `{"requests":[{"custom_id":"fits","params":` + fits + `},{"custom_id":"over","params":` + over + `}]}`
+	started := do("POST", "/v1/messages/batches", []byte(requests), "application/json")
+	var message map[string]any
+	json.Unmarshal(started.Body.Bytes(), &message)
+	id, _ := message["id"].(string)
+	if started.Code != 200 || id == "" {
+		t.Fatal(started.Code, started.Body.String())
+	}
+	waitFor(t, "the message batch to end", func() bool {
+		json.Unmarshal(do("GET", "/v1/messages/batches/"+id, nil, "").Body.Bytes(), &message)
+		return message["processing_status"] == "ended"
+	})
+	results, _ := message["request_counts"].(map[string]any)
+	lines := do("GET", "/v1/messages/batches/"+id+"/results", nil, "").Body.String()
+	if message["processing_status"] != "ended" || results["errored"] != float64(1) || results["succeeded"] != float64(1) || calls.Load() != 2 {
+		t.Fatalf("message batch: %+v, provider calls %d, results %s", message, calls.Load(), lines)
+	}
+	for _, line := range strings.Split(strings.TrimSpace(lines), "\n") {
+		if strings.Contains(line, `"custom_id":"over"`) && (!strings.Contains(line, `"code":"quota_request_exceeds_limit"`) || strings.Contains(line, "rate_limit_error")) {
+			t.Fatalf("message batch result: %s", line)
+		}
+	}
+	if !strings.Contains(lines, `"custom_id":"over"`) {
+		t.Fatalf("message batch results: %s", lines)
+	}
+}
+
+// A request whose reservation alone (input estimate plus output limit) is
+// larger than a policy's whole limit can never be admitted, so waiting
+// cannot help it. Every route that reserves answers 422
+// quota_request_exceeds_limit with no Retry-After, before the provider or a
+// moderation guardrail is called, naming the policy, the dimension, the
+// reservation and the caller's own limit, and pointing at the output limit.
+// The 422 keeps the gateway's error shape on every dialect, which the
+// OpenAI and Anthropic SDKs do not retry. A request that fits the limit but
+// not what the window has left keeps the retryable 429. The span event and
+// gateway_quota_refusals_total carry the reason.
+func TestQuotaRequestOverTheWholeLimitIsNotRetryableWithPostgres(t *testing.T) {
+	type refusal struct {
+		Error struct{ Code, Message string } `json:"error"`
+	}
+	over := func(t *testing.T, name string, w *httptest.ResponseRecorder, policy, dimension, limit string) {
+		t.Helper()
+		var body refusal
+		if w.Code != 422 || json.Unmarshal(w.Body.Bytes(), &body) != nil || body.Error.Code != "quota_request_exceeds_limit" {
+			t.Fatalf("%s: %d %s, want 422 quota_request_exceeds_limit", name, w.Code, w.Body.String())
+		}
+		if w.Header().Get("Retry-After") != "" || w.Header().Get("X-Gateway-Quota-Policy") != policy || w.Header().Get("X-Gateway-Quota-Dimension") != dimension {
+			t.Fatalf("%s: headers %v", name, w.Header())
+		}
+		if !strings.Contains(body.Error.Message, "policy "+policy) || !strings.Contains(body.Error.Message, "reserves") || !strings.Contains(body.Error.Message, "max_tokens") || !strings.Contains(body.Error.Message, limit) {
+			t.Fatalf("%s: message %q", name, body.Error.Message)
+		}
+	}
+	chat := `{"model":"public","max_tokens":8,"messages":[{"role":"user","content":"plan a picnic"}]}`
+
+	// Every route, token limit per minute on the key: the measured routes
+	// answer the final refusal, none the retryable one.
+	t.Run("routes", func(t *testing.T) {
+		g := newModerationGuard(t, []string{"tpm_limits", "provider_passthrough", "responses_lifecycle", "quota_background_responses"}, func(c *config.Config) {
+			c.Guardrails[0].Disabled = true
+			fixClassModels(c)
+			c.Quotas = config.QuotaConfig{Policies: []config.QuotaPolicy{{ID: "tiny-tpm", Subject: "key", SubjectID: "test", TPM: 5}}}
+		})
+		measured := map[string]bool{"chat": true, "messages translated": true, "responses": true, "responses background": true, "generateContent translated": true}
+		for _, route := range fixClassRoutes() {
+			before := g.chats.Load()
+			w := httptest.NewRecorder()
+			g.s.Handler().ServeHTTP(w, route.request(t))
+			var body refusal
+			_ = json.Unmarshal(w.Body.Bytes(), &body)
+			if w.Code == 429 || body.Error.Code == "quota_exceeded" {
+				t.Errorf("%s: a request over the whole limit was told to retry: %d %s", route.name, w.Code, w.Body.String())
+			}
+			if measured[route.name] {
+				over(t, route.name, w, "tiny-tpm", "tokens", "allows 5 tokens per minute")
+				if g.chats.Load() != before {
+					t.Errorf("%s: the provider was called", route.name)
+				}
+			}
+		}
+		var metrics strings.Builder
+		g.s.metrics.Write(&metrics)
+		if got := seriesSum(metrics.String(), "gateway_quota_refusals_total", `dimension="tokens"`, `reason="quota_request_exceeds_limit"`); got < float64(len(measured)) {
+			t.Fatalf("refusals counted %v:\n%s", got, metrics.String())
+		}
+	})
+
+	// Per day, a day budget and a team's limit; with the moderation
+	// guardrail on, the precheck answers before the check is paid.
+	for _, tc := range []struct {
+		name, dimension, limit string
+		flags                  []string
+		policy                 config.QuotaPolicy
+	}{
+		{"tpd", "tokens_day", "allows 5 tokens per UTC day", []string{"tpm_limits", "tpd_limits"}, config.QuotaPolicy{ID: "tiny", Subject: "key", SubjectID: "test", TPD: 5}},
+		{"team tpm", "tokens", "allows 5 tokens per minute", []string{"tpm_limits"}, config.QuotaPolicy{ID: "tiny", Subject: "team", SubjectID: "platform", TPM: 5}},
+		{"day budget", "day", "allows US$0.000001 per UTC calendar day", []string{"budget_limits"}, config.QuotaPolicy{ID: "tiny", Subject: "key", SubjectID: "test", BudgetUSD: "0.000001", BudgetPeriod: "day"}},
+	} {
+		for _, guarded := range []bool{false, true} {
+			t.Run(tc.name+map[bool]string{false: "", true: " guarded"}[guarded], func(t *testing.T) {
+				g := newModerationGuard(t, tc.flags, func(c *config.Config) {
+					c.Guardrails[0].Disabled = !guarded
+					c.Quotas = config.QuotaConfig{Policies: []config.QuotaPolicy{tc.policy}}
+					c.Quotas.Rates = []config.QuotaRate{{ProviderID: "upstream", Model: "upstream-model", Connection: config.QuotaConnection(c.Providers[0]), InputUSDPerMillion: "1", OutputUSDPerMillion: "1", Revision: "tiny-v1"}}
+				})
+				over(t, tc.name, g.post("/v1/chat/completions", chat), "tiny", tc.dimension, tc.limit)
+				if g.chats.Load() != 0 || g.moderations.Load() != 0 {
+					t.Fatalf("provider %d, moderation %d calls for a request that can never be admitted", g.chats.Load(), g.moderations.Load())
+				}
+			})
+		}
+	}
+
+	// Fits the limit, not what the window has left: 429 with Retry-After.
+	t.Run("window", func(t *testing.T) {
+		g := newModerationGuard(t, []string{"tpm_limits"}, func(c *config.Config) {
+			c.Guardrails[0].Disabled = true
+			c.Quotas = config.QuotaConfig{Policies: []config.QuotaPolicy{{ID: "busy", Subject: "key", SubjectID: "test", TPM: 100_000}}}
+		})
+		g.fillQuota(t, "key", "test", "tokens", 100_000)
+		w := g.post("/v1/chat/completions", chat)
+		var body refusal
+		if w.Code != 429 || json.Unmarshal(w.Body.Bytes(), &body) != nil || body.Error.Code != "quota_exceeded" || w.Header().Get("Retry-After") == "" {
+			t.Fatalf("a request that fits the limit: %d %v %s", w.Code, w.Header(), w.Body.String())
+		}
+		var metrics strings.Builder
+		g.s.metrics.Write(&metrics)
+		if seriesSum(metrics.String(), "gateway_quota_refusals_total", `dimension="tokens"`, `reason="quota_exceeded"`) != 1 {
+			t.Fatalf("refusal not counted:\n%s", metrics.String())
+		}
+	})
+
+	// A ceiling that is not the caller's own (the gateway's, a provider's)
+	// gives no bisectable signal: with its window full, a request that fits
+	// its limit and one larger than the whole limit get the same 429, the
+	// same Retry-After and the same message, never a 422 that would tell a
+	// key holder where the limit lies.
+	for _, tc := range []struct{ subject, id, flag string }{{"global", "gateway", "global_budget_limits"}, {"provider", "upstream", "provider_budget_limits"}} {
+		t.Run(tc.subject+" limit", func(t *testing.T) {
+			g := newModerationGuard(t, []string{"budget_limits", tc.flag}, func(c *config.Config) {
+				c.Guardrails[0].Disabled = true
+				c.Quotas = config.QuotaConfig{Policies: []config.QuotaPolicy{{ID: "inventory", Subject: tc.subject, SubjectID: tc.id, BudgetUSD: "1", BudgetPeriod: "day"}}}
+				c.Quotas.Rates = []config.QuotaRate{{ProviderID: "upstream", Model: "upstream-model", Connection: config.QuotaConnection(c.Providers[0]), InputUSDPerMillion: "1", OutputUSDPerMillion: "10000", Revision: "inventory-v1"}}
+			})
+			g.fillQuota(t, tc.subject, tc.id, "day", 1_000_000_000_000)
+			// At US$0.01 per output token, 8 tokens fit the US$1 limit and
+			// 200 tokens are larger than all of it.
+			fits := g.post("/v1/chat/completions", `{"model":"public","max_tokens":8,"messages":[{"role":"user","content":"plan a picnic"}]}`)
+			over := g.post("/v1/chat/completions", `{"model":"public","max_tokens":200,"messages":[{"role":"user","content":"plan a picnic"}]}`)
+			for _, w := range []*httptest.ResponseRecorder{fits, over} {
+				var body refusal
+				if w.Code != 429 || json.Unmarshal(w.Body.Bytes(), &body) != nil || body.Error.Code != "quota_exceeded" || w.Header().Get("Retry-After") == "" || w.Header().Get("X-Gateway-Quota-Policy") != "inventory" || strings.Contains(body.Error.Message, "US$") {
+					t.Fatalf("%d %v %s", w.Code, w.Header(), w.Body.String())
+				}
+			}
+			if fits.Body.String() != over.Body.String() || fits.Header().Get("X-Gateway-Quota-Dimension") != over.Header().Get("X-Gateway-Quota-Dimension") {
+				t.Fatalf("the two refusals differ:\n%s\n%s", fits.Body.String(), over.Body.String())
+			}
+			if g.chats.Load() != 0 {
+				t.Fatal("the provider was called")
+			}
+		})
+	}
+}

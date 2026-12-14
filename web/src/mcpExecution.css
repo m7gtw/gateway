@@ -232,3 +232,34 @@
   margin: 6px 0;
   overflow-wrap: anywhere;
 }
+
+.mcp-apps-policy fieldset {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.mcp-apps-policy label {
+  display: grid;
+  gap: 4px;
+}
+
+/* An endpoint or a setup command is one long word: it wraps inside the form
+   rather than widening the page. */
+.mcp-apps-policy pre,
+.mcp-apps-policy code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+/* Every control of the form is the design system's tap target, on a phone
+   and at the desk. */
+.mcp-apps-policy input,
+.mcp-apps-policy select,
+.mcp-apps-policy textarea,
+.mcp-apps-policy button {
+  max-width: 100%;
+  box-sizing: border-box;
+  min-height: var(--size-tap-target);
+}

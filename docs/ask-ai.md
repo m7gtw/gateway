@@ -405,3 +405,9 @@ The tools also correct the mistakes models make most often:
 - [Analytics](analytics-experience.md), [valuation](usage-valuation.md), [usage tags](usage-tags.md).
 - [Request audit events](request-events.md) for the full per-request record on stdout.
 - [Access control](access-control.md) for roles and permissions.
+
+## The same proposals from an MCP client
+
+The proposal tools above are also offered to MCP clients by [Management MCP](management-mcp.md), with `management_mcp.writes: propose`. A client's proposal is bound to the key's user rather than to a console session: that user confirms or cancels it in the console under **Changes your agents proposed**, from any of their console sign-ins.
+
+The proposal tools are offered to a session wherever its role passes the change's admin route, as that route itself checks it, organization admins included.

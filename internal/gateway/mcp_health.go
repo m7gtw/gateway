@@ -197,6 +197,12 @@ func (s *Server) probeMCPWith(ctx context.Context, trust *config.MCPExecutionSer
 	headers.Set("traceparent", traceparent)
 	session := mcpclient.New(trust.EndpointURL, credential, client, headers)
 	session.SetMode(mode)
+	// A probe lists the variant calls get (mcp_apps.go), so its drift is
+	// the calls' drift.
+	session.SetApps(s.config.Load().Features["mcp_apps"])
+	// The annotations are read as the calls and the review read them, so
+	// a probe's snapshot never differs from theirs by them alone.
+	session.SetHints(mcpReplayOn(s.config.Load()))
 	defer session.Close(ctx)
 	if err := session.Initialize(ctx); err != nil {
 		if errors.Is(err, mcpclient.ErrVersion) {

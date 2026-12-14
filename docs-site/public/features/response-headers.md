@@ -7,7 +7,8 @@ An application that paces itself, or reports what a call cost, can also receive:
 - the provider's rate-limit budget;
 - the target that answered;
 - the number of provider sends;
-- the cost.
+- the cost;
+- what its own quota policies have left.
 
 Each of these is opt-in under `server.response_headers`, because each tells the client something about the operator rather than about its own request.
 
@@ -22,6 +23,7 @@ server:
     cost: true                 # X-Gateway-Cost-USD, when known
     stream_cost: true          # also gateway_cost_usd in a stream's final usage event
     body_cost: true            # also gateway_cost_usd in the JSON body of a buffered answer
+    quota_remaining: true      # X-Gateway-Quota-Remaining-*: the caller's own quota left
 ```
 
 | Parameter | Default | What the client receives | Why it is off by default |
@@ -32,12 +34,27 @@ server:
 | `server.response_headers.cost` | `false` | `X-Gateway-Cost-USD`: the valued cost of the request in USD, such as `0.000017` | It reveals the operator's prices |
 | `server.response_headers.stream_cost` | `false` | The same cost as `gateway_cost_usd` on a stream's final usage event ([in-band cost](#in-band-cost-on-streams)); requires `cost` | Same as `cost` |
 | `server.response_headers.body_cost` | `false` | The same cost as `gateway_cost_usd` in the JSON body of a buffered answer, named by `X-Gateway-Body-Cost` ([in-band cost](#in-band-cost-on-buffered-answers)); requires `cost` | Same as `cost`; it also adds a member to the provider's body |
+| `server.response_headers.quota_remaining` | `false` | `X-Gateway-Quota-Remaining-*`: per dimension, what the caller's own [quota policies](/docs/features/budgets-and-tpm/) have left after this request's reservation ([below](#quota-remaining)) | It reveals the ceilings the operator set for that caller |
 
-:::caution[Restart to change]
-The block is read at startup; restart each replica to change it.
-:::
+## Change it at run time
 
-**Settings & sources → Infrastructure → Inference HTTP** lists the parts that are on (`infrastructure.inference_http.response_headers`). It applies to the inference API (`/v1/*` and the native Gemini `/v1beta/*`), never to the console or the admin API.
+The YAML block is the base. **Settings & sources → Response headers** (a check box per part, with its source) and the admin API replace the whole block at run time, with no restart: every replica applies the change from its next request after its configuration refresh. **Revert to YAML** removes the override.
+
+| Method | Path | Permission | What it does |
+| --- | --- | --- | --- |
+| `GET` | `/api/v1/admin/response-headers/settings` | `config:read` | The block in force (`response_headers`), the stored `override` or `null`, the `yaml` block, each part's `sources` (`console`, `yaml`, or `default` for a part left `false`) and the `version` to send back |
+| `PUT` | `/api/v1/admin/response-headers/settings` | `features:manage`, CSRF | `{"version": N, "response_headers": {…every part…}}`: all seven parts, each `true` or `false`; `stream_cost` and `body_cost` require `cost` (`400 invalid_response_headers_settings`) |
+| `DELETE` | `/api/v1/admin/response-headers/settings` | `features:manage`, CSRF | `{"version": N}`: back to the YAML block |
+
+A save is audited as `response_headers.set`, a revert as `response_headers.revert`, each with its actor and request ID. Writes are idempotent: saving the block already stored, or reverting with none stored, changes nothing and answers `204`, whatever version it carries; a different block at a stale version answers `409 version_conflict`.
+
+```bash
+curl -s -X PUT "$GATEWAY/api/v1/admin/response-headers/settings" \
+  -H "Cookie: $SESSION" -H "X-CSRF-Token: $CSRF" -H 'Content-Type: application/json' \
+  -d '{"version":42,"response_headers":{"provider_rate_limits":false,"attempts":false,"served_target":false,"cost":false,"stream_cost":false,"body_cost":false,"quota_remaining":true}}'
+```
+
+**Settings & sources → Infrastructure → Inference HTTP** lists the parts in force (`infrastructure.inference_http.response_headers`). It applies to the inference API (`/v1/*` and the native Gemini `/v1beta/*`), never to the console or the admin API.
 
 A [realtime](/docs/features/realtime/#what-the-client-receives-from-the-providers-handshake) upgrade gets the rate-limit budget, the served model and the attempts on its handshake answer, accepted or refused. It has no cost header: a WebSocket session has no trailer, and each response inside it is valued in the request log.
 
@@ -104,9 +121,9 @@ data: [DONE]
 | --- | --- |
 | Default | `false` |
 | Allowed values | `true`, `false` |
-| Requires | `server.response_headers.cost: true`; the gateway refuses to start otherwise (`server.response_headers.body_cost requires server.response_headers.cost`) |
-| Where to set it | YAML only; read-only in the API and the console (`infrastructure.inference_http.response_headers.body_cost`) |
-| Applies | At startup |
+| Requires | `server.response_headers.cost: true`; the gateway refuses to start otherwise (`server.response_headers.body_cost requires server.response_headers.cost`), and a run-time change without it answers `400` |
+| Where to set it | YAML, or at run time in the console and the API ([above](#change-it-at-run-time)) |
+| Applies | From the next request after a run-time change; at startup for the YAML |
 | When on | A buffered answer whose cost is known gains `gateway_cost_usd` as its last top-level member and the header `X-Gateway-Body-Cost: gateway_cost_usd` |
 | When off | Bodies are relayed byte for byte; no extra work is done |
 
@@ -149,9 +166,41 @@ The member is a field the provider's API does not define. A client that validate
 
 - **Not covered:** [native passthrough](/docs/features/passthrough/) answers, which keep the provider's raw bytes, and the copies kept by the response cache and by content capture, which hold the provider's answer without the member.
 
+## Quota remaining
+
+`server.response_headers.quota_remaining: true` (default `false`) lets a client pace itself against its own [budgets and token limits](/docs/features/budgets-and-tpm/), as it does against a provider's `x-ratelimit-remaining-*`. Every answer the quota admitted carries one header per dimension that one of the caller's own policies limits:
+
+| Header | Dimension | Value |
+| --- | --- | --- |
+| `X-Gateway-Quota-Remaining-Tokens-Minute` | Tokens per minute (`tpm`) | Tokens, an integer |
+| `X-Gateway-Quota-Remaining-Tokens-Day` | Tokens per UTC day (`tpd`) | Tokens, an integer |
+| `X-Gateway-Quota-Remaining-USD-Day`, `-Week`, `-Month`, `-Quarter`, `-Year`, `-Lifetime` | A budget of that period | US dollars, an exact decimal such as `0.749981` |
+
+```http
+HTTP/1.1 200 OK
+X-Gateway-Quota-Reservation: 3f2a…
+X-Gateway-Quota-Remaining-Tokens-Minute: 4480
+X-Gateway-Quota-Remaining-USD-Day: 0.999479
+```
+
+- **Only the caller's own policies.** A counter of the caller's key, team, user or end user, or a per-child counter of a [per-child template](/docs/features/budgets-and-tpm/#per-child-templates), is reported: the same ones a refusal names the limit of. A global, provider, model, organization or customer budget, and the counter of one client of a clients policy, are the operator's inventory and never appear. A soft budget has no ceiling to report.
+- **The least of them.** When several of the caller's policies limit the same dimension (a key's and its team's tokens per minute), the header holds the smallest amount left.
+- **After this request's reservation.** The value counts this request's reservation (its input estimate plus its output limit) as spent. Settlement then returns what the provider did not use, so the next answer can report more. It never goes below `0`.
+- **Read in the admission.** The values come from the admission's own transaction, with no extra database query. With the option off nothing is read or sent.
+- **Where it applies.** Inference routes the quota reserves (Chat Completions, Responses, Messages, Gemini and the others in [budgets and TPM](/docs/features/budgets-and-tpm/)) and priced calls (agents, MCP tools on `POST /v1/mcp/servers/{id}/tools/call`, the gateway's own server `m7gtw` included, fine-tuning jobs, containers). An answer refused before admission, a request no quota policy covers and a [realtime](/docs/features/realtime/) session carry none, nor does the MCP endpoint (`/v1/mcp/servers/{id}/mcp`, `/v1/mcp`), whose HTTP answer may already be an event stream when a call is admitted.
+- **It is a snapshot.** Other requests of the same key or team change the counters at once; use the headers to slow down, not as a guarantee.
+
+| Field | Value |
+| --- | --- |
+| Default | `false` |
+| Allowed values | `true`, `false` |
+| Requires | Nothing; it reports only when `tpm_limits` or `budget_limits` enforce a policy for the caller |
+| Where to set it | YAML, or at run time in the console and the API ([above](#change-it-at-run-time)), like every part of this block |
+| Applies | From the next request after a run-time change; at startup for the YAML |
+
 ## Inspect it
 
-**Settings & sources → Infrastructure → Inference HTTP** and `GET /api/v1/admin/config` (`infrastructure.inference_http.response_headers`) show which parts are on.
+**Settings & sources → Infrastructure → Inference HTTP** and `GET /api/v1/admin/config` (`infrastructure.inference_http.response_headers`) show which parts are on; **Settings & sources → Response headers** and `GET /api/v1/admin/response-headers/settings` add where each comes from.
 
 ## See also
 

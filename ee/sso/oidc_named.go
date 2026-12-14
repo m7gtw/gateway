@@ -110,7 +110,7 @@ func (m *module) getNamedOIDC(ctx context.Context, id string) (namedOIDCAuthorit
 		defer entry.mu.Unlock()
 		rt = entry.runtime.Load()
 		if rt == nil || rt.fingerprint != fp {
-			rt, e = buildOIDCRuntime(ctx, &p.OIDC, fp, []string{oidc.ScopeOpenID}, c.Features["oidc_group_policy"], secret, true)
+			rt, e = buildOIDCRuntime(ctx, &p.OIDC, fp, p.RequestedScopes(), c.Features["oidc_group_policy"], secret, true)
 			if e != nil {
 				return out, e
 			}

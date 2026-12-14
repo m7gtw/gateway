@@ -1,12 +1,14 @@
 package gateway
 
 import (
+	"math"
 	"net/http"
 	"strconv"
 	"strings"
 
 	"github.com/m7gtw/gateway/internal/config"
 	"github.com/m7gtw/gateway/internal/lazyregexp"
+	"github.com/m7gtw/gateway/internal/quotarepo"
 	"github.com/m7gtw/gateway/internal/store"
 	"github.com/m7gtw/gateway/internal/usagerepo"
 )
@@ -17,6 +19,48 @@ const (
 	servedModelHeader = "X-Gateway-Served-Model"
 	costHeader        = "X-Gateway-Cost-USD"
 )
+
+// quotaRemainingHeaders are the server.response_headers.quota_remaining
+// headers, one per quota dimension, in the order of quotaRemainingDimensions.
+var (
+	quotaRemainingDimensions = [...]string{"tokens", "tokens_day", "day", "week", "month", "quarter", "year", "lifetime"}
+	quotaRemainingHeaders    = [...]string{
+		"X-Gateway-Quota-Remaining-Tokens-Minute", "X-Gateway-Quota-Remaining-Tokens-Day",
+		"X-Gateway-Quota-Remaining-USD-Day", "X-Gateway-Quota-Remaining-USD-Week", "X-Gateway-Quota-Remaining-USD-Month",
+		"X-Gateway-Quota-Remaining-USD-Quarter", "X-Gateway-Quota-Remaining-USD-Year", "X-Gateway-Quota-Remaining-USD-Lifetime",
+	}
+)
+
+// setQuotaRemaining reports, per dimension, the least that the caller's own
+// counters charged by this reservation have left, the reservation included:
+// tokens as an integer, money as an exact US$ decimal. A counter of another
+// subject (global, provider, model, organization, customer, a client of a
+// clients policy) is the operator's inventory and never reported, nor is a
+// soft budget's internal ceiling. The reservation carries counters only
+// when the admission asked for them (server.response_headers.quota_remaining).
+func setQuotaRemaining(h http.Header, reservation *store.QuotaReservation) {
+	if len(reservation.Remaining) == 0 {
+		return
+	}
+	for i, dimension := range quotaRemainingDimensions {
+		least, found := int64(0), false
+		for _, counter := range reservation.Remaining {
+			if counter.Dimension != dimension || !quotarepo.OwnSubject(counter.Subject, false) || counter.Limit <= 0 || counter.Limit == math.MaxInt64 {
+				continue
+			}
+			if left := max(counter.Limit-counter.Used, 0); !found || left < least {
+				least, found = left, true
+			}
+		}
+		switch {
+		case !found:
+		case i < 2:
+			h.Set(quotaRemainingHeaders[i], strconv.FormatInt(least, 10))
+		default:
+			h.Set(quotaRemainingHeaders[i], config.QuotaUSD(least))
+		}
+	}
+}
 
 // rateLimitValue keeps a provider's budget value only when it looks like
 // one (a count, a duration such as 6m0s, or a timestamp); anything else is

@@ -15,12 +15,16 @@ func TestNamedOIDCContractMatchesPolicyAndPrivateProducer(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
 		value any
+		// optional names a member the producer omits while empty (so the
+		// fingerprints stored before it existed stay the same): published,
+		// never required. The value sets it, so it is in the projection.
+		optional string
 	}{
-		{"NamedOIDCPolicy", config.OIDCProviderPolicy{}},
-		{"NamedOIDCGroupPolicy", config.OIDCGroupPolicy{}},
-		{"NamedOIDCTrust", store.OIDCProviderTrust{}},
-		{"NamedOIDCProvider", store.OIDCProviderItem{}},
-		{"NamedOIDCLimits", config.OIDCProviderLimits()},
+		{"NamedOIDCPolicy", config.OIDCProviderPolicy{Scopes: []string{"openid"}}, "scopes"},
+		{"NamedOIDCGroupPolicy", config.OIDCGroupPolicy{}, ""},
+		{"NamedOIDCTrust", store.OIDCProviderTrust{}, ""},
+		{"NamedOIDCProvider", store.OIDCProviderItem{}, ""},
+		{"NamedOIDCLimits", config.OIDCProviderLimits(), ""},
 	} {
 		raw, err := json.Marshal(tc.value)
 		if err != nil {
@@ -39,8 +43,11 @@ func TestNamedOIDCContractMatchesPolicyAndPrivateProducer(t *testing.T) {
 		for _, field := range schema["required"].([]any) {
 			required[field.(string)] = true
 		}
+		if tc.optional != "" && (required[tc.optional] || wire[tc.optional] == nil) {
+			t.Fatalf("%s: %s must be published, set by the producer and not required", tc.name, tc.optional)
+		}
 		for field, value := range wire {
-			if props[field] == nil || !required[field] {
+			if props[field] == nil || !required[field] && field != tc.optional {
 				t.Fatalf("%s omitted canonical producer field %s", tc.name, field)
 			}
 			if tc.name == "NamedOIDCLimits" && fmt.Sprint(props[field].(map[string]any)["const"]) != fmt.Sprint(value) {

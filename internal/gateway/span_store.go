@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"math"
 	"net"
 	"net/http"
 	"strconv"
@@ -345,7 +346,7 @@ func spanQuotaRefusal(r *http.Request, exceeded *store.QuotaExceeded) {
 	if rec == nil || exceeded == nil {
 		return
 	}
-	step := spanStep{kind: stepQuota, startNS: time.Now().UnixNano(), a: exceeded.PolicyID, b: exceeded.Dimension, c: quotaLimitText(exceeded), hit: exceeded.Child}
+	step := spanStep{kind: stepQuota, startNS: time.Now().UnixNano(), a: exceeded.PolicyID, b: exceeded.Dimension, c: quotaLimitText(exceeded), e: quotaRefusalReason(exceeded), hit: exceeded.Child}
 	if !exceeded.ResetsAt.IsZero() {
 		step.d = exceeded.ResetsAt.UTC().Format(time.RFC3339)
 	}
@@ -407,6 +408,15 @@ func spanGuardrail(r *http.Request, id, stage, outcome string, findings int, mon
 func spanTool(r *http.Request, span telemetry.SpanContext, started time.Time, status int, server, tool string) {
 	if rec := spanRecorderOf(r.Context()); rec != nil {
 		rec.add(spanStep{kind: stepTool, startNS: started.UnixNano(), dur: time.Since(started), status: int32(status), failed: status >= 400, id: span.SpanID, a: server, b: tool}) // #nosec G115 -- an HTTP status
+	}
+}
+
+// spanAppResource records an MCP Apps resource operation as a tool step of
+// the server: its method, its outcome and the size served (resources
+// listed, or document bytes read), never the resource's address.
+func spanAppResource(r *http.Request, span telemetry.SpanContext, started time.Time, status int, server, method, outcome string, size int) {
+	if rec := spanRecorderOf(r.Context()); rec != nil {
+		rec.add(spanStep{kind: stepTool, startNS: started.UnixNano(), dur: time.Since(started), status: int32(status), failed: status >= 400, id: span.SpanID, a: server, c: method, d: outcome, count: int32(min(size, math.MaxInt32))}) // #nosec G115 -- an HTTP status, and a size bounded above
 	}
 }
 
@@ -1050,6 +1060,7 @@ func buildSpanRows(rec *spanRecorder, p config.SpanStorePolicy) []store.SpanRow 
 		setAttr(e, "policy_id", st.a)
 		setAttr(e, "limit", st.c)
 		setAttr(e, "resets_at", st.d)
+		setAttr(e, "reason", st.e)
 		reqEvents = append(reqEvents, spanEvent{Name: "quota_refused", Time: time.Unix(0, st.startNS).UTC(), Attributes: e})
 	}
 	if refused {
@@ -1206,6 +1217,16 @@ func buildSpanRows(rec *spanRecorder, p config.SpanStorePolicy) []store.SpanRow 
 			a["server"] = st.a
 			setAttr(a, "tool", st.b)
 			a["status"] = st.status
+			if st.c != "" {
+				// An MCP Apps resource operation (spanAppResource).
+				r.Name = st.c
+				a["method"], a["outcome"] = st.c, st.d
+				if st.c == "resources/read" {
+					a["bytes"] = st.count
+				} else {
+					a["resources"] = st.count
+				}
+			}
 		case stepClientTool:
 			// A tool the client ran and reported: the name and the call
 			// ID, never its arguments or its result. The gateway learned

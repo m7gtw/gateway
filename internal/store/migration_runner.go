@@ -330,6 +330,18 @@ func schemaMigrations() []schemaMigration {
 		{445, migrateKeyCacheOnly},
 		{446, migrateCacheGroups},
 		{447, migrateCacheHitSavings},
+		{448, migrateMCPApps},
+		{449, migrateMCPAppsOverride},
+		// Holds 450 to 454.
+		{450, migrateManagementMCP},
+		{451, migrateReplayClaims},
+		{452, migrateArtifacts},
+		{453, migrateResponseHeadersPolicy},
+		{454, migrateArtifactStores},
+		// Holds 455 to 459.
+		{455, migrateArtifactObjectRecords},
+		{456, migrateArtifactLinkPolicies},
+		{457, migrateSCIMGroupTeamSyncMapping},
 	}
 }
 

@@ -23,6 +23,8 @@ export function OIDCProvidersPanel({
     [selected, setSelected] = useState<OIDCProvider | null>(null),
     [draft, setDraft] = useState<OIDCPolicy | null>(null),
     [links, setLinks] = useState<Array<{ subject: string; user: string }>>([]),
+    // Kept as typed, so a trailing space can start the next scope.
+    [scopes, setScopes] = useState(""),
     [busy, setBusy] = useState(false),
     [message, setMessage] = useState("");
   const signature = JSON.stringify([
@@ -103,6 +105,7 @@ export function OIDCProvidersPanel({
     setMessage("");
     setSelected(item);
     setDraft(cloneOIDCPolicy(item.effective));
+    setScopes((item.effective.scopes ?? []).join(" "));
     setLinks(
       Object.entries(item.effective.subject_users).map(([subject, user]) => ({
         subject,
@@ -118,7 +121,11 @@ export function OIDCProvidersPanel({
         return null;
       subject_users[row.subject] = row.user;
     }
-    const p = { ...draft, subject_users };
+    const requested = scopes.split(/\s+/).filter((x) => x.length),
+      { scopes: _, ...rest } = draft,
+      p: OIDCPolicy = requested.length
+        ? { ...rest, subject_users, scopes: requested }
+        : { ...rest, subject_users };
     return oidcPolicyError(p, catalog.limits) ? null : p;
   }
   async function mutate(method: "PUT" | "DELETE" | "POST") {
@@ -297,7 +304,9 @@ export function OIDCProvidersPanel({
                 </dd>
                 <dt>Requested scopes</dt>
                 <dd>
-                  <code>openid</code>
+                  <code>
+                    {(selected.effective.scopes ?? ["openid"]).join(" ")}
+                  </code>
                 </dd>
                 {vendor.tenant && (
                   <>
@@ -343,9 +352,9 @@ export function OIDCProvidersPanel({
           </details>
           <p>
             Label edits preserve identity. Changing session epoch, links, group
-            restrictions or enabled state invalidates affected sessions through
-            the provider generation. Restoring an old value does not restore
-            those sessions.
+            restrictions, requested scopes or enabled state invalidates affected
+            sessions through the provider generation. Restoring an old value
+            does not restore those sessions.
           </p>
           <fieldset disabled={!writable || busy || catalog.base_mismatch}>
             <div className="oidc-policy-fields">
@@ -378,6 +387,19 @@ export function OIDCProvidersPanel({
               />
               Disable named sign-in
             </label>
+            <label>
+              Requested scopes · space separated
+              <input
+                value={scopes}
+                placeholder="openid"
+                onChange={(e) => setScopes(e.target.value)}
+              />
+            </label>
+            <p>
+              Empty asks for openid alone. A provider such as Dex sends the
+              groups claim only when groups is requested: openid profile email
+              groups.
+            </p>
             <h4>Immutable subject links</h4>
             <p>
               Use the exact issuer subject and an existing local usr_ ID. Email,
@@ -512,6 +534,7 @@ export function OIDCProvidersPanel({
                       subject_users: Object.fromEntries(
                         links.map((r) => [r.subject, r.user]),
                       ),
+                      scopes: scopes.split(/\s+/).filter((x) => x.length),
                     },
                     catalog.limits,
                   ) ||

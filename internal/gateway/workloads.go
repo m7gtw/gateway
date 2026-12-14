@@ -270,6 +270,21 @@ func (s *Server) revokeWorkloadKeys(w http.ResponseWriter, r *http.Request) {
 	corekit.WriteJSON(w, 200, map[string]any{"revoked_key_ids": revoked, "declared_key_ids": declared, "note": "Managed keys were revoked in one transaction. YAML keys stay active until the operator removes them from configuration."})
 }
 
+// gatewayToolScopesRefused are the scopes a key may not hold for the
+// session to rebind or rotate it: those that let a key act as its owner on
+// the gateway's own tools (gatewayToolScopes), which only a global
+// administrator without a custom role grants, and so only one rebinds or
+// rotates such a key (setKeyOwner, and the rotation routes through
+// serverHost.GatewayToolScopesRefused). None for that administrator. The
+// store refuses them after the session's reach (store.GatewayToolScopeError),
+// so a key outside it answers 404 whatever it holds.
+func (s *Server) gatewayToolScopesRefused(r *http.Request) []string {
+	if session, _ := s.readSession(r); session.Role == "admin" && session.CustomRoleID == "" {
+		return nil
+	}
+	return gatewayToolScopes
+}
+
 func (s *Server) setKeyOwner(w http.ResponseWriter, r *http.Request) {
 	if !s.ownershipEnabled(w, r, true) {
 		return
@@ -295,7 +310,16 @@ func (s *Server) setKeyOwner(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer cancel()
-	k, err := s.store.SetManagedKeyOwner(ctx, id, body.Owner, *body.Version, requestIDOf(r))
+	// A key's scopes never change after it is made. One that holds
+	// mcp:management or mcp:artifacts acts as its owner on the gateway's own
+	// tools: rebinding it to another user is a global administrator's
+	// decision.
+	k, err := s.store.SetManagedKeyOwner(ctx, id, body.Owner, *body.Version, s.gatewayToolScopesRefused(r), requestIDOf(r))
+	var refused *store.GatewayToolScopeError
+	if errors.As(err, &refused) {
+		problem(w, 403, "owner_forbidden", "Only global administrators change the owner of a key that holds "+refused.Scope)
+		return
+	}
 	if errors.Is(err, store.ErrKeyPolicy) || errors.Is(err, store.ErrKeyFeatureDisabled) || errors.Is(err, store.ErrKeyPlanForbidden) || errors.Is(err, store.ErrEntitlementLicense) {
 		s.keyLifecycleProblem(w, r, err)
 		return

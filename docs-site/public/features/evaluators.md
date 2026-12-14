@@ -231,7 +231,7 @@ What the judge route answers decides it:
 | Judge route answers | What the gateway does |
 |---|---|
 | `401`, `403` (credentials or access), `404` (the model or route is gone), `400`, `405`, `413`, `415`, `422` (a request the judge cannot take) | the run ends `skipped` with `judge_refused` and the evaluator **pauses**, with the status and code in its reason: fix the route or the prompt, then resume it |
-| the team's budget or quota refuses the call (`quota_exceeded`) | the run ends `skipped` with `judge_budget_refused` and the evaluator pauses |
+| the team's budget or quota refuses the call (`quota_exceeded`, or `quota_request_exceeds_limit` when the judge request alone is larger than a policy's whole limit) | the run ends `skipped` with `judge_budget_refused` and the evaluator pauses |
 | `408`, `429`, `5xx` | retried at once within the run (three calls, a short backoff between them), then the run is retried later like the next row |
 | any other `4xx` (`409`, `425`, a provider's `402`) | the run is retried later with its own backoff (three attempts in all), then ends `error` with `judge_failed`; the evaluator keeps running |
 

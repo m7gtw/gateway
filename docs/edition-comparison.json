@@ -1,9 +1,9 @@
 {
  "generated_by": "scripts/render-feature-flags.py from the flag catalog, docs/edition-capabilities.json and docs/edition-plans.json; do not edit",
- "intro": "Both editions are the same binary. Of its 486 feature flags, 404 are in both and 82 are Enterprise only, turned on by a licence key. Grouped into 61 capabilities: 38 in both, 4 with Enterprise options, 19 Enterprise only.",
- "features": 486,
- "community": 404,
- "enterprise_only": 82,
+ "intro": "Both editions are the same binary. Of its 490 feature flags, 406 are in both and 84 are Enterprise only, turned on by a licence key. Grouped into 62 capabilities: 38 in both, 4 with Enterprise options, 20 Enterprise only.",
+ "features": 490,
+ "community": 406,
+ "enterprise_only": 84,
  "plans": {
   "community": {
    "label": "Free, Apache 2.0",
@@ -185,7 +185,7 @@
    }
   ]
  },
- "capabilities": 61,
+ "capabilities": 62,
  "groups": [
   {
    "name": "Inference",
@@ -305,7 +305,7 @@
      "label": "MCP gateway and tools",
      "href": "mcp-execution.md",
      "edition": "community",
-     "flags": 26,
+     "flags": 28,
      "enterprise_flags": []
     },
     {
@@ -316,6 +316,15 @@
      "enterprise_flags": [
       "mcp_execution_audit",
       "mcp_execution_chain"
+     ]
+    },
+    {
+     "label": "Artifacts: pages agents publish",
+     "href": "artifacts.md",
+     "edition": "enterprise",
+     "flags": 1,
+     "enterprise_flags": [
+      "artifacts"
      ]
     },
     {
@@ -484,8 +493,9 @@
      "label": "Request replay",
      "href": "trace-explorer.md",
      "edition": "enterprise",
-     "flags": 1,
+     "flags": 2,
      "enterprise_flags": [
+      "mcp_request_replay",
       "request_replay"
      ]
     },

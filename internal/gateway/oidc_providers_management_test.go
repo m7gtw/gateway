@@ -8,6 +8,8 @@ import (
 	"github.com/m7gtw/gateway/internal/store"
 	"maps"
 	"net/http/httptest"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -145,5 +147,100 @@ func TestOIDCProvidersManagementRevertAdoptHandlerPostgres(t *testing.T) {
 		if err != nil || len(page.Items) != 1 || page.Items[0].RequestID != tc.request {
 			t.Fatalf("committed audit %s count %d err %v", tc.action, len(page.Items), err)
 		}
+	}
+}
+
+// A named provider's scopes are part of its access policy: the API sets
+// them, the catalog shows them in force with their limits, a policy without
+// the member (a client written before it) keeps openid alone, a list that
+// breaks the bounds is refused before anything is stored, and a retried
+// write with the version it read is refused, so it is recorded once. A
+// scope change moves the provider's generation, ending its sessions.
+func TestOIDCProvidersManagementScopesPostgres(t *testing.T) {
+	s, cookie, db, _ := oidcManagementPostgres(t)
+	type item struct {
+		Generation int64                      `json:"generation"`
+		Effective  config.OIDCProviderPolicy  `json:"effective"`
+		Override   *config.OIDCProviderPolicy `json:"override"`
+	}
+	type catalog struct {
+		Version         int64          `json:"version"`
+		BaseFingerprint string         `json:"base_fingerprint"`
+		Limits          map[string]int `json:"limits"`
+		Items           []item         `json:"items"`
+	}
+	read := func() catalog {
+		t.Helper()
+		w := adminGet(s, "/api/v1/admin/oidc-providers", cookie)
+		var c catalog
+		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &c) != nil || len(c.Items) != 1 {
+			t.Fatalf("catalog status %d %s", w.Code, w.Body.String())
+		}
+		return c
+	}
+	session := adminGet(s, "/api/v1/admin/session", cookie)
+	var auth struct {
+		CSRF string `json:"csrf_token"`
+	}
+	if session.Code != 200 || json.Unmarshal(session.Body.Bytes(), &auth) != nil || auth.CSRF == "" {
+		t.Fatal("admin CSRF")
+	}
+	put := func(c catalog, provider, requestID string) int {
+		t.Helper()
+		body := `{"version":` + strconv.FormatInt(c.Version, 10) + `,"expected_base_fingerprint":"` + c.BaseFingerprint + `","provider":` + provider + `}`
+		r := httptest.NewRequest("PUT", "/api/v1/admin/oidc-providers/work", strings.NewReader(body))
+		r.Header.Set("Cookie", cookie)
+		r.Header.Set("X-CSRF-Token", auth.CSRF)
+		r.Header.Set("Origin", "http://example.com")
+		r.Header.Set("X-Request-Id", requestID)
+		w := httptest.NewRecorder()
+		s.Handler().ServeHTTP(w, r)
+		return w.Code
+	}
+	const policy = `{"label":"Work","disabled":true,"session_epoch":"v1","subject_users":{},"group_policy":null`
+	cat := read()
+	if cat.Limits["max_scopes"] != config.MaxOIDCScopes || cat.Limits["scope_max_bytes"] != config.OIDCScopeMaxBytes || cat.Items[0].Effective.Scopes != nil {
+		t.Fatalf("initial catalog %+v", cat)
+	}
+	for _, bad := range []string{`,"scopes":["groups"]}`, `,"scopes":["openid","openid"]}`, `,"scopes":["openid","two words"]}`, `,"scopes":null}`} {
+		if code := put(cat, policy+bad, "oidc-scopes-bad"); code != 400 {
+			t.Fatalf("%s: %d", bad, code)
+		}
+	}
+	if read().Version != cat.Version {
+		t.Fatal("a refused policy was stored")
+	}
+	generation := cat.Items[0].Generation
+	if code := put(cat, policy+`,"scopes":["openid","profile","email","groups"]}`, "oidc-scopes-set"); code != 204 {
+		t.Fatal("set", code)
+	}
+	if code := put(cat, policy+`,"scopes":["openid","profile","email","groups"]}`, "oidc-scopes-retry"); code != 409 {
+		t.Fatal("a retried write with the version it read", code)
+	}
+	set := read()
+	want := []string{"openid", "profile", "email", "groups"}
+	if set.Version != cat.Version+1 || set.Items[0].Override == nil || !slices.Equal(set.Items[0].Override.Scopes, want) || !slices.Equal(set.Items[0].Effective.Scopes, want) || set.Items[0].Generation <= generation {
+		t.Fatalf("after set %+v", set)
+	}
+	running := s.config.Load().Admin.OIDCProviders
+	if len(running) != 1 || !slices.Equal(running[0].RequestedScopes(), want) {
+		t.Fatal("the running provider does not ask for the scopes", running)
+	}
+	if code := put(set, policy+`}`, "oidc-scopes-without"); code != 204 {
+		t.Fatal("a policy without scopes", code)
+	}
+	if got := read(); got.Items[0].Effective.Scopes != nil || !slices.Equal(s.config.Load().Admin.OIDCProviders[0].RequestedScopes(), []string{"openid"}) {
+		t.Fatal("a policy without scopes kept them", got.Items[0].Effective)
+	}
+	observed, err := db.OIDCSessionClock(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	page, err := db.ListAudit(t.Context(), store.AuditFilter{From: time.Unix(0, 0), To: observed.Add(time.Minute), RequestID: "oidc-scopes-set", Action: "oidc_provider.set", Limit: 10})
+	if err != nil || len(page.Items) != 1 {
+		t.Fatalf("audit of the set: %d %v", len(page.Items), err)
+	}
+	if page, err = db.ListAudit(t.Context(), store.AuditFilter{From: time.Unix(0, 0), To: observed.Add(time.Minute), RequestID: "oidc-scopes-retry", Limit: 10}); err != nil || len(page.Items) != 0 {
+		t.Fatal("the refused retry was audited", len(page.Items), err)
 	}
 }

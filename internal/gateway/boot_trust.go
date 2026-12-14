@@ -46,6 +46,9 @@ func cloneBootTrust(source, destination *config.Config) {
 	destination.Spans = source.Spans.Clone()
 	// The OTLP ingest override is not serialized either.
 	destination.OTLPIngest, _ = source.OTLPIngest.WithPolicy(source.OTLPIngest.Override())
+	destination.ManagementMCP, _ = source.ManagementMCP.WithPolicy(source.ManagementMCP.Override())
+	destination.Artifacts, _ = source.Artifacts.WithPolicy(source.Artifacts.Override())
+	destination.Server.ResponseHeaders = source.Server.ResponseHeaders.Clone()
 	// The trace_query bounds are read at start and are not part of a
 	// revision: without this a configuration applied from the console would
 	// put the defaults back.
@@ -150,6 +153,7 @@ func cloneBootTrust(source, destination *config.Config) {
 		o.GroupPolicy = config.CloneOIDCGroupPolicy(source.Admin.OIDC.GroupPolicy)
 		o.AllowedEndpointOrigins = slices.Clone(o.AllowedEndpointOrigins)
 		o.SubjectUsers = maps.Clone(o.SubjectUsers)
+		o.Scopes = slices.Clone(o.Scopes)
 		destination.Admin.OIDC = &o
 	}
 	m := source.MCPExecution
@@ -170,6 +174,9 @@ func cloneBootTrust(source, destination *config.Config) {
 			m.Servers[i].Tools[j].Arguments = config.CloneMCPArgumentConditions(m.Servers[i].Tools[j].Arguments)
 		}
 	}
+	// The MCP Apps policy keeps its run-time override, in a copy of its own.
+	m.Apps.AllowedDomains = slices.Clone(m.Apps.AllowedDomains)
+	m.Apps, _ = m.Apps.WithPolicy(m.Apps.Override())
 	destination.MCPExecution = m
 	// The external authorization service is boot trust (json:"-"): without
 	// this a configuration applied from the console would lose the endpoint

@@ -225,6 +225,17 @@ func TestRefusalReason(t *testing.T) {
 	if zeroModule().judgeBudgetRefusal(ctx, "judge model", 429, []byte(`{"error":{"code":"rate_limit_exceeded"}}`)) != nil || zeroModule().judgeBudgetRefusal(context.Background(), "judge model", 429, []byte(`{"error":{"code":"quota_exceeded"}}`)) != nil {
 		t.Error("a budget refusal from a rate limit")
 	}
+	// A reservation larger than a policy's whole limit (422
+	// quota_request_exceeds_limit) never fits any window: the judge pauses as
+	// budget-refused, with or without a customer or final quota.
+	for _, c := range []context.Context{ctx, context.Background()} {
+		if err := zeroModule().judgeBudgetRefusal(c, "judge model", 422, []byte(`{"error":{"code":"quota_request_exceeds_limit"}}`)); refusalReason(err) != "judge_budget_refused" {
+			t.Errorf("422 quota_request_exceeds_limit -> %v", err)
+		}
+	}
+	if zeroModule().judgeBudgetRefusal(ctx, "judge model", 422, []byte(`{"error":{"code":"invalid_request"}}`)) != nil {
+		t.Error("a budget refusal from another 422")
+	}
 	// A plain error that reads "refused" is not a judge refusal.
 	if refused, _ := judgeRefusal(fmt.Errorf("judge model refused: quota_exceeded")); refused {
 		t.Error("a refusal read from text")

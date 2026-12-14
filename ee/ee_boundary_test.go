@@ -204,7 +204,10 @@ func TestEnterpriseFenceCatchesPlantedImports(t *testing.T) {
 // new Enterprise feature puts its logic in ee/ (docs/enterprise-modules.md);
 // if a change really needs another gate in the core, raise it in the same
 // change and say why in its review.
-const enterpriseFlagLiterals = 258
+// 2026-12-13, 258 to 260: artifacts has one gate in the core, where its
+// tools join the gateway's own MCP server (artifactToolsOn), and the store
+// names its runtime policy row once.
+const enterpriseFlagLiterals = 260
 
 func TestEnterpriseLogicStaysInEE(t *testing.T) {
 	editions, err := os.ReadFile(filepath.Join("..", "internal", "config", "feature_editions.go"))

@@ -6,6 +6,8 @@ With `idp_team_sync`, exact group IDs from your identity provider decide part of
 - A sync adds and removes only `idp:` memberships and never touches manual ones.
 - The IdP never grants a console role (admin, viewer, operator, team admin) and never creates a team: groups to roles stay out of scope, as decided in [JIT provisioning](/docs/features/jit-provisioning/).
 
+LDAP or Active Directory groups reach the gateway through the identity provider that reads the directory (Keycloak, Microsoft Entra ID, Okta): see [LDAP and Active Directory groups](/docs/features/ldap-groups/).
+
 ## `idp_team_sync` flag
 
 | Field | Value |
@@ -99,7 +101,19 @@ For one user, from the groups the IdP asserts now:
 
 **At sign-in.** The sync runs after the identity is verified and before the console checks the user's teams, so a removed group never survives into the new session; a SAML assertion is spent first, so a replayed one cannot restore an old group set. If the sync cannot be stored, the sign-in fails.
 
-**With `source: scim`.** A SCIM group create, update, patch or delete syncs every member before and after the change; if the sync fails the SCIM call answers 503 and the IdP retries it.
+**With `source: scim`.** A SCIM group create, update, patch or delete syncs, in the same database transaction as the group change, the members it adds or removes, and every user still holding a membership tagged with the group's externalId or displayName without being a member after it, so a membership an earlier failure left behind is cleared at the group's next change.
+
+A member the change leaves as it was keeps what it has, so a change to a large group stays small. A change of the group's identity, the displayName of a group without an externalId, renames the tag its memberships carry, so it syncs every member.
+
+Each group records the mapping it was last synced under. Its first change under another mapping syncs every member, before and after the change, even an identical re-push that moves no one.
+
+So after an administrator removes or changes a group's mapping, the IdP's next push of the group takes the old team from its members and gives the new one.
+
+A group synced before an upgrade to this release has no recorded mapping, so its next change syncs every member once. A whole sync reads and writes in sets, a fixed number of statements, so the first change of a 10,000-member group fits the default bound.
+
+The change and its sync are one database step under the console and admin bound (`storage.database.admin_timeout`, at least 5 seconds). If the sync fails, or the step does not finish within its bound, the group change is rolled back and the SCIM call answers 503: the IdP's retry finds the group as it was and does the whole change and the sync again, so a member it removed never keeps the team.
+
+When the IdP empties a group with `{"op":"remove","path":"members"}` and no value, every member's `idp:<group>` membership of the mapped team is removed; manual memberships, and memberships another mapped group holds, stay ([SCIM groups](/docs/features/scim/#groups)).
 
 ### Console edits of a synced user
 

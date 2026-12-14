@@ -24,7 +24,7 @@ type Step = {
 // A change the model proposed. Nothing has run; the card shows it
 // and only the user's Confirm click asks the server to run it.
 type Change = { field: string; before: unknown; after: unknown };
-type Proposal = {
+export type Proposal = {
   id: string;
   action: string;
   method: string;
@@ -174,12 +174,16 @@ const DONE: Record<string, string> = {
   team_member_remove: "Member removed.",
 };
 
-function ProposalCard({
+// ProposalCard decides one proposal: m7 ai's (/ask/proposals) or one a
+// management MCP key made (/management-mcp/proposals).
+export function ProposalCard({
   proposal,
   csrf,
+  route = "/ask/proposals",
 }: {
   proposal: Proposal;
   csrf: string;
+  route?: string;
 }) {
   const [decision, setDecision] = useState<Decision | null>(null);
   const [now, setNow] = useState(() => Date.now());
@@ -195,7 +199,7 @@ function ProposalCard({
     setDecision({ state: confirm ? "applying" : "cancelled" });
     try {
       const got = await api<{ secret?: string }>(
-        `/ask/proposals/${proposal.id}/${confirm ? "confirm" : "cancel"}`,
+        `${route}/${proposal.id}/${confirm ? "confirm" : "cancel"}`,
         { method: "POST" },
         csrf,
       );

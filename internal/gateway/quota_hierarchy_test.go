@@ -32,12 +32,12 @@ func TestQuotaPolicyInputChildExactFields(t *testing.T) {
 
 func TestQuotaExceededNamesChildScope(t *testing.T) {
 	w := httptest.NewRecorder()
-	quotaExceeded(w, httptest.NewRequest("GET", "/", nil), &store.QuotaExceeded{PolicyID: "tree", Dimension: "tokens", Child: true, RetryAfter: 3})
+	(&Server{}).quotaExceeded(w, httptest.NewRequest("GET", "/", nil), &store.QuotaExceeded{PolicyID: "tree", Dimension: "tokens", Child: true, RetryAfter: 3})
 	if w.Code != 429 || w.Header().Get("X-Gateway-Quota-Scope") != "child" || w.Header().Get("X-Gateway-Quota-Policy") != "tree" {
 		t.Fatalf("child refusal: %d %v", w.Code, w.Header())
 	}
 	w = httptest.NewRecorder()
-	quotaExceeded(w, httptest.NewRequest("GET", "/", nil), &store.QuotaExceeded{PolicyID: "tree", Dimension: "tokens"})
+	(&Server{}).quotaExceeded(w, httptest.NewRequest("GET", "/", nil), &store.QuotaExceeded{PolicyID: "tree", Dimension: "tokens"})
 	if w.Header().Get("X-Gateway-Quota-Scope") != "" {
 		t.Fatal("parent refusal named a child scope")
 	}

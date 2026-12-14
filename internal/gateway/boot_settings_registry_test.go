@@ -61,7 +61,12 @@ func TestParameterRegistryCapturedPoliciesSurviveTwoReplicaPostgres(t *testing.T
 	defer cancel()
 	db, dsn := isolatedPostgresStore(t)
 	t.Setenv("PARAMETER_REGISTRY_DB", dsn)
-	server, err := (config.ServerConfig{ReadTimeout: "30s", ReadHeaderTimeout: "5s", IdleTimeout: "1m"}).Capture(func(string) string { return "30s" })
+	server, err := (config.ServerConfig{ReadTimeout: "30s", ReadHeaderTimeout: "5s", IdleTimeout: "1m"}).Capture(func(k string) string {
+		if k == "GATEWAY_HTTP_READ_TIMEOUT" {
+			return "30s"
+		}
+		return ""
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
