@@ -1,7 +1,7 @@
 # The API contract of the last public release: the lines
 # TestAPIContractAgainstRelease (api/release_contract_test.go) compares.
 # Refreshed when a release is published (RELEASED.md).
-# release: 0.1.7
+# release: 0.1.8
 DELETE /api/v1/admin/access-groups/{id}
 DELETE /api/v1/admin/access-groups/{id} parameter header:X-CSRF-Token
 DELETE /api/v1/admin/access-groups/{id} parameter path:id
@@ -29,6 +29,33 @@ DELETE /api/v1/admin/analytics/views/{id} parameter path:id
 DELETE /api/v1/admin/analytics/views/{id} parameter query:version
 DELETE /api/v1/admin/analytics/views/{id} response 400 -> Error
 DELETE /api/v1/admin/analytics/views/{id} response 401 -> Error
+DELETE /api/v1/admin/artifacts/objects
+DELETE /api/v1/admin/artifacts/objects parameter header:X-CSRF-Token
+DELETE /api/v1/admin/artifacts/objects parameter query:name
+DELETE /api/v1/admin/artifacts/objects response 200 .deleted
+DELETE /api/v1/admin/artifacts/objects response 200 .forgotten
+DELETE /api/v1/admin/artifacts/objects response 200 .name
+DELETE /api/v1/admin/artifacts/objects response 400 -> Error
+DELETE /api/v1/admin/artifacts/objects response 401 -> Error
+DELETE /api/v1/admin/artifacts/objects response 403 -> Error
+DELETE /api/v1/admin/artifacts/objects response 404 -> Error
+DELETE /api/v1/admin/artifacts/objects response 409 -> Error
+DELETE /api/v1/admin/artifacts/settings
+DELETE /api/v1/admin/artifacts/settings parameter header:X-CSRF-Token
+DELETE /api/v1/admin/artifacts/settings request .version
+DELETE /api/v1/admin/artifacts/settings response 400 -> Error
+DELETE /api/v1/admin/artifacts/settings response 401 -> Error
+DELETE /api/v1/admin/artifacts/settings response 403 -> Error
+DELETE /api/v1/admin/artifacts/settings response 404 -> Error
+DELETE /api/v1/admin/artifacts/{id}
+DELETE /api/v1/admin/artifacts/{id} parameter header:X-CSRF-Token
+DELETE /api/v1/admin/artifacts/{id} parameter path:id
+DELETE /api/v1/admin/artifacts/{id} response 200 .deleted
+DELETE /api/v1/admin/artifacts/{id} response 200 .deleted = true
+DELETE /api/v1/admin/artifacts/{id} response 200 .id
+DELETE /api/v1/admin/artifacts/{id} response 401 -> Error
+DELETE /api/v1/admin/artifacts/{id} response 403 -> Error
+DELETE /api/v1/admin/artifacts/{id} response 404 -> Error
 DELETE /api/v1/admin/ask/settings
 DELETE /api/v1/admin/ask/settings parameter header:X-CSRF-Token
 DELETE /api/v1/admin/ask/settings request .version
@@ -270,6 +297,20 @@ DELETE /api/v1/admin/log-destination-policy parameter header:X-CSRF-Token
 DELETE /api/v1/admin/log-destination-policy request .version
 DELETE /api/v1/admin/logging
 DELETE /api/v1/admin/logging request .version
+DELETE /api/v1/admin/management-mcp/settings
+DELETE /api/v1/admin/management-mcp/settings parameter header:X-CSRF-Token
+DELETE /api/v1/admin/management-mcp/settings request .version
+DELETE /api/v1/admin/management-mcp/settings response 400 -> Error
+DELETE /api/v1/admin/management-mcp/settings response 401 -> Error
+DELETE /api/v1/admin/management-mcp/settings response 403 -> Error
+DELETE /api/v1/admin/management-mcp/settings response 404 -> Error
+DELETE /api/v1/admin/mcp/apps/settings
+DELETE /api/v1/admin/mcp/apps/settings parameter header:X-CSRF-Token
+DELETE /api/v1/admin/mcp/apps/settings request .version
+DELETE /api/v1/admin/mcp/apps/settings response 400 -> Error
+DELETE /api/v1/admin/mcp/apps/settings response 401 -> Error
+DELETE /api/v1/admin/mcp/apps/settings response 403 -> Error
+DELETE /api/v1/admin/mcp/apps/settings response 404 -> Error
 DELETE /api/v1/admin/mcp/managed-servers/{id}
 DELETE /api/v1/admin/mcp/managed-servers/{id} parameter header:X-CSRF-Token
 DELETE /api/v1/admin/mcp/managed-servers/{id} parameter path:id
@@ -446,6 +487,12 @@ DELETE /api/v1/admin/realtime-policy parameter header:X-CSRF-Token
 DELETE /api/v1/admin/realtime-policy request .version
 DELETE /api/v1/admin/resiliency
 DELETE /api/v1/admin/resiliency request .version
+DELETE /api/v1/admin/response-headers/settings
+DELETE /api/v1/admin/response-headers/settings parameter header:X-CSRF-Token
+DELETE /api/v1/admin/response-headers/settings request .version
+DELETE /api/v1/admin/response-headers/settings response 400 -> Error
+DELETE /api/v1/admin/response-headers/settings response 401 -> Error
+DELETE /api/v1/admin/response-headers/settings response 403 -> Error
 DELETE /api/v1/admin/retention
 DELETE /api/v1/admin/retention request .base_fingerprint
 DELETE /api/v1/admin/retention request .confirm_delete_expired_metadata
@@ -1010,6 +1057,94 @@ GET /api/v1/admin/analytics/views/{id} response 200 -> AnalyticsView
 GET /api/v1/admin/analytics/views/{id} response 400 -> Error
 GET /api/v1/admin/analytics/views/{id} response 401 -> Error
 GET /api/v1/admin/analytics/views/{id} response 403 -> Error
+GET /api/v1/admin/artifacts
+GET /api/v1/admin/artifacts parameter query:limit
+GET /api/v1/admin/artifacts parameter query:q
+GET /api/v1/admin/artifacts parameter query:view
+GET /api/v1/admin/artifacts parameter query:view = "all"
+GET /api/v1/admin/artifacts parameter query:view = "managed"
+GET /api/v1/admin/artifacts parameter query:view = "mine"
+GET /api/v1/admin/artifacts parameter query:view = "shared"
+GET /api/v1/admin/artifacts response 200 .artifacts
+GET /api/v1/admin/artifacts response 200 .artifacts[] -> Artifact
+GET /api/v1/admin/artifacts response 200 .view
+GET /api/v1/admin/artifacts response 400 -> Error
+GET /api/v1/admin/artifacts response 401 -> Error
+GET /api/v1/admin/artifacts response 403 -> Error
+GET /api/v1/admin/artifacts response 404 -> Error
+GET /api/v1/admin/artifacts/objects
+GET /api/v1/admin/artifacts/objects parameter query:cursor
+GET /api/v1/admin/artifacts/objects response 200 .next
+GET /api/v1/admin/artifacts/objects response 200 .objects
+GET /api/v1/admin/artifacts/objects response 200 .objects[].attempts
+GET /api/v1/admin/artifacts/objects response 200 .objects[].last_error
+GET /api/v1/admin/artifacts/objects response 200 .objects[].name
+GET /api/v1/admin/artifacts/objects response 200 .objects[].reason
+GET /api/v1/admin/artifacts/objects response 200 .objects[].reason = "delete"
+GET /api/v1/admin/artifacts/objects response 200 .objects[].reason = "replace"
+GET /api/v1/admin/artifacts/objects response 200 .objects[].reason = "write"
+GET /api/v1/admin/artifacts/objects response 200 .objects[].since
+GET /api/v1/admin/artifacts/objects response 200 .objects[].size_bytes
+GET /api/v1/admin/artifacts/objects response 200 .objects[].state
+GET /api/v1/admin/artifacts/objects response 200 .objects[].state = "failed"
+GET /api/v1/admin/artifacts/objects response 200 .objects[].state = "orphaned"
+GET /api/v1/admin/artifacts/objects response 200 .objects[].state = "pending"
+GET /api/v1/admin/artifacts/objects response 200 .objects[].store
+GET /api/v1/admin/artifacts/objects response 200 .other_stores
+GET /api/v1/admin/artifacts/objects response 200 .other_stores[].objects
+GET /api/v1/admin/artifacts/objects response 200 .other_stores[].pages
+GET /api/v1/admin/artifacts/objects response 200 .other_stores[].store
+GET /api/v1/admin/artifacts/objects response 200 .store
+GET /api/v1/admin/artifacts/objects response 400 -> Error
+GET /api/v1/admin/artifacts/objects response 401 -> Error
+GET /api/v1/admin/artifacts/objects response 403 -> Error
+GET /api/v1/admin/artifacts/objects response 404 -> Error
+GET /api/v1/admin/artifacts/settings
+GET /api/v1/admin/artifacts/settings response 200 .applies_to
+GET /api/v1/admin/artifacts/settings response 200 .applies_to = "next_request"
+GET /api/v1/admin/artifacts/settings response 200 .artifacts
+GET /api/v1/admin/artifacts/settings response 200 .artifacts -> ArtifactsPolicy
+GET /api/v1/admin/artifacts/settings response 200 .endpoint
+GET /api/v1/admin/artifacts/settings response 200 .objects
+GET /api/v1/admin/artifacts/settings response 200 .objects.failed
+GET /api/v1/admin/artifacts/settings response 200 .objects.orphaned
+GET /api/v1/admin/artifacts/settings response 200 .objects.other_store_pages
+GET /api/v1/admin/artifacts/settings response 200 .objects.pending
+GET /api/v1/admin/artifacts/settings response 200 .override
+GET /api/v1/admin/artifacts/settings response 200 .override -> ArtifactsPolicy
+GET /api/v1/admin/artifacts/settings response 200 .restart_required
+GET /api/v1/admin/artifacts/settings response 200 .restart_required = false
+GET /api/v1/admin/artifacts/settings response 200 .scope
+GET /api/v1/admin/artifacts/settings response 200 .scope = "mcp:artifacts"
+GET /api/v1/admin/artifacts/settings response 200 .sources
+GET /api/v1/admin/artifacts/settings response 200 .sources{} = "console"
+GET /api/v1/admin/artifacts/settings response 200 .sources{} = "default"
+GET /api/v1/admin/artifacts/settings response 200 .sources{} = "yaml"
+GET /api/v1/admin/artifacts/settings response 200 .storage
+GET /api/v1/admin/artifacts/settings response 200 .storage.engine
+GET /api/v1/admin/artifacts/settings response 200 .storage.location
+GET /api/v1/admin/artifacts/settings response 200 .storage.location = "database"
+GET /api/v1/admin/artifacts/settings response 200 .storage.location = "object_store"
+GET /api/v1/admin/artifacts/settings response 200 .storage.restart_required
+GET /api/v1/admin/artifacts/settings response 200 .storage.restart_required = true
+GET /api/v1/admin/artifacts/settings response 200 .storage.store
+GET /api/v1/admin/artifacts/settings response 200 .tools
+GET /api/v1/admin/artifacts/settings response 200 .tools[] = "artifact_delete"
+GET /api/v1/admin/artifacts/settings response 200 .tools[] = "artifact_find"
+GET /api/v1/admin/artifacts/settings response 200 .tools[] = "artifact_list"
+GET /api/v1/admin/artifacts/settings response 200 .tools[] = "artifact_publish"
+GET /api/v1/admin/artifacts/settings response 200 .tools[] = "artifact_share"
+GET /api/v1/admin/artifacts/settings response 200 .version
+GET /api/v1/admin/artifacts/settings response 200 .yaml
+GET /api/v1/admin/artifacts/settings response 200 .yaml -> ArtifactsPolicy
+GET /api/v1/admin/artifacts/settings response 401 -> Error
+GET /api/v1/admin/artifacts/settings response 403 -> Error
+GET /api/v1/admin/artifacts/settings response 404 -> Error
+GET /api/v1/admin/artifacts/{id}
+GET /api/v1/admin/artifacts/{id} parameter path:id
+GET /api/v1/admin/artifacts/{id} response 200 -> Artifact
+GET /api/v1/admin/artifacts/{id} response 401 -> Error
+GET /api/v1/admin/artifacts/{id} response 404 -> Error
 GET /api/v1/admin/ask/settings
 GET /api/v1/admin/ask/settings response 200 .allowed_models
 GET /api/v1/admin/ask/settings response 200 .default_model
@@ -2379,6 +2514,74 @@ GET /api/v1/admin/logs/facets response 200 .values[].count
 GET /api/v1/admin/logs/facets response 200 .values[].value
 GET /api/v1/admin/logs/facets response 401 -> Error
 GET /api/v1/admin/logs/facets response 403 -> Error
+GET /api/v1/admin/management-mcp/proposals
+GET /api/v1/admin/management-mcp/proposals response 200 .data
+GET /api/v1/admin/management-mcp/proposals response 200 .data[].action
+GET /api/v1/admin/management-mcp/proposals response 200 .data[].action = "budget_set"
+GET /api/v1/admin/management-mcp/proposals response 200 .data[].action = "key_create"
+GET /api/v1/admin/management-mcp/proposals response 200 .data[].action = "key_revoke"
+GET /api/v1/admin/management-mcp/proposals response 200 .data[].action = "team_create"
+GET /api/v1/admin/management-mcp/proposals response 200 .data[].action = "team_member_add"
+GET /api/v1/admin/management-mcp/proposals response 200 .data[].action = "team_member_remove"
+GET /api/v1/admin/management-mcp/proposals response 200 .data[].body
+GET /api/v1/admin/management-mcp/proposals response 200 .data[].card
+GET /api/v1/admin/management-mcp/proposals response 200 .data[].expires_at
+GET /api/v1/admin/management-mcp/proposals response 200 .data[].id
+GET /api/v1/admin/management-mcp/proposals response 200 .data[].method
+GET /api/v1/admin/management-mcp/proposals response 200 .data[].method = "POST"
+GET /api/v1/admin/management-mcp/proposals response 200 .data[].method = "PUT"
+GET /api/v1/admin/management-mcp/proposals response 200 .data[].path
+GET /api/v1/admin/management-mcp/proposals response 200 .data[].state
+GET /api/v1/admin/management-mcp/proposals response 200 .data[].state = "pending"
+GET /api/v1/admin/management-mcp/proposals response 401 -> Error
+GET /api/v1/admin/management-mcp/proposals response 404 -> Error
+GET /api/v1/admin/management-mcp/settings
+GET /api/v1/admin/management-mcp/settings response 200 .applies_to
+GET /api/v1/admin/management-mcp/settings response 200 .applies_to = "next_request"
+GET /api/v1/admin/management-mcp/settings response 200 .endpoint
+GET /api/v1/admin/management-mcp/settings response 200 .management_mcp
+GET /api/v1/admin/management-mcp/settings response 200 .management_mcp -> ManagementMCPPolicy
+GET /api/v1/admin/management-mcp/settings response 200 .override
+GET /api/v1/admin/management-mcp/settings response 200 .override -> ManagementMCPPolicy
+GET /api/v1/admin/management-mcp/settings response 200 .restart_required
+GET /api/v1/admin/management-mcp/settings response 200 .restart_required = false
+GET /api/v1/admin/management-mcp/settings response 200 .server_id
+GET /api/v1/admin/management-mcp/settings response 200 .server_id = "m7gtw"
+GET /api/v1/admin/management-mcp/settings response 200 .sources
+GET /api/v1/admin/management-mcp/settings response 200 .sources{} = "console"
+GET /api/v1/admin/management-mcp/settings response 200 .sources{} = "default"
+GET /api/v1/admin/management-mcp/settings response 200 .sources{} = "yaml"
+GET /api/v1/admin/management-mcp/settings response 200 .tools
+GET /api/v1/admin/management-mcp/settings response 200 .tools[].group
+GET /api/v1/admin/management-mcp/settings response 200 .tools[].group = "propose"
+GET /api/v1/admin/management-mcp/settings response 200 .tools[].group = "read"
+GET /api/v1/admin/management-mcp/settings response 200 .tools[].name
+GET /api/v1/admin/management-mcp/settings response 200 .tools[].offered
+GET /api/v1/admin/management-mcp/settings response 200 .version
+GET /api/v1/admin/management-mcp/settings response 200 .yaml
+GET /api/v1/admin/management-mcp/settings response 200 .yaml -> ManagementMCPPolicy
+GET /api/v1/admin/management-mcp/settings response 401 -> Error
+GET /api/v1/admin/management-mcp/settings response 403 -> Error
+GET /api/v1/admin/management-mcp/settings response 404 -> Error
+GET /api/v1/admin/mcp/apps/settings
+GET /api/v1/admin/mcp/apps/settings response 200 .applies_to
+GET /api/v1/admin/mcp/apps/settings response 200 .applies_to = "next_request"
+GET /api/v1/admin/mcp/apps/settings response 200 .apps
+GET /api/v1/admin/mcp/apps/settings response 200 .apps -> MCPAppsConfig
+GET /api/v1/admin/mcp/apps/settings response 200 .override
+GET /api/v1/admin/mcp/apps/settings response 200 .override -> MCPAppsConfig
+GET /api/v1/admin/mcp/apps/settings response 200 .restart_required
+GET /api/v1/admin/mcp/apps/settings response 200 .restart_required = false
+GET /api/v1/admin/mcp/apps/settings response 200 .sources
+GET /api/v1/admin/mcp/apps/settings response 200 .sources{} = "console"
+GET /api/v1/admin/mcp/apps/settings response 200 .sources{} = "default"
+GET /api/v1/admin/mcp/apps/settings response 200 .sources{} = "yaml"
+GET /api/v1/admin/mcp/apps/settings response 200 .version
+GET /api/v1/admin/mcp/apps/settings response 200 .yaml
+GET /api/v1/admin/mcp/apps/settings response 200 .yaml -> MCPAppsConfig
+GET /api/v1/admin/mcp/apps/settings response 401 -> Error
+GET /api/v1/admin/mcp/apps/settings response 403 -> Error
+GET /api/v1/admin/mcp/apps/settings response 404 -> Error
 GET /api/v1/admin/mcp/boot-servers/{id}/snapshots
 GET /api/v1/admin/mcp/boot-servers/{id}/snapshots parameter path:id
 GET /api/v1/admin/mcp/boot-servers/{id}/snapshots parameter query:before
@@ -3277,6 +3480,24 @@ GET /api/v1/admin/resiliency parameter query:version = 1
 GET /api/v1/admin/resiliency parameter query:version = 2
 GET /api/v1/admin/resiliency response 200 -> ResiliencyPolicyView
 GET /api/v1/admin/resiliency response 200 -> ResiliencyPolicyViewV2
+GET /api/v1/admin/response-headers/settings
+GET /api/v1/admin/response-headers/settings response 200 .applies_to
+GET /api/v1/admin/response-headers/settings response 200 .applies_to = "next_request"
+GET /api/v1/admin/response-headers/settings response 200 .override
+GET /api/v1/admin/response-headers/settings response 200 .override -> ResponseHeadersPolicy
+GET /api/v1/admin/response-headers/settings response 200 .response_headers
+GET /api/v1/admin/response-headers/settings response 200 .response_headers -> ResponseHeadersPolicy
+GET /api/v1/admin/response-headers/settings response 200 .restart_required
+GET /api/v1/admin/response-headers/settings response 200 .restart_required = false
+GET /api/v1/admin/response-headers/settings response 200 .sources
+GET /api/v1/admin/response-headers/settings response 200 .sources{} = "console"
+GET /api/v1/admin/response-headers/settings response 200 .sources{} = "default"
+GET /api/v1/admin/response-headers/settings response 200 .sources{} = "yaml"
+GET /api/v1/admin/response-headers/settings response 200 .version
+GET /api/v1/admin/response-headers/settings response 200 .yaml
+GET /api/v1/admin/response-headers/settings response 200 .yaml -> ResponseHeadersPolicy
+GET /api/v1/admin/response-headers/settings response 401 -> Error
+GET /api/v1/admin/response-headers/settings response 403 -> Error
 GET /api/v1/admin/retention
 GET /api/v1/admin/retention response 200 -> MetadataRetentionView
 GET /api/v1/admin/retention/preview
@@ -4251,6 +4472,10 @@ GET /api/v1/admin/workloads response 404 -> Error
 GET /api/v1/admin/workloads/{id}
 GET /api/v1/admin/workloads/{id} parameter path:id
 GET /api/v1/admin/workloads/{id} response 403 -> Error
+GET /artifacts/public/{token}
+GET /artifacts/public/{token} parameter path:token
+GET /artifacts/view/{id}
+GET /artifacts/view/{id} parameter path:id
 GET /code-assist/v1internal/operations/{operation}
 GET /code-assist/v1internal/operations/{operation} parameter header:X-Gateway-Code-Assist-Host
 GET /code-assist/v1internal/operations/{operation} parameter header:X-Gateway-Code-Assist-Host = "cloudcode-pa.googleapis.com"
@@ -5022,6 +5247,17 @@ POST /api/v1/admin/analytics/views response 201 -> AnalyticsView
 POST /api/v1/admin/analytics/views response 400 -> Error
 POST /api/v1/admin/analytics/views response 401 -> Error
 POST /api/v1/admin/analytics/views response 404 -> Error
+POST /api/v1/admin/artifacts/objects/adopt
+POST /api/v1/admin/artifacts/objects/adopt parameter header:X-CSRF-Token
+POST /api/v1/admin/artifacts/objects/adopt request .store
+POST /api/v1/admin/artifacts/objects/adopt response 200 .objects
+POST /api/v1/admin/artifacts/objects/adopt response 200 .pages
+POST /api/v1/admin/artifacts/objects/adopt response 200 .store
+POST /api/v1/admin/artifacts/objects/adopt response 400 -> Error
+POST /api/v1/admin/artifacts/objects/adopt response 401 -> Error
+POST /api/v1/admin/artifacts/objects/adopt response 403 -> Error
+POST /api/v1/admin/artifacts/objects/adopt response 404 -> Error
+POST /api/v1/admin/artifacts/objects/adopt response 409 -> Error
 POST /api/v1/admin/ask
 POST /api/v1/admin/ask parameter header:X-CSRF-Token
 POST /api/v1/admin/ask request .history
@@ -5995,6 +6231,12 @@ POST /api/v1/admin/logout parameter header:X-CSRF-Token
 POST /api/v1/admin/logout response 200 .end_session_url
 POST /api/v1/admin/logout response 401 -> Error
 POST /api/v1/admin/logout response 403 -> Error
+POST /api/v1/admin/management-mcp/proposals/{id}/cancel
+POST /api/v1/admin/management-mcp/proposals/{id}/cancel parameter header:X-CSRF-Token
+POST /api/v1/admin/management-mcp/proposals/{id}/cancel parameter path:id
+POST /api/v1/admin/management-mcp/proposals/{id}/confirm
+POST /api/v1/admin/management-mcp/proposals/{id}/confirm parameter header:X-CSRF-Token
+POST /api/v1/admin/management-mcp/proposals/{id}/confirm parameter path:id
 POST /api/v1/admin/mcp/managed-servers
 POST /api/v1/admin/mcp/managed-servers parameter header:X-CSRF-Token
 POST /api/v1/admin/mcp/managed-servers request -> MCPManagedInput
@@ -6036,6 +6278,7 @@ POST /api/v1/admin/mcp/managed-servers/{id}/reject response 200 -> MCPManagedSer
 POST /api/v1/admin/mcp/managed-servers/{id}/test
 POST /api/v1/admin/mcp/managed-servers/{id}/test parameter header:X-CSRF-Token
 POST /api/v1/admin/mcp/managed-servers/{id}/test parameter path:id
+POST /api/v1/admin/mcp/managed-servers/{id}/test response 200 .mcp_apps_declared
 POST /api/v1/admin/mcp/managed-servers/{id}/test response 200 .protocol_fallback
 POST /api/v1/admin/mcp/managed-servers/{id}/test response 200 .protocol_version
 POST /api/v1/admin/mcp/managed-servers/{id}/test response 200 .protocol_version = "2025-11-25"
@@ -6403,6 +6646,7 @@ POST /api/v1/admin/recycle-bin/{kind}/{id}/restore response 400 -> Error
 POST /api/v1/admin/recycle-bin/{kind}/{id}/restore response 401 -> Error
 POST /api/v1/admin/recycle-bin/{kind}/{id}/restore response 403 -> Error
 POST /api/v1/admin/requests/{id}/replay
+POST /api/v1/admin/requests/{id}/replay parameter header:Idempotency-Key
 POST /api/v1/admin/requests/{id}/replay parameter path:id
 POST /api/v1/admin/requests/{id}/replay request .capture_id
 POST /api/v1/admin/requests/{id}/replay request .team_id
@@ -6747,6 +6991,7 @@ POST /v1/chat/completions request .stream
 POST /v1/chat/completions response 400 -> Error
 POST /v1/chat/completions response 401 -> Error
 POST /v1/chat/completions response 403 -> Error
+POST /v1/chat/completions response 422 -> Error
 POST /v1/chat/completions response 429 -> Error
 POST /v1/chat/completions response 502 -> Error
 POST /v1/comments
@@ -7060,6 +7305,7 @@ POST /v1/messages response 400 -> Error
 POST /v1/messages response 401 -> Error
 POST /v1/messages response 403 -> Error
 POST /v1/messages response 404 -> Error
+POST /v1/messages response 422 -> Error
 POST /v1/messages response 429 -> Error
 POST /v1/messages response 502 -> Error
 POST /v1/messages response 503 -> Error
@@ -7522,6 +7768,7 @@ POST /v1beta/models/{model}:generateContent response 400 -> Error
 POST /v1beta/models/{model}:generateContent response 401 -> Error
 POST /v1beta/models/{model}:generateContent response 403 -> Error
 POST /v1beta/models/{model}:generateContent response 404 -> Error
+POST /v1beta/models/{model}:generateContent response 422 -> Error
 POST /v1beta/models/{model}:generateContent response 429 -> Error
 POST /v1beta/models/{model}:generateContent response 502 -> Error
 POST /v1beta/models/{model}:generateContent response 503 -> Error
@@ -7547,6 +7794,7 @@ POST /v1beta/models/{model}:streamGenerateContent response 400 -> Error
 POST /v1beta/models/{model}:streamGenerateContent response 401 -> Error
 POST /v1beta/models/{model}:streamGenerateContent response 403 -> Error
 POST /v1beta/models/{model}:streamGenerateContent response 404 -> Error
+POST /v1beta/models/{model}:streamGenerateContent response 422 -> Error
 POST /v1beta/models/{model}:streamGenerateContent response 429 -> Error
 POST /v1beta/models/{model}:streamGenerateContent response 502 -> Error
 POST /v1beta/models/{model}:streamGenerateContent response 503 -> Error
@@ -7644,6 +7892,32 @@ PUT /api/v1/admin/analytics/views/{id} request .version
 PUT /api/v1/admin/analytics/views/{id} response 200 -> AnalyticsView
 PUT /api/v1/admin/analytics/views/{id} response 400 -> Error
 PUT /api/v1/admin/analytics/views/{id} response 401 -> Error
+PUT /api/v1/admin/artifacts/settings
+PUT /api/v1/admin/artifacts/settings parameter header:X-CSRF-Token
+PUT /api/v1/admin/artifacts/settings request .artifacts
+PUT /api/v1/admin/artifacts/settings request .artifacts -> ArtifactsPolicy
+PUT /api/v1/admin/artifacts/settings request .version
+PUT /api/v1/admin/artifacts/settings response 400 -> Error
+PUT /api/v1/admin/artifacts/settings response 401 -> Error
+PUT /api/v1/admin/artifacts/settings response 403 -> Error
+PUT /api/v1/admin/artifacts/settings response 404 -> Error
+PUT /api/v1/admin/artifacts/{id}/sharing
+PUT /api/v1/admin/artifacts/{id}/sharing parameter header:X-CSRF-Token
+PUT /api/v1/admin/artifacts/{id}/sharing parameter path:id
+PUT /api/v1/admin/artifacts/{id}/sharing request .add_users
+PUT /api/v1/admin/artifacts/{id}/sharing request .remove_users
+PUT /api/v1/admin/artifacts/{id}/sharing request .version
+PUT /api/v1/admin/artifacts/{id}/sharing request .visibility
+PUT /api/v1/admin/artifacts/{id}/sharing request .visibility = "organization"
+PUT /api/v1/admin/artifacts/{id}/sharing request .visibility = "private"
+PUT /api/v1/admin/artifacts/{id}/sharing request .visibility = "public"
+PUT /api/v1/admin/artifacts/{id}/sharing request .visibility = "team"
+PUT /api/v1/admin/artifacts/{id}/sharing response 200 -> Artifact
+PUT /api/v1/admin/artifacts/{id}/sharing response 400 -> Error
+PUT /api/v1/admin/artifacts/{id}/sharing response 401 -> Error
+PUT /api/v1/admin/artifacts/{id}/sharing response 403 -> Error
+PUT /api/v1/admin/artifacts/{id}/sharing response 404 -> Error
+PUT /api/v1/admin/artifacts/{id}/sharing response 409 -> Error
 PUT /api/v1/admin/ask/settings
 PUT /api/v1/admin/ask/settings parameter header:X-CSRF-Token
 PUT /api/v1/admin/ask/settings request .ask_ai
@@ -8045,6 +8319,22 @@ PUT /api/v1/admin/logging request .level = "error"
 PUT /api/v1/admin/logging request .level = "info"
 PUT /api/v1/admin/logging request .level = "warn"
 PUT /api/v1/admin/logging request .version
+PUT /api/v1/admin/management-mcp/settings
+PUT /api/v1/admin/management-mcp/settings parameter header:X-CSRF-Token
+PUT /api/v1/admin/management-mcp/settings request .management_mcp
+PUT /api/v1/admin/management-mcp/settings request .management_mcp -> ManagementMCPPolicy
+PUT /api/v1/admin/management-mcp/settings request .version
+PUT /api/v1/admin/management-mcp/settings response 401 -> Error
+PUT /api/v1/admin/management-mcp/settings response 403 -> Error
+PUT /api/v1/admin/management-mcp/settings response 404 -> Error
+PUT /api/v1/admin/mcp/apps/settings
+PUT /api/v1/admin/mcp/apps/settings parameter header:X-CSRF-Token
+PUT /api/v1/admin/mcp/apps/settings request .apps
+PUT /api/v1/admin/mcp/apps/settings request .apps -> MCPAppsConfig
+PUT /api/v1/admin/mcp/apps/settings request .version
+PUT /api/v1/admin/mcp/apps/settings response 401 -> Error
+PUT /api/v1/admin/mcp/apps/settings response 403 -> Error
+PUT /api/v1/admin/mcp/apps/settings response 404 -> Error
 PUT /api/v1/admin/mcp/managed-servers/{id}
 PUT /api/v1/admin/mcp/managed-servers/{id} parameter header:X-CSRF-Token
 PUT /api/v1/admin/mcp/managed-servers/{id} parameter path:id
@@ -8327,6 +8617,14 @@ PUT /api/v1/admin/resiliency
 PUT /api/v1/admin/resiliency request .resiliency
 PUT /api/v1/admin/resiliency request .resiliency -> ResiliencyPolicyV2
 PUT /api/v1/admin/resiliency request .version
+PUT /api/v1/admin/response-headers/settings
+PUT /api/v1/admin/response-headers/settings parameter header:X-CSRF-Token
+PUT /api/v1/admin/response-headers/settings request .response_headers
+PUT /api/v1/admin/response-headers/settings request .response_headers -> ResponseHeadersPolicy
+PUT /api/v1/admin/response-headers/settings request .version
+PUT /api/v1/admin/response-headers/settings response 400 -> Error
+PUT /api/v1/admin/response-headers/settings response 401 -> Error
+PUT /api/v1/admin/response-headers/settings response 403 -> Error
 PUT /api/v1/admin/retention
 PUT /api/v1/admin/retention request .base_fingerprint
 PUT /api/v1/admin/retention request .confirm_delete_expired_metadata
@@ -10222,6 +10520,77 @@ schema AppliedManagedKeyCachePolicy
 schema AppliedManagedKeyCachePolicy -> ManagedKeyCachePolicy
 schema AppliedManagedKeyCachePolicy .max_bytes_mib
 schema AppliedManagedKeyCachePolicy .max_entries
+schema Artifact
+schema Artifact .audience
+schema Artifact .audience = "none"
+schema Artifact .audience = "organization"
+schema Artifact .audience = "public"
+schema Artifact .audience = "team"
+schema Artifact .audience = "users"
+schema Artifact .content_sha256
+schema Artifact .created_at
+schema Artifact .format
+schema Artifact .format = "html"
+schema Artifact .format = "markdown"
+schema Artifact .id
+schema Artifact .invited_users
+schema Artifact .invitees
+schema Artifact .invitees[].id
+schema Artifact .invitees[].name
+schema Artifact .invites
+schema Artifact .link
+schema Artifact .max_audience
+schema Artifact .max_audience = "none"
+schema Artifact .max_audience = "organization"
+schema Artifact .max_audience = "public"
+schema Artifact .max_audience = "team"
+schema Artifact .max_audience = "users"
+schema Artifact .organization_id
+schema Artifact .over_cap
+schema Artifact .owner_name
+schema Artifact .owner_user_id
+schema Artifact .public_url
+schema Artifact .public_views
+schema Artifact .resource_uri
+schema Artifact .size_bytes
+schema Artifact .team_id
+schema Artifact .title
+schema Artifact .updated_at
+schema Artifact .version
+schema Artifact .visibility
+schema Artifact .visibility = "organization"
+schema Artifact .visibility = "private"
+schema Artifact .visibility = "public"
+schema Artifact .visibility = "team"
+schema ArtifactsPolicy
+schema ArtifactsPolicy .audience_caps
+schema ArtifactsPolicy .audience_caps.organizations
+schema ArtifactsPolicy .audience_caps.organizations{} = "none"
+schema ArtifactsPolicy .audience_caps.organizations{} = "organization"
+schema ArtifactsPolicy .audience_caps.organizations{} = "public"
+schema ArtifactsPolicy .audience_caps.organizations{} = "team"
+schema ArtifactsPolicy .audience_caps.organizations{} = "users"
+schema ArtifactsPolicy .audience_caps.teams
+schema ArtifactsPolicy .audience_caps.teams{} = "none"
+schema ArtifactsPolicy .audience_caps.teams{} = "organization"
+schema ArtifactsPolicy .audience_caps.teams{} = "public"
+schema ArtifactsPolicy .audience_caps.teams{} = "team"
+schema ArtifactsPolicy .audience_caps.teams{} = "users"
+schema ArtifactsPolicy .calls_per_minute
+schema ArtifactsPolicy .max_audience
+schema ArtifactsPolicy .max_audience = "none"
+schema ArtifactsPolicy .max_audience = "organization"
+schema ArtifactsPolicy .max_audience = "public"
+schema ArtifactsPolicy .max_audience = "team"
+schema ArtifactsPolicy .max_audience = "users"
+schema ArtifactsPolicy .max_concurrent_large_publishes
+schema ArtifactsPolicy .max_content_bytes
+schema ArtifactsPolicy .max_invites
+schema ArtifactsPolicy .max_large_publishes_per_key
+schema ArtifactsPolicy .max_per_user
+schema ArtifactsPolicy .max_title_chars
+schema ArtifactsPolicy .public_links
+schema ArtifactsPolicy .public_views_per_minute
 schema AskAIProposal
 schema AskAIProposal .action
 schema AskAIProposal .action = "budget_set"
@@ -12362,11 +12731,13 @@ schema EntitlementCatalog .rights[] = "journey_attempt_lines"
 schema EntitlementCatalog .rights[] = "judge_guardrails"
 schema EntitlementCatalog .rights[] = "key_metadata_tags"
 schema EntitlementCatalog .rights[] = "latency_routing"
+schema EntitlementCatalog .rights[] = "mcp_apps"
 schema EntitlementCatalog .rights[] = "mcp_code_mode"
 schema EntitlementCatalog .rights[] = "mcp_composition"
 schema EntitlementCatalog .rights[] = "mcp_execution"
 schema EntitlementCatalog .rights[] = "mcp_ingress"
 schema EntitlementCatalog .rights[] = "mcp_registry"
+schema EntitlementCatalog .rights[] = "mcp_request_replay"
 schema EntitlementCatalog .rights[] = "mcp_tool_search"
 schema EntitlementCatalog .rights[] = "model_info"
 schema EntitlementCatalog .rights[] = "moderations"
@@ -12478,11 +12849,13 @@ schema EntitlementPlan .rights[] = "journey_attempt_lines"
 schema EntitlementPlan .rights[] = "judge_guardrails"
 schema EntitlementPlan .rights[] = "key_metadata_tags"
 schema EntitlementPlan .rights[] = "latency_routing"
+schema EntitlementPlan .rights[] = "mcp_apps"
 schema EntitlementPlan .rights[] = "mcp_code_mode"
 schema EntitlementPlan .rights[] = "mcp_composition"
 schema EntitlementPlan .rights[] = "mcp_execution"
 schema EntitlementPlan .rights[] = "mcp_ingress"
 schema EntitlementPlan .rights[] = "mcp_registry"
+schema EntitlementPlan .rights[] = "mcp_request_replay"
 schema EntitlementPlan .rights[] = "mcp_tool_search"
 schema EntitlementPlan .rights[] = "model_info"
 schema EntitlementPlan .rights[] = "moderations"
@@ -12592,11 +12965,13 @@ schema EntitlementPlanView .rights[] = "journey_attempt_lines"
 schema EntitlementPlanView .rights[] = "judge_guardrails"
 schema EntitlementPlanView .rights[] = "key_metadata_tags"
 schema EntitlementPlanView .rights[] = "latency_routing"
+schema EntitlementPlanView .rights[] = "mcp_apps"
 schema EntitlementPlanView .rights[] = "mcp_code_mode"
 schema EntitlementPlanView .rights[] = "mcp_composition"
 schema EntitlementPlanView .rights[] = "mcp_execution"
 schema EntitlementPlanView .rights[] = "mcp_ingress"
 schema EntitlementPlanView .rights[] = "mcp_registry"
+schema EntitlementPlanView .rights[] = "mcp_request_replay"
 schema EntitlementPlanView .rights[] = "mcp_tool_search"
 schema EntitlementPlanView .rights[] = "model_info"
 schema EntitlementPlanView .rights[] = "moderations"
@@ -13847,6 +14222,7 @@ schema InfrastructureSnapshot .inference_http.response_headers.attempts
 schema InfrastructureSnapshot .inference_http.response_headers.body_cost
 schema InfrastructureSnapshot .inference_http.response_headers.cost
 schema InfrastructureSnapshot .inference_http.response_headers.provider_rate_limits
+schema InfrastructureSnapshot .inference_http.response_headers.quota_remaining
 schema InfrastructureSnapshot .inference_http.response_headers.served_target
 schema InfrastructureSnapshot .inference_http.response_headers.stream_cost
 schema InfrastructureSnapshot .inference_http.restart_required
@@ -14760,6 +15136,15 @@ schema LoggingSnapshot .write_mode.restart_required = true
 schema LoggingSnapshot .write_mode.source
 schema LoggingSnapshot .write_mode.source = "default"
 schema LoggingSnapshot .write_mode.source = "yaml"
+schema MCPAppsConfig
+schema MCPAppsConfig .allowed_domains
+schema MCPAppsConfig .composed_app_only_tools
+schema MCPAppsConfig .composed_app_only_tools = "allow"
+schema MCPAppsConfig .composed_app_only_tools = "refuse"
+schema MCPAppsConfig .max_resource_bytes
+schema MCPAppsConfig .permissions
+schema MCPAppsConfig .permissions = "pass"
+schema MCPAppsConfig .permissions = "strip"
 schema MCPArgumentCondition
 schema MCPArgumentCondition .allowed_values
 schema MCPArgumentCondition .max
@@ -14821,6 +15206,8 @@ schema MCPExecution .id
 schema MCPExecution .idempotent
 schema MCPExecution .key_id
 schema MCPExecution .operation
+schema MCPExecution .operation = "resources/list"
+schema MCPExecution .operation = "resources/read"
 schema MCPExecution .operation = "tools/call"
 schema MCPExecution .operation = "tools/list"
 schema MCPExecution .protocol_version
@@ -14868,6 +15255,8 @@ schema MCPExecutionServerView .protocol_version = "2026-07-28"
 schema MCPExecutionServerView .protocol_version = "auto"
 schema MCPExecutionServerView .scheduled_health
 schema MCPExecutionView
+schema MCPExecutionView .apps
+schema MCPExecutionView .apps -> MCPAppsConfig
 schema MCPExecutionView .audit
 schema MCPExecutionView .audit -> MCPAuditConfig
 schema MCPExecutionView .client_identity
@@ -15060,6 +15449,7 @@ schema MCPServer .transport = "streamable_http"
 schema MCPServer .url
 schema MCPSnapshotTool
 schema MCPSnapshotTool .description
+schema MCPSnapshotTool .destructive_hint
 schema MCPSnapshotTool .findings
 schema MCPSnapshotTool .findings[] = "hidden_characters"
 schema MCPSnapshotTool .findings[] = "hidden_instruction"
@@ -15069,9 +15459,17 @@ schema MCPSnapshotTool .findings[] = "secret_key"
 schema MCPSnapshotTool .findings[] = "sensitive_path"
 schema MCPSnapshotTool .findings[] = "tool_redirection"
 schema MCPSnapshotTool .name
+schema MCPSnapshotTool .read_only_hint
 schema MCPSnapshotTool .schema_sha256
 schema MCPSnapshotTool .unsupported
 schema MCPTool
+schema MCPTool ._meta
+schema MCPTool ._meta.ui
+schema MCPTool ._meta.ui.resourceUri
+schema MCPTool ._meta.ui.visibility
+schema MCPTool ._meta.ui.visibility[] = "app"
+schema MCPTool ._meta.ui.visibility[] = "model"
+schema MCPTool ._meta.ui/resourceUri
 schema MCPTool .description
 schema MCPTool .inputSchema
 schema MCPTool .name
@@ -15304,6 +15702,35 @@ schema ManagedKeyPolicyParameterDefinition .tags
 schema ManagedKeyPolicyParameterDefinition .tags = {"max_items":16,"max_name_bytes":64,"max_value_bytes":64,"propagates_to_usage":false}
 schema ManagedKeyPolicyParameterDefinition .yaml_requires_restart
 schema ManagedKeyPolicyParameterDefinition .yaml_requires_restart = true
+schema ManagementMCPPolicy
+schema ManagementMCPPolicy .calls_per_minute
+schema ManagementMCPPolicy .max_result_bytes
+schema ManagementMCPPolicy .proposal_ttl_seconds
+schema ManagementMCPPolicy .tools
+schema ManagementMCPPolicy .tools[] = "get_request"
+schema ManagementMCPPolicy .tools[] = "list_feature_flags"
+schema ManagementMCPPolicy .tools[] = "list_guardrails"
+schema ManagementMCPPolicy .tools[] = "list_keys"
+schema ManagementMCPPolicy .tools[] = "list_mcp_servers"
+schema ManagementMCPPolicy .tools[] = "list_models"
+schema ManagementMCPPolicy .tools[] = "list_providers"
+schema ManagementMCPPolicy .tools[] = "list_teams"
+schema ManagementMCPPolicy .tools[] = "propose"
+schema ManagementMCPPolicy .tools[] = "propose_add_team_member"
+schema ManagementMCPPolicy .tools[] = "propose_create_key"
+schema ManagementMCPPolicy .tools[] = "propose_create_team"
+schema ManagementMCPPolicy .tools[] = "propose_remove_team_member"
+schema ManagementMCPPolicy .tools[] = "propose_revoke_key"
+schema ManagementMCPPolicy .tools[] = "propose_set_budget"
+schema ManagementMCPPolicy .tools[] = "provider_health"
+schema ManagementMCPPolicy .tools[] = "read"
+schema ManagementMCPPolicy .tools[] = "search_request_logs"
+schema ManagementMCPPolicy .tools[] = "usage_query"
+schema ManagementMCPPolicy .tools[] = "usage_report"
+schema ManagementMCPPolicy .tools[] = "whoami"
+schema ManagementMCPPolicy .writes
+schema ManagementMCPPolicy .writes = "off"
+schema ManagementMCPPolicy .writes = "propose"
 schema ManualPrice
 schema ManualPrice .effective_from
 schema ManualPrice .input_per_million
@@ -15759,8 +16186,12 @@ schema NamedOIDCLimits .max_groups
 schema NamedOIDCLimits .max_groups = 20
 schema NamedOIDCLimits .max_providers
 schema NamedOIDCLimits .max_providers = 8
+schema NamedOIDCLimits .max_scopes
+schema NamedOIDCLimits .max_scopes = 16
 schema NamedOIDCLimits .max_subject_users
 schema NamedOIDCLimits .max_subject_users = 1000
+schema NamedOIDCLimits .scope_max_bytes
+schema NamedOIDCLimits .scope_max_bytes = 64
 schema NamedOIDCLimits .session_epoch_max_bytes
 schema NamedOIDCLimits .session_epoch_max_bytes = 64
 schema NamedOIDCLimits .subject_max_bytes
@@ -15770,6 +16201,7 @@ schema NamedOIDCPolicy .disabled
 schema NamedOIDCPolicy .group_policy
 schema NamedOIDCPolicy .group_policy -> NamedOIDCGroupPolicy
 schema NamedOIDCPolicy .label
+schema NamedOIDCPolicy .scopes
 schema NamedOIDCPolicy .session_epoch
 schema NamedOIDCPolicy .subject_users
 schema NamedOIDCProvider
@@ -21463,6 +21895,14 @@ schema ResolvedPrice .votes[].source = "cost_map"
 schema ResolvedPrice .votes[].source = "deepinfra"
 schema ResolvedPrice .votes[].source = "modelsdev"
 schema ResolvedPrice .votes[].source = "openrouter"
+schema ResponseHeadersPolicy
+schema ResponseHeadersPolicy .attempts
+schema ResponseHeadersPolicy .body_cost
+schema ResponseHeadersPolicy .cost
+schema ResponseHeadersPolicy .provider_rate_limits
+schema ResponseHeadersPolicy .quota_remaining
+schema ResponseHeadersPolicy .served_target
+schema ResponseHeadersPolicy .stream_cost
 schema RetryPolicy
 schema RetryPolicy .initial_backoff
 schema RetryPolicy .max_attempts
