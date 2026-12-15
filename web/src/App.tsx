@@ -3,6 +3,7 @@ import { scrollPageToTop, scrollPageWithKeys } from "./shellScroll";
 import { ThemeSwitch } from "./ThemeSwitch";
 import { promptDelegationActions } from "./promptDelegations";
 import { SourceOfTruthBanner } from "./SourceOfTruthPanel";
+import { SharedTokenBanner } from "./SharedTokenBanner";
 import { configParameterCatalog } from "./parameterCatalog.ts";
 import {
   activeResilienceDefinitions,
@@ -1744,6 +1745,7 @@ function ConsoleApp() {
         </header>
         <div className="page-scroll">
           <main className="content">
+            <SharedTokenBanner config={config} />
             <SourceOfTruthBanner config={config} />
             {mfaRefused && (
               <div className="error-banner" role="alert">

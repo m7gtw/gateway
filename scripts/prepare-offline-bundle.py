@@ -23,7 +23,9 @@ CHART_FILES = {"Chart.yaml", "values.yaml", "values-ha.yaml", "values.schema.jso
                "files/slo-rules.yml",
                # The install notes and the optional Kyverno image policy;
                # the policy is off unless imageVerification.policy: kyverno.
-               "templates/NOTES.txt", "templates/imageverification.yaml"}
+               "templates/NOTES.txt", "templates/imageverification.yaml",
+               # The generated admin token; off unless gateway.adminToken.generate.
+               "templates/admin-token.yaml"}
 # The PostgreSQL every other deployment mode pins; the bundle carries the same one.
 PINNED_DATABASE = "postgres:16.15-alpine@sha256:0cefaabd882e42bcb2a2f3dc56d3ce4770560ba62fd7f197f1a2e008fd5731ab"
 

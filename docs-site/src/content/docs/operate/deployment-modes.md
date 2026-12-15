@@ -111,8 +111,9 @@ If it fails:
 
 After it starts:
 
-- Open `http://localhost:8080/ui`. The admin token is in `deploy/docker/admin-token.env.local`.
+- Run `python3 scripts/console-sign-in.py --target docker`: it prints the console's address and the file that holds the admin token (`deploy/docker/admin-token.env.local`), and in a terminal offers to copy the token to the clipboard and to open the console, never printing the token ([Quickstart, step 6](/docs/start/quickstart/#6-open-the-console)).
 - `GATEWAY_PORT` changes the host port; `GATEWAY_CONFIG_FILE` points to another YAML.
+- `GATEWAY_BIND_ADDRESS` is the host address the port is published on: `127.0.0.1` (loopback only) when unset, in both Compose files. `0.0.0.0` publishes it on every interface; set it only behind HTTPS, once a named administrator exists and shared-token sign-in is off.
 - The `.env.local` file has a placeholder for the OpenAI key: replace it with yours before calling the provider.
 - The database does not expose a port to the host.
 - The optional analytics store (ClickHouse) runs only with `--profile analytics-store`; its password is `GATEWAY_ANALYTICS_STORE_PASSWORD` in the same `.env.local`. See [analytics store](/docs/features/analytics-store/).

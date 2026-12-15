@@ -143,7 +143,7 @@ export const COPY = {
     steps: [
       ["Start it", "Clone the repository, write the local secrets with your OpenAI key in OPENAI_API_KEY, and start the published image with PostgreSQL; the first start runs the migrations.", "/docs/start/quickstart/"],
       ["Send the first request", "chat-default routes to an OpenAI model in the example configuration.", ""],
-      ["Open the console", "Sign in with the admin token, find the call in Logs → Requests, create an app key.", "/docs/features/console/"],
+      ["Open the console", "One command copies the admin token to your clipboard, never printing it, and opens the console. Find the call in Logs → Requests, then create an app key.", "/docs/features/console/#first-sign-in"],
     ] as [string, string, string][],
     also: "Also runs as a single binary, with npx, or on Kubernetes (Helm or Kustomize).",
     tfTitle: "Local Kubernetes with Terraform",

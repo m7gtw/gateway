@@ -242,7 +242,10 @@ docker compose \
   -d <span class="s">'&#123;"model": "chat-default",
        "messages": [&#123;"role": "user",
                      "content": "Hello!"&#125;]&#125;'</span></pre>}
-            {i === 2 && <pre class="c-code">http://localhost:8080/ui/</pre>}
+            {i === 2 && <pre class="c-code">python3 scripts/console-sign-in.py \
+  --target docker
+<span class="s">  1) Copy the admin token to the clipboard
+  2) Open the console in your browser</span></pre>}
           </div>
         </div>
       ))}

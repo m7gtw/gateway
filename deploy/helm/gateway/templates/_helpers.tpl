@@ -310,6 +310,58 @@ precedence over the same name in envFrom. Empty without database.external. */}}
 {{- end -}}
 {{- end -}}
 
+{{/* gateway.adminToken.generate: the Secret the chart writes the console
+administrator's token into, and the variable that carries its SHA-256 to the
+gateway: gateway.adminToken.sha256Env, else admin.token_sha256_env of the
+chart's YAML. An external ConfigMap is never read, so with one the variable
+must be named: guessing the default would hand the gateway a hash it does not
+read, and NOTES.txt a token that never signs in. */}}
+{{- define "gateway.adminTokenSecret" -}}
+{{- printf "%s-admin-token" (include "gateway.fullname" . | trunc 51 | trimSuffix "-") -}}
+{{- end -}}
+
+{{- define "gateway.adminTokenSHA256Env" -}}
+{{- $env := .Values.gateway.adminToken.sha256Env -}}
+{{- if not $env -}}
+  {{- if .Values.gateway.existingConfigMap -}}
+    {{- fail "gateway.adminToken.generate with gateway.existingConfigMap needs gateway.adminToken.sha256Env: the admin.token_sha256_env your ConfigMap names (GATEWAY_UI_ADMIN_SHA256 in the shipped YAML)" -}}
+  {{- end -}}
+  {{- $env = "GATEWAY_UI_ADMIN_SHA256" -}}
+  {{- $behavior := fromYaml (.Values.gateway.config | default (.Files.Get "files/gateway.yaml")) -}}
+  {{- if and (kindIs "map" $behavior.admin) $behavior.admin.token_sha256_env -}}{{- $env = $behavior.admin.token_sha256_env -}}{{- end -}}
+{{- end -}}
+{{- $env -}}
+{{- end -}}
+
+{{/* The token itself, made once per render: the Secret and the Deployment's
+checksum must agree, and every template of a chart renders with the same
+Values map, so the first caller keeps it there for the others. An upgrade
+reads the Secret already in the cluster (lookup), so the token stays; with
+no cluster to ask (helm template, a client-side dry run) it is new. 32 random
+bytes (crypto/rand), as 64 hex digits like gateway keygen. */}}
+{{- define "gateway.adminToken" -}}
+{{- $holder := .Values.gateway.adminToken -}}
+{{- if not (hasKey $holder "rendered") -}}
+  {{- $existing := lookup "v1" "Secret" .Release.Namespace (include "gateway.adminTokenSecret" .) -}}
+  {{- $token := printf "gw_admin_%s" (randBytes 32 | sha256sum) -}}
+  {{- if and $existing (kindIs "map" $existing.data) (index $existing.data "token") -}}
+    {{- $token = index $existing.data "token" | b64dec -}}
+  {{- end -}}
+  {{- $_ := set $holder "rendered" $token -}}
+{{- end -}}
+{{- get $holder "rendered" -}}
+{{- end -}}
+
+{{- define "gateway.adminTokenEnv" -}}
+{{- if .Values.gateway.adminToken.generate -}}
+# The generated administrator token's SHA-256. An env entry takes precedence
+# over the same name in envFrom, so it wins over gateway.existingSecret.
+- name: {{ include "gateway.adminTokenSHA256Env" . }}
+  valueFrom:
+    secretKeyRef: {name: {{ include "gateway.adminTokenSecret" . }}, key: sha256}
+{{- end -}}
+{{- end -}}
+
 {{/* Values renamed before 1.0 are refused, not aliased, with the new
 name in the message: a values file with an old name would otherwise lose its
 database settings silently. The schema lets the old key through only so this

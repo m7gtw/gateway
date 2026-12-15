@@ -95,7 +95,7 @@ ID = re.compile(r"^[a-z][a-z0-9-]*$")
 # Every id the runner checks, in the order the Quickstart must hold them. A
 # runnable block with another id only has to exit 0.
 REQUIRED = ("build", "image-version", "secrets", "up", "health", "first-call", "console",
-            "admin-token", "swagger", "status", "logs", "validate", "backup", "down", "down-volumes")
+            "sign-in", "swagger", "status", "logs", "validate", "backup", "down", "down-volumes")
 
 # What the Quickstart writes into the checkout (relative to the project).
 WRITTEN = ("deploy/docker/.env.local", "deploy/docker/admin-token.env.local",
@@ -119,6 +119,7 @@ RELEVANT = (
     ".dockerignore",
     "scripts/build-image.sh",
     "scripts/bootstrap-local-secrets.py",
+    "scripts/console-sign-in.py",
     "scripts/run-quickstart.py",
     "config/gateway.yaml",
     "cmd/edition/",
@@ -565,10 +566,17 @@ class Runner:
             status, headers, body = self.http("GET", "/ui/")
             if status != 200 or "text/html" not in headers.get("Content-Type", ""):
                 raise Failure(f"/ui/ answered {status} {headers.get('Content-Type')}")
-        elif name == "admin-token":
+        elif name == "sign-in":
+            # The block names the console and the token's file, never the
+            # token: CI runs it without a terminal, so no menu either.
             token = (ROOT / "deploy/docker/admin-token.env.local").read_text().strip().split("=", 1)[1]
-            if lines != [token]:
-                raise Failure("the admin-token block did not print the admin token")
+            if token in out:
+                raise Failure("the sign-in block printed the admin token")
+            for want in (f"Console:      http://localhost:{self.port}/ui/", "Admin token:  deploy/docker/admin-token.env.local"):
+                if want not in out:
+                    raise Failure(f"the sign-in block did not print {want!r}")
+            if "Copy the admin token" in out:
+                raise Failure("the sign-in block offered its menu without a terminal")
             self.check_app_key(token)
         elif name == "swagger":
             if lines != ["200", "200"]:

@@ -94,6 +94,27 @@ The shared tokens are never in the YAML: the YAML names the variables that hold 
 
 The session is an `HttpOnly`, `SameSite=Strict` cookie lasting up to eight hours, `Secure` over HTTPS. The token is never stored in the browser. Every write requires the role's permission, the `X-CSRF-Token` header and the same origin.
 
+### First sign-in
+
+Every install path that generates the first administrator's token for you (Docker Compose, Terraform, Helm with `gateway.adminToken.generate`, the release binary's page) never prints it. Each ends with the console's address and where the token lives, and offers to copy the token to the clipboard and to open the console:
+
+| Install path | How it ends |
+| --- | --- |
+| Docker Compose | `python3 scripts/console-sign-in.py --target docker` prints a box with the console URL and the token's file, then, in a terminal, two choices: **1** copies the token, **2** opens the console ([Quickstart, step 6](/docs/start/quickstart/#6-open-the-console)) |
+| Terraform on a local Kubernetes | `eval "$(terraform output -raw admin_token_copy_command)"` copies the token; `next_steps` prints that line ([Quickstart](/docs/start/quickstart/#step-3-open-the-console)) |
+| Helm, with `gateway.adminToken.generate=true` | The chart's notes print a `kubectl` line that copies the token from its Secret ([let the chart generate the admin token](/docs/operate/operations/#let-the-chart-generate-the-admin-token)) |
+| Release binary | A copy line for `admin.token`, for Linux and macOS and for PowerShell ([install from a release binary](/docs/start/install-binary/#6-start-the-gateway-and-sign-in)) |
+
+- **The copy never shows the token.** It goes to the first clipboard tool found (`pbcopy` on macOS, `wl-copy` on Wayland, `xclip` or `xsel` on X11, `clip.exe` on Windows and WSL) on its standard input: never on the screen, in a process's arguments or in a log.
+- **Over SSH, without a terminal, or without a clipboard tool**, nothing is copied: the installer names the file or the command that holds the token. `wl-copy` counts only in a Wayland session, `xclip` and `xsel` only with an X display. A run without a terminal (CI, a script, a pipe) skips the choices, and a copy line that reads an empty token copies nothing and says so.
+- **The browser opens** with `open` (macOS), `xdg-open` (Linux) or `start` (Windows), never over SSH.
+
+Then paste the token in the sign-in page. While you are signed in with it, every page of the console shows a warning: the shared token is for the first sign-in and for recovery. The warning names the next two steps, **Console users → Add user** for a named administrator, then `admin.token_login: false` ([below](#turn-off-the-shared-token-sign-in)), and links to that section.
+
+The warning has no dismiss button: it goes away when you sign in as a named user, and no session of the shared token survives `token_login: false`. A named administrator and the read-only viewer token never see it.
+
+The console knows the session from `GET /api/v1/admin/session` and `GET /api/v1/admin/config`: the shared admin token's session is the administrator role with an empty `user_id` (`admin_user_id`), which the audit records as `bootstrap_admin`.
+
 ### `admin_viewer` flag
 
 | Field | Value |

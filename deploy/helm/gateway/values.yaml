@@ -34,6 +34,21 @@ gateway:
   existingConfigMap: ""
   config: ""
   existingSecret: gateway-secrets
+  # The console administrator's token, when you bring none. With generate:
+  # true the chart writes a random token into the Secret
+  # <fullname>-admin-token (keys token and sha256), kept across upgrades, and
+  # the gateway reads its SHA-256 from there instead of from existingSecret.
+  # NOTES.txt prints a command that copies the token to the clipboard; the
+  # token itself is never printed. Leave it false when existingSecret holds
+  # GATEWAY_UI_ADMIN_SHA256 of a token you made: turning it on replaces that
+  # token. Not with Argo CD or another renderer without lookup: every sync
+  # would restart the gateway with a new token. See https://m7gtw.com/docs/operate/operations/, "Installing with Helm".
+  adminToken:
+    generate: false
+    # The variable that carries the hash to the gateway. Empty takes
+    # admin.token_sha256_env of the chart's YAML; required with
+    # existingConfigMap, whose YAML the chart cannot read.
+    sha256Env: ""
   # Optional operator-owned CA/client certificate files; no secret content in values.
   existingTrustSecret: ""
   # Empty uses this chart's Collector when enabled. Set an external OTLP URL otherwise.

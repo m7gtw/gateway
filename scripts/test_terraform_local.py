@@ -12,6 +12,12 @@ proof is scripts/check-terraform-local.py, which needs Docker and k3d.
   scripts/bootstrap-local-secrets.py --target kubernetes;
 - every variable has a default and a description, the provider key is
   sensitive, and so are the token outputs;
+- admin_token_copy_command, which next_steps prints, run as documented
+  (eval of the output) by sh with a stand-in terraform: the token reaches
+  the first usable clipboard tool (pbcopy, wl-copy with a Wayland display,
+  xclip or xsel with an X display, clip.exe) on standard input only, never
+  the output or an argument; with no tool, over SSH, or with an empty
+  output it copies nothing, fails and says why;
 - the providers are pinned to exact versions that the lock file records,
   with checksums for five platforms;
 - port-forward.sh, with a stand-in kubectl that serves /health/ready on the
@@ -132,6 +138,65 @@ class ModuleTest(unittest.TestCase):
         for name, body in outputs.items():
             if name not in ("admin_token", "viewer_token", "client_token"):
                 self.assertNotIn("random_", body, f"{name} exposes a generated value")
+
+    def test_admin_token_copy_command_never_shows_the_token(self):
+        """The printed line, run as documented (eval of the output) by sh with
+        stand-in terraform and clipboard tools."""
+        source = (MODULE / "outputs.tf").read_text()
+        command = re.search(r'^  admin_token_copy_command = "(.*)"$', source, re.M).group(1).replace('\\"', '"')
+        self.assertIn("local.admin_token_copy_command", re.search(r'output "next_steps" \{(.*?)\n\}', source, re.S).group(1))
+        token = "gw_admin_" + os.urandom(32).hex()
+        with tempfile.TemporaryDirectory() as scratch:
+            scratch = Path(scratch)
+            tools, record = scratch / "bin", scratch / "record"
+            tools.mkdir()
+            record.mkdir()
+            (scratch / "command").write_text(command)
+            for name in ("sh", "cat"):
+                (tools / name).symlink_to(shutil.which(name))
+            # Answers both outputs the documented line reads; EMPTY models a
+            # token output that came back empty (a wrong folder, an old state).
+            (tools / "terraform").write_text(
+                "#!/bin/sh\n"
+                f"[ \"$*\" = 'output -raw admin_token_copy_command' ] && exec cat '{scratch / 'command'}'\n"
+                "[ \"$*\" = 'output -raw admin_token' ] || exit 9\n"
+                f"[ -n \"$EMPTY\" ] || printf %s '{token}'\n")
+            recorder = '#!/bin/sh\nprintf "%s\\n" "$0" "$@" > "$RECORD/argv"\ncat > "$RECORD/stdin"\n'
+            cases = (
+                ("macOS", ["pbcopy"], {}, "pbcopy", ""),
+                ("X11", ["xclip"], {"DISPLAY": ":0"}, "xclip", "-selection clipboard"),
+                ("X11 with an idle Wayland tool", ["wl-copy", "xsel"], {"DISPLAY": ":0"}, "xsel", "--clipboard --input"),
+                ("Wayland", ["wl-copy", "xclip"], {"WAYLAND_DISPLAY": "wayland-0", "DISPLAY": ":0"}, "wl-copy", ""),
+                ("WSL", ["clip.exe"], {}, "clip.exe", ""),
+                ("X11 tool without a display", ["xclip"], {}, None, "no clipboard tool"),
+                ("none", [], {}, None, "no clipboard tool"),
+                ("SSH", ["pbcopy"], {"SSH_CONNECTION": "192.0.2.1 50000 192.0.2.2 22"}, None, "over SSH"),
+                ("empty output", ["pbcopy"], {"EMPTY": "1"}, None, "no token read"),
+            )
+            for case, present, env, tool, expected in cases:
+                with self.subTest(case):
+                    for stale in list(tools.glob("*")):
+                        if stale.name not in ("sh", "cat", "terraform"):
+                            stale.unlink()
+                    for stale in record.glob("*"):
+                        stale.unlink()
+                    for name in present:
+                        (tools / name).write_text(recorder)
+                    for path in tools.glob("*"):
+                        if not path.is_symlink():
+                            path.chmod(0o755)
+                    result = subprocess.run(["sh", "-c", 'eval "$(terraform output -raw admin_token_copy_command)"'],
+                                            capture_output=True, text=True, timeout=30,
+                                            env={"PATH": str(tools), "RECORD": str(record), **env})
+                    self.assertNotIn(token, result.stdout + result.stderr)
+                    if tool:
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                        self.assertEqual((record / "stdin").read_text(), token)
+                        self.assertEqual((record / "argv").read_text().split("\n")[:-1], [str(tools / tool)] + expected.split())
+                    else:
+                        self.assertNotEqual(result.returncode, 0)
+                        self.assertIn(expected, result.stderr)
+                        self.assertFalse((record / "stdin").exists(), "a clipboard tool ran")
 
     def test_providers_pinned_and_locked(self):
         versions = dict(re.findall(r'source\s*=\s*"hashicorp/([a-z]+)"\s*\n\s*version\s*=\s*"([^"]+)"', (MODULE / "versions.tf").read_text()))

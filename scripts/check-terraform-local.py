@@ -606,7 +606,10 @@ class Check:
         steps = self.terraform("output", "-raw", "next_steps").stdout
         if f"The gateway answers at http://localhost:{self.local_port}" not in steps or "run terraform apply again" not in steps:
             raise Failure(f"next_steps does not say where the gateway answers and how to restart the forward: {steps[:600]}")
-        self.ok("port_forward_command names the run's kubeconfig; next_steps gives the URL, the sign-in and how to restart the forward")
+        copy = self.outputs["admin_token_copy_command"]["value"]
+        if not copy.startswith("terraform output -raw admin_token | sh -c ") or copy not in steps:
+            raise Failure(f"next_steps does not give the copy command of the admin token: {steps[:600]}")
+        self.ok("port_forward_command names the run's kubeconfig; next_steps gives the URL, the token's copy command and how to restart the forward")
 
     def http(self, method, url, body=None, headers=None, timeout=30):
         request = urllib.request.Request(url, method=method,

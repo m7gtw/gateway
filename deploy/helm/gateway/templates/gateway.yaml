@@ -77,10 +77,15 @@ spec:
         {{- with .Values.podLabels }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
-      {{- if or (not .Values.gateway.existingConfigMap) .Values.podAnnotations }}
+      {{- if or (not .Values.gateway.existingConfigMap) .Values.podAnnotations .Values.gateway.adminToken.generate }}
       annotations:
         {{- if not .Values.gateway.existingConfigMap }}
         checksum/config: {{ $config | sha256sum }}
+        {{- end }}
+        {{- if .Values.gateway.adminToken.generate }}
+        # A new generated token (its Secret deleted, then an upgrade) rolls
+        # the Pods: they read its hash only when they start.
+        checksum/admin-token: {{ include "gateway.adminToken" . | sha256sum | sha256sum }}
         {{- end }}
         {{- with .Values.podAnnotations }}
         {{- toYaml . | nindent 8 }}
@@ -142,6 +147,7 @@ spec:
             - {name: GATEWAY_POD_NAME, valueFrom: {fieldRef: {fieldPath: metadata.name}}}
             - {name: GATEWAY_POD_NAMESPACE, valueFrom: {fieldRef: {fieldPath: metadata.namespace}}}
             {{- include "gateway.databaseEnv" . | nindent 12 }}
+            {{- include "gateway.adminTokenEnv" . | nindent 12 }}
             {{- if .Values.analyticsStore.bundled.enabled }}
             # The chart's ClickHouse user; its password is
             # GATEWAY_ANALYTICS_STORE_PASSWORD in gateway.existingSecret.

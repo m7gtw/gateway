@@ -95,3 +95,28 @@ Turn features.metrics_auth on and scrape with a metrics:read key
 {{- end }}
 {{- end }}
 {{- end }}
+{{- /*
+gateway.adminToken.generate: how to sign in for the first time without the
+token ever reaching the terminal. kubectl decodes the Secret's value and pipes
+it to the first clipboard tool found; nothing prints it.
+*/ -}}
+{{- if .Values.gateway.adminToken.generate }}
+
+Sign in to the console. The chart generated the administrator token into the
+Secret {{ include "gateway.adminTokenSecret" . }}. Copy it to the clipboard without printing it:
+
+  kubectl -n {{ .Release.Namespace }} get secret {{ include "gateway.adminTokenSecret" . }} -o go-template='{{ "{{" }}.data.token | base64decode{{ "}}" }}' | sh -c 'IFS= read -r v; [ -n "$v" ] || { echo "no token read" >&2; exit 1; }; [ -z "$SSH_CONNECTION$SSH_TTY" ] || { echo "over SSH the clipboard would be the remote one: read the token instead" >&2; exit 1; }; for t in pbcopy wl-copy xclip xsel clip.exe; do case $t in wl-copy) [ -n "$WAYLAND_DISPLAY" ] || { t=; continue; };; xclip|xsel) [ -n "$DISPLAY" ] || { t=; continue; };; esac; command -v $t >/dev/null 2>&1 && break; t=; done; case $t in xclip) set -- -selection clipboard;; xsel) set -- --clipboard --input;; "") echo "no clipboard tool: pbcopy, wl-copy, xclip, xsel or clip.exe" >&2; exit 1;; *) set --;; esac; printf %s "$v" | $t "$@"'
+
+On Windows PowerShell:
+
+  kubectl -n {{ .Release.Namespace }} get secret {{ include "gateway.adminTokenSecret" . }} -o go-template='{{ "{{" }}.data.token | base64decode{{ "}}" }}' | Set-Clipboard
+
+Then reach the console, for example with
+
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "gateway.fullname" . }} 8080:{{ .Values.service.port }}
+
+open http://localhost:8080/ui/ and paste the token. Over SSH or without a
+clipboard tool, run the kubectl part alone to read it. Then create a named
+administrator and turn the shared token sign-in off:
+https://m7gtw.com/docs/features/console/#turn-off-the-shared-token-sign-in
+{{- end }}

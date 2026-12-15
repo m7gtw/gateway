@@ -120,6 +120,7 @@ spec:
           env:
             - {name: GATEWAY_CONFIG, value: /etc/gateway/gateway.yaml}
             {{- include "gateway.databaseEnv" . | nindent 12 }}
+            {{- include "gateway.adminTokenEnv" . | nindent 12 }}
             {{- with .Values.extraEnv }}
             {{- toYaml . | nindent 12 }}
             {{- end }}

@@ -90,6 +90,22 @@
           "type": "string",
           "minLength": 1
         },
+        "adminToken": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "generate"
+          ],
+          "properties": {
+            "generate": {
+              "type": "boolean"
+            },
+            "sha256Env": {
+              "type": "string",
+              "pattern": "^$|^[A-Za-z_][A-Za-z0-9_]*$"
+            }
+          }
+        },
         "otlpLogsEndpoint": {
           "type": "string"
         },
