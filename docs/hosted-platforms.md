@@ -128,7 +128,7 @@ In Google Cloud Shell, Terraform and the CLI are already there and signed in: `h
 | `project` | none, required | The project that receives every resource |
 | `region` | `us-central1` | The region of the service, the database and the image repository |
 | `name` | `m7gtw` | The prefix of every resource name |
-| `gateway_version` | `0.1.8` | The released version to run |
+| `gateway_version` | `0.1.9` | The released version to run |
 | `openai_api_key` | `unset` | Your OpenAI key, from `TF_VAR_openai_api_key` |
 | `database_tier` | `db-f1-micro` | The Cloud SQL machine; the default has no availability SLA |
 | `database_disk_gb` | `10` | The database disk; it grows by itself |
@@ -163,7 +163,7 @@ sh ../verify.sh "$(terraform output -raw url)"
 | `subscription_id` | none, required | The subscription that receives the resource group |
 | `location` | `eastus2` | The Azure region |
 | `name` | `m7gtw` | The resource group and the prefix of every name; the database server's name is global to Azure |
-| `gateway_version` | `0.1.8` | The released version to run |
+| `gateway_version` | `0.1.9` | The released version to run |
 | `openai_api_key` | `unset` | Your OpenAI key, from `TF_VAR_openai_api_key` |
 | `database_sku` | `B_Standard_B1ms` | The database machine; the default is burstable |
 | `database_storage_mb` | `32768` | The database storage |
@@ -196,7 +196,7 @@ sh ../verify.sh "$(terraform output -raw url)"
 | --- | --- | --- |
 | `region` | `us-east-1` | The AWS region of the service and the database |
 | `name` | `m7gtw` | The prefix of every resource name |
-| `gateway_version` | `0.1.8` | The released version to run |
+| `gateway_version` | `0.1.9` | The released version to run |
 | `openai_api_key` | `unset` | Your OpenAI key, from `TF_VAR_openai_api_key` |
 | `database_instance_class` | `db.t4g.micro` | The database machine; the default is burstable |
 | `database_storage_gb` | `20` | The database storage |

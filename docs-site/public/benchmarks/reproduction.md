@@ -792,7 +792,7 @@ c31ba2156e37be0e2d8fd13a781fbf62754b4ca529f06571d0c23a2484d41356  result_m7gtw-0
 | LiteLLM · Python | `v1.98.0` | 8 | 8 | 2026-10-30 13:17:04 UTC | 461,215 req/s (-7.6%) |
 | Bifrost | `v1.6.11` | 6 (+1 untestable) | 6 | 2026-10-30 16:46:24 UTC | 459,016 req/s (-8.0%) |
 | Portkey | `1.15.2` | 8 | 8 | 2026-10-30 18:12:08 UTC | 462,182 req/s (-7.3%) |
-| GoModel | `0.1.82` | 8 | 8 | 2026-10-30 20:29:34 UTC | 463,124 req/s (-7.1%) |
+| GoModel | `0.1.92` | 8 | 8 | 2026-10-30 20:29:34 UTC | 463,124 req/s (-7.1%) |
 | One-API | `v0.6.10` | 1 (+1 untestable) | 1 | 2026-10-30 22:33:19 UTC | 469,917 req/s (-5.7%) |
 
 ## Served cells
@@ -1295,7 +1295,7 @@ Every served cell of every entrant. Translation cells (the client and the upstre
 | anthropic → anthropic | 124.2 | 244.1 | 250.1 | 140.1 | +0.98 | no |
 | anthropic → bedrock | 124.1 | 244.8 | 252.5 | 141.0 | +1.10 | no |
 
-### GoModel `0.1.82`
+### GoModel `0.1.92`
 
 | Cell | Translation verified | Added p50 (µs) | Added p99 (µs) | Gateway p99 at c=1 (µs) | Direct p99 at c=1 (µs) | CPU per request (µs) | Core utilisation | Window rate (req/s) |
 |---|---|---|---|---|---|---|---|---|

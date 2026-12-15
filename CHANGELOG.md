@@ -4,6 +4,8 @@ Every notable change to m7gtw, in the [Keep a Changelog](https://keepachangelog.
 
 ## [Unreleased]
 
+## [0.1.9] - 2026-12-14
+
 ### Added
 
 - **First sign-in without reading a secret.** The installers that generate the console administrator's token (Compose, Terraform, Helm with the new option, the release binary's page) now never print it, and end with the console's address, where the token lives, and a way to copy it to the clipboard on the clipboard tool's standard input (`pbcopy`, `wl-copy`, `xclip`, `xsel` or `clip.exe`), never in an argument or a log. Docker Compose: the new `python3 scripts/console-sign-in.py --target docker`, run after the start, prints the summary and, in a terminal, offers to copy the token and to open the console; over SSH, without a terminal or without a clipboard tool it only names the token's file. Terraform on a local Kubernetes: the new output `admin_token_copy_command`, which `next_steps` prints. Helm: the new value `gateway.adminToken.generate` (default `false`) makes the chart generate the token into the Secret `<release>-gateway-admin-token`, kept across upgrades, and its notes print a command that copies it. Release binary: the install page gives the copy line for `admin.token`. While a session is the shared admin token's (`bootstrap_admin`), the console shows a warning on every page that asks for a named administrator and `admin.token_login: false`, and links to how. Compose still publishes the gateway on `127.0.0.1` only; the new `GATEWAY_BIND_ADDRESS` opts in to another address, such as `0.0.0.0`. The login lockout, the setup token of the hosted platforms and the admin token as recovery are unchanged ([first sign-in](https://m7gtw.com/docs/features/console/#first-sign-in), [post](https://m7gtw.com/blog/first-sign-in-without-reading-a-secret/)).
@@ -200,7 +202,8 @@ Every notable change to m7gtw, in the [Keep a Changelog](https://keepachangelog.
 - Community Edition under the Apache License 2.0; the Enterprise Edition (the code under `ee/`) under the m7gtw Enterprise License, with a licence key in production ([editions](https://m7gtw.com/docs/operate/editions/)).
 - A multi-platform container image (linux/amd64 and linux/arm64), signed keyless with its SBOM and build provenance attested, and the Helm chart at the same version ([verifying a release image](https://m7gtw.com/docs/operate/operations/#verifying-a-release-image)).
 
-[Unreleased]: https://github.com/m7gtw/gateway/compare/v0.1.8...HEAD
+[Unreleased]: https://github.com/m7gtw/gateway/compare/v0.1.9...HEAD
+[0.1.9]: https://github.com/m7gtw/gateway/compare/v0.1.8...v0.1.9
 [0.1.8]: https://github.com/m7gtw/gateway/compare/v0.1.7...v0.1.8
 [0.1.7]: https://github.com/m7gtw/gateway/compare/v0.1.6...v0.1.7
 [0.1.6]: https://github.com/m7gtw/gateway/compare/v0.1.5...v0.1.6

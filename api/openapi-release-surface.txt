@@ -1,7 +1,7 @@
 # The API contract of the last public release: the lines
 # TestAPIContractAgainstRelease (api/release_contract_test.go) compares.
 # Refreshed when a release is published (RELEASED.md).
-# release: 0.1.8
+# release: 0.1.9
 DELETE /api/v1/admin/access-groups/{id}
 DELETE /api/v1/admin/access-groups/{id} parameter header:X-CSRF-Token
 DELETE /api/v1/admin/access-groups/{id} parameter path:id
