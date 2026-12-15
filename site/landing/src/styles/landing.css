@@ -433,7 +433,7 @@ html[data-motion="off"] .c-aur i,html[data-motion="off"] .c-pk{animation-play-st
 .c-hero-lead{font-size:19px;color:var(--tx2);margin:28px 0 0}
 /* The development notice: a quiet outlined line above the eyebrow, in the
    page's own text and line tokens, so it reads in both themes. */
-.c-dev{width:fit-content;max-width:100%;margin:0 0 20px;padding:8px 14px;border:1px solid var(--ln2);border-radius:999px;font-size:13px;line-height:1.4;color:var(--tx2)}
+.c-dev{width:fit-content;max-width:100%;margin:0 0 20px;padding:8px 14px;border:1px solid var(--ln2);border-radius:16px;font-size:13px;line-height:1.4;color:var(--tx2)}
 .c-dev a{color:var(--pri)}
 .c-hero-cta{display:flex;flex-wrap:wrap;gap:12px;margin-top:40px}
 /* the tour link stands out: a round brand play button and the label */
