@@ -12,7 +12,7 @@ docs:
     href: /docs/start/quickstart/#6-open-the-console
   - title: Turn off the shared token sign-in
     href: /docs/features/console/#turn-off-the-shared-token-sign-in
-draft: true
+draft: false
 ---
 
 The first time you open the m7gtw console, you need the administrator token the installer generated. Until now the Quickstart asked you to print it from a file and paste it. A token printed in a terminal stays in its scrollback, in a recording of the session and sometimes in a shared screen.
@@ -48,3 +48,5 @@ The admin token is shared: whoever holds it is an administrator, and the audit r
 While you are signed in with it, every page of the console shows a warning. It asks you to create a named administrator in **Console users** and then to set `admin.token_login: false`, and links to the steps. There is no dismiss button: the warning ends when no session of the shared token can exist.
 
 Nothing else about sign-in changes. The lockout after failed sign-ins, the setup token of the hosted platforms and the admin token as a recovery path work as before.
+
+Shipped in [m7gtw 0.1.9](https://github.com/m7gtw/gateway/releases/tag/v0.1.9).

@@ -1,6 +1,6 @@
 {
- "version": "0.1.8",
- "commit": "dc0ffa66985b8ea553d12d3bb214b771edf48223",
+ "version": "0.1.9",
+ "commit": "6640450abf32a3d6d58ab6a7aa51e4b00204b55f",
  "flags": [
   "a2a_agents",
   "access_group_management",

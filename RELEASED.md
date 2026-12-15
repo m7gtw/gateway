@@ -4,6 +4,31 @@ What each published version shipped: the image digests, the chart version, the d
 
 From the release after 0.0.1, each release also attaches the gateway as one executable for Linux, macOS and Windows (amd64 and arm64) to its GitHub page, with `SHA256SUMS`, keyless signatures and build provenance: see [install from a release binary](https://m7gtw.com/docs/start/install-binary/).
 
+## 0.1.9 (2026-12-14)
+
+Upgrade from 0.1.8 (or an earlier 0.1.x) by changing the image tag (or the chart version) to `0.1.9`. This release changes the installers' first sign-in and the console's warning for the shared admin token: no migrations, no new flags and no API change. The Helm value `gateway.adminToken.generate` is off by default.
+
+| Item | Value |
+| --- | --- |
+| Tag and commit | `v0.1.9` on commit `6640450` |
+| Image | `ghcr.io/m7gtw/gateway:0.1.9`, linux/amd64 and linux/arm64 |
+| Index digest | `sha256:b48d42878963192967d411dfc533a1e49a9b8c1a301c1aaa42c2f5f07118333b` |
+| Platform digests | linux/amd64 `sha256:3d294de9b5d072061a55e8acbdd3aa62bd35dcdcca3b01cb31e1451050b1ea56`, linux/arm64 `sha256:e98514e9f6d6c1967b34ed558406414700caba0eae756239a3fbcaf3f89b7446` |
+| Signature | keyless; certificate identity `https://github.com/m7gtw/gateway/.github/workflows/release.yml@refs/tags/v0.1.9`, OIDC issuer `https://token.actions.githubusercontent.com` |
+| Attestations | CycloneDX SBOM on each platform manifest, SLSA build provenance on the index and on each executable |
+| Helm chart | `oci://ghcr.io/m7gtw/charts/gateway`, version `0.1.9` (digest `sha256:ba62643eb8b91e984b829a9eea6fd4cc6bfc257488ce14ec342ec0f9a689fd82`) |
+| Executables | six archives, the OpenAPI document and the SBOM on the [release page](https://github.com/m7gtw/gateway/releases/tag/v0.1.9); `SHA256SUMS` SHA-256 `28d243b2593059f6d0c74e06c676a0dcc777bc6161a2bdb4d81daf89aac5e9a5`, signed keyless |
+| Database schema | no migration |
+| Gates | pull request run [49438688947](https://github.com/m7gtw/gateway/actions/runs/49438688947) on commit `6640450`; tag run [49440727497](https://github.com/m7gtw/gateway/actions/runs/49440727497) |
+
+```sh
+cosign verify \
+  --certificate-identity https://github.com/m7gtw/gateway/.github/workflows/release.yml@refs/tags/v0.1.9 \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  -a org.opencontainers.image.version=0.1.9 \
+  ghcr.io/m7gtw/gateway@sha256:b48d42878963192967d411dfc533a1e49a9b8c1a301c1aaa42c2f5f07118333b
+```
+
 ## 0.1.8 (2026-12-14)
 
 Upgrade from 0.1.7 (or an earlier 0.1.x) by changing the image tag (or the chart version) to `0.1.8`: the gateway applies migrations 448 to 457 at start, which add tables, nullable columns and `NOT VALID` checks without rewriting or scanning a table. A rollback to an older binary needs the backup taken before the upgrade. Every new feature of this release is off by default.
