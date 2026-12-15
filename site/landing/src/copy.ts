@@ -48,6 +48,10 @@ export const COPY = {
   },
   hero: {
     eyebrow: "Self-hosted AI gateway",
+    // Sets expectations while the console, defaults and APIs still change
+    // between releases; removed when the API is declared stable.
+    notice: "In active development: the console, defaults and APIs still change between releases.",
+    noticeLink: "Change log",
     title: "All your AI traffic, in plain sight.",
     lead: "One OpenAI-compatible API for every provider: routing, budgets, guardrails and costed traces, on your own infrastructure.",
     primary: "Run the quickstart",

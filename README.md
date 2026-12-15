@@ -4,6 +4,9 @@
 
 <p align="center"><strong>A self-hosted AI gateway with its own console.</strong></p>
 
+> [!NOTE]
+> **In active development.** m7gtw runs today, and its console, defaults and APIs still change between releases. Pin a version and read the [change log](CHANGELOG.md) before you upgrade.
+
 <p align="center"><a href="https://github.com/m7gtw/gateway/actions/workflows/ci.yml"><img src="https://github.com/m7gtw/gateway/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a> <a href="https://github.com/m7gtw/gateway/actions/workflows/codeql.yml"><img src="https://github.com/m7gtw/gateway/actions/workflows/codeql.yml/badge.svg?branch=main" alt="CodeQL"></a> <a href="https://scorecard.dev/viewer/?uri=github.com/m7gtw/gateway"><img src="https://api.scorecard.dev/projects/github.com/m7gtw/gateway/badge" alt="OpenSSF Scorecard"></a></p>
 
 m7gtw is written in Go and runs on your own infrastructure. Your apps and agents call one gateway, in the OpenAI, Anthropic or Gemini format or over MCP, A2A and AG-UI, and m7gtw routes each call to a model provider, a tool server or an agent. It handles cost, budgets, guardrails, evals and traces along the way, and keeps its records in your PostgreSQL. No request passes through our servers.

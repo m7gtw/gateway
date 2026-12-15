@@ -431,6 +431,10 @@ html[data-motion="off"] .c-aur i,html[data-motion="off"] .c-pk{animation-play-st
 .c-hero-tx{flex:1.3 1 420px;min-width:0}
 .c-h1{font-size:82px;margin-top:24px}
 .c-hero-lead{font-size:19px;color:var(--tx2);margin:28px 0 0}
+/* The development notice: a quiet outlined line above the eyebrow, in the
+   page's own text and line tokens, so it reads in both themes. */
+.c-dev{width:fit-content;max-width:100%;margin:0 0 20px;padding:8px 14px;border:1px solid var(--ln2);border-radius:999px;font-size:13px;line-height:1.4;color:var(--tx2)}
+.c-dev a{color:var(--pri)}
 .c-hero-cta{display:flex;flex-wrap:wrap;gap:12px;margin-top:40px}
 /* the tour link stands out: a round brand play button and the label */
 .c-hero-tour{display:flex;width:fit-content;align-items:center;gap:14px;min-height:48px;margin-top:22px;font:600 16px var(--font-body);color:var(--tx);text-decoration:none}
@@ -697,7 +701,10 @@ body{overflow-x:clip}
 .c-lead,#features .c-lead{font-size:16px;margin-top:12px}
 .c-mt44{margin-top:24px}
 .c-note{margin-top:12px}
-.c-ey,.c-h2,.c-lead,.c-hero-lead,.c-h1{text-align:center;margin-left:auto;margin-right:auto}
+.c-ey,.c-h2,.c-lead,.c-hero-lead,.c-h1,.c-dev{text-align:center;margin-left:auto;margin-right:auto}
+/* The console is desktop-first; on a phone the notice would push the page past
+   its height budget (mobile.spec.mjs), so it shows on wider screens only. */
+.c-dev{display:none}
 .c-hero-cta,.c-dib,.c-mailrow{justify-content:center}
 .c-hero-tour{margin-left:auto;margin-right:auto}
 /* Hero: the two buttons share a row where they fit; a smaller m7, inside the screen. */
