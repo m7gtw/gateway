@@ -715,9 +715,13 @@ jobs:
           RELEASE_BINARIES_GOARCH: ${{ matrix.arch }}
         run: |
           test "$(git rev-parse HEAD^{tree})" = "$TREE"
+          # The console is built once, by the first target: the next two embed
+          # the same web/dist, built from this tree in this job.
+          skip_ui=0
           for goos in linux darwin windows; do
             candidate="$RUNNER_TEMP/candidate-$goos"
-            RELEASE_BINARIES_GOOS=$goos scripts/build-release-binaries.sh "$candidate/payload" "$RELEASE_VERSION"
+            GATEWAY_SKIP_UI_BUILD=$skip_ui RELEASE_BINARIES_GOOS=$goos scripts/build-release-binaries.sh "$candidate/payload" "$RELEASE_VERSION"
+            skip_ui=1
             (
               cd "$candidate/payload"
               printf '%s\n' "$RELEASE_VERSION" > version

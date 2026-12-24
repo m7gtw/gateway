@@ -20,7 +20,9 @@
 # build, placed for the build and restored after, as in
 # scripts/build-release-image.sh. RELEASE_BINARIES_ALLOW_MODIFIED=1 lets a
 # local rehearsal build a modified tree; the executables say so.
-# GATEWAY_SKIP_UI_BUILD=1 reuses an existing web/dist (rehearsals only).
+# GATEWAY_SKIP_UI_BUILD=1 reuses an existing web/dist: rehearsals, and the
+# second and third targets of one CI job, whose first target built it from
+# the same tree.
 #
 # The release build splits in two steps, so its jobs end within minutes (all
 # six at once took eight to ten minutes on a 4-vCPU runner):
