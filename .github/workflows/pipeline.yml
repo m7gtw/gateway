@@ -101,7 +101,7 @@ jobs:
           # The static stage (whole-tree rules, documentation, OpenAPI,
           # manifests, workflow lint, Go analyses) runs on every change; the
           # Go round and the PostgreSQL tests when a change can reach Go.
-          gate = [{"part": f"static {k}/2", "stage": "static", "shard": f"{k}/2"} for k in (1, 2)]
+          gate = [{"part": f"static {k}/3", "stage": "static", "shard": f"{k}/3"} for k in (1, 2, 3)]
           if go_needed:
               gate += [{"part": f"unit {k}/2", "stage": "go", "shard": f"{k}/2"} for k in (1, 2)]
               gate += [{"part": f"postgres {k}/5", "stage": "postgres", "shard": f"{k}/5"} for k in range(1, 6)]
@@ -258,13 +258,15 @@ jobs:
   go:
     name: Gate ${{ matrix.part }}
     # The repository's own proven gate stages (scripts/quality-gate.sh): the
-    # static stage in two, the Go round in two and the PostgreSQL packages in
+    # static stage in three, the Go round in two and the PostgreSQL packages in
     # five, each inside its owned test services (TLS, users, the price
     # fixtures) with the network denied. A plain postgres service misses what
     # those tests need.
     needs: [plan, supply-chain]
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    # A cold run (no cache yet: the security tools build from source) takes
+    # about 9 minutes; the limit only stops a hung job.
+    timeout-minutes: 20
     permissions:
       contents: read # check out the source and locked inputs
     strategy:
@@ -290,8 +292,8 @@ jobs:
         name: Go build cache (restore)
         # One cache per job, keyed by the module sums and the commit, falling
         # back to the newest one main saved: a pull request recompiles only
-        # the packages it changed. Only a push to main saves it; a pull
-        # request only restores what a passed push wrote.
+        # the packages it changed. Only a push to main saves it (unless the
+        # run was cancelled); a pull request only restores.
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -323,6 +325,14 @@ jobs:
       - name: Pinned security tools
         if: matrix.stage == 'static' && steps.security-tools.outputs.cache-hit != 'true'
         run: scripts/install-security-tools.sh
+      # Saved as soon as they are installed (each archive and module is checked
+      # against the lock), so a gate failure later does not leave every run cold.
+      - name: Pinned security tools (save)
+        if: matrix.stage == 'static' && matrix.shard == '1/3' && github.event_name == 'push' && steps.security-tools.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/m7gtw-tooling/bin
+          key: ${{ steps.security-tools.outputs.cache-primary-key }}
       - name: Test service images (pinned by digest)
         if: matrix.stage == 'postgres'
         run: |
@@ -344,19 +354,15 @@ jobs:
           GATEWAY_PARITY_BASE_REF: ${{ github.event.pull_request.base.sha }}
         run: scripts/quality-gate.sh public
       - name: Go build cache (save)
-        if: github.event_name == 'push' && steps.go-build-cache.outputs.cache-hit != 'true'
+        # A failed gate still compiled what it could: the build cache is
+        # content-addressed, so a later run reuses only matching entries.
+        if: ${{ !cancelled() && github.event_name == 'push' && steps.go-build-cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cache/go-build
             ~/.cache/staticcheck
           key: ${{ steps.go-build-cache.outputs.cache-primary-key }}
-      - name: Pinned security tools (save)
-        if: matrix.stage == 'static' && matrix.shard == '2/2' && github.event_name == 'push' && steps.security-tools.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/m7gtw-tooling/bin
-          key: ${{ steps.security-tools.outputs.cache-primary-key }}
 
   console:
     name: Console (typecheck, unit tests, build)

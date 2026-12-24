@@ -51,7 +51,7 @@ fi
 # (GATEWAY_GATE_STAGES, below): the public CI splits the Go round with
 # go-test-shards.py --shard, the PostgreSQL step with
 # gateway-postgres-tests.py --shard, whose tests prove the same, and the
-# static stage in two by section (static_shard_wanted, below).
+# static stage in three by section (static_shard_wanted, below).
 shard="${GATEWAY_GATE_SHARD:-}"
 if [ -n "$shard" ]; then
   if [ "$mode" = release ]; then
@@ -79,8 +79,8 @@ if [ -n "$shard" ]; then
       go | postgres) ;;
       static)
         case "$shard" in
-          1/2 | 2/2) ;;
-          *) echo 'GATEWAY_GATE_SHARD splits the static stage in two: 1/2 or 2/2' >&2; exit 2 ;;
+          1/3 | 2/3 | 3/3) ;;
+          *) echo 'GATEWAY_GATE_SHARD splits the static stage in three: 1/3, 2/3 or 3/3' >&2; exit 2 ;;
         esac
         ;;
       *) echo 'GATEWAY_GATE_SHARD splits the fast gate only with GATEWAY_GATE_STAGES=static, go or postgres' >&2; exit 2 ;;
@@ -184,11 +184,11 @@ stage_wanted() {
   case " $stages " in *" $stage_name "*) return 0 ;; esac
   return 1
 }
-# The static stage in two CI jobs (GATEWAY_GATE_STAGES=static with
-# GATEWAY_GATE_SHARD 1/2 or 2/2): 2/2 runs the Go analyses, which compile
-# (Go static checks, timeout policy, dead code, deprecated API: about eight
-# of the stage's thirteen minutes on a cold cache), 1/2 every other section.
-# Each section runs in one shard, whole, so both still record and reuse.
+# The static stage in three CI jobs (GATEWAY_GATE_STAGES=static with
+# GATEWAY_GATE_SHARD 1/3, 2/3 or 3/3): 3/3 the deprecated-API analysis alone
+# (about three minutes on a cold cache), 2/3 the other Go analyses, which
+# compile (Go static checks, timeout policy, dead code: about two), 1/3 every
+# other section (about four). Each section runs in one shard, whole.
 # The package group in two CI jobs: 1/2 the module checksums, go vet, the
 # hot-path guards and the SDK compatibility (about three minutes), 2/2 the
 # load profile and the packages (about four). Each section runs whole in one.
@@ -204,8 +204,9 @@ static_shard_wanted() {
   [ "$stages" = static ] && [ -n "$shard" ] || return 0
   case "$1" in
     'console dependencies' | 'console build') return 0 ;;
-    'Go static checks' | 'timeout policy' | 'dead code' | 'deprecated API') [ "$shard" = 2/2 ] ;;
-    *) [ "$shard" = 1/2 ] ;;
+    'deprecated API') [ "$shard" = 3/3 ] ;;
+    'Go static checks' | 'timeout policy' | 'dead code') [ "$shard" = 2/3 ] ;;
+    *) [ "$shard" = 1/3 ] ;;
   esac
 }
 in_group() {
