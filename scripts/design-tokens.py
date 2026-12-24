@@ -725,5 +725,95 @@ def main(argv=None):
     return 1 if errors else 0
 
 
+def _self_test():
+    import contextlib
+    import io
+    import json
+    from pathlib import Path
+    import shutil
+    import tempfile
+    import unittest
+
+    ROOT = Path(__file__).resolve().parent.parent
+
+    tokens_module = sys.modules[__name__]
+
+    COPIED = (
+        "design-tokens/tokens.json",
+        "web/src/*.css",
+        "web/src/*.tsx",
+        "web/src/*.ts",
+        "web/src/m7/*.ts",
+        "internal/config/branding.go",
+        "web/index.html",
+        "web/package.json",
+        "docs-site/src/styles/*.css",
+        "docs-site/src/components/*.astro",
+        "docs-site/astro.config.mjs",
+        "docs-site/package.json",
+        "docs-site/public/favicon.svg",
+        "docs/images/brand/*.svg",
+        "docs/design-system/*.md",
+    )
+
+    class Checkout:
+        """A private copy of every file the check reads, so a test can break one."""
+
+        def __enter__(self):
+            self.dir = tempfile.TemporaryDirectory(prefix="design-tokens-")
+            self.root = Path(self.dir.name)
+            for pattern in COPIED:
+                for source in ROOT.glob(pattern):
+                    target = self.root / source.relative_to(ROOT)
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copyfile(source, target)
+            return self
+
+        def __exit__(self, *exc):
+            self.dir.cleanup()
+
+        def edit(self, path, old, new):
+            file = self.root / path
+            text = file.read_text(encoding="utf-8")
+            if old not in text:
+                raise AssertionError(f"{old!r} not in {path}")
+            file.write_text(text.replace(old, new, 1), encoding="utf-8")
+
+        def tokens(self, change):
+            file = self.root / "design-tokens/tokens.json"
+            data = json.loads(file.read_text(encoding="utf-8"))
+            change(data)
+            file.write_text(json.dumps(data, indent=2), encoding="utf-8")
+
+        def write(self):
+            with contextlib.redirect_stdout(io.StringIO()):
+                tokens_module.main(["write", "--root", str(self.root)])
+
+        def errors(self):
+            return "\n".join(tokens_module.check(self.root))
+
+    class CheckFailsOnEachDefect(unittest.TestCase):
+
+        def test_repository_is_current(self):
+            self.assertEqual(tokens_module.check(ROOT), [])
+
+        def test_contrast_failure_is_reported(self):
+            with Checkout() as c:
+                c.tokens(lambda d: d["color"]["roles"]["text-faint"].update(light="#9fb0b8"))
+                c.write()
+                self.assertIn("contrast text-faint on bg (light)", c.errors())
+
+    suite = unittest.TestSuite([
+        CheckFailsOnEachDefect('test_contrast_failure_is_reported'),
+        CheckFailsOnEachDefect('test_repository_is_current'),
+    ])
+    return 0 if unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful() else 1
+
+
 if __name__ == "__main__":
+    import sys
+
+    if sys.argv[1:] == ["--self-test"]:
+        raise SystemExit(_self_test())
+
     sys.exit(main())

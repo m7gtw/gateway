@@ -7,8 +7,11 @@ import (
 	"testing"
 )
 
-func TestConfigDocumentDoesNotSilentlyIgnoreFollowingSettings(t *testing.T) {
-	fixtureValidationDatabase(t)
+// TestInvalidConfigurationIsRefusedAtLoad owns contract C1: the gateway's own
+// loader refuses a configuration it cannot honour, naming the setting and
+// never echoing a secret, instead of starting on what it silently dropped.
+func TestInvalidConfigurationIsRefusedAtLoad(t *testing.T) {
+	t.Setenv(DefaultDatabaseURLEnv, "postgres://example.invalid/validation")
 	t.Setenv("CONFIG_LOADER_PROVIDER", "synthetic")
 	t.Setenv("CONFIG_LOADER_HASH", strings.Repeat("ab", 32))
 	base := `version: 1
@@ -31,29 +34,31 @@ models:
         model: upstream-model
 `
 	file := filepath.Join(t.TempDir(), "config.yaml")
-	write := func(text string) {
+	load := func(text string) error {
 		t.Helper()
 		if err := os.WriteFile(file, []byte(text), 0600); err != nil {
 			t.Fatal(err)
 		}
+		_, err := Load(file)
+		return err
 	}
-	write(base)
-	if _, err := Load(file); err != nil {
-		t.Fatal(err)
+	if err := load(base); err != nil {
+		t.Fatalf("the valid configuration is refused: %v", err)
 	}
-	write(strings.Replace(base, "    team: platform\n", "", 1))
-	if _, err := Load(file); err == nil || !strings.Contains(err.Error(), "keys[0].team") {
-		t.Fatalf("teamless YAML key: %v", err)
-	}
-	for _, extra := range []string{"---\nnetwork:\n  request_timeout: 0s\n", "---\n", "---\nproviders: [malformed"} {
-		write(base + extra)
-		if _, err := Load(file); err == nil {
-			t.Fatal("ignored a second configuration document")
+	for name, tc := range map[string]struct{ text, want string }{
+		"a key without its team":          {strings.Replace(base, "    team: platform\n", "", 1), "keys[0].team"},
+		"a misspelt setting":              {base + "network:\n  request_timout: 30s\n", ""},
+		"a flag without its prerequisite": {base + "features: {span_store: false, trace_explorer: true}\n", "trace_explorer requires span_store"},
+		"a second document":               {base + "---\nnetwork:\n  request_timeout: 0s\n", ""},
+		"an empty second document":        {base + "---\n", ""},
+		"a malformed second document":     {base + "---\nproviders: [malformed", ""},
+	} {
+		if err := load(tc.text); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: loaded with error %v, want a refusal naming %q", name, err, tc.want)
 		}
 	}
-	write(strings.Replace(base, "api_key_env: CONFIG_LOADER_PROVIDER", "api_key_env: sk-not-an-environment-variable", 1))
-	_, err := Load(file)
-	if err == nil || strings.Contains(err.Error(), "sk-not-an-environment-variable") {
-		t.Fatalf("invalid secret reference accepted or disclosed: %v", err)
+	secret := "sk-not-an-environment-variable"
+	if err := load(strings.Replace(base, "api_key_env: CONFIG_LOADER_PROVIDER", "api_key_env: "+secret, 1)); err == nil || strings.Contains(err.Error(), secret) {
+		t.Errorf("a secret in place of its variable name: accepted or echoed: %v", err)
 	}
 }

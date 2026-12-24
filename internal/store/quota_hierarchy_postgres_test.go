@@ -2,6 +2,7 @@ package store
 
 import (
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -358,3 +359,5 @@ func TestQuotaReservationReportsRemainingOnlyWhenAskedPostgres(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func quotaCapDigest(v string) []byte { h := sha256.Sum256([]byte(v)); return h[:] }

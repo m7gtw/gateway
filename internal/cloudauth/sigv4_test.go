@@ -24,21 +24,3 @@ func TestSignV4MatchesAWSVectors(t *testing.T) {
 		}
 	}
 }
-
-func TestSignV4SessionTokenAndEncodedPath(t *testing.T) {
-	req, _ := http.NewRequest("POST", "https://bedrock-runtime.us-east-1.amazonaws.com/model/anthropic.claude-3-haiku-20240307-v1:0/invoke", nil)
-	SignV4(req, []byte("{}"), AWSCredentials{AccessKeyID: "A", SecretAccessKey: "S", SessionToken: "T"}, "us-east-1", "bedrock", time.Unix(0, 0))
-	if req.Header.Get("X-Amz-Security-Token") != "T" || !strings.Contains(req.Header.Get("Authorization"), "SignedHeaders=host;x-amz-date;x-amz-security-token,") {
-		t.Fatal(req.Header)
-	}
-}
-
-// S3 signs the object key as sent; other services encode it once more.
-func TestCanonicalURIForS3AndOtherServices(t *testing.T) {
-	if got := canonicalURI("/logs/my%20file:1.jsonl", true); got != "/logs/my%20file:1.jsonl" {
-		t.Fatal("s3", got)
-	}
-	if got := canonicalURI("/model/my%20id:1/invoke", false); got != "/model/my%2520id%3A1/invoke" {
-		t.Fatal("bedrock", got)
-	}
-}

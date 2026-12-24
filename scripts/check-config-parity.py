@@ -49,7 +49,7 @@ with origin/main) unless a commit since the base explains it in a
 'Parity-Baseline-Growth: <reason>' trailer, and the gate prints each added
 line with the reason. Under GitHub Actions a missing or unresolvable base, a
 base equal to HEAD or a base git cannot read fails the gate. --report prints every gap and exits 0. Static and offline, well under a second;
-scripts/test_check_config_parity.py proves each side fails on a
+The built-in self-test proves each side fails on a
 reintroduced gap.
 """
 import json
@@ -845,5 +845,46 @@ def main(argv):
                                      f"of known work; " + "; ".join(check.notes))
 
 
+def _self_test():
+    import sys
+    import unittest
+    import parameter_gate_fixture as fx  # noqa: E402
+
+    parity = sys.modules[__name__]
+
+    CONFIG = "internal/config/config.go"
+
+    NEW_KEY = fx.replace('URLEnv string `yaml:"url_env"`', 'URLEnv string `yaml:"url_env"`\n\tPoolSize int `yaml:"pool_size"`')
+
+    GAPS = [("api", "cache_backend.pool_size"), ("console", "cache_backend.pool_size")]
+
+    class CheckConfigParity(unittest.TestCase):
+
+        def gaps(self, changes=None, exceptions=()):
+            gaps, stale, _ = parity.check(fx.tree(self, changes), list(exceptions), environ={})
+            return sorted(gaps), stale
+
+        def test_a_tree_in_parity_passes(self):
+            self.assertEqual(self.gaps(), ([], []))
+
+        def test_a_key_in_neither_side_is_reported_on_both(self):
+            self.assertEqual(self.gaps({CONFIG: NEW_KEY}), (GAPS, []))
+
+        ONE = '{\n "api": [\n  "cache_backend.pool_size"\n ],\n "console": [\n  "cache_backend.pool_size"\n ]\n}\n'
+
+        TWO = ONE.replace('"cache_backend.pool_size"\n ],\n "console"', '"cache_backend.pool_size",\n  "cache_backend.weight"\n ],\n "console"')
+
+    suite = unittest.TestSuite([
+        CheckConfigParity('test_a_key_in_neither_side_is_reported_on_both'),
+        CheckConfigParity('test_a_tree_in_parity_passes'),
+    ])
+    return 0 if unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful() else 1
+
+
 if __name__ == "__main__":
+    import sys
+
+    if sys.argv[1:] == ["--self-test"]:
+        raise SystemExit(_self_test())
+
     sys.exit(main(sys.argv[1:]))

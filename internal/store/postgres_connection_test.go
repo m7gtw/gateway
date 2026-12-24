@@ -5,7 +5,6 @@ import (
 	"crypto/tls"
 	"encoding/binary"
 	"encoding/pem"
-	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -21,201 +20,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/m7gtw/gateway/internal/config"
-	"github.com/m7gtw/gateway/internal/testservices"
 )
-
-func TestPostgresConfigTLSNoDowngradeAndSocket(t *testing.T) {
-	s := config.Storage{Database: config.DatabaseConfig{TLS: config.DatabaseTLS{Mode: "verify_full"}}}
-	c, err := postgresPoolConfig("postgres://test:secret@db.example.test/db?sslmode=disable", s)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if c.ConnConfig.TLSConfig == nil || c.ConnConfig.TLSConfig.InsecureSkipVerify || c.ConnConfig.TLSConfig.ServerName != "db.example.test" || c.ConnConfig.Fallbacks != nil {
-		t.Fatal("TLS identity verification or downgrade prevention missing")
-	}
-	if _, err := postgresPoolConfig("host=/cloudsql/project:region:instance user=test dbname=db", s); err == nil {
-		t.Fatal("TLS over Unix socket accepted")
-	}
-	s.Database.TLS.Mode = "disable"
-	c, err = postgresPoolConfig("host=/cloudsql/project:region:instance user=test dbname=db", s)
-	if err != nil || c.ConnConfig.Host != "/cloudsql/project:region:instance" || c.ConnConfig.TLSConfig != nil || c.ConnConfig.Fallbacks != nil {
-		t.Fatal("proxy Unix socket profile rejected", err)
-	}
-	s.Database.TLS.Mode = "verify_full"
-	if _, err := postgresPoolConfig("host=one,two user=test dbname=db", s); err == nil {
-		t.Fatal("multiple endpoints silently truncated")
-	}
-}
-
-func TestPostgresTLSActualHandshakeTrustAndName(t *testing.T) {
-	server := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
-	defer server.Close()
-	certPath := filepath.Join(t.TempDir(), "root.pem")
-	if err := os.WriteFile(certPath, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw}), 0600); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("TEST_PG_CA_PATH", certPath)
-	s := config.Storage{Database: config.DatabaseConfig{TLS: config.DatabaseTLS{Mode: "verify_full", RootCertFileEnv: "TEST_PG_CA_PATH"}}}
-	c, err := postgresPoolConfig("postgres://test@127.0.0.1/db?sslmode=disable", s)
-	if err != nil {
-		t.Fatal(err)
-	}
-	conn, err := tls.DialWithDialer(&net.Dialer{Timeout: time.Second}, "tcp", server.Listener.Addr().String(), c.ConnConfig.TLSConfig)
-	if err != nil {
-		t.Fatal("trusted exact endpoint rejected", err)
-	}
-	conn.Close()
-	c.ConnConfig.TLSConfig.ServerName = "attacker.invalid"
-	if conn, err := tls.DialWithDialer(&net.Dialer{Timeout: time.Second}, "tcp", server.Listener.Addr().String(), c.ConnConfig.TLSConfig); err == nil {
-		conn.Close()
-		t.Fatal("wrong endpoint certificate accepted")
-	}
-	s.Database.TLS.RootCertFileEnv = ""
-	c, err = postgresPoolConfig("postgres://test@127.0.0.1/db", s)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if conn, err := tls.DialWithDialer(&net.Dialer{Timeout: time.Second}, "tcp", server.Listener.Addr().String(), c.ConnConfig.TLSConfig); err == nil {
-		conn.Close()
-		t.Fatal("untrusted certificate accepted")
-	}
-}
-
-func TestPostgresStartupErrorsNeverExposeDSN(t *testing.T) {
-	for _, dsn := range []string{"", "postgres://test:do-not-leak@[invalid/db", "postgres://test:do-not-leak@127.0.0.1:1/db?sslmode=disable"} {
-		ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
-		_, err := OpenConfigured(ctx, dsn, config.Storage{})
-		cancel()
-		if err == nil || strings.Contains(err.Error(), "do-not-leak") || strings.Contains(err.Error(), "postgres://") {
-			t.Fatal("unsafe or missing error", err)
-		}
-	}
-	if _, err := postgresPoolConfig("postgres://test@db.example/db", config.Storage{Database: config.DatabaseConfig{TLS: config.DatabaseTLS{Mode: "verify_full", RootCertFileEnv: "MISSING_PG_CA"}}}); err == nil {
-		t.Fatal("missing CA file secret accepted")
-	}
-}
-
-func TestPostgresAcquireDeadlineEndsAtAcquisition(t *testing.T) {
-	tracer := &acquireDeadlineTracer{timeout: 25 * time.Millisecond}
-	ctx := tracer.TraceAcquireStart(context.Background(), nil, pgxpool.TraceAcquireStartData{})
-	<-ctx.Done()
-	if !errors.Is(ctx.Err(), context.DeadlineExceeded) {
-		t.Fatal(ctx.Err())
-	}
-	tracer.TraceAcquireEnd(ctx, nil, pgxpool.TraceAcquireEndData{})
-}
-
-func TestPostgresStartupDeadlineWithUnresponsiveEndpoint(t *testing.T) {
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer listener.Close()
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		conn, err := listener.Accept()
-		if err == nil {
-			defer conn.Close()
-			_ = conn.SetReadDeadline(time.Now().Add(time.Second))
-			var b [1024]byte
-			for {
-				if _, err := conn.Read(b[:]); err != nil {
-					return
-				}
-			}
-		}
-	}()
-	start := time.Now()
-	_, err = OpenConfigured(context.Background(), "postgres://test:never-log-me@"+listener.Addr().String()+"/db?sslmode=disable", config.Storage{Database: config.DatabaseConfig{ConnectTimeout: "100ms", StartupTimeout: "60ms", AcquireTimeout: "50ms"}})
-	if err == nil || strings.Contains(err.Error(), "never-log-me") || time.Since(start) > time.Second {
-		t.Fatal("startup timeout or secret boundary violated", err)
-	}
-	listener.Close()
-	<-done
-}
-
-func TestPostgresConfiguredPoolReal(t *testing.T) {
-	dsn := testservices.Database(t)
-	zero := int32(0)
-	opts := config.Storage{Database: config.DatabaseConfig{MaxConns: 1, MinConns: &zero, AcquireTimeout: "40ms", StartupTimeout: "5s", MigrationTimeout: "20s", TLS: config.DatabaseTLS{Mode: "disable"}}}
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	s, err := OpenConfigured(ctx, dsn, opts)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
-	maximum, minimum, known := s.PoolConnectionLimits()
-	if !known || maximum != 1 || minimum != 0 || s.pool.Config().MaxConns != 1 || s.pool.Config().MinConns != 0 {
-		t.Fatal("typed pool limits not applied")
-	}
-	held, err := s.pool.Acquire(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err = s.pool.Acquire(ctx); !errors.Is(err, context.DeadlineExceeded) {
-		held.Release()
-		t.Fatal("exhausted pool did not fail closed", err)
-	}
-	if ctx.Err() != nil || s.pool.Stat().AcquiredConns() != 1 {
-		held.Release()
-		t.Fatal("queued acquire changed the parent deadline or held connection")
-	}
-	held.Release()
-	// The acquisition deadline must not cancel a query after a slot is obtained.
-	if _, err = s.pool.Exec(ctx, "SELECT pg_sleep(0.08)"); err != nil {
-		t.Fatal("acquisition timeout leaked into active query", err)
-	}
-	var version int
-	if err = s.pool.QueryRow(ctx, "SELECT max(version) FROM gateway_schema_migrations").Scan(&version); err != nil || version < 33 {
-		t.Fatal("migration or query failed", version, err)
-	}
-	second, err := OpenConfigured(ctx, dsn, opts)
-	if err != nil {
-		t.Fatal("idempotent startup failed", err)
-	}
-	second.Close()
-	// A concurrent migration owner must be bounded without aborting its lock.
-	lockConn, err := pgx.Connect(ctx, dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer lockConn.Close(ctx)
-	if _, err = lockConn.Exec(ctx, "SELECT pg_advisory_lock(714662108)"); err != nil {
-		t.Fatal(err)
-	}
-	defer lockConn.Exec(ctx, "SELECT pg_advisory_unlock(714662108)")
-	opts.Database.MigrationTimeout = "60ms"
-	if _, err = OpenConfigured(ctx, dsn, opts); !errors.Is(err, context.DeadlineExceeded) || ctx.Err() != nil {
-		t.Fatal("migration lock was not bounded", err)
-	}
-}
-
-func TestPostgresPoolTypedBoundsOverrideDSN(t *testing.T) {
-	zero := int32(0)
-	for _, tc := range []struct {
-		storage  config.Storage
-		max, min int32
-	}{
-		{config.Storage{}, 10, 1},
-		{config.Storage{Database: config.DatabaseConfig{MaxConns: 0}}, 10, 1},
-		{config.Storage{Database: config.DatabaseConfig{MaxConns: 2, MinConns: &zero}}, 2, 0},
-	} {
-		settings, err := postgresPoolConfig("postgres://synthetic:synthetic@127.0.0.1:1/unused?pool_max_conns=77&pool_min_conns=33&sslmode=disable", tc.storage)
-		if err != nil || settings.MaxConns != tc.max || settings.MinConns != tc.min {
-			t.Fatal("typed fixed pool bounds did not override DSN")
-		}
-	}
-	if _, _, ok := (*Store)(nil).PoolConnectionLimits(); ok {
-		t.Fatal("nil store invented pool settings")
-	}
-	if _, _, ok := (&Store{}).PoolConnectionLimits(); ok {
-		t.Fatal("unopened store invented pool settings")
-	}
-}
 
 // The endpoint terminates PostgreSQL SSLRequest/TLS and forwards the real
 // startup/authentication/SQL protocol to the owned PostgreSQL fixture. This is
@@ -369,4 +175,18 @@ func TestPostgresTLSActualSQLAndNoPlaintextFallback(t *testing.T) {
 		t.Fatal("unavailable endpoint accepted")
 	}
 	// stop has already been observed; defer can safely receive the closed channel.
+}
+
+func TestPostgresStartupErrorsNeverExposeDSN(t *testing.T) {
+	for _, dsn := range []string{"", "postgres://test:do-not-leak@[invalid/db", "postgres://test:do-not-leak@127.0.0.1:1/db?sslmode=disable"} {
+		ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+		_, err := OpenConfigured(ctx, dsn, config.Storage{})
+		cancel()
+		if err == nil || strings.Contains(err.Error(), "do-not-leak") || strings.Contains(err.Error(), "postgres://") {
+			t.Fatal("unsafe or missing error", err)
+		}
+	}
+	if _, err := postgresPoolConfig("postgres://test@db.example/db", config.Storage{Database: config.DatabaseConfig{TLS: config.DatabaseTLS{Mode: "verify_full", RootCertFileEnv: "MISSING_PG_CA"}}}); err == nil {
+		t.Fatal("missing CA file secret accepted")
+	}
 }

@@ -293,3 +293,11 @@ func TestQuotaCalendarMigrationCancellationAfterDDLRollbackPostgres(t *testing.T
 		t.Fatal("interrupted migration committed partial schema/history")
 	}
 }
+
+func calendarHistoryFixture() calendarLedger {
+	now := time.Date(2026, 11, 12, 12, 0, 0, 0, time.UTC)
+	day, _ := quotaWindow(now, "day")
+	month, _ := quotaWindow(now, "month")
+	held := int64(100)
+	return calendarLedger{ID: strings.Repeat("a", 32), State: "unknown", CreatedAt: now, ReservedUnits: &held, Rate: json.RawMessage(`{"provider_id":"provider"}`), Charges: []quotaCharge{{Subject: "key", SubjectID: "key_id", Dimension: "day", Window: day, Reserved: held}, {Subject: "key", SubjectID: "key_id", Dimension: "month", Window: month, Reserved: held}}}
+}

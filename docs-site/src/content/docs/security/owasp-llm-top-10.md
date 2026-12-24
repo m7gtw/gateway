@@ -99,9 +99,9 @@ A compromised dependency, model file, plugin or tool server runs with the applic
 | `TestWeightsLinkOutsideModelDirsIsRefused` | A symbolic link that escapes the model directories never starts a process |
 | `TestSkillSignatureStates` | A skill is reported as verified only with a valid signature |
 | `TestCatalogReviewDraftApprovalAndArchivePostgres` | A catalog change stays a draft until approved |
-| `scripts/test_check_malicious_packages.py` | A planted malicious npm package, Go module or Python package fails the gate |
-| `scripts/test_check_go_capabilities.py` | A dependency that starts running a program or opening a socket fails the gate until reviewed |
-| `scripts/test_offline_bundle_regression.py` | Archive path and type attacks never pass the bundle's inventory |
+| `scripts/check-malicious-packages.py --self-test` | A planted malicious npm package, Go module or Python package fails the gate |
+| `scripts/check-go-capabilities.py --self-test` | A dependency that starts running a program or opening a socket fails the gate until reviewed |
+| `scripts/offline_bundle.py --self-test` | An oversized manifest or a replacement bootstrap fails bundle verification |
 
 **Stays with you.** The gateway does not verify the weights of a model you download, and it cannot vouch for a provider's own supply chain. Choose providers and model files as you choose any dependency.
 

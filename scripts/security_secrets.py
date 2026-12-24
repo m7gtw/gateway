@@ -306,5 +306,105 @@ def main():
     return 0
 
 
+def _self_test():
+    import hashlib
+    import json
+    import os
+    from pathlib import Path
+    import subprocess
+    import sys
+    import tempfile
+    import unittest
+    from unittest import mock
+
+    security = sys.modules[__name__]
+
+    TOOL = Path(os.environ.get("SECURITY_TOOLS", str(Path.home() / ".cache/m7gtw-tooling/bin"))) / "gitleaks"
+
+    POLICY = Path(__file__).resolve().parent.parent / ".gitleaks.toml"
+
+    def synthetic_secret():
+        # Generated only inside disposable fixtures; this has never been issued.
+        return "ghp_" + hashlib.sha256(b"secret scanner synthetic counterexample").hexdigest()[:36]
+
+    class InputContracts(unittest.TestCase):
+
+        def test_scanner_requires_clean_exit_empty_report_and_no_diagnostics(self):
+            with tempfile.TemporaryDirectory() as temp:
+                private = Path(temp)
+                for code, stdout, stderr, report in ((1, "", "", []), (0, "unexpected", "", []),
+                                                    (0, "", "unexpected", []), (0, "", "", {}),
+                                                    (0, "", "", [dict(RuleID="synthetic")]),
+                                                    (0, "", "", None)):
+                    def fake(*_args, **_kwargs):
+                        if report is not None:
+                            (private / "report.json").write_text(json.dumps(report))
+                        return subprocess.CompletedProcess([], code, stdout, stderr)
+                    with self.subTest(code=code, shape=type(report).__name__), mock.patch.object(
+                            security, "run_owned", side_effect=fake), self.assertRaises(security.ScanError):
+                        security.scanner(Path("tool"), ["dir", "tree"], private, {}, security.Cancellation())
+
+    class RealScanner(unittest.TestCase):
+
+        @classmethod
+        def setUpClass(cls):
+            if not TOOL.is_file():
+                if os.environ.get("SECURITY_SECRET_TEST_REQUIRE_TOOL") == "1":
+                    raise AssertionError("pinned Gitleaks required; install-security-tools.sh")
+                raise unittest.SkipTest("real secret scanner unavailable; full/release require pinned Gitleaks")
+
+        def setUp(self):
+            self.temp = tempfile.TemporaryDirectory(prefix="m7gtw-secret-test-")
+            self.addCleanup(self.temp.cleanup)
+            self.base = Path(self.temp.name)
+            self.repo = self.base / "repo space"
+            self.root = self.repo / "project space"
+            self.root.mkdir(parents=True)
+            self.env = security.environment(self.base)
+            self.git("init", "--quiet", "--initial-branch=main")
+            self.git("config", "user.name", "Synthetic validation")
+            self.git("config", "user.email", "test@example.invalid")
+            (self.root / ".gitleaks.toml").write_bytes(POLICY.read_bytes())
+            (self.root / "tracked").write_text("clean\n")
+            self.commit()
+
+        def git(self, *args, data=None):
+            result = subprocess.run(["git", "-C", str(self.repo), *args], env=self.env,
+                                    input=data, capture_output=True, timeout=15)
+            self.assertEqual(result.returncode, 0, "fixture Git command failed; output suppressed")
+            return result.stdout
+
+        def commit(self):
+            self.git("add", "--all")
+            self.git("commit", "--quiet", "-m", "synthetic fixture")
+
+        def scan(self):
+            return security.scan(self.root, TOOL)
+
+        def plant(self, name="tracked"):
+            (self.root / name).write_text("token = " + synthetic_secret() + "\n")
+
+        def test_clean_then_committed_and_deleted_secret_is_detected_in_history(self):
+            result = self.scan()
+            self.assertEqual(result["index_files"], 2)
+            self.plant()
+            self.commit()
+            (self.root / "tracked").unlink()
+            self.commit()
+            with self.assertRaises(security.ScanError):
+                self.scan()
+
+    suite = unittest.TestSuite([
+        RealScanner('test_clean_then_committed_and_deleted_secret_is_detected_in_history'),
+        InputContracts('test_scanner_requires_clean_exit_empty_report_and_no_diagnostics'),
+    ])
+    return 0 if unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful() else 1
+
+
 if __name__ == "__main__":
+    import sys
+
+    if sys.argv[1:] == ["--self-test"]:
+        raise SystemExit(_self_test())
+
     sys.exit(main())

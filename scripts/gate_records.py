@@ -647,5 +647,118 @@ def main(argv=None):
         return 0
 
 
+def _self_test():
+    import json
+    import os
+    from pathlib import Path
+    import shutil
+    import sys
+    import tempfile
+    import unittest
+    from unittest import mock
+
+    records = sys.modules[__name__]
+
+    select = records.gate_select
+
+    class Environment(unittest.TestCase):
+
+        def test_only_a_pull_request_run_of_ci_may_reuse(self):
+            self.assertFalse(records.gates_a_release({}))
+            self.assertFalse(records.gates_a_release({"GITHUB_ACTIONS": "true", "GITHUB_EVENT_NAME": "pull_request"}))
+            for event in ("push", "workflow_dispatch", "schedule", "release", ""):
+                self.assertTrue(records.gates_a_release({"GITHUB_ACTIONS": "true", "GITHUB_EVENT_NAME": event}), event)
+
+    class RoundTrip(unittest.TestCase):
+
+        @classmethod
+        def setUpClass(cls):
+            # The tree does not change between this class's prepares: list it,
+            # the packages and the tools once.
+            cached = {"ids": records.file_ids(), "packages": select.go_packages(),
+                      "env": records.environment("private")}
+            cls.patches = [mock.patch.object(records, "file_ids", lambda: cached["ids"]),
+                           mock.patch.object(select, "go_packages", lambda *a: cached["packages"]),
+                           mock.patch.object(records, "environment", lambda *a: cached["env"]),
+                           # These tests record and reuse sections; a release run in
+                           # CI (a push, not a pull request) does neither by design,
+                           # so the class runs as a workstation would.
+                           mock.patch.dict(os.environ, {"GITHUB_ACTIONS": ""})]
+            for patch in cls.patches:
+                patch.start()
+
+        @classmethod
+        def tearDownClass(cls):
+            for patch in cls.patches:
+                patch.stop()
+
+        def setUp(self):
+            self.scratch = Path(tempfile.mkdtemp(prefix="gate-records-"))
+            self.addCleanup(shutil.rmtree, self.scratch, ignore_errors=True)
+            patcher = mock.patch.dict(os.environ, {records.RECORDS_ENV: str(self.scratch / "records")})
+            patcher.start()
+            self.addCleanup(patcher.stop)
+            os.environ.pop(records.RERUN_ENV, None)
+            # The CI job that runs these tests asks the gate for coverage
+            # profiles; a test sets the variable itself when it means to.
+            os.environ.pop(records.COVERAGE_ENV, None)
+
+        def prepare(self, name):
+            state = self.scratch / name
+            self.assertEqual(records.main(["prepare", "--state", str(state), "--mode", "full"]), 0)
+            return state, (state / "reusable").read_text(encoding="utf-8")
+
+        def test_a_passed_section_is_reused_on_identical_inputs_and_never_otherwise(self):
+            state, reusable = self.prepare("first")
+            self.assertEqual(reusable, "")
+            (state / "passed").write_text("browser suite\t95\nconsole build\t30\n", encoding="utf-8")
+            self.assertEqual(records.main(["commit", "--state", str(state), "--status", "0"]), 0)
+            report = json.loads(next((self.scratch / "records/runs").glob("*.json")).read_text(encoding="utf-8"))
+            self.assertEqual({r["section"]: r["result"] for r in report["sections"]}["browser suite"], "passed")
+
+            _, reusable = self.prepare("second")
+            names = [line.split("\t")[0] for line in reusable.splitlines()]
+            # The build writes what later sections read: never reused.
+            self.assertEqual(names, ["browser suite"])
+            self.assertIn("report ", reusable)
+
+            with mock.patch.dict(os.environ, {records.RERUN_ENV: "1"}):
+                _, reusable = self.prepare("forced")
+            self.assertEqual(reusable, "")
+
+            # A CI run a release depends on reads no record: every event of a
+            # workflow but a pull request, whose cache is its own.
+            for event, expected in (("push", []), ("workflow_dispatch", []), ("schedule", []),
+                                    ("pull_request", ["browser suite"])):
+                with self.subTest(event=event), mock.patch.dict(os.environ, {"GITHUB_ACTIONS": "true", "GITHUB_EVENT_NAME": event}):
+                    _, reusable = self.prepare("ci-" + event)
+                    self.assertEqual([line.split("\t")[0] for line in reusable.splitlines()], expected)
+
+            # A record that names another repository, or sits under another key,
+            # is not evidence.
+            for path in (self.scratch / "records").glob("*.json"):
+                record = json.loads(path.read_text(encoding="utf-8"))
+                path.write_text(json.dumps(dict(record, repository="/elsewhere/.git")), encoding="utf-8")
+            _, reusable = self.prepare("foreign")
+            self.assertEqual(reusable, "")
+            for path in (self.scratch / "records").glob("*.json"):
+                record = json.loads(path.read_text(encoding="utf-8"))
+                path.write_text(json.dumps(dict(record, repository=records.repository_id(), key="0" * 64)),
+                                encoding="utf-8")
+            _, reusable = self.prepare("rekeyed")
+            self.assertEqual(reusable, "")
+
+    suite = unittest.TestSuite([
+        Environment('test_only_a_pull_request_run_of_ci_may_reuse'),
+        RoundTrip('test_a_passed_section_is_reused_on_identical_inputs_and_never_otherwise'),
+    ])
+    return 0 if unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful() else 1
+
+
 if __name__ == "__main__":
+    import sys
+
+    if sys.argv[1:] == ["--self-test"]:
+        raise SystemExit(_self_test())
+
     sys.exit(main())

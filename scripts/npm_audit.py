@@ -153,5 +153,80 @@ def main(argv=None):
     return 0
 
 
+def _self_test():
+    import os
+    from pathlib import Path
+    import stat
+    import subprocess
+    import sys
+    import tempfile
+    import unittest
+
+    ROOT = Path(__file__).resolve().parent.parent
+
+    A, B, C = "GHSA-4x64-245j-54h4", "GHSA-2xp8-p559-r942", "GHSA-9j36-46c5-8qff"
+
+    def advisory(ghsa, severity="moderate"):
+        return {"source": 1, "name": "css-what", "dependency": "css-what", "title": "t", "severity": severity,
+                "url": f"https://github.com/advisories/{ghsa}", "range": "<8.1.0"}
+
+    def report(*carried, extra=None):
+        """css-what carries the advisories; css-select, svgo and astro are
+    reported through it, as in the documentation site's real report."""
+        findings = {
+            "css-what": {"name": "css-what", "severity": "moderate", "via": [advisory(g) for g in carried]},
+            "css-select": {"name": "css-select", "severity": "moderate", "via": ["css-what"]},
+            "svgo": {"name": "svgo", "severity": "moderate", "via": ["css-select", "css-what"]},
+            "astro": {"name": "astro", "severity": "moderate", "via": ["svgo"]},
+        }
+        findings.update(extra or {})
+        return {"auditReportVersion": 2, "vulnerabilities": findings, "metadata": {}}
+
+    CLEAN = {"auditReportVersion": 2, "vulnerabilities": {}, "metadata": {}}
+
+    class CommandLine(unittest.TestCase):
+
+        """The script as the scan runs it, with a stand-in npm."""
+
+        def run_with(self, payload, status):
+            with tempfile.TemporaryDirectory() as directory:
+                npm = Path(directory) / "npm"
+                npm.write_text(f"#!/bin/sh\ncat <<'EOF'\n{payload}\nEOF\nexit {status}\n")
+                npm.chmod(npm.stat().st_mode | stat.S_IXUSR)
+                env = dict(os.environ, PATH=f"{directory}:{os.environ['PATH']}")
+                return subprocess.run([sys.executable, str(ROOT / "scripts/npm_audit.py"), "docs-site"],
+                                      capture_output=True, text=True, env=env, timeout=60)
+
+        def test_passes_fails_and_refuses_no_report(self):
+            import json
+            done = self.run_with(json.dumps(CLEAN), 0)
+            self.assertEqual(done.returncode, 0, done.stderr)
+            self.assertIn("npm audit passed: docs-site", done.stdout)
+            # The repository accepts no advisory now: the earlier css-what
+            # ones fail again, like any other.
+            done = self.run_with(json.dumps(report(A, B, C)), 1)
+            self.assertEqual(done.returncode, 1)
+            self.assertIn(A, done.stderr)
+            done = self.run_with(json.dumps(report(A, B, C, "GHSA-2222-3333-4444")), 1)
+            self.assertEqual(done.returncode, 1)
+            self.assertIn("GHSA-2222-3333-4444", done.stderr)
+            done = self.run_with("not json", 1)
+            self.assertEqual(done.returncode, 1)
+            self.assertIn("no report", done.stderr)
+            done = self.run_with('{"error": {"code": "ENOLOCK"}}', 1)
+            self.assertEqual(done.returncode, 1)
+            self.assertIn("failed", done.stderr)
+
+    suite = unittest.TestSuite([
+        CommandLine('test_passes_fails_and_refuses_no_report'),
+    ])
+    return 0 if unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful() else 1
+
+
 if __name__ == "__main__":
+    import sys
+
+    if sys.argv[1:] == ["--self-test"]:
+        raise SystemExit(_self_test())
+
     sys.exit(main())

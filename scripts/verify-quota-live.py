@@ -608,5 +608,50 @@ def main(argv=None):
     return 0 if report["result"] == "PASS" else 1
 
 
+def _self_test():
+    import sys
+    from types import SimpleNamespace
+    from unittest import mock
+    import unittest
+
+    live = sys.modules[__name__]
+
+    def plan():
+        return {"providers": [{"provider": "openai", "model": "synthetic-model", "profiles": ["chat_json", "chat_stream"], "rates": {"input_usd_per_million": "1", "output_usd_per_million": "2"}}]}
+
+    class LiveBoundaries(unittest.TestCase):
+
+        def test_explicit_known_profiles_and_bounded_spend_and_output(self):
+            self.assertEqual(live.validate_plan(plan()), plan())
+            for key, value in [("max_requests", 0), ("max_requests", True), ("max_requests", 15), ("max_output_tokens", 257), ("budget_usd", "0"), ("budget_usd", "1.01"), ("budget_usd", "NaN"), ("url", "https://example.invalid")]:
+                bad = plan(); bad[key] = value
+                with self.subTest(field=key, value=value), self.assertRaises(live.CheckFailure):
+                    live.validate_plan(bad)
+            for key, value in [("provider", "unknown"), ("model", "../outside"), ("profiles", [{}]), ("profiles", ["chat_json", "chat_json"]), ("profiles", ["hosted_tools"]), ("rates", {"input_usd_per_million": "NaN", "output_usd_per_million": "2"}), ("headers", {"Authorization": "synthetic"})]:
+                bad = plan(); bad["providers"][0][key] = value
+                with self.subTest(field=key), self.assertRaises(live.CheckFailure):
+                    live.validate_plan(bad)
+
+        def test_live_opt_in_is_rejected_from_every_gate_context(self):
+            for prepare in (False, True):
+                with mock.patch.dict(live.os.environ, {"GATEWAY_GATE_RUNNER": "full", "GATEWAY_TEST_REAL_QUOTAS": "1"}, clear=True):
+                    with self.assertRaisesRegex(live.CheckFailure, "paid_validation_not_gate"):
+                        live.execute(SimpleNamespace(prepare_only=prepare), plan(), {}, live.Cancellation())
+            with mock.patch.dict(live.os.environ, {}, clear=True):
+                with self.assertRaisesRegex(live.CheckFailure, "explicit_real_provider_opt_in"):
+                    live.execute(SimpleNamespace(prepare_only=False), plan(), {}, live.Cancellation())
+
+    suite = unittest.TestSuite([
+        LiveBoundaries('test_explicit_known_profiles_and_bounded_spend_and_output'),
+        LiveBoundaries('test_live_opt_in_is_rejected_from_every_gate_context'),
+    ])
+    return 0 if unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful() else 1
+
+
 if __name__ == "__main__":
+    import sys
+
+    if sys.argv[1:] == ["--self-test"]:
+        raise SystemExit(_self_test())
+
     sys.exit(main())

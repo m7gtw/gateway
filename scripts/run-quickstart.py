@@ -810,5 +810,39 @@ def main(argv=None):
         return 1
 
 
+def _self_test():
+    import sys
+    import unittest
+
+    rq = sys.modules[__name__]
+
+    PAGE = rq.QUICKSTART.read_text()
+
+    def problems(text):
+        return rq.parse(text)[1]
+
+    class Markers(unittest.TestCase):
+
+        def test_the_quickstart_passes(self):
+            blocks, found = rq.parse(PAGE)
+            self.assertEqual(found, [])
+            self.assertEqual([b.value for b in blocks if b.runnable and b.value in rq.REQUIRED], list(rq.REQUIRED))
+
+        def test_an_unmarked_shell_block_fails(self):
+            text = PAGE.replace("<!-- run: health -->\n", "")
+            self.assertTrue(any("without a <!-- run: id -->" in p for p in problems(text)), problems(text))
+
+    suite = unittest.TestSuite([
+        Markers('test_an_unmarked_shell_block_fails'),
+        Markers('test_the_quickstart_passes'),
+    ])
+    return 0 if unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful() else 1
+
+
 if __name__ == "__main__":
+    import sys
+
+    if sys.argv[1:] == ["--self-test"]:
+        raise SystemExit(_self_test())
+
     sys.exit(main())

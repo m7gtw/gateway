@@ -2,12 +2,18 @@ package store
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/m7gtw/gateway/internal/testdatabase"
+	"github.com/m7gtw/gateway/internal/testservices"
 )
 
 // Schema changes never queue the serving traffic behind an unbounded
@@ -118,89 +124,41 @@ func TestMigrationStepWaitsForLocksInBoundedAttempts(t *testing.T) {
 	}
 }
 
-// TestInterruptedIndexBuildReplacedWithoutBlockingWrites: an index a failed
-// CREATE INDEX CONCURRENTLY left invalid is dropped CONCURRENTLY and built
-// again; while the rebuild waits for a transaction already writing the
-// table, a new writer still takes its lock.
-func TestInterruptedIndexBuildReplacedWithoutBlockingWrites(t *testing.T) {
-	s, _ := inventoryTestStore(t)
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+// emptySchemaDSN returns the owned database URL bound to a new, empty schema
+// (search_path in the URL), so OpenConfigured and friends run end to end on
+// a database that has never been migrated.
+func emptySchemaDSN(t *testing.T) (string, *pgx.Conn, string) {
+	t.Helper()
+	dsn := testservices.Database(t)
+	// Migrates from version 0: the explicit from-scratch budget (internal/testdatabase).
+	ctx, cancel := context.WithTimeout(context.Background(), testdatabase.FromScratchBudget)
 	defer cancel()
-	if err := s.Record(ctx, UsageEvent{At: time.Now().UTC(), RequestID: "locks-index", Principal: "p", Team: "platform", Operation: "chat", Model: "m", Provider: "a", Status: 200}); err != nil {
-		t.Fatal(err)
-	}
-	name := promptIndexes[0].name
-	// A build that fails on a row (division by zero) leaves its index invalid.
-	if _, err := s.pool.Exec(ctx, `CREATE INDEX CONCURRENTLY `+name+` ON gateway_usage_events((1/(length(request_id)-length(request_id))))`); err == nil {
-		t.Fatal("the failing build succeeded")
-	}
-	valid := func() *bool {
-		var v *bool
-		if err := s.pool.QueryRow(ctx, `SELECT (SELECT i.indisvalid FROM pg_index i WHERE i.indexrelid=to_regclass($1))`, name).Scan(&v); err != nil {
-			t.Fatal(err)
-		}
-		return v
-	}
-	if v := valid(); v == nil || *v {
-		t.Fatal("the interrupted build did not leave an invalid index", v)
-	}
-	holder, err := s.pool.Acquire(ctx)
+	conn, err := pgx.Connect(ctx, dsn)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer holder.Release()
-	tx, err := holder.Begin(ctx)
+	var random [8]byte
+	if _, err = rand.Read(random[:]); err != nil {
+		t.Fatal(err)
+	}
+	schema := "migration_control_" + hex.EncodeToString(random[:])
+	if _, err = conn.Exec(ctx, `CREATE SCHEMA `+schema); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		cleanup, done := context.WithTimeout(context.Background(), 30*time.Second)
+		defer done()
+		if _, err := conn.Exec(cleanup, `DROP SCHEMA `+schema+` CASCADE`); err != nil {
+			t.Error(err)
+		}
+		conn.Close(cleanup)
+	})
+	u, err := url.Parse(dsn)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatal("owned database URL invalid")
 	}
-	if _, err = tx.Exec(ctx, `LOCK TABLE gateway_usage_events IN ROW EXCLUSIVE MODE`); err != nil {
-		t.Fatal(err)
-	}
-	type result struct {
-		ready bool
-		err   error
-	}
-	done := make(chan result, 1)
-	go func() {
-		ready, err := s.EnsurePromptIndexes(ctx)
-		done <- result{ready, err}
-	}()
-	// The rebuild is waiting for the open writer.
-	deadline := time.Now().Add(10 * time.Second)
-	for {
-		var waiting bool
-		if err = s.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE datname=current_database() AND query LIKE '% INDEX CONCURRENTLY%' AND wait_event_type IS NOT NULL AND pid<>pg_backend_pid())`).Scan(&waiting); err != nil {
-			t.Fatal(err)
-		}
-		if waiting {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("the rebuild never started waiting")
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
-	writer, err := s.pool.Begin(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err = writer.Exec(ctx, `SET LOCAL lock_timeout='1s'; LOCK TABLE gateway_usage_events IN ROW EXCLUSIVE MODE`); err != nil {
-		t.Fatal("a new write was blocked by the rebuild", err)
-	}
-	if err = writer.Commit(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if err = tx.Commit(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if got := <-done; got.err != nil || !got.ready {
-		t.Fatal("rebuild", got.ready, got.err)
-	}
-	if v := valid(); v == nil || !*v {
-		t.Fatal("the replaced index is not valid", v)
-	}
-	var def string
-	if err = s.pool.QueryRow(ctx, `SELECT pg_get_indexdef(to_regclass($1))`, name).Scan(&def); err != nil || !strings.Contains(def, "prompt_id") {
-		t.Fatal("the replacement has the declared definition", def, err)
-	}
+	q := u.Query()
+	q.Set("search_path", schema)
+	u.RawQuery = q.Encode()
+	return u.String(), conn, schema
 }

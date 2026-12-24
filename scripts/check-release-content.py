@@ -55,7 +55,7 @@ The release before these checks, 0.0.1, is not checked: see
 release_content.GRANDFATHERED_RELEASE. An entry no check should apply to
 sits in EXCEPTIONS with the statement of why; an exception that no longer
 matches a problem fails, so the list cannot rot.
-scripts/test_check_release_content.py proves each check fails and passes.
+The built-in self-test exercises accepted and rejected release content.
 """
 import argparse
 import json
@@ -386,5 +386,209 @@ def main(argv=None, root=rc.ROOT):
     return 0
 
 
+def _self_test():
+    import importlib.util
+    import json
+    from pathlib import Path
+    import subprocess
+    import tempfile
+    import unittest
+
+    ROOT = Path(__file__).resolve().parent.parent
+
+    import release_content as rc  # noqa: E402
+
+    def load(name, file):
+        spec = importlib.util.spec_from_file_location(name, ROOT / "scripts" / file)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+
+    check = load("check_release_content", "check-release-content.py")
+
+    publish = load("publish_release_posts", "publish-release-posts.py")
+
+    CATALOG = '''package config
+
+var FeatureCatalog = []FeatureDefinition{
+\t{"ui", "Console", "Boot: the console"},
+\t{"cost", "Costs", "Costs"},
+}
+
+func RuntimeMutableFeature(name string) bool {
+\treturn KnownFeature(name)
+}
+'''
+
+    NEW_FLAG = CATALOG.replace('\t{"cost", "Costs", "Costs"},\n', '\t{"cost", "Costs", "Costs"},\n\t{"budget_alerts", "Costs", "Alerts"},\n')
+
+    PRIVATE = """# Changelog
+
+## [Unreleased]
+
+### Added
+
+- **budget alerts.** With `budget_alerts`, a budget warns at a threshold. See [budgets](https://m7gtw.com/docs/features/budgets/#thresholds) and [the post](https://m7gtw.com/blog/budget-alerts/).
+- **a property test for budgets** (contributors). Seeded sequences on PostgreSQL.
+
+### Fixed
+
+- a fix with no page.
+
+## [0.0.1] - 2026-12-05
+
+### Added
+
+- an entry written before the checks, with no link.
+"""
+
+    PUBLIC = """# Changelog
+
+## [Unreleased]
+
+### Added
+
+- Budget alerts: a budget warns at a threshold ([budgets](https://m7gtw.com/docs/features/budgets/)).
+
+## [0.0.1] - 2026-12-05
+
+### Added
+
+- The first release ([features](https://m7gtw.com/docs/features/costs/)).
+"""
+
+    BUDGETS = "---\ntitle: Budgets\n---\n\n## Limits\n\nText.\n"
+
+    BUDGETS_NOW = BUDGETS + "\n## Thresholds\n\nA budget warns at a threshold.\n"
+
+    COSTS = "---\ntitle: Costs\n---\n\n## Costs `per` request\n\nText.\n"
+
+    def post(title, draft=True, body="Budgets warn before they run out.\n", category="article", version=None):
+        lines = ["---", f'title: "{title}"', 'description: "A budget can warn the team at a threshold before it runs out of money."',
+                 "date: 2026-12-01", "author: team", f"category: {category}"]
+        if version:
+            lines.append(f'version: "{version}"')
+        lines += ["tags: [budgets]", f"draft: {'true' if draft else 'false'}", "---", "", body]
+        return "\n".join(lines)
+
+    EN = "site/landing/src/content/blog/en/budget-alerts.md"
+
+    BASE = {
+        "CHANGELOG.md": "# Changelog\n\n## [Unreleased]\n\n## [0.0.1]" + PRIVATE.split("## [0.0.1]")[1],
+        "scripts/public-export/CHANGELOG.md": "# Changelog\n\n## [Unreleased]\n\n## [0.0.1]" + PUBLIC.split("## [0.0.1]")[1],
+        "internal/config/config.go": CATALOG,
+        "deploy/npx/package.json": '{"version": "0.0.1"}\n',
+        "docs-site/src/content/docs/features/budgets.md": BUDGETS,
+        "docs-site/src/content/docs/features/costs.md": COSTS,
+        "site/landing/src/blog/taxonomy.ts": 'export const TAGS: Record<string, string> = {\n  budgets: "Budgets",\n  deploy: "Deploy",\n  "feature-flags": "Feature flags",\n};\n',
+        "site/landing/src/content/authors.json": '{"team": {"name": "The team"}}\n',
+        # The pages a release post's scaffold lists (scripts/publish-release-posts.py).
+        "docs-site/src/content/docs/start/quickstart.md": "---\ntitle: Quickstart\n---\n\nText.\n",
+        "docs-site/src/content/docs/operate/operations.md": "---\ntitle: Operations\n---\n\nText.\n",
+    }
+
+    NOW = {
+        "CHANGELOG.md": PRIVATE,
+        "scripts/public-export/CHANGELOG.md": PUBLIC,
+        "internal/config/config.go": NEW_FLAG,
+        "docs-site/src/content/docs/features/budgets.md": BUDGETS_NOW,
+        EN: post("Budget alerts before the money runs out"),
+    }
+
+    def git(root, *args):
+        return subprocess.run(["git", "-c", "user.name=test", "-c", "user.email=test@example.com", *args], cwd=root, check=True, capture_output=True, text=True).stdout
+
+    class Scratch:
+        """A repository whose first commit is release 0.0.1, with NOW on top, uncommitted."""
+
+        def __init__(self, case, changes=None, base=None, baseline=None):
+            self.dir = tempfile.TemporaryDirectory()
+            case.addCleanup(self.dir.cleanup)
+            self.root = Path(self.dir.name)
+            git(self.root, "init", "-q")
+            self.write({**BASE, **(base or {})})
+            git(self.root, "add", "-A")
+            git(self.root, "commit", "-qm", "0.0.1")
+            commit = git(self.root, "rev-parse", "HEAD").strip()
+            record = {"version": "0.0.1", "commit": commit, "flags": ["cost", "ui"], **(baseline or {})}
+            self.write({rc.BASELINE: json.dumps(record), **NOW, **(changes or {})})
+
+        def write(self, files):
+            for rel, text in files.items():
+                path = self.root / rel
+                if text is None:
+                    path.unlink(missing_ok=True)
+                    continue
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(text, encoding="utf-8")
+
+        def read(self, rel):
+            return (self.root / rel).read_text(encoding="utf-8")
+
+        def problems(self, **kwargs):
+            problems, _ = check.check(self.root, **kwargs)
+            return problems
+
+    class CheckReleaseContent(unittest.TestCase):
+
+        def assertOnly(self, problems, *fragments):
+            self.assertEqual(len(problems), len(fragments), "\n".join(problems))
+            for problem, fragment in zip(problems, fragments):
+                self.assertIn(fragment, problem)
+
+        def test_a_complete_change_passes_and_says_what_it_checked(self):
+            scratch = Scratch(self)
+            problems, notes = check.check(scratch.root)
+            self.assertEqual(problems, [])
+            self.assertIn("1 new flag(s) since 0.0.1", notes[0])
+            self.assertIn("predate these checks", notes[1])
+
+        def test_an_entry_links_an_existing_page_and_heading(self):
+            cases = {
+                "no docs link": ("https://m7gtw.com/docs/features/budgets/#thresholds", "https://m7gtw.com/blog/x/", "link the docs page"),
+                "a missing page": ("features/budgets/#thresholds", "features/budget/#thresholds", "a page that does not exist"),
+                "a missing heading": ("#thresholds", "#limits-per-day", "a heading the page does not have"),
+                "the docs home": ("https://m7gtw.com/docs/features/budgets/#thresholds", "https://m7gtw.com/docs/", "the docs home"),
+            }
+            for label, (old, new, fragment) in cases.items():
+                with self.subTest(label):
+                    scratch = Scratch(self, {"CHANGELOG.md": PRIVATE.replace(old, new, 1)})
+                    self.assertTrue(any(fragment in p for p in scratch.problems()), scratch.problems())
+
+        def test_the_release_gate_needs_the_declared_version_closed_and_its_posts_written(self):
+            bumped = {"deploy/npx/package.json": '{"version": "0.0.2"}\n'}
+            self.assertOnly(Scratch(self, bumped).problems(release_gate=True), 'no "## [0.0.2] - <date>" section', 'no "## [0.0.2] - <date>" section')
+            closed = {**bumped, "CHANGELOG.md": PRIVATE.replace("## [Unreleased]\n", "## [Unreleased]\n\n## [0.0.2] - 2026-12-20\n"),
+                      "scripts/public-export/CHANGELOG.md": PUBLIC.replace("## [Unreleased]\n", "## [Unreleased]\n\n## [0.0.2] - 2026-12-20\n")}
+            self.assertEqual(Scratch(self, closed).problems(release_gate=True), [])
+            scaffold = {**closed, EN: post("Budget alerts before the money runs out", body="Start with the answer: what changed, and why it matters.\n")}
+            self.assertOnly(Scratch(self, scaffold).problems(release_gate=True), "still holds the new-post scaffold's text")
+            self.assertEqual(Scratch(self, scaffold).problems(), [])
+
+        def test_publishing_refuses_a_candidate_or_a_missing_post(self):
+            scratch = Scratch(self, {"CHANGELOG.md": PRIVATE.replace("## [Unreleased]\n", "## [Unreleased]\n\n## [0.0.2] - 2026-12-20\n").replace("blog/budget-alerts/", "blog/missing/")})
+            with self.assertRaises(SystemExit) as refused:
+                publish.publish(scratch.root, "0.0.2")
+            self.assertIn("nothing was written", str(refused.exception))
+            self.assertIn("draft: true", scratch.read(EN))
+            with self.assertRaises(SystemExit):
+                publish.publish(scratch.root, "0.0.2-rc.1")
+            with self.assertRaises(SystemExit):
+                publish.publish(scratch.root, "0.0.9")
+
+    suite = unittest.TestSuite([
+        CheckReleaseContent('test_a_complete_change_passes_and_says_what_it_checked'),
+        CheckReleaseContent('test_an_entry_links_an_existing_page_and_heading'),
+        CheckReleaseContent('test_publishing_refuses_a_candidate_or_a_missing_post'),
+        CheckReleaseContent('test_the_release_gate_needs_the_declared_version_closed_and_its_posts_written'),
+    ])
+    return 0 if unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful() else 1
+
+
 if __name__ == "__main__":
+    import sys
+
+    if sys.argv[1:] == ["--self-test"]:
+        raise SystemExit(_self_test())
+
     raise SystemExit(main())

@@ -401,5 +401,95 @@ def main(argv=None):
     return 0
 
 
+def _self_test():
+    import subprocess
+    import sys
+    import tempfile
+    import unittest
+    from pathlib import Path
+
+    ROOT = Path(__file__).resolve().parent.parent
+
+    SCRIPT = ROOT / "scripts/check-public-tree.py"
+
+    RECORDS = "docs/" + "internal/notes.md"
+
+    BEGIN = "<!-- private-only" + ":begin -->"
+
+    GUIDE = "# Guide\n\n1. **Rule.** Mutable shared state has an owner and a bound.\n"
+
+    def tree(files):
+        root = Path(tempfile.mkdtemp(prefix="public-tree-"))
+        files.setdefault("AGENTS.md", GUIDE)
+        for rel, text in files.items():
+            path = root / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8")
+        return root
+
+    def run(root, *args):
+        return subprocess.run([sys.executable, str(SCRIPT), "--root", str(root), *args],
+                              capture_output=True, text=True, timeout=60)
+
+    class Rules(unittest.TestCase):
+
+        def test_clean_tree_passes(self):
+            root = tree({"README.md": "See [the guide](AGENTS.md#guide) and [docs](https://m7gtw.com/docs/).\n",
+                         "a.go": 'var q = "O que é uma API? Implemente uma função"\n'})
+            result = run(root)
+            self.assertEqual(result.returncode, 0, result.stderr)
+
+        def test_each_rule_fires(self):
+            cases = {
+                "internal-records": {"a.go": f"// see {RECORDS}\n"},
+                "private-marker": {"a.yml": f"# {BEGIN[5:-4]}\n"},
+                "portuguese-quote": {"a.go": '// owner: "Não deixe isso para depois, faça agora"\n'},
+                "dangling-link": {"README.md": "[gone](docs/missing.md)\n"},
+            }
+            for rule, files in cases.items():
+                with self.subTest(rule=rule):
+                    result = run(tree(files))
+                    self.assertEqual(result.returncode, 1, result.stdout)
+                    self.assertIn(rule, result.stderr)
+
+        def test_missing_guide_fails(self):
+            root = tree({})
+            (root / "AGENTS.md").unlink()
+            self.assertIn("AGENTS.md: missing", run(root).stderr)
+
+    class TaskIDsAndProcess(unittest.TestCase):
+
+        def rules(self, files):
+            return {l.split(": ")[-1].split(" ")[0] for l in run(tree(files)).stderr.splitlines() if ": " in l}
+
+        def test_each_rule_fires(self):
+            tid, adr = "T" + "900.001", "ADR" + " 0900"
+            cases = {
+                "task-id": {"a.go": f'package a\n\nvar d = "bounded ({tid})"\n', "b.yaml": f"x: 1 # {tid}\n",
+                            "c.json": f'{{"description": "{tid}: x"}}\n'},
+                "adr-ref": {"a.go": f"// see {adr}\n"},
+                "process-word": {"a.go": "// decided (own" + "er, 2026-11-28)\n", "b.go": "// the integr" + "ator merges\n",
+                                 "c.go": "// each la" + "ne runs\n"},
+                "missing-path": {"a.go": "// see docs/" + "gone.md\n"},
+                "public-history": {"CHANGELOG.md": "# Changelog\n\n- measured on a Mac" + " mini, US$" + "0.40\n"},
+            }
+            for rule, files in cases.items():
+                with self.subTest(rule=rule):
+                    self.assertIn(rule, self.rules(files))
+
+    suite = unittest.TestSuite([
+        Rules('test_clean_tree_passes'),
+        Rules('test_each_rule_fires'),
+        Rules('test_missing_guide_fails'),
+        TaskIDsAndProcess('test_each_rule_fires'),
+    ])
+    return 0 if unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful() else 1
+
+
 if __name__ == "__main__":
+    import sys
+
+    if sys.argv[1:] == ["--self-test"]:
+        raise SystemExit(_self_test())
+
     raise SystemExit(main())

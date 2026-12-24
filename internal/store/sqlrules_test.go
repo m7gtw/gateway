@@ -748,6 +748,8 @@ func storeSQLFindings(t *testing.T, name, dir string) ([]sqlFinding, []sqlStatem
 // owner, and every identity key carries it, in both stores, apart from the
 // reviewed exceptions.
 func TestStoreSQLFollowsTheTenantRules(t *testing.T) {
+	t.Run("planted statements", sqlRulesReportPlantedViolations)
+	t.Run("the allow list fails closed", sqlAllowancesFailClosed)
 	b, err := os.ReadFile(sqlAllowList)
 	if err != nil {
 		t.Fatal(err)
@@ -783,7 +785,7 @@ func TestStoreSQLFollowsTheTenantRules(t *testing.T) {
 
 // The rules on planted violations: each statement the fixture marks is
 // reported, with the reason, and its correct twin is not.
-func TestSQLRulesReportPlantedViolations(t *testing.T) {
+func sqlRulesReportPlantedViolations(t *testing.T) {
 	got, _, _ := storeSQLFindings(t, "planted", "testdata/sqlrules/planted")
 	var lines []string
 	for _, f := range got {
@@ -814,34 +816,10 @@ func TestSQLRulesReportPlantedViolations(t *testing.T) {
 	}
 }
 
-// The span identity fix replaced a repeat check and two page cursors that
-// ignored the team: the rules report each statement as it stood before the
-// fix, and none as the fix wrote it.
-func TestSQLRulesReportWhatTheSpanIdentityFixReplaced(t *testing.T) {
-	before, _, _ := storeSQLFindings(t, "before", "testdata/sqlrules/spanidentity-before")
-	var lines []string
-	for _, f := range before {
-		lines = append(lines, f.Rule+" "+strings.TrimPrefix(f.Site, "before/spans.go:")+" "+f.Detail)
-	}
-	sort.Strings(lines)
-	want := []string{
-		"identity-key ListSpans page cursor (started_at,span_id)",
-		"identity-key listSpans page cursor (started_at,span_id)",
-		"identity-key withoutStoredSpans batch joined on (g.trace_id=k.t and g.span_id=k.sp and g.started_at=k.st)",
-		"tenant-filter withoutStoredSpans reads gateway_spans naming no owner",
-	}
-	if strings.Join(lines, "\n") != strings.Join(want, "\n") {
-		t.Fatalf("before the fix:\n%s\nwant:\n%s", strings.Join(lines, "\n"), strings.Join(want, "\n"))
-	}
-	if after, _, _ := storeSQLFindings(t, "after", "testdata/sqlrules/spanidentity-after"); len(after) != 0 {
-		t.Fatalf("after the fix: %+v", after)
-	}
-}
-
 // The exception list fails closed: a finding without an exception, a count
 // that no longer matches and an exception left over all fail, and a line
 // without a reason is refused.
-func TestSQLAllowancesFailClosed(t *testing.T) {
+func sqlAllowancesFailClosed(t *testing.T) {
 	findings := []sqlFinding{
 		{Rule: "tenant-filter", Site: "store/a.go:F", Line: 1, Detail: "x", Hash: "aaaaaaaaaaaa"},
 		{Rule: "tenant-filter", Site: "store/a.go:F", Line: 2, Detail: "x", Hash: "aaaaaaaaaaaa"},

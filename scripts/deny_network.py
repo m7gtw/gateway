@@ -78,5 +78,159 @@ def main(argv=None):
     return 128 - status if status < 0 else status
 
 
+def _self_test():
+    import os
+    from pathlib import Path
+    import socketserver
+    import subprocess
+    import sys
+    import tempfile
+    import textwrap
+    import threading
+    import unittest
+
+    deny_network = sys.modules[__name__]
+
+    PLANTED = textwrap.dedent("""\
+    package planted
+
+    import (
+    \t"bufio"
+    \t"net"
+    \t"net/url"
+    \t"os"
+    \t"testing"
+    \t"time"
+    )
+
+    func TestPublicAddress(t *testing.T) {
+    \tconn, err := net.DialTimeout("tcp", "1.1.1.1:443", 5*time.Second)
+    \tif err != nil {
+    \t\tt.Fatal(err)
+    \t}
+    \tconn.Close()
+    }
+
+    func TestPublicName(t *testing.T) {
+    \tif _, err := net.LookupHost("example.com"); err != nil {
+    \t\tt.Fatal(err)
+    \t}
+    }
+
+    func TestLoopback(t *testing.T) {
+    \tlistener, err := net.Listen("tcp", "127.0.0.1:0")
+    \tif err != nil {
+    \t\tt.Fatal(err)
+    \t}
+    \tdefer listener.Close()
+    \tgo func() {
+    \t\tif conn, err := listener.Accept(); err == nil {
+    \t\t\tconn.Close()
+    \t\t}
+    \t}()
+    \tconn, err := net.Dial("tcp", listener.Addr().String())
+    \tif err != nil {
+    \t\tt.Fatal(err)
+    \t}
+    \tconn.Close()
+    }
+
+    func TestNoProxy(t *testing.T) {
+    \tfor _, name := range []string{"HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "https_proxy"} {
+    \t\tif value := os.Getenv(name); value != "" {
+    \t\t\tt.Fatal(name, "reached the test")
+    \t\t}
+    \t}
+    }
+
+    func TestOwnedService(t *testing.T) {
+    \tu, err := url.Parse(os.Getenv("GATEWAY_TEST_DATABASE_URL"))
+    \tif err != nil || u.Host == "" {
+    \t\tt.Fatal("no service", err)
+    \t}
+    \tconn, err := net.DialTimeout("tcp", u.Host, 5*time.Second)
+    \tif err != nil {
+    \t\tt.Fatal(err)
+    \t}
+    \tdefer conn.Close()
+    \tconn.SetDeadline(time.Now().Add(5 * time.Second))
+    \tif _, err := conn.Write([]byte("ping\\n")); err != nil {
+    \t\tt.Fatal(err)
+    \t}
+    \tif line, err := bufio.NewReader(conn).ReadString('\\n'); err != nil || line != "ping\\n" {
+    \t\tt.Fatal("echo", line, err)
+    \t}
+    }
+    """)
+
+    REFUSED = ("operation not permitted", "network is unreachable", "no such host")
+
+    class Echo(socketserver.StreamRequestHandler):
+        def handle(self):
+            self.wfile.write(self.rfile.readline())
+
+    class DenyNetwork(unittest.TestCase):
+
+        @classmethod
+        def setUpClass(cls):
+            cls.scratch = tempfile.TemporaryDirectory(prefix="denynet-test-")
+            root = Path(cls.scratch.name)
+            cls.wrapper = deny_network.prepare(root)
+            cls.module = root / "planted"
+            cls.module.mkdir()
+            (cls.module / "go.mod").write_text("module planted\n\ngo 1.26\n")
+            (cls.module / "planted_test.go").write_text(PLANTED)
+
+        @classmethod
+        def tearDownClass(cls):
+            cls.scratch.cleanup()
+
+        def go_test(self, pattern, *flags, wrapped=True, **env):
+            """go test of the planted package, inside the wrapper as the gate
+        runs it (scripts/go-test-shards.py) unless wrapped is False."""
+            environment = deny_network.environment({**os.environ, "GOFLAGS": "", **env})
+            command = deny_network.go_command(self.wrapper, flags) if wrapped else ["go", "test", *flags]
+            return subprocess.run([*command, "-v", "-run", pattern, "."],
+                                  cwd=self.module, env=environment, text=True, capture_output=True, timeout=300)
+
+        def assert_refused(self, name, reasons=REFUSED, also=None):
+            result = self.go_test("^" + name + "$", "-count=1")
+            output = result.stdout + result.stderr
+            self.assertNotEqual(result.returncode, 0, output)
+            self.assertIn("--- FAIL: " + name, output)
+            if also:
+                self.assertIn(also, output)
+            self.assertTrue(any(reason in output for reason in reasons), output)
+
+        def test_a_test_dialing_a_public_address_fails(self):
+            self.assert_refused("TestPublicAddress")
+
+        def test_loopback_and_an_owned_service_stay_reachable(self):
+            server = socketserver.ThreadingTCPServer(("127.0.0.1", 0), Echo)
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            try:
+                port = server.server_address[1]
+                result = self.go_test("^(TestLoopback|TestOwnedService)$", "-count=1",
+                                      GATEWAY_TEST_DATABASE_URL=f"postgres://user:secret@127.0.0.1:{port}/db")
+            finally:
+                server.shutdown()
+                server.server_close()
+            output = result.stdout + result.stderr
+            self.assertEqual(result.returncode, 0, output)
+            self.assertIn("--- PASS: TestLoopback", output)
+            self.assertIn("--- PASS: TestOwnedService", output)
+
+    suite = unittest.TestSuite([
+        DenyNetwork('test_a_test_dialing_a_public_address_fails'),
+        DenyNetwork('test_loopback_and_an_owned_service_stay_reachable'),
+    ])
+    return 0 if unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful() else 1
+
+
 if __name__ == "__main__":
+    import sys
+
+    if sys.argv[1:] == ["--self-test"]:
+        raise SystemExit(_self_test())
+
     sys.exit(main())

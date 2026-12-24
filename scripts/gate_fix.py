@@ -16,7 +16,7 @@ that section fails, the gate prints its fix commands (--hint). On the
 development machine it runs only as one command in the isolated runner,
 which copies back the files it may write:
 python3 -I -S "$(sed -n 1p ~/.config/m7gtw-sandbox/harness)/scripts/sandbox.py" run --writes GLOB -- python3 scripts/gate_fix.py
-scripts/test_gate_fix.py holds the list complete: a check of the gate with a
+The built-in self-test holds the list complete: a check of the gate with a
 write mode has a fixer here, or a stated reason why no tool can fix it.
 
 A fixer never loosens a rule: the baselines only shrink (a new fixed timeout
@@ -209,11 +209,89 @@ def main(argv=None):
         return 2
 
 
+def _self_test():
+    from pathlib import Path
+    import re
+    import sys
+    import unittest
+
+    ROOT = Path(__file__).resolve().parent.parent
+
+    fix = sys.modules[__name__]
+
+    import gate_records  # noqa: E402
+
+    CHECKS = (ROOT / "scripts/quality-gate-checks.sh").read_text(encoding="utf-8")
+
+    VERIFIES = re.compile(r"(?:\s--check\b|\s-check\b|\scheck$|format:check|^gofmt -l\b|cmd/timeoutcheck$|cmd/testhygiene$|"
+                          r"cmd/loggingcheck$|verify-docs\.py$|check-security-inputs\.py$|check-config-parity\.py$|"
+                          r"check-release-content\.py)")
+
+    FUNCTION = re.compile(r"^(gate_[a-z_]+)\(\) \{\n(.*?)^\}", re.M | re.S)
+
+    def section_commands(source):
+        """{section: [command lines]} of the gate's checks script."""
+        out = {}
+        functions = dict(FUNCTION.findall(source))
+        for name, _areas, body in gate_records.sections(source):
+            lines = []
+            expanded = []
+            for line in body.splitlines():
+                expanded += functions.get(line.strip(), line).splitlines()
+            for line in expanded:
+                line = line.strip()
+                line = re.sub(r"^unformatted=\$\((.*)\)$", r"\1", line)
+                if re.search(r"\s--self-test(?:-[a-z-]+)?(?:\s|$)", line):
+                    continue
+                if line.startswith(("python3 ", "go run ", "npm ", "gofmt ", "node ")):
+                    lines.append(line)
+            out.setdefault(name, []).extend(lines)
+        return out
+
+    class Registry(unittest.TestCase):
+
+        def test_every_verifying_check_has_a_fixer_or_a_reason(self):
+            fixed = {check for _name, _section, check, _command, _what in fix.FIXERS}
+            sections = section_commands(CHECKS)
+            missing = []
+            for section, commands in sections.items():
+                for command in commands:
+                    if VERIFIES.search(command) and command not in fixed and command not in fix.NOT_FIXABLE:
+                        missing.append(f"{section}: {command}")
+            self.assertEqual(missing, [], "a check with a write mode needs a fixer in scripts/gate_fix.py (FIXERS), or its reason in NOT_FIXABLE")
+            # A reason for a check the gate no longer runs is stale.
+            every = {command for commands in sections.values() for command in commands}
+            self.assertEqual(sorted(set(fix.NOT_FIXABLE) - every), [])
+
+        def test_a_planted_check_without_a_fixer_is_caught(self):
+            check = "python3 scripts/" + "render-planted.py --check"
+            self_test = "python3 scripts/check-release-content.py --self-test"
+            line = "go run ./cmd/loggingcheck\n"
+            planted = CHECKS.replace(line, f"{line}{check}\n{self_test}\n", 1)
+            self.assertNotEqual(planted, CHECKS)
+            commands = [c for cs in section_commands(planted).values() for c in cs]
+            self.assertIn(check, commands)
+            self.assertTrue(VERIFIES.search(check))
+            self.assertNotIn(check, fix.NOT_FIXABLE)
+            self.assertNotIn(self_test, commands)
+
+    suite = unittest.TestSuite([
+        Registry('test_a_planted_check_without_a_fixer_is_caught'),
+        Registry('test_every_verifying_check_has_a_fixer_or_a_reason'),
+    ])
+    return 0 if unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful() else 1
+
+
 if __name__ == "__main__":
+    import sys
+
     # Nothing of m7gtw runs on the development machine itself (AGENTS.md
     # rule 15): called directly on macOS, this refuses; scripts/sandbox.py run
     # runs it in the isolated runner.
     import platform
     if platform.system() == "Darwin":
         sys.exit("gate_fix.py: refused on this machine (AGENTS.md rule 15); run it in the isolated runner: scripts/sandbox.py run --writes GLOB -- python3 scripts/gate_fix.py")
+    if sys.argv[1:] == ["--self-test"]:
+        raise SystemExit(_self_test())
+
     sys.exit(main())

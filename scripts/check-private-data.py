@@ -238,5 +238,94 @@ def main(argv=None):
     return 0
 
 
+def _self_test():
+    import os
+    import subprocess
+    import sys
+    import tempfile
+    import unittest
+    from pathlib import Path
+
+    ROOT = Path(__file__).resolve().parent.parent
+
+    SCRIPT = ROOT / "scripts/check-private-data.py"
+
+    check = sys.modules[__name__]
+
+    HOME = "/" + "Users/alice/projects/x"
+
+    LITERAL = "zz-private-" + "project-42"
+
+    class Tree:
+        def __init__(self, files):
+            self.dir = Path(tempfile.mkdtemp(prefix="private-data-"))
+            for rel, text in files.items():
+                path = self.dir / rel
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(text, encoding="utf-8")
+            self.values = self.dir.parent / (self.dir.name + "-values.txt")
+            self.values.write_text("# synthetic\n" + LITERAL + "\n", encoding="utf-8")
+
+        def run(self, *args, env=None, values=True):
+            base = {k: v for k, v in os.environ.items() if k not in ("CI", "GITHUB_ACTIONS", "PRIVATE_DATA_FILE", "PRIVATE_DATA_VALUES")}
+            if values:
+                base["PRIVATE_DATA_FILE"] = str(self.values)
+            base.update(env or {})
+            return subprocess.run([sys.executable, str(SCRIPT), "--root", str(self.dir), *args],
+                                  capture_output=True, text=True, env=base, timeout=60)
+
+    class GenericShapes(unittest.TestCase):
+
+        def finds(self, text):
+            return [name for _, name, _ in check.scan_text(text, check.GENERIC)]
+
+        def test_each_shape_is_found(self):
+            cases = {
+                "home-path-macos": f"cd {HOME}/repo",
+                "home-path-linux": "/" + "home/alice/.env",
+                "machine-temp-dir": "/" + "private/tmp/run",
+                "private-claude-link": "https://claude" + ".ai/artifact/abc",
+                "lab-ticket": "see HOME" + "-900",
+                "private-lab": "the home" + "lab tunnel",
+                "personal-mail": "alice" + "@gmail.com",
+                "aws-account": "arn:aws:iam::" + "987654321098" + ":role/x",
+            }
+            for name, text in cases.items():
+                with self.subTest(name=name):
+                    self.assertIn(name, self.finds(text))
+            self.assertIn("machine-temp-dir", self.finds("/" + "private/var/folders/x/T/run"))
+
+        def test_documented_examples_pass(self):
+            for text in ("arn:aws:iam::123456789012:role/x", "account_id: 111122223333", "/home/node/app",
+                         "/home/runner/work", "/Users/Shared/data", "contact@m7gtw.com", "export TMPDIR=$TMPDIR",
+                         # A system socket is no temporary directory of this machine.
+                         "/" + "private/var/run/mDNSResponder"):
+                with self.subTest(text=text):
+                    self.assertEqual(self.finds(text), [])
+
+    class Files(unittest.TestCase):
+
+        def test_fails_closed_under_ci_without_the_list(self):
+            tree = Tree({"a.go": "package a\n"})
+            for env in ({"CI": "true"}, {"GITHUB_ACTIONS": "true"}):
+                with self.subTest(env=env):
+                    result = tree.run(env=env, values=False)
+                    self.assertEqual(result.returncode, 2, result.stdout)
+                    self.assertIn("required", result.stderr)
+            self.assertEqual(tree.run("--require-list", values=False).returncode, 2)
+
+    suite = unittest.TestSuite([
+        GenericShapes('test_documented_examples_pass'),
+        GenericShapes('test_each_shape_is_found'),
+        Files('test_fails_closed_under_ci_without_the_list'),
+    ])
+    return 0 if unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful() else 1
+
+
 if __name__ == "__main__":
+    import sys
+
+    if sys.argv[1:] == ["--self-test"]:
+        raise SystemExit(_self_test())
+
     raise SystemExit(main())

@@ -110,3 +110,51 @@ class PreviewProcess:
                 self.clean = was_running and self.child.returncode == 0
             finally:
                 self.child.stdout.close()
+
+
+def _self_test():
+    import os
+    from pathlib import Path
+    import tempfile
+    import unittest
+    from console_preview import stale_build_input  # noqa: E402
+
+    INPUTS = ("src/nested/App.tsx", "public/api-docs.js", "index.html", "vite.config.ts", "tsconfig.json",
+              "package.json", "package-lock.json", "scripts/copy-swagger.mjs",
+              "scripts/copy-endpoint-catalog.mjs")
+
+    def touch(path, mtime):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("x")
+        os.utime(path, (mtime, mtime))
+
+    class StaleBuildInputTest(unittest.TestCase):
+
+        def test_fresh_bundle_passes(self):
+            with tempfile.TemporaryDirectory() as tmp:
+                web = Path(tmp)
+                for name in INPUTS:
+                    touch(web / name, 100)
+                touch(web / "dist" / "asset-manifest.json", 200)
+                self.assertIsNone(stale_build_input(web))
+
+        def test_each_input_newer_than_the_bundle_is_reported(self):
+            for name in INPUTS:
+                with self.subTest(name=name), tempfile.TemporaryDirectory() as tmp:
+                    web = Path(tmp)
+                    touch(web / "dist" / "asset-manifest.json", 200)
+                    touch(web / name, 300)
+                    self.assertEqual(stale_build_input(web), "web/dist is older than web/" + name)
+
+    suite = unittest.TestSuite([
+        StaleBuildInputTest('test_each_input_newer_than_the_bundle_is_reported'),
+        StaleBuildInputTest('test_fresh_bundle_passes'),
+    ])
+    return 0 if unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful() else 1
+
+
+if __name__ == "__main__":
+    import sys
+
+    if sys.argv[1:] == ["--self-test"]:
+        raise SystemExit(_self_test())

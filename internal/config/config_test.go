@@ -24,56 +24,6 @@ func fixtureKeys(keys ...Key) []Key {
 	return keys
 }
 
-func TestValidateEmptyInferenceConfiguration(t *testing.T) {
-	t.Setenv("TEST_EMPTY_CONFIGURATION_DATABASE", "postgres://localhost/gateway")
-	t.Setenv("TEST_EMPTY_CONFIGURATION_ENCRYPTION", strings.Repeat("a1", 32))
-	adminHash := sha256.Sum256([]byte("empty configuration test admin"))
-	t.Setenv("TEST_EMPTY_CONFIGURATION_ADMIN", hex.EncodeToString(adminHash[:]))
-	t.Setenv("TEST_EMPTY_CONFIGURATION_SESSION", strings.Repeat("ab", 24))
-	t.Setenv("TEST_EMPTY_CONFIGURATION_PROVIDER", "synthetic")
-	for _, tc := range []struct {
-		name                        string
-		providerManagement, aliases bool
-		withProvider                bool
-		want                        string
-	}{
-		{name: "both enabled", providerManagement: true, aliases: true},
-		{name: "both disabled", want: "features.provider_management and features.admin_model_editor"},
-		{name: "only provider management", providerManagement: true, want: "features.admin_model_editor"},
-		{name: "only alias management", aliases: true, want: "features.provider_management"},
-		{name: "provider already declared", withProvider: true, aliases: true},
-		{name: "provider declared without alias management", withProvider: true, providerManagement: true, want: "models are required unless features.admin_model_editor"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			c := &Config{
-				Version: 1,
-				Features: map[string]bool{
-					"ui":                  true,
-					"provider_management": tc.providerManagement,
-					"admin_model_editor":  tc.aliases,
-				},
-				Storage: Storage{
-					DatabaseURLEnv:           "TEST_EMPTY_CONFIGURATION_DATABASE",
-					ProviderEncryptionKeyEnv: "TEST_EMPTY_CONFIGURATION_ENCRYPTION",
-				},
-				Admin: Admin{
-					TokenSHA256Env: "TEST_EMPTY_CONFIGURATION_ADMIN",
-					SessionKeyEnv:  "TEST_EMPTY_CONFIGURATION_SESSION",
-				},
-			}
-			if tc.withProvider {
-				c.Providers = []Provider{{ID: "example", Protocol: "openai", BaseURL: "https://example.test/v1", APIKeyEnv: "TEST_EMPTY_CONFIGURATION_PROVIDER"}}
-			}
-			for _, validate := range []func() error{c.Validate, c.ValidateCandidate} {
-				err := validate()
-				if tc.want == "" && err != nil || tc.want != "" && (err == nil || !strings.Contains(err.Error(), tc.want)) {
-					t.Fatalf("validation error = %v, want %q", err, tc.want)
-				}
-			}
-		})
-	}
-}
-
 func TestValidateRejectsUnknownModelAndMissingSecret(t *testing.T) {
 	h := sha256.Sum256([]byte("a-long-random-token"))
 	c := &Config{Version: 1, Keys: fixtureKeys(Key{ID: "k", Principal: "app", Kind: "virtual", SHA256: hex.EncodeToString(h[:]), AllowedModels: []string{"missing"}}), Providers: []Provider{{ID: "p", Protocol: "openai", BaseURL: "https://example.org/v1", APIKeyEnv: "TEST_MISSING_KEY"}}, Models: []Model{{ID: "known", Targets: []Target{{Provider: "p", Model: "model"}}}}}

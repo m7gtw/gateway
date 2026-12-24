@@ -69,10 +69,10 @@ While the docs and the code agree, it prints `feature flags OK: 450 flags, each 
 :::
 :::tab[The startup check]
 ```sh
-go test ./internal/config -run TestValidateRefusesFlagWithoutItsPrerequisites
+go test ./internal/config -run TestInvalidConfigurationIsRefusedAtLoad
 ```
 
-The test loads a YAML with `trace_explorer` on and `span_store` off, expects the refusal to name `trace_explorer requires span_store`, then turns the store on and expects that refusal to go away.
+The test loads a valid YAML, then the same YAML with `trace_explorer` on and `span_store` off, and expects the refusal to name `trace_explorer requires span_store`.
 :::
 ::::
 :::::

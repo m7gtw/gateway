@@ -38,7 +38,7 @@ PATTERNS = {
     "local-gate": re.compile(GATE_ENTRY + r"[\"'`]?\s+(?:local|pre|changed|fix|fast)\b"),
     "git-hook": re.compile(r"core\.hooksPath[ =]\.?git" + r"hooks"),
 }
-EXEMPT = (".github/workflows/", "scripts/check-no-local-gate.py", "scripts/test_check_no_local_gate.py")
+EXEMPT = (".github/workflows/", "scripts/check-no-local-gate.py")
 
 
 def tracked(root):
@@ -81,5 +81,66 @@ def main():
     return 0
 
 
+def _self_test():
+    from pathlib import Path
+    import sys
+    import tempfile
+    import unittest
+
+    check = sys.modules[__name__]
+
+    ENTRY = "scripts/quality" + "-gate.sh"
+
+    LAUNCHER = "scripts/sandbox" + ".py"
+
+    class Patterns(unittest.TestCase):
+
+        def rules(self, files):
+            with tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                for name, text in files.items():
+                    (root / name).parent.mkdir(parents=True, exist_ok=True)
+                    (root / name).write_text(text)
+                return {line.split(": ")[-1].split(" ")[0] for line in check.problems(root, list(files))}
+
+        def test_each_way_of_offering_a_local_gate_is_refused(self):
+            cases = {
+                "launcher-gate": [f"python3 {LAUNCHER} gate", f'python3 -I -S "$main/{LAUNCHER}" gate --tree "$root"',
+                                  f"`{LAUNCHER} --tree x gate`"],
+                "gate-mode": ["sandbox --mode local", "x --mode=pre", "--mode changed", "--mode fix"],
+                "local-gate": [f"sh {ENTRY} changed", f"`{ENTRY} pre`", f"{ENTRY} local --postgres", f"{ENTRY} fix",
+                               f"{ENTRY} fast"],
+                "git-hook": ["git config core.hooksPath .git" + "hooks"],
+            }
+            for rule, lines in cases.items():
+                for line in lines:
+                    for name in ("README.md", "skills\x2fx/SKILL.md", "scripts\x2ftool.sh", "docs\x2fpage.md"):
+                        with self.subTest(rule=rule, line=line, name=name):
+                            self.assertEqual(self.rules({name: line + "\n"}), {rule})
+            # A tracked hook directory, whatever it holds.
+            self.assertEqual(self.rules({".git" + "hooks/pre-push": "#!/bin/sh\n"}), {"git-hook"})
+
+        def test_ci_s_own_uses_and_lookalikes_pass(self):
+            for line in (f"{ENTRY} public", f"{ENTRY} public-release", "the fast gate in CI",
+                         f"usage: {ENTRY} [fast|full|release|public|public-release] (CI only)",
+                         f"python3 {LAUNCHER} run -- go test ./api", f"{LAUNCHER} site", "--mode release",
+                         "git -c core.hooksPath=/dev/null status"):
+                with self.subTest(line=line):
+                    self.assertEqual(self.rules({"docs\x2fpage.md": line + "\n"}), set())
+            # The workflows run the gate itself.
+            self.assertEqual(self.rules({".github/workflows/ci.yml": f"run: {ENTRY} fast\n"}), set())
+
+    suite = unittest.TestSuite([
+        Patterns('test_ci_s_own_uses_and_lookalikes_pass'),
+        Patterns('test_each_way_of_offering_a_local_gate_is_refused'),
+    ])
+    return 0 if unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful() else 1
+
+
 if __name__ == "__main__":
+    import sys
+
+    if sys.argv[1:] == ["--self-test"]:
+        raise SystemExit(_self_test())
+
     sys.exit(main())

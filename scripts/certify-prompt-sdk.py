@@ -277,5 +277,34 @@ def main():
         return 1
 
 
+def _self_test():
+    import sys
+    import unittest
+
+    sys.path.insert(0, str(ROOT / "clients/python"))
+    from m7gtw_prompts import PromptError
+
+    module = sys.modules[__name__]
+
+    class PromptCertificationControls(unittest.TestCase):
+
+        def test_denial_proof_cannot_accept_success_or_wrong_error_status(self):
+            module.expect_prompt_error(lambda: (_ for _ in ()).throw(PromptError(404, "prompt_not_found")), 404)
+            with self.assertRaises(module.owned.CertificationError):
+                module.expect_prompt_error(lambda: None, 404)
+            with self.assertRaises(module.owned.CertificationError):
+                module.expect_prompt_error(lambda: (_ for _ in ()).throw(PromptError(403, "scope_forbidden")), 404)
+
+    suite = unittest.TestSuite([
+        PromptCertificationControls('test_denial_proof_cannot_accept_success_or_wrong_error_status'),
+    ])
+    return 0 if unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful() else 1
+
+
 if __name__ == "__main__":
+    import sys
+
+    if sys.argv[1:] == ["--self-test"]:
+        raise SystemExit(_self_test())
+
     raise SystemExit(main())

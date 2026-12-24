@@ -132,5 +132,75 @@ def main(argv=None):
     return 0
 
 
+def _self_test():
+    import os
+    import subprocess
+    import sys
+    import tempfile
+    import unittest
+    from pathlib import Path
+
+    ROOT = Path(__file__).resolve().parent.parent
+
+    SCRIPT = ROOT / "scripts/check-neutral-names.py"
+
+    product = "zz" + "product"
+    LIST = f"name {product}\nallow kept.md {product}-integration\n"
+
+    def repo(files):
+        root = Path(tempfile.mkdtemp(prefix="neutral-names-"))
+        (root / "scripts").mkdir()
+        (root / "scripts/check-neutral-names.py").write_text(SCRIPT.read_text(encoding="utf-8"), encoding="utf-8")
+        for rel, text in files.items():
+            path = root / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            if isinstance(text, bytes):
+                path.write_bytes(text)
+            else:
+                path.write_text(text, encoding="utf-8")
+        subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+        subprocess.run(["git", "add", "-A"], cwd=root, check=True)
+        return root
+
+    def run(root, env=None, listed=True):
+        base = {k: v for k, v in os.environ.items() if k not in ("CI", "GITHUB_ACTIONS", "NEUTRAL_NAMES_FILE", "NEUTRAL_NAMES_LIST")}
+        if listed:
+            base["NEUTRAL_NAMES_LIST"] = LIST
+        base.update(env or {})
+        return subprocess.run([sys.executable, str(root / "scripts/check-neutral-names.py")], cwd=root,
+                              capture_output=True, text=True, env=base, timeout=60)
+
+    class Mechanics(unittest.TestCase):
+
+        def test_name_found_and_allow_entries(self):
+            root = repo({"a.go": f"// like {product.title()} does\n", "kept.md": f"the {product}-integration sink\n",
+                         "b.md": "neutral text\n"})
+            result = run(root)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("a.go:1", result.stderr)
+            self.assertNotIn("kept.md", result.stderr)
+            clean = repo({"kept.md": f"{product}-integration\n", "b.md": "neutral text\n"})
+            self.assertEqual(run(clean).returncode, 0)
+
+        def test_fails_closed_without_list(self):
+            root = repo({"a.go": "package a\n"})
+            self.assertEqual(run(root, env={"CI": "true"}, listed=False).returncode, 2)
+            self.assertEqual(run(root, env={"GITHUB_ACTIONS": "true"}, listed=False).returncode, 2)
+            result = run(root, listed=False)
+            self.assertEqual(result.returncode, 0)
+            self.assertIn("SKIP", result.stdout)
+
+    suite = unittest.TestSuite([
+        Mechanics('test_fails_closed_without_list'),
+        Mechanics('test_name_found_and_allow_entries'),
+    ])
+    return 0 if unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful() else 1
+
+
 if __name__ == "__main__":
+    import sys
+
+    if sys.argv[1:] == ["--self-test"]:
+        raise SystemExit(_self_test())
+
     raise SystemExit(main())

@@ -943,5 +943,80 @@ def main(argv=None):
     return 0 if verdict == "pass" else 1
 
 
+def _self_test():
+    import os
+    from pathlib import Path
+    import shutil
+    import subprocess
+    import tempfile
+    import time
+    import unittest
+    import zipfile
+
+    ROOT = Path(__file__).resolve().parent.parent
+
+    MODULE = ROOT / "deploy" / "terraform" / "local"
+
+    ZIPPER = ROOT / "docs-site" / "scripts" / "terraform-zip.mjs"
+
+    def build(out, directory=None):
+        argv = ["node", str(ZIPPER), str(out)] + ([str(directory)] if directory else [])
+        subprocess.run(argv, check=True, capture_output=True, text=True, timeout=60)
+        return Path(out).read_bytes()
+
+    class ZipTest(unittest.TestCase):
+
+        def test_reproducible_and_exact(self):
+            with tempfile.TemporaryDirectory() as tmp:
+                tmp = Path(tmp)
+                copy = tmp / "module"
+                shutil.copytree(MODULE, copy, ignore=shutil.ignore_patterns(".terraform", "*.tfstate*", ".port-forward"))
+                first = build(tmp / "a.zip", copy)
+                # Other timestamps and stray local files must change nothing.
+                later = time.time() + 3600
+                for path in copy.iterdir():
+                    os.utime(path, (later, later))
+                (copy / ".terraform").mkdir()
+                (copy / ".terraform" / "providers.txt").write_text("cache")
+                (copy / "terraform.tfstate").write_text("{}")
+                (copy / "my.tfvars").write_text('openai_api_key = "x"')
+                (copy / "local_override.tf").write_text('variable "x" {}')
+                (copy / ".port-forward").mkdir()
+                (copy / ".port-forward" / "log").write_text("Forwarding from 127.0.0.1:8080")
+                self.assertEqual(first, build(tmp / "b.zip", copy))
+                with zipfile.ZipFile(tmp / "a.zip") as archive:
+                    self.assertIsNone(archive.testzip())
+                    infos = archive.infolist()
+                    names = [i.filename for i in infos]
+                    self.assertEqual(names, sorted(names))
+                    expected = sorted([".gitignore", ".terraform.lock.hcl", "README.md", "expose.tf", "main.tf", "outputs.tf", "port-forward.sh", "variables.tf", "versions.tf"])
+                    self.assertEqual(names, [f"m7gtw-terraform-local/{n}" for n in expected])
+                    for info in infos:
+                        self.assertEqual(info.date_time, (1980, 1, 1, 0, 0, 0))
+                        self.assertEqual(info.external_attr >> 16, 0o100644)
+                        self.assertEqual(info.compress_type, zipfile.ZIP_STORED)
+                        self.assertEqual(archive.read(info), (MODULE / info.filename.split("/", 1)[1]).read_bytes())
+
+        def test_missing_file_refused(self):
+            with tempfile.TemporaryDirectory() as tmp:
+                copy = Path(tmp) / "module"
+                shutil.copytree(MODULE, copy, ignore=shutil.ignore_patterns(".terraform", "*.tfstate*", ".port-forward"))
+                (copy / ".terraform.lock.hcl").unlink()
+                result = subprocess.run(["node", str(ZIPPER), str(Path(tmp) / "c.zip"), str(copy)], capture_output=True, text=True, timeout=60)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(".terraform.lock.hcl is missing", result.stderr)
+
+    suite = unittest.TestSuite([
+        ZipTest('test_missing_file_refused'),
+        ZipTest('test_reproducible_and_exact'),
+    ])
+    return 0 if unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful() else 1
+
+
 if __name__ == "__main__":
+    import sys
+
+    if sys.argv[1:] == ["--self-test"]:
+        raise SystemExit(_self_test())
+
     sys.exit(main())

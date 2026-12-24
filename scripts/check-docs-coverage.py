@@ -49,7 +49,7 @@ the YAML keys checked here, so they are not listed again.
 An undocumented parameter that must stay so sits in EXCEPTIONS with the
 statement of why; an entry that no longer matches a gap fails, so the list
 cannot rot. --report prints every gap and exits 0. Static and offline: reads
-files, runs nothing, well under a second; scripts/test_check_docs_coverage.py
+files, runs nothing, well under a second; the built-in self-test
 proves each surface fails on a reintroduced gap.
 """
 import re
@@ -198,5 +198,59 @@ def main(argv):
                         "scripts/check-docs-coverage.py with the statement of why")
 
 
+def _self_test():
+    import sys
+    import unittest
+    import parameter_gate_fixture as fx  # noqa: E402
+
+    coverage = sys.modules[__name__]
+
+    CONFIG = "internal/config/config.go"
+
+    NEW_KEY = fx.replace('ReadTimeout string `yaml:"read_timeout"`', 'ReadTimeout string `yaml:"read_timeout"`\n\t\tIdleTimeout string `yaml:"idle_timeout"`')
+
+    class CheckDocsCoverage(unittest.TestCase):
+
+        def gaps(self, changes=None, exceptions=()):
+            gaps, stale, _ = coverage.check(fx.tree(self, changes), list(exceptions))
+            return sorted(gaps), stale
+
+        def test_a_documented_tree_passes(self):
+            self.assertEqual(self.gaps(), ([], []))
+
+        def test_each_surface_reports_its_undocumented_parameter(self):
+            cases = {
+                "yaml key": ({CONFIG: NEW_KEY}, ("yaml", "server.idle_timeout")),
+                "yaml key of a list element": ({CONFIG: fx.replace('ID      string `yaml:"id"`', 'ID      string `yaml:"id"`\n\t\tTimeout string `yaml:"timeout"`')},
+                                               ("yaml", "models[].timeout")),
+                "variable read by the code": ({"cmd/gateway/main.go": fx.append('var drain = os.Getenv("GATEWAY_DRAIN_DELAY")\n')}, ("env", "GATEWAY_DRAIN_DELAY")),
+                "variable named by the shipped YAML": ({"config/gateway.yaml": fx.append("  key_env: GATEWAY_CACHE_KEY\n")}, ("env", "GATEWAY_CACHE_KEY")),
+                "digit-bearing key in a list item": ({"config/gateway.yaml": fx.append("keys:\n  - id: app\n    sha256_env: GATEWAY_APP_SHA256\n")}, ("env", "GATEWAY_APP_SHA256")),
+                "flow mapping": ({"config/gateway.yaml": fx.append("keys: [{id: app, sha256_env: GATEWAY_FLOW_SHA256}]\n")}, ("env", "GATEWAY_FLOW_SHA256")),
+                "the Helm copy of the YAML": ({"deploy/helm/gateway/files/gateway.yaml": lambda _: "admin:\n  scim_token_sha256_env: GATEWAY_SCIM_HASH\n"}, ("env", "GATEWAY_SCIM_HASH")),
+                "the offline bundle's YAML": ({"deploy/offline/gateway.yaml": lambda _: "providers:\n  - api_key_env: GATEWAY_OFFLINE_KEY\n"}, ("env", "GATEWAY_OFFLINE_KEY")),
+                "helm value": ({"deploy/helm/gateway/values.schema.json": fx.replace('"maxSurge": {"type": "integer"}', '"maxSurge": {"type": "integer"}, "maxUnavailable": {"type": "integer"}')},
+                               ("helm", "rollout.maxUnavailable")),
+                "admin route": ({"api/openapi.yaml": fx.replace("components:\n", "  /api/v1/admin/teams:\n    get:\n      description: Lists the teams.\n      responses:\n        '200': {description: ok}\ncomponents:\n", )},
+                                ("api", "/api/v1/admin/teams")),
+                "admin query parameter": ({"api/openapi.yaml": fx.replace("        - name: team\n", "        - {name: cursor, in: query, schema: {type: string}}\n        - name: team\n")},
+                                          ("api-query", "GET /api/v1/admin/models ?cursor")),
+            }
+            for label, (changes, gap) in cases.items():
+                with self.subTest(label):
+                    self.assertEqual(self.gaps(changes), ([gap], []))
+
+    suite = unittest.TestSuite([
+        CheckDocsCoverage('test_a_documented_tree_passes'),
+        CheckDocsCoverage('test_each_surface_reports_its_undocumented_parameter'),
+    ])
+    return 0 if unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful() else 1
+
+
 if __name__ == "__main__":
+    import sys
+
+    if sys.argv[1:] == ["--self-test"]:
+        raise SystemExit(_self_test())
+
     sys.exit(main(sys.argv[1:]))

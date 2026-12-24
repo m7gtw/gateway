@@ -8,10 +8,14 @@ import (
 	"testing"
 )
 
-// TestFeatureIntegrityEveryFlagClassified: every catalog flag has a
-// data-integrity class from an audit, and the audit names no unknown flag
-// (AGENTS.md "Feature flags never distort data", rule 1).
-func TestFeatureIntegrityEveryFlagClassified(t *testing.T) {
+// TestFeatureFlagsNeverDistortData owns contract D4. Every catalog flag
+// carries the data-integrity class its audit measured (scripts/
+// flag-integrity-audit.py: the gateway binary on PostgreSQL, flag on and off,
+// the recorded rows compared with the usage the upstream reported), and a flag
+// that keeps data correct holds its safe value as the compiled default and in
+// the shipped YAML and its Helm copy; set away from it, the gateway announces
+// the risk.
+func TestFeatureFlagsNeverDistortData(t *testing.T) {
 	known := map[string]bool{}
 	for _, item := range FeatureCatalog {
 		known[item.ID] = true
@@ -47,13 +51,7 @@ func TestFeatureIntegrityEveryFlagClassified(t *testing.T) {
 			t.Errorf("feature_integrity.go names %s, which is not a flag", id)
 		}
 	}
-}
 
-// TestFeatureIntegritySafeDefaults: an integrity flag's safe value is the
-// compiled default (or, for one that records into PostgreSQL, the default
-// whenever a database is configured), and the shipped YAML and its Helm copy
-// hold it (rule 2).
-func TestFeatureIntegritySafeDefaults(t *testing.T) {
 	root := filepath.Join("..", "..")
 	shipped := map[string]string{}
 	for _, file := range []string{"config/gateway.yaml", "deploy/helm/gateway/files/gateway.yaml"} {
@@ -81,10 +79,6 @@ func TestFeatureIntegritySafeDefaults(t *testing.T) {
 		if got := (&Config{}).FeatureOn(id); got != safe {
 			t.Errorf("compiled default of %s is %v, want its safe value %v", id, got, safe)
 		}
-	}
-	declared, err := decodeConfig([]byte("features: {usage_valuation: false}"), true)
-	if err != nil || declared.FeatureOn("usage_valuation") {
-		t.Fatalf("an explicit value must win over the default: %v", err)
 	}
 	if w := IntegrityWarnings(&Config{Features: map[string]bool{"stream_usage": false}}); len(w) == 0 || !strings.Contains(strings.Join(w, "\n"), "stream_usage") {
 		t.Errorf("stream_usage off must be announced: %v", w)

@@ -182,7 +182,44 @@ def main():
     print("OpenAPI 3.1 semantic validation PASS (local references; network disabled)")
 
 
+def _self_test():
+    import copy
+    import unittest
+    from unittest import mock
+
+    gate = sys.modules[__name__]
+
+    def contract():
+        return {"openapi": "3.1.0", "info": {"title": "Synthetic", "version": "1.0.0"}, "paths": {"/health": {"get": {"operationId": "health", "responses": {"200": {"description": "Ready"}}}}}}
+
+    class OpenAPISemanticGateReview(unittest.TestCase):
+
+        def test_valid_local_contract_passes(self):
+            gate.validate_document(contract())
+
+        def test_external_reference_fails_before_validator_import_or_network(self):
+            for keyword in ("$ref", "$dynamicRef", "$recursiveRef"):
+                for reference in ("https://127.0.0.1:9/untrusted", "other.yaml#/components/schemas/Model", "file:///tmp/not-a-contract"):
+                    with self.subTest(keyword=keyword, reference=reference):
+                        broken = copy.deepcopy(contract())
+                        broken["components"] = {"schemas": {"Model": {keyword: reference}}}
+                        with mock.patch.object(gate, "network_disabled", side_effect=AssertionError("validator/network phase reached")):
+                            with self.assertRaisesRegex(gate.ContractError, "External references"):
+                                gate.validate_document(broken)
+
+    suite = unittest.TestSuite([
+        OpenAPISemanticGateReview('test_external_reference_fails_before_validator_import_or_network'),
+        OpenAPISemanticGateReview('test_valid_local_contract_passes'),
+    ])
+    return 0 if unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful() else 1
+
+
 if __name__ == "__main__":
+    import sys
+
+    if sys.argv[1:] == ["--self-test"]:
+        raise SystemExit(_self_test())
+
     try:
         main()
     except DependencyError as error:

@@ -239,6 +239,116 @@ def main(argv=None):
     return 0
 
 
+def _self_test():
+    import contextlib
+    import io
+    from pathlib import Path
+    import shutil
+    import subprocess
+    import sys
+    import tempfile
+    import unittest
+    from unittest.mock import patch
+
+    module = sys.modules[__name__]
+
+    def completed(stdout="", status=0):
+        return subprocess.CompletedProcess([], status, stdout, "")
+
+    class Scratch:
+        def __init__(self):
+            self.root = Path(tempfile.mkdtemp(prefix="fuzz-targets-"))
+
+        def write(self, relative, text):
+            path = self.root / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8")
+            return path
+
+        def close(self):
+            shutil.rmtree(self.root, ignore_errors=True)
+
+    @contextlib.contextmanager
+    def fake_go(run):
+        """One fake `go` for every call: the listing and the package build
+    (run_in_group) and each target's run."""
+        with patch.object(module.subprocess, "run", side_effect=run), patch.object(module, "run_in_group", side_effect=run):
+            yield
+
+    def quiet(call):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            status = call()
+        return status, out.getvalue(), err.getvalue()
+
+    class Inventory(unittest.TestCase):
+
+        def setUp(self):
+            self.scratch = Scratch()
+            self.addCleanup(self.scratch.close)
+
+        def test_reads_targets_by_package_and_skips_testdata_and_node_modules(self):
+            self.scratch.write("a/x_test.go", "package a\nfunc FuzzB(f *testing.F) {}\nfunc FuzzA(f *testing.F) {}\nfunc TestC(t *testing.T) {}\n")
+            self.scratch.write("b/c/y_test.go", "package c\nfunc FuzzD(fz *testing.F) {}\n")
+            self.scratch.write("a/testdata/z_test.go", "package z\nfunc FuzzHidden(f *testing.F) {}\n")
+            self.scratch.write("web\x2fnode_modules/q/z_test.go", "package z\nfunc FuzzVendored(f *testing.F) {}\n")
+            self.scratch.write("a/notatest.go", "package a\nfunc FuzzNot(f *testing.F) {}\n")
+            self.assertEqual(module.source_inventory(self.scratch.root), {"a": ["FuzzA", "FuzzB"], "b/c": ["FuzzD"]})
+
+        def test_empty_inventory_fails_closed(self):
+            self.scratch.write("a/x_test.go", "package a\nfunc TestA(t *testing.T) {}\n")
+            status, _, err = quiet(lambda: module.main(["--root", str(self.scratch.root)]))
+            self.assertEqual(status, 1)
+            self.assertIn("no fuzz target", err)
+
+    class Runs(unittest.TestCase):
+
+        def setUp(self):
+            self.scratch = Scratch()
+            self.addCleanup(self.scratch.close)
+            self.scratch.write("p/x_test.go", "package p\nfunc FuzzA(f *testing.F) {}\nfunc FuzzB(f *testing.F) {}\n")
+
+        def fake_go(self, crash):
+            """go test -list, the package's fuzz build, then one run per target;
+        FuzzB writes a crasher."""
+            def run(command, **kwargs):
+                if "-list" in command:
+                    return completed("FuzzA\nFuzzB\nok  p 0.1s\n")
+                if "-c" in command:
+                    return completed()
+                name = next(a for a in command if a.startswith("-fuzz=")).removeprefix("-fuzz=^").removesuffix("$")
+                self.assertIn("-fuzztime=7s", command)
+                self.assertIn("-parallel=2", command)
+                self.assertIn("-fuzzminimizetime=5s", command)
+                if crash and name == "FuzzB":
+                    self.scratch.write("p/testdata/fuzz/FuzzB/0123abcd", "go test fuzz v1\nstring(\"boom\")\n")
+                    return completed("--- FAIL: FuzzB\n    Failing input written to testdata/fuzz/FuzzB/0123abcd\nFAIL\n", 1)
+                return completed("fuzz: elapsed: 7s, execs: 4321 (617/sec), new interesting: 0 (total: 3)\nPASS\n")
+            return run
+
+        def test_a_crasher_fails_names_its_file_and_the_rest_still_runs(self):
+            with fake_go(self.fake_go(crash=True)):
+                status, out, err = quiet(lambda: module.main(["--root", str(self.scratch.root), "--fuzztime", "7s", "--parallel", "2"]))
+            self.assertEqual(status, 1)
+            self.assertIn("FAIL p FuzzB", out)
+            self.assertIn("ok   p FuzzA", out)
+            self.assertIn("failing input kept at p/testdata/fuzz/FuzzB/0123abcd", err)
+            self.assertIn("--- p/testdata/fuzz/FuzzB/0123abcd\ngo test fuzz v1\nstring(\"boom\")\n---", err)
+            self.assertIn("1 of 2 targets failed: FuzzB", err)
+
+    suite = unittest.TestSuite([
+        Inventory('test_empty_inventory_fails_closed'),
+        Inventory('test_reads_targets_by_package_and_skips_testdata_and_node_modules'),
+        Runs('test_a_crasher_fails_names_its_file_and_the_rest_still_runs'),
+    ])
+    return 0 if unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful() else 1
+
+
 if __name__ == "__main__":
+    import sys
+
+    if sys.argv[1:] == ["--self-test"]:
+        raise SystemExit(_self_test())
+
     exit_on_sigterm()
     sys.exit(main())

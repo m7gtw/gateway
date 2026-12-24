@@ -29,7 +29,7 @@ This check fails on a flag that lacks either of:
 A flag that must stay without an entry or a control sits in EXCEPTIONS
 with the statement of why; an entry that no longer matches a gap fails, so
 the list cannot rot. --report prints every gap and exits 0. Static and
-offline, well under a second; scripts/test_check_feature_flags.py proves
+offline, well under a second; the built-in self-test proves
 each check fails on a reintroduced gap.
 """
 import re
@@ -121,5 +121,40 @@ def main(argv):
                         "or add it to EXCEPTIONS in scripts/check-feature-flags.py with the statement of why")
 
 
+def _self_test():
+    import sys
+    import unittest
+    import parameter_gate_fixture as fx  # noqa: E402
+
+    flags = sys.modules[__name__]
+
+    CONFIG = "internal/config/config.go"
+
+    NEW_FLAG = fx.replace('\t{"ui", "Console", "Boot: the console"},\n', '\t{"ui", "Console", "Boot: the console"},\n\t{"batch_api", "APIs", "Batches"},\n')
+
+    class CheckFeatureFlags(unittest.TestCase):
+
+        def gaps(self, changes=None, exceptions=()):
+            gaps, stale, _ = flags.check(fx.tree(self, changes), list(exceptions))
+            return sorted(gaps), stale
+
+        def test_documented_runtime_flags_pass(self):
+            self.assertEqual(self.gaps(), ([], []))
+
+        def test_an_undocumented_flag_is_reported(self):
+            self.assertEqual(self.gaps({CONFIG: NEW_FLAG}), ([("docs", "batch_api")], []))
+
+    suite = unittest.TestSuite([
+        CheckFeatureFlags('test_an_undocumented_flag_is_reported'),
+        CheckFeatureFlags('test_documented_runtime_flags_pass'),
+    ])
+    return 0 if unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful() else 1
+
+
 if __name__ == "__main__":
+    import sys
+
+    if sys.argv[1:] == ["--self-test"]:
+        raise SystemExit(_self_test())
+
     sys.exit(main(sys.argv[1:]))

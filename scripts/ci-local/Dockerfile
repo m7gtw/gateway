@@ -1,7 +1,7 @@
 # The isolated runner: the clean Linux machine the public gate and the
 # local gate run on, with every tool they use already inside, so a run needs
 # the network only to fetch the Go modules and npm packages its tree locks.
-# Every stage is pinned by tag and digest; scripts/test_sandbox.py holds
+# Every stage is pinned by tag and digest; scripts/sandbox.py --self-test holds
 # the versions to go.mod's toolchain, the root Dockerfile's Node and the
 # pipeline's Python, so a bump there fails the gate until this file follows.
 #

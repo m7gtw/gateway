@@ -339,11 +339,93 @@ def main(argv=None):
     return result
 
 
+def _self_test():
+    from contextlib import contextmanager, redirect_stderr
+    import io
+    import json
+    import os
+    from pathlib import Path
+    import sys
+    import tempfile
+    import unittest
+    from unittest.mock import Mock, patch
+    import test_services as services
+
+    cli = sys.modules[__name__]
+
+    class TeardownTests(unittest.TestCase):
+
+        """A teardown Docker did not answer in time (a loaded machine) is tried
+    again; when it still fails, the command's pass is kept apart from the
+    cleanup that is owed, and the next run finishes the cleanup."""
+
+        def run_main(self, cleanup, child=0, arguments=(), cancel=None):
+            fixture = Mock()
+            fixture.start.return_value = {}
+            fixture.cleanup.side_effect = cleanup
+            fixture.docker = Mock(context="unit-local", daemon_id="unit-daemon")
+            self.fixture = fixture
+            self.pending = Path(tempfile.mkdtemp(prefix="pending-"))
+            self.addCleanup(__import__("shutil").rmtree, self.pending, ignore_errors=True)
+            log = io.StringIO()
+            pauses = []
+
+            def run_child(command, env, timeout, grace, cancellation=None, on_exit=None):
+                if cancel is not None:
+                    cancellation.request(cancel, None)
+                return child
+
+            keep = {cli.OWED_FILE_ENV: os.environ[cli.OWED_FILE_ENV]} if cli.OWED_FILE_ENV in os.environ else {}
+            with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, {cli.PENDING_ENV: str(self.pending), **keep}, clear=True), \
+                    patch.object(cli, "ROOT", Path(folder)), patch.object(cli, "LocalDocker", return_value=fixture.docker), \
+                    patch.object(cli, "TestServices", return_value=fixture), patch.object(cli, "run_child", side_effect=run_child), \
+                    patch.object(cli.time, "sleep", side_effect=pauses.append), redirect_stderr(log):
+                status = cli.main([*arguments, "--", "unit-command"])
+            events = [json.loads(line) for line in log.getvalue().splitlines() if line.startswith("{")]
+            return status, events, pauses
+
+        def test_a_failed_command_keeps_its_own_status(self):
+            slow = services.FixtureError("Docker command unavailable or timed out")
+            status, events, _ = self.run_main([slow, slow, slow], child=17)
+            self.assertEqual(status, 17)
+            failed = next(event for event in events if event["event"] == "test_cleanup_failed")
+            self.assertEqual(failed["command"], "did not pass")
+
+    class CommandContracts(unittest.TestCase):
+
+        def test_paid_opt_ins_fail_gate_before_docker_or_child(self):
+            with patch.dict(os.environ, {"GATEWAY_TEST_REAL_BEDROCK": "1"}, clear=True), patch.object(cli, "LocalDocker") as docker, patch.object(cli, "run_child") as child, redirect_stderr(io.StringIO()):
+                self.assertEqual(cli.main(["--gate-mode", "full", "--", "unit-command"]), 1)
+                docker.assert_not_called()
+                child.assert_not_called()
+
+        def test_no_docker_for_unit_gate_and_shared_inputs_fail_before_start(self):
+            with tempfile.TemporaryDirectory() as folder, patch.object(cli, "ROOT", Path(folder)), patch.object(cli, "LocalDocker") as docker, patch.dict(os.environ, {}, clear=True):
+                with patch.object(cli, "run_child", return_value=0):
+                    self.assertEqual(cli.main(["--gate-mode", "fast", "--", "unit-command"]), 0)
+                docker.assert_not_called()
+                with patch.dict(os.environ, {"GATEWAY_TEST_DATABASE_URL": "unit-only-secret"}), redirect_stderr(io.StringIO()):
+                    self.assertEqual(cli.main(["--", "unit-command"]), 1)
+                docker.assert_not_called()
+
+    suite = unittest.TestSuite([
+        CommandContracts('test_no_docker_for_unit_gate_and_shared_inputs_fail_before_start'),
+        CommandContracts('test_paid_opt_ins_fail_gate_before_docker_or_child'),
+        TeardownTests('test_a_failed_command_keeps_its_own_status'),
+    ])
+    return 0 if unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful() else 1
+
+
 if __name__ == "__main__":
+    import sys
+
     # Nothing of m7gtw runs on the development machine itself (AGENTS.md
     # rule 15): called directly on macOS, this refuses; scripts/quality-gate.sh
     # runs it in the isolated runner.
     import platform
     if platform.system() == "Darwin":
         sys.exit("with-test-services.py: refused on this machine (AGENTS.md rule 15); run it through scripts/quality-gate.sh, which uses the isolated runner")
+    if sys.argv[1:] == ["--self-test"]:
+        raise SystemExit(_self_test())
+
     sys.exit(main())

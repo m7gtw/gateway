@@ -317,5 +317,58 @@ def main(argv=None):
         return 1
 
 
+def _self_test():
+    import unittest
+
+    module = sys.modules[__name__]
+
+    GOOD = """# comment
+rules:
+  - id: go.lang.security.audit.crypto.math-random-used
+    paths:
+      - internal\x2fa.go: 1
+      - internal\x2fb.go: 2
+    statement: retry jitter only, never a secret or a token
+"""
+
+    def result(rule, path, line=1):
+        return {"check_id": "rules." + rule, "path": path, "start": {"line": line}}
+
+    class Verdict(unittest.TestCase):
+
+        rule = "go.lang.security.audit.crypto.math-random-used"
+
+        def test_one_more_finding_in_a_listed_file_fails(self):
+            entries = module.parse_exceptions(GOOD)
+            report = {"results": [result(self.rule, "internal\x2fa.go", 1), result(self.rule, "internal\x2fa.go", 7),
+                                  result(self.rule, "internal\x2fb.go"), result(self.rule, "internal\x2fb.go")], "errors": []}
+            verdict = module.evaluate(report, entries)
+            self.assertEqual({(f["path"], f["accepted"], f["found"]) for f in verdict[0]}, {("internal\x2fa.go", 1, 2)})
+            self.assertEqual(len(verdict[1]), 2)
+            self.assertFalse(module.summary(report, *verdict, "img", "0" * 40, 1)[0])
+
+        def test_clean_report_passes(self):
+            entries = module.parse_exceptions(GOOD)
+            report = {"results": [result(self.rule, "internal\x2fa.go"), result(self.rule, "internal\x2fb.go"),
+                                  result(self.rule, "internal\x2fb.go", 2)], "errors": [],
+                      "paths": {"scanned": ["internal\x2fa.go", "internal\x2fb.go"]}}
+            verdict = module.evaluate(report, entries)
+            self.assertTrue(module.summary(report, *verdict, "img", "0" * 40, 1)[0])
+            # The same verdict over no scanned file proves nothing.
+            empty = dict(report, paths={"scanned": []})
+            self.assertFalse(module.summary(empty, *verdict, "img", "0" * 40, 1)[0])
+
+    suite = unittest.TestSuite([
+        Verdict('test_clean_report_passes'),
+        Verdict('test_one_more_finding_in_a_listed_file_fails'),
+    ])
+    return 0 if unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful() else 1
+
+
 if __name__ == "__main__":
+    import sys
+
+    if sys.argv[1:] == ["--self-test"]:
+        raise SystemExit(_self_test())
+
     raise SystemExit(main())

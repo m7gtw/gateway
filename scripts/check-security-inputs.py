@@ -465,5 +465,136 @@ def main(argv=None):
     return 0
 
 
+def _self_test():
+    import io
+    import json
+    import os
+    import shutil
+    import tempfile
+    import unittest
+    from contextlib import redirect_stderr, redirect_stdout
+    from pathlib import Path
+
+    ROOT = Path(__file__).resolve().parent.parent
+
+    checker = sys.modules[__name__]
+
+    policies = checker.strict_json((ROOT / checker.LOCK).read_text(encoding="utf-8"))["policies"]
+    files = (checker.LOCK, "scripts/install-security-tools.sh", "scripts/security_capture.py", *policies)
+
+    class CheckSecurityInputs(unittest.TestCase):
+
+        def setUp(self):
+            self.tmp = tempfile.TemporaryDirectory()
+            self.root = Path(self.tmp.name)
+            for rel in files:
+                (self.root / rel).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(ROOT / rel, self.root / rel)
+
+        def tearDown(self):
+            self.tmp.cleanup()
+
+        def lock(self):
+            return json.loads((self.root / checker.LOCK).read_text())
+
+        def write_lock(self, lock):
+            (self.root / checker.LOCK).write_text(json.dumps(lock, indent=2))
+
+        def edit(self, rel, old, new):
+            path = self.root / rel
+            text = path.read_text()
+            self.assertIn(old, text)
+            path.write_text(text.replace(old, new, 1))
+
+        def errors(self):
+            return "\n".join(checker.check(self.root))
+
+        def test_repository_inputs_are_pinned(self):
+            self.assertEqual(checker.check(ROOT), [])
+            self.assertEqual(self.errors(), "")
+
+        def test_missing_checksums_and_platform_digests_fail(self):
+            lock = self.lock()
+            del lock["tools"]["gosec"]["sum"]
+            lock["tools"]["syft"]["archives"].pop("linux/arm64")
+            lock["tools"]["trivy"]["archives"]["darwin/arm64"]["sha256"] = "ABC"
+            self.write_lock(lock)
+            text = self.errors()
+            self.assertIn("gosec: a Go tool has exactly", text)
+            self.assertIn("gosec: sum is not a Go module checksum", text)
+            self.assertIn("syft: archives must cover exactly", text)
+            self.assertIn("trivy darwin/arm64: sha256 is not", text)
+            lock = self.lock()
+            lock["tools"]["zizmor"]["archives"]["linux/amd64"]["file"] = "../zizmor.tar.gz"
+            lock["tools"]["zizmor"]["url"] = "https://github.com/zizmorcore/zizmor/releases/download/latest"
+            self.write_lock(lock)
+            text = self.errors()
+            self.assertIn("zizmor linux/amd64: archive file must be a bare name", text)
+            self.assertIn("zizmor: url must be https and name the pinned version", text)
+
+        def test_rule_set_drift_fails_until_repinned(self):
+            self.edit(".gitleaks.toml", "\n", "\n# widened exception\n")
+            self.assertIn(".gitleaks.toml: changed since it was pinned", self.errors())
+            stderr = io.StringIO()
+            with redirect_stdout(io.StringIO()), redirect_stderr(stderr):
+                status = checker.main(["--root", str(self.root), "--write-policy-digests"])
+            self.assertEqual(status, 0, stderr.getvalue())
+            self.assertEqual(self.errors(), "")
+
+        def stamped(self, tools, names, swap=None):
+            """A tools directory of symlinks with the stamp the installer would write."""
+            target = self.root / "tools"
+            if target.exists():
+                shutil.rmtree(target)
+            target.mkdir()
+            for name in names:
+                os.symlink(tools / (swap or {}).get(name, name), target / name)
+            lock = self.lock()
+            stamp = {"tools_sha256": checker.tools_fingerprint(lock),
+                     "binaries": {n: checker.digest(target / n) for n in names}}
+            (target / checker.STAMP).write_text(json.dumps(stamp))
+            return target
+
+        def test_installed_tools_must_be_the_verified_pinned_ones(self):
+            tools = Path(os.environ.get("SECURITY_TOOLS", str(Path.home() / ".cache/m7gtw-tooling/bin")))
+            names = list(self.lock()["tools"])
+            if not all((tools / name).is_file() for name in names) or not shutil.which("go"):
+                if os.environ.get("SECURITY_INPUTS_REQUIRE_TOOLS"):
+                    self.fail("pinned security tools are required")
+                self.skipTest("SKIP installed-tool identity: pinned security tools not installed")
+            good = self.stamped(tools, names)
+            self.assertEqual(checker.check_installed(self.root, good), [])
+            # A binary replaced after installation no longer matches the stamp.
+            (good / "syft").unlink()
+            (good / "syft").write_text('#!/bin/sh\necho \'{"version":"1.55.0"}\'\n')
+            self.assertIn("syft: differs from the binary the installer verified",
+                          "\n".join(checker.check_installed(self.root, good)))
+            # A stamp that agrees with a wrong binary still fails the identity checks.
+            wrong = self.stamped(tools, names, swap={"govulncheck": "gosec", "syft": "trivy"})
+            text = "\n".join(checker.check_installed(self.root, wrong))
+            self.assertIn("govulncheck: is not golang.org/x/vuln@v1.9.0", text)
+            self.assertIn("syft: ", text)
+            # Missing binaries, missing stamps and stamps of other pins fail closed.
+            (wrong / "staticcheck").unlink()
+            self.assertIn("staticcheck: not installed", "\n".join(checker.check_installed(self.root, wrong)))
+            (wrong / checker.STAMP).write_text(json.dumps({"tools_sha256": "0" * 64, "binaries": {}}))
+            self.assertIn("installed for other tool pins", "\n".join(checker.check_installed(self.root, wrong)))
+            (wrong / checker.STAMP).unlink()
+            self.assertIn("missing or invalid", "\n".join(checker.check_installed(self.root, wrong)))
+
+    suite = unittest.TestSuite([
+        CheckSecurityInputs('test_installed_tools_must_be_the_verified_pinned_ones'),
+        CheckSecurityInputs('test_missing_checksums_and_platform_digests_fail'),
+        CheckSecurityInputs('test_repository_inputs_are_pinned'),
+        CheckSecurityInputs('test_rule_set_drift_fails_until_repinned'),
+    ])
+    return 0 if unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful() else 1
+
+
 if __name__ == "__main__":
+    import sys
+
+    if sys.argv[1:] == ["--self-test"]:
+        raise SystemExit(_self_test())
+
     sys.exit(main())

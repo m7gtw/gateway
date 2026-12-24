@@ -9,7 +9,7 @@
 # static sites' build tools (the documentation site and the landing, built
 # from this repository): their packages that only it allows (sharp's libvips
 # builds, LGPL-3.0) are listed by name, because this action cannot scope a
-# license by directory. scripts/test_check_workflows.py fails when the two
+# license by directory. The workflow lint self-test fails when the two
 # drift apart.
 #
 # It reads the dependency graph's diff between the base and head commits,

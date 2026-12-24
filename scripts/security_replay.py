@@ -1167,3 +1167,172 @@ def replay(root, bundle, tools, output, *, modcache=None, image=None, image_sha2
     report["verdict"] = "pass" if all(c["verdict"] == "pass" for c in report["checks"].values()) else "fail"
     (output / ("replay-" + bundle.name + "-" + network + ".json")).write_bytes(canonical_json(report))
     return report
+
+
+def _self_test():
+    import json
+    import os
+    from pathlib import Path
+    import stat
+    import sys
+    import tempfile
+    import unittest
+    import security_bundle as bundle
+    import security_capture as capture
+
+    replay = sys.modules[__name__]
+
+    ROOT = Path(__file__).resolve().parent.parent
+
+    TOOLCHAIN = {"go": "go version go1.0.0 test/test", "node": "v0.0.0", "npm": "0.0.0", "helm": "v0.0.0+g0000000"}
+
+    SOURCE = {"head": "a" * 40, "index_sha256": "b" * 64, "clean": True}
+
+    def script(path, body):
+        path.write_text("#!/bin/sh\n" + body)
+        path.chmod(path.stat().st_mode | stat.S_IXUSR)
+        return path
+
+    def npm_report(severity=None):
+        counts = dict.fromkeys(("info", "low", "moderate", "high", "critical", "total"), 0)
+        findings = {}
+        if severity:
+            counts[severity] = counts["total"] = 1
+            findings = {"fixture": {
+                "name": "fixture", "severity": severity, "isDirect": True, "range": "<2.0.0",
+                "effects": [], "fixAvailable": False, "nodes": ["node_modules/fixture"],
+                "via": [{"source": 1, "name": "fixture", "dependency": "fixture",
+                         "title": "Synthetic advisory", "url": "https://example.invalid/advisory",
+                         "severity": severity, "range": "<2.0.0"}],
+            }}
+        return {"auditReportVersion": 2, "vulnerabilities": findings,
+                "metadata": {"vulnerabilities": counts, "dependencies": {
+                    "prod": 2, "dev": 0, "optional": 0, "peer": 0, "peerOptional": 0, "total": 1}}}
+
+    class Fixture(unittest.TestCase):
+        def setUp(self):
+            self.temp = tempfile.TemporaryDirectory()
+            self.dir = Path(self.temp.name).resolve()
+            self.tools = self.dir / "tools"
+            self.tools.mkdir()
+            for name in replay.SCANNERS:
+                script(self.tools / name, "exit 0\n")
+            self.private = self.dir / "private"
+            self.private.mkdir()
+            self.env = replay.go_environment(self.private, self.dir / "modcache")
+            self.cancel = Cancellation()
+
+        def tearDown(self):
+            self.temp.cleanup()
+
+        def runner(self, root=None):
+            return replay.Runner(root or ROOT, self.env, self.cancel, "allow")
+
+        def make_bundle(self, mutate=None, name="pub-1"):
+            lock = replay.lock(ROOT)["advisories"]
+            meta = {"purpose": "security-intelligence-capture-not-a-ship-verdict",
+                    "inputs": capture.inputs(ROOT, self.cancel), "source": dict(SOURCE),
+                    "tools": {n: bundle.digest_file(self.tools / n) for n in replay.SCANNERS}
+                    | {k: {"version": v} for k, v in TOOLCHAIN.items()},
+                    "sources": {"go": {"url": lock["go_vulndb"]["source"], "publisher_modified": "2026-01-01T00:00:00Z"},
+                                "trivy": {"database_repository": lock["trivy_db"]["source"]},
+                                "npm": {t: {"registry": lock["npm_registry"]["source"]} for t in replay.NPM_TREES}}}
+            if mutate:
+                mutate(meta)
+            staging = self.dir / ("staging-" + name)
+            (staging / "payload").mkdir(parents=True)
+            (staging / "payload/marker.txt").write_text("synthetic advisory data")
+            out = self.dir / "bundles"
+            bundle.publish(staging, out, name, meta, self.cancel)
+            return out / name
+
+    class NetworkDenial(Fixture):
+
+        @unittest.skipUnless(sys.platform == "darwin" or sys.platform.startswith("linux"), "platform without denial")
+        def test_descendant_connection_is_denied_and_control_connects(self):
+            try:
+                proof = replay.prove_network_denied(self.env, self.cancel)
+            except replay.ReplayError as error:
+                if "listener unavailable" in str(error) or "control failed" in str(error):
+                    if os.environ.get("SECURITY_REPLAY_REQUIRE_DENIAL") == "1":
+                        raise
+                    self.skipTest("host forbids the probe listener")
+                raise
+            self.assertTrue(proof["control_connected"])
+            self.assertNotEqual(proof["denied_descendant_exit"], 0)
+
+        def test_wrapper_that_does_not_deny_is_refused(self):
+            try:
+                replay.prove_network_denied(self.env, self.cancel, wrap=lambda argv: argv)
+            except replay.ReplayError as error:
+                if "listener unavailable" in str(error):
+                    if os.environ.get("SECURITY_REPLAY_REQUIRE_DENIAL") == "1":
+                        raise
+                    self.skipTest("host forbids the probe listener")
+                self.assertIn("not enforced", str(error))
+            else:
+                self.fail("a wrapper that does not deny was accepted")
+
+    class BundleIdentity(Fixture):
+
+        def check(self, path, source=SOURCE):
+            return replay.check_bundle(ROOT, path, self.tools, self.cancel, TOOLCHAIN, dict(source))
+
+        def test_exact_bundle_tools_and_toolchain_pass(self):
+            self.assertEqual(self.check(self.make_bundle())["publication"], "pub-1")
+
+        def test_altered_payload_fails_integrity(self):
+            path = self.make_bundle()
+            (path / "data/marker.txt").write_text("changed")
+            with self.assertRaisesRegex(replay.ReplayError, "integrity"):
+                self.check(path)
+
+    class NpmReplay(Fixture):
+
+        def tree(self, report, code):
+            root, data = self.dir / "root", self.dir / "bundle"
+            root.mkdir(parents=True, exist_ok=True)
+            (root / ".npm-audit-exceptions.yaml").write_text("rules:\n")
+            lockdoc = {"lockfileVersion": 3, "packages": {
+                "": {"name": "root", "dependencies": {"fixture": "1.0.0"}},
+                "node_modules/fixture": {"version": "1.0.0"},
+            }}
+            reports = data / "data/npm"
+            reports.mkdir(parents=True, exist_ok=True)
+            for t in replay.NPM_TREES:
+                (root / t).mkdir(parents=True, exist_ok=True)
+                (root / t / "package-lock.json").write_text(json.dumps(lockdoc))
+                (reports / (t + ".json")).write_text(json.dumps(report))
+            manifest = {"sources": {"npm": {t: {"settings": replay.NPM_SETTINGS, "exit_code": code,
+                                                "dependencies": 1,
+                                                "vulnerabilities": report["metadata"]["vulnerabilities"]}
+                                            for t in replay.NPM_TREES}}}
+            return root, data, manifest
+
+        def test_clean_recorded_reports_pass(self):
+            ok, detail = replay.check_npm(*self.tree(npm_report(), code=0))
+            self.assertTrue(ok)
+            self.assertEqual(detail["web"]["vulnerabilities"]["total"], 0)
+
+        def test_low_or_higher_finding_fails_the_verdict(self):
+            for severity in ("low", "moderate", "high", "critical"):
+                ok, detail = replay.check_npm(*self.tree(npm_report(severity), code=1))
+                self.assertFalse(ok, severity)
+                self.assertEqual(detail["web"]["findings"], ["fixture"])
+
+    suite = unittest.TestSuite([
+        NetworkDenial('test_descendant_connection_is_denied_and_control_connects'),
+        NetworkDenial('test_wrapper_that_does_not_deny_is_refused'),
+        BundleIdentity('test_altered_payload_fails_integrity'),
+        BundleIdentity('test_exact_bundle_tools_and_toolchain_pass'),
+        NpmReplay('test_clean_recorded_reports_pass'),
+        NpmReplay('test_low_or_higher_finding_fails_the_verdict'),
+    ])
+    return 0 if unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful() else 1
+
+
+if __name__ == "__main__":
+    import sys
+
+    if sys.argv[1:] == ["--self-test"]:
+        raise SystemExit(_self_test())

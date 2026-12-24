@@ -413,5 +413,115 @@ def main(argv=None):
     return 0
 
 
+def _self_test():
+    import io
+    import json
+    from pathlib import Path
+    import tempfile
+    import unittest
+    from contextlib import redirect_stderr, redirect_stdout
+
+    check = sys.modules[__name__]
+
+    GO_MOD = """module app
+
+go 1.24
+
+require (
+\tgithub.com/acme/db/v5 v5.1.0
+\tgolang.org/x/sync v0.20.0
+\tgithub.com/acme/transitive v1.0.0 // indirect
+)
+
+require example.test/vanity v0.2.0
+"""
+
+    def result(score=7.5, maintained=10, dangerous=10, archived=False):
+        return {"date": "2026-01-05", "score": score, "archived": archived,
+                "checks": {"Maintained": maintained, "Dangerous-Workflow": dangerous, "Code-Review": 8,
+                           "Branch-Protection": -1, "Signed-Releases": -1}}
+
+    class DependencyHealth(unittest.TestCase):
+
+        def setUp(self):
+            self.tmp = tempfile.TemporaryDirectory()
+            self.root = Path(self.tmp.name).resolve()
+            self.write("go.mod", GO_MOD)
+            self.write("web/package.json", json.dumps({"dependencies": {"react": "19.2.0"}, "devDependencies": {"vite": "7.0.0"}}))
+            self.write("web\x2fnode_modules/vite/package.json", json.dumps({"dependencies": {"never-read": "1.0.0"}}))
+            self.repositories = {"github.com/acme/db": result(), "github.com/golang/sync": result(3.6, maintained=1),
+                                 "github.com/acme/vanity": result(), "github.com/facebook/react": result(),
+                                 "github.com/vitejs/vite": result()}
+            self.dependencies = {"go:github.com/acme/db/v5": "github.com/acme/db", "go:golang.org/x/sync": "github.com/golang/sync",
+                                 "go:example.test/vanity": "github.com/acme/vanity", "npm:react": "github.com/facebook/react",
+                                 "npm:vite": "github.com/vitejs/vite"}
+            self.allow = []
+            self.generated = "2026-01-10T00:00:00+00:00"
+
+        def tearDown(self):
+            self.tmp.cleanup()
+
+        def write(self, rel, text):
+            path = self.root / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text)
+
+        def run_check(self, *args):
+            self.write(check.SNAPSHOT, json.dumps({"schema": 1, "comment": "planted", "generated": self.generated,
+                                                   "source": check.SCORECARD, "dependencies": self.dependencies,
+                                                   "repositories": self.repositories}))
+            self.write(check.ALLOW, "# planted\n" + "\n".join(self.allow) + "\n")
+            return self.run_main(*args)
+
+        def run_main(self, *args):
+            out, err = io.StringIO(), io.StringIO()
+            with redirect_stdout(out), redirect_stderr(err):
+                status = check.main(["--root", str(self.root), *args])
+            return status, out.getvalue() + err.getvalue()
+
+        def assert_fails(self, message, *args):
+            status, text = self.run_check(*args)
+            self.assertEqual(status, 1, text)
+            self.assertIn(message, text)
+            return text
+
+        def test_healthy_tree_passes_and_counts_only_direct_dependencies(self):
+            status, text = self.run_check()
+            self.assertEqual(status, 0, text)
+            self.assertIn("5 direct dependencies in 5 repositories, lowest score 3.6, 0 accepted finding(s), 0 inactive", text)
+            self.assertEqual(sorted(check.direct_dependencies(self.root)), sorted(self.dependencies))
+
+        def test_each_rule_fails_until_that_dependency_and_rule_are_accepted_with_a_reason(self):
+            reason = "reviewed: build-time only and pinned by checksum"
+            for rule, entry, message in (
+                    ("unscored", None, "go:github.com/acme/db/v5: no Scorecard result for github.com/acme/db"),
+                    ("archived", result(archived=True, maintained=0), "go:github.com/acme/db/v5: github.com/acme/db is archived"),
+                    ("dangerous-workflow", result(dangerous=0), "go:github.com/acme/db/v5: github.com/acme/db scores 0 on Dangerous-Workflow"),
+                    ("low-score", result(2.9), "go:github.com/acme/db/v5: github.com/acme/db scores 2.9 (minimum 3.0)")):
+                self.repositories["github.com/acme/db"] = entry
+                self.allow = []
+                self.assert_fails(message)
+                # Another rule or another dependency accepted does not cover it.
+                other = next(r for r in check.RULES if r != rule)
+                self.allow = [f"go:github.com/acme/db/v5 {other} {reason}", f"npm:react {rule} {reason}"]
+                text = self.assert_fails(message)
+                self.assertIn("is accepted but no longer applies", text)
+                self.allow = [f"go:github.com/acme/db/v5 {rule} {reason}"]
+                status, text = self.run_check()
+                self.assertEqual(status, 0, rule + text)
+                self.assertIn("1 accepted finding(s)", text)
+
+    suite = unittest.TestSuite([
+        DependencyHealth('test_each_rule_fails_until_that_dependency_and_rule_are_accepted_with_a_reason'),
+        DependencyHealth('test_healthy_tree_passes_and_counts_only_direct_dependencies'),
+    ])
+    return 0 if unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful() else 1
+
+
 if __name__ == "__main__":
+    import sys
+
+    if sys.argv[1:] == ["--self-test"]:
+        raise SystemExit(_self_test())
+
     sys.exit(main())

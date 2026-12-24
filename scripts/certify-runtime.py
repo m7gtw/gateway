@@ -1638,5 +1638,56 @@ def main():
     return 1 if run.failures else (3 if run.waived else 0)
 
 
+def _self_test():
+    import struct
+    import tempfile
+    import unittest
+    from pathlib import Path
+
+    cr = sys.modules[__name__]
+
+    def pe_bytes(machine=0x8664, magic=0x20B, subsystem=3):
+        head = bytearray(512)
+        head[0:2] = b"MZ"
+        pe = 0x80
+        struct.pack_into("<I", head, 0x3C, pe)
+        head[pe:pe + 4] = b"PE\0\0"
+        struct.pack_into("<H", head, pe + 4, machine)
+        struct.pack_into("<H", head, pe + 24, magic)
+        struct.pack_into("<H", head, pe + 24 + 68, subsystem)
+        return bytes(head)
+
+    class DescribeExecutable(unittest.TestCase):
+
+        def describe(self, data):
+            with tempfile.NamedTemporaryFile(delete=False) as f:
+                f.write(data)
+            try:
+                return cr.pe_description(Path(f.name))
+            finally:
+                Path(f.name).unlink()
+
+        def test_reads_the_wording_file_prints(self):
+            # `file -b` on the Go windows/amd64 build prints exactly this prefix.
+            self.assertEqual(self.describe(pe_bytes()), "PE32+ executable (console) x86-64, for MS Windows")
+            self.assertEqual(self.describe(pe_bytes(machine=0xAA64, subsystem=2)), "PE32+ executable (GUI) Aarch64, for MS Windows")
+            self.assertEqual(self.describe(pe_bytes(magic=0x10B, machine=0x14C)), "PE32 executable (console) Intel 80386, for MS Windows")
+
+        def test_anything_else_never_matches_a_pe_expectation(self):
+            for data in (b"\x7fELF" + bytes(60), b"MZ" + bytes(10), pe_bytes()[:0x90], b""):
+                self.assertNotIn("PE32", self.describe(data))
+
+    suite = unittest.TestSuite([
+        DescribeExecutable('test_anything_else_never_matches_a_pe_expectation'),
+        DescribeExecutable('test_reads_the_wording_file_prints'),
+    ])
+    return 0 if unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful() else 1
+
+
 if __name__ == "__main__":
+    import sys
+
+    if sys.argv[1:] == ["--self-test"]:
+        raise SystemExit(_self_test())
+
     raise SystemExit(main())

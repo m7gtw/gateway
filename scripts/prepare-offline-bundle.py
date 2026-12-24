@@ -194,7 +194,56 @@ def cancel_signal(_signum, _frame):
     raise KeyboardInterrupt
 
 
+def _self_test():
+    import importlib.util
+    from pathlib import Path
+    import tempfile
+    import unittest
+    from unittest import mock
+
+    class OfflineCLIControls(unittest.TestCase):
+
+        def test_current_chart_is_allowed_but_an_unreviewed_template_is_refused(self):
+            spec = importlib.util.spec_from_file_location("offline_chart_subject", Path(__file__).with_name("prepare-offline-bundle.py"))
+            subject = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(subject)
+            with tempfile.TemporaryDirectory() as temporary:
+                work = Path(temporary)
+                source = subject.ROOT / "deploy/helm/gateway"
+                subject.copy_chart(source, work / "accepted")
+                (work / "accepted/templates/unreviewed.yaml").write_text("kind: Unreviewed")
+                with self.assertRaisesRegex(ValueError, "allowlist"):
+                    subject.copy_chart(work / "accepted", work / "refused")
+
+        def test_local_alias_still_requires_exact_pinned_digest_and_platform(self):
+            spec = importlib.util.spec_from_file_location("offline_alias_subject", Path(__file__).with_name("prepare-offline-bundle.py"))
+            subject = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(subject)
+            pin = subject.PINNED_DATABASE.replace(":16.15-alpine", "")
+            identity = "sha256:" + "1" * 64
+            for tag in ("postgres:16.15-alpine", "owned-pg:16.15"):
+                row = {"reference": tag, "id": identity, "architecture": "arm64", "repo_digests": [pin]}
+                with mock.patch.object(subject, "image_info", return_value=row) as inspect:
+                    self.assertEqual(subject.approved_database(tag, identity, "arm64"), row)
+                    inspect.assert_called_once_with(tag, identity, "/var/lib/postgresql/data")
+                for wrong in ({**row, "repo_digests": []}, {**row, "repo_digests": ["postgres@sha256:" + "2" * 64]}, {**row, "architecture": "amd64"}):
+                    with mock.patch.object(subject, "image_info", return_value=wrong):
+                        with self.assertRaisesRegex(ValueError, "pinned digest"):
+                            subject.approved_database(tag, identity, "arm64")
+
+    suite = unittest.TestSuite([
+        OfflineCLIControls('test_current_chart_is_allowed_but_an_unreviewed_template_is_refused'),
+        OfflineCLIControls('test_local_alias_still_requires_exact_pinned_digest_and_platform'),
+    ])
+    return 0 if unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful() else 1
+
+
 if __name__ == "__main__":
+    import sys
+
+    if sys.argv[1:] == ["--self-test"]:
+        raise SystemExit(_self_test())
+
     signal.signal(signal.SIGTERM, cancel_signal)
     try:
         main()

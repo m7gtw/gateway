@@ -110,5 +110,49 @@ def main() -> int:
     return 0
 
 
+def _self_test():
+    from pathlib import Path
+    import sys
+    import unittest
+
+    ROOT = Path(__file__).resolve().parents[1]
+
+    profile = sys.modules[__name__]
+
+    class DevelopmentProfileTests(unittest.TestCase):
+
+        def test_only_documented_flags_change(self):
+            base = (ROOT / "config/gateway.yaml").read_text()
+            disabled = base
+            for flag in profile.FLAGS:
+                disabled = disabled.replace(f"  {flag}: true", f"  {flag}: false", 1)
+            self.assertNotEqual(base, disabled)
+            self.assertEqual(base, profile.development_config(disabled))
+            self.assertEqual(base, profile.development_config(base))
+            self.assertNotIn("deploy/kubernetes/.env.local", profile.PUBLIC_INPUTS)
+            self.assertTrue(all(not p.endswith(".env.local") for p in profile.PUBLIC_INPUTS))
+
+        def test_duplicate_and_nonboolean_flags_are_denied(self):
+            base = (ROOT / "config/gateway.yaml").read_text()
+            for drift in (
+                base + "\nextra:\n  budget_limits: true\n",
+                base.replace("  budget_limits: true", "  budget_limits: true trailing", 1),
+                base.replace("  budget_limits: true", '  budget_limits: "true"', 1),
+            ):
+                with self.assertRaises(ValueError):
+                    profile.development_config(drift)
+
+    suite = unittest.TestSuite([
+        DevelopmentProfileTests('test_duplicate_and_nonboolean_flags_are_denied'),
+        DevelopmentProfileTests('test_only_documented_flags_change'),
+    ])
+    return 0 if unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful() else 1
+
+
 if __name__ == "__main__":
+    import sys
+
+    if sys.argv[1:] == ["--self-test"]:
+        raise SystemExit(_self_test())
+
     raise SystemExit(main())

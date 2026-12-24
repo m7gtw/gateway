@@ -245,8 +245,8 @@ def toplevel(path):
 
 # The one reader of ~/.config/m7gtw-sandbox/harness: run as
 # `python3 -I -S -c '<this>'` by the shell entry points and the public
-# export script (each holds this exact text; scripts/test_sandbox.py
-# compares the shell entry points'), and mirrored by
+# export script (each holds this exact text; the launcher uses the same
+# record), and mirrored by
 # recorded_harnesses here: a regular file (no symlink), 64 KiB at most,
 # comments and blank lines skipped, every other line an absolute path; it
 # prints them, the main checkout first, or exits 1.
@@ -670,7 +670,7 @@ def volume_name(suffix):
 def runner_args(name, image_id, harness, network, volumes=None, env=None, services=None, cpus=None, workdir=SOURCE,
                 caches=True, src_readonly=False, mounts=(), fetching=False):
     """`docker run` arguments of a runner container: every isolation flag,
-    in one place (scripts/test_sandbox.py holds them). volumes names the
+    in one place. volumes names the
     volume of each of /src and the caches (default: the shared ones);
     caches=False mounts none of them; mounts are extra --mount values."""
     volumes = volumes or {suffix: volume_name(suffix) for suffix in ("src", *CACHES)}
@@ -1119,7 +1119,6 @@ class FixError(SandboxError):
 # What each fixer of scripts/gate_fix.py may write (globs: `*` inside one
 # directory, `**` across). A change outside them never comes back. Held here,
 # on the host's side, not read from the tree under test;
-# scripts/test_host_isolation.py keeps the names equal to gate_fix.py's.
 FIXER_WRITES = {
     "parameter snapshot": ("web/src/parameterCatalog.generated.json",),
     "timeout codemod": ("internal/gateway/**.go", "internal/store/**.go", "ee/**.go"),
@@ -2285,5 +2284,258 @@ def main(argv=None):
         return 130
 
 
+def _self_test_host_guard():
+    import importlib.util
+    import io
+    import os
+    from pathlib import Path
+    import shutil
+    import subprocess
+    import tarfile
+    import tempfile
+    import unittest
+
+    ROOT = Path(__file__).resolve().parent.parent
+
+    ENTRY = ROOT / "scripts/quality-gate.sh"
+
+    CHECKS = ROOT / "scripts/quality-gate-checks.sh"
+
+    CI_MODES = ("fast", "full", "release", "public", "public-release")
+
+    FORMER_HOST_MODES = ("pre", "fix", "changed", "local")
+
+    REFUSAL = "refused on this machine's host"
+
+    def load(name, path):
+        spec = importlib.util.spec_from_file_location(name, path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+
+    sandbox = load("sandbox_launcher", ROOT / "scripts/sandbox.py")
+
+    def host_env(**extra):
+        """A shell on the development machine: none of the isolation marks."""
+        env = {k: v for k, v in os.environ.items()
+               if k not in ("CI", "CI_SANDBOX", "GITHUB_ACTIONS", "GATEWAY_GATE_STAGES")}
+        env.update(extra)
+        return env
+
+    def entry_calls(text, mode, *args):
+        """Run a copy of the entry point on the host as a worktree's, with
+    stand-ins for every script it could start (a recorded main checkout's
+    launcher included) that leave a mark if they run; returns (status,
+    stderr, the marks left)."""
+        scratch = Path(tempfile.mkdtemp(prefix="host-entry-"))
+        try:
+            work, main, home = scratch / "work", scratch / "main", scratch / "home"
+            for root in (work, main):
+                (root / "scripts").mkdir(parents=True)
+            (work / "scripts/quality-gate.sh").write_text(as_mac(text, scratch), encoding="utf-8")
+            marks = scratch / "marks"
+            marks.mkdir()
+            for root, name in ((main, "sandbox.py"), (work, "sandbox.py"), (work, "with-test-services.py"),
+                               (work, "gate_fix.py"), (work, "quality-gate-checks.sh")):
+                (root / "scripts" / name).write_text(f"open({str(marks / (root.name + '-' + name))!r}, 'w').write('ran')\n",
+                                                     encoding="utf-8")
+            (home / ".config/m7gtw-sandbox").mkdir(parents=True)
+            (home / ".config/m7gtw-sandbox/harness").write_text(f"# the main checkout\n{main}\n")
+            done = subprocess.run(["sh", str(work / "scripts/quality-gate.sh"), mode, *args], env=host_env(HOME=str(home)),
+                                  capture_output=True, text=True, timeout=30)
+            return done.returncode, done.stderr, sorted(m.name for m in marks.iterdir())
+        finally:
+            shutil.rmtree(scratch, ignore_errors=True)
+
+    def entry_problems(text):
+        """How the entry point could run a gate on the host: a mode, the CI's or
+    one a workstation used to get, not refused, or something started."""
+        problems = []
+        for mode in CI_MODES + FORMER_HOST_MODES:
+            status, err, marks = entry_calls(text, mode)
+            if status != 2 or "runs in CI only" not in err or "integration-pipeline.py" not in err or marks:
+                problems.append(f"{mode}: not refused on the host (exit {status}, ran {marks})")
+        return problems
+
+    def as_mac(text, scratch):
+        """The script as the development machine runs it, wherever the test
+    runs (the isolated runner included): uname answers Darwin and no runner
+    harness is mounted."""
+        uname = Path(scratch) / "darwin-uname"
+        uname.write_text("#!/bin/sh\necho Darwin\n")
+        uname.chmod(0o755)
+        return text.replace("/usr/bin/uname", str(uname)).replace("/harness/runner.sh", str(Path(scratch) / "no-harness"))
+
+    def checks_host_problems(text):
+        """The checks script run on the host, as a shell would: it must refuse
+    before it runs anything, naming the command to use."""
+        scratch = Path(tempfile.mkdtemp(prefix="host-checks-"))
+        try:
+            (scratch / "scripts").mkdir()
+            (scratch / "scripts/quality-gate-checks.sh").write_text(as_mac(text, scratch), encoding="utf-8")
+            (scratch / "bin").mkdir()
+            log = scratch / "calls.log"
+            stub = f'#!/bin/sh\necho "$0 $*" >> "{log}"\n'
+            for name in ("python3", "go", "npm", "node", "git", "kubectl", "gofmt"):
+                (scratch / "bin" / name).write_text(stub)
+                (scratch / "bin" / name).chmod(0o755)
+            problems = []
+            for label, extra in (("a plain host shell", {}), ("CI_SANDBOX on this machine", {"CI_SANDBOX": "1"}),
+                                 ("GITHUB_ACTIONS on this machine", {"GITHUB_ACTIONS": "true"})):
+                env = host_env(PATH=f"{scratch / 'bin'}:/usr/bin:/bin", GATEWAY_GATE_RUNNER="fast", **extra)
+                done = subprocess.run(["sh", str(scratch / "scripts/quality-gate-checks.sh"), "fast"], env=env,
+                                      capture_output=True, text=True, timeout=30)
+                if done.returncode != 2 or REFUSAL not in done.stderr or "integration-pipeline.py" not in done.stderr:
+                    problems.append(f"{label}: not refused (exit {done.returncode})")
+                if log.exists() and log.read_text().strip():
+                    problems.append(f"{label}: ran {log.read_text().split()[:2]} before refusing")
+                    log.unlink()
+            return problems
+        finally:
+            shutil.rmtree(scratch, ignore_errors=True)
+
+    class EntryPoint(unittest.TestCase):
+
+        def test_every_mode_is_refused_on_the_host_and_nothing_starts(self):
+            self.assertEqual(entry_problems(ENTRY.read_text(encoding="utf-8")), [])
+
+        def test_a_missing_refusal_is_caught(self):
+            text = ENTRY.read_text(encoding="utf-8")
+            planted = text.replace("if ! gate_isolated; then", "if false; then", 1)
+            self.assertNotEqual(planted, text)
+            problems = entry_problems(planted)
+            self.assertTrue(any("not refused on the host" in p for p in problems), problems)
+
+    class ChecksGuard(unittest.TestCase):
+
+        def test_a_host_run_is_refused_before_anything_runs(self):
+            self.assertEqual(checks_host_problems(CHECKS.read_text(encoding="utf-8")), [])
+
+        def test_a_missing_guard_is_caught(self):
+            text = CHECKS.read_text(encoding="utf-8")
+            planted = text.replace('if [ "$(/usr/bin/uname -s)" = Darwin ] || {', 'if false && {', 1)
+            self.assertNotEqual(planted, text)
+            self.assertNotEqual(checks_host_problems(planted), [])
+
+    class Deploy(unittest.TestCase):
+
+        def test_the_outputs_come_back_only_under_their_directories(self):
+            tree = Path(tempfile.mkdtemp(prefix="site-out-"))
+            self.addCleanup(shutil.rmtree, tree, ignore_errors=True)
+            (tree / "site/dist").mkdir(parents=True)
+            (tree / "site/dist/old.html").write_text("old")
+            good = archive({"site/dist/index.html": b"<h1>new</h1>", "site/build/knowledge.json": b"{}"})
+            self.assertEqual(sandbox.extract_outputs(tree, good), 2)
+            self.assertFalse((tree / "site/dist/old.html").exists())
+            self.assertEqual((tree / "site/dist/index.html").read_text(), "<h1>new</h1>")
+            for bad in (archive({"unexpected.txt": b"x"}), archive({}, links={"site/dist/out": "old.html"})):
+                with self.assertRaises((sandbox.SandboxError, tarfile.TarError)):
+                    sandbox.extract_outputs(tree, bad)
+
+    def archive(files, links=None, deleted=()):
+        buffer = io.BytesIO()
+        with tarfile.open(fileobj=buffer, mode="w") as out:
+            for name, data in files.items():
+                info = tarfile.TarInfo(name)
+                info.size = len(data)
+                info.mode = 0o644
+                out.addfile(info, io.BytesIO(data))
+            for name, target in (links or {}).items():
+                info = tarfile.TarInfo(name)
+                info.type = tarfile.SYMTYPE
+                info.linkname = target
+                out.addfile(info)
+            if deleted:
+                data = "\n".join(deleted).encode()
+                info = tarfile.TarInfo(".sandbox/deleted")
+                info.size = len(data)
+                out.addfile(info, io.BytesIO(data))
+        return buffer.getvalue()
+
+    suite = unittest.TestSuite([
+        EntryPoint('test_a_missing_refusal_is_caught'),
+        EntryPoint('test_every_mode_is_refused_on_the_host_and_nothing_starts'),
+        ChecksGuard('test_a_host_run_is_refused_before_anything_runs'),
+        ChecksGuard('test_a_missing_guard_is_caught'),
+        Deploy('test_the_outputs_come_back_only_under_their_directories'),
+    ])
+    return 0 if unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful() else 1
+
+def _self_test_runner():
+    import importlib.util
+    from pathlib import Path
+    import unittest
+
+    ROOT = Path(__file__).resolve().parent.parent
+
+    HARNESS = ROOT / "scripts/ci-local"
+
+    def load(name, path):
+        spec = importlib.util.spec_from_file_location(name, path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+
+    sandbox = load("sandbox", ROOT / "scripts/sandbox.py")
+
+    class RunnerFlags(unittest.TestCase):
+
+        """Every runner container gets its isolation flags from one function."""
+
+        def args(self, network="none", **kw):
+            return sandbox.runner_args("m7gtw-sandbox-x-gate", "sha256:" + "a" * 64, ROOT, network, **kw)
+
+        def test_no_socket_no_privilege_no_host_network(self):
+            line = " ".join(self.args())
+            for flag in ("--init", "--user 1001:1001", "--read-only", "--cap-drop ALL", "--security-opt no-new-privileges",
+                         f"--security-opt seccomp={HARNESS / 'seccomp.json'}", "--network none", "--pids-limit"):
+                self.assertIn(flag, line)
+            for forbidden in ("docker.sock", "--privileged", "--network host", "unconfined", "--cap-add", str(Path.home()) + "/.",
+                              "apparmor"):
+                self.assertNotIn(forbidden, line)
+
+    class PodServices(unittest.TestCase):
+
+        """Services share the runner namespace and use pinned images."""
+
+        def config(self):
+            image = "postgres:16.15-alpine@sha256:" + "0" * 64
+            services = {name: {"image": image.replace("postgres", name), "ports": [{"target": port, "published": "0"}],
+                               "networks": {"default": None}, "volumes": [{"type": "volume", "source": "data", "target": "/d"}]}
+                        for name, port in sandbox.SERVICE_PORTS.items()}
+            return {"name": "p", "services": services, "networks": {"default": {}}, "volumes": {"data": {}}}
+
+        def test_moved_into_the_holder(self):
+            document = sandbox.pod_compose(self.config(), "m7gtw-sandbox-x-pod")
+            self.assertNotIn("networks", document)
+            for service in document["services"].values():
+                self.assertEqual(service["network_mode"], "container:m7gtw-sandbox-x-pod")
+                self.assertNotIn("ports", service)
+                self.assertNotIn("networks", service)
+
+        def test_unpinned_or_privileged_or_extra_services_are_refused(self):
+            for change in (lambda c: c["services"]["redis"].update(image="redis:latest"),
+                           lambda c: c["services"]["redis"].update(privileged=True),
+                           lambda c: c["services"]["redis"]["volumes"].append({"type": "bind", "source": "/Users", "target": "/u"}),
+                           lambda c: c["services"].update(extra=dict(c["services"]["redis"])),
+                           lambda c: c["services"].pop("clickhouse")):
+                config = self.config()
+                change(config)
+                with self.assertRaises(sandbox.SandboxError):
+                    sandbox.pod_compose(config, "holder")
+
+    suite = unittest.TestSuite([
+        RunnerFlags('test_no_socket_no_privilege_no_host_network'),
+        PodServices('test_moved_into_the_holder'),
+        PodServices('test_unpinned_or_privileged_or_extra_services_are_refused'),
+    ])
+    return 0 if unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful() else 1
+
+
 if __name__ == "__main__":
+    import sys
+
+    if sys.argv[1:] == ["--self-test"]:
+        raise SystemExit(max(_self_test_host_guard(), _self_test_runner()))
+
     sys.exit(main())

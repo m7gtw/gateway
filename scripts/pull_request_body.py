@@ -272,5 +272,142 @@ def main(argv=None):
     return 0
 
 
+def _self_test():
+    import contextlib
+    import io
+    from pathlib import Path
+    import subprocess
+    import tempfile
+    import unittest
+
+    ROOT = Path(__file__).resolve().parent.parent
+
+    body = sys.modules[__name__]
+
+    GOOD = """What the change does.
+
+## Verification
+
+- Ran: go test ./internal/gateway in the runner, 212 tests passed
+- Real or stand-in: a real PostgreSQL in the runner; the provider is a stand-in
+- Not verified: the Windows executable, because no Windows runner exists; a maintainer starts it at the next tag
+"""
+
+    def edited(old, new):
+        assert old in GOOD
+        return GOOD.replace(old, new)
+
+    class Verification(unittest.TestCase):
+
+        def test_a_complete_section_is_accepted(self):
+            self.assertEqual(body.verification_problems(GOOD), [])
+            for text in (edited("- Not verified: the Windows executable, because no Windows runner exists; a maintainer starts it at the next tag",
+                                "- Not verified: nothing"),
+                         edited("- Not verified: the Windows", "- Not verified: None.\n\n## Notes\n\nthe Windows"),
+                         edited("## Verification", "### verification:"),
+                         edited("- Ran:", "* **Ran**:"), edited("- Ran:", "- **Ran:**"),
+                         # An item may run over several lines, and the order is free.
+                         edited("in the runner, 212", "in the runner,\n  212"),
+                         "## Verification\n- Not verified: nothing\n- Real or stand-in: all real\n- Ran: the site build",
+                         # A command block with a shell comment does not end the section.
+                         edited("- Real or stand-in:", "\n  ```sh\n  # in the runner\n  go test ./internal/gateway\n  ```\n- Real or stand-in:"),
+                         # Angle brackets in a measurement are not a placeholder.
+                         edited("212 tests passed", "212 tests passed, p95 < 5 ms and rps > 100")):
+                with self.subTest(text=text):
+                    self.assertEqual(body.verification_problems(text), [])
+
+        def test_a_missing_section_or_item_is_refused(self):
+            self.assertEqual(body.verification_problems(""), ["no `## Verification` section"])
+            self.assertEqual(body.verification_problems("Tested by hand.\n\nVerification: all good\n"),
+                             ["no `## Verification` section"])
+            self.assertEqual(body.verification_problems("## Verification\n\nEverything passed.\n"),
+                             [f"Verification: no `- {label}:` item" for label in body.VERIFICATION_ITEMS])
+            self.assertEqual(body.verification_problems(edited("- Real or stand-in: a real PostgreSQL in the runner; the provider is a stand-in\n", "")),
+                             ["Verification: no `- Real or stand-in:` item"])
+            # An item under another heading is not the section's.
+            self.assertEqual(body.verification_problems(edited("- Not verified:", "## Other\n\n- Not verified:")),
+                             ["Verification: no `- Not verified:` item"])
+
+    REVIEWED = GOOD + """
+## Review record
+
+- Reviewer: a second agent session that did not write the change
+- Read: the diff of the workflows and migrations paths, and the store guide
+- Result: no confirmed correctness problem; one candidate refuted by the lock test
+"""
+
+    class Command(unittest.TestCase):
+
+        """A scratch repository with the real list: a base commit and a branch."""
+
+        def setUp(self):
+            self.tmp = tempfile.TemporaryDirectory()
+            self.addCleanup(self.tmp.cleanup)
+            self.root = Path(self.tmp.name)
+            tracked = body.git_lines(ROOT, "ls-files", "-z")
+            # One tracked file per pattern, so the list is not stale here.
+            for _area, pattern in body.read_patterns(ROOT):
+                self.write(next(path for path in tracked if body.matches(path, pattern)), "x\n")
+            self.write("internal/store/migration_runner.go", "x\n")
+            self.write("scripts/sensitive-paths.txt", (ROOT / body.SENSITIVE).read_text(encoding="utf-8"))
+            self.write("docs\x2fpage.md", "a page\n")
+            self.git("init", "-q", "-b", "main")
+            self.base = self.commit("base")
+
+        def write(self, name, text):
+            (self.root / name).parent.mkdir(parents=True, exist_ok=True)
+            (self.root / name).write_text(text, encoding="utf-8")
+
+        def git(self, *args):
+            return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args],
+                                  cwd=self.root, check=True, capture_output=True, text=True).stdout.strip()
+
+        def commit(self, message):
+            self.git("add", "-A")
+            self.git("commit", "-qm", message)
+            return self.git("rev-parse", "HEAD")
+
+        def run_check(self, text, head, *extra):
+            self.write("body.md", text)
+            out, errors = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(errors):
+                status = body.main(["--root", str(self.root), "--base", self.base, "--head", head,
+                                    "--body-file", str(self.root / "body.md"), *extra])
+            return status, out.getvalue() + errors.getvalue()
+
+        def test_a_change_to_a_sensitive_path_needs_the_record(self):
+            self.write(".github/workflows/pipeline.yml", "changed\n")
+            self.write("internal/store/migration_runner.go", "changed\n")
+            head = self.commit("workflow and migration")
+            status, output = self.run_check(GOOD, head)
+            self.assertEqual(status, 1)
+            self.assertIn("the change touches migrations: internal/store/migration_runner.go", output)
+            self.assertIn("the change touches workflows: .github/workflows/pipeline.yml", output)
+            self.assertIn("no `## Review record` section", output)
+            self.assertIn("naming each area: migrations, workflows", output)
+            status, output = self.run_check(REVIEWED, head)
+            self.assertEqual(status, 0, output)
+            self.assertIn("review record: present for migrations, workflows", output)
+
+        def test_a_change_elsewhere_passes_without_one(self):
+            self.write("docs\x2fpage.md", "another page\n")
+            status, output = self.run_check("", self.commit("docs"))
+            self.assertEqual(status, 0, output)
+            self.assertIn("touches no sensitive path", output)
+
+    suite = unittest.TestSuite([
+        Verification('test_a_complete_section_is_accepted'),
+        Verification('test_a_missing_section_or_item_is_refused'),
+        Command('test_a_change_elsewhere_passes_without_one'),
+        Command('test_a_change_to_a_sensitive_path_needs_the_record'),
+    ])
+    return 0 if unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful() else 1
+
+
 if __name__ == "__main__":
+    import sys
+
+    if sys.argv[1:] == ["--self-test"]:
+        raise SystemExit(_self_test())
+
     sys.exit(main())

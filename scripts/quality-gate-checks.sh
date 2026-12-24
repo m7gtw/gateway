@@ -673,6 +673,7 @@ fi
 # scripts/install-security-tools.sh; it never skips.
 if in_group security && section 'workflow lint' workflows security tooling; then
 gate_try; (set -e
+python3 scripts/check-workflows.py --self-test
 python3 scripts/test_check_workflows.py
 python3 scripts/check-security-inputs.py --tools "${SECURITY_TOOLS:-$HOME/.cache/m7gtw-tooling/bin}" --only zizmor
 python3 scripts/check-workflows.py
@@ -688,6 +689,7 @@ fi
 # fails naming scripts/install-security-tools.sh; it never skips.
 if in_group security && section 'malicious packages' security tooling console docs-site site clients go deploy; then
 gate_try; (set -e
+python3 scripts/check-malicious-packages.py --self-test
 python3 scripts/test_check_malicious_packages.py
 python3 scripts/check-security-inputs.py --tools "${SECURITY_TOOLS:-$HOME/.cache/m7gtw-tooling/bin}" --only osvscanner
 if [ "$mode" = release ]; then
@@ -724,17 +726,15 @@ fi
 # socket, with the real capslock (9 s): only the check itself can break them.
 if in_group security && section 'dependency capability tooling' security tooling; then
 gate_try; (set -e
-python3 scripts/test_check_go_capabilities.py
+python3 scripts/check-go-capabilities.py --self-test
 ); gate_tried $?
 fi
 # The dynamic scan's contracts that need no scanner (scripts/dast-scan.py):
-# its verdict over planted reports, its exceptions format, the three changes
-# it makes to the shipped configuration and the pinned images. Offline, a
-# tenth of a second; the scan itself runs in the last stage of full and
-# release.
+# the verdict and coverage floors over planted reports. Offline. The live
+# scanner self-test runs in the last stage of full and release.
 if in_group security && section 'dynamic scan contracts' security tooling api go deploy; then
 gate_try; (set -e
-python3 scripts/test_dast_scan.py
+python3 scripts/dast-scan.py --self-test-contracts
 ); gate_tried $?
 fi
 # A test a security page cites as proof must exist: the threat model, the
@@ -744,7 +744,7 @@ fi
 # break it; offline, half a second.
 if in_group security && section 'security proofs' docs go console tooling; then
 gate_try; (set -e
-python3 scripts/test_check_security_proofs.py
+python3 scripts/check-security-proofs.py --self-test
 python3 scripts/check-security-proofs.py
 ); gate_tried $?
 fi
@@ -757,7 +757,7 @@ fi
 # requires a recent snapshot.
 if in_group security && section 'dependency health' security tooling console docs-site site clients go; then
 gate_try; (set -e
-python3 scripts/test_check_dependency_health.py
+python3 scripts/check-dependency-health.py --self-test
 if [ "$mode" = release ]; then
   python3 scripts/check-dependency-health.py --release
 else
@@ -860,7 +860,7 @@ fi
 # fails naming scripts/install-security-tools.sh; it never skips.
 if in_group security && section 'dead code' go tooling; then
 gate_try; (set -e
-python3 scripts/test_dead_code.py
+sh scripts/dead-code.sh --self-test
 python3 scripts/check-security-inputs.py --tools "${SECURITY_TOOLS:-$HOME/.cache/m7gtw-tooling/bin}" --only deadcode --only staticcheck
 scripts/dead-code.sh
 ); gate_tried $?
@@ -877,7 +877,7 @@ fi
 # skips.
 if in_group security && section 'deprecated API' go tooling; then
 gate_try; (set -e
-python3 scripts/test_deprecated_api.py
+python3 scripts/deprecated-api.py --self-test
 python3 scripts/check-security-inputs.py --tools "${SECURITY_TOOLS:-$HOME/.cache/m7gtw-tooling/bin}" --only staticcheck
 if [ "$mode" = fast ]; then
 python3 scripts/deprecated-api.py --fast
@@ -889,17 +889,17 @@ fi
 
 stage unit
 if in_group checks && section 'gate runner and fixtures' tooling; then
-python3 -m unittest discover -s scripts -p test_test_services.py
+python3 scripts/with-test-services.py --self-test
 python3 -m unittest discover -s scripts -p test_go_test_shards.py
 # The Go rounds run every go test with outbound network denied, loopback
 # and the owned fixture's services excepted (cmd/denynet, proven on this host
 # before each round); a planted test that dials a public address fails here.
-python3 -m unittest discover -s scripts -p test_deny_network.py
+python3 scripts/deny_network.py --self-test
 python3 -m unittest discover -s scripts -p test_gateway_postgres_tests.py
 # The public CI's file times for Go's test cache (scripts/normalize-mtimes.py)
 # on a scratch repository, and a real go test hitting its cache after a
 # fresh clone; about two seconds.
-python3 scripts/test_normalize_mtimes.py
+python3 scripts/normalize-mtimes.py --self-test
 fi
 # The gate's own decisions: what a diff selects, which passes are reused,
 # what the public profile and each stage run, and the fixers. A change to
@@ -907,32 +907,23 @@ fi
 # whole gate.
 if in_group checks && section 'gate selection, records and fixers' tooling selection; then
 python3 -m unittest discover -s scripts -p test_gate_select.py
-python3 scripts/test_gate_records.py
-# The fixers of scripts/gate_fix.py: every check with a write mode
-# has one, and the runner fixes a planted file. Half a second.
-python3 scripts/test_gate_fix.py
-# Nothing runs on the development machine itself (AGENTS.md rule 15): the
-# entry point's hand-off, the checks' host guard (each planted missing), the
-# fixers' copy-back and the site build's outputs; about two seconds.
-python3 scripts/test_host_isolation.py
-# The isolated runner offline: every isolation flag of a runner, the
-# image context and its pins, the seccomp profile against the pinned
-# default, the allowlist proxy on loopback, the services moved into the
-# runner's namespace, the prepare step on a scratch /src; about two seconds.
-python3 scripts/test_sandbox.py
-# The resumable integration pipeline with stand-in steps, and the prepared
-# rule of the public repository with a stand-in GitHub CLI; instant.
+python3 scripts/gate_records.py --self-test
+# Every check with a write mode has a fixer or a reason.
+python3 scripts/gate_fix.py --self-test
+# The host guards and runner isolation, using scratch trees and stand-ins.
+python3 scripts/sandbox.py --self-test
+# The resumable integration pipeline with stand-in steps; instant.
 python3 scripts/test_integration_pipeline.py
 fi
 if in_group checks && section 'release and certification tooling' tooling deploy clients console; then
-python3 -m unittest discover -s scripts -p test_console_preview.py
+python3 scripts/console_preview.py --self-test
 python3 -m unittest discover -s scripts -p test_release_build_flags.py
 python3 -m unittest discover -s scripts -p test_release_trust_keys.py
-python3 scripts/test_quota_live.py
-python3 scripts/test_certify_npx.py
-python3 scripts/test_certify_runtime.py
-python3 scripts/test_sdk_compat_harness.py
-python3 scripts/test_certify_prompt_sdk.py
+python3 scripts/verify-quota-live.py --self-test
+python3 scripts/certify-npx.py --self-test
+python3 scripts/certify-runtime.py --self-test
+python3 scripts/verify-sdk-compat.py --self-test
+python3 scripts/certify-prompt-sdk.py --self-test
 # The CI helpers: coverage merge, Semgrep exceptions and verdict, the
 # release tag/version check, the per-platform image split, the privacy
 # probe, its visibility switch, the release signature's wiring, the
@@ -941,11 +932,11 @@ python3 scripts/test_certify_prompt_sdk.py
 # handoff between jobs).
 # The workflows themselves
 # run only on GitHub.
-python3 scripts/test_go_coverage.py
-python3 scripts/test_semgrep_scan.py
+python3 scripts/go-coverage.py --self-test
+python3 scripts/semgrep-scan.py --self-test
 python3 scripts/test_release_image.py
 python3 scripts/test_backport.py
-python3 scripts/test_new_ee_module.py
+python3 scripts/new-ee-module.py --self-test
 python3 scripts/test_sign_release_image.py
 python3 scripts/test_publish_release_image.py
 python3 scripts/test_publish_release_chart.py
@@ -955,59 +946,56 @@ python3 scripts/test_edition_build.py
 python3 scripts/test_inspect_image.py
 fi
 if in_group checks && section 'repository check tooling' tooling; then
-python3 scripts/test_check_private_data.py
-python3 scripts/test_check_public_tree.py
-python3 scripts/test_check_product_name.py
-python3 scripts/test_check_engine_names.py
-python3 scripts/test_bootstrap_local_secrets.py
+python3 scripts/check-private-data.py --self-test
+python3 scripts/check-public-tree.py --self-test
+python3 scripts/check-product-name.py --self-test
+python3 scripts/check-engine-names.py --self-test
+python3 scripts/bootstrap-local-secrets.py --self-test
 # The Compose install's last step, on a pseudo-terminal with stand-in
 # clipboard tools: the admin token reaches the clipboard on stdin only, never
 # the output or an argument (a quarter of a second).
-python3 scripts/test_console_sign_in.py
-python3 scripts/test_check_tracked_artifacts.py
+python3 scripts/console-sign-in.py --self-test
+python3 scripts/check-tracked-artifacts.py --self-test
+python3 scripts/check-pinned-deps.py --self-test
 python3 scripts/test_check_pinned_deps.py
-python3 scripts/test_check_no_local_gate.py
-# scripts/test_check_neutral_names.py reads the private list, which it
-# requires under CI: the private-lists job, which holds the secret, runs it.
-python3 scripts/test_check_sleep_budget_growth.py
+python3 scripts/check-no-local-gate.py --self-test
+# The planted names list is synthetic. The private-lists job checks the real list.
+python3 scripts/check-neutral-names.py --self-test
+python3 scripts/check-task-ids.py --self-test
+python3 scripts/pull_request_body.py --self-test
+python3 scripts/test_pull_request_body.py
+python3 scripts/check-sleep-budget-growth.py --self-test
 fi
 # The release-content check's tests build scratch Git repositories (about
 # 4 s).
 if in_group checks && section 'release content tooling' release site tooling; then
+python3 scripts/check-release-content.py --self-test
 python3 scripts/test_check_release_content.py
 fi
-# The design-token tests copy the files the check reads (the tokens, the
-# console's and the docs site's styles, branding.go, the brand images) and
-# break each: over a minute, so only a change to those inputs runs them.
+# Verify the real design tokens and refuse a planted contrast violation.
 if in_group checks && section 'design token tests' design console docs-site tooling; then
-python3 scripts/test_design_tokens.py
+python3 scripts/design-tokens.py --self-test
 fi
 if in_group checks && section 'documentation tooling' tooling docs console go api; then
-python3 scripts/test_verify_docs.py
-python3 scripts/test_check_paragraph_length.py
-python3 scripts/test_import_bench_snapshot.py
-python3 scripts/test_check_benchmark_site.py
-python3 scripts/test_parameter_sources.py
-python3 scripts/test_check_docs_coverage.py
-python3 scripts/test_check_config_parity.py
-python3 scripts/test_console_fields.py
-python3 scripts/test_check_feature_flags.py
-# The edition comparison of docs/editions.md and its data: a stale row,
-# count or data file, a flag in no capability row or in two, and a
-# highlight of the wrong edition fail --check (offline, under a second).
-python3 scripts/test_render_feature_flags.py
-python3 scripts/test_run_quickstart.py
+python3 scripts/verify-docs.py --self-test
+python3 scripts/check-paragraph-length.py --self-test
+python3 scripts/import-bench-snapshot.py --self-test
+python3 scripts/check-benchmark-site.py --self-test
+python3 scripts/parameter_sources.py --self-test
+python3 scripts/check-docs-coverage.py --self-test
+python3 scripts/check-config-parity.py --self-test
+python3 scripts/console_fields.py --self-test
+python3 scripts/check-feature-flags.py --self-test
+# A stale edition comparison fails --check and --write repairs it.
+python3 scripts/render-feature-flags.py --self-test
+python3 scripts/run-quickstart.py --self-test
 fi
 if in_group checks && section 'deployment tooling' deploy docs-site tooling; then
-# The Terraform local install: its zip (built by the docs site), Secret keys,
-# defaults, pins and format, statically; scripts/check-terraform-local.py
-# proves it in k3d.
-python3 scripts/test_terraform_local.py
-python3 scripts/test_render_quota_development.py
-python3 scripts/test_offline_bundle.py
-python3 scripts/test_offline_bundle_regression.py
-python3 scripts/test_offline_bundle_v2.py
-python3 scripts/test_offline_bundle_cli.py
+# The Terraform download has a reproducible inventory and refuses missing files.
+python3 scripts/check-terraform-local.py --self-test
+python3 scripts/render-quota-development.py --self-test
+python3 scripts/offline_bundle.py --self-test
+python3 scripts/prepare-offline-bundle.py --self-test
 # The reference detection service (deploy/pii-detector): its operator labels,
 # the entities filter and the analyzer contract, with a stand-in for the
 # model (standard library only, about a second).
@@ -1015,40 +1003,42 @@ python3 -m unittest discover -s deploy/pii-detector -p 'test_*.py'
 fi
 if in_group checks && section 'OpenAPI validator tests' api tooling; then
 if [ -n "${OPENAPI_PYTHON:-}" ]; then
-  "$OPENAPI_PYTHON" scripts/test_verify_openapi.py
+  "$OPENAPI_PYTHON" scripts/verify-openapi.py --self-test
 fi
 fi
 if in_group security && section 'security tooling' security tooling deploy; then
 # Real pinned-scanner regressions are mandatory in full/release. Fast can
 # exercise pure contracts without an installed release tool (explicit SKIP).
 if [ "$mode" = fast ]; then
-  python3 scripts/test_security_secrets.py
+  python3 scripts/security_secrets.py --self-test
 else
-  SECURITY_SECRET_TEST_REQUIRE_TOOL=1 python3 scripts/test_security_secrets.py
+  SECURITY_SECRET_TEST_REQUIRE_TOOL=1 python3 scripts/security_secrets.py --self-test
 fi
 # Advisory capture fixtures stay offline; real npm uses only a private loopback
 # registry. Trivy corrupt-DB controls use the pinned local reader, no refresh.
 if [ "$mode" = fast ]; then
-  python3 -m unittest discover -s scripts -p 'test_security_capture*.py'
+  python3 scripts/security_capture.py --self-test
 else
-  SECURITY_CAPTURE_REQUIRE_REAL_TOOL=1 python3 -m unittest discover -s scripts -p 'test_security_capture*.py'
+  SECURITY_CAPTURE_REQUIRE_REAL_TOOL=1 python3 scripts/security_capture.py --self-test
 fi
 # Offline replay contracts use fake scanners; full/release
 # also require the host to prove the network denial of a descendant.
 if [ "$mode" = fast ]; then
-  python3 -m unittest discover -s scripts -p 'test_security_replay.py'
+  python3 scripts/security_replay.py --self-test
 else
-  SECURITY_REPLAY_REQUIRE_DENIAL=1 python3 -m unittest discover -s scripts -p 'test_security_replay.py'
+  SECURITY_REPLAY_REQUIRE_DENIAL=1 python3 scripts/security_replay.py --self-test
 fi
-python3 scripts/test_check_compose.py
+python3 scripts/check-compose.py --self-test
 # The npm audit verdict and its exceptions, on planted reports; offline.
-python3 scripts/test_npm_audit.py
+python3 scripts/npm_audit.py --self-test
 # Every security gate input (scanners, module checksums, archive digests,
 # rule sets, advisory sources) is pinned; full/release also prove the
 # installed scanners are the pinned ones.
 if [ "$mode" = fast ]; then
+  python3 scripts/check-security-inputs.py --self-test
   python3 scripts/test_check_security_inputs.py
 else
+  SECURITY_INPUTS_REQUIRE_TOOLS=1 python3 scripts/check-security-inputs.py --self-test
   SECURITY_INPUTS_REQUIRE_TOOLS=1 python3 scripts/test_check_security_inputs.py
 fi
 fi
@@ -1098,10 +1088,9 @@ if [ "$mode" = fast ] && section 'deployment modes' deploy tooling; then
   scripts/verify-deployment-modes.sh
 fi
 # Fuzzing: every Go fuzz target for a fixed 20 s in full and release (the
-# last stage). The step's own tests (inventory, a planted crash found by the
-# real fuzzer and replayed) run in every mode.
+# last stage). The inventory and crash-reporting self-test uses a stand-in for Go.
 if in_group checks && section 'fuzz target inventory' go tooling; then
-python3 scripts/test_fuzz_targets.py
+python3 scripts/fuzz-targets.py --self-test
 fi
 
 # The Go round, a stage of its own: the public CI splits it over parallel

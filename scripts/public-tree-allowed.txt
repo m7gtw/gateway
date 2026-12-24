@@ -14,11 +14,6 @@
 scripts/check-public-tree.py task-id
 scripts/check-public-tree.py adr-ref
 scripts/check-public-tree.py process-word
-scripts/test_check_public_tree.py task-id
-scripts/test_check_public_tree.py adr-ref
-scripts/test_check_public_tree.py process-word
-scripts/test_check_public_tree.py machine-name
-scripts/test_check_public_tree.py local-time
 
 # "Lane" is product vocabulary here: the swim lanes of the trace view and the
 # rollup lanes of the analytics store.
@@ -30,7 +25,6 @@ web/src/agentSessionGraph.css process-word
 web/tests/traceModel.test.mjs process-word
 web/tests/browser/traces.spec.mjs process-word
 internal/store/rollups.go process-word
-internal/store/rollup_organization_test.go process-word
 scripts/public-tree-allowed.txt process-word
 
 # Maritaca AI prices its night hours in Brasília time (UTC-3), so the
@@ -157,7 +151,6 @@ scripts/parameter_gate_fixture.py missing-path
 # its tests prove the refusal. The push tests use the tracker as a record
 # unit's sample file.
 scripts/sandbox.py internal-records
-scripts/test_host_isolation.py internal-records
 
 # The export from the development repository and the tools around it (the
 # push, the integration, the change-log check's public copy) name that

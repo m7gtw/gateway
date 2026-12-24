@@ -1118,3 +1118,42 @@ def gate_main(argv, name, run, surfaces, advice, note=None):
     extra = f"; {note()}" if note else ""
     print(f"{name}: no gap ({', '.join(f'{checked.get(s, 0)} {s}' for s in surfaces)} checked){extra}")
     return 0
+
+
+def _self_test():
+    import sys
+    import unittest
+    import parameter_gate_fixture as fx  # noqa: E402
+
+    ps = sys.modules[__name__]
+
+    class GoStructs(unittest.TestCase):
+
+        def test_walk_rules(self):
+            keys = {k.path: k for k in ps.yaml_paths(fx.tree(self))}
+            self.assertEqual(sorted(keys), ["branding", "cache_backend", "cache_backend.url_env", "features", "models", "models[].id",
+                                            "models[].routing", "models[].routing.strategy", "server", "server.read_timeout"])
+            # Inline embedding flattens; unexported, untagged and yaml:"-" fields,
+            # test files and types inside comments are not keys.
+            self.assertEqual(keys["branding"].owner, "Inline")
+            self.assertTrue(keys["features"].terminal)
+            self.assertFalse(keys["models[].routing"].terminal)
+            self.assertEqual((keys["models[].id"].owner, keys["models[].id"].file), ("Model", "internal/config/config.go"))
+
+        def test_a_recursive_type_stops_the_walk(self):
+            root = fx.tree(self, {"internal/config/config.go": fx.replace("\tBranding string `yaml:\"branding\"`\n", "\tSelf *Inline `yaml:\"self\"`\n")})
+            with self.assertRaises(SystemExit):
+                ps.yaml_paths(root)
+
+    suite = unittest.TestSuite([
+        GoStructs('test_a_recursive_type_stops_the_walk'),
+        GoStructs('test_walk_rules'),
+    ])
+    return 0 if unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful() else 1
+
+
+if __name__ == "__main__":
+    import sys
+
+    if sys.argv[1:] == ["--self-test"]:
+        raise SystemExit(_self_test())

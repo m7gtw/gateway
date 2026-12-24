@@ -28,7 +28,7 @@ python3 -m venv ~/.cache/m7gtw-tooling/openapi
   --require-hashes --only-binary=:all: \
   -r scripts/openapi-validation-requirements.lock
 ~/.cache/m7gtw-tooling/openapi/bin/python scripts/verify-openapi.py api/openapi.yaml
-~/.cache/m7gtw-tooling/openapi/bin/python scripts/test_verify_openapi.py
+~/.cache/m7gtw-tooling/openapi/bin/python scripts/verify-openapi.py --self-test
 ```
 
 Every gate mode uses that environment from then on. To use another one, export `OPENAPI_PYTHON` with its interpreter. Recreate the environment when the lock changes: the verifier refuses an installed version that differs from the lock.

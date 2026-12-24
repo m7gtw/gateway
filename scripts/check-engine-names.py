@@ -39,7 +39,7 @@ not seen; they are covered by review. So are engine images' own variables
 Out of scope names are allowed by ALLOWED below, each with its reason; an
 entry that no longer matches anything fails too, so the list cannot rot.
 Static and offline: it reads files, runs nothing, and takes well under a
-second. scripts/test_check_engine_names.py proves it fails on a reintroduced
+second. the built-in self-test proves it fails on a reintroduced
 engine name.
 """
 import json
@@ -341,5 +341,112 @@ def main():
     return 0
 
 
+def _self_test():
+    import json
+    from pathlib import Path
+    import shutil
+    import tempfile
+    import unittest
+
+    engine_names = sys.modules[__name__]
+
+    FEATURES = "".join(f'\t{{"flag_{i}", "Group", "Flag {i}"}},\n' for i in range(120))
+
+    CLEAN = {
+        "internal/config/config.go": "package config\n\nvar FeatureCatalog = []FeatureDefinition{\n" + FEATURES
+        + '\t{"analytics_store_usage", "Observability", "Usage reads the analytics store"},\n'
+        + '\t{"metrics_endpoint", "Observability", "GET /metrics"},\n}\n',
+        "internal/config/storage.go": 'package config\n\ntype Storage struct {\n\tDatabase DatabaseConfig `yaml:"database"`\n\t// postgres in a comment is prose\n}\n\n'
+        'const engine = "postgres"\n\nvar engines = map[DatabaseEngine]int{DatabaseEnginePostgres: 1}\n\nconst env = "GATEWAY_DATABASE_AUTO_MIGRATE"\n',
+        "internal/gateway/cache.go": 'package gateway\n\ntype view struct {\n\tEndpoint string `json:"endpoint,omitempty"`\n\tURL string `json:"url_configured"`\n}\n\nvar body = map[string]any{"database_settings": 1, "source": "clickhouse"}\n',
+        "internal/config/storage_test.go": 'package config\n\nconst testEnv = "GATEWAY_TEST_CLICKHOUSE_ADDRESS"\n',
+        "internal\x2fclickhousestore/store.go": 'package clickhousestore\n\ntype Settings struct {\n\tX int `json:"clickhouse_x"`\n}\n',
+        # A switch on a typed value and a log attribute are not names.
+        "internal\x2fgateway/kind.go": 'package gateway\n\nfunc kind(b string) int {\n\tswitch b {\n\tcase "redis":\n\t\treturn 1\n\t}\n\tslog.String("postgres_error", "x")\n\treturn 0\n}\n',
+        "cmd\x2ftool/main.go": 'package main\n\nvar url = flag.String("database-url", "", "the database")\nvar quiet = flag.BoolVar(&q, "quiet", false, "")\n',
+        "cmd/gateway/migrate.go": 'package main\n\nfunc parse(arg string) bool { return arg == "--plan" || strings.HasPrefix(arg, "--file=") }\n',
+        "deploy/helm/gateway/templates/gateway.yaml": "{{/* GATEWAY_POSTGRES_PASSWORD in a template comment is prose */}}\nenv:\n"
+        "  - {name: GATEWAY_ANALYTICS_STORE_USER, value: gateway}\n  - name: POSTGRES_PASSWORD # the engine image's own variable\n"
+        "    valueFrom:\n      secretKeyRef: {name: gateway-secrets, key: GATEWAY_DATABASE_PASSWORD}\n",
+        "deploy/docker/compose.yaml": "services:\n  gateway:\n    environment:\n      GATEWAY_ANALYTICS_STORE_USER: ${GATEWAY_ANALYTICS_STORE_USER:-gateway}\n"
+        "  clickhouse:\n    profiles: [analytics-store]\n    environment:\n      CLICKHOUSE_PASSWORD: ${GATEWAY_ANALYTICS_STORE_PASSWORD:-}\n",
+        "deploy/validation/test-services/compose.yaml": "x: ${GATEWAY_TEST_POSTGRES_IMAGE}\n",
+        "config/gateway.yaml": "storage:\n  database_url_env: GATEWAY_DATABASE_URL # not GATEWAY_POSTGRES_URL\nanalytics_store:\n  engine: clickhouse\n  username_env: ANALYTICS_STORE_USER\n",
+        "web/src/parameterCatalog.generated.json": json.dumps({"version": 1, "parameters": [
+            {"key": "storage.database.max_connections", "group": "database"}]}),
+        "deploy/helm/gateway/values.schema.json": json.dumps({"type": "object", "properties": {
+            "database": {"type": "object", "properties": {"engine": {"type": "string", "enum": ["postgres"]}}},
+            "analyticsStore": {"type": "object", "properties": {"bundled": {"type": "object", "properties": {"enabled": {"type": "boolean"}}}}}}}),
+        "api/openapi.yaml": "openapi: 3.1.0\npaths:\n  /api/v1/admin/cache-backend:\n    get:\n      parameters:\n"
+        "        - {name: from, in: query, schema: {type: string}}\n      description: 'reads redis_url: never'\n"
+        "      responses:\n        '200':\n          description: |\n            postgres: prose in a block scalar\n"
+        "components:\n  schemas:\n    CacheBackendView:\n      properties:\n        url: {type: string, description: 'redis:// URL'}\n"
+        "        source: {type: string, enum: [clickhouse, postgresql]}\n",
+    }
+
+    class CheckEngineNames(unittest.TestCase):
+
+        def tree(self, changes=None):
+            root = Path(tempfile.mkdtemp(prefix="engine-names-"))
+            self.addCleanup(shutil.rmtree, root)
+            files = dict(CLEAN)
+            for rel, edit in (changes or {}).items():
+                files[rel] = edit(files.get(rel, ""))
+            for rel, text in files.items():
+                (root / rel).parent.mkdir(parents=True, exist_ok=True)
+                (root / rel).write_text(text, encoding="utf-8")
+            (root / "cmd").mkdir(exist_ok=True)
+            return root
+
+        def violations(self, changes=None, allowed=()):
+            violations, stale = engine_names.check(self.tree(changes), list(allowed))
+            return violations, stale
+
+        def test_function_names_and_typed_values_pass(self):
+            self.assertEqual(self.violations(), ([], []))
+
+        def test_a_reintroduced_engine_name_fails_in_every_source(self):
+            cases = {
+                "yaml tag (retired storage.postgres)": ("internal/config/storage.go", lambda t: t.replace('yaml:"database"', 'yaml:"postgres"'), "'postgres'"),
+                "yaml tag (retired clickhouse block)": ("internal/config/storage.go", lambda t: t.replace('yaml:"database"', 'yaml:"clickhouse"'), "'clickhouse'"),
+                "json tag (retired redis_url_configured)": ("internal/gateway/cache.go", lambda t: t.replace("url_configured", "redis_url_configured"), "redis_url_configured"),
+                "map key (retired postgres_settings)": ("internal/gateway/cache.go", lambda t: t.replace('"database_settings"', '"postgres_settings"'), "postgres_settings"),
+                "environment variable": ("internal/config/storage.go", lambda t: t.replace("GATEWAY_DATABASE_AUTO_MIGRATE", "GATEWAY_MYSQL_AUTO_MIGRATE"), "GATEWAY_MYSQL_AUTO_MIGRATE"),
+                "feature id (retired prometheus_metrics)": ("internal/config/config.go", lambda t: t.replace('"metrics_endpoint"', '"prometheus_metrics"'), "prometheus_metrics"),
+                "registry key": ("web/src/parameterCatalog.generated.json", lambda t: t.replace("storage.database.max", "storage.pg.max"), "storage.pg.max_connections"),
+                "registry group": ("web/src/parameterCatalog.generated.json", lambda t: t.replace('"group": "database"', '"group": "duckdb"'), "'duckdb'"),
+                "helm value (retired clickhouse)": ("deploy/helm/gateway/values.schema.json", lambda t: t.replace("analyticsStore", "clickhouse"), "'clickhouse'"),
+                "helm nested camelCase": ("deploy/helm/gateway/values.schema.json", lambda t: t.replace('"enabled"', '"redisEnabled"'), "analyticsStore.bundled.redisEnabled"),
+                "openapi property (retired redis_url)": ("api/openapi.yaml", lambda t: t.replace("        url: {", "        redis_url: {"), "redis_url"),
+                "openapi flow key": ("api/openapi.yaml", lambda t: t.replace("{type: string, enum: [clickhouse", "{type: string, valkey_mode: x, enum: [clickhouse"), "valkey_mode"),
+                "openapi component": ("api/openapi.yaml", lambda t: t.replace("CacheBackendView", "RedisCacheView"), "RedisCacheView"),
+                "openapi query parameter": ("api/openapi.yaml", lambda t: t.replace("{name: from,", "{name: kafka_topic,"), "kafka_topic"),
+                "helm secret key (retired GATEWAY_POSTGRES_PASSWORD)": ("deploy/helm/gateway/templates/gateway.yaml", lambda t: t.replace("key: GATEWAY_DATABASE_PASSWORD", "key: GATEWAY_POSTGRES_PASSWORD"), "GATEWAY_POSTGRES_PASSWORD"),
+                "helm env name": ("deploy/helm/gateway/templates/gateway.yaml", lambda t: t.replace("{name: GATEWAY_ANALYTICS_STORE_USER", "{name: GATEWAY_CLICKHOUSE_USER"), "GATEWAY_CLICKHOUSE_USER"),
+                "compose profile (retired clickhouse)": ("deploy/docker/compose.yaml", lambda t: t.replace("profiles: [analytics-store]", "profiles: [clickhouse]"), "profile clickhouse"),
+                "compose environment key": ("deploy/docker/compose.yaml", lambda t: t.replace("      GATEWAY_ANALYTICS_STORE_USER: ${GATEWAY_ANALYTICS_STORE_USER:-gateway}", "      GATEWAY_REDIS_URL: x"), "GATEWAY_REDIS_URL"),
+                "gateway yaml *_env value": ("config/gateway.yaml", lambda t: t.replace("username_env: ANALYTICS_STORE_USER", "username_env: CLICKHOUSE_USER"), "CLICKHOUSE_USER"),
+                "go cli flag (postgres-url)": ("cmd\x2ftool/main.go", lambda t: t.replace('"database-url"', '"postgres-url"'), "postgres-url"),
+                "go cli flag var": ("cmd\x2ftool/main.go", lambda t: t.replace('"quiet"', '"redis-quiet"'), "redis-quiet"),
+                "gateway hand-parsed flag": ("cmd/gateway/migrate.go", lambda t: t.replace('"--plan"', '"--postgres-plan"'), "postgres-plan"),
+            }
+            for label, (rel, edit, named) in cases.items():
+                with self.subTest(label):
+                    violations, _ = self.violations({rel: edit})
+                    self.assertEqual(len(violations), 1, violations)
+                    self.assertIn(named, violations[0])
+
+    suite = unittest.TestSuite([
+        CheckEngineNames('test_a_reintroduced_engine_name_fails_in_every_source'),
+        CheckEngineNames('test_function_names_and_typed_values_pass'),
+    ])
+    return 0 if unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful() else 1
+
+
 if __name__ == "__main__":
+    import sys
+
+    if sys.argv[1:] == ["--self-test"]:
+        raise SystemExit(_self_test())
+
     sys.exit(main())

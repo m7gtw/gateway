@@ -126,14 +126,15 @@ class Tests(unittest.TestCase):
 
     def test_the_commands_follow_the_changed_files(self):
         changed = ["internal/gateway/server.go", "internal/gateway/server_test.go", "cmd/gateway/main.go",
-                   "scripts/dast-scan.py", "scripts/test_github_release.py", "scripts/github-release.py",
+                   "scripts/dast-scan.py", "scripts/dead-code.sh", "scripts/test_release_assets.py", "scripts/release_assets.py",
                    "web/tests/clientConnect.test.mjs", "README.md", "internal/store/testdata/x/x.go",
                    "scripts/no-such-file.py"]
         self.assertEqual(pipeline.test_commands(changed), [
             "npm --prefix web run build >/dev/null",
             "go test -count=1 ./cmd/gateway ./internal/gateway",
-            "python3 scripts/test_dast_scan.py",
-            "python3 scripts/test_github_release.py",
+            "python3 scripts/dast-scan.py --self-test-contracts",
+            "sh scripts/dead-code.sh --self-test",
+            "python3 scripts/test_release_assets.py",
             "node --test web/tests/clientConnect.test.mjs"])
         self.assertEqual(pipeline.test_commands(["README.md", "docs/ci.md"]), [])
 
@@ -153,7 +154,7 @@ class Tests(unittest.TestCase):
                 mock.patch.object(pipeline, "call", calls.append), contextlib.redirect_stdout(io.StringIO()):
             pipeline.step_tests({})
         self.assertEqual(calls, [["python3", "-I", "-S", Path("/m/scripts/sandbox.py"), "run", "--", "sh", "-c",
-                                  "set -e\npython3 scripts/test_dast_scan.py"]])
+                                  "set -e\npython3 scripts/dast-scan.py --self-test-contracts"]])
 
 
 class Squash(unittest.TestCase):

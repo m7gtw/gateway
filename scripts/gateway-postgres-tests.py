@@ -24,7 +24,8 @@ The money-path invariants of the store package (MONEY_TESTS: the quota
 ledger against its model under seeded random operations and its drift
 check, settlement from a measurement proof, idempotent settlement and usage
 writes, reports that count every valuation state; with them the key
-lifecycle against its model) run as one more part, by name. A name
+lifecycle against its model; with them the storage area's owners on
+PostgreSQL, docs/contracts.md) run as one more part, by name. A name
 missing from the package fails the step, so a renamed or deleted invariant
 test never stops running unnoticed.
 
@@ -85,6 +86,19 @@ MONEY_TESTS = (
     "TestKeyLifecycleUnderRandomOperationsPostgres",
     "TestRetiredPreparedCredentialNeverActivatesPostgres",
     "TestPropertySeedOverrides",
+    # The storage area's owners on PostgreSQL (docs/contracts.md: D5 and
+    # the Storage section), so the fast gate runs them too.
+    "TestMigrationsFreshUpgradeAndSecondRunPostgres",
+    "TestMigrationRunnerRejectsUnsupportedHistory",
+    "TestPendingMigrationsPostgresConcurrentUpgrade",
+    "TestMigrationStepWaitsForLocksInBoundedAttempts",
+    "TestStaleControlWriteIsRefusedPostgres",
+    "TestAuditChainDetectsTamperingPostgres",
+    "TestAuditChainDomainCutoverPostgres",
+    "TestStorageBoundEndsAsUnavailablePostgres",
+    "TestQueueClaimRaceDeliversOncePerLeasePostgres",
+    "TestPostgresTLSActualSQLAndNoPlaintextFallback",
+    "TestSQLRulesReadTheMigratedSchemaPostgres",
 )
 # Packages whose own tests need the fixture's PostgreSQL and ClickHouse
 # (testservices.ClickHouse): every package whose tests call it runs in this

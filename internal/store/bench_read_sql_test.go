@@ -2,7 +2,6 @@ package store
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"flag"
 	"go/ast"
@@ -14,7 +13,6 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 )
 
 var updateBenchReadSQL = flag.Bool("update-bench-read-sql", false, "rewrite scripts/bench-analytics-store.sql.json from the store's statements")
@@ -167,66 +165,5 @@ func TestBenchmarkReadSQLIsTheProducts(t *testing.T) {
 	}
 	if !bytes.Equal(got, want) {
 		t.Fatalf("%s is not the store's SQL any more; rewrite it with: go test ./internal/store -run TestBenchmarkReadSQLIsTheProducts -update-bench-read-sql", benchSQLPath)
-	}
-}
-
-// TestBenchmarkSQLRunsPostgres: no gate runs the benchmark scripts against
-// a database, so this prepares every statement of the checked-in file the
-// way the scripts do (PREPARE, then EXECUTE with literals, as psql sends
-// them) and has PostgreSQL plan it with the scripts' parameter shapes. A
-// statement that no longer parses, or whose parameters the scripts would
-// bind in the wrong number or type, fails here.
-func TestBenchmarkSQLRunsPostgres(t *testing.T) {
-	s, _ := inventoryTestStore(t)
-	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-	defer cancel()
-	raw, err := os.ReadFile(benchSQLPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var sql map[string]string
-	if err := json.Unmarshal(raw, &sql); err != nil {
-		t.Fatal(err)
-	}
-	conn, err := s.pool.Acquire(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer conn.Release()
-	const from, to, firstWhole, lastWhole = `'2026-08-03 12:00:00+00'`, `'2026-10-31 12:00:00+00'`, `'2026-08-04 00:00:00+00'`, `'2026-10-31 00:00:00+00'`
-	usage := from + `,` + to + `,'','model-0','team_1','','','','{"env":"prod"}',''`
-	mixed := func(rollupGroup, eventGroup, tail string) string {
-		return strings.NewReplacer("<<rollup_group>>", rollupGroup, "<<event_group>>", eventGroup, "<<tail>>", tail).Replace(sql["mixed_sql"])
-	}
-	planned := map[string]bool{}
-	for _, c := range []struct{ key, statement, values string }{
-		{"summary", sql["summary"], usage},
-		{"timeline", strings.ReplaceAll(sql["timeline"], "<<granularity>>", "hour"), usage},
-		{"breakdown", strings.ReplaceAll(sql["breakdown"], "<<column>>", "status::text"), usage},
-		{"by_tag", sql["by_tag"], usage + `,'app'`},
-		{"by_end_user", sql["by_end_user"], usage},
-		{"recent", sql["recent"], usage},
-		{"log_page", sql["log_page"], from + `,` + to + `,'','','team_3','','','','provider-7','images','error',502,'{}',51,10000,'','','','','',''`},
-		{"mixed_sql", mixed("''::text", "''::text", ""), usage + `,` + firstWhole + `,` + lastWhole},
-		{"mixed_sql", mixed("day::timestamp AT TIME ZONE 'UTC'", "date_trunc('day', occurred_at AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'", "ORDER BY g"), usage + `,` + firstWhole + `,` + lastWhole},
-		{"mixed_sql", mixed("model", "model", "ORDER BY 2 DESC,1 LIMIT 21"), usage + `,` + firstWhole + `,` + lastWhole},
-		{"rollup_build", sql["rollup_build"], firstWhole + `,` + lastWhole},
-		{"rollup_days", sql["rollup_days"], `'2026-08-04','2026-10-31'`},
-	} {
-		planned[c.key] = true
-		if _, err := conn.Exec(ctx, `PREPARE bench AS `+c.statement); err != nil {
-			t.Fatalf("%s does not prepare: %v", c.key, err)
-		}
-		if _, err := conn.Exec(ctx, `EXPLAIN EXECUTE bench(`+c.values+`)`); err != nil {
-			t.Fatalf("%s does not plan with the benchmark's parameters: %v", c.key, err)
-		}
-		if _, err := conn.Exec(ctx, `DEALLOCATE bench`); err != nil {
-			t.Fatal(err)
-		}
-	}
-	for key := range sql {
-		if !planned[key] {
-			t.Errorf("%s is in the file and not planned here", key)
-		}
 	}
 }

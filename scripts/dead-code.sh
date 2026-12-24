@@ -17,6 +17,40 @@
 # compile the packages that import web, and reports nothing for them.
 set -eu
 cd "$(dirname "$0")/.."
+if [ "${1:-}" = --self-test ]; then
+  scratch=$(mktemp -d)
+  trap 'rm -rf "$scratch"' EXIT
+  mkdir "$scratch/scripts" "$scratch/tools"
+  cp scripts/dead-code.sh "$scratch/scripts/"
+  printf '\n' >"$scratch/scripts/dead-code-allow.txt"
+  printf '\n' >"$scratch/scripts/test-support-packages.txt"
+  cat >"$scratch/tools/deadcode" <<'SH'
+#!/bin/sh
+case "$1" in
+  -whylive=*) echo "main reaches gateway.New" ;;
+  *) if [ "${PLANTED:-}" = 1 ]; then echo "example.go:1:1: unreachable func: unused"; fi ;;
+esac
+SH
+  cat >"$scratch/tools/staticcheck" <<'SH'
+#!/bin/sh
+if [ "${PLANTED:-}" = 1 ]; then
+  echo "example.go:2:1: var removed is unused (U1000)"
+  exit 1
+fi
+SH
+  chmod +x "$scratch/tools/deadcode" "$scratch/tools/staticcheck"
+  SECURITY_TOOLS="$scratch/tools" PLANTED=0 sh "$scratch/scripts/dead-code.sh"
+  status=0
+  SECURITY_TOOLS="$scratch/tools" PLANTED=1 sh "$scratch/scripts/dead-code.sh" >"$scratch/report" 2>&1 || status=$?
+  if [ "$status" -ne 1 ] ||
+    ! grep -q 'example.go unused' "$scratch/report" ||
+    ! grep -q 'var removed is unused (U1000)' "$scratch/report"; then
+    echo "dead code self-test: the planted findings were not both refused" >&2
+    cat "$scratch/report" >&2
+    exit 1
+  fi
+  exit 0
+fi
 tools="${SECURITY_TOOLS:-$HOME/.cache/m7gtw-tooling/bin}"
 for tool in deadcode staticcheck; do
   if [ ! -x "$tools/$tool" ]; then

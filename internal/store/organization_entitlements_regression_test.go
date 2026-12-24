@@ -106,3 +106,7 @@ func TestOrganizationSkillIndependentCeilingAndCorruptStatePostgres(t *testing.T
 		t.Fatal("organization flagoff changed prior scoped policy", page, err)
 	}
 }
+
+func independentSkill(id, owner, name string, grants ...string) config.SkillDefinition {
+	return config.SkillDefinition{ID: id, Team: owner, Name: name, AllowedTeams: grants, Files: []config.SkillFile{{Path: "SKILL.md", Content: "# independent-private-file-" + id + "\n"}}}
+}

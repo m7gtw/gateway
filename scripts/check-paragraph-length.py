@@ -172,5 +172,68 @@ def main():
     return 0
 
 
+def _self_test():
+    from pathlib import Path
+    import shutil
+    import subprocess
+    import sys
+    import tempfile
+    import unittest
+
+    ROOT = Path(__file__).resolve().parent.parent
+
+    CHECK = ROOT / "scripts/check-paragraph-length.py"
+
+    NAV = 'export const navigation = [\n  { label: "Start", slug: "start", items: ["guide"] },\n];\nexport function pages() {}\n'
+
+    SHORT = "A short paragraph that says one thing and stops well before the bound."
+
+    LONG = " ".join(f"word{i}" for i in range(95))
+
+    PAGE = f"# Guide\n\n{SHORT}\n\n- {SHORT}\n"
+
+    def run(page, extra=None):
+        scratch = Path(tempfile.mkdtemp(prefix="paragraph-length-"))
+        try:
+            files = {"docs-site/navigation.mjs": NAV, "docs\x2fguide.md": page, **(extra or {})}
+            for rel, text in files.items():
+                path = scratch / rel
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(text, encoding="utf-8")
+            done = subprocess.run([sys.executable, str(CHECK), "--root", str(scratch)], capture_output=True, text=True)
+            return done.returncode, done.stdout + done.stderr
+        finally:
+            shutil.rmtree(scratch, ignore_errors=True)
+
+    class ParagraphLength(unittest.TestCase):
+
+        def test_short_page_passes(self):
+            code, out = run(PAGE)
+            self.assertEqual(code, 0, out)
+
+        def test_long_prose_fails_with_page_and_line(self):
+            tokens = LONG.split()
+            wrapped = "\n".join(" ".join(tokens[i:i + 10]) for i in range(0, len(tokens), 10))
+            for planted, kind, line in ((LONG, "paragraph", 7), (f"- {LONG}", "list item", 7), (f"1. {LONG}", "list item", 7),
+                                        (f"> {LONG}", "paragraph", 7), (f":::caution\n{LONG}\n:::", "paragraph", 8),
+                                        (wrapped, "paragraph", 7)):
+                with self.subTest(kind=kind, planted=planted[:12]):
+                    code, out = run(PAGE + "\n" + planted + "\n")
+                    self.assertEqual(code, 1, out)
+                    self.assertIn("docs/" + f"guide.md:{line}:", out)
+                    self.assertIn(f"{kind} of 95 words", out)
+
+    suite = unittest.TestSuite([
+        ParagraphLength('test_long_prose_fails_with_page_and_line'),
+        ParagraphLength('test_short_page_passes'),
+    ])
+    return 0 if unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful() else 1
+
+
 if __name__ == "__main__":
+    import sys
+
+    if sys.argv[1:] == ["--self-test"]:
+        raise SystemExit(_self_test())
+
     raise SystemExit(main())

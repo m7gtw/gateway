@@ -252,5 +252,67 @@ def main(argv=None):
     return 0
 
 
+def _self_test():
+    import io
+    import os
+    import tempfile
+    import unittest
+    from contextlib import redirect_stderr, redirect_stdout
+    from pathlib import Path
+
+    deprecated_api = sys.modules[__name__]
+
+    TOOLS = Path(os.environ.get("SECURITY_TOOLS", str(Path.home() / ".cache/m7gtw-tooling/bin")))
+
+    DEPRECATED = 'package a\n\nimport "runtime"\n\n// Root is deprecated since Go 1.24.\nfunc Root() string { return runtime.GOROOT() }\n'
+
+    SUCCESSOR = 'package a\n\nimport "os"\n\n// Root reads the environment instead.\nfunc Root() string { return os.Getenv("GOROOT") }\n'
+
+    class DeprecatedAPI(unittest.TestCase):
+
+        def setUp(self):
+            if not (TOOLS / "staticcheck").is_file():
+                self.fail(f"missing staticcheck in {TOOLS}: run scripts/install-security-tools.sh; the check never skips")
+            self.temp = tempfile.TemporaryDirectory()
+            self.root = Path(self.temp.name).resolve()
+            self.write("go.mod", "module example.test/a\n\ngo 1.26\n")
+            self.write("a.go", SUCCESSOR)
+            self.write("scripts/deprecated-api-allow.txt", "# exceptions\n")
+
+        def tearDown(self):
+            self.temp.cleanup()
+
+        def write(self, name, text):
+            path = self.root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text)
+
+        def run_check(self, tools=TOOLS):
+            out, err = io.StringIO(), io.StringIO()
+            with redirect_stdout(out), redirect_stderr(err):
+                code = deprecated_api.main(["--root", str(self.root), "--tools", str(tools)])
+            return code, out.getvalue() + err.getvalue()
+
+        def test_successor_passes(self):
+            self.assertEqual(self.run_check(), (0, "deprecated API check passed: 1 builds, 0 accepted exceptions\n"))
+
+        def test_planted_deprecated_call_fails(self):
+            self.write("a.go", DEPRECATED)
+            code, text = self.run_check()
+            self.assertEqual(code, 1, text)
+            self.assertIn("a.go:6: runtime.GOROOT has been deprecated", text)
+
+    suite = unittest.TestSuite([
+        DeprecatedAPI('test_planted_deprecated_call_fails'),
+        DeprecatedAPI('test_successor_passes'),
+    ])
+    return 0 if unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful() else 1
+
+
 if __name__ == "__main__":
+    import sys
+
+    if sys.argv[1:] == ["--self-test"]:
+        raise SystemExit(_self_test())
+
     sys.exit(main())

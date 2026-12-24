@@ -79,5 +79,51 @@ def main(argv=None):
         return subprocess.run(command, cwd=args.root, env=env).returncode
 
 
+def _self_test():
+    import json
+    from pathlib import Path
+    import sys
+    import unittest
+
+    ROOT = Path(__file__).resolve().parent.parent
+
+    import offline_bundle  # noqa: E402
+
+    check_compose = sys.modules[__name__]
+
+    class OfflineDocument(unittest.TestCase):
+
+        def test_document_is_the_preparers_for_local_tags(self):
+            text = check_compose.offline_document(ROOT)
+            database = check_compose.database_tag(ROOT)
+            # The preparer refuses a digest reference for either image
+            # (prepare-offline-bundle.py), so the bundle never holds one.
+            self.assertNotIn("@", database)
+            self.assertTrue(offline_bundle.TAG.fullmatch(database))
+            self.assertEqual(text, offline_bundle.compose_document(check_compose.OFFLINE_GATEWAY, database))
+            services = json.loads(text)["services"]
+            self.assertEqual(services["db"]["image"], database)
+            self.assertEqual(services["gateway"]["image"], check_compose.OFFLINE_GATEWAY)
+            self.assertEqual(services["db"]["pull_policy"], "never")
+
+        def test_builder_refuses_what_the_bundle_cannot_hold(self):
+            digest = "postgres:16.15-alpine@sha256:" + "0" * 64
+            for gateway, database in ((check_compose.OFFLINE_GATEWAY, digest), (digest, "postgres:16.15-alpine"),
+                                      (check_compose.OFFLINE_GATEWAY, "postgres")):
+                with self.subTest(gateway=gateway, database=database), self.assertRaisesRegex(ValueError, "local tags"):
+                    offline_bundle.offline_compose(gateway, database)
+
+    suite = unittest.TestSuite([
+        OfflineDocument('test_builder_refuses_what_the_bundle_cannot_hold'),
+        OfflineDocument('test_document_is_the_preparers_for_local_tags'),
+    ])
+    return 0 if unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful() else 1
+
+
 if __name__ == "__main__":
+    import sys
+
+    if sys.argv[1:] == ["--self-test"]:
+        raise SystemExit(_self_test())
+
     sys.exit(main())

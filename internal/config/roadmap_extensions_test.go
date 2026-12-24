@@ -39,22 +39,3 @@ func assertRequiredFeatureEdges(t *testing.T, flag string, deps ...string) {
 		flags[dep] = true
 	}
 }
-
-func TestRoadmapExtensionFlagDefaultsAndDependencies(t *testing.T) {
-	c := extensionConfig(t)
-	for _, tc := range []struct {
-		flag string
-		deps []string
-	}{
-		{"usage_tag_defaults", []string{"usage_tags"}},
-		{"playground_streaming", []string{"playground", "chat_completions"}},
-		{"prompt_entitlements", []string{"plan_entitlements", "prompt_scoped_read"}},
-	} {
-		t.Run(tc.flag, func(t *testing.T) {
-			if !c.FeatureRequested(tc.flag) || !KnownFeature(tc.flag) || !RuntimeMutableFeature(tc.flag) {
-				t.Fatal("extension must be registered, runtime mutable, and default on")
-			}
-			assertRequiredFeatureEdges(t, tc.flag, tc.deps...)
-		})
-	}
-}

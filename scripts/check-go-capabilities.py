@@ -267,5 +267,86 @@ def main(argv=None):
     return 0
 
 
+def _self_test():
+    import io
+    import os
+    from pathlib import Path
+    import tempfile
+    import unittest
+    from contextlib import redirect_stderr, redirect_stdout
+
+    TOOLS = Path(os.environ.get("SECURITY_TOOLS") or Path.home() / ".cache/m7gtw-tooling/bin")
+
+    check = sys.modules[__name__]
+
+    class RealAnalysis(unittest.TestCase):
+
+        """The pinned capslock over a scratch module with a local dependency."""
+
+        def setUp(self):
+            if not (TOOLS / check.TOOL).is_file():
+                self.fail(f"{TOOLS / check.TOOL}: not installed; run scripts/install-security-tools.sh")
+            self.tmp = tempfile.TemporaryDirectory()
+            self.root = Path(self.tmp.name).resolve()
+            self.write("go.mod", "module app\n\ngo 1.24\n\nrequire example.test/dep v0.0.0\n\nreplace example.test/dep => ./dep\n")
+            self.write("go.sum", "")
+            self.write("main.go", 'package main\n\nimport "example.test/dep"\n\nfunc main() { println(dep.Title("x")) }\n')
+            self.write("dep/go.mod", "module example.test/dep\n\ngo 1.24\n")
+            self.write("dep/dep.go", 'package dep\n\nimport "strings"\n\nfunc Title(s string) string { return strings.ToUpper(s) }\n')
+            self.write(check.ALLOW, "")
+
+        def tearDown(self):
+            self.tmp.cleanup()
+
+        def write(self, rel, text):
+            path = self.root / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text)
+
+        def run_main(self, *args):
+            out, err = io.StringIO(), io.StringIO()
+            with redirect_stdout(out), redirect_stderr(err):
+                status = check.main(["--root", str(self.root), "--tools", str(TOOLS), *args])
+            return status, out.getvalue() + err.getvalue()
+
+        def test_dependency_that_starts_running_a_program_is_caught(self):
+            status, text = self.run_main("--update")
+            self.assertEqual(status, 0, text)
+            self.assertEqual(check.read_record(self.root)["modules"], {"example.test/dep": {"version": "v0.0.0", "capabilities": []}})
+            self.assertEqual(self.run_main("--verify")[0], 0)
+            # The "upgrade": the same function now runs a program and opens a socket.
+            self.write("dep/dep.go", 'package dep\n\nimport (\n\t"net"\n\t"os/exec"\n\t"strings"\n)\n\n'
+                                     'func Title(s string) string {\n\t_ = exec.Command("true").Run()\n'
+                                     '\tif c, err := net.Dial("tcp", "127.0.0.1:9"); err == nil {\n\t\tc.Close()\n\t}\n'
+                                     "\treturn strings.ToUpper(s)\n}\n")
+            self.write("go.sum", "changed\n")
+            status, text = self.run_main()
+            self.assertEqual(status, 1, text)
+            self.assertIn("example.test/dep (v0.0.0) gains EXEC", text)
+            self.assertIn("example.test/dep (v0.0.0) gains NETWORK", text)
+            status, text = self.run_main("--update")
+            self.assertEqual(status, 1, text)
+            self.write(check.ALLOW, "example.test/dep EXEC planted for the test, long enough reason\n"
+                                    "example.test/dep NETWORK planted for the test, long enough reason\n")
+            # exec.Command also reads and changes process state; whatever else is judged needs a reason too.
+            status, text = self.run_main("--update")
+            for extra in sorted(set(check.re.findall(r"gains ([A-Z_]+)", text))):
+                with open(self.root / check.ALLOW, "a") as allow:
+                    allow.write(f"example.test/dep {extra} planted for the test, long enough reason\n")
+            status, text = self.run_main("--update")
+            self.assertEqual(status, 0, text)
+            self.assertEqual(self.run_main()[0], 0)
+
+    suite = unittest.TestSuite([
+        RealAnalysis('test_dependency_that_starts_running_a_program_is_caught'),
+    ])
+    return 0 if unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful() else 1
+
+
 if __name__ == "__main__":
+    import sys
+
+    if sys.argv[1:] == ["--self-test"]:
+        raise SystemExit(_self_test())
+
     sys.exit(main())

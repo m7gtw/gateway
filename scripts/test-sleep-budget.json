@@ -39,7 +39,6 @@
   "internal/gateway/client_connect_postgres_test.go": 2,
   "internal/gateway/containers_test.go": 1,
   "internal/gateway/content_capture_evaluation_postgres_test.go": 1,
-  "internal/gateway/content_key_rotation_test.go": 3,
   "internal/gateway/context_overflow_postgres_test.go": 1,
   "internal/gateway/cost_calculator_adversarial_test.go": 1,
   "internal/gateway/cost_surfaces_realcall_test.go": 1,
@@ -141,14 +140,8 @@
   "internal/gateway/vertex_priority_ledger_test.go": 1,
   "internal/localinference/supervisor_test.go": 9,
   "internal/realcall/realcall.go": 1,
-  "internal/store/analytics_copy_test.go": 2,
-  "internal/store/durable_queues_test.go": 5,
-  "internal/store/mcp_user_oauth_test.go": 1,
-  "internal/store/postgres_startup_wait_test.go": 1,
-  "internal/store/postgres_timeouts_test.go": 1,
   "internal/store/quota_backfill_postgres_test.go": 2,
-  "internal/store/schema_locks_test.go": 3,
-  "internal/store/spans_postgres_test.go": 1,
+  "internal/store/schema_locks_test.go": 2,
   "internal/telemetry/async_log_test.go": 3,
   "internal/testdatabase/testdatabase.go": 1
 }

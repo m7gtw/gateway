@@ -26,6 +26,16 @@ import (
 // nothing once it is released. Before this test each test checked the counters
 // of its own scenario; nothing recomputed them from the ledger.
 
+// financeVersion is the quota finance state's current version.
+func financeVersion(t *testing.T, s *Store) int64 {
+	t.Helper()
+	var v int64
+	if err := s.pool.QueryRow(t.Context(), `SELECT version FROM gateway_quota_finance_state WHERE id=1`).Scan(&v); err != nil {
+		t.Fatal(err)
+	}
+	return v
+}
+
 // quotaLedgerDrift is every counter the ledger does not account for
 // (testdatabase.QuotaLedgerDrift, which the gateway's tests share).
 func quotaLedgerDrift(t *testing.T, s *Store) []string {

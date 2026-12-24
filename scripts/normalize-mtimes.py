@@ -177,5 +177,117 @@ def main(argv=None):
     return 0
 
 
+def _self_test():
+    import os
+    from pathlib import Path
+    import shutil
+    import subprocess
+    import sys
+    import tempfile
+    import unittest
+
+    mtimes = sys.modules[__name__]
+
+    GIT = ["git", "-c", "user.name=test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false"]
+
+    def git(cwd, *args):
+        subprocess.run([*GIT, *args], cwd=cwd, check=True, capture_output=True)
+
+    class Times(unittest.TestCase):
+
+        def setUp(self):
+            self.scratch = Path(tempfile.mkdtemp(prefix="normalize-mtimes-"))
+            self.addCleanup(shutil.rmtree, self.scratch, ignore_errors=True)
+            self.origin = self.scratch / "origin"
+            (self.origin / "pkg/testdata").mkdir(parents=True)
+            (self.origin / "pkg/testdata/input.txt").write_text("aaaa\n")
+            (self.origin / "pkg/other.txt").write_text("bbbb\n")
+            (self.origin / "README").write_text("cccc\n")
+            (self.origin / "link").symlink_to("README")
+            (self.origin / ".gitignore").write_text("dist/\nnode_modules/\n")
+            git(self.origin, "init", "-q", "-b", "main")
+            git(self.origin, "add", "-A")
+            git(self.origin, "commit", "-q", "-m", "one")
+
+        def clone(self, name="work"):
+            target = self.scratch / name
+            shutil.rmtree(target, ignore_errors=True)
+            git(self.scratch, "clone", "-q", str(self.origin), str(target))
+            return target
+
+        def times(self, work, *paths):
+            return [os.lstat(work / p).st_mtime_ns for p in paths]
+
+        def test_a_change_of_the_same_size_gets_another_time(self):
+            work = self.clone()
+            mtimes.normalize(work)
+            before = self.times(work, "pkg/testdata/input.txt")[0]
+            (work / "pkg/testdata/input.txt").write_text("zzzz\n")
+            mtimes.normalize(work)
+            after = self.times(work, "pkg/testdata/input.txt")[0]
+            self.assertNotEqual(before, after)
+            self.assertEqual(after, mtimes.content_time(b"zzzz\n"))
+
+    class GoTestCache(unittest.TestCase):
+
+        """The claim, with the real go command and an empty build cache of its
+    own: after a fresh clone, a test that read a file of its package is
+    reused only with normalized times. The gate always has go: a missing one
+    fails here."""
+
+        def setUp(self):
+            self.scratch = Path(tempfile.mkdtemp(prefix="normalize-mtimes-go-"))
+            self.addCleanup(shutil.rmtree, self.scratch, ignore_errors=True)
+            origin = self.scratch / "origin"
+            (origin / "testdata").mkdir(parents=True)
+            (origin / "go.mod").write_text("module example.invalid/cache\n\ngo 1.22\n")
+            (origin / "reads_test.go").write_text(
+                'package cache\n\nimport (\n\t"os"\n\t"testing"\n)\n\n'
+                'func TestReadsItsInput(t *testing.T) {\n'
+                '\tb, err := os.ReadFile("testdata/input.txt")\n'
+                '\tif err != nil || len(b) != 5 {\n\t\tt.Fatalf("input: %q %v", b, err)\n\t}\n}\n')
+            (origin / "testdata/input.txt").write_text("aaaa\n")
+            git(origin, "init", "-q", "-b", "main")
+            git(origin, "add", "-A")
+            git(origin, "commit", "-q", "-m", "one")
+            self.origin = origin
+            self.env = {**os.environ, "GOCACHE": str(self.scratch / "gocache"), "GOFLAGS": "-mod=mod",
+                        "GOPROXY": "off", "GOTOOLCHAIN": "local", "GOWORK": "off"}
+            self.env.pop("GODEBUG", None)
+
+        def fresh(self, normalize):
+            """A new clone at the same path (as a CI runner checks out), then
+        go test; True when its result came from the cache."""
+            work = self.scratch / "work"
+            shutil.rmtree(work, ignore_errors=True)
+            git(self.scratch, "clone", "-q", str(self.origin), str(work))
+            if normalize:
+                mtimes.normalize(work)
+            result = subprocess.run(["go", "test", "."], cwd=work, env=self.env, capture_output=True, text=True, timeout=300)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            return "(cached)" in result.stdout
+
+        def test_a_fresh_clone_reuses_the_result_only_with_normalized_times(self):
+            self.assertFalse(self.fresh(normalize=True), "an empty cache cannot hold the result")
+            self.assertTrue(self.fresh(normalize=True))
+            self.assertFalse(self.fresh(normalize=False), "without normalization the checkout's times differ")
+            # The same size, other content: the cached result must not be used.
+            (self.origin / "testdata/input.txt").write_text("zzzz\n")
+            git(self.origin, "commit", "-q", "-am", "two")
+            self.assertFalse(self.fresh(normalize=True))
+            self.assertTrue(self.fresh(normalize=True))
+
+    suite = unittest.TestSuite([
+        Times('test_a_change_of_the_same_size_gets_another_time'),
+        GoTestCache('test_a_fresh_clone_reuses_the_result_only_with_normalized_times'),
+    ])
+    return 0 if unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful() else 1
+
+
 if __name__ == "__main__":
+    import sys
+
+    if sys.argv[1:] == ["--self-test"]:
+        raise SystemExit(_self_test())
+
     sys.exit(main())

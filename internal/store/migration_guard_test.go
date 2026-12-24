@@ -199,8 +199,10 @@ var (
 	sqlTimeouts          = regexp.MustCompile(`(?i)\b(?:lock_timeout|statement_timeout)\b|\bRESET\s+ALL\b`)
 )
 
-// TestMigrationGuard audits every step of schemaMigrations().
+// TestMigrationGuard audits every step of schemaMigrations(), after proving
+// the guard on planted steps.
 func TestMigrationGuard(t *testing.T) {
+	t.Run("planted steps", migrationGuardCatchesPlantedSteps)
 	steps := map[int]string{}
 	for _, step := range schemaMigrations() {
 		name := runtime.FuncForPC(reflect.ValueOf(step.apply).Pointer()).Name()
@@ -626,10 +628,10 @@ func migrationGuardViolations(audits map[int]migrationStepSQL, grandfathered map
 	return out
 }
 
-// TestMigrationGuardCatchesPlantedSteps plants steps that break each rule,
+// migrationGuardCatchesPlantedSteps plants steps that break each rule,
 // and steps that only look like they do, in a scratch package, and checks
 // the exact violations, markers and grandfathered entries included.
-func TestMigrationGuardCatchesPlantedSteps(t *testing.T) {
+func migrationGuardCatchesPlantedSteps(t *testing.T) {
 	dir := t.TempDir()
 	q := func(sql string) string { return "_, err := tx.Exec(ctx, `" + sql + "`)\n\treturn err" }
 	step := func(name, body string) string {

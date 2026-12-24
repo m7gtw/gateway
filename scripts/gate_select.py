@@ -201,7 +201,6 @@ RULES = (
     ("scripts/build-site.sh", ("tooling", "site")),
     ("scripts/build-hosted-docs.sh", ("tooling", "docs-site", "site")),
     ("scripts/security*", ("security", "tooling")),
-    ("scripts/test_security*", ("security", "tooling")),
     ("scripts/**", ("tooling",)),
     # Records: read by the whole-tree checks and by the Go tests that open
     # them (the read scan below), nothing else.

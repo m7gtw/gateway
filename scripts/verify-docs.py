@@ -144,5 +144,47 @@ def main():
     return 0
 
 
+def _self_test():
+    import tempfile
+    import unittest
+    from pathlib import Path
+
+    module = sys.modules[__name__]
+
+    check_links = module.check_links
+
+    class DocumentationLinks(unittest.TestCase):
+
+        def test_missing_local_target_and_code_examples(self):
+            with tempfile.TemporaryDirectory() as folder:
+                root = Path(folder)
+                (root / "valid doc.md").write_text("# Existing", encoding="utf-8")
+                page = root / "index.md"
+                page.write_text(
+                    '[valid](<valid doc.md#section>)\n'
+                    '[valid encoded](valid%20doc.md)\n'
+                    '[web](https://example.com/missing.md)\n'
+                    '[anchor](#same-page)\n'
+                    '```md\n[example](not-a-real-example.md)\n```\n'
+                    '[broken](missing.md)\n', encoding="utf-8",
+                )
+                errors = check_links(page)
+                self.assertEqual(len(errors), 1)
+                self.assertIn("missing.md", errors[0])
+                # Inverse control: creating the missing target makes the gate pass.
+                (root / "missing.md").write_text("# Now exists", encoding="utf-8")
+                self.assertEqual(check_links(page), [])
+
+    suite = unittest.TestSuite([
+        DocumentationLinks('test_missing_local_target_and_code_examples'),
+    ])
+    return 0 if unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful() else 1
+
+
 if __name__ == "__main__":
+    import sys
+
+    if sys.argv[1:] == ["--self-test"]:
+        raise SystemExit(_self_test())
+
     raise SystemExit(main())

@@ -482,3 +482,239 @@ def verify(directory, expected_manifest=None, expected_id=None, expected_databas
         # These hash-covered publisher defaults do not replace the trusted smoke profile.
         require(0 < (private / "config/defaults.yaml").stat().st_size <= 2*1024*1024, "invalid publisher default profile")
     return manifest, manifest_hash
+
+
+def _self_test_image():
+    import hashlib
+    import io
+    import json
+    from pathlib import Path
+    import tarfile
+    import tempfile
+    import unittest
+    from offline_bundle import verify_image
+
+    class ImageArchiveTests(unittest.TestCase):
+
+        def archive(self, directory, *, tags=None, extra_image=False, shadow_oci=False, extra_blob=False, remote_source=False):
+            config = b'{"os":"linux","architecture":"arm64"}'
+            identity = "sha256:" + hashlib.sha256(config).hexdigest()
+            image = {"reference": "synthetic:approved", "id": identity, "os": "linux", "architecture": "arm64"}
+            entry = {"Config": "config.json", "RepoTags": tags or [image["reference"]], "Layers": ["layer.tar"]}
+            if remote_source:
+                entry["LayerSources"]={"sha256:"+"0"*64:{"urls":["https://synthetic.example.invalid/layer"]}}
+            records = [entry, entry] if extra_image else [entry]
+            files = {"config.json": config, "layer.tar": b"synthetic-layer", "manifest.json": json.dumps(records).encode()}
+            if shadow_oci:
+                files["oci-layout"] = b'{"imageLayoutVersion":"1.0.0"}'
+                files["index.json"] = b'{"schemaVersion":2,"manifests":[{},{}]}'
+            if extra_blob:
+                files["unapproved-image.json"] = b'{"RepoTags":["synthetic:unapproved"]}'
+            path = Path(directory) / "image.tar"
+            with tarfile.open(path, "w", format=tarfile.USTAR_FORMAT) as archive:
+                for name, body in files.items():
+                    info = tarfile.TarInfo(name)
+                    info.size = len(body)
+                    archive.addfile(info, io.BytesIO(body))
+            return path, image
+
+        def test_valid_classic_export_and_config_identity_inverse(self):
+            with tempfile.TemporaryDirectory() as directory:
+                path, image = self.archive(directory)
+                verify_image(path, image)
+                image["id"] = "sha256:" + "0" * 64
+                with self.assertRaisesRegex(ValueError, "config ID"):
+                    verify_image(path, image)
+
+        def test_no_additional_tags_images_or_unreferenced_records(self):
+            for option in ({"tags": ["synthetic:approved", "synthetic:unapproved"]}, {"extra_image": True}, {"extra_blob": True}, {"remote_source": True}):
+                with self.subTest(option=option), tempfile.TemporaryDirectory() as directory:
+                    path, image = self.archive(directory, **option)
+                    with self.assertRaises(ValueError):
+                        verify_image(path, image)
+
+    suite = unittest.TestSuite([
+        ImageArchiveTests('test_no_additional_tags_images_or_unreferenced_records'),
+        ImageArchiveTests('test_valid_classic_export_and_config_identity_inverse'),
+    ])
+    return 0 if unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful() else 1
+
+def _self_test_inventory():
+    import sys
+    from pathlib import Path
+    import tempfile
+    import unittest
+    from unittest import mock
+
+    bundle = sys.modules[__name__]
+
+    class OfflineBundleReview(unittest.TestCase):
+
+        def test_manifest_bound_precedes_hashing_an_arbitrary_file(self):
+            with tempfile.TemporaryDirectory() as directory:
+                (Path(directory) / "manifest.json").write_bytes(b" " * (1024 * 1024 + 1))
+                with mock.patch.object(bundle, "sha256", side_effect=AssertionError("unbounded manifest hashed before size validation")):
+                    with self.assertRaises(ValueError):
+                        bundle.verify(directory)
+
+    class EditionImageReview(unittest.TestCase):
+
+        ID='a'*64
+
+        def test_artifact_cannot_self_declare_a_replacement_bootstrap(self):
+            with tempfile.TemporaryDirectory() as directory:
+                root=Path(directory);(root/'config').mkdir()
+                (root/'config/gateway.yaml').write_text('features: {ui: false}\n')
+                with self.assertRaisesRegex(ValueError,'fixed offline profile'):
+                    bundle.verify_deploy(root,{},{},[])
+
+    suite = unittest.TestSuite([
+        OfflineBundleReview('test_manifest_bound_precedes_hashing_an_arbitrary_file'),
+        EditionImageReview('test_artifact_cannot_self_declare_a_replacement_bootstrap'),
+    ])
+    return 0 if unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful() else 1
+
+def _self_test_oci():
+    import hashlib
+    import io
+    import json
+    from pathlib import Path
+    import shutil
+    import tarfile
+    import tempfile
+    import unittest
+
+    bundle = sys.modules[__name__]
+
+    ROOT = Path(__file__).resolve().parents[1]
+
+    MANIFEST = "application/vnd.oci.image.manifest.v1+json"
+
+    def digest(body):
+        return "sha256:" + hashlib.sha256(body).hexdigest()
+
+    def blob(files, body):
+        files["blobs/sha256/" + digest(body)[7:]] = body
+        return {"digest": digest(body), "size": len(body)}
+
+    def oci_export(directory, *, attestation="valid", image_annotations=None):
+        """One image as `docker image save --platform` writes it under containerd."""
+        files = {}
+        layer = b"synthetic-layer"
+        blob(files, layer)
+        config = json.dumps({"os": "linux", "architecture": "arm64", "rootfs": {"type": "layers", "diff_ids": [digest(layer)]}, "config": {}}).encode()
+        blob(files, config)
+        oci = json.dumps({"schemaVersion": 2, "mediaType": MANIFEST, "config": {"mediaType": "application/vnd.oci.image.config.v1+json", **{k: v for k, v in blob({}, config).items()}}, "layers": [{"mediaType": "application/vnd.oci.image.layer.v1.tar", "digest": digest(layer), "size": len(layer)}]}).encode()
+        image_descriptor = {"mediaType": MANIFEST, **blob(files, oci), "annotations": image_annotations or {"io.containerd.image.name": "docker.io/library/synthetic:approved", "org.opencontainers.image.ref.name": "approved", "org.opencontainers.image.version": "1"}, "platform": {"os": "linux", "architecture": "arm64", "variant": "v8"}}
+        manifests = [image_descriptor]
+        if attestation:
+            statement = b'{"_type":"https://in-toto.io/Statement/v0.1"}'
+            part = {"mediaType": "application/vnd.in-toto+json" if attestation != "not-in-toto" else "application/vnd.oci.image.layer.v1.tar", **blob(files, statement), "annotations": {"in-toto.io/predicate-type": "https://spdx.dev/Document"}}
+            attestation_config = b"{}"
+            record = json.dumps({"schemaVersion": 2, "mediaType": MANIFEST, "config": {"mediaType": "application/vnd.oci.image.config.v1+json", **blob(files, attestation_config)}, "layers": [part]}).encode()
+            subject = image_descriptor["digest"] if attestation != "wrong-subject" else digest(b"another image")
+            descriptor = {"mediaType": MANIFEST, **blob(files, record), "annotations": {"io.containerd.manifest.subject": subject}}
+            if attestation == "extra-field":
+                descriptor["platform"] = {"os": "unknown", "architecture": "unknown"}
+            manifests.append(descriptor)
+            if attestation == "two":
+                manifests.append(dict(descriptor))
+        files["index.json"] = json.dumps({"schemaVersion": 2, "mediaType": "application/vnd.oci.image.index.v1+json", "manifests": manifests}).encode()
+        files["oci-layout"] = b'{"imageLayoutVersion":"1.0.0"}'
+        files["manifest.json"] = json.dumps([{"Config": "blobs/sha256/" + digest(config)[7:], "RepoTags": ["synthetic:approved"], "Layers": ["blobs/sha256/" + digest(layer)[7:]]}]).encode()
+        path = Path(directory) / "image.tar"
+        with tarfile.open(path, "w", format=tarfile.USTAR_FORMAT) as archive:
+            for name in sorted({str(Path(n).parent) for n in files if "/" in n}, key=len):
+                for i in range(1, len(Path(name).parts) + 1):
+                    part = "/".join(Path(name).parts[:i])
+                    if part not in archive.getnames():
+                        info = tarfile.TarInfo(part)
+                        info.type = tarfile.DIRTYPE
+                        archive.addfile(info)
+            for name, body in files.items():
+                info = tarfile.TarInfo(name)
+                info.size = len(body)
+                archive.addfile(info, io.BytesIO(body))
+        image = {"reference": "synthetic:approved", "id": digest(config), "os": "linux", "architecture": "arm64"}
+        return path, image, image_descriptor["digest"], [digest(layer)]
+
+    class OCIExportTests(unittest.TestCase):
+
+        def test_containerd_export_with_its_attestation_is_one_verified_image(self):
+            with tempfile.TemporaryDirectory() as directory:
+                path, image, manifest_digest, layers = oci_export(directory)
+                bundle.verify_image(path, image)
+                self.assertEqual(bundle.archive_config_id(path), image["id"])
+                self.assertEqual(bundle.archive_ids(path, image), {image["id"], manifest_digest})
+                self.assertEqual(bundle.image_layers(path, image), layers)
+                with self.assertRaisesRegex(ValueError, "config ID"):
+                    bundle.image_layers(path, {**image, "id": "sha256:" + "0" * 64})
+
+        def test_attestation_must_be_one_in_toto_record_bound_to_this_image(self):
+            for case in ("wrong-subject", "not-in-toto", "two", "extra-field"):
+                with self.subTest(case=case), tempfile.TemporaryDirectory() as directory:
+                    path, image, _, _ = oci_export(directory, attestation=case)
+                    with self.assertRaises(ValueError):
+                        bundle.verify_image(path, image)
+
+    def image_row(reference, identity):
+        return {"reference": reference, "id": identity, "os": "linux", "architecture": "arm64", "repo_digests": []}
+
+    class DeployTests(unittest.TestCase):
+
+        GATEWAY = image_row("synthetic:gateway", "sha256:" + "1" * 64)
+
+        DATABASE = image_row("postgres:16.15-alpine", "sha256:" + "2" * 64)
+
+        def root(self, directory, mutate=None):
+            root = Path(directory)
+            (root / "config").mkdir()
+            (root / "deploy").mkdir()
+            shutil.copyfile(ROOT / "deploy/offline/gateway.yaml", root / "config/gateway.yaml")
+            config = (root / "config/gateway.yaml").read_text()
+            values = bundle.offline_values(self.GATEWAY["reference"], self.DATABASE["reference"], config)
+            compose = bundle.offline_compose(self.GATEWAY["reference"], self.DATABASE["reference"])
+            indented = "\n".join("    " + line for line in config.rstrip().splitlines())
+            rendered = ("kind: ConfigMap\ndata:\n  gateway.yaml: |\n" + indented + "\n---\nkind: StatefulSet\nspec:\n  template:\n    spec:\n      containers:\n        - name: postgres\n          image: \"" + self.DATABASE["reference"] + "\"\n          imagePullPolicy: Never\n          env:\n            - name: POSTGRES_PASSWORD\n              valueFrom:\n                secretKeyRef: {name: gateway-secrets, key: GATEWAY_DATABASE_PASSWORD}\n---\nkind: Deployment\nspec:\n  template:\n    spec:\n      containers:\n        - name: gateway\n          image: \"" + self.GATEWAY["reference"] + "\"\n          imagePullPolicy: Never\n          envFrom:\n            - secretRef: {name: gateway-secrets}\n")
+            parts = {"values": values, "compose": compose, "rendered": rendered}
+            if mutate:
+                mutate(parts)
+            (root / "deploy/values.offline.json").write_text(json.dumps(parts["values"]))
+            (root / "deploy/compose.json").write_text(json.dumps(parts["compose"]))
+            (root / "deploy/kubernetes.yaml").write_text(parts["rendered"])
+            return root
+
+        def test_every_database_deviation_is_refused(self):
+            mutations = {
+                "helm database off": lambda p: p["values"]["database"]["bundled"].update(enabled=False),
+                "helm pulls": lambda p: p["values"]["database"]["bundled"].update(pullPolicy="IfNotPresent"),
+                "helm pre-postgresql block": lambda p: p["values"].update(postgresql=p["values"].pop("database")["bundled"]),
+                "helm extra database setting": lambda p: p["values"]["database"].update(engine="postgres"),
+                "compose other image": lambda p: p["compose"]["services"]["db"].update(image="postgres:latest"),
+                "compose plain password": lambda p: p["compose"]["services"]["db"].update(environment=["POSTGRES_PASSWORD=secret"]),
+                "compose no wait": lambda p: p["compose"]["services"]["gateway"].pop("depends_on"),
+                "compose no database": lambda p: p["compose"]["services"].pop("db"),
+                "compose all interfaces": lambda p: p["compose"]["services"]["gateway"].update(ports=["8080:8080"]),
+                "compose writable root": lambda p: p["compose"]["services"]["db"].pop("read_only"),
+                "compose capabilities kept": lambda p: p["compose"]["services"]["gateway"].pop("cap_drop"),
+                "kubernetes no database": lambda p: p.update(rendered=p["rendered"].split("---\nkind: StatefulSet")[0] + "---\nkind: Deployment" + p["rendered"].split("---\nkind: Deployment")[1]),
+                "kubernetes pulls database": lambda p: p.update(rendered=p["rendered"].replace("imagePullPolicy: Never", "imagePullPolicy: IfNotPresent", 1)),
+            }
+            for name, mutate in mutations.items():
+                with self.subTest(name), tempfile.TemporaryDirectory() as directory:
+                    with self.assertRaises(ValueError):
+                        bundle.verify_deploy(self.root(directory, mutate), self.GATEWAY, self.DATABASE, [])
+
+    suite = unittest.TestSuite([
+        OCIExportTests('test_attestation_must_be_one_in_toto_record_bound_to_this_image'),
+        OCIExportTests('test_containerd_export_with_its_attestation_is_one_verified_image'),
+        DeployTests('test_every_database_deviation_is_refused'),
+    ])
+    return 0 if unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful() else 1
+
+
+if __name__ == "__main__":
+    import sys
+
+    if sys.argv[1:] == ["--self-test"]:
+        raise SystemExit(max(_self_test_image(), _self_test_inventory(), _self_test_oci()))

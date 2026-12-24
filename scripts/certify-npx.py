@@ -625,5 +625,39 @@ def main():
         return 130
 
 
+def _self_test():
+    import sys
+    import unittest
+
+    module = sys.modules[__name__]
+
+    class InstalledArtifactControls(unittest.TestCase):
+
+        def test_requires_owned_loopback_database_without_leaking_input(self):
+            cases = [
+                {},
+                {"GATEWAY_TEST_RUN_ID": "a" * 32},
+                {"GATEWAY_TEST_RUN_ID": "a" * 32, "GATEWAY_TEST_DATABASE_URL": "postgres://PRIVATE@cloud.example:5432/db"},
+                {"GATEWAY_TEST_RUN_ID": "a" * 32, "GATEWAY_TEST_DATABASE_URL": "postgres://PRIVATE@127.0.0.1:broken/db"},
+                {"GATEWAY_TEST_RUN_ID": "shared", "GATEWAY_TEST_DATABASE_URL": "postgres://PRIVATE@127.0.0.1:5432/db"},
+            ]
+            for env in cases:
+                with self.subTest(env=env), self.assertRaises(module.CertificationError) as failure:
+                    module.owned_database(env)
+                self.assertNotIn("PRIVATE", str(failure.exception))
+            raw = "postgres://synthetic:synthetic@127.0.0.1:12345/owned"
+            self.assertEqual(module.owned_database({"GATEWAY_TEST_RUN_ID": "a" * 32, "GATEWAY_TEST_DATABASE_URL": raw}), raw)
+
+    suite = unittest.TestSuite([
+        InstalledArtifactControls('test_requires_owned_loopback_database_without_leaking_input'),
+    ])
+    return 0 if unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful() else 1
+
+
 if __name__ == "__main__":
+    import sys
+
+    if sys.argv[1:] == ["--self-test"]:
+        raise SystemExit(_self_test())
+
     raise SystemExit(main())

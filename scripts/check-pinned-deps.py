@@ -509,5 +509,65 @@ def main(argv=None):
     return 0
 
 
+def _self_test():
+    import unittest
+
+    module = sys.modules[__name__]
+
+    DIGEST = "sha256:" + "a" * 64
+
+    SHA = "0123456789abcdef0123456789abcdef01234567"
+
+    class NpmSpecs(unittest.TestCase):
+
+        def test_exact_versions_pass(self):
+            for spec in ("1.2.3", "0.468.0", "5.0.0-beta.1", "npm:other@2.0.0", "file:../local"):
+                self.assertIsNone(module.npm_spec_problem(spec), spec)
+
+        def test_ranges_and_tags_fail(self):
+            for spec in ("^1.2.3", "~1.2", ">=1", "*", "1.x", "latest", "next", "1.2", "", "github:org/repo", "npm:other@^2.0.0"):
+                self.assertIsNotNone(module.npm_spec_problem(spec), spec)
+
+    class Images(unittest.TestCase):
+
+        def test_exact_tag_with_digest_passes(self):
+            for ref in (f"node:22.11.0-alpine@{DIGEST}", f"gcr.io/distroless/static-debian12:nonroot@{DIGEST}",
+                        f"postgres:16.15-alpine@{DIGEST}", f"registry.local:5000/team/app:v3.1.0@{DIGEST}"):
+                self.assertIsNone(module.image_problem(ref), ref)
+
+        def test_moving_or_undigested_images_fail(self):
+            for ref in ("node:22", "node:22-alpine", "node", "node:latest", f"node:latest@{DIGEST}", f"node:22@{DIGEST}",
+                        "node:22.11.0-alpine", "prom/prometheus:v3", "node:22.11.0@sha256:short", "registry.local:5000/app"):
+                self.assertIsNotNone(module.image_problem(ref), ref)
+
+    class ActionsAndPython(unittest.TestCase):
+
+        def test_actions_need_a_commit_sha_and_tag_comment(self):
+            self.assertIsNone(module.action_problem(f"      - uses: actions/checkout@{SHA} # v4.2.2"))
+            self.assertIsNone(module.action_problem("      - uses: ./.github/actions/local"))
+            self.assertIsNotNone(module.action_problem("      - uses: actions/checkout@v4"))
+            self.assertIsNotNone(module.action_problem(f"      - uses: actions/checkout@{SHA}"))
+            self.assertIsNotNone(module.action_problem("      - uses: docker://node:22"))
+            workflow = f"steps:\n  - uses: actions/checkout@v4\n  - uses: actions/setup-go@{SHA} # v5.0.0\n"
+            self.assertEqual(len(module.check_yaml(".github/workflows/ci.yml", workflow)), 1)
+            # The public repository's own workflows, kept in scripts/public-export/.
+            self.assertEqual(len(module.check_yaml("scripts\x2fpublic-export/codeql.yml", workflow)), 1)
+            self.assertEqual(module.check_yaml("deploy/helm/gateway/values.yaml", "uses: actions/checkout@v4\n"), [])
+
+    suite = unittest.TestSuite([
+        NpmSpecs('test_exact_versions_pass'),
+        NpmSpecs('test_ranges_and_tags_fail'),
+        Images('test_exact_tag_with_digest_passes'),
+        Images('test_moving_or_undigested_images_fail'),
+        ActionsAndPython('test_actions_need_a_commit_sha_and_tag_comment'),
+    ])
+    return 0 if unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful() else 1
+
+
 if __name__ == "__main__":
+    import sys
+
+    if sys.argv[1:] == ["--self-test"]:
+        raise SystemExit(_self_test())
+
     raise SystemExit(main())

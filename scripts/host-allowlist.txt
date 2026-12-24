@@ -4,8 +4,6 @@
 # third-party tool runs in the isolated runner (scripts/sandbox.py: no Docker
 # socket, no home, no credential, network only in its fetch phases through
 # an allowlist) or in CI. One entry per line: what, then why it stays here.
-# scripts/test_host_isolation.py holds the gate's and the deploy's entry
-# points to this list.
 #
 # The launcher of the isolated runner. Every entry below that starts it
 # starts the recorded main checkout's copy only (~/.config/m7gtw-sandbox/

@@ -63,7 +63,7 @@ Tool versions for the capture and replay harness are pinned in `scripts/security
 
 ## Pinned gate inputs
 
-The verdict of the security scan depends on the scanners, their rule sets and policies, the flags each scanner runs with, the configuration they load implicitly, and the advisory data they read. `scripts/security-inputs.lock.json` pins the scanners, rule sets, policies and advisory sources, and `scripts/check-security-inputs.py` fails when one is missing or drifts. The check is offline and uses only the Python standard library; every gate mode runs it, together with its counterexamples in `scripts/test_check_security_inputs.py`.
+The verdict of the security scan depends on the scanners, their rule sets and policies, the flags each scanner runs with, the configuration they load implicitly, and the advisory data they read. `scripts/security-inputs.lock.json` pins the scanners, rule sets, policies and advisory sources, and `scripts/check-security-inputs.py` fails when one is missing or drifts. The check is offline and uses only the Python standard library; every gate mode runs it, together with its counterexamples in `scripts/check-security-inputs.py --self-test`.
 
 | Input | Pinned as | The check fails when |
 |---|---|---|
@@ -348,7 +348,7 @@ git diff scripts/security-inputs.lock.json               # the commit, its date,
 
 `scripts/install-security-tools.sh` builds the pinned snapshot on any other machine and stops when its digests differ from the lock; with the snapshot already in place it downloads nothing. A release refuses a snapshot whose commit is more than 14 days older than the commit being released (compared by the two commit dates, never the clock), so refreshing it is part of every release.
 
-**Counter-test** (`scripts/test_check_malicious_packages.py`, with the real scanner): a planted malicious npm package, Go module and Python package each fail with the record named; a release hijacked from version 2.0.0 to 2.0.1 fails only in those versions; a damaged or missing snapshot, an unread lockfile and a scanner that reports nothing each fail.
+**Counter-test** (`scripts/check-malicious-packages.py --self-test`, with the real scanner): a planted malicious npm package, Go module and Python package each fail with the record named; a release hijacked from version 2.0.0 to 2.0.1 fails only in those versions; a damaged or missing snapshot, an unread lockfile and a scanner that reports nothing each fail.
 
 ### Install scripts stay off
 
@@ -444,7 +444,7 @@ After a dependency change, `python3 scripts/check-go-capabilities.py --update` a
 | Gate mode | Every mode and CI; full and release always analyse and require the record to equal the result (about 6 seconds) |
 | Fails closed on | A gained capability without a reason, a record that does not match `go.mod` and `go.sum`, a package the tool did not analyse, a capability name the check does not know, a missing tool or record |
 
-**Counter-test** (`scripts/test_check_go_capabilities.py`, with the real tool): a local dependency whose function starts running a program and opening a socket fails with `EXEC` and `NETWORK` named, and `--update` refuses to record it without reasons.
+**Counter-test** (`scripts/check-go-capabilities.py --self-test`, with the real tool): a local dependency whose function starts running a program and opening a socket fails with `EXEC` and `NETWORK` named, and `--update` refuses to record it without reasons.
 
 ## Dynamic scan
 

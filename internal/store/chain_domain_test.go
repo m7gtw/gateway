@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -104,6 +105,7 @@ func auditCutover(t *testing.T, s *Store, ctx context.Context) *int64 {
 // verifies, and an entry at or after the cutover rehashed with the earlier
 // domain is reported as altered.
 func TestAuditChainDomainCutoverPostgres(t *testing.T) {
+	t.Run("a newer domain is refused", newerChainDomainIsRefused)
 	s, ctx := sealedAuditFixture(t)
 	if c := auditCutover(t, s, ctx); c == nil || *c != 1 {
 		t.Fatalf("a chain started by this release seals under the current domain from 1: %v", c)
@@ -212,9 +214,10 @@ func TestEarlierReleaseChainQueriesFailPostgres(t *testing.T) {
 	}
 }
 
-// A chain a newer domain scheme sealed is neither extended nor judged: seal,
+// newerChainDomainIsRefused: a chain a newer domain scheme sealed is
+// neither extended nor judged: seal,
 // verification and purge refuse it, and no verification result is recorded.
-func TestNewerChainDomainIsRefusedPostgres(t *testing.T) {
+func newerChainDomainIsRefused(t *testing.T) {
 	s, ctx := sealedAuditFixture(t)
 	if _, err := s.VerifyAuditChain(ctx, AuditChainVerifyOptions{Record: true, RequestID: "verify-before"}); err != nil {
 		t.Fatal(err)
@@ -342,4 +345,58 @@ func TestMCPExecutionChainDomainCutoverPostgres(t *testing.T) {
 	if r := verifyMCP(t, s, ctx); r.Status != "tampered" || r.Failure == nil || r.Failure.Seq != 4 {
 		t.Fatalf("forged earlier-domain entry after the cutover: %+v %+v", r, r.Failure)
 	}
+}
+
+func dueAuditRetention(t *testing.T, s *Store, ctx context.Context) {
+	t.Helper()
+	if _, err := s.pool.Exec(ctx, `UPDATE gateway_audit_retention SET next_run_at=now()-interval '1 second'`); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// closedMCPExecutions writes n closed records (and one open call) aged by
+// age, the way the gateway writes them.
+func closedMCPExecutions(t *testing.T, s *Store, ctx context.Context, n int, age string) []string {
+	t.Helper()
+	ids := []string{}
+	for i := 0; i < n; i++ {
+		e, err := s.BeginMCPExecution(ctx, MCPExecution{RequestID: "req-chain", Surface: "rest", Operation: "tools/call", ServerID: "internal", ServerKind: "boot", ToolName: "lookup", KeyID: "key-1", TeamID: "team-1", CredentialSource: "boot", ArgumentsBytes: 12}, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = s.DispatchMCPExecution(ctx, e.ID, strings.Repeat("a", 64)); err != nil {
+			t.Fatal(err)
+		}
+		size := 40
+		if err = s.FinishMCPExecutionWith(ctx, e.ID, MCPExecutionOutcome{State: "succeeded", HTTPStatus: 200, ResultBytes: &size, UpstreamProtocolVersion: "2026-07-28"}, "boot"); err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, e.ID)
+	}
+	execAudit(t, s, ctx, `UPDATE gateway_mcp_executions SET started_at=started_at-$1::interval,ended_at=ended_at-$1::interval WHERE id=ANY($2)`, age, ids)
+	return ids
+}
+
+func sealAllMCP(t *testing.T, s *Store, ctx context.Context) int {
+	t.Helper()
+	total := 0
+	for {
+		run, err := s.SealMCPExecutionChain(ctx, 2, "seal-mcp")
+		if err != nil || run.Skipped != "" {
+			t.Fatalf("seal %+v %v", run, err)
+		}
+		total += run.Sealed
+		if run.Sealed < 2 {
+			return total
+		}
+	}
+}
+
+func verifyMCP(t *testing.T, s *Store, ctx context.Context) MCPChainReport {
+	t.Helper()
+	r, err := s.VerifyMCPExecutionChain(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r
 }

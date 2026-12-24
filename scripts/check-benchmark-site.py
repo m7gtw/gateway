@@ -448,5 +448,58 @@ def main(argv=None):
     return 0
 
 
+def _self_test():
+    import unittest
+
+    def data():
+        cell = {
+            "added_latency_p50_us": 150,
+            "added_latency_p99_us": 300,
+            "frontier": {
+                "10ms": {"rps": 2400, "concurrency": 4},
+                "none": {"rps": 2500, "concurrency": 8},
+            },
+        }
+        return {"entrants": [{
+            "id": "example-gw", "display": "Example", "status": "measured",
+            "sources": [{"file": "result_example.json", "sha256": "f" * 64, "measured_at": "2026-10-30T10:00:00Z"}],
+            "cells": {"openai>openai": cell},
+        }]}
+
+    def page(p50, frontier):
+        return [
+            ("h2", "Added latency"),
+            ("table", [["Gateway", "Cell", "Added p50 (µs)", "Added p99 (µs)"], ["Example", "openai → openai", p50, "300"]]),
+            ("h2", "Throughput frontier"),
+            ("table", [["Gateway", "Cell", "10 ms", "Unbounded"], ["Example", "openai → openai", frontier, "2,500 @ c=8"]]),
+        ]
+
+    def relevant(errors):
+        return [e for e in errors if "/openai>openai/" in e]
+
+    class CheckTest(unittest.TestCase):
+
+        def test_matching_page_passes(self):
+            errors, checked = check(page("150", "2,400 @ c=4"), data(), None)
+            self.assertEqual(relevant(errors), [])
+            self.assertEqual(checked, 4)
+
+        def test_a_wrong_number_is_caught(self):
+            errors, _ = check(page("151", "2,400 @ c=4"), data(), None)
+            self.assertEqual(len(relevant(errors)), 1)
+            self.assertIn("Added p50", relevant(errors)[0])
+
+    suite = unittest.TestSuite([
+        CheckTest('test_a_wrong_number_is_caught'),
+        CheckTest('test_matching_page_passes'),
+    ])
+    return 0 if unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful() else 1
+
+
 if __name__ == "__main__":
+    import sys
+
+    if sys.argv[1:] == ["--self-test"]:
+        raise SystemExit(_self_test())
+
     raise SystemExit(main())

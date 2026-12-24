@@ -1,6 +1,8 @@
 package store
 
 import (
+	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -181,4 +183,22 @@ func TestDisabledProjectFreesCapacityPostgres(t *testing.T) {
 	if _, err = s.WriteProject(ctx, p, "test"); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func ownershipUser(t *testing.T, s *Store, ctx context.Context, role string, teams ...string) string {
+	t.Helper()
+	var token [16]byte
+	if _, err := rand.Read(token[:]); err != nil {
+		t.Fatal(err)
+	}
+	var id string
+	if err := s.pool.QueryRow(ctx, `INSERT INTO gateway_console_users(name,role,token_sha256) VALUES($1,$2,$3) RETURNING id`, "user "+role, role, token[:]).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	for _, team := range teams {
+		if _, err := s.pool.Exec(ctx, `INSERT INTO gateway_console_user_teams(user_id,team_id) VALUES($1,$2)`, id, team); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return id
 }

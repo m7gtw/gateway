@@ -5,7 +5,7 @@
 #
 # Built ONLY from this file of the main checkout's harness, with an empty
 # build context: the base images pinned by digest (the same pins as the
-# runner's Dockerfile; scripts/test_host_isolation.py keeps them equal), and
+# runner's Dockerfile; scripts/sandbox.py --self-test keeps them equal), and
 # no tree input, no lock, no installer, no RUN of downloaded code. The
 # runner's image, which a change's locks and installers build as root, can
 # never stand in for it.

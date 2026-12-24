@@ -11,8 +11,9 @@ import (
 	"github.com/m7gtw/gateway/internal/license"
 )
 
-// The real path: a build with a vendor key, a signed licence, its
-// expiry, and a build without keys.
+// TestEnterpriseSuspensionFollowsTheLicence owns contract C4, on the real
+// path: a build with a vendor key, a licence it signed, its expiry, and a
+// source build without keys.
 func TestEnterpriseSuspensionFollowsTheLicence(t *testing.T) {
 	pub, priv, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {

@@ -34,6 +34,14 @@ func TestStrictSignatureAndClaims(t *testing.T) {
 	if _, e := verify(token, map[string]ed25519.PublicKey{}); e == nil {
 		t.Fatal("unknown kid accepted")
 	}
+	other := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{8}, 32))
+	forged, e := Sign(Claims{1, "vendor", "test-license", "enterprise", 100, 200}, other)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if _, e := verify(forged, keys); e == nil {
+		t.Fatal("a licence signed by another key accepted")
+	}
 	raw, _ := base64.RawURLEncoding.DecodeString(strings.Split(token, ".")[0])
 	for _, alter := range [][]byte{bytes.Replace(raw, []byte(`"version":1`), []byte(`"version":1,"version":1`), 1), bytes.Replace(raw, []byte(`"kind"`), []byte(`"Kind"`), 1), append(raw, ' ')} {
 		sig := ed25519.Sign(key, append([]byte(domain), alter...))
@@ -42,14 +50,12 @@ func TestStrictSignatureAndClaims(t *testing.T) {
 			t.Fatal("noncanonical signed claims accepted")
 		}
 	}
-}
-func TestTrustRotationExpiryAndNoTrafficDecision(t *testing.T) {
-	key, token := fixture(t)
+	// The validity window: a signed licence unlocks Enterprise only inside it.
 	pub := base64.RawURLEncoding.EncodeToString(key.Public().(ed25519.PublicKey))
-	raw, _ := json.Marshal(map[string]any{"version": 1, "keys": map[string]string{"vendor": pub, "next": pub}})
+	trust, _ := json.Marshal(map[string]any{"version": 1, "keys": map[string]string{"vendor": pub, "next": pub}})
 	old := trustJSON
 	defer func() { trustJSON = old }()
-	trustJSON = raw
+	trustJSON = trust
 	for _, tc := range []struct {
 		n         int64
 		state     string

@@ -581,5 +581,92 @@ def main(argv=None):
     return 0
 
 
+def _self_test():
+    import sys
+    import unittest
+
+    imp = sys.modules[__name__]
+
+    ENGINE = "f3adbb1315b26129f5e317af5279decefb1cea8f"
+
+    MOCK = "a" * 64
+
+    INSTRUMENT = {"engine_commit": "f3adbb1", "mock_sha256": MOCK, "mock_origin": "local-override",
+                  "excluded_builds": {"example/old:1": "obsolete"}}
+
+    def served_cell(translation):
+        windows = [
+            {"conc": 1, "ok": 6000, "rps": 1000.0, "p99_us": 800, "fail": 0},
+            {"conc": 2, "ok": 10800, "rps": 1800.0, "p99_us": 2500, "fail": 0},
+            {"conc": 4, "ok": 14400, "rps": 2400.0, "p99_us": 7000, "fail": 0},
+            {"conc": 8, "ok": 15000, "rps": 2500.0, "p99_us": 60000, "fail": 0},
+            {"conc": 16, "ok": 15600, "rps": 2600.0, "p99_us": 90000, "fail": 3},
+        ]
+        frontier = [
+            {"p99_bound_us": 1000, "rps": 1000.0, "concurrency": 1, "p99_us": 800, "first_disqualified_conc": 2, "lower_bound": False},
+            {"p99_bound_us": 5000, "rps": 1800.0, "concurrency": 2, "p99_us": 2500, "first_disqualified_conc": 4, "lower_bound": False},
+            {"p99_bound_us": 10000, "rps": 2400.0, "concurrency": 4, "p99_us": 7000, "first_disqualified_conc": 8, "lower_bound": False},
+            {"p99_bound_us": 50000, "rps": 2400.0, "concurrency": 4, "p99_us": 7000, "first_disqualified_conc": 8, "lower_bound": False},
+            {"p99_bound_us": 100000, "rps": 2500.0, "concurrency": 8, "p99_us": 60000, "first_disqualified_conc": 16, "lower_bound": False},
+            {"p99_bound_us": None, "rps": 2500.0, "concurrency": 8, "p99_us": 60000, "first_disqualified_conc": None, "lower_bound": False},
+        ]
+        return {
+            "served": True, "reason": None,
+            "perf": {"added_latency_p50_us": 150, "added_latency_p99_us": 300, "gateway_c1_p99_us": 330, "direct_c1_p99_us": 30,
+                     "cpu_us_per_request": 200.5, "cost_core_utilisation": 0.9, "cost_window_rps": 2300.0,
+                     "egress_reverified": True if translation else None, "frontier": frontier, "sweep_max_proxy": windows},
+            "stream": {"stream_served": True, "added_ttft_p50_us": 200, "added_ttft_p99_us": 400, "added_gap_p50_us": 2,
+                       "added_gap_p99_us": 5, "streams_sustained": 1024, "streams_sustained_fps": 24000.0,
+                       "streams_sustained_headroom": 0.47},
+            "memory": {"idle_rss_mib": 20.0, "steady_state_rss_mib": 30.0, "peak_rss_mib": 32.0, "peak_rss_hwm_mib": 33.0,
+                       "recovered_rss_mib": 29.0, "growth_rate_mib_per_min": -0.02, "plateaued": False,
+                       "time_to_plateau_s": None, "rss_series": [1, 2], "idle_rss_series": [1]},
+            "absences": {"memory.time_to_plateau_s": {"reason": "not_measured"}},
+        }
+
+    def snapshot(build="example/gw:1.0"):
+        dialects = imp.DIALECTS
+        upstreams = {}
+        for egress in dialects:
+            cells = {}
+            for ingress in dialects:
+                if (ingress, egress) in (("openai", "openai"), ("openai", "anthropic")):
+                    cells[ingress] = served_cell(ingress != egress)
+                else:
+                    cells[ingress] = {"served": "not_configurable", "reason": "not declared by the entrant"}
+            upstreams[egress] = {"cells": cells}
+        return {
+            "gateway": "example-gw", "build": build, "measured_at": "2026-10-30T10:00:00Z",
+            "rig": {"engine": {"commit": ENGINE, "dirty": False}, "mock": {"origin": "local-override", "sha256": MOCK},
+                    "box_qualify": {"outcome": "pass", "observed_rps": 450000.0, "baseline_rps": 499000.0, "drift_pct": -9.8}},
+            "matrix": {"upstreams": upstreams},
+        }
+
+    class ValidateTest(unittest.TestCase):
+
+        def refused(self, mutate, expected):
+            s = snapshot()
+            mutate(s)
+            errors = imp.validate(s, INSTRUMENT)
+            self.assertTrue(any(expected in e for e in errors), f"expected {expected!r} in {errors}")
+
+        def test_good_snapshot_passes(self):
+            self.assertEqual(imp.validate(snapshot(), INSTRUMENT), [])
+
+        def test_box_health_must_pass(self):
+            self.refused(lambda s: s["rig"]["box_qualify"].update(outcome="fail"), "box health outcome")
+
+    suite = unittest.TestSuite([
+        ValidateTest('test_box_health_must_pass'),
+        ValidateTest('test_good_snapshot_passes'),
+    ])
+    return 0 if unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful() else 1
+
+
 if __name__ == "__main__":
+    import sys
+
+    if sys.argv[1:] == ["--self-test"]:
+        raise SystemExit(_self_test())
+
     raise SystemExit(main())

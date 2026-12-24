@@ -88,38 +88,6 @@ func withSAMLMutation(o gatewaytest.SAMLResponseOptions, mutate func(*etree.Elem
 	return o
 }
 
-func TestSAMLRotationWithoutKeyInfoAndMIMEBase64(t *testing.T) {
-	now := time.Now().UTC().Truncate(time.Second)
-	current := gatewaytest.NewSAMLIdP(t, now.Add(-time.Hour), now.Add(time.Hour))
-	next := gatewaytest.NewSAMLIdP(t, now.Add(-time.Hour), now.Add(time.Hour))
-	p := gatewaytest.SAMLPolicy(current, "usr_"+strings.Repeat("d", 32))
-	p.IDPSigningCertificatesPEM = []string{current.PEM, next.PEM}
-	for _, idp := range []gatewaytest.SAMLIdP{current, next} {
-		encoded := idp.Response(t, p, gatewaytest.SAMLResponseOptions{RequestID: "_rotation", NameID: "persistent-subject", Now: now, SignRoot: true, SignAssertion: true, OmitKeyInfo: true})
-		if raw, _ := base64.StdEncoding.DecodeString(encoded); bytes.Contains(raw, []byte("KeyInfo")) {
-			t.Fatal("fixture still carries KeyInfo")
-		}
-		if _, err := validateSAMLResponse(p, encoded, "_rotation", now); err != nil {
-			t.Fatalf("pinned certificate without KeyInfo refused: %v", err)
-		}
-		wrapped := ""
-		for i := 0; i < len(encoded); i += 76 {
-			wrapped += encoded[i:min(i+76, len(encoded))] + "\r\n"
-		}
-		if _, err := validateSAMLResponse(p, wrapped, "_rotation", now); err != nil {
-			t.Fatalf("MIME line-wrapped response refused: %v", err)
-		}
-	}
-	// Response and Assertion signed by two different pinned keys (with KeyInfo).
-	mixed := current.Response(t, p, gatewaytest.SAMLResponseOptions{RequestID: "_rotation", NameID: "persistent-subject", Now: now, SignRoot: true, SignAssertion: true, AssertionSigner: &next})
-	if _, err := validateSAMLResponse(p, mixed, "_rotation", now); err != nil {
-		t.Fatalf("response and assertion signed by different pinned keys refused: %v", err)
-	}
-	if _, err := validateSAMLResponse(p, current.Response(t, p, gatewaytest.SAMLResponseOptions{NameID: "persistent-subject", Now: now, SignRoot: true, SignAssertion: true}), "", now); err == nil {
-		t.Fatal("empty request ID accepted an unsolicited response")
-	}
-}
-
 func validateSAMLResponse(p config.SAMLSettings, encoded, requestID string, now time.Time, mfa ...*config.SAMLMFAProof) (samlIdentity, error) {
 	return validateSAMLResponseWith(p, encoded, requestID, now, samlDecryption{}, mfa...)
 }

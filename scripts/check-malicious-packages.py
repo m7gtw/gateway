@@ -500,5 +500,204 @@ def main(argv=None):
     return 0
 
 
+def _self_test():
+    import io
+    import json
+    import os
+    from pathlib import Path
+    import stat
+    import sys
+    import tarfile
+    import tempfile
+    import unittest
+    from contextlib import redirect_stderr, redirect_stdout
+
+    TOOLS = Path(os.environ.get("SECURITY_TOOLS") or Path.home() / ".cache/m7gtw-tooling/bin")
+
+    check = sys.modules[__name__]
+
+    COMMIT = "0123456789abcdef0123456789abcdef01234567"
+
+    def record(identifier, ecosystem, name, *, introduced="0", fixed=None, versions=None, withdrawn=False):
+        events = [{"introduced": introduced}] + ([{"fixed": fixed}] if fixed else [])
+        affected = {"package": {"ecosystem": ecosystem, "name": name}}
+        if versions:
+            affected["versions"] = versions
+        else:
+            affected["ranges"] = [{"type": "SEMVER", "events": events}]
+        out = {"id": identifier, "modified": "2026-01-01T00:00:00Z", "summary": "planted", "affected": [affected],
+               "details": "x" * 200}
+        if withdrawn:
+            out["withdrawn"] = "2026-02-01T00:00:00Z"
+        return out
+
+    RECORDS = (
+        ("npm", record("MAL-2020-1", "npm", "aaa-canary")),
+        ("npm", record("MAL-2020-2", "npm", "left-padz")),
+        ("npm", record("MAL-2020-3", "npm", "hijacked", introduced="2.0.0", fixed="2.0.2")),
+        ("npm", record("MAL-2020-4", "npm", "listed", versions=["3.1.4"])),
+        ("npm", record("MAL-2020-5", "npm", "forgiven", withdrawn=True)),
+        ("go", record("MAL-2020-6", "Go", "example.test/evil")),
+        ("pypi", record("MAL-2020-7", "PyPI", "requestz")),
+        ("nuget", record("MAL-2020-10", "NuGet", "left-padz")),
+    )
+
+    def source_archive(path, records=RECORDS, commit=COMMIT):
+        with tarfile.open(path, "w:gz") as tar:
+            for directory, rec in records:
+                data = json.dumps(rec).encode()
+                name = rec["affected"][0]["package"]["name"]
+                info = tarfile.TarInfo(f"malicious-packages-{commit}/osv/malicious/{directory}/{name}/{rec.get('id', 'MAL-0')}.json")
+                info.size = len(data)
+                tar.addfile(info, io.BytesIO(data))
+            # Outside osv/malicious: never read.
+            data = json.dumps(record("MAL-2020-8", "npm", "elsewhere")).encode()
+            info = tarfile.TarInfo(f"malicious-packages-{commit}/osv/withdrawn/npm/elsewhere/MAL-2020-8.json")
+            info.size = len(data)
+            tar.addfile(info, io.BytesIO(data))
+
+    def npm_lock(packages):
+        return json.dumps({"name": "app", "version": "1.0.0", "lockfileVersion": 3, "requires": True,
+                           "packages": {"": {"name": "app", "version": "1.0.0"},
+                                        **{"node_modules/" + n: {"version": v} for n, v in packages.items()}}})
+
+    class Scan(unittest.TestCase):
+
+        """The real pinned scanner against a small snapshot in a scratch tree."""
+
+        def setUp(self):
+            if not (TOOLS / check.SCANNER).is_file():
+                self.fail(f"{TOOLS / check.SCANNER}: not installed; run scripts/install-security-tools.sh")
+            self.tmp = tempfile.TemporaryDirectory()
+            self.dir = Path(self.tmp.name).resolve()
+            self.root, self.tools = self.dir / "root", self.dir / "tools"
+            self.tools.mkdir()
+            os.symlink(TOOLS / check.SCANNER, self.tools / check.SCANNER)
+            source_archive(self.dir / "source.tar.gz")
+            built = check.derive(self.dir / "source.tar.gz", self.tools / check.SNAPSHOT_DIR)
+            self.pin = {"source": check.SOURCE, "commit": COMMIT, "committed": "2026-01-10T00:00:00+00:00"}
+            for ecosystem, prefix in check.PREFIX.items():
+                for field in ("sha256", "records", "canary"):
+                    self.pin[f"{prefix}_{field}"] = built[ecosystem][field]
+            self.write("scripts/security-inputs.lock.json", json.dumps({"snapshots": {"malicious_packages": self.pin}}))
+            self.write("go.mod", "module app\n\ngo 1.24\n\nrequire example.test/good v1.2.3\n")
+            self.write("web/package-lock.json", npm_lock({"left-pad": "1.3.0", "hijacked": "1.9.9", "listed": "3.1.3", "forgiven": "1.0.0"}))
+
+        def tearDown(self):
+            self.tmp.cleanup()
+
+        def write(self, rel, text):
+            path = self.root / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text)
+
+        def run_check(self, *args):
+            out, err = io.StringIO(), io.StringIO()
+            with redirect_stdout(out), redirect_stderr(err):
+                status = check.main(["--root", str(self.root), "--tools", str(self.tools), *args])
+            return status, out.getvalue() + err.getvalue()
+
+        def assert_fails(self, message, *args):
+            status, text = self.run_check(*args)
+            self.assertEqual(status, 1, text)
+            self.assertIn(message, text)
+            return text
+
+        def test_clean_tree_passes_and_says_what_it_read(self):
+            status, text = self.run_check()
+            self.assertEqual(status, 0, text)
+            self.assertIn("no known malicious package in 2 lockfile(s)", text)
+            self.assertIn("canaries found", text)
+
+        def test_planted_npm_package_fails_with_its_record_and_lockfile(self):
+            self.write("docs-site/package-lock.json", npm_lock({"left-padz": "0.0.7", "left-pad": "1.3.0"}))
+            text = self.assert_fails("docs-site/package-lock.json: left-padz 0.0.7 is a known malicious package (MAL-2020-2")
+            self.assertIn("1 malicious package(s)", text)
+            self.assertNotIn("left-pad 1.3.0", text)
+
+        def test_planted_python_package_fails_in_a_requirements_lock(self):
+            self.write("scripts/sdk-requirements.lock", "# pinned\nrequests==2.32.0 \\\n    --hash=sha256:" + "a" * 64 + "\nrequestz==0.9.1 \\\n    --hash=sha256:" + "b" * 64 + "\n")
+            text = self.assert_fails("scripts/sdk-requirements.lock: requestz 0.9.1 is a known malicious package (MAL-2020-7")
+            self.assertNotIn("requests 2.32.0", text)
+            self.write("scripts/sdk-requirements.lock", "requests==2.32.0\n")
+            self.write("tools/requirements.txt", "requestz==3.0.0\n")
+            self.assert_fails("tools/requirements.txt: requestz 3.0.0 is a known malicious package")
+            (self.root / "tools/requirements.txt").unlink()
+            status, text = self.run_check()
+            self.assertEqual(status, 0, text)
+            self.assertIn("3 lockfile(s)", text)
+
+        def test_planted_go_module_fails(self):
+            self.write("clients/go/go.mod", "module client\n\ngo 1.24\n\nrequire example.test/evil v0.4.0 // indirect\n")
+            self.assert_fails("clients/go/go.mod: example.test/evil 0.4.0 is a known malicious package (MAL-2020-6")
+
+        def test_hijacked_release_fails_only_in_its_versions(self):
+            for version, malicious in (("1.9.9", False), ("2.0.0", True), ("2.0.1", True), ("2.0.2", False)):
+                self.write("web/package-lock.json", npm_lock({"hijacked": version}))
+                status, text = self.run_check()
+                self.assertEqual(status, 1 if malicious else 0, version + text)
+            self.write("web/package-lock.json", npm_lock({"listed": "3.1.4"}))
+            self.assert_fails("listed 3.1.4 is a known malicious package (MAL-2020-4")
+
+        def test_missing_required_lockfile_or_unread_lockfile_is_never_a_pass(self):
+            self.write("site/landing/package-lock.json", npm_lock({}))
+            self.assert_fails("site/landing/package-lock.json: the scanner read no package from it")
+            (self.root / "site/landing/package-lock.json").unlink()
+            (self.root / "web/package-lock.json").unlink()
+            self.assert_fails("web/package-lock.json: missing; nothing to check is never a pass")
+
+        def test_damaged_missing_or_other_snapshot_and_missing_scanner_fail(self):
+            database = self.tools / check.SNAPSHOT_DIR / check.DATABASE_DIR / "npm/all.zip"
+            data = database.read_bytes()
+            database.write_bytes(data.replace(b"left-padz", b"left-pady"))
+            self.assert_fails("differs from the pinned snapshot; run scripts/install-security-tools.sh")
+            database.unlink()
+            self.assert_fails("not installed; run scripts/install-security-tools.sh")
+            database.write_bytes(data)
+            self.assertEqual(self.run_check()[0], 0)
+            (self.tools / check.SCANNER).unlink()
+            self.assert_fails("osvscanner: not installed")
+
+        def fake_scanner(self, body):
+            scanner = self.tools / check.SCANNER
+            scanner.unlink()
+            scanner.write_text("#!/bin/sh\n" + body)
+            scanner.chmod(scanner.stat().st_mode | stat.S_IXUSR)
+
+        def test_scanner_that_finds_nothing_at_all_or_gives_no_verdict_fails(self):
+            # Reads every file, loads both databases, reports no finding: only the
+            # canaries tell this from a clean tree.
+            self.fake_scanner('db=; while [ $# -gt 0 ]; do case "$1" in --local-db-path) db=$2; shift ;; '
+                              '--lockfile) echo "Scanned $2 file and found 3 packages" >&2; shift ;; esac; shift; done\n'
+                              'echo "Loaded npm local db from $db/osv-scalibr/npm/all.zip" >&2\n'
+                              'echo "Loaded Go local db from $db/osv-scalibr/Go/all.zip" >&2\n'
+                              'echo "Loaded PyPI local db from $db/osv-scalibr/PyPI/all.zip" >&2\n'
+                              'echo \'{"results": []}\'\n')
+            self.assert_fails("the planted malicious package MAL-2020-1 was not found: the check is not working")
+            self.fake_scanner('echo \'{"results": []}\'\n')
+            self.assert_fails("the scanner read no package from it")
+            self.fake_scanner("echo boom >&2; exit 127\n")
+            self.assert_fails("the scanner gave no verdict (exit 127): boom")
+            self.fake_scanner("echo not-json; exit 1\n")
+            self.assert_fails("the scanner read no package")
+
+    suite = unittest.TestSuite([
+        Scan('test_clean_tree_passes_and_says_what_it_read'),
+        Scan('test_damaged_missing_or_other_snapshot_and_missing_scanner_fail'),
+        Scan('test_hijacked_release_fails_only_in_its_versions'),
+        Scan('test_missing_required_lockfile_or_unread_lockfile_is_never_a_pass'),
+        Scan('test_planted_go_module_fails'),
+        Scan('test_planted_npm_package_fails_with_its_record_and_lockfile'),
+        Scan('test_planted_python_package_fails_in_a_requirements_lock'),
+        Scan('test_scanner_that_finds_nothing_at_all_or_gives_no_verdict_fails'),
+    ])
+    return 0 if unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful() else 1
+
+
 if __name__ == "__main__":
+    import sys
+
+    if sys.argv[1:] == ["--self-test"]:
+        raise SystemExit(_self_test())
+
     sys.exit(main())

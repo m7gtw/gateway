@@ -460,7 +460,7 @@ class ChecksScriptSelection(unittest.TestCase):
         return any(fragment in call for call in calls)
 
     def test_a_section_with_a_pass_on_identical_inputs_is_reused(self):
-        # scripts/gate_records.py prepare lists it (test_gate_records.py
+        # scripts/gate_records.py prepare lists it (its built-in self-test
         # proves when); the gate skips it, says whose evidence, runs the rest.
         evidence = "run 20261205T070000-abc at 2026-12-05T10:00:00Z, commit 0123456789ab"
         calls, out = self.run_gate("full", "", "browser suite\t" + evidence + "\n")

@@ -954,6 +954,8 @@ func checkSQLBuild(findings []sqlBuildFinding, allowed map[string]string) []stri
 // Every statement of both stores is built from constants, apart from the
 // reviewed fragments.
 func TestStoreSQLIsBuiltFromConstants(t *testing.T) {
+	t.Run("planted statements", sqlBuildReportsPlantedViolations)
+	t.Run("the allow list fails closed", sqlBuildAllowancesFailClosed)
 	text, err := os.ReadFile(sqlBuildAllowList)
 	if err != nil {
 		t.Fatal(err)
@@ -981,7 +983,7 @@ func TestStoreSQLIsBuiltFromConstants(t *testing.T) {
 
 // The rule on planted statements: each bad one is reported with the piece
 // that is not a constant, and each correct twin is not.
-func TestSQLBuildReportsPlantedViolations(t *testing.T) {
+func sqlBuildReportsPlantedViolations(t *testing.T) {
 	got, sinks := readSQLBuild(t, "planted", "testdata/sqlbuild/planted").findings()
 	var lines []string
 	for _, f := range got {
@@ -1006,7 +1008,7 @@ func TestSQLBuildReportsPlantedViolations(t *testing.T) {
 
 // The allow list accepts a reviewed fragment at its site or across a
 // package, and fails closed on anything else.
-func TestSQLBuildAllowancesFailClosed(t *testing.T) {
+func sqlBuildAllowancesFailClosed(t *testing.T) {
 	finding := sqlBuildFinding{Site: "store/a.go:List", Expr: "f.Sort", Line: 7}
 	reason := "checked against the fixed list of sort columns before use"
 	for name, tc := range map[string]struct {

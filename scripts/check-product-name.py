@@ -44,9 +44,8 @@ OLD = re.compile(r"A[Ii][ \t\u00a0]*\n?[ \t\u00a0>#/*]*G(?:ateway|ATEWAY)\b|Gate
 HISTORY = (
     # Recorded benchmark runs: the label each run was published under.
     "docs/benchmarks/kit/gateways/",
-    # This check and its test name what they look for.
+    # This check names what it looks for.
     "scripts/check-product-name.py",
-    "scripts/test_check_product_name.py",
 )
 RELEASED = ("CHANGELOG.md", "RELEASED.md")
 RELEASED_HEADING = re.compile(r"^## \[?v?\d+\.\d+")
@@ -163,5 +162,78 @@ def main():
     return 0
 
 
+def _self_test():
+    from pathlib import Path
+    import shutil
+    import subprocess
+    import sys
+    import tempfile
+    import unittest
+
+    ROOT = Path(__file__).resolve().parent.parent
+
+    CHECK = ROOT / "scripts/check-product-name.py"
+
+    OLD = "AI Gateway"
+
+    CLEAN = {
+        "README.md": "# m7gtw\n\nA self-hosted AI gateway. Other AI gateways exist.\n",
+        "web/index.html": "<title>m7gtw Console</title>\n",
+        "cmd/gateway/command.go": 'package main\n\nconst usage = "m7gtw, a self-hosted AI gateway"\n// AI_GATEWAY_API_KEY, preset vercel_ai_gateway, host ai-gateway.vercel.sh\n',
+        # History keeps what it said.
+        "docs\x2fbenchmarks/kit/gateways/x/definition.json": f'{{"display": "{OLD} c601184"}}\n',
+        "CHANGELOG.md": f"# Changelog\n\n## [Unreleased]\n\n- The product is called m7gtw.\n\n## [0.0.1] - 2026-01-01\n\n- {OLD} starts.\n",
+        # Another product whose name ends in the same words, counted exactly.
+        "internal/config/provider_presets.go": f'package config\n\nvar p = preset("example_ai_gateway", "Example {OLD}")\n',
+        "docs/benchmarks/unknown-spend-and-disconnects.md": f"| Example {OLD} | 1 |\n| Other (Sample {OLD}) | 2 |\n| Example {OLD} | 3 |\n| Other (Sample {OLD}) | 4 |\n",
+    }
+
+    def run(files):
+        scratch = Path(tempfile.mkdtemp(prefix="product-name-"))
+        try:
+            for rel, text in files.items():
+                path = scratch / rel
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(text, encoding="utf-8")
+            done = subprocess.run([sys.executable, str(CHECK), "--root", str(scratch)], capture_output=True, text=True)
+            return done.returncode, done.stdout + done.stderr
+        finally:
+            shutil.rmtree(scratch, ignore_errors=True)
+
+    class ProductName(unittest.TestCase):
+
+        def test_a_tree_that_says_m7gtw_passes(self):
+            code, out = run(CLEAN)
+            self.assertEqual(code, 0, out)
+            self.assertIn("product name OK", out)
+
+        def test_a_planted_old_name_fails_and_is_located(self):
+            planted = {
+                "README.md": f"# m7gtw\n\nWelcome to {OLD}.\n",
+                "web/index.html": "<title>Gateway Console</title>\n",
+                "web/src/components.tsx": "<span>AI GATEWAY</span>\n",
+                "cmd/gateway/command.go": f'package main\n\nconst usage = "The {OLD}"\n',
+                "deploy/helm/gateway/Chart.yaml": f"description: Declarative {OLD} deployment\n",
+                "docs/quickstart.md": f"In {OLD}, apps call an alias.\n",
+            }
+            for rel, text in planted.items():
+                with self.subTest(rel):
+                    code, out = run({**CLEAN, rel: text})
+                    self.assertEqual(code, 1, out)
+                    self.assertIn(f"{rel}:", out)
+                    self.assertIn("1 occurrence(s)", out)
+
+    suite = unittest.TestSuite([
+        ProductName('test_a_planted_old_name_fails_and_is_located'),
+        ProductName('test_a_tree_that_says_m7gtw_passes'),
+    ])
+    return 0 if unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful() else 1
+
+
 if __name__ == "__main__":
+    import sys
+
+    if sys.argv[1:] == ["--self-test"]:
+        raise SystemExit(_self_test())
+
     raise SystemExit(main())

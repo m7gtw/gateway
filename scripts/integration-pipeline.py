@@ -22,7 +22,7 @@ the section to fill in.
 
     tests         the tests of what the branch changes, in the isolated
                   runner (rule 15): go test on each changed Go package, the
-                  test script of each changed script (scripts/test_<name>.py)
+                  self-test or retained test file of each changed script
                   and each changed test file; nothing else
     pull-request  squashes the branch into one commit on origin/main, by the
                   project's neutral identity, the title as its message,
@@ -190,7 +190,7 @@ def test_commands(changed, root=None):
     changed Go packages, a changed test script or the test script of a
     changed script, and a changed console or site test file."""
     root = root or ROOT
-    packages, scripts, node = set(), set(), set()
+    packages, scripts, node = set(), {}, set()
     for path in changed:
         if not (root / path).is_file() or "/testdata/" in path or "node_modules/" in path:
             continue
@@ -202,7 +202,23 @@ def test_commands(changed, root=None):
             test = path if name.startswith("test_") and name.endswith(".py") else \
                 "scripts/test_" + name.rsplit(".", 1)[0].replace("-", "_") + ".py"
             if (root / test).is_file():
-                scripts.add(test)
+                scripts[test] = "python3 " + shlex.quote(test)
+            else:
+                # Only programs that explicitly dispatch this flag are self-testing.
+                shell = name.endswith(".sh")
+                source = (root / path).read_text(encoding="utf-8")
+                if shell:
+                    flag = "--self-test" if '[ "${1:-}" = --self-test ]' in source else ""
+                else:
+                    match = re.search(r'^ +if sys\.argv\[1:\] == \["(--self-test(?:-[a-z]+)?)"\]:$', source, re.M)
+                    flag = match[1] if match else ""
+                # A self-test that needs a locked environment of its own
+                # (the OpenAPI validator's) runs in the CI gate, which builds it.
+                if flag and path in LOCKED_ENVIRONMENT_SELF_TESTS:
+                    flag = ""
+                if flag:
+                    interpreter = "sh" if shell else "python3"
+                    scripts[path] = f"{interpreter} {shlex.quote(path)} {flag}"
         elif name.endswith(".test.mjs"):
             node.add(path)
     commands = []
@@ -211,11 +227,15 @@ def test_commands(changed, root=None):
         # snapshot does not carry.
         commands.append("npm --prefix web run build >/dev/null")
         commands.append("go test -count=1 " + " ".join(sorted(packages)))
-    commands += ["python3 " + shlex.quote(test) for test in sorted(scripts)]
+    commands.extend(scripts[path] for path in sorted(scripts))
     if node:
         commands.append("node --test " + " ".join(shlex.quote(test) for test in sorted(node)))
     return commands
 
+
+# Self-tests that need a locked environment the runner does not build;
+# the CI gate runs them with it (scripts/quality-gate-checks.sh, OPENAPI_PYTHON).
+LOCKED_ENVIRONMENT_SELF_TESTS = frozenset({"scripts/verify-openapi.py"})
 
 def launcher():
     """The main checkout's scripts/sandbox.py, by the path recorded in

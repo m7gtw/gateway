@@ -1009,5 +1009,91 @@ def main(argv=None):
     return 0
 
 
+def _self_test_contracts():
+    import json
+    import unittest
+
+    dast = sys.modules[__name__]
+
+    def alert(plugin, risk, *requests, name="Planted"):
+        return {"pluginid": plugin, "alert": name, "riskcode": str(risk), "confidence": "2",
+                "instances": [{"uri": "http://host.docker.internal:1234" + path, "method": method, "param": "q", "attack": "x"}
+                              for method, path in requests]}
+
+    def report(*alerts_):
+        return {"site": [{"@name": "http://host.docker.internal:1234", "alerts": list(alerts_)}]}
+
+    class Verdict(unittest.TestCase):
+
+        def test_clean_and_informational_reports_pass(self):
+            self.assertEqual(dast.verdict(report(), []), ([], 0, 0))
+            failures, informational, accepted = dast.verdict(report(alert("10109", 0, ("GET", "/ui"))), [])
+            self.assertEqual((failures, informational, accepted), ([], 1, 0))
+
+        def test_alert_of_risk_low_or_higher_fails_with_rule_method_and_path(self):
+            found = report(alert("40018", 3, ("GET", "/v1/models?limit=1"), ("POST", "/v1/chat/completions"), name="SQL Injection"),
+                           alert("10021", 1, ("GET", "/health/ready"), name="X-Content-Type-Options Header Missing"))
+            failures, _, _ = dast.verdict(found, [])
+            self.assertEqual(failures, ["low: X-Content-Type-Options Header Missing (ZAP 10021) on GET /health/ready",
+                                        "high: SQL Injection (ZAP 40018) on GET /v1/models",
+                                        "high: SQL Injection (ZAP 40018) on POST /v1/chat/completions"])
+
+        def test_malformed_report_is_no_verdict(self):
+            for broken in ({}, {"site": [{"alerts": [{"alert": "x", "riskcode": "3", "instances": []}]}]},
+                           report({"pluginid": "40018", "alert": "x", "riskcode": "9", "instances": [{"uri": "http://h/x", "method": "GET"}]}),
+                           report({"pluginid": "40018", "alert": "x", "riskcode": "3", "instances": []}),
+                           report({"pluginid": "40018", "alert": "x", "riskcode": "3", "instances": [{"uri": "http://h/x"}]})):
+                with self.assertRaisesRegex(dast.ScanError, "malformed"):
+                    dast.verdict(broken, [])
+
+    class Inputs(unittest.TestCase):
+
+        def test_coverage_floor_fails_a_scan_that_was_refused_before_the_handlers(self):
+            line = lambda route, status: json.dumps({"msg": "request", "route": route, "status": status})  # noqa: E731
+            log = "\n".join([line("POST /v1/chat/completions", 403), line("POST /v1/chat/completions", 200), line("GET /v1/models", 200),
+                             line("POST /v1/embeddings", 403), line("GET /api/v1/admin/keys", 401), line("GET /x", 404), "noise",
+                             json.dumps({"msg": "request_failed", "route": "GET /y", "status": 500})])
+            routes = dast.coverage(log)
+            self.assertEqual(routes, {"POST /v1/chat/completions": {403, 200}, "GET /v1/models": {200}, "POST /v1/embeddings": {403},
+                                      "GET /api/v1/admin/keys": {401}, "GET /x": {404}})
+            floors, musts = dast.MIN_ROUTES_REACHED, dast.MUST_ANSWER_2XX
+            dast.MIN_ROUTES_REACHED = {"shipped": 0.4, "all-flags": 0.5}
+            dast.MUST_ANSWER_2XX = {"shipped": ("POST /v1/chat/completions",), "all-flags": ("POST /v1/chat/completions", "POST /v1/embeddings", "POST /v1/rerank")}
+            try:
+                self.assertEqual(dast.coverage_failures(routes, "shipped", 3), ([], 2, 5))
+                failures, _, _ = dast.coverage_failures(routes, "all-flags", 3)
+                self.assertEqual(len(failures), 3)
+                self.assertIn("only 2 of 5 routes answered anything but 401, 403, 404, 405 (at least 50% required in the all-flags profile)", failures[0])
+                self.assertIn("POST /v1/embeddings never answered 2xx (it answered [403])", failures[1])
+                self.assertIn("POST /v1/rerank never answered 2xx (it answered nothing)", failures[2])
+                # A replacer that sent no credential: every answer is 401.
+                refused = {route: {401} for route in routes}
+                failures, reached, _ = dast.coverage_failures(refused, "shipped", 0)
+                self.assertEqual(reached, 0)
+                self.assertEqual(len(failures), 3)
+                self.assertIn("no request reached the stand-in provider", failures[2])
+                self.assertIn("only 0 of 0 routes", dast.coverage_failures({}, "shipped", 1)[0][0])
+            finally:
+                dast.MIN_ROUTES_REACHED, dast.MUST_ANSWER_2XX = floors, musts
+            # The floors of the repository are real ones, and every profile has both.
+            for profile in dast.PROFILES:
+                self.assertGreater(dast.MIN_ROUTES_REACHED[profile], 0.05, profile)
+                self.assertIn("POST /v1/chat/completions", dast.MUST_ANSWER_2XX[profile], profile)
+            self.assertGreater(dast.MIN_ROUTES_REACHED["all-flags"], dast.MIN_ROUTES_REACHED["shipped"])
+
+    suite = unittest.TestSuite([
+        Verdict('test_alert_of_risk_low_or_higher_fails_with_rule_method_and_path'),
+        Verdict('test_clean_and_informational_reports_pass'),
+        Verdict('test_malformed_report_is_no_verdict'),
+        Inputs('test_coverage_floor_fails_a_scan_that_was_refused_before_the_handlers'),
+    ])
+    return 0 if unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful() else 1
+
+
 if __name__ == "__main__":
+    import sys
+
+    if sys.argv[1:] == ["--self-test-contracts"]:
+        raise SystemExit(_self_test_contracts())
+
     sys.exit(main())

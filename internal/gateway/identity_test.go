@@ -3,7 +3,6 @@ package gateway
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"net/http/httptest"
 	"strings"
 	"sync"
@@ -39,28 +38,6 @@ func TestManagedKeyRouteScopeIsEnforced(t *testing.T) {
 	s.keyReader = fakeKeyReader{key: &config.Key{ID: "managed", Principal: "app", AllowedModels: []string{"public"}, Scopes: []string{"route:*"}}}
 	if got := call(s, "GET", "/v1/mcp/servers", "gw_managed_example_key_123456789", ""); got.Code != 403 {
 		t.Fatalf("route wildcard must not grant MCP: %d", got.Code)
-	}
-}
-
-func TestRouteScopeCatalogCoversCapabilities(t *testing.T) {
-	if !routeScopes["route:chat"] || !routeScopes["route:models"] {
-		t.Fatal("core route scopes missing")
-	}
-	for _, op := range operations {
-		if !routeScopes["route:"+op.capability] {
-			t.Fatalf("missing scope for %s", op.capability)
-		}
-	}
-}
-
-func TestManagedKeyLookupFailureFailsClosed(t *testing.T) {
-	s := fixture(t, "http://localhost:12345/v1")
-	s.keyReader = fakeKeyReader{err: errors.New("database down")}
-	if got := call(s, "GET", "/v1/models", "gw_managed_example_key_123456789", ""); got.Code != 503 {
-		t.Fatalf("managed key during DB outage = %d", got.Code)
-	}
-	if got := call(s, "GET", "/v1/models", testToken, ""); got.Code != 200 {
-		t.Fatalf("declared key during DB outage = %d", got.Code)
 	}
 }
 

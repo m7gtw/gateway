@@ -443,3 +443,42 @@ def analyze(text):
                 idents.add(v)
         i += 1
     return fields, idents
+
+
+def _self_test():
+    import sys
+    import unittest
+
+    console_fields = sys.modules[__name__]
+
+    class ConsoleFields(unittest.TestCase):
+
+        def test_identifiers_are_code_only(self):
+            # The parent counts inside ${...}, never in a string, comment or type.
+            cases = {
+                "const s = `${cache_backend.pool_size}`;": True,
+                "const s = 'cache_backend';": False,
+                "// cache_backend\nconst x = 1;": False,
+                "let v: cache_backend = y;": False,
+                "const v = cache_backend.mode;": True,
+                "const v = <p>Set cache_backend.mode in YAML</p>;": False,
+                "const v = <p>Mode: {cache_backend.mode}</p>;": True,
+                "const [s] = useState<{ cache_backend: number }>(null);": False,
+                "const r = /cache_backend/;": False,
+            }
+            for code, want in cases.items():
+                with self.subTest(code):
+                    _, identifiers = console_fields.analyze(code)
+                    self.assertEqual("cache_backend" in identifiers, want)
+
+    suite = unittest.TestSuite([
+        ConsoleFields('test_identifiers_are_code_only'),
+    ])
+    return 0 if unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful() else 1
+
+
+if __name__ == "__main__":
+    import sys
+
+    if sys.argv[1:] == ["--self-test"]:
+        raise SystemExit(_self_test())
