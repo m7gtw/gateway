@@ -660,13 +660,14 @@ jobs:
           compression-level: 0
 
   candidate-binaries:
-    name: Build release executable (${{ matrix.goos }}/${{ matrix.arch }})
+    name: Build release executables (${{ matrix.arch }})
+    # One job per architecture builds the three systems in turn: six jobs
+    # would hold six of the account's 20 concurrent runners while the gate
+    # shards wait for them.
     needs: [plan, supply-chain]
     if: needs.plan.outputs.product == 'true'
     strategy:
       matrix:
-        goos: [linux, darwin, windows]
-        arch: [amd64, arm64]
         include:
           - arch: amd64
             runner: ubuntu-24.04
@@ -708,23 +709,42 @@ jobs:
           # A release reads nothing from a cache.
           cache: false
       - id: checksums
-        name: Build the target executable and record its candidate digest
+        name: Build the three systems' executables and record each candidate digest
         env:
           TREE: ${{ needs.plan.outputs.tree }}
-          RELEASE_BINARIES_GOOS: ${{ matrix.goos }}
           RELEASE_BINARIES_GOARCH: ${{ matrix.arch }}
         run: |
           test "$(git rev-parse HEAD^{tree})" = "$TREE"
-          candidate="$RUNNER_TEMP/candidate"
-          scripts/build-release-binaries.sh "$candidate/payload" "$RELEASE_VERSION"
-          cd "$candidate/payload"
-          printf '%s\n' "$RELEASE_VERSION" > version
-          digest=$(find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum)
-          echo "binaries-$RELEASE_BINARIES_GOOS-$RELEASE_BINARIES_GOARCH=${digest%% *}" >> "$GITHUB_OUTPUT"
+          for goos in linux darwin windows; do
+            candidate="$RUNNER_TEMP/candidate-$goos"
+            RELEASE_BINARIES_GOOS=$goos scripts/build-release-binaries.sh "$candidate/payload" "$RELEASE_VERSION"
+            (
+              cd "$candidate/payload"
+              printf '%s\n' "$RELEASE_VERSION" > version
+              digest=$(find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum)
+              echo "binaries-$goos-$RELEASE_BINARIES_GOARCH=${digest%% *}" >> "$GITHUB_OUTPUT"
+            )
+          done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: candidate-${{ needs.plan.outputs.tree }}-${{ needs.plan.outputs.version }}-binaries-${{ matrix.goos }}-${{ matrix.arch }}
-          path: ${{ runner.temp }}/candidate
+          name: candidate-${{ needs.plan.outputs.tree }}-${{ needs.plan.outputs.version }}-binaries-linux-${{ matrix.arch }}
+          path: ${{ runner.temp }}/candidate-linux
+          if-no-files-found: error
+          retention-days: 30
+          overwrite: true
+          compression-level: 0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: candidate-${{ needs.plan.outputs.tree }}-${{ needs.plan.outputs.version }}-binaries-darwin-${{ matrix.arch }}
+          path: ${{ runner.temp }}/candidate-darwin
+          if-no-files-found: error
+          retention-days: 30
+          overwrite: true
+          compression-level: 0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: candidate-${{ needs.plan.outputs.tree }}-${{ needs.plan.outputs.version }}-binaries-windows-${{ matrix.arch }}
+          path: ${{ runner.temp }}/candidate-windows
           if-no-files-found: error
           retention-days: 30
           overwrite: true
