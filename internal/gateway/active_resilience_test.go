@@ -3,13 +3,80 @@ package gateway
 import (
 	"context"
 	"encoding/json"
+	"io"
+	"net/http"
 	"net/http/httptest"
+	"strings"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
 
 	"github.com/m7gtw/gateway/internal/config"
 )
+
+func TestActiveResilienceConfigSwapUsesLocalCircuit(t *testing.T) {
+	const upstream = "http://origin.invalid"
+	s := fixture(t, upstream)
+	sends := 0
+	s.client.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		sends++
+		if r.Method != http.MethodPost || r.URL.String() != upstream+"/chat/completions" {
+			t.Errorf("upstream request = %s %s", r.Method, r.URL)
+		}
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Header:     http.Header{"Content-Type": {"application/json"}},
+			Body:       io.NopCloser(strings.NewReader(`{"ok":true}`)),
+		}, nil
+	})
+	threshold := 1
+	editLiveConfig(s, func(c *config.Config) {
+		c.Features["circuit_breaker"] = true
+		c.Features["shared_circuit_breaker"] = true
+		c.Resiliency.CircuitBreaker = config.CircuitBreakerConfig{FailureThreshold: &threshold, OpenDuration: "1m"}
+	})
+	s.breakers.now = func() time.Time { return time.Unix(1, 0) }
+
+	chat := func(t *testing.T, openCircuit bool) *httptest.ResponseRecorder {
+		t.Helper()
+		body := strings.NewReader(`{"model":"public","messages":[{"role":"user","content":"x"}]}`)
+		// The handler captures its snapshot before reading the body.
+		swap := sync.OnceFunc(func() {
+			editLiveConfig(s, func(c *config.Config) { c.Features["metrics_endpoint"] = !c.Features["metrics_endpoint"] })
+			if openCircuit {
+				c := s.config.Load()
+				target := c.Models[0].Targets[0]
+				done, ok := s.beforeAttempt(context.Background(), c, target, &c.Providers[0], "/chat/completions")
+				if !ok {
+					t.Fatal("local breaker refused the setup attempt")
+				}
+				done(http.StatusServiceUnavailable, nil)
+			}
+		})
+		r := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", body)
+		r.Body = io.NopCloser(readerFunc(func(p []byte) (int, error) {
+			swap()
+			return body.Read(p)
+		}))
+		r.Header.Set("Authorization", "Bearer "+testToken)
+		w := httptest.NewRecorder()
+		s.Handler().ServeHTTP(w, r)
+		return w
+	}
+
+	t.Run("closed circuit dispatches", func(t *testing.T) {
+		if w := chat(t, false); w.Code != http.StatusOK || sends != 1 {
+			t.Fatalf("status %d, upstream sends %d: %s", w.Code, sends, w.Body.String())
+		}
+	})
+	t.Run("open circuit refuses", func(t *testing.T) {
+		before := sends
+		if w := chat(t, true); w.Code != http.StatusServiceUnavailable || !strings.Contains(w.Body.String(), `"code":"circuit_open"`) || sends != before {
+			t.Fatalf("status %d, new upstream sends %d: %s", w.Code, sends-before, w.Body.String())
+		}
+	})
+}
 
 func TestActiveResilienceHeldRefreshDoesNotBlockRequestOrShutdown(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {

@@ -48,6 +48,7 @@ Every notable change to m7gtw, in the [Keep a Changelog](https://keepachangelog.
 
 ### Fixed
 
+- Requests caught by a configuration change use the replica-local circuit breaker instead of receiving `503 shared_circuit_unavailable` for the version conflict.
 - Usage valuation backfill skips historical rows with a response model mismatch or partial usage. Backfilled estimates can be revalued to known amounts when a published price and retained usage proof support it.
 - **First inference with plan flags enabled.** Playground and managed keys use the team's access policy while no plan is bound. Saving the first binding activates plan enforcement immediately, and Settings & sources shows the missing assignment before activation. ([docs](https://m7gtw.com/docs/features/entitlements/#feature_plan_entitlements-flag))
 - **Console setup from an empty catalog.** Playground and Home's **Test request** link to team creation and the selected team's policy editor. The Playground API reports `team_policy_required` and keeps the authorized team list available. The provider wizard offers immediate alias activation, and Model catalog can enable or disable an alias from its **Manage** menu. ([Playground](https://m7gtw.com/docs/features/playground/#send-with-your-console-session), [providers](https://m7gtw.com/docs/features/providers/#add-a-provider), [Model catalog](https://m7gtw.com/docs/features/console/#model-routing-editing))

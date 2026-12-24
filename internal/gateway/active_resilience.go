@@ -25,8 +25,7 @@ var errCircuitOpen = errors.New("provider circuit is open")
 
 func (s *Server) resilienceVersion(c *config.Config) (int64, error) {
 	// Production publication stores the immutable config before its version.
-	// A concurrent swap is conservatively refused; PostgreSQL independently
-	// fences this observed version before any operational-state mutation.
+	// Fence shared state across a concurrent swap here and in PostgreSQL.
 	version := s.version.Load()
 	if s.config.Load() != c.Snapshot() || s.version.Load() != version {
 		return 0, store.ErrConflict
@@ -155,6 +154,15 @@ func (s *Server) filterHealthyTargets(w http.ResponseWriter, r *http.Request, m 
 	}
 	return nil, false
 }
+
+func (s *Server) beforeLocalAttemptAdmission(ctx context.Context, c *config.Config, t config.Target, p *config.Provider, path string) (func(int, error), error) {
+	done, ok := s.beforeAttempt(ctx, c, t, p, path)
+	if !ok {
+		return func(int, error) {}, errCircuitOpen
+	}
+	return done, nil
+}
+
 func (s *Server) beforeAttemptAdmission(ctx context.Context, c *config.Config, t config.Target, p *config.Provider, path string) (func(int, error), error) {
 	noop := func(int, error) {}
 	// A local inference replica takes traffic only while its own
@@ -169,17 +177,17 @@ func (s *Server) beforeAttemptAdmission(ctx context.Context, c *config.Config, t
 		}
 	}
 	if !c.Features["shared_circuit_breaker"] || !c.Features["circuit_breaker"] {
-		done, ok := s.beforeAttempt(ctx, c, t, p, path)
-		if !ok {
-			return noop, errCircuitOpen
-		}
-		return done, nil
+		return s.beforeLocalAttemptAdmission(ctx, c, t, p, path)
 	}
 	if ctx.Err() != nil {
 		return noop, ctx.Err()
 	}
 	version, e := s.resilienceVersion(c)
 	if e != nil {
+		// Shared circuit state belongs to the old generation.
+		if errors.Is(e, store.ErrConflict) {
+			return s.beforeLocalAttemptAdmission(ctx, c, t, p, path)
+		}
 		return noop, e
 	}
 	if s.store == nil {
@@ -191,6 +199,9 @@ func (s *Server) beforeAttemptAdmission(ctx context.Context, c *config.Config, t
 	admission, ok, e := s.store.AdmitSharedCircuit(admitCtx, version, d, c.Resiliency.SharedCircuitLease())
 	cancel()
 	if e != nil {
+		if errors.Is(e, store.ErrConflict) {
+			return s.beforeLocalAttemptAdmission(ctx, c, t, p, path)
+		}
 		return noop, safeResilienceCause(e)
 	}
 	if !ok {
