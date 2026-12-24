@@ -155,6 +155,17 @@ jobs:
           while IFS= read -r -d '' lock; do
             npm --prefix "$(dirname "$lock")" ci --ignore-scripts --no-audit --no-fund
           done < <(git ls-files -z '*package-lock.json')
+      - id: malicious-pins
+        name: The security tools' pins (cache key; the policy digests left out)
+        # A policy digest changes with any edit of a pinned script and says
+        # nothing about the tools: keyed on it, every such edit ran cold.
+        run: |
+          python3 -I - >> "$GITHUB_OUTPUT" <<'PY'
+          import hashlib, json
+          lock = json.load(open("scripts/security-inputs.lock.json", encoding="utf-8"))
+          pins = {key: value for key, value in lock.items() if key not in ("policies", "comment")}
+          print("sha=" + hashlib.sha256(json.dumps(pins, sort_keys=True).encode()).hexdigest())
+          PY
       - id: malicious-tools
         name: Pinned malicious-package matcher and snapshot (cache)
         # Restored by the exact key of the lock and the checker; the
@@ -162,7 +173,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/m7gtw-malicious
-          key: malicious-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/security-inputs.lock.json', 'scripts/check-malicious-packages.py') }}
+          key: malicious-${{ runner.os }}-${{ runner.arch }}-${{ steps.malicious-pins.outputs.sha }}-${{ hashFiles('scripts/check-malicious-packages.py') }}
       - name: Known-malicious packages
         env:
           HIT: ${{ steps.malicious-tools.outputs.cache-hit }}
@@ -315,13 +326,25 @@ jobs:
           python3 -m venv "$HOME/.cache/m7gtw-tooling/openapi"
           "$HOME/.cache/m7gtw-tooling/openapi/bin/python" -m pip install --require-hashes --only-binary=:all: -r scripts/openapi-validation-requirements.lock
           echo "OPENAPI_PYTHON=$HOME/.cache/m7gtw-tooling/openapi/bin/python" >> "$GITHUB_ENV"
+      - id: security-pins
+        if: matrix.stage == 'static'
+        name: The security tools' pins (cache key; the policy digests left out)
+        # A policy digest changes with any edit of a pinned script and says
+        # nothing about the tools: keyed on it, every such edit ran cold.
+        run: |
+          python3 -I - >> "$GITHUB_OUTPUT" <<'PY'
+          import hashlib, json
+          lock = json.load(open("scripts/security-inputs.lock.json", encoding="utf-8"))
+          pins = {key: value for key, value in lock.items() if key not in ("policies", "comment")}
+          print("sha=" + hashlib.sha256(json.dumps(pins, sort_keys=True).encode()).hexdigest())
+          PY
       - id: security-tools
         name: Pinned security tools (cache)
         if: matrix.stage == 'static'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/m7gtw-tooling/bin
-          key: security-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/security-inputs.lock.json', 'scripts/install-security-tools.sh', 'go.mod') }}
+          key: security-tools-${{ runner.os }}-${{ runner.arch }}-${{ steps.security-pins.outputs.sha }}-${{ hashFiles('scripts/install-security-tools.sh', 'go.mod') }}
       - name: Pinned security tools
         if: matrix.stage == 'static' && steps.security-tools.outputs.cache-hit != 'true'
         run: scripts/install-security-tools.sh

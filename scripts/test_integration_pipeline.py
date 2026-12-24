@@ -252,7 +252,10 @@ class StaleStamp(unittest.TestCase):
     def guard(self, published, stamped):
         tree = "t" * 40
         answers = {"deliver.yml": 0, "pipeline.yml": [{"databaseId": 7}],
-                   "artifacts": [f"candidate-{tree}-{stamped}-checksums", "other"]}
+                   # Listed newest last: the ids grow with the upload order.
+                   "artifacts": [{"name": f"candidate-{tree}-{v}-checksums", "id": i + 1}
+                                 for i, v in enumerate([stamped] if isinstance(stamped, str) else stamped)]
+                   + [{"name": "other", "id": 99}]}
 
         def gh_json(*args):
             for key, value in answers.items():
@@ -274,6 +277,17 @@ class StaleStamp(unittest.TestCase):
 
     def test_the_next_version_passes(self):
         self.guard("0.1.9", "0.1.10")
+
+    def test_a_rerun_with_a_newer_stamp_passes_beside_the_earlier_attempt(self):
+        self.guard("0.1.10", ["0.1.10", "0.1.11"])
+
+    def test_the_newest_attempt_decides_not_the_highest_version(self):
+        # A minor label removed between attempts: 0.2.0 first, then 0.1.11,
+        # which another merge has published since.
+        with self.assertRaisesRegex(pipeline.PipelineError, "already published"):
+            self.guard("0.1.11", ["0.2.0", "0.1.11"])
+        with self.assertRaisesRegex(pipeline.PipelineError, "already published"):
+            self.guard("0.1.10", ["0.1.9", "0.1.10"])
 
 
 class Site(unittest.TestCase):

@@ -66,7 +66,9 @@ REPOSITORY = os.environ.get("M7GTW_PUBLIC_REPOSITORY", "m7gtw/gateway")
 # The project's neutral identity: every commit of main is its own.
 IDENTITY = {"GIT_AUTHOR_NAME": "m7gtw", "GIT_AUTHOR_EMAIL": "noreply@m7gtw.com",
             "GIT_COMMITTER_NAME": "m7gtw", "GIT_COMMITTER_EMAIL": "noreply@m7gtw.com"}
-POLL_SECONDS = int(os.environ.get("M7GTW_CHECK_POLL_SECONDS", "15"))
+# The checks are read every few seconds: the merge waits on them, and a
+# release is published from it, so a long pause is part of every release.
+POLL_SECONDS = int(os.environ.get("M7GTW_CHECK_POLL_SECONDS", "5"))
 CHECKS_MINUTES = 60
 FAILED = {"fail", "cancel"}
 
@@ -316,15 +318,19 @@ def candidate_still_next(squashed, sleep=time.sleep, clock=time.monotonic):
                    "--event", "pull_request", "--status", "success", "--json", "databaseId")
     tree = git("rev-parse", f"{squashed}^{{tree}}")
     for run in runs or []:
-        names = gh_json("api", f"repos/{REPOSITORY}/actions/runs/{run['databaseId']}/artifacts?per_page=100",
-                        "--jq", "[.artifacts[].name]")
-        for name in names or []:
-            match = re.fullmatch(rf"candidate-{tree}-(.+)-checksums", name)
-            stamped = final_version(match.group(1)) if match else None
-            if stamped and published and stamped <= published:
-                raise PipelineError(f"the candidate was stamped {match.group(1)} but v{'.'.join(map(str, published))} "
-                                    f"is already published: rerun the pull request's pipeline (gh run rerun "
-                                    f"{run['databaseId']}) and run this again with --from checks")
+        artifacts = gh_json("api", f"repos/{REPOSITORY}/actions/runs/{run['databaseId']}/artifacts?per_page=100",
+                            "--jq", "[.artifacts[] | {name, id}]")
+        # A rerun can keep the earlier attempt's artifacts beside its own: the
+        # newest checksums artifact holds the stamp the delivery looks for.
+        stamped = [(artifact["id"], match.group(1)) for artifact in artifacts or []
+                   if (match := re.fullmatch(rf"candidate-{tree}-(.+)-checksums", artifact["name"]))]
+        if not stamped:
+            continue
+        newest = final_version(max(stamped)[1])
+        if newest and published and newest <= published:
+            raise PipelineError(f"the candidate was stamped {max(stamped)[1]} but "
+                                f"v{'.'.join(map(str, published))} is already published: rerun the pull request's "
+                                f"pipeline (gh run rerun {run['databaseId']}) and run this again with --from checks")
 
 
 def wait_merged(context, sleep=time.sleep, attempts=24):
