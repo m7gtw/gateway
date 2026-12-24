@@ -540,13 +540,33 @@ func TestCacheOnlyRequestIsAdmittedLikeAnyOtherWithPostgres(t *testing.T) {
 		c.RatePolicies = []config.RatePolicy{key}
 		c.Keys[0].CacheOnly = true
 	})
-	first := g.chat("cache-only-admitted")
-	refused(t, first, "public")
-	if g.moderations.Load() != 1 || g.chats.Load() != 0 || g.rpmUsed(t, key) != 1 {
-		t.Fatalf("cache-only request: moderations=%d chats=%d rpm=%d", g.moderations.Load(), g.chats.Load(), g.rpmUsed(t, key))
+	// The RPM window is the database clock's minute: the two requests prove
+	// the limit only inside one window. When the minute turns between them,
+	// the pair runs again in the new window (the fresh window is the limit's
+	// documented behaviour, not a flake).
+	minute := func() time.Time {
+		now, err := g.db.DatabaseNow(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return now.UTC().Truncate(time.Minute)
 	}
-	if second := g.chat("cache-only-limited"); second.Code != 429 || !strings.Contains(second.Body.String(), "rate_limit_exceeded") || g.chats.Load() != 0 {
-		t.Fatalf("cache-only request over its rpm: %d %s", second.Code, second.Body)
+	for attempt := 0; ; attempt++ {
+		start, moderations := minute(), g.moderations.Load()
+		first := g.chat("cache-only-admitted")
+		moderated, used := g.moderations.Load()-moderations, g.rpmUsed(t, key)
+		second := g.chat("cache-only-limited")
+		if minute() != start && attempt == 0 {
+			continue
+		}
+		refused(t, first, "public")
+		if moderated != 1 || g.chats.Load() != 0 || used != 1 {
+			t.Fatalf("cache-only request: moderations=%d chats=%d rpm=%d", moderated, g.chats.Load(), used)
+		}
+		if second.Code != 429 || !strings.Contains(second.Body.String(), "rate_limit_exceeded") || g.chats.Load() != 0 {
+			t.Fatalf("cache-only request over its rpm: %d %s", second.Code, second.Body)
+		}
+		break
 	}
 }
 
