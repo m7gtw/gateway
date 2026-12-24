@@ -18,7 +18,7 @@ The supply-chain gate runs first for jobs that build, test or run the main scans
 
 | Job | When | What it checks |
 | --- | --- | --- |
-| Gate matrix | Every run | Static 1/3, 2/3 and 3/3 always (3/3 is the deprecated-API analysis alone). When Go is affected, unit 1/2 and 2/2 and PostgreSQL 1/5 through 5/5. These are stages of `scripts/quality-gate.sh public`. The database shards use isolated, owned test services. |
+| Gate matrix | Every run | Static 1/3, 2/3 and 3/3 always (3/3 is the deprecated-API analysis alone). When Go is affected, unit 1/2 and 2/2 and PostgreSQL 1/6 through 6/6. These are stages of `scripts/quality-gate.sh public`. The database shards use isolated, owned test services. |
 | Console | Console changes | TypeScript typecheck, console build and tests, plus `go vet` and Go tests for the embedded console package. |
 | End-to-end journeys | Go or console changes | Chromium drives the real gateway and PostgreSQL. A loopback provider stub supplies deterministic responses. The test inventory is in [critical journeys](../web/tests/journeys.md). |
 | Site build | Site deploy paths change | The documentation and landing site build through `scripts/build-site.sh`, just as in the deploy. |

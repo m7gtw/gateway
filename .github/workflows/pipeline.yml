@@ -104,7 +104,7 @@ jobs:
           gate = [{"part": f"static {k}/3", "stage": "static", "shard": f"{k}/3"} for k in (1, 2, 3)]
           if go_needed:
               gate += [{"part": f"unit {k}/2", "stage": "go", "shard": f"{k}/2"} for k in (1, 2)]
-              gate += [{"part": f"postgres {k}/5", "stage": "postgres", "shard": f"{k}/5"} for k in range(1, 6)]
+              gate += [{"part": f"postgres {k}/6", "stage": "postgres", "shard": f"{k}/6"} for k in range(1, 7)]
           outputs = dict(
               gate_matrix={"include": gate},
               go_packages=plan["go_packages"], go_needed=go_needed,
@@ -259,7 +259,7 @@ jobs:
     name: Gate ${{ matrix.part }}
     # The repository's own proven gate stages (scripts/quality-gate.sh): the
     # static stage in three, the Go round in two and the PostgreSQL packages in
-    # five, each inside its owned test services (TLS, users, the price
+    # six, each inside its owned test services (TLS, users, the price
     # fixtures) with the network denied. A plain postgres service misses what
     # those tests need.
     needs: [plan, supply-chain]
