@@ -85,14 +85,25 @@ done
 # into the signed payload, so an older signed image under a moved tag fails a
 # verification that asks for this version.
 if [ -n "${keyless:-}" ]; then keyless_signing_config "$signing_config"; fi
+# The signature first and alone: --recursive also writes to each platform
+# manifest's tag index, which GHCR (no referrers API) updates by read and
+# write, so a concurrent attestation there could drop an entry; and nothing
+# is attested without a signature. The two attestations then run at once,
+# each on its own platform digest, and any failure fails the script once
+# both have ended.
 with_retries cosign sign "$@" --recursive \
   -a "org.opencontainers.image.version=$version" \
   -a "org.opencontainers.image.revision=$revision" \
   "$repository@$index"
+pids=
 for arch in amd64 arm64; do
   with_retries cosign attest "$@" --type cyclonedx --predicate "$sboms/sbom-linux-$arch.cdx.json" \
-    "$repository@$(field "linux/$arch")"
+    "$repository@$(field "linux/$arch")" &
+  pids="$pids $!"
 done
+failed=0
+for pid in $pids; do wait "$pid" || { status=$?; [ "$failed" != 0 ] || failed=$status; }; done
+if [ "$failed" != 0 ]; then echo "signing or attesting $repository@$index failed" >&2; exit "$failed"; fi
 # Verified as an operator verifies it (https://m7gtw.com/docs/operate/operations/, "Verifying a
 # release image"): the index and each platform manifest carry the version
 # and commit annotations, and each platform has its CycloneDX attestation.

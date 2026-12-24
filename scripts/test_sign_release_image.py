@@ -46,7 +46,7 @@ class Script(unittest.TestCase):
         self.log = self.work / "cosign.log"
         cosign = bin_ / "cosign"
         # One line per call: the arguments, separated by a unit separator.
-        cosign.write_text('#!/bin/sh\nprintf "%s\\037" "$@" >> "$COSIGN_LOG"\nprintf "\\n" >> "$COSIGN_LOG"\n')
+        cosign.write_text('#!/bin/sh\nline=$(printf "%s\\037" "$@"); printf "%s\\n" "$line" >> "$COSIGN_LOG"\n')
         cosign.chmod(0o755)
         python = Path(os.sys.executable).parent
         # The digests the scan jobs stated for the two SBOMs.
@@ -74,7 +74,8 @@ class Script(unittest.TestCase):
         self.assertEqual(calls[1], ["sign", "--yes", "--signing-config", config, "--recursive",
                                     "-a", "org.opencontainers.image.version=0.0.1",
                                     "-a", f"org.opencontainers.image.revision={REVISION}", f"{REPOSITORY}@{INDEX}"])
-        self.assertEqual(calls[2:4], [
+        # The two attestations run at once, after the signature: any order.
+        self.assertCountEqual(calls[2:4], [
             ["attest", "--yes", "--signing-config", config, "--type", "cyclonedx", "--predicate",
              str(self.work / f"sbom/sbom-linux-{arch}.cdx.json"),
              f"{REPOSITORY}@{digest}"] for arch, digest in (("amd64", AMD64), ("arm64", ARM64))])
@@ -123,7 +124,7 @@ class Script(unittest.TestCase):
         # The first two signatures fail, as a transparency log answering 500 does.
         count = self.work / "count"
         cosign = self.work / "bin/cosign"
-        cosign.write_text('#!/bin/sh\nprintf "%s\\037" "$@" >> "$COSIGN_LOG"\nprintf "\\n" >> "$COSIGN_LOG"\n'
+        cosign.write_text('#!/bin/sh\nline=$(printf "%s\\037" "$@"); printf "%s\\n" "$line" >> "$COSIGN_LOG"\n'
                           f'if [ "$1" = sign ]; then n=$(cat {count} 2>/dev/null || echo 0); n=$((n + 1)); echo $n > {count}; '
                           '[ $n -le 2 ] && exit 1; fi\nexit 0\n')
         result = self.run_script(CERTIFICATE_IDENTITY=IDENTITY)
@@ -133,7 +134,7 @@ class Script(unittest.TestCase):
 
     def test_a_write_that_keeps_failing_gives_up_after_the_attempts(self):
         cosign = self.work / "bin/cosign"
-        cosign.write_text('#!/bin/sh\nprintf "%s\\037" "$@" >> "$COSIGN_LOG"\nprintf "\\n" >> "$COSIGN_LOG"\n'
+        cosign.write_text('#!/bin/sh\nline=$(printf "%s\\037" "$@"); printf "%s\\n" "$line" >> "$COSIGN_LOG"\n'
                           '[ "$1" = sign ] && exit 7\nexit 0\n')
         result = self.run_script(CERTIFICATE_IDENTITY=IDENTITY, SIGN_ATTEMPTS="3")
         self.assertEqual(result.returncode, 7)

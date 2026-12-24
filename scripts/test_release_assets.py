@@ -403,7 +403,7 @@ class Sign(Fixture):
         # signature is the signed file's name; verification compares it.
         self.cosign = bin_ / "cosign"
         self.cosign.write_text("""#!/bin/sh
-printf '%s\\037' "$@" >> "$COSIGN_LOG"; printf '\\n' >> "$COSIGN_LOG"
+line=$(printf '%s\\037' "$@"); printf '%s\\n' "$line" >> "$COSIGN_LOG"
 command=$1; shift
 while [ "$#" -gt 1 ]; do [ "$1" = --bundle ] && bundle=$2; shift; done
 case "$command" in
@@ -435,8 +435,9 @@ esac
         # The Rekor v2 signing configuration, once, then every signature uses it.
         self.assertEqual(calls[0][:4], ["signing-config", "create", "--with-default-rekor-v2", "--out"])
         config = calls[0][4]
-        self.assertEqual(calls[1:8], [["sign-blob", "--yes", "--signing-config", config, "--bundle",
-                                       str(self.out / (n + ".sigstore.json")), str(self.out / n)] for n in names])
+        # The files are signed at once: any order.
+        self.assertCountEqual(calls[1:8], [["sign-blob", "--yes", "--signing-config", config, "--bundle",
+                                            str(self.out / (n + ".sigstore.json")), str(self.out / n)] for n in names])
         pinned = ["verify-blob", "--certificate-identity", IDENTITY, "--certificate-oidc-issuer", ISSUER]
         self.assertEqual(calls[8:15], [[*pinned, "--bundle", str(self.out / (n + ".sigstore.json")),
                                         str(self.out / n)] for n in names])

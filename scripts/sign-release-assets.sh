@@ -78,19 +78,29 @@ esac
 python3 -I scripts/release_assets.py verify --assets "$dir" --version "$version" --sums-sha256 "$sums" --final
 names=$(python3 -I scripts/release_assets.py signed --version "$version")
 configured=
-signed=0 kept=0
+signed=0 kept=0 pids= unsigned=
+# Every signature already there is checked before any signing starts.
 for name in $names; do
   bundle="$dir/$name.sigstore.json"
   if [ -e "$bundle" ]; then
     verify_blob --bundle "$bundle" "$dir/$name" >/dev/null 2>&1 || { echo "$name has a signature that does not verify" >&2; exit 1; }
     kept=$((kept + 1))
-    continue
+  else
+    unsigned="$unsigned $name"
   fi
+done
+for name in $unsigned; do
   # Only when a file needs a signature: a second run reaches no service.
   if [ -n "${keyless:-}" ] && [ -z "$configured" ]; then keyless_signing_config "$signing_config"; configured=1; fi
-  with_retries cosign sign-blob "$@" --bundle "$bundle" "$dir/$name" >/dev/null
+  # Each file's bundle is its own: the files are signed at once, and any
+  # failure fails the script once every signing has ended.
+  with_retries cosign sign-blob "$@" --bundle "$dir/$name.sigstore.json" "$dir/$name" >/dev/null &
+  pids="$pids $!"
   signed=$((signed + 1))
 done
+failed=0
+for pid in $pids; do wait "$pid" || { status=$?; [ "$failed" != 0 ] || failed=$status; }; done
+if [ "$failed" != 0 ]; then echo "a release file could not be signed" >&2; exit "$failed"; fi
 # Verified as a reader verifies a download (https://m7gtw.com/docs/start/install-binary/).
 last=
 for name in $names; do
