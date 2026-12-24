@@ -552,9 +552,11 @@ class Workflow(unittest.TestCase):
 
     def test_the_files_are_built_once_from_the_declared_version_with_no_cache(self):
         build, promote = self.build["candidate-binaries"], self.jobs["promote"]
-        self.assertIn("for goos in linux darwin windows; do", build)
-        for arch in ("amd64", "arm64"):
-            self.assertIn(f"- arch: {arch}", build)
+        self.assertIn("for goos in $SYSTEMS; do", build)
+        # Six targets, each built by exactly one leg.
+        legs = re.findall(r"- \{arch: (amd64|arm64), runner: [^,]+, systems: ([a-z ]+)\}", build)
+        built = sorted((arch, goos) for arch, systems in legs for goos in systems.split())
+        self.assertEqual(built, sorted((a, g) for a in ("amd64", "arm64") for g in ("linux", "darwin", "windows")))
         for goos in ("linux", "darwin", "windows"):
             self.assertIn(f"path: ${{{{ runner.temp }}}}/candidate-{goos}", build)
         self.assertIn("RELEASE_VERSION: ${{ needs.plan.outputs.version }}", build)

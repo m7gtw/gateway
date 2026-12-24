@@ -104,7 +104,7 @@ jobs:
           gate = [{"part": f"static {k}/3", "stage": "static", "shard": f"{k}/3"} for k in (1, 2, 3)]
           if go_needed:
               gate += [{"part": f"unit {k}/2", "stage": "go", "shard": f"{k}/2"} for k in (1, 2)]
-              gate += [{"part": f"postgres {k}/6", "stage": "postgres", "shard": f"{k}/6"} for k in range(1, 7)]
+              gate += [{"part": f"postgres {k}/5", "stage": "postgres", "shard": f"{k}/5"} for k in range(1, 6)]
           outputs = dict(
               gate_matrix={"include": gate},
               go_packages=plan["go_packages"], go_needed=go_needed,
@@ -259,7 +259,7 @@ jobs:
     name: Gate ${{ matrix.part }}
     # The repository's own proven gate stages (scripts/quality-gate.sh): the
     # static stage in three, the Go round in two and the PostgreSQL packages in
-    # six, each inside its owned test services (TLS, users, the price
+    # five, each inside its owned test services (TLS, users, the price
     # fixtures) with the network denied. A plain postgres service misses what
     # those tests need.
     needs: [plan, supply-chain]
@@ -660,19 +660,19 @@ jobs:
           compression-level: 0
 
   candidate-binaries:
-    name: Build release executables (${{ matrix.arch }})
-    # One job per architecture builds the three systems in turn: six jobs
-    # would hold six of the account's 20 concurrent runners while the gate
-    # shards wait for them.
+    name: Build release executables (${{ matrix.arch }}, ${{ matrix.systems }})
+    # The arm64 runner builds the three systems in turn within the gate's
+    # time; the amd64 one is slower, so each of its systems has a job. A full
+    # run peaks near the account's 20 concurrent jobs: one above it waits.
     needs: [plan, supply-chain]
     if: needs.plan.outputs.product == 'true'
     strategy:
       matrix:
         include:
-          - arch: amd64
-            runner: ubuntu-24.04
-          - arch: arm64
-            runner: ubuntu-24.04-arm
+          - {arch: amd64, runner: ubuntu-24.04, systems: linux}
+          - {arch: amd64, runner: ubuntu-24.04, systems: darwin}
+          - {arch: amd64, runner: ubuntu-24.04, systems: windows}
+          - {arch: arm64, runner: ubuntu-24.04-arm, systems: linux darwin windows}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 10
     permissions:
@@ -709,13 +709,15 @@ jobs:
           # A release reads nothing from a cache.
           cache: false
       - id: checksums
-        name: Build the three systems' executables and record each candidate digest
+        name: Build the systems' executables and record each candidate digest
         env:
           TREE: ${{ needs.plan.outputs.tree }}
           RELEASE_BINARIES_GOARCH: ${{ matrix.arch }}
+          SYSTEMS: ${{ matrix.systems }}
         run: |
           test "$(git rev-parse HEAD^{tree})" = "$TREE"
-          for goos in linux darwin windows; do
+          for goos in $SYSTEMS; do
+            case "$goos" in linux | darwin | windows) ;; *) echo "unknown system $goos" >&2; exit 1 ;; esac
             candidate="$RUNNER_TEMP/candidate-$goos"
             RELEASE_BINARIES_GOOS=$goos scripts/build-release-binaries.sh "$candidate/payload" "$RELEASE_VERSION"
             (
@@ -726,6 +728,7 @@ jobs:
             )
           done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: contains(matrix.systems, 'linux')
         with:
           name: candidate-${{ needs.plan.outputs.tree }}-${{ needs.plan.outputs.version }}-binaries-linux-${{ matrix.arch }}
           path: ${{ runner.temp }}/candidate-linux
@@ -734,6 +737,7 @@ jobs:
           overwrite: true
           compression-level: 0
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: contains(matrix.systems, 'darwin')
         with:
           name: candidate-${{ needs.plan.outputs.tree }}-${{ needs.plan.outputs.version }}-binaries-darwin-${{ matrix.arch }}
           path: ${{ runner.temp }}/candidate-darwin
@@ -742,6 +746,7 @@ jobs:
           overwrite: true
           compression-level: 0
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: contains(matrix.systems, 'windows')
         with:
           name: candidate-${{ needs.plan.outputs.tree }}-${{ needs.plan.outputs.version }}-binaries-windows-${{ matrix.arch }}
           path: ${{ runner.temp }}/candidate-windows
