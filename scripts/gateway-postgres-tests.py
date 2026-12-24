@@ -38,6 +38,7 @@ the parallel ones.
 
 import argparse
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -137,9 +138,46 @@ def inventory(binary, package):
     return sorted(names)
 
 
-def split(names, jobs):
-    """Round robin into at most jobs parts, none empty: every name once."""
+# Seconds each gateway test took in one measured run (written by hand from
+# go test -v; only the balance of the shards and parts depends on them). A
+# test missing from the file counts as its unrecorded_seconds, under the
+# empty name, which no test has.
+TIMES = Path(__file__).resolve().with_name("gateway-postgres-times.json")
+
+
+def load_times(path=TIMES):
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        times = {str(name): float(seconds) for name, seconds in data["tests"].items()}
+        times[""] = float(data.get("unrecorded_seconds", 0.1))
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return {}
+    # A zero, negative or non-finite time would pile tests into one bin and
+    # leave others empty: such a file is not used, and the round robin stays.
+    if not all(math.isfinite(seconds) and seconds > 0 for seconds in times.values()):
+        return {}
+    return times
+
+
+def balanced(names, count, times):
+    """names in count bins by recorded time, the longest first to the least
+    loaded bin (ties to the lowest index): every name once, the same bins
+    for the same inputs; each bin sorted."""
+    default = times.get("", 0.1)
+    bins, loads = [[] for _ in range(count)], [0.0] * count
+    for name in sorted(names, key=lambda n: (-times.get(n, default), n)):
+        target = min(range(count), key=lambda b: (loads[b], b))
+        bins[target].append(name)
+        loads[target] += times.get(name, default)
+    return [sorted(b) for b in bins]
+
+
+def split(names, jobs, times=None):
+    """At most jobs parts, none empty: every name once; balanced by recorded
+    time when there is one, round robin otherwise."""
     jobs = min(jobs, len(names))
+    if times:
+        return balanced(names, jobs, times)
     return [names[i::jobs] for i in range(jobs)]
 
 
@@ -161,10 +199,13 @@ def shard_packages(packages, shard):
     return [p for p in packages if p == PACKAGE or p in mine]
 
 
-def shard_names(names, shard):
-    """A shard's share of the gateway package's tests: every N-th name of
-    the sorted inventory from the K-th."""
+def shard_names(names, shard, times=None):
+    """A shard's share of the gateway package's tests: its bin of the
+    recorded-time balance, or every N-th name of the sorted inventory from
+    the K-th without one."""
     index, count = shard
+    if times:
+        return balanced(names, count, times)[index - 1]
     return names[index - 1::count]
 
 
@@ -234,6 +275,7 @@ def main(argv=None):
               f"{' and ' + ', '.join(p for p in packages if p != PACKAGE) if len(packages) > 1 else ''}", flush=True)
     for signum in (signal.SIGINT, signal.SIGTERM):
         signal.signal(signum, stop)
+    times = load_times()
     with tempfile.TemporaryDirectory(prefix="gateway-postgres-") as scratch:
         scratch = Path(scratch)
         # One part is (package, test binary, names): the gateway package in
@@ -256,10 +298,10 @@ def main(argv=None):
                         raise StepError("money-path tests missing from " + package + ": " + ", ".join(missing))
                     names = sorted(MONEY_TESTS)
                 if package == PACKAGE and args.shard:
-                    names = shard_names(names, args.shard)
+                    names = shard_names(names, args.shard, times)
                     if not names:
                         raise StepError(f"shard {args.shard[0]}/{args.shard[1]} has none of {PACKAGE}'s tests to run")
-                for part in split(names, args.jobs) if package == PACKAGE else [names]:
+                for part in split(names, args.jobs, times) if package == PACKAGE else [names]:
                     parts.append((package, binary, part))
         except (StepError, deny_network.DenialError, OSError) as error:
             print(f"gateway PostgreSQL tests: {error}", file=sys.stderr)

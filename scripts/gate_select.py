@@ -129,6 +129,8 @@ RULES = (
     ("scripts/gate_records.py", ALL),
     ("scripts/go-test-shards.py", ALL),
     ("scripts/gateway-postgres-tests.py", ALL),
+    # How the PostgreSQL step splits its shards and parts.
+    ("scripts/gateway-postgres-times.json", ALL),
     # The public CI's file times for Go's test cache, run by the gate.
     ("scripts/normalize-mtimes.py", ALL),
     ("scripts/with-test-services.py", ALL),

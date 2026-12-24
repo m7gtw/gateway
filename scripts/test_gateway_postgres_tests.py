@@ -89,6 +89,35 @@ class GatewayPostgresStepTest(unittest.TestCase):
                 self.assertEqual(sorted(shared), names)
                 self.assertTrue(all(step.shard_names(names, s) for s in shards))
 
+    def test_recorded_times_balance_the_shards_and_parts(self):
+        """With recorded times, every gateway test still runs in exactly one
+        shard, the same split for every shard, and the slowest bin stays
+        within the longest single test of the fastest."""
+        names = [f"Test{i:03}" for i in range(101)]
+        times = {name: (30.0 if i % 17 == 0 else 0.5 + i % 5) for i, name in enumerate(names)}
+        for count in (1, 2, 6, 7):
+            with self.subTest(count=count):
+                shards = [step.shard_names(names, (k, count), times) for k in range(1, count + 1)]
+                self.assertEqual(sorted(n for shard in shards for n in shard), names)
+                self.assertTrue(all(shards))
+                loads = [sum(times[n] for n in shard) for shard in shards]
+                self.assertLessEqual(max(loads) - min(loads), max(times.values()))
+                self.assertEqual(shards, [step.shard_names(names, (k, count), times) for k in range(1, count + 1)])
+        parts = step.split(names, 4, times)
+        self.assertEqual(sorted(n for part in parts for n in part), names)
+        loads = [sum(times[n] for n in part) for part in parts]
+        self.assertLessEqual(max(loads) - min(loads), max(times.values()))
+        # No file keeps the round robin, and so does a file with a time that
+        # is not positive and finite.
+        bad = Path(tempfile.mkdtemp()) / "times.json"
+        for value in ("0", "-1", "NaN"):
+            bad.write_text('{"tests": {"Test001": ' + value + '}}', encoding="utf-8")
+            self.assertEqual(step.load_times(bad), {}, value)
+        # A test the file does not name is still placed once.
+        self.assertEqual(step.shard_names(names, (2, 4)), names[1::4])
+        self.assertEqual(sorted(n for k in range(1, 4) for n in step.shard_names(names + ["TestNew"], (k, 3), times)),
+                         sorted(names + ["TestNew"]))
+
     def test_a_shard_runs_its_share_and_passes(self):
         # The stub lists 3 + len(MONEY_TESTS) names for every package: each
         # of four shards takes at least two of the gateway's, in two parts,

@@ -45,6 +45,7 @@ money | internal/store/evals_cost.go
 money | internal/store/attribution_groups.go
 money | internal/store/alert_scan.go
 money | scripts/gateway-postgres-tests.py
+money | scripts/gateway-postgres-times.json
 
 # Authentication and sessions: sign-in, tokens, MFA, the session keyring,
 # permissions and roles, identity, secrets at rest, the licence.
