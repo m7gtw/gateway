@@ -752,9 +752,9 @@ jobs:
 
   required:
     name: required
-    # CodeQL (codeql.yml) runs on every change but outside this check: at
-    # 7-10 min it is longer than the whole budget; Semgrep and gosec gate,
-    # CodeQL alerts.
+    # CodeQL (codeql.yml) runs on every push to main, outside this check: at
+    # 7-10 min it is longer than the whole budget; Semgrep and the static
+    # stage gate, CodeQL alerts.
     needs: [plan, supply-chain, scan, go, console, e2e, site, private-lists, review, dependency-review, semgrep, candidate-image, candidate-binaries]
     if: always()
     runs-on: ubuntu-24.04

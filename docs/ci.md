@@ -31,7 +31,7 @@ The supply-chain gate runs first for jobs that build, test or run the main scans
 | Candidate binaries | Product changes | Build executables for Linux, macOS and Windows on amd64 and arm64. Record the stamped version and payload checksum for each target. |
 | `required` | Every run | Check that each job succeeded or skipped exactly as selected. For product changes, require all eight producer checksums and upload their record. |
 
-Main push runs execute their selected checks and can seed caches. Their candidates aren’t used for promotion. On pull requests, CodeQL runs separately from `required`. The PR gate includes Semgrep and the static security checks.
+Main push runs execute their selected checks and can seed caches. Their candidates aren’t used for promotion. CodeQL runs on every push to `main` and weekly, not on pull requests: its two 7-10 minute jobs held two of the 20 concurrent runners while the gate waited, and it never gated a merge. A CodeQL finding therefore appears after the merge and its release, never before. The PR gate includes Semgrep and the static security checks.
 
 The **Daily** workflow runs on `main` each day. Its matrix has seven race shards, two fuzz shards and eight browser shards. The browser round includes the mocked console suite and site browser checks. A red run opens or updates an issue for the next pull request to fix.
 

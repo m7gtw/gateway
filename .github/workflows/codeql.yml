@@ -1,6 +1,6 @@
 # m7gtw: CodeQL code scanning of the Go and the JavaScript/TypeScript code.
 #
-# On every push to main, every pull request and weekly; results go to code
+# On every push to main and weekly; results go to code
 # scanning (Security tab). Go is built by hand (`build-mode: manual`): the
 # modules come from go.sum through the Go proxy, and the console's build
 # output, which the gateway embeds, is replaced by a placeholder file so
@@ -10,10 +10,14 @@
 # Public repository only: the job's condition skips it anywhere else.
 name: CodeQL
 
+# Not on pull requests: its two jobs take 7-10 minutes and held two of the
+# account's 20 concurrent runners while the required gate waited; it never
+# gated a merge. Every push to main runs it, so a finding appears in code
+# scanning after the merge and its release, never before; Semgrep, the
+# static analyses and the vulnerability scans gate every pull request.
 on:
   push:
     branches: [main]
-  pull_request:
   schedule:
     - cron: "41 4 * * 1"
   workflow_dispatch:
@@ -22,7 +26,7 @@ permissions: {}
 
 concurrency:
   group: codeql-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: false
 
 jobs:
   analyze:

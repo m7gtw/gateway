@@ -281,7 +281,7 @@ The one accepted entry is the pull-request-only caches: the tool cannot evaluate
 
 ### Code scanning (CodeQL)
 
-`codeql.yml` analyzes the Go code and the JavaScript and TypeScript code on every push to `main`, every pull request and weekly. Go is built by hand from `go.sum`; the console's build output is replaced by a placeholder, so no npm package runs in a job that can write security events. Results appear under **Security → Code scanning**.
+`codeql.yml` analyzes the Go code and the JavaScript and TypeScript code on every push to `main` and weekly, not on pull requests, so a finding appears after the merge (and its release), never before. Semgrep, the static analyses and the vulnerability scans gate every pull request. Go is built by hand from `go.sum`; the console's build output is replaced by a placeholder, so no npm package runs in a job that can write security events. Results appear under **Security → Code scanning**.
 
 ### OpenSSF Scorecard
 
