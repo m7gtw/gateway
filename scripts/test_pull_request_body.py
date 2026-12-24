@@ -116,7 +116,7 @@ class SensitivePaths(unittest.TestCase):
                            ("internal/gateway/jwt_verify.go", "authentication"), ("ee/sso/federated_jit.go", "authentication"),
                            ("internal/consolesession/session.go", "authentication"),
                            ("internal/store/migration_runner.go", "migrations"), ("internal/store/skills_schema.go", "migrations"),
-                           (".github/workflows/ci.yml", "workflows"), (".github/workflows/new.yml", "workflows"),
+                           (".github/workflows/pipeline.yml", "workflows"), (".github/workflows/new.yml", "workflows"),
                            ("scripts/sensitive-paths.txt", "workflows"), (".github/ruleset.json", "workflows"),
                            ("scripts/publish-release-image.sh", "release"), ("scripts/release-evidence.py", "release"),
                            ("Dockerfile", "release")):
@@ -127,7 +127,7 @@ class SensitivePaths(unittest.TestCase):
         self.assertEqual(self.areas("Dockerfile", "docs/ci.md", "internal/gateway/auth.go"), ["authentication", "release"])
         for path in ("docs/ci.md", "internal/gateway/server.go", "web/src/App.tsx", "internal/store/agents.go",
                      "scripts/check-task-ids.py", "deploy/Dockerfile", "internal/gateway/sub/auth.go",
-                     "x/.github/workflows/ci.yml", "release/next-version"):
+                     "x/.github/workflows/pipeline.yml", "release/next-version"):
             with self.subTest(path=path):
                 self.assertEqual(self.areas(path), [])
 
@@ -213,13 +213,13 @@ class Command(unittest.TestCase):
         return status, out.getvalue() + errors.getvalue()
 
     def test_a_change_to_a_sensitive_path_needs_the_record(self):
-        self.write(".github/workflows/ci.yml", "changed\n")
+        self.write(".github/workflows/pipeline.yml", "changed\n")
         self.write("internal/store/migration_runner.go", "changed\n")
         head = self.commit("workflow and migration")
         status, output = self.run_check(GOOD, head)
         self.assertEqual(status, 1)
         self.assertIn("the change touches migrations: internal/store/migration_runner.go", output)
-        self.assertIn("the change touches workflows: .github/workflows/ci.yml", output)
+        self.assertIn("the change touches workflows: .github/workflows/pipeline.yml", output)
         self.assertIn("no `## Review record` section", output)
         self.assertIn("naming each area: migrations, workflows", output)
         status, output = self.run_check(REVIEWED, head)
@@ -276,13 +276,12 @@ class Command(unittest.TestCase):
 
 
 class Workflow(unittest.TestCase):
-    def test_the_hygiene_job_checks_the_description_as_it_is_now(self):
-        ci = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
-        hygiene = ci.split("\n  hygiene:\n", 1)[1].split("\n  site:\n", 1)[0]
-        read = hygiene.split("      - name: The pull request's description, as it is now\n", 1)[1].split("\n      - ", 1)[0]
-        step = hygiene.split("      - name: Sensitive paths carry their review record\n", 1)[1].split("\n      - ", 1)[0]
-        for text in (read, step):
-            self.assertIn("if: github.event_name == 'pull_request'", text)
+    def test_the_review_job_checks_the_description_as_it_is_now(self):
+        ci = (ROOT / ".github/workflows/pipeline.yml").read_text(encoding="utf-8")
+        review = ci.split("\n  review:\n", 1)[1].split("\n  dependency-review:\n", 1)[0]
+        self.assertIn("    if: github.event_name == 'pull_request'", review)
+        read = review.split("      - name: The pull request's description, as it is now\n", 1)[1].split("\n      - ", 1)[0]
+        step = review.split("      - name: Sensitive paths carry their review record\n", 1)[1].split("\n      - ", 1)[0]
         self.assertIn('run: gh api "repos/$REPOSITORY/pulls/$NUMBER" --jq \'.body // ""\' > "$RUNNER_TEMP/pull-request-body.md"', read)
         self.assertIn('python3 scripts/pull_request_body.py --base "$BASE" --head "$HEAD" '
                       '--body-file "$RUNNER_TEMP/pull-request-body.md"', step)
@@ -290,8 +289,9 @@ class Workflow(unittest.TestCase):
         self.assertIn("GH_TOKEN", read)
         self.assertNotIn("GH_TOKEN", step)
         self.assertNotIn("github.token", step)
+        # The description is read live, never from the event payload.
         self.assertNotIn("github.event.pull_request.body", ci)
-        self.assertIn("      pull-requests: read", hygiene.split("    steps:\n", 1)[0])
+        self.assertIn("      pull-requests: read", review.split("    steps:\n", 1)[0])
 
 
 if __name__ == "__main__":
