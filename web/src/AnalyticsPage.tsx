@@ -734,14 +734,14 @@ export function AnalyticsPage({
                   <>
                     <div className="analysis-story-heading">
                       <div className="eyebrow">USAGE OWNERSHIP</div>
-                      <h2 aria-label="Follow usage back to the workload.">
-                        Follow usage back to the workload.
+                      <div className="heading-with-help">
+                        <h2>Follow usage back to the workload.</h2>
                         <Help>
                           Compare teams, principals and keys within your
                           authorized scope. A principal identifies the calling
                           workload; it is not a console user.
                         </Help>
-                      </h2>
+                      </div>
                     </div>
                     <AnalyticsBreakdown
                       keyNames={keyNames}

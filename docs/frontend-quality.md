@@ -65,7 +65,7 @@ The probe is `web/tests/browser/layout-probe.mjs`. Each finding names the elemen
 ### Working with it
 
 - `LAYOUT_AUDIT_DIR=<dir> npm --prefix web run test:browser` records every finding in `<dir>/findings-*.jsonl` with a full-page screenshot in `<dir>/shots/`, instead of failing each test: the survey before a round of fixes.
-- `LAYOUT_AUDIT=off` skips the audit at the end of each test, for a focused run while working on one spec. The gates never set it.
+- `LAYOUT_AUDIT=on` ends every passing test with the audit of the screen it left open, at three widths and in both themes: a survey of the states only the specs build. By default only the two layout sweeps (`layout-themes.spec.mjs` and `layout-audit.spec.mjs`) audit, once per screen.
 - A test that ends on a defect it planted itself (the inverse control of its own detector) calls `await endsOnPlantedDefect(page)` from `audited.mjs` just before planting it: the screen is audited as it is, and the planted one at the end is left out.
 - Fix a finding at its cause, in the shared rule when several screens share it. Three shared rules to know: every field starts from one base rule (see [Forms](design-system/forms.md#field)); a table cell is one line unless its screen says a long value wraps (`white-space: normal` with `overflow-wrap`); and a table is at least 1050 px wide unless its screen says otherwise, so it goes inside a `.table-scroll` box.
 - An inverse control that adds or removes a stylesheet rule is safe to audit afterwards: the audit makes the browser read its stylesheets again before it measures, and fails with `stale` if the page still has the layout of another width.

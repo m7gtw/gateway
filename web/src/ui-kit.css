@@ -143,13 +143,25 @@
   margin-inline: 0;
 }
 
-/* A title and its info icon side by side: the icon stays out of the heading,
-   so the heading's text and accessible name are the title alone. */
-.heading-with-help {
+/* Keep the caption and its help on one flex line. A long heading can wrap
+   its text within that line while the icon stays beside it. */
+.heading-with-help,
+.control-with-help {
   display: flex;
   align-items: center;
+  min-width: 0;
+  gap: 0.125rem;
+}
+.heading-with-help:not(:has(> :is(h1, h2, h3) + .help-tip)) {
   flex-wrap: wrap;
-  gap: 2px;
+}
+.heading-with-help > :is(h1, h2, h3):has(+ .help-tip) {
+  min-width: 0;
+  margin-block: 0;
+  overflow-wrap: anywhere;
+}
+:is(.heading-with-help, .control-with-help) > .help-tip {
+  flex: none;
 }
 .page-heading .heading-with-help h1 {
   margin-right: 0.25rem;

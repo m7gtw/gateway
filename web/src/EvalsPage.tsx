@@ -2418,6 +2418,20 @@ function Experiments({
           </div>
         </Modal>
       )}
+      {publicApi && (
+        <div className="heading-with-help" data-records-filter>
+          <h2 className="evals-subhead">Experiment results</h2>
+          <Help label="Experiments API">
+            Code and CI open runs here too: read a dataset with a key holding{" "}
+            <code>evals:read</code> (
+            <code>{"GET /v1/datasets/{name}/items"}</code>), run the
+            application, then link each output with <code>evals:write</code> (
+            <code>POST /v1/dataset-run-items</code>) and score it with{" "}
+            <code>POST /v1/scores</code>. Those runs are marked API and compare
+            like any other.
+          </Help>
+        </div>
+      )}
       <ListView
         label="Experiment results"
         list="evals.experiments"
@@ -2719,17 +2733,6 @@ function Experiments({
             ))}
           </div>
         </div>
-      )}
-      {publicApi && (
-        <Help label="Experiments API">
-          Code and CI open runs here too: read a dataset with a key holding{" "}
-          <code>evals:read</code> (
-          <code>{"GET /v1/datasets/{name}/items"}</code>), run the application,
-          then link each output with <code>evals:write</code> (
-          <code>POST /v1/dataset-run-items</code>) and score it with{" "}
-          <code>POST /v1/scores</code>. Those runs are marked API and compare
-          like any other.
-        </Help>
       )}
       {tracesOn && shownRuns.length > 1 && (
         <details className="feature-group">

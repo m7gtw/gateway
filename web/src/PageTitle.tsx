@@ -16,10 +16,16 @@ export function PageTitle({
   children?: ReactNode;
 }) {
   const tabs = useContext(PageTitleTabs);
-  return (
+  const heading = (
     <div className="heading-with-help">
       <h1>{title}</h1>
       {children && <Help label={`About ${title}`}>{children}</Help>}
+    </div>
+  );
+  if (!tabs) return heading;
+  return (
+    <div className="page-title-with-tabs">
+      {heading}
       {tabs}
     </div>
   );

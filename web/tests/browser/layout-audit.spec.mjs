@@ -13,10 +13,10 @@ import {
 // The console layout audit. Three parts keep a broken layout out of the
 // console and out of anything recorded from it:
 //
-// 1. audited.mjs ends every passing test of the suite with the audit of the
-//    screen it left open, at three widths and in both themes;
-// 2. layout-themes.spec.mjs walks every rail page and tab in its error or
+// 1. layout-themes.spec.mjs walks every rail page and tab in its error or
 //    empty state and in its loading state;
+// 2. audited.mjs ends every passing test with the audit of the screen it
+//    left open when LAYOUT_AUDIT=on (a survey of the specs' own states);
 // 3. this spec walks the main screens full of data, with long names and many
 //    rows, proves each detector of the audit fires on a planted defect, and
 //    keeps every spec on the audited `test`.

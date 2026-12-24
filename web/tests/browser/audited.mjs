@@ -1,14 +1,14 @@
-// The suite's own `test`: every spec imports it from here instead of
-// from Playwright, and so every test that passes ends with the layout audit
-// of the screen it left open, at the audit's three widths and in both themes.
-// The screens the specs build (drawers, dialogs, editors, builders, error and
-// loading states, long names, full tables) are thereby the audit's screens,
-// with no second set of fixtures to keep. Only the last screen of a test is
-// audited by itself; a test audits an earlier one with `auditNow(page)`.
+// The suite's own `test`: every spec imports it from here instead of from
+// Playwright. The layout contract is owned by two sweeps, layout-themes.spec
+// (every page and tab, error, empty and loading) and layout-audit.spec (the
+// main screens full of data, each detector proven on a planted defect); a
+// test audits a screen of its own with `auditNow(page)`.
 //
-// LAYOUT_AUDIT=off skips it (a focused run while working on one spec).
-// LAYOUT_AUDIT_DIR=<dir> records the findings and a screenshot of each there
-// instead of failing the test: the survey before a round of fixes.
+// LAYOUT_AUDIT=on also ends every passing test with the audit of the screen
+// it left open, at three widths and in both themes: the survey of the states
+// only the specs build (drawers, dialogs, editors), run when a layout change
+// needs it. LAYOUT_AUDIT_DIR=<dir> records the findings and a screenshot of
+// each there instead of failing the test.
 import fs from "node:fs";
 import path from "node:path";
 import { test as base } from "@playwright/test";
@@ -16,7 +16,7 @@ import { auditLayout, auditViewports } from "./layout-probe.mjs";
 
 export * from "@playwright/test";
 
-const off = process.env.LAYOUT_AUDIT === "off";
+const off = process.env.LAYOUT_AUDIT !== "on" && !process.env.LAYOUT_AUDIT_DIR;
 const recordDir = process.env.LAYOUT_AUDIT_DIR;
 // Screens this worker has already audited: many tests end on the same one.
 const audited = new Set();

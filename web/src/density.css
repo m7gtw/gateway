@@ -387,9 +387,12 @@ select {
     padding: 0.875rem 1rem;
     border-radius: 0.875rem;
   }
-  main:not(:has(.home-page, .key-list-table, #keys-root)) .panel h2,
-  main:not(:has(.home-page, .key-list-table, #keys-root)) .panel h3 {
+  main:not(:has(.home-page, .key-list-table, #keys-root)) .panel :is(h2, h3) {
     font-size: 0.9375rem;
+  }
+  main:not(:has(.home-page, .key-list-table, #keys-root))
+    .panel
+    :is(h2, h3):not(:where(.heading-with-help > :has(+ .help-tip))) {
     margin-bottom: 0.25rem;
   }
   main:not(:has(.home-page, .key-list-table, #keys-root))
@@ -574,7 +577,12 @@ select {
 }
 
 /* Sibling-page tabs on the title row (PageTitleTabs): small, after the help. */
-.heading-with-help > .page-tabs {
+.page-title-with-tabs {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.page-title-with-tabs > .page-tabs {
   margin: 0 0 0 0.75rem;
   align-self: center;
   min-width: 0;
@@ -588,10 +596,10 @@ select {
   overflow-wrap: anywhere;
 }
 @media (max-width: 900px) {
-  .page-heading > .heading-with-help {
+  .page-heading > :is(.heading-with-help, .page-title-with-tabs) {
     flex-basis: 100%;
   }
-  .heading-with-help > .page-tabs {
+  .page-title-with-tabs > .page-tabs {
     flex: 0 0 100%;
     min-width: 0;
     max-width: 100%;

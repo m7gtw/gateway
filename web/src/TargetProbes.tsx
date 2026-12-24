@@ -420,18 +420,20 @@ export function TargetProbes({
           <option value="selected">Selected {records}</option>
           <option value="failed">Previously failed {records}</option>
         </select>
-        <button
-          className="identity-button"
-          type="button"
-          disabled={!!progress || !work.length}
-          onClick={() => void run()}
-        >
-          Test targets
-        </button>
-        <Help label="About target checks">
-          Each inference probe can spend provider credit. Previously failed{" "}
-          {records} are checked again across all of their targets.
-        </Help>
+        <div className="control-with-help">
+          <button
+            className="identity-button"
+            type="button"
+            disabled={!!progress || !work.length}
+            onClick={() => void run()}
+          >
+            Test targets
+          </button>
+          <Help label="About target checks">
+            Each inference probe can spend provider credit. Previously failed{" "}
+            {records} are checked again across all of their targets.
+          </Help>
+        </div>
         {progress && (
           <>
             <button
