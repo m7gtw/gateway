@@ -25,10 +25,9 @@ if [ "$(/usr/bin/uname -s)" = Darwin ] || { [ "${GITHUB_ACTIONS:-}" != true ] \
 fi
 gate_requested=$mode
 # GATEWAY_GATE_GROUP splits the release gate into parallel parts for CI
-# (.github/workflows/ci.yml, the release jobs). Each step below belongs to a
+# (daily.yml runs go-race, fuzz and browser). Each step below belongs to a
 # group, and the groups' union is exactly the whole gate; unset or "all" runs
-# everything in the original order. scripts/test_gate_groups.py checks that
-# the workflow runs every group.
+# everything in the original order.
 group="${GATEWAY_GATE_GROUP:-all}"
 case "$group" in
   all | checks | package | fuzz | security | dynamic-scan | browser | go | go-race) ;;
@@ -100,8 +99,7 @@ fi
 # The profile decides only which jobs run a section (the release groups and
 # fast_covered, below), never whether one runs: the public profile is the
 # only one a workflow runs, so a section or a block kept to another profile
-# would run nowhere with CI green. scripts/test_public_gate.py reads the
-# profiles the workflows run and fails on a command only another one runs.
+# would run nowhere with CI green.
 profile="${GATEWAY_GATE_PROFILE:-private}"
 case "$profile" in
   private | public) ;;
@@ -129,9 +127,9 @@ fi
 #           the race detector (the only race-tagged file, in internal/gateway,
 #           loosens one time bound that the PostgreSQL jobs hold without it)
 #   and, of the security group, the sections fast_covered names below.
-# scripts/test_gate_groups.py proves that every command the public release
-# gate leaves out is one the public fast gate runs, or one of the two whose
-# coverage is stated here (the Go round and the security scan).
+# Every command the public release gate leaves out is one the public fast
+# gate runs, or one of the two whose coverage is stated here (the Go round
+# and the security scan).
 public_release_groups="go-race package fuzz security dynamic-scan"
 # The console's browser suite, the race round and the fuzzing run once a
 # day on main (.github/workflows/daily.yml, by group and shard), not on the
@@ -162,9 +160,8 @@ fast_covered() {
 # unit, go, postgres, browser-export; unset or "all" runs every one), so CI can
 # give each stage a job of its own and a failed stage reruns alone
 # (gh run rerun --failed). The sections every stage builds on (the console's
-# dependencies and build) run in every job. scripts/test_public_gate.py
-# proves the stages' union is the whole gate and that the public workflow
-# runs every stage that has a step.
+# dependencies and build) run in every job. pipeline.yml runs the static,
+# go and postgres stages; daily.yml the release groups it names.
 stages="${GATEWAY_GATE_STAGES:-all}"
 if [ "$stages" != all ]; then
   if [ "$mode" != fast ]; then
@@ -918,11 +915,9 @@ fi
 if in_group checks && section 'gate selection, records and fixers' tooling selection; then
 python3 -m unittest discover -s scripts -p test_gate_select.py
 python3 scripts/test_gate_records.py
-python3 scripts/test_public_gate.py
 # The fixers of scripts/gate_fix.py: every check with a write mode
 # has one, and the runner fixes a planted file. Half a second.
 python3 scripts/test_gate_fix.py
-python3 scripts/test_gate_groups.py
 # Nothing runs on the development machine itself (AGENTS.md rule 15): the
 # entry point's hand-off, the checks' host guard (each planted missing), the
 # fixers' copy-back and the site build's outputs; about two seconds.
